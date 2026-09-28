@@ -170,12 +170,12 @@ export const NcAcModuleView: React.FC<NcAcModuleViewProps> = ({ addNotification 
   };
 
   const tabs: TabItem[] = [
-    { id: 'dashboard', label: '1. Dashboard Indicadores', icon: LayoutDashboard },
-    { id: 'formulario', label: '2. Formulário de Registro', icon: FileText },
-    { id: 'lista_mestre', label: '3. Lista Mestre', icon: Table, badge: records.length },
-    { id: 'kanban', label: '4. Quadro Kanban', icon: Kanban },
-    { id: 'relatorio', label: '5. Relatório de Impressão', icon: Printer },
-    { id: 'parametros', label: '6. Parâmetros Auxiliares', icon: Settings2 },
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'formulario', label: 'Formulário de Registro', icon: FileText },
+    { id: 'lista_mestre', label: 'Lista Mestre', icon: Table, badge: records.length },
+    { id: 'kanban', label: 'Quadro Kanban', icon: Kanban },
+    { id: 'relatorio', label: 'Relatório de Impressão', icon: Printer },
+    { id: 'parametros', label: 'Parâmetros Auxiliares', icon: Settings2 },
   ];
 
   return (

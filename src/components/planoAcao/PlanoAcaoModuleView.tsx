@@ -5,8 +5,6 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   LayoutDashboard,
   Layers,
-  Users,
-  Lock,
   Target,
   Sparkles,
   Plus
@@ -20,10 +18,8 @@ import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { PlanoDashboardTab } from './tabs/PlanoDashboardTab';
 import { Plano5W2HTab } from './tabs/Plano5W2HTab';
 import { PlanoApontamentoTab } from './tabs/PlanoApontamentoTab';
-import { PlanoCadastrosTab } from './tabs/PlanoCadastrosTab';
-import { PlanoSenhaTab } from './tabs/PlanoSenhaTab';
 
-export type PlanoTabKey = 'dashboard' | 'painel_5w2h' | 'apontamento' | 'cadastros' | 'senha';
+export type PlanoTabKey = 'dashboard' | 'painel_5w2h' | 'apontamento';
 
 const STORAGE_KEY_PLANO_COLLABS = 'capricornio_plano_acao_collabs_v2';
 
@@ -113,11 +109,9 @@ export const PlanoAcaoModuleView: React.FC = () => {
   const emAndamentoCount = actions.filter(a => a.status === 'Em Andamento').length;
 
   const tabs: TabItem[] = [
-    { id: 'dashboard', label: '1. Dashboard Indicadores', icon: LayoutDashboard },
-    { id: 'painel_5w2h', label: '2. Painel 5W2H', icon: Sparkles },
-    { id: 'apontamento', label: '3. Apontamento (Tabela)', icon: Layers, badge: actions.length },
-    { id: 'cadastros', label: '4. Cadastros e Listas', icon: Users },
-    { id: 'senha', label: '5. SENHA e Governança', icon: Lock },
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'painel_5w2h', label: 'Painel 5W2H', icon: Sparkles },
+    { id: 'apontamento', label: 'Apontamento e Tabela', icon: Layers, badge: actions.length },
   ];
 
   return (
@@ -202,16 +196,6 @@ export const PlanoAcaoModuleView: React.FC = () => {
             setIsNewModalOpen={setIsNewModalOpen}
           />
         )}
-
-        {activeTab === 'cadastros' && (
-          <PlanoCadastrosTab
-            collaboratorsList={collaboratorsList}
-            onAddCollaborator={handleAddCollaborator}
-            onRemoveCollaborator={handleRemoveCollaborator}
-          />
-        )}
-
-        {activeTab === 'senha' && <PlanoSenhaTab />}
       </div>
       </ModuleContainer>
     </div>
