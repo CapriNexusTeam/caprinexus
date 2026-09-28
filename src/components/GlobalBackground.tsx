@@ -23,11 +23,11 @@ export const GlobalBackground: React.FC<GlobalBackgroundProps> = ({ theme }) => 
       <div 
         className="absolute inset-0 w-full h-full transition-all duration-700"
         style={{
-          backgroundImage: `url('${tokens.backgroundImage}')`,
+          backgroundImage: tokens.backgroundImage ? `url('${tokens.backgroundImage}')` : 'none',
           backgroundSize: 'cover',
           backgroundPosition: 'center center',
           backgroundRepeat: 'no-repeat',
-          opacity: tokens.backgroundOpacity || 1,
+          opacity: tokens.backgroundOpacity || 0,
           filter: `brightness(${tokens.backgroundBrightness}) contrast(${tokens.backgroundContrast}) saturate(${tokens.backgroundSaturation}) invert(${tokens.backgroundInvert || 0}) hue-rotate(${tokens.backgroundHueRotate || '0deg'})`,
         }}
       />

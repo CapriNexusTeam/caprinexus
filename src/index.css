@@ -486,4 +486,27 @@ html:not(.dark) ::-webkit-scrollbar-thumb:active {
   }
 }
 
+/* ==========================================================================
+   SOLID THEMES (SEM ARTE NO FUNDO)
+   Oculta a imagem de papel de parede de fundo das telas mantendo o cabeçalho (ModuleBanner)
+   ========================================================================== */
+html.theme-solid div.fixed.inset-0.z-0.pointer-events-none,
+html.theme-solid div.fixed.inset-0.pointer-events-none.select-none {
+  display: none !important;
+}
+
+html.theme-solid,
+html.theme-solid body,
+html.theme-solid #root,
+html.theme-solid main {
+  background-color: #f1f5f9 !important;
+}
+
+html.theme-solid.dark,
+html.theme-solid.dark body,
+html.theme-solid.dark #root,
+html.theme-solid.dark main {
+  background-color: #0b1120 !important;
+}
+
 

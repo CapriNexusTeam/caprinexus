@@ -89,9 +89,11 @@ const App: React.FC = () => {
   const { dataLoading, tickets, users, auditLogs, inventory, maintenancePlans, projects, recycledItems, guias, boletins, dashboardStats, sidebarCounts, logAction, loadMore, hasMore, capricornioAssets } = useData();
 
   useEffect(() => {
-    document.documentElement.className = theme;
-    // Handle dark mode class for tailwind
-    if (theme === 'dark-modern') {
+    const isDark = theme.startsWith('dark');
+    const isSolid = theme.endsWith('-solid');
+
+    document.documentElement.className = `${theme} ${isDark ? 'dark' : ''} ${isSolid ? 'theme-solid' : 'theme-art'}`.trim();
+    if (isDark) {
       document.documentElement.classList.add('dark');
     } else {
       document.documentElement.classList.remove('dark');
