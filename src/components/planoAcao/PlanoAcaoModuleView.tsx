@@ -4,7 +4,6 @@ import { ModuleTabNav, TabItem } from '../ModuleTabNav';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   LayoutDashboard,
-  Layers,
   Target,
   Sparkles,
   Plus,
@@ -19,17 +18,15 @@ import { db } from '../../services/firebaseConfig';
 // Tabs
 import { PlanoDashboardTab } from './tabs/PlanoDashboardTab';
 import { Plano5W2HTab } from './tabs/Plano5W2HTab';
-import { PlanoApontamentoTab } from './tabs/PlanoApontamentoTab';
 import { PlanoCadastrosTab } from './tabs/PlanoCadastrosTab';
 
-export type PlanoTabKey = 'dashboard' | 'painel_5w2h' | 'apontamento' | 'cadastros';
+export type PlanoTabKey = 'dashboard' | 'painel_5w2h' | 'cadastros';
 
 const STORAGE_KEY_PLANO_CADASTROS = 'capricornio_plano_cadastros_v1';
 
 export const PlanoAcaoModuleView: React.FC = () => {
   // Always default to 'dashboard'
   const [activeTab, setActiveTab] = useState<PlanoTabKey>('dashboard');
-  const [isNewModalOpen, setIsNewModalOpen] = useState(false);
 
   // Actions State sincronizado com Cloud Firestore em tempo real
   const {
@@ -207,8 +204,7 @@ export const PlanoAcaoModuleView: React.FC = () => {
 
   const tabs: TabItem[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'painel_5w2h', label: 'Painel 5W2H', icon: Sparkles },
-    { id: 'apontamento', label: 'Apontamento e Tabela', icon: Layers, badge: actions.length },
+    { id: 'painel_5w2h', label: 'Painel 5W2H', icon: Sparkles, badge: actions.length },
     { id: 'cadastros', label: 'Cadastros', icon: Settings },
   ];
 
@@ -250,7 +246,7 @@ export const PlanoAcaoModuleView: React.FC = () => {
               <span>{emAndamentoCount} Em Andamento</span>
             </div>
             <button
-              onClick={() => setActiveTab('apontamento')}
+              onClick={() => setActiveTab('painel_5w2h')}
               className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm shadow-indigo-600/20 transition-all cursor-pointer"
             >
               <Plus size={15} />
@@ -266,7 +262,7 @@ export const PlanoAcaoModuleView: React.FC = () => {
           <PlanoDashboardTab
             actions={actions}
             cadastrosConfig={cadastrosConfig}
-            onOpenActionTable={() => setActiveTab('apontamento')}
+            onOpenActionTable={() => setActiveTab('painel_5w2h')}
             onNewAction={() => {
               setActiveTab('painel_5w2h');
             }}
@@ -281,20 +277,6 @@ export const PlanoAcaoModuleView: React.FC = () => {
             onAddAction={handleAddAction}
             onUpdateAction={handleUpdateAction}
             onDeleteAction={handleDeleteAction}
-          />
-        )}
-
-        {activeTab === 'apontamento' && (
-          <PlanoApontamentoTab
-            actions={actions}
-            collaboratorsList={collaboratorsList}
-            cadastrosConfig={cadastrosConfig}
-            onAddAction={handleAddAction}
-            onUpdateAction={handleUpdateAction}
-            onDeleteAction={handleDeleteAction}
-            onBatchDeleteActions={handleBatchDeleteActions}
-            isNewModalOpen={isNewModalOpen}
-            setIsNewModalOpen={setIsNewModalOpen}
           />
         )}
 
