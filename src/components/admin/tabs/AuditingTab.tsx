@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Shield, 
   Search, 
@@ -12,12 +12,22 @@ import {
   Clock, 
   Calendar,
   Layers,
-  CheckCircle2,
-  Database
+  CheckCircle2, 
+  Database,
+  Trash2,
+  CalendarRange,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  X,
+  AlertTriangle,
+  RotateCcw
 } from 'lucide-react';
 import { Card, Spinner, Badge, Button } from '../../ui';
 import { AuditLog, UserRole } from '../../../types';
 import { ROLE_DISPLAY_NAMES } from '../../../rbac';
+import { deleteAuditLog, batchDeleteAuditLogs } from '../../../services/firebaseService';
 
 export interface AuditingTabProps {
   logs: AuditLog[];
@@ -36,6 +46,26 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [actionCategory, setActionCategory] = useState<string>('ALL');
   const [roleFilter, setRoleFilter] = useState<'ALL' | UserRole>('ALL');
+
+  // Estados de Paginação
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(25);
+
+  // Estados de Limpeza / Exclusão
+  const [deleteConfirmLog, setDeleteConfirmLog] = useState<AuditLog | null>(null);
+  const [isDeletingIndividual, setIsDeletingIndividual] = useState<boolean>(false);
+  const [isPeriodCleanModalOpen, setIsPeriodCleanModalOpen] = useState<boolean>(false);
+  const [cleanMode, setCleanMode] = useState<'days' | 'range'>('days');
+  const [cleanDays, setCleanDays] = useState<number>(30);
+  const [cleanStartDate, setCleanStartDate] = useState<string>('');
+  const [cleanEndDate, setCleanEndDate] = useState<string>('');
+  const [isCleaningPeriod, setIsCleaningPeriod] = useState<boolean>(false);
+  const [cleanSuccessMsg, setCleanSuccessMsg] = useState<string | null>(null);
+
+  // Resetar página quando filtros mudarem
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, actionCategory, roleFilter, pageSize]);
 
   // Formatação segura de timestamps (Timestamp Firestore, Date ou ISO string)
   const formatTimestamp = (timestamp: any) => {
@@ -137,6 +167,68 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
     });
   }, [logs, roleFilter, actionCategory, searchQuery]);
 
+  // Paginação Calculada
+  const totalPages = Math.ceil(filteredLogs.length / pageSize) || 1;
+  const paginatedLogs = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredLogs.slice(start, start + pageSize);
+  }, [filteredLogs, currentPage, pageSize]);
+
+  // Logs correspondentes para a Limpeza por Período
+  const logsToDelete = useMemo(() => {
+    if (!isPeriodCleanModalOpen) return [];
+    const now = new Date();
+    if (cleanMode === 'days') {
+      const cutoff = new Date(now.getTime() - cleanDays * 24 * 60 * 60 * 1000);
+      return logs.filter(l => {
+        const raw = l.createdAt as any;
+        const d = raw?.toDate ? raw.toDate() : new Date(raw);
+        return d < cutoff;
+      });
+    } else {
+      const start = cleanStartDate ? new Date(`${cleanStartDate}T00:00:00`) : new Date(0);
+      const end = cleanEndDate ? new Date(`${cleanEndDate}T23:59:59`) : new Date();
+      return logs.filter(l => {
+        const raw = l.createdAt as any;
+        const d = raw?.toDate ? raw.toDate() : new Date(raw);
+        return d >= start && d <= end;
+      });
+    }
+  }, [logs, isPeriodCleanModalOpen, cleanMode, cleanDays, cleanStartDate, cleanEndDate]);
+
+  // 1. Executar Exclusão Individual
+  const handleConfirmDeleteIndividual = async () => {
+    if (!deleteConfirmLog) return;
+    setIsDeletingIndividual(true);
+    try {
+      await deleteAuditLog(deleteConfirmLog.id);
+      setDeleteConfirmLog(null);
+    } catch (err: any) {
+      alert('Erro ao excluir log: ' + err.message);
+    } finally {
+      setIsDeletingIndividual(false);
+    }
+  };
+
+  // 2. Executar Limpeza em Lote por Período
+  const handleConfirmBatchClean = async () => {
+    if (logsToDelete.length === 0) return;
+    setIsCleaningPeriod(true);
+    try {
+      const ids = logsToDelete.map(l => l.id);
+      await batchDeleteAuditLogs(ids);
+      setCleanSuccessMsg(`${ids.length} registros de log foram excluídos com sucesso.`);
+      setTimeout(() => {
+        setIsPeriodCleanModalOpen(false);
+        setCleanSuccessMsg(null);
+      }, 1500);
+    } catch (err: any) {
+      alert('Erro ao limpar logs: ' + err.message);
+    } finally {
+      setIsCleaningPeriod(false);
+    }
+  };
+
   // Exportação CSV
   const handleExportCSV = () => {
     if (filteredLogs.length === 0) return;
@@ -220,7 +312,7 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
         </div>
       </div>
 
-      {/* Barra de Filtros, Busca & Exportação */}
+      {/* Barra de Filtros, Busca, Limpeza de Período & Exportação */}
       <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         <div className="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
           {/* Campo de Busca */}
@@ -268,8 +360,17 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
           </div>
         </div>
 
-        {/* Botão Exportar CSV */}
-        <div className="shrink-0">
+        {/* Botões de Ação: Limpeza por Período & Exportar CSV */}
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsPeriodCleanModalOpen(true)}
+            className="px-3.5 py-2 text-xs font-bold rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 transition-colors flex items-center gap-1.5 cursor-pointer"
+            title="Programar limpeza de logs por período"
+          >
+            <Trash2 size={14} /> Limpeza por Período
+          </button>
+
           <button
             type="button"
             onClick={handleExportCSV}
@@ -281,22 +382,23 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
         </div>
       </div>
 
-      {/* Tabela de Logs */}
+      {/* Tabela de Logs com Paginação e Exclusão Individual */}
       <Card className="p-0 overflow-hidden border border-slate-200/80 dark:border-slate-800 shadow-md">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-xs sm:text-sm">
             <thead className="bg-slate-50 dark:bg-slate-950/80 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
               <tr>
                 <th className="px-5 py-3.5 text-left">Data & Horário</th>
-                <th className="px-5 py-3.5 text-left">Colaborador / E-mail</th>
+                <th className="px-5 py-3.5 text-left">Colaborador / Login</th>
                 <th className="px-5 py-3.5 text-left">Nível</th>
                 <th className="px-5 py-3.5 text-left">Ação Transacional</th>
+                <th className="px-4 py-3.5 text-center w-16">Ação</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
               {isLoading && logs.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="py-12 text-center">
+                  <td colSpan={5} className="py-12 text-center">
                     <Spinner className="mx-auto" />
                     <p className="text-xs text-slate-400 mt-2">Carregando trilha de auditoria...</p>
                   </td>
@@ -305,7 +407,7 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
 
               {!isLoading && filteredLogs.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="py-12 text-center text-slate-400">
+                  <td colSpan={5} className="py-12 text-center text-slate-400">
                     <Shield size={28} className="mx-auto mb-2 opacity-40" />
                     <p className="font-bold text-sm text-slate-300">Nenhum evento registrado</p>
                     <p className="text-xs text-slate-500 mt-0.5">Tente limpar os filtros de busca.</p>
@@ -313,13 +415,13 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
                 </tr>
               )}
 
-              {filteredLogs.map((log) => {
+              {paginatedLogs.map((log) => {
                 const isLogin = log.action === 'login';
                 const isLogout = log.action === 'logout';
                 const isSecurity = log.action.includes('user') || log.action.includes('role');
 
                 return (
-                  <tr key={log.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                  <tr key={log.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors group">
                     <td className="px-5 py-3.5 font-mono text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
                       {formatTimestamp(log.createdAt)}
                     </td>
@@ -350,6 +452,18 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
                         <span className="font-medium text-xs sm:text-sm">{formatActionDescription(log)}</span>
                       </div>
                     </td>
+
+                    {/* Excluir individual */}
+                    <td className="px-4 py-3.5 text-center">
+                      <button
+                        type="button"
+                        onClick={() => setDeleteConfirmLog(log)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer opacity-70 group-hover:opacity-100"
+                        title="Excluir este registro de log"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </td>
                   </tr>
                 );
               })}
@@ -357,14 +471,323 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
           </table>
         </div>
 
+        {/* Rodapé de Paginação Avançada */}
+        {filteredLogs.length > 0 && (
+          <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-950/80 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+            {/* Totalizadores e Seletor de Tamanho de Página */}
+            <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400">
+              <span>
+                Exibindo <strong>{(currentPage - 1) * pageSize + 1}</strong> a{' '}
+                <strong>{Math.min(currentPage * pageSize, filteredLogs.length)}</strong> de{' '}
+                <strong>{filteredLogs.length}</strong> registros
+              </span>
+
+              <div className="flex items-center gap-1.5 pl-3 border-l border-slate-200 dark:border-slate-800">
+                <span>Por página:</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => setPageSize(Number(e.target.value))}
+                  className="px-2 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-bold focus:outline-none"
+                >
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Controles de Navegação de Página */}
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setCurrentPage(1)}
+                disabled={currentPage === 1}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 transition disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                title="Primeira página"
+              >
+                <ChevronsLeft size={14} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 transition disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                title="Página anterior"
+              >
+                <ChevronLeft size={14} />
+              </button>
+
+              {/* Botões de Página Numerados */}
+              <div className="flex items-center gap-1 px-1">
+                {Array.from({ length: Math.min(5, totalPages) }, (_, idx) => {
+                  let pageNum: number;
+                  if (totalPages <= 5) {
+                    pageNum = idx + 1;
+                  } else if (currentPage <= 3) {
+                    pageNum = idx + 1;
+                  } else if (currentPage >= totalPages - 2) {
+                    pageNum = totalPages - 4 + idx;
+                  } else {
+                    pageNum = currentPage - 2 + idx;
+                  }
+
+                  return (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      onClick={() => setCurrentPage(pageNum)}
+                      className={`min-w-[28px] h-7 px-2 rounded-lg font-bold text-xs transition cursor-pointer ${
+                        currentPage === pageNum
+                          ? 'bg-amber-500 text-white shadow-xs font-black'
+                          : 'border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {pageNum}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                disabled={currentPage === totalPages}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 transition disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                title="Próxima página"
+              >
+                <ChevronRight size={14} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setCurrentPage(totalPages)}
+                disabled={currentPage === totalPages}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 transition disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                title="Última página"
+              >
+                <ChevronsRight size={14} />
+              </button>
+            </div>
+          </div>
+        )}
+
         {hasMore && !isLoading && loadMore && (
           <div className="text-center p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
             <Button variant="secondary" onClick={loadMore}>
-              Carregar Mais Registros de Log
+              Carregar Mais Registros da Nuvem
             </Button>
           </div>
         )}
       </Card>
+
+      {/* Modal de Confirmação de Exclusão Individual */}
+      {deleteConfirmLog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4 animate-in zoom-in-95 duration-150">
+            <div className="flex items-center gap-3 text-rose-600">
+              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20">
+                <Trash2 size={20} />
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
+                  Excluir Registro de Log
+                </h3>
+                <p className="text-xs text-slate-500">Confirmação de exclusão permanente</p>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+              <p><span className="text-slate-400">Usuário:</span> <strong className="text-slate-800 dark:text-slate-200">{deleteConfirmLog.userEmail}</strong></p>
+              <p><span className="text-slate-400">Data:</span> <span className="font-mono">{formatTimestamp(deleteConfirmLog.createdAt)}</span></p>
+              <p><span className="text-slate-400">Ação:</span> <span>{formatActionDescription(deleteConfirmLog)}</span></p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmLog(null)}
+                disabled={isDeletingIndividual}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteIndividual}
+                disabled={isDeletingIndividual}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {isDeletingIndividual ? 'Excluindo...' : 'Sim, Excluir Log'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Limpeza de Logs por Período */}
+      {isPeriodCleanModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150">
+            {/* Header */}
+            <div className="p-5 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-rose-500/20 text-rose-400 border border-rose-500/30">
+                  <CalendarRange size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black uppercase tracking-wider">
+                    Limpeza Programada de Logs
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Excluir registros antigos para otimizar o banco de dados
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPeriodCleanModalOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-6 space-y-4 text-xs">
+              {cleanSuccessMsg ? (
+                <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-500/40 text-emerald-800 dark:text-emerald-200 text-center space-y-1">
+                  <CheckCircle2 size={24} className="mx-auto text-emerald-500" />
+                  <p className="font-bold text-sm">{cleanSuccessMsg}</p>
+                </div>
+              ) : (
+                <>
+                  {/* Seletor de Modo: Dias vs Intervalo */}
+                  <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setCleanMode('days')}
+                      className={`py-2 rounded-lg font-bold text-xs transition cursor-pointer ${
+                        cleanMode === 'days'
+                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                          : 'text-slate-500 hover:text-slate-800 dark:hover:text-white'
+                      }`}
+                    >
+                      Por Idade (Mais antigos que...)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCleanMode('range')}
+                      className={`py-2 rounded-lg font-bold text-xs transition cursor-pointer ${
+                        cleanMode === 'range'
+                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                          : 'text-slate-500 hover:text-slate-800 dark:hover:text-white'
+                      }`}
+                    >
+                      Intervalo Personalizado (De / Até)
+                    </button>
+                  </div>
+
+                  {cleanMode === 'days' ? (
+                    <div className="space-y-2">
+                      <label className="font-bold text-slate-700 dark:text-slate-300 block">
+                        Selecione a idade dos registros para exclusão:
+                      </label>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {[
+                          { days: 30, label: '30 Dias' },
+                          { days: 60, label: '60 Dias' },
+                          { days: 90, label: '90 Dias' },
+                          { days: 365, label: '1 Ano' }
+                        ].map(opt => (
+                          <button
+                            key={opt.days}
+                            type="button"
+                            onClick={() => setCleanDays(opt.days)}
+                            className={`p-2.5 rounded-xl border font-bold text-xs text-center transition cursor-pointer ${
+                              cleanDays === opt.days
+                                ? 'bg-rose-500/10 border-rose-500 text-rose-600 dark:text-rose-400 font-black'
+                                : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                            }`}
+                          >
+                            &gt; {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                          Data Inicial (De):
+                        </label>
+                        <input
+                          type="date"
+                          value={cleanStartDate}
+                          onChange={(e) => setCleanStartDate(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-mono text-xs focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                          Data Final (Até):
+                        </label>
+                        <input
+                          type="date"
+                          value={cleanEndDate}
+                          onChange={(e) => setCleanEndDate(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-mono text-xs focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Resumo dos registros afetados */}
+                  <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-500/30 flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300">
+                      <AlertTriangle size={16} />
+                      <span className="font-bold">Registros encontrados para limpeza:</span>
+                    </div>
+                    <span className="font-mono font-black text-amber-700 dark:text-amber-300 text-sm">
+                      {logsToDelete.length} logs
+                    </span>
+                  </div>
+
+                  {/* Botões do Rodapé */}
+                  <div className="flex items-center justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsPeriodCleanModalOpen(false)}
+                      disabled={isCleaningPeriod}
+                      className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleConfirmBatchClean}
+                      disabled={isCleaningPeriod || logsToDelete.length === 0}
+                      className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      {isCleaningPeriod ? (
+                        <>
+                          <RotateCcw size={14} className="animate-spin" />
+                          <span>Excluindo logs...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Trash2 size={14} />
+                          <span>Excluir {logsToDelete.length} Logs</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

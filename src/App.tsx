@@ -231,7 +231,7 @@ const App: React.FC = () => {
         <Route path="/" element={<Navigate to="/welcome" replace />} />
         <Route path="/welcome" element={<WelcomeView userRole={user.role} setView={setView} />} />
         <Route path="/dashboard" element={<Navigate to="/welcome" replace />} />
-        <Route path="/auditing" element={<ProtectedRoute requiredView="auditing"><AuditingView logs={auditLogs} isLoading={dataLoading} goBack={goBack} canGoBack={canGoBack} userRole={user.role} logAction={logAction} loadMore={() => loadMore('auditLogs')} hasMore={hasMore('auditLogs')} /></ProtectedRoute>} />
+        <Route path="/auditing" element={<ProtectedRoute requiredView="auditing"><AuditingView logs={auditLogs} isLoading={dataLoading} goBack={goBack} canGoBack={canGoBack} userRole={user.role} logAction={logAction} loadMore={() => loadMore('auditLogs')} hasMore={hasMore('auditLogs')} addNotification={addNotification} /></ProtectedRoute>} />
         <Route path="/user_management" element={<ProtectedRoute requiredView="user_management"><UserManagementView users={users} isLoading={dataLoading} goBack={goBack} canGoBack={canGoBack} logAction={logAction} addNotification={addNotification} loadMore={() => loadMore('users')} hasMore={hasMore('users')} /></ProtectedRoute>} />
         <Route path="/recycle_bin" element={<ProtectedRoute requiredView="recycle_bin"><RecycleBinView items={recycledItems} isLoading={dataLoading} goBack={goBack} canGoBack={canGoBack} logAction={logAction} /></ProtectedRoute>} />
         <Route path="/reports" element={<ProtectedRoute requiredView="reports"><ReportsView goBack={goBack} canGoBack={canGoBack} userRole={user.role} logAction={logAction} /></ProtectedRoute>} />

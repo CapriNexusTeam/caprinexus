@@ -794,6 +794,64 @@ export const getAuditLogsSubscription = (callback: (logs: AuditLog[]) => void, l
     });
 };
 
+export const deleteAuditLog = async (logId: string): Promise<void> => {
+    try {
+        await db.collection('auditLogs').doc(logId).delete();
+    } catch (e) {
+        handleFirestoreError(e, OperationType.DELETE, `auditLogs/${logId}`);
+    }
+};
+
+export const batchDeleteAuditLogs = async (logIds: string[]): Promise<void> => {
+    try {
+        const batchSize = 400;
+        for (let i = 0; i < logIds.length; i += batchSize) {
+            const chunk = logIds.slice(i, i + batchSize);
+            const batch = db.batch();
+            chunk.forEach(id => {
+                batch.delete(db.collection('auditLogs').doc(id));
+            });
+            await batch.commit();
+        }
+    } catch (e) {
+        handleFirestoreError(e, OperationType.DELETE, 'auditLogs/batch');
+    }
+};
+
+export interface SystemBackupRecord {
+    id: string;
+    dataIso: string;
+    dataStr: string;
+    horaStr: string;
+    tipo: 'AUTOMATICO' | 'MANUAL';
+    nomeExcel: string;
+    nomeJson: string;
+    tamanhoBytes: number;
+    tamanhoFormatado: string;
+    totalRegistros: number;
+    resumo: Record<string, number>;
+    status: string;
+    caminhoOneDrive?: string;
+}
+
+export const getSystemBackupsSubscription = (callback: (backups: SystemBackupRecord[]) => void) => {
+    const q = db.collection('system_backups').orderBy('dataIso', 'desc').limit(50);
+    return q.onSnapshot((snapshot) => {
+        const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as SystemBackupRecord));
+        callback(list);
+    }, (err) => {
+        console.warn("System backups subscription warning:", err);
+    });
+};
+
+export const saveSystemBackupRecord = async (record: SystemBackupRecord): Promise<void> => {
+    try {
+        await db.collection('system_backups').doc(record.id).set(record);
+    } catch (e) {
+        console.warn("Falha ao salvar registro de backup no Firestore:", e);
+    }
+};
+
 
 // --- User Management ---
 export const getUsersSubscription = (callback: (users: AppUser[]) => void, limitCount: number) => {
