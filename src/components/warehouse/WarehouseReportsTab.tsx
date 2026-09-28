@@ -1,22 +1,31 @@
 import React, { useState, useMemo } from 'react';
 import { ProductionEntry } from '../../types';
-import { getWeeklyMatrixFromEntries, timeToHours } from '../../services/warehouseData';
-import { exportProductionEntriesPDF } from '../../services/pdfExportService';
+import { timeToHours, hoursToTime, loadRebeneficioTarget } from '../../services/warehouseData';
+import { exportBoletimDiarioPDF, BoletimDiarioSectorItem } from '../../services/pdfExportService';
 import { 
   FileText, 
   Calendar, 
   Download, 
   Copy, 
   Check, 
-  Filter, 
   TrendingUp, 
   Clock, 
   Layers, 
   Share2,
   Building2,
-  TableProperties,
+  Users,
+  Award,
+  Coffee,
+  Truck,
+  Package,
+  ChevronLeft,
+  ChevronRight,
+  Sparkles,
   X,
-  Users
+  CheckCircle2,
+  AlertCircle,
+  ArrowUpRight,
+  Scale
 } from 'lucide-react';
 
 interface WarehouseReportsTabProps {
@@ -30,379 +39,477 @@ export const WarehouseReportsTab: React.FC<WarehouseReportsTabProps> = ({
   selectedDate,
   addNotification,
 }) => {
-  // Tipo de Relatório: 'daily' (Boletim Diário) | 'weekly' (Boletim Semanal)
-  const [reportType, setReportType] = useState<'daily' | 'weekly'>('daily');
-
-  // Intervalo de Datas (Filtro de Período)
-  const [startDate, setStartDate] = useState<string>(() => {
-    // Início da semana ou data selecionada
+  // Data de referência do Relatório Diário
+  const [currentDate, setCurrentDate] = useState<string>(() => {
     if (selectedDate) return selectedDate;
-    const now = new Date();
-    return now.toISOString().slice(0, 10);
-  });
-  const [endDate, setEndDate] = useState<string>(() => {
-    if (selectedDate) return selectedDate;
-    const now = new Date();
-    return now.toISOString().slice(0, 10);
+    return new Date().toISOString().slice(0, 10);
   });
 
-  const [sectorFilter, setSectorFilter] = useState<string>('ALL');
-  const [operacaoFilter, setOperacaoFilter] = useState<'ALL' | 'PROPRIA' | 'TERCEIRO'>('ALL');
-  const [copiedText, setCopiedText] = useState(false);
-
-  // Atalhos Rápidos de Período
-  const setQuickPeriod = (mode: 'today' | 'week' | 'fortnight' | 'month') => {
-    const now = new Date();
-    const todayStr = now.toISOString().slice(0, 10);
-
-    if (mode === 'today') {
-      setStartDate(todayStr);
-      setEndDate(todayStr);
-      setReportType('daily');
-    } else if (mode === 'week') {
-      const day = now.getDay(); // 0 is Sun, 1 is Mon
-      const diffToMonday = day === 0 ? -6 : 1 - day;
-      const monday = new Date(now);
-      monday.setDate(now.getDate() + diffToMonday);
-      const sunday = new Date(monday);
-      sunday.setDate(monday.getDate() + 6);
-      setStartDate(monday.toISOString().slice(0, 10));
-      setEndDate(sunday.toISOString().slice(0, 10));
-      setReportType('weekly');
-    } else if (mode === 'fortnight') {
-      const past15 = new Date(now);
-      past15.setDate(now.getDate() - 14);
-      setStartDate(past15.toISOString().slice(0, 10));
-      setEndDate(todayStr);
-    } else if (mode === 'month') {
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, '0');
-      const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
-      setStartDate(`${y}-${m}-01`);
-      setEndDate(`${y}-${m}-${String(lastDay).padStart(2, '0')}`);
+  // Atualiza se selectedDate mudar externamente
+  React.useEffect(() => {
+    if (selectedDate) {
+      setCurrentDate(selectedDate);
     }
+  }, [selectedDate]);
+
+  // Controles de navegação de dia
+  const handlePrevDay = () => {
+    const d = new Date(currentDate + 'T12:00:00');
+    d.setDate(d.getDate() - 1);
+    setCurrentDate(d.toISOString().slice(0, 10));
   };
 
-  // Filtra lançamentos dentro do período e critérios selecionados
-  const filteredEntries = useMemo(() => {
-    return entries.filter(e => {
-      if (startDate && e.data < startDate) return false;
-      if (endDate && e.data > endDate) return false;
-      if (sectorFilter !== 'ALL' && e.setor !== sectorFilter) return false;
-      if (operacaoFilter !== 'ALL') {
-        const op = e.tipoOperacao || 'PROPRIA';
-        if (op !== operacaoFilter) return false;
-      }
-      return true;
-    });
-  }, [entries, startDate, endDate, sectorFilter, operacaoFilter]);
+  const handleNextDay = () => {
+    const d = new Date(currentDate + 'T12:00:00');
+    d.setDate(d.getDate() + 1);
+    setCurrentDate(d.toISOString().slice(0, 10));
+  };
 
-  // Métricas Consolidadas do Período
-  const metrics = useMemo(() => {
-    const totalSacas = filteredEntries.reduce((acc, curr) => acc + (curr.qtddSacas || 0), 0);
-    const sacasProprias = filteredEntries
-      .filter(e => (e.tipoOperacao || 'PROPRIA') === 'PROPRIA')
-      .reduce((acc, curr) => acc + (curr.qtddSacas || 0), 0);
-    const sacasTerceiros = filteredEntries
-      .filter(e => e.tipoOperacao === 'TERCEIRO')
-      .reduce((acc, curr) => acc + (curr.qtddSacas || 0), 0);
+  const handleToday = () => {
+    setCurrentDate(new Date().toISOString().slice(0, 10));
+  };
 
-    const totalHorasProd = filteredEntries.reduce((acc, curr) => acc + timeToHours(curr.horasProducao || '00:00'), 0);
-    const totalHorasSemProd = filteredEntries.reduce((acc, curr) => acc + timeToHours(curr.horasSemProducao || '00:00'), 0);
-    const totalHoras = totalHorasProd + totalHorasSemProd;
+  // Helper seguro para extrair quantidade de sacas
+  const getCleanSacas = (c: ProductionEntry): number => {
+    let val = Number(c.qtddSacas);
+    if (isNaN(val) || val <= 0) return 0;
+    if (val > 1000000) {
+      const s = String(val);
+      const match = s.match(/^(\d{1,5})0{6,}\d*$/);
+      return match ? parseInt(match[1], 10) : parseInt(s.slice(0, 4), 10);
+    }
+    return Math.round(val);
+  };
 
-    const produtividadeMedia = totalHorasProd > 0 ? Math.round(totalSacas / totalHorasProd) : 0;
-    const taxaUtilizacao = totalHoras > 0 ? Math.round((totalHorasProd / totalHoras) * 100) : 0;
+  // Filtros temporais
+  const currentMonth = currentDate.slice(0, 7);
+  const currentYear = currentDate.slice(0, 4);
+
+  const dayEntries = useMemo(() => {
+    return entries.filter(e => e.data === currentDate);
+  }, [entries, currentDate]);
+
+  const monthEntries = useMemo(() => {
+    return entries.filter(e => e.data && e.data.startsWith(currentMonth));
+  }, [entries, currentMonth]);
+
+  const yearEntries = useMemo(() => {
+    return entries.filter(e => e.data && e.data.startsWith(currentYear));
+  }, [entries, currentYear]);
+
+  // Semana de Domingo a Sábado (solicitado expressamente no áudio)
+  const { semanaPeriodoStr, weekEntries } = useMemo(() => {
+    const [y, m, d] = currentDate.split('-').map(Number);
+    const dateObj = new Date(y, m - 1, d, 12, 0, 0);
+    const dayOfWeek = dateObj.getDay(); // 0 é Domingo, 6 é Sábado
+    const sunday = new Date(dateObj);
+    sunday.setDate(dateObj.getDate() - dayOfWeek);
+    const saturday = new Date(sunday);
+    saturday.setDate(sunday.getDate() + 6);
+
+    const sSun = sunday.toISOString().slice(0, 10);
+    const sSat = saturday.toISOString().slice(0, 10);
+
+    const formatShort = (dt: Date) => {
+      const dd = String(dt.getDate()).padStart(2, '0');
+      const mm = String(dt.getMonth() + 1).padStart(2, '0');
+      return `${dd}/${mm}`;
+    };
+
+    const semanaStr = `${formatShort(sunday)} (Dom) a ${formatShort(saturday)} (Sáb)`;
+    const wEntries = entries.filter(e => e.data && e.data >= sSun && e.data <= sSat);
 
     return {
-      totalSacas,
-      sacasProprias,
-      sacasTerceiros,
-      totalHorasProd,
-      totalHorasSemProd,
-      produtividadeMedia,
-      taxaUtilizacao,
-      count: filteredEntries.length,
+      semanaPeriodoStr: semanaStr,
+      weekEntries: wEntries,
     };
-  }, [filteredEntries]);
+  }, [entries, currentDate]);
 
-  // Agrupamento Setorial para Boletim Diário
-  const sectorSummary = useMemo(() => {
-    const sectorsMap = [
-      { setor: 'RECEBIMENTO', atividade: 'Recebimento', match: ['RECEBIMENTO'] },
-      { setor: 'REBENEFÍCIO', atividade: 'Rebenefício (Produção)', match: ['REBENEFÍCIO (PRODUÇÃO)'] },
-      { setor: 'REBENEFÍCIO', atividade: 'Rebenefício (Repasse)', match: ['REBENEFÍCIO (REPASSE)'] },
-      { setor: 'EXPEDIÇÃO', atividade: 'Pilha Simples (Liga)', match: ['PILHA SIMPLES (LIGA)'] },
-      { setor: 'EXPEDIÇÃO', atividade: 'Ensaque', match: ['ENSAQUE'] },
-      { setor: 'EXPEDIÇÃO', atividade: 'Embarque', match: ['EMBARQUE'] },
-      { setor: 'EMBALAGEM', atividade: 'Aplicação de Stickers / VDP', match: ['APLICAÇÃO DE VDP', 'APLICAÇÃO DE STICKERS'] },
-      { setor: 'EMBALAGEM', atividade: 'Coleta / Vácuo', match: ['COLETA', 'VÁCUO'] },
+  // 8 Setores e Atividades Operacionais do Dia
+  const sectorCards: (BoletimDiarioSectorItem & { themeColor: string; icon: React.ReactNode; clientes: string[] })[] = useMemo(() => {
+    const activityConfigs = [
+      {
+        title: 'RECEBIMENTO',
+        category: 'RECEBIMENTO',
+        match: ['RECEBIMENTO'],
+        themeColor: 'emerald',
+        icon: <ArrowUpRight size={18} className="text-emerald-400" />
+      },
+      {
+        title: 'REBENEFÍCIO (PRODUÇÃO)',
+        category: 'REBENEFÍCIO',
+        match: ['REBENEFÍCIO (PRODUÇÃO)'],
+        themeColor: 'amber',
+        icon: <Coffee size={18} className="text-amber-400" />
+      },
+      {
+        title: 'REBENEFÍCIO (REPASSE)',
+        category: 'REBENEFÍCIO',
+        match: ['REBENEFÍCIO (REPASSE)'],
+        themeColor: 'rose',
+        icon: <Coffee size={18} className="text-rose-400" />
+      },
+      {
+        title: 'EMBALAGEM (STICKERS / VDP)',
+        category: 'EMBALAGEM',
+        match: ['EMBALAGEM (STICKERS / VDP)', 'APLICAÇÃO DE STICKERS', 'APLICAÇÃO DE VDP', 'STICKERS', 'VDP', 'TICKER BPP'],
+        themeColor: 'purple',
+        icon: <Package size={18} className="text-purple-400" />
+      },
+      {
+        title: 'EXPEDIÇÃO (PILHA SIMPLES)',
+        category: 'EXPEDIÇÃO',
+        match: ['EXPEDIÇÃO (PILHA SIMPLES)', 'PILHA SIMPLES', 'PILHA SIMPLES (LIGA)'],
+        themeColor: 'teal',
+        icon: <Layers size={18} className="text-teal-400" />
+      },
+      {
+        title: 'EXPEDIÇÃO (ENSAQUE)',
+        category: 'EXPEDIÇÃO',
+        match: ['EXPEDIÇÃO (ENSAQUE)', 'ENSAQUE', 'EXPEDIÇÃO DO PACKING', 'PACKING'],
+        themeColor: 'teal',
+        icon: <Layers size={18} className="text-teal-400" />
+      },
+      {
+        title: 'EXPEDIÇÃO (EMBARQUE)',
+        category: 'EXPEDIÇÃO',
+        match: ['EXPEDIÇÃO (EMBARQUE)', 'EMBARQUE', 'EXPEDIÇÃO DO BOX', 'BOX'],
+        themeColor: 'teal',
+        icon: <Truck size={18} className="text-teal-400" />
+      },
+      {
+        title: 'EMBALAGEM (COLETA / VÁCUO)',
+        category: 'EMBALAGEM',
+        match: ['EMBALAGEM (COLETA / VÁCUO)', 'COLETA', 'VÁCUO'],
+        themeColor: 'purple',
+        icon: <Package size={18} className="text-purple-400" />
+      },
     ];
 
-    return sectorsMap.map(s => {
-      const matched = filteredEntries.filter(e => s.match.some(m => (e.atividade || '').toUpperCase().includes(m.toUpperCase())));
-      const producao = matched.reduce((acc, curr) => acc + (curr.qtddSacas || 0), 0);
-      const horasProd = matched.reduce((acc, curr) => acc + timeToHours(curr.horasProducao || '00:00'), 0);
-      const horasSem = matched.reduce((acc, curr) => acc + timeToHours(curr.horasSemProducao || '00:00'), 0);
-      const totalH = horasProd + horasSem;
-      const sacasHora = horasProd > 0 ? Math.round(producao / horasProd) : 0;
-      const utilizacao = totalH > 0 ? Math.round((horasProd / totalH) * 100) : 0;
-      const detalhes = matched.map(m => m.detalhes).filter(Boolean).join(' | ') || (producao > 0 ? 'Concluído' : 'SEM MOVIMENTAÇÕES NO DIA');
+    const rebenTarget = loadRebeneficioTarget();
+
+    return activityConfigs.map(cfg => {
+      const matched = dayEntries.filter(e => {
+        const actUpper = (e.atividade || '').toUpperCase();
+        return cfg.match.some(m => actUpper.includes(m.toUpperCase()));
+      });
+
+      const producaoTotal = matched.reduce((acc, curr) => acc + getCleanSacas(curr), 0);
+      const isRebeneficioProd = cfg.title === 'REBENEFÍCIO (PRODUÇÃO)';
+      const isRepasse = cfg.title === 'REBENEFÍCIO (REPASSE)';
+      const isRecebimento = cfg.title === 'RECEBIMENTO';
+
+      let horasProdDec = 0;
+      let horasSemProdDec = 0;
+      let colaboradores = 0;
+
+      if (cfg.category === 'EMBALAGEM') {
+        const rawHorasProd = matched.reduce((acc, curr) => acc + timeToHours(curr.horasProducao), 0);
+        const entryWithJornada = matched.find(m => m.jornadaTotal && m.jornadaTotal !== '00:00') ||
+          dayEntries.find(m => m.jornadaTotal && m.jornadaTotal !== '00:00');
+        const jornadaD8 = entryWithJornada ? timeToHours(entryWithJornada.jornadaTotal!) : 8.8;
+        horasProdDec = Math.min(jornadaD8, rawHorasProd);
+        horasSemProdDec = Math.max(0, jornadaD8 - horasProdDec);
+        colaboradores = matched.length > 0 ? Math.max(...matched.map(m => m.numColab || 0), 1) : 0;
+      } else {
+        horasProdDec = matched.reduce((acc, curr) => acc + timeToHours(curr.horasProducao), 0);
+        horasSemProdDec = matched.reduce((acc, curr) => acc + timeToHours(curr.horasSemProducao), 0);
+        colaboradores = matched.reduce((acc, curr) => acc + (curr.numColab || 0), 0);
+      }
+
+      const qtddSacaHora = horasProdDec > 0 ? Math.round(producaoTotal / horasProdDec) : 0;
+
+      let eficiencia = 0;
+      if (cfg.category === 'REBENEFÍCIO') {
+        const metaHora = rebenTarget.metaPorHora || 64;
+        const metaPorColabHora = metaHora / 3;
+        const denominador = matched.reduce((acc, curr) => {
+          const hProd = timeToHours(curr.horasProducao);
+          const hSem = timeToHours(curr.horasSemProducao);
+          let tot = hProd + hSem;
+          if (tot === 0 && curr.jornadaTotal) tot = timeToHours(curr.jornadaTotal);
+          const col = curr.numColab || 1;
+          return acc + (tot * metaPorColabHora * col);
+        }, 0);
+        eficiencia = denominador > 0 ? Math.round((producaoTotal / denominador) * 100) : 0;
+      } else {
+        const totalJornada = horasProdDec + horasSemProdDec;
+        eficiencia = totalJornada > 0 ? Math.min(100, Math.round((horasProdDec / totalJornada) * 100)) : 0;
+      }
+
+      const clientes = Array.from(new Set(matched.map(m => m.clienteTerceiro).filter(Boolean))) as string[];
+      const rawDetalhes = matched.map(m => m.detalhes).filter(d => d && d !== '-' && d !== 'SEM MOVIMENTAÇÕES NO DIA').join(' | ');
+      const detalhes = rawDetalhes || 'SEM MOVIMENTAÇÕES NO DIA';
+
+      let statusText = 'Sem Movimentações';
+      if (producaoTotal > 0) {
+        if (isRecebimento) statusText = `Recebido: ${producaoTotal.toLocaleString('pt-BR')} sc`;
+        else if (isRepasse) statusText = `Retrabalho (${producaoTotal.toLocaleString('pt-BR')} sc)`;
+        else if (isRebeneficioProd) {
+          if (rebenTarget.metaDiaria > 0 && producaoTotal >= rebenTarget.metaDiaria) {
+            statusText = `Meta Atingida (${rebenTarget.metaDiaria.toLocaleString('pt-BR')} sc)`;
+          } else if (rebenTarget.metaDiaria > 0) {
+            statusText = rawDetalhes.length >= 3 ? `Justificado (${producaoTotal.toLocaleString('pt-BR')}/${rebenTarget.metaDiaria.toLocaleString('pt-BR')} sc)` : `Abaixo da Meta (${producaoTotal.toLocaleString('pt-BR')}/${rebenTarget.metaDiaria.toLocaleString('pt-BR')} sc)`;
+          } else {
+            statusText = `Produzido: ${producaoTotal.toLocaleString('pt-BR')} sc`;
+          }
+        } else {
+          statusText = `Atendido: ${producaoTotal.toLocaleString('pt-BR')} sc`;
+        }
+      }
 
       return {
-        setor: s.setor,
-        atividade: s.atividade,
-        producao,
-        horasProd,
-        horasSem,
-        sacasHora,
-        utilizacao,
+        title: cfg.title,
+        category: cfg.category,
+        themeColor: cfg.themeColor,
+        icon: cfg.icon,
+        producaoTotal,
+        qtddSacaHora,
+        horasComProd: hoursToTime(horasProdDec),
+        horasSemProd: hoursToTime(horasSemProdDec),
+        colaboradores,
+        eficiencia,
+        statusText,
         detalhes,
-        registros: matched.length,
+        clientes
       };
     });
-  }, [filteredEntries]);
+  }, [dayEntries]);
 
-  // Segregação Oficial Solicitada pela Gestão: CAPRICORNIO vs TERCEIROS (Volumes do dia, Volumes do mês, Acumulado ano)
-  const volumesSegregadosPeriodos = useMemo(() => {
-    const refDate = startDate || selectedDate || new Date().toISOString().slice(0, 10);
-    const refMonth = refDate.slice(0, 7);
-    const refYear = refDate.slice(0, 4);
+  // Totais Gerais
+  const totalDia = useMemo(() => sectorCards.reduce((acc, c) => acc + c.producaoTotal, 0), [sectorCards]);
+  const volumeProprioDia = useMemo(() => {
+    return dayEntries.filter(e => e.tipoOperacao !== 'TERCEIRO').reduce((acc, curr) => acc + getCleanSacas(curr), 0);
+  }, [dayEntries]);
+  const totalMes = useMemo(() => monthEntries.reduce((acc, curr) => acc + getCleanSacas(curr), 0), [monthEntries]);
+  const totalAno = useMemo(() => yearEntries.reduce((acc, curr) => acc + getCleanSacas(curr), 0), [yearEntries]);
 
-    // Entradas do Dia (ou do período selecionado de startDate a endDate)
-    const isSingleDay = startDate === endDate;
-    const entriesDia = isSingleDay
-      ? entries.filter(e => e.data === startDate)
-      : entries.filter(e => e.data && e.data >= startDate && e.data <= endDate);
+  // Pódio de Movimentações do Dia (Top atividades do dia)
+  const podiumDia = useMemo(() => {
+    return sectorCards
+      .filter(c => c.producaoTotal > 0)
+      .map(c => ({ name: c.title, volume: c.producaoTotal }))
+      .sort((a, b) => b.volume - a.volume);
+  }, [sectorCards]);
 
-    // Entradas do Mês de Referência
-    const entriesMes = entries.filter(e => e.data && e.data.startsWith(refMonth));
+  // Pódio da Semana (Semana de Domingo a Sábado)
+  const podiumSemana = useMemo(() => {
+    const activityNames = [
+      'RECEBIMENTO',
+      'REBENEFÍCIO (PRODUÇÃO)',
+      'REBENEFÍCIO (REPASSE)',
+      'EMBALAGEM (STICKERS / VDP)',
+      'EXPEDIÇÃO (PILHA SIMPLES)',
+      'EXPEDIÇÃO (ENSAQUE)',
+      'EXPEDIÇÃO (EMBARQUE)',
+      'EMBALAGEM (COLETA / VÁCUO)',
+    ];
 
-    // Extrator de quantidade de sacas sempre como número inteiro seguro
-    const getCleanSacas = (c: ProductionEntry): number => {
-      let val = Number(c.qtddSacas);
-      if (isNaN(val) || val <= 0) return 0;
-      if (val > 1000000) {
-        const s = String(val);
-        const match = s.match(/^(\d{1,5})0{6,}\d*$/);
-        return match ? parseInt(match[1], 10) : parseInt(s.slice(0, 4), 10);
-      }
-      return Math.round(val);
+    const matchers: Record<string, string[]> = {
+      'RECEBIMENTO': ['RECEBIMENTO'],
+      'REBENEFÍCIO (PRODUÇÃO)': ['REBENEFÍCIO (PRODUÇÃO)'],
+      'REBENEFÍCIO (REPASSE)': ['REBENEFÍCIO (REPASSE)'],
+      'EMBALAGEM (STICKERS / VDP)': ['EMBALAGEM (STICKERS / VDP)', 'APLICAÇÃO DE STICKERS', 'APLICAÇÃO DE VDP', 'STICKERS', 'VDP', 'TICKER BPP'],
+      'EXPEDIÇÃO (PILHA SIMPLES)': ['EXPEDIÇÃO (PILHA SIMPLES)', 'PILHA SIMPLES', 'PILHA SIMPLES (LIGA)'],
+      'EXPEDIÇÃO (ENSAQUE)': ['EXPEDIÇÃO (ENSAQUE)', 'ENSAQUE', 'EXPEDIÇÃO DO PACKING', 'PACKING'],
+      'EXPEDIÇÃO (EMBARQUE)': ['EXPEDIÇÃO (EMBARQUE)', 'EMBARQUE', 'EXPEDIÇÃO DO BOX', 'BOX'],
+      'EMBALAGEM (COLETA / VÁCUO)': ['EMBALAGEM (COLETA / VÁCUO)', 'COLETA', 'VÁCUO'],
     };
 
-    // Entradas do Ano de Referência
-    const entriesAno = entries.filter(e => e.data && e.data.startsWith(refYear));
+    const result = activityNames.map(act => {
+      const match = matchers[act];
+      const items = weekEntries.filter(e => {
+        const aUpper = (e.atividade || '').toUpperCase();
+        return match.some(m => aUpper.includes(m.toUpperCase()));
+      });
+      const vol = items.reduce((acc, curr) => acc + getCleanSacas(curr), 0);
+      return { name: act, volume: vol };
+    });
 
-    // CAPRICORNIO (Produção Própria)
-    const capDia = Math.round(entriesDia.filter(e => (e.tipoOperacao || 'PROPRIA') !== 'TERCEIRO').reduce((acc, c) => acc + getCleanSacas(c), 0));
-    const capMes = Math.round(entriesMes.filter(e => (e.tipoOperacao || 'PROPRIA') !== 'TERCEIRO').reduce((acc, c) => acc + getCleanSacas(c), 0));
-    const capAno = Math.round(entriesAno.filter(e => (e.tipoOperacao || 'PROPRIA') !== 'TERCEIRO').reduce((acc, c) => acc + getCleanSacas(c), 0));
+    return result.filter(r => r.volume > 0).sort((a, b) => b.volume - a.volume);
+  }, [weekEntries]);
 
-    // TERCEIROS (Prestação de Serviços)
-    const tercDia = Math.round(entriesDia.filter(e => e.tipoOperacao === 'TERCEIRO').reduce((acc, c) => acc + getCleanSacas(c), 0));
-    const tercMes = Math.round(entriesMes.filter(e => e.tipoOperacao === 'TERCEIRO').reduce((acc, c) => acc + getCleanSacas(c), 0));
-    const tercAno = Math.round(entriesAno.filter(e => e.tipoOperacao === 'TERCEIRO').reduce((acc, c) => acc + getCleanSacas(c), 0));
+  // Rebenefício Info
+  const rebeneficioInfo = useMemo(() => {
+    const prod = sectorCards[1]?.producaoTotal || 0;
+    const rep = sectorCards[2]?.producaoTotal || 0;
+    const tot = prod + rep;
+    const taxaRetrabalho = tot > 0 ? Math.round((rep / tot) * 100) : 0;
+    const target = loadRebeneficioTarget();
+    return {
+      producao: prod,
+      repasse: rep,
+      metaDiaria: target.metaDiaria || 800,
+      taxaRetrabalho
+    };
+  }, [sectorCards]);
 
-    // TOTAL CONSOLIDADO
-    const totalDia = Math.round(entriesDia.reduce((acc, c) => acc + getCleanSacas(c), 0));
-    const totalMes = Math.round(entriesMes.reduce((acc, c) => acc + getCleanSacas(c), 0));
-    const totalAno = Math.round(entriesAno.reduce((acc, c) => acc + getCleanSacas(c), 0));
+  // Terceiros e Parceiros (Dia, Mês e Acumulado Ano por Cliente)
+  const terceirosData = useMemo(() => {
+    // 1. Movimentações do Dia de Terceiros
+    const diaTercEntries = dayEntries.filter(e => e.tipoOperacao === 'TERCEIRO').map(e => ({
+      cliente: e.clienteTerceiro || 'Terceiro Não Especificado',
+      atividade: e.atividade || '-',
+      sacas: getCleanSacas(e),
+      guia: e.numGuia || '-',
+      detalhes: e.detalhes || '-'
+    }));
+
+    const volumeDia = diaTercEntries.reduce((acc, curr) => acc + curr.sacas, 0);
+
+    // 2. Volume do Mês de Terceiros
+    const mesTercEntries = monthEntries.filter(e => e.tipoOperacao === 'TERCEIRO');
+    const volumeMes = mesTercEntries.reduce((acc, curr) => acc + getCleanSacas(curr), 0);
+
+    // 3. Acumulado do Ano Separado por Cliente
+    const anoTercEntries = yearEntries.filter(e => e.tipoOperacao === 'TERCEIRO');
+    const volumeAno = anoTercEntries.reduce((acc, curr) => acc + getCleanSacas(curr), 0);
+
+    const clientMap = new Map<string, number>();
+    anoTercEntries.forEach(e => {
+      const cli = (e.clienteTerceiro || 'Não Especificado').trim();
+      clientMap.set(cli, (clientMap.get(cli) || 0) + getCleanSacas(e));
+    });
+
+    const acumuladoAnoClientes = Array.from(clientMap.entries()).map(([cliente, sacas]) => {
+      const participacao = volumeAno > 0 ? Math.round((sacas / volumeAno) * 100) : 0;
+      return { cliente, sacas, participacao };
+    }).sort((a, b) => b.sacas - a.sacas);
 
     return {
-      refDate,
-      refMonth,
-      refYear,
-      isSingleDay,
-      capricornio: { dia: capDia, mes: capMes, ano: capAno },
-      terceiros: { dia: tercDia, mes: tercMes, ano: tercAno },
-      consolidado: { dia: totalDia, mes: totalMes, ano: totalAno }
+      diaEntries: diaTercEntries,
+      volumeDia,
+      volumeMes,
+      volumeAno,
+      acumuladoAnoClientes,
     };
-  }, [entries, startDate, endDate, selectedDate]);
+  }, [dayEntries, monthEntries, yearEntries]);
 
-  // Dados para Boletim Semanal
-  const weeklyMatrix = useMemo(() => {
-    return getWeeklyMatrixFromEntries(entries, startDate || selectedDate);
-  }, [entries, startDate, selectedDate]);
-
-  // Exportar PDF
-  const handleExportPdf = () => {
-    if (filteredEntries.length === 0) {
-      addNotification?.('Nenhum registro encontrado no período selecionado para exportar.', 'error');
-      return;
-    }
-    exportProductionEntriesPDF(filteredEntries, `${startDate} a ${endDate}`);
-    addNotification?.('Exportação para PDF gerada com sucesso!', 'success');
-  };
-
-  // Gerador de Texto: Versão Resumida para WhatsApp (Estrutura Exigida pela Gestão)
+  // Gerador de Texto Formatado para WhatsApp (Estrutura Exata Solicitada pelo Usuário)
   const generateWhatsAppSummaryText = (): string => {
-    const dateLabel = startDate === endDate 
-      ? startDate.split('-').reverse().join('/') 
-      : `${startDate.split('-').reverse().join('/')} a ${endDate.split('-').reverse().join('/')}`;
+    const [y, m, d] = currentDate.split('-');
+    const dateBR = `${d}/${m}/${y}`;
+
+    // Status Setor: Recebimento
+    const rec = sectorCards[0];
+    const recText = rec && rec.producaoTotal > 0
+      ? `${rec.producaoTotal.toLocaleString('pt-BR')} sc${rec.detalhes && rec.detalhes !== 'SEM MOVIMENTAÇÕES NO DIA' ? ` (${rec.detalhes})` : ''}`
+      : 'Sem movimentações';
+
+    // Rebenefício: Produção e Repasse
+    const rebenProd = sectorCards[1];
+    const rebenRepasse = sectorCards[2];
+    const rebenProdText = rebenProd && rebenProd.producaoTotal > 0
+      ? `${rebenProd.producaoTotal.toLocaleString('pt-BR')} sc (${rebenProd.qtddSacaHora} sc/h${rebenProd.statusText ? ` - ${rebenProd.statusText}` : ''})`
+      : 'Sem movimentações';
+    const rebenRepText = rebenRepasse && rebenRepasse.producaoTotal > 0
+      ? `${rebenRepasse.producaoTotal.toLocaleString('pt-BR')} sc`
+      : 'Sem movimentações';
+
+    // Expedição: Pilha, Ensaque, Embarque
+    const expPilha = sectorCards[4];
+    const expEnsaque = sectorCards[5];
+    const expEmbarque = sectorCards[6];
+    const expTotal = (expPilha?.producaoTotal || 0) + (expEnsaque?.producaoTotal || 0) + (expEmbarque?.producaoTotal || 0);
+
+    // Embalagem: Stickers/VDP, Coleta/Vácuo
+    const embStickers = sectorCards[3];
+    const embColeta = sectorCards[7];
+    const embTotal = (embStickers?.producaoTotal || 0) + (embColeta?.producaoTotal || 0);
+
+    let text = `*📊 BOLETIM DIÁRIO DE PRODUÇÃO - TALOS*\n`;
+    text += `🗓 *Data:* ${dateBR}\n`;
+    text += `📦 *Movimentação Total do Dia:* *${totalDia.toLocaleString('pt-BR')}* sc\n\n`;
+
+    text += `*⚙️ STATUS POR SETOR:*\n`;
+    text += `• 📥 *Recebimento:* ${recText}\n`;
     
-    const { capricornio, terceiros, consolidado } = volumesSegregadosPeriodos;
+    text += `• ☕ *Rebenefício:*\n`;
+    text += `  - Produção: ${rebenProdText}\n`;
+    text += `  - Repasse: ${rebenRepText}\n`;
 
-    let text = `*📊 BOLETIM OPERACIONAL RESUMIDO - TALOS*\n`;
-    text += `🗓 *Período:* ${dateLabel}\n\n`;
-
-    text += `*🏢 CAPRICORNIO*\n`;
-    text += `• Volumes do dia: *${capricornio.dia.toLocaleString('pt-BR')}* sc\n`;
-    text += `• Volumes do mês: *${capricornio.mes.toLocaleString('pt-BR')}* sc\n`;
-    text += `• Acumulado ano: *${capricornio.ano.toLocaleString('pt-BR')}* sc\n\n`;
-
-    text += `*🤝 TERCEIROS*\n`;
-    text += `• Volumes do dia: *${terceiros.dia.toLocaleString('pt-BR')}* sc\n`;
-    text += `• Volumes do mês: *${terceiros.mes.toLocaleString('pt-BR')}* sc\n`;
-    text += `• Acumulado ano: *${terceiros.ano.toLocaleString('pt-BR')}* sc\n\n`;
-
-    text += `*📦 TOTAL CONSOLIDADO*\n`;
-    text += `• Volumes do dia: *${consolidado.dia.toLocaleString('pt-BR')}* sc\n`;
-    text += `• Volumes do mês: *${consolidado.mes.toLocaleString('pt-BR')}* sc\n`;
-    text += `• Acumulado ano: *${consolidado.ano.toLocaleString('pt-BR')}* sc\n\n`;
-
-    text += `*⚙️ DESTAQUES POR ATIVIDADE:*\n`;
-    const atividadesComProducao = sectorSummary.filter(s => s.producao > 0);
-    if (atividadesComProducao.length > 0) {
-      atividadesComProducao.forEach(s => {
-        text += `• *${s.atividade}:* ${s.producao.toLocaleString('pt-BR')} sc${s.sacasHora > 0 ? ` _(${s.sacasHora} sc/h)_` : ''}\n`;
-      });
+    text += `• 🚚 *Expedição:*\n`;
+    if (expTotal > 0) {
+      if (expPilha && expPilha.producaoTotal > 0) text += `  - Pilha Simples: ${expPilha.producaoTotal.toLocaleString('pt-BR')} sc\n`;
+      if (expEnsaque && expEnsaque.producaoTotal > 0) text += `  - Ensaque: ${expEnsaque.producaoTotal.toLocaleString('pt-BR')} sc\n`;
+      if (expEmbarque && expEmbarque.producaoTotal > 0) {
+        const clientesStr = expEmbarque.clientes && expEmbarque.clientes.length > 0 ? ` (Clientes: ${expEmbarque.clientes.join(', ')})` : '';
+        text += `  - Embarque: ${expEmbarque.producaoTotal.toLocaleString('pt-BR')} sc${clientesStr}\n`;
+      }
     } else {
-      text += `• _Sem movimentações de sacas no período selecionado_\n`;
+      text += `  - Sem movimentações\n`;
     }
 
-    text += `\n*⏱️ EFICIÊNCIA GERAL:*\n`;
-    text += `• *Produtividade Média:* ${metrics.produtividadeMedia} sc/h\n`;
-    text += `• *Taxa de Utilização:* ${metrics.taxaUtilizacao}%\n`;
-    text += `• *Horas Produtivas:* ${metrics.totalHorasProd.toFixed(1)}h | *Paradas:* ${metrics.totalHorasSemProd.toFixed(1)}h\n\n`;
+    text += `• 🏷️ *Embalagem:*\n`;
+    if (embTotal > 0) {
+      if (embStickers && embStickers.producaoTotal > 0) text += `  - Stickers / VDP: ${embStickers.producaoTotal.toLocaleString('pt-BR')} sc\n`;
+      if (embColeta && embColeta.producaoTotal > 0) text += `  - Coleta / Vácuo: ${embColeta.producaoTotal.toLocaleString('pt-BR')} sc\n`;
+    } else {
+      text += `  - Sem movimentações\n`;
+    }
+
+    text += `\n*🤝 TERCEIROS E PARCEIROS:*\n`;
+    if (terceirosData.volumeDia > 0) {
+      const tercClientes = Array.from(new Set(terceirosData.diaEntries.map(e => `${e.cliente} (${e.atividade}: ${e.sacas.toLocaleString('pt-BR')} sc)`))).join(', ');
+      text += `• Movimentação do Dia: *${terceirosData.volumeDia.toLocaleString('pt-BR')}* sc [${tercClientes}]\n`;
+    } else {
+      text += `• Movimentação do Dia: Sem movimentações\n`;
+    }
+    text += `• Volume do Mês: *${terceirosData.volumeMes.toLocaleString('pt-BR')}* sc\n`;
+    text += `• Acumulado do Ano: *${terceirosData.volumeAno.toLocaleString('pt-BR')}* sc\n\n`;
+
+    text += `📅 *Produtividade Mensal:* *${totalMes.toLocaleString('pt-BR')}* sacas acumuladas no mês.\n\n`;
     text += `_TALOS CMMS • Operações & Armazém_`;
 
     return text;
   };
 
-  // Gerador de Texto: Versão Completa para E-mail Corporativo (Estrutura Exigida pela Gestão)
-  const generateEmailFullText = (): string => {
-    const dateLabel = startDate === endDate 
-      ? startDate.split('-').reverse().join('/') 
-      : `${startDate.split('-').reverse().join('/')} a ${endDate.split('-').reverse().join('/')}`;
-    
-    const { capricornio, terceiros, consolidado, refYear } = volumesSegregadosPeriodos;
-
-    let text = `RELATÓRIO OPERACIONAL COMPLETO - REGISTRO DE PRODUÇÃO\n`;
-    text += `EMPRESA: CAPRICORNIO COFFEES • SISTEMA TALOS\n`;
-    text += `PERÍODO: ${dateLabel}\n`;
-    text += `TOTAL DE LANÇAMENTOS REGISTRADOS: ${metrics.count}\n`;
-    text += `DATA DE EMISSÃO: ${new Date().toLocaleString('pt-BR')}\n\n`;
-
-    text += `========================================================================\n`;
-    text += `1. CONSOLIDAÇÃO DE VOLUMES: CAPRICORNIO vs TERCEIROS\n`;
-    text += `========================================================================\n\n`;
-
-    text += `CAPRICORNIO\n`;
-    text += `• Volumes do dia: ${capricornio.dia.toLocaleString('pt-BR')} sacas\n`;
-    text += `• Volumes do mês: ${capricornio.mes.toLocaleString('pt-BR')} sacas\n`;
-    text += `• Acumulado ano: ${capricornio.ano.toLocaleString('pt-BR')} sacas (${refYear})\n\n`;
-
-    text += `TERCEIROS\n`;
-    text += `• Volumes do dia: ${terceiros.dia.toLocaleString('pt-BR')} sacas\n`;
-    text += `• Volumes do mês: ${terceiros.mes.toLocaleString('pt-BR')} sacas\n`;
-    text += `• Acumulado ano: ${terceiros.ano.toLocaleString('pt-BR')} sacas (${refYear})\n\n`;
-
-    text += `TOTAL GERAL CONSOLIDADO\n`;
-    text += `• Volumes do dia: ${consolidado.dia.toLocaleString('pt-BR')} sacas\n`;
-    text += `• Volumes do mês: ${consolidado.mes.toLocaleString('pt-BR')} sacas\n`;
-    text += `• Acumulado ano: ${consolidado.ano.toLocaleString('pt-BR')} sacas (${refYear})\n\n`;
-
-    text += `• Total de Horas com Produção Efetiva: ${metrics.totalHorasProd.toFixed(2)} horas\n`;
-    text += `• Total de Horas sem Produção (Ociosidade/Paradas): ${metrics.totalHorasSemProd.toFixed(2)} horas\n`;
-    text += `• Ritmo Médio Operacional: ${metrics.produtividadeMedia} sacas/hora\n`;
-    text += `• Taxa Geral de Utilização da Planta: ${metrics.taxaUtilizacao}%\n\n`;
-    text += `• Total de Horas sem Produção (Ociosidade/Paradas): ${metrics.totalHorasSemProd.toFixed(2)} horas\n`;
-    text += `• Ritmo Médio Operacional: ${metrics.produtividadeMedia} sacas/hora\n`;
-    text += `• Taxa Geral de Utilização da Planta: ${metrics.taxaUtilizacao}%\n\n`;
-
-    text += `========================================================================\n`;
-    text += `2. DETALHAMENTO ANALÍTICO POR SETOR E ATIVIDADE\n`;
-    text += `========================================================================\n`;
-    sectorSummary.forEach((row, idx) => {
-      text += `[${idx + 1}] Setor: ${row.setor} | Atividade: ${row.atividade}\n`;
-      text += `    • Volume: ${row.producao.toLocaleString('pt-BR')} sacas\n`;
-      text += `    • Tempo Produtivo: ${row.horasProd.toFixed(2)}h | Tempo Parado: ${row.horasSem.toFixed(2)}h\n`;
-      text += `    • Ritmo: ${row.sacasHora} sacas/h | Taxa de Utilização: ${row.utilizacao}%\n`;
-      if (row.detalhes && row.detalhes !== 'Concluído') {
-        text += `    • Observações / Lotes: ${row.detalhes}\n`;
-      }
-      text += `\n`;
-    });
-
-    const paradas = filteredEntries.filter(e => e.motivoParada && e.motivoParada.trim());
-    if (paradas.length > 0) {
-      text += `========================================================================\n`;
-      text += `3. OCORRÊNCIAS E MOTIVOS DE PARADA REGISTRADOS\n`;
-      text += `========================================================================\n`;
-      paradas.forEach(p => {
-        text += `• ${p.data} - ${p.setor} (${p.atividade}): ${p.motivoParada} [${p.horasSemProducao}h paradas]\n`;
-      });
-      text += `\n`;
-    }
-
-    text += `========================================================================\n`;
-    text += `Relatório analítico extraído da base oficial de dados do Sistema TALOS CMMS.\n`;
-
-    return text;
-  };
-
-  // Estados de feedback de cópia e modal de prévia
+  // Estados de feedback e modal
   const [copiedWhatsApp, setCopiedWhatsApp] = useState(false);
-  const [copiedEmail, setCopiedEmail] = useState(false);
-  const [previewModalType, setPreviewModalType] = useState<null | 'whatsapp' | 'email'>(null);
+  const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
 
-  // Compartilhar diretamente no WhatsApp via link oficial
-  const handleShareWhatsApp = () => {
-    const text = generateWhatsAppSummaryText();
-    const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
-    window.open(url, '_blank');
-    addNotification?.('Abrindo WhatsApp com boletim resumido...', 'info');
-  };
-
-  // Copiar versão Resumida (WhatsApp)
+  // Copiar para WhatsApp
   const handleCopyWhatsApp = async () => {
     const text = generateWhatsAppSummaryText();
     try {
       if (navigator.clipboard) await navigator.clipboard.writeText(text);
       setCopiedWhatsApp(true);
       setTimeout(() => setCopiedWhatsApp(false), 2500);
-      addNotification?.('Versão Resumida para WhatsApp copiada com sucesso!', 'success');
+      addNotification?.('Resumo do Boletim para WhatsApp copiado com sucesso!', 'success');
     } catch {
-      addNotification?.('Não foi possível copiar o texto automaticamente.', 'error');
+      addNotification?.('Não foi possível copiar automaticamente para a área de transferência.', 'error');
     }
   };
 
-  // Copiar versão Completa (E-mail)
-  const handleCopyEmail = async () => {
-    const text = generateEmailFullText();
-    try {
-      if (navigator.clipboard) await navigator.clipboard.writeText(text);
-      setCopiedEmail(true);
-      setTimeout(() => setCopiedEmail(false), 2500);
-      addNotification?.('Versão Completa para E-mail copiada com sucesso!', 'success');
-    } catch {
-      addNotification?.('Não foi possível copiar o texto automaticamente.', 'error');
-    }
+  // Compartilhar diretamente no WhatsApp Web/App
+  const handleShareWhatsApp = () => {
+    const text = generateWhatsAppSummaryText();
+    const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+    window.open(url, '_blank');
+    addNotification?.('Abrindo WhatsApp com o boletim diário...', 'info');
   };
 
-  // Abrir cliente padrão de e-mail (mailto)
-  const handleOpenEmailClient = () => {
-    const text = generateEmailFullText();
-    const dateLabel = startDate === endDate 
-      ? startDate.split('-').reverse().join('/') 
-      : `${startDate.split('-').reverse().join('/')} a ${endDate.split('-').reverse().join('/')}`;
-    const subject = `Boletim Operacional de Produção - ${dateLabel} - TALOS`;
-    window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+  // Exportar Relatório Oficial em PDF
+  const handleExportPdf = () => {
+    exportBoletimDiarioPDF({
+      date: currentDate,
+      sectorCards,
+      podiumDia,
+      podiumSemana,
+      semanaPeriodoStr,
+      rebeneficio: rebeneficioInfo,
+      terceiros: terceirosData,
+      totalDia,
+      totalMes,
+      totalAno,
+      volumeProprioDia
+    });
+    addNotification?.(`Boletim Diário de Produção (${currentDate.split('-').reverse().join('/')}) exportado com sucesso!`, 'success');
   };
 
   return (
     <div className="space-y-6">
-      {/* Top Filter and Mode Header Card */}
+      {/* Top Filter and Actions Header Card */}
       <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-3">
@@ -411,579 +518,535 @@ export const WarehouseReportsTab: React.FC<WarehouseReportsTabProps> = ({
             </div>
             <div>
               <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 uppercase tracking-wide">
-                Relatórios e Boletins Operacionais
+                Boletim Diário de Produção & Relatórios
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Consolidação executiva de volume de sacas, produtividade e aproveitamento de turno.
+                Visualização oficial das atividades do dia, pódios semanais, rebenefício e terceiros com exportação em PDF e WhatsApp.
               </p>
             </div>
           </div>
 
-          {/* Action Buttons: WhatsApp Resumido, E-mail Completo e PDF */}
+          {/* Action Buttons: WhatsApp e Exportar PDF */}
           <div className="flex flex-wrap items-center gap-2">
-            
-            {/* Bloco 1: WhatsApp (Versão Resumida) */}
+            {/* Bloco WhatsApp (Resumo Formatado) */}
             <div className="flex items-center rounded-xl bg-[#25D366]/10 dark:bg-[#25D366]/20 border border-[#25D366]/30 p-1 gap-1">
               <button
                 type="button"
                 onClick={handleShareWhatsApp}
                 className="px-3 py-1.5 rounded-lg bg-[#25D366] hover:bg-[#1EBE5D] text-white text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
-                title="Abrir WhatsApp Web/App com o Boletim Resumido pronto para envio"
+                title="Abrir no WhatsApp Web/App pronto para envio"
               >
                 <Share2 size={13} />
-                <span>WhatsApp (Resumo)</span>
+                <span>WhatsApp</span>
               </button>
               <button
                 type="button"
                 onClick={handleCopyWhatsApp}
                 className="p-1.5 rounded-lg hover:bg-[#25D366]/20 text-[#128C7E] dark:text-[#25D366] text-xs font-bold transition cursor-pointer"
-                title="Copiar texto resumido para WhatsApp"
+                title="Copiar texto formatado do resumo para WhatsApp"
               >
-                {copiedWhatsApp ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
+                {copiedWhatsApp ? <Check size={14} className="text-emerald-600 dark:text-emerald-400" /> : <Copy size={14} />}
               </button>
               <button
                 type="button"
-                onClick={() => setPreviewModalType('whatsapp')}
+                onClick={() => setIsPreviewModalOpen(true)}
                 className="p-1.5 rounded-lg hover:bg-[#25D366]/20 text-[#128C7E] dark:text-[#25D366] text-xs font-bold transition cursor-pointer"
-                title="Visualizar texto do WhatsApp antes de enviar"
+                title="Ver prévia do texto do WhatsApp"
               >
                 <FileText size={14} />
               </button>
             </div>
 
-            {/* Bloco 2: Exportar PDF */}
+            {/* Botão Exportar Relatório em PDF */}
             <button
               type="button"
               onClick={handleExportPdf}
-              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-xs font-black uppercase tracking-wider shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
-              title="Gerar e baixar relatório em PDF"
+              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-black uppercase tracking-wider shadow-sm transition-all flex items-center gap-1.5 cursor-pointer border border-blue-500"
+              title="Gerar e baixar o Boletim Diário em PDF oficial"
             >
               <Download size={14} />
-              <span>Exportar PDF</span>
+              <span>Exportar Relatório (PDF)</span>
             </button>
           </div>
         </div>
 
-        {/* Filters Controls Row */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
-          {/* Seletor de Tipo */}
-          <div>
-            <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
-              Tipo de Boletim
-            </label>
-            <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
+        {/* Date Selector Row */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+              <Calendar size={14} className="text-emerald-500" />
+              Data de Referência:
+            </span>
+
+            {/* Stepper com Botões Anterior, Input e Próximo */}
+            <div className="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-300 dark:border-slate-700">
               <button
                 type="button"
-                onClick={() => setReportType('daily')}
-                className={`py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                  reportType === 'daily'
-                    ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
-                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                }`}
+                onClick={handlePrevDay}
+                className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+                title="Dia Anterior"
               >
-                Boletim Diário
+                <ChevronLeft size={14} />
               </button>
+              <input
+                type="date"
+                value={currentDate}
+                onChange={e => setCurrentDate(e.target.value)}
+                className="bg-transparent text-xs font-black text-slate-900 dark:text-emerald-300 font-mono px-2 py-0.5 border-none outline-none cursor-pointer [color-scheme:dark]"
+              />
               <button
                 type="button"
-                onClick={() => setReportType('weekly')}
-                className={`py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                  reportType === 'weekly'
-                    ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
-                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                }`}
+                onClick={handleNextDay}
+                className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+                title="Próximo Dia"
               >
-                Boletim Semanal
+                <ChevronRight size={14} />
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={handleToday}
+              className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+            >
+              Hoje
+            </button>
           </div>
 
-          {/* Data Inicial */}
-          <div>
-            <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
-              Data Inicial
-            </label>
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-            />
-          </div>
-
-          {/* Data Final */}
-          <div>
-            <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
-              Data Final
-            </label>
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-            />
-          </div>
-
-          {/* Atalhos Rápidos */}
-          <div>
-            <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
-              Atalhos de Período
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setQuickPeriod('today')}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold cursor-pointer border border-slate-200 dark:border-slate-700"
-              >
-                Hoje
-              </button>
-              <button
-                type="button"
-                onClick={() => setQuickPeriod('week')}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold cursor-pointer border border-slate-200 dark:border-slate-700"
-              >
-                Esta Semana
-              </button>
-              <button
-                type="button"
-                onClick={() => setQuickPeriod('month')}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold cursor-pointer border border-slate-200 dark:border-slate-700"
-              >
-                Este Mês
-              </button>
-            </div>
+          {/* Quick Metrics Badges */}
+          <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
+            <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-bold">
+              Dia: {totalDia.toLocaleString('pt-BR')} sc
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 font-bold">
+              Mês: {totalMes.toLocaleString('pt-BR')} sc
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 font-bold">
+              Terc. Ano: {terceirosData.volumeAno.toLocaleString('pt-BR')} sc
+            </span>
           </div>
         </div>
+      </div>
 
-        {/* Filtros Secundários de Setor e Tipo de Operação */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1.5">
-              <span className="font-bold text-slate-500 dark:text-slate-400">Setor:</span>
-              <select
-                value={sectorFilter}
-                onChange={e => setSectorFilter(e.target.value)}
-                className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none"
-              >
-                <option value="ALL">Todos os Setores</option>
-                <option value="RECEBIMENTO">Recebimento</option>
-                <option value="REBENEFÍCIO">Rebenefício</option>
-                <option value="EXPEDIÇÃO">Expedição</option>
-                <option value="EMBALAGEM">Embalagem</option>
-              </select>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <span className="font-bold text-slate-500 dark:text-slate-400">Operação:</span>
-              <select
-                value={operacaoFilter}
-                onChange={e => setOperacaoFilter(e.target.value as any)}
-                className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none"
-              >
-                <option value="ALL">Todas as Operações</option>
-                <option value="PROPRIA">Própria (Capricornio)</option>
-                <option value="TERCEIRO">Terceiros</option>
-              </select>
-            </div>
-          </div>
-
-          <span className="text-slate-500 dark:text-slate-400 font-semibold">
-            {metrics.count} {metrics.count === 1 ? 'registro filtrado' : 'registros filtrados'}
+      {/* SEÇÃO 1: OS 8 CARDS DE ATIVIDADES OPERACIONAIS DO DIA */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h4 className="text-xs font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider flex items-center gap-2">
+            <Layers size={14} className="text-emerald-500" />
+            Atividades Operacionais do Dia ({currentDate.split('-').reverse().join('/')})
+          </h4>
+          <span className="text-[11px] text-slate-400 font-medium">
+            {sectorCards.filter(c => c.producaoTotal > 0).length} de 8 atividades com movimentação registrada
           </span>
         </div>
-      </div>
 
-      {/* Painel Estruturado Solicitado pela Gestão: CAPRICORNIO vs TERCEIROS (Volumes do dia, Mês e Ano) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Bloco 1: CAPRICORNIO */}
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800/60 shadow-sm space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-sky-100 dark:border-sky-900/50">
-            <div className="flex items-center gap-2">
-              <div className="p-2 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400">
-                <Building2 size={18} />
-              </div>
-              <div>
-                <h4 className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider">
-                  CAPRICORNIO
-                </h4>
-                <span className="text-[10px] text-slate-400 font-medium">Produção Própria</span>
-              </div>
-            </div>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-400 border border-sky-200 dark:border-sky-800 font-mono">
-              Própria
-            </span>
-          </div>
-          <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-              <span className="text-[9px] uppercase font-bold text-slate-400 block">
-                {volumesSegregadosPeriodos.isSingleDay ? 'Volumes do dia' : 'Volumes do período'}
-              </span>
-              <span className="text-sm sm:text-base font-black font-mono text-sky-600 dark:text-sky-400 block mt-0.5">
-                {volumesSegregadosPeriodos.capricornio.dia.toLocaleString('pt-BR')}
-              </span>
-              <span className="text-[9px] text-slate-400">sc</span>
-            </div>
-            <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-              <span className="text-[9px] uppercase font-bold text-slate-400 block">Volumes do mês</span>
-              <span className="text-sm sm:text-base font-black font-mono text-slate-900 dark:text-slate-100 block mt-0.5">
-                {volumesSegregadosPeriodos.capricornio.mes.toLocaleString('pt-BR')}
-              </span>
-              <span className="text-[9px] text-slate-400">sc</span>
-            </div>
-            <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-              <span className="text-[9px] uppercase font-bold text-slate-400 block">Acumulado ano</span>
-              <span className="text-sm sm:text-base font-black font-mono text-slate-900 dark:text-slate-100 block mt-0.5">
-                {volumesSegregadosPeriodos.capricornio.ano.toLocaleString('pt-BR')}
-              </span>
-              <span className="text-[9px] text-slate-400">sc ({volumesSegregadosPeriodos.refYear})</span>
-            </div>
-          </div>
-        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {sectorCards.map((card, idx) => {
+            const hasVol = card.producaoTotal > 0;
+            return (
+              <div 
+                key={idx}
+                className={`p-3.5 rounded-2xl border transition-all ${
+                  hasVol
+                    ? 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-800 shadow-xs'
+                    : 'bg-slate-50/60 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800/60 opacity-80'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center gap-2">
+                    <div className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800">
+                      {card.icon}
+                    </div>
+                    <div>
+                      <h5 className="text-[11px] font-black text-slate-900 dark:text-slate-100 leading-tight">
+                        {card.title}
+                      </h5>
+                      <span className="text-[9px] text-slate-400 font-medium uppercase tracking-wide">
+                        {card.category}
+                      </span>
+                    </div>
+                  </div>
+                  <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md ${
+                    hasVol 
+                      ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800' 
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
+                  }`}>
+                    {hasVol ? `${card.producaoTotal.toLocaleString('pt-BR')} sc` : '0 sc'}
+                  </span>
+                </div>
 
-        {/* Bloco 2: TERCEIROS */}
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-800/60 shadow-sm space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-purple-100 dark:border-purple-900/50">
-            <div className="flex items-center gap-2">
-              <div className="p-2 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400">
-                <Users size={18} />
-              </div>
-              <div>
-                <h4 className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider">
-                  TERCEIROS
-                </h4>
-                <span className="text-[10px] text-slate-400 font-medium">Prestação de Serviços</span>
-              </div>
-            </div>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-50 dark:bg-purple-950 text-purple-600 dark:text-purple-400 border border-purple-200 dark:border-purple-800 font-mono">
-              Parceiros
-            </span>
-          </div>
-          <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-              <span className="text-[9px] uppercase font-bold text-slate-400 block">
-                {volumesSegregadosPeriodos.isSingleDay ? 'Volumes do dia' : 'Volumes do período'}
-              </span>
-              <span className="text-sm sm:text-base font-black font-mono text-purple-600 dark:text-purple-400 block mt-0.5">
-                {volumesSegregadosPeriodos.terceiros.dia.toLocaleString('pt-BR')}
-              </span>
-              <span className="text-[9px] text-slate-400">sc</span>
-            </div>
-            <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-              <span className="text-[9px] uppercase font-bold text-slate-400 block">Volumes do mês</span>
-              <span className="text-sm sm:text-base font-black font-mono text-slate-900 dark:text-slate-100 block mt-0.5">
-                {volumesSegregadosPeriodos.terceiros.mes.toLocaleString('pt-BR')}
-              </span>
-              <span className="text-[9px] text-slate-400">sc</span>
-            </div>
-            <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-              <span className="text-[9px] uppercase font-bold text-slate-400 block">Acumulado ano</span>
-              <span className="text-sm sm:text-base font-black font-mono text-slate-900 dark:text-slate-100 block mt-0.5">
-                {volumesSegregadosPeriodos.terceiros.ano.toLocaleString('pt-BR')}
-              </span>
-              <span className="text-[9px] text-slate-400">sc ({volumesSegregadosPeriodos.refYear})</span>
-            </div>
-          </div>
-        </div>
+                <div className="pt-2 grid grid-cols-3 gap-1.5 text-center font-mono">
+                  <div className="p-1 rounded-lg bg-slate-50 dark:bg-slate-800/60">
+                    <span className="text-[8px] uppercase text-slate-400 block">Ritmo</span>
+                    <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200">
+                      {card.qtddSacaHora} <span className="text-[8px] font-normal text-slate-400">sc/h</span>
+                    </span>
+                  </div>
+                  <div className="p-1 rounded-lg bg-slate-50 dark:bg-slate-800/60">
+                    <span className="text-[8px] uppercase text-slate-400 block">Produtivo</span>
+                    <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                      {card.horasComProd}
+                    </span>
+                  </div>
+                  <div className="p-1 rounded-lg bg-slate-50 dark:bg-slate-800/60">
+                    <span className="text-[8px] uppercase text-slate-400 block">Parada</span>
+                    <span className="text-[11px] font-bold text-amber-500 dark:text-amber-400">
+                      {card.horasSemProd}
+                    </span>
+                  </div>
+                </div>
 
-        {/* Bloco 3: TOTAL CONSOLIDADO */}
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800/60 shadow-sm space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-emerald-100 dark:border-emerald-900/50">
-            <div className="flex items-center gap-2">
-              <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                <Layers size={18} />
+                <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px]">
+                  <span className="text-slate-400">
+                    {card.colaboradores} colab.
+                  </span>
+                  <span className={`font-semibold truncate max-w-[130px] ${
+                    hasVol ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'
+                  }`}>
+                    {card.statusText}
+                  </span>
+                </div>
               </div>
-              <div>
-                <h4 className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider">
-                  TOTAL CONSOLIDADO
-                </h4>
-                <span className="text-[10px] text-slate-400 font-medium">Geral da Unidade</span>
-              </div>
-            </div>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 font-mono">
-              Consolidado
-            </span>
-          </div>
-          <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-              <span className="text-[9px] uppercase font-bold text-slate-400 block">
-                {volumesSegregadosPeriodos.isSingleDay ? 'Volumes do dia' : 'Volumes do período'}
-              </span>
-              <span className="text-sm sm:text-base font-black font-mono text-emerald-600 dark:text-emerald-400 block mt-0.5">
-                {volumesSegregadosPeriodos.consolidado.dia.toLocaleString('pt-BR')}
-              </span>
-              <span className="text-[9px] text-slate-400">sc</span>
-            </div>
-            <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-              <span className="text-[9px] uppercase font-bold text-slate-400 block">Volumes do mês</span>
-              <span className="text-sm sm:text-base font-black font-mono text-slate-900 dark:text-slate-100 block mt-0.5">
-                {volumesSegregadosPeriodos.consolidado.mes.toLocaleString('pt-BR')}
-              </span>
-              <span className="text-[9px] text-slate-400">sc</span>
-            </div>
-            <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-              <span className="text-[9px] uppercase font-bold text-slate-400 block">Acumulado ano</span>
-              <span className="text-sm sm:text-base font-black font-mono text-slate-900 dark:text-slate-100 block mt-0.5">
-                {volumesSegregadosPeriodos.consolidado.ano.toLocaleString('pt-BR')}
-              </span>
-              <span className="text-[9px] text-slate-400">sc ({volumesSegregadosPeriodos.refYear})</span>
-            </div>
-          </div>
+            );
+          })}
         </div>
       </div>
 
-      {/* KPI Cards Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Total Sacas */}
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3">
-          <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-            <Layers size={22} />
-          </div>
-          <div>
-            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-              Volume Total
-            </span>
-            <div className="text-xl font-black font-mono text-slate-900 dark:text-slate-100">
-              {metrics.totalSacas.toLocaleString('pt-BR')} <span className="text-xs font-normal text-slate-400">sc</span>
+      {/* SEÇÃO 2: PÓDIOS DO DIA E DA SEMANA + REBENEFÍCIO */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {/* Pódio do Dia */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center gap-2">
+              <div className="p-2 rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/20">
+                <Award size={18} />
+              </div>
+              <div>
+                <h4 className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-wide">
+                  Pódio do Dia
+                </h4>
+                <span className="text-[10px] text-slate-400">Ranking por volume movimentado</span>
+              </div>
             </div>
-            <span className="text-[10px] text-slate-500">
-              {metrics.sacasProprias.toLocaleString('pt-BR')} própr. • {metrics.sacasTerceiros.toLocaleString('pt-BR')} terc.
+            <span className="text-xs font-mono font-bold text-emerald-500">
+              {totalDia.toLocaleString('pt-BR')} sc
             </span>
+          </div>
+
+          <div className="space-y-2">
+            {podiumDia.length > 0 ? (
+              podiumDia.map((item, idx) => {
+                const pct = totalDia > 0 ? Math.round((item.volume / totalDia) * 100) : 0;
+                return (
+                  <div key={idx} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-200">
+                        <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black ${
+                          idx === 0 ? 'bg-amber-400 text-amber-950' : idx === 1 ? 'bg-slate-300 text-slate-900' : idx === 2 ? 'bg-amber-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
+                        }`}>
+                          {idx + 1}
+                        </span>
+                        <span className="truncate max-w-[170px]">{item.name}</span>
+                      </div>
+                      <span className="font-mono font-black text-slate-900 dark:text-slate-100">
+                        {item.volume.toLocaleString('pt-BR')} <span className="text-[10px] font-normal text-slate-400">sc ({pct}%)</span>
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                      <div 
+                        className={`h-full rounded-full ${idx === 0 ? 'bg-amber-500' : idx === 1 ? 'bg-sky-500' : 'bg-emerald-500'}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="py-6 text-center text-xs text-slate-400">
+                Sem movimentações de sacas no dia selecionado.
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Produtividade */}
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3">
-          <div className="p-3 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
-            <TrendingUp size={22} />
-          </div>
-          <div>
-            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-              Ritmo Médio
-            </span>
-            <div className="text-xl font-black font-mono text-slate-900 dark:text-slate-100">
-              {metrics.produtividadeMedia} <span className="text-xs font-normal text-slate-400">sc/h</span>
+        {/* Pódio da Semana (Domingo a Sábado) */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center gap-2">
+              <div className="p-2 rounded-xl bg-sky-500/10 text-sky-500 border border-sky-500/20">
+                <Calendar size={18} />
+              </div>
+              <div>
+                <h4 className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-wide">
+                  Pódio da Semana
+                </h4>
+                <span className="text-[10px] text-slate-400">{semanaPeriodoStr}</span>
+              </div>
             </div>
-            <span className="text-[10px] text-slate-500">
-              baseado em {metrics.totalHorasProd.toFixed(1)}h produtivas
+            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-400 border border-sky-200 dark:border-sky-800">
+              Dom a Sáb
             </span>
+          </div>
+
+          <div className="space-y-2">
+            {podiumSemana.length > 0 ? (
+              podiumSemana.map((item, idx) => {
+                const totalSemana = podiumSemana.reduce((acc, curr) => acc + curr.volume, 0);
+                const pct = totalSemana > 0 ? Math.round((item.volume / totalSemana) * 100) : 0;
+                return (
+                  <div key={idx} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-200">
+                        <span className="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center justify-center text-[10px] font-black">
+                          {idx + 1}
+                        </span>
+                        <span className="truncate max-w-[170px]">{item.name}</span>
+                      </div>
+                      <span className="font-mono font-black text-slate-900 dark:text-slate-100">
+                        {item.volume.toLocaleString('pt-BR')} <span className="text-[10px] font-normal text-slate-400">sc</span>
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                      <div 
+                        className="h-full rounded-full bg-sky-500"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="py-6 text-center text-xs text-slate-400">
+                Sem movimentações na semana correspondente.
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Taxa de Utilização */}
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3">
-          <div className="p-3 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400">
-            <Clock size={22} />
-          </div>
-          <div>
-            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-              Aproveitamento
-            </span>
-            <div className="text-xl font-black font-mono text-slate-900 dark:text-slate-100">
-              {metrics.taxaUtilizacao}%
+        {/* Rebenefício: Produção vs Repasse */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center gap-2">
+              <div className="p-2 rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/20">
+                <Coffee size={18} />
+              </div>
+              <div>
+                <h4 className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-wide">
+                  Rebenefício: Produção vs Repasse
+                </h4>
+                <span className="text-[10px] text-slate-400">Eficiência e taxa de retrabalho</span>
+              </div>
             </div>
-            <span className="text-[10px] text-slate-500">
-              {metrics.totalHorasSemProd.toFixed(1)}h ociosas / paradas
+            <span className="text-xs font-mono font-bold text-amber-500">
+              {(rebeneficioInfo.producao + rebeneficioInfo.repasse).toLocaleString('pt-BR')} sc
             </span>
           </div>
-        </div>
 
-        {/* Operação Terceiros */}
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3">
-          <div className="p-3 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
-            <Building2 size={22} />
-          </div>
-          <div>
-            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-              Participação Terceiros
-            </span>
-            <div className="text-xl font-black font-mono text-slate-900 dark:text-slate-100">
-              {metrics.totalSacas > 0 ? Math.round((metrics.sacasTerceiros / metrics.totalSacas) * 100) : 0}%
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="p-3 rounded-xl bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60">
+              <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300 uppercase block">
+                Produção Efetiva
+              </span>
+              <span className="text-lg font-black font-mono text-amber-600 dark:text-amber-400 block mt-0.5">
+                {rebeneficioInfo.producao.toLocaleString('pt-BR')} <span className="text-[10px] font-normal text-slate-400">sc</span>
+              </span>
+              <span className="text-[10px] text-slate-500">
+                Meta: {rebeneficioInfo.metaDiaria.toLocaleString('pt-BR')} sc
+              </span>
             </div>
-            <span className="text-[10px] text-slate-500">
-              {metrics.sacasTerceiros.toLocaleString('pt-BR')} sacas processadas
-            </span>
+
+            <div className="p-3 rounded-xl bg-rose-50/60 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60">
+              <span className="text-[10px] font-bold text-rose-700 dark:text-rose-300 uppercase block">
+                Repasse (Retrabalho)
+              </span>
+              <span className="text-lg font-black font-mono text-rose-600 dark:text-rose-400 block mt-0.5">
+                {rebeneficioInfo.repasse.toLocaleString('pt-BR')} <span className="text-[10px] font-normal text-slate-400">sc</span>
+              </span>
+              <span className="text-[10px] text-slate-500">
+                Taxa: {rebeneficioInfo.taxaRetrabalho}% do volume
+              </span>
+            </div>
+          </div>
+
+          {/* Barra de Proporção Visual */}
+          <div className="pt-2 space-y-1">
+            <div className="flex items-center justify-between text-[11px] font-bold">
+              <span className="text-amber-600 dark:text-amber-400">
+                Produção: {100 - rebeneficioInfo.taxaRetrabalho}%
+              </span>
+              <span className="text-rose-600 dark:text-rose-400">
+                Repasse: {rebeneficioInfo.taxaRetrabalho}%
+              </span>
+            </div>
+            <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden flex">
+              <div 
+                className="h-full bg-amber-500 transition-all"
+                style={{ width: `${100 - rebeneficioInfo.taxaRetrabalho}%` }}
+              />
+              <div 
+                className="h-full bg-rose-500 transition-all"
+                style={{ width: `${rebeneficioInfo.taxaRetrabalho}%` }}
+              />
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Main Report Content */}
-      {reportType === 'daily' ? (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
-          <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/50">
+      {/* SEÇÃO 3: TERCEIROS E PARCEIROS (DIA, MÊS E ACUMULADO DO ANO POR CLIENTE) */}
+      <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-800/60 shadow-sm space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-purple-100 dark:border-purple-900/50">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
+              <Users size={20} />
+            </div>
             <div>
-              <h4 className="text-sm font-black uppercase text-slate-900 dark:text-slate-100 tracking-wider">
-                Boletim Diário Consolidado por Atividade
+              <h4 className="text-sm font-black text-slate-900 dark:text-slate-100 uppercase tracking-wide">
+                Prestação de Serviços a Terceiros e Parceiros
               </h4>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Visualização estruturada dos setores com totais de sacas e ritmos operacionais.
+                Movimentação do dia filtrado, volume mensal e acumulado anual consolidado por cliente parceiro.
               </p>
             </div>
-            <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800">
-              Período: {startDate} até {endDate}
-            </span>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px]">
-                <tr>
-                  <th className="py-3 px-4">Setor</th>
-                  <th className="py-3 px-4">Atividade Operacional</th>
-                  <th className="py-3 px-4 text-right">Volume (Sacas)</th>
-                  <th className="py-3 px-4 text-right">Horas Prod.</th>
-                  <th className="py-3 px-4 text-right">Horas Parada</th>
-                  <th className="py-3 px-4 text-right">Ritmo (sc/h)</th>
-                  <th className="py-3 px-4 text-right">Utilização</th>
-                  <th className="py-3 px-4">Observações e Paradas</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {sectorSummary.map((row, idx) => (
-                  <tr 
-                    key={idx}
-                    className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
-                  >
-                    <td className="py-3 px-4 font-bold text-slate-700 dark:text-slate-300">
-                      {row.setor}
-                    </td>
-                    <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100">
-                      {row.atividade}
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono font-black text-slate-900 dark:text-slate-100">
-                      {row.producao.toLocaleString('pt-BR')}
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono text-slate-700 dark:text-slate-300">
-                      {row.horasProd.toFixed(1)}h
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono text-slate-500">
-                      {row.horasSem.toFixed(1)}h
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                      {row.sacasHora}
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono font-bold text-purple-600 dark:text-purple-400">
-                      {row.utilizacao}%
-                    </td>
-                    <td className="py-3 px-4 text-slate-500 dark:text-slate-400 max-w-xs truncate">
-                      {row.detalhes}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot className="bg-slate-50 dark:bg-slate-800/90 font-black text-slate-900 dark:text-slate-100 border-t-2 border-slate-200 dark:border-slate-700">
-                <tr>
-                  <td colSpan={2} className="py-3 px-4 uppercase tracking-wider text-xs">
-                    Total Geral do Período
-                  </td>
-                  <td className="py-3 px-4 text-right font-mono text-sm text-emerald-600 dark:text-emerald-400">
-                    {metrics.totalSacas.toLocaleString('pt-BR')} sc
-                  </td>
-                  <td className="py-3 px-4 text-right font-mono text-xs">
-                    {metrics.totalHorasProd.toFixed(1)}h
-                  </td>
-                  <td className="py-3 px-4 text-right font-mono text-xs text-slate-500">
-                    {metrics.totalHorasSemProd.toFixed(1)}h
-                  </td>
-                  <td className="py-3 px-4 text-right font-mono text-xs text-emerald-600 dark:text-emerald-400">
-                    {metrics.produtividadeMedia} sc/h
-                  </td>
-                  <td className="py-3 px-4 text-right font-mono text-xs text-purple-600 dark:text-purple-400">
-                    {metrics.taxaUtilizacao}%
-                  </td>
-                  <td className="py-3 px-4 text-slate-400 font-normal">
-                    {metrics.count} lançamentos consolidados
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        </div>
-      ) : (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm space-y-4 p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div>
-              <h4 className="text-sm font-black uppercase text-slate-900 dark:text-slate-100 tracking-wider">
-                Matriz de Produção Semanal
-              </h4>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Distribuição diária de sacas de Segunda a Domingo.
-              </p>
-            </div>
-            <span className="text-xs font-mono font-bold text-slate-500">
-              Semana de Referência: {startDate}
+          <div className="flex items-center gap-2 font-mono text-xs">
+            <span className="px-2.5 py-1 rounded-lg bg-purple-50 dark:bg-purple-950 text-purple-600 dark:text-purple-400 border border-purple-200 dark:border-purple-800 font-bold">
+              Dia: {terceirosData.volumeDia.toLocaleString('pt-BR')} sc
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-400 border border-sky-200 dark:border-sky-800 font-bold">
+              Mês: {terceirosData.volumeMes.toLocaleString('pt-BR')} sc
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 font-bold">
+              Ano: {terceirosData.volumeAno.toLocaleString('pt-BR')} sc
             </span>
           </div>
+        </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px]">
-                <tr>
-                  <th className="py-3 px-4">Setor</th>
-                  <th className="py-3 px-4">Atividade</th>
-                  <th className="py-3 px-3 text-right">Seg</th>
-                  <th className="py-3 px-3 text-right">Ter</th>
-                  <th className="py-3 px-3 text-right">Qua</th>
-                  <th className="py-3 px-3 text-right">Qui</th>
-                  <th className="py-3 px-3 text-right">Sex</th>
-                  <th className="py-3 px-3 text-right">Sáb</th>
-                  <th className="py-3 px-3 text-right">Dom</th>
-                  <th className="py-3 px-4 text-right font-black">Total Semanal</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {weeklyMatrix.rows.map((row: any, idx: number) => (
-                  <tr key={idx} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                    <td className="py-3 px-4 font-bold text-slate-700 dark:text-slate-300">{row.setor}</td>
-                    <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100">{row.atividade}</td>
-                    <td className="py-3 px-3 text-right font-mono">{row.seg ? row.seg.toLocaleString('pt-BR') : '-'}</td>
-                    <td className="py-3 px-3 text-right font-mono">{row.ter ? row.ter.toLocaleString('pt-BR') : '-'}</td>
-                    <td className="py-3 px-3 text-right font-mono">{row.qua ? row.qua.toLocaleString('pt-BR') : '-'}</td>
-                    <td className="py-3 px-3 text-right font-mono">{row.qui ? row.qui.toLocaleString('pt-BR') : '-'}</td>
-                    <td className="py-3 px-3 text-right font-mono">{row.sex ? row.sex.toLocaleString('pt-BR') : '-'}</td>
-                    <td className="py-3 px-3 text-right font-mono">{row.sab ? row.sab.toLocaleString('pt-BR') : '-'}</td>
-                    <td className="py-3 px-3 text-right font-mono">{row.dom ? row.dom.toLocaleString('pt-BR') : '-'}</td>
-                    <td className="py-3 px-4 text-right font-mono font-black text-emerald-600 dark:text-emerald-400">
-                      {row.total ? row.total.toLocaleString('pt-BR') : '0'} sc
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {/* Sub-bloco 1: Movimentação de Terceiros do Dia */}
+          <div className="space-y-2">
+            <h5 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center justify-between">
+              <span>Movimentação do Dia ({currentDate.split('-').reverse().join('/')})</span>
+              <span className="text-[10px] text-purple-600 dark:text-purple-400 font-mono">
+                {terceirosData.diaEntries.length} lançamento(s)
+              </span>
+            </h5>
+
+            {terceirosData.diaEntries.length > 0 ? (
+              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 font-bold uppercase text-[10px]">
+                    <tr>
+                      <th className="py-2 px-3">Cliente Parceiro</th>
+                      <th className="py-2 px-3">Atividade</th>
+                      <th className="py-2 px-3 text-right">Volume</th>
+                      <th className="py-2 px-3">Guia / Lote</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {terceirosData.diaEntries.map((e, idx) => (
+                      <tr key={idx} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
+                        <td className="py-2 px-3 font-bold text-slate-900 dark:text-slate-100">
+                          {e.cliente}
+                        </td>
+                        <td className="py-2 px-3 text-slate-700 dark:text-slate-300">
+                          {e.atividade}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono font-black text-purple-600 dark:text-purple-400">
+                          {e.sacas.toLocaleString('pt-BR')} sc
+                        </td>
+                        <td className="py-2 px-3 text-slate-400 font-mono text-[11px]">
+                          {e.guia}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="p-6 rounded-xl border border-dashed border-slate-300 dark:border-slate-800 text-center space-y-1">
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-400 block">
+                  Sem movimentações de terceiros no dia
+                </span>
+                <span className="text-[10px] text-slate-400">
+                  Todas as movimentações deste dia foram de operação 100% própria.
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Sub-bloco 2: Acúmulo do Ano Separado por Cliente */}
+          <div className="space-y-2">
+            <h5 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center justify-between">
+              <span>Acúmulo do Ano Separado por Cliente ({currentYear})</span>
+              <span className="text-[10px] text-slate-400 font-mono">
+                {terceirosData.acumuladoAnoClientes.length} parceiro(s)
+              </span>
+            </h5>
+
+            {terceirosData.acumuladoAnoClientes.length > 0 ? (
+              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 max-h-[260px] overflow-y-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 font-bold uppercase text-[10px] sticky top-0">
+                    <tr>
+                      <th className="py-2 px-3">Pos.</th>
+                      <th className="py-2 px-3">Cliente / Parceiro</th>
+                      <th className="py-2 px-3 text-right">Volume no Ano</th>
+                      <th className="py-2 px-3 text-right">Participação</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {terceirosData.acumuladoAnoClientes.map((c, idx) => (
+                      <tr key={idx} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
+                        <td className="py-2 px-3 font-mono font-bold text-slate-400 text-center w-8">
+                          {idx + 1}º
+                        </td>
+                        <td className="py-2 px-3 font-bold text-slate-900 dark:text-slate-100">
+                          {c.cliente}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono font-black text-slate-900 dark:text-slate-100">
+                          {c.sacas.toLocaleString('pt-BR')} sc
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono text-slate-500">
+                          {c.participacao}%
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="p-6 rounded-xl border border-dashed border-slate-300 dark:border-slate-800 text-center text-xs text-slate-400">
+                Nenhum lançamento de terceiros registrado no ano de {currentYear}.
+              </div>
+            )}
           </div>
         </div>
-      )}
-      {/* Modal de Pré-visualização Flutuante */}
-      {previewModalType !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200">
+      </div>
+
+      {/* Modal de Pré-visualização Flutuante do WhatsApp */}
+      {isPreviewModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs animate-in fade-in duration-200">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
             {/* Modal Header */}
-            <div className={`px-6 py-4 flex items-center justify-between border-b ${
-              previewModalType === 'whatsapp' 
-                ? 'bg-[#25D366]/10 border-[#25D366]/20' 
-                : 'bg-indigo-500/10 border-indigo-500/20'
-            }`}>
+            <div className="px-6 py-4 flex items-center justify-between border-b bg-[#25D366]/10 border-[#25D366]/20">
               <div className="flex items-center gap-3">
-                <div className={`p-2 rounded-xl text-white ${
-                  previewModalType === 'whatsapp' ? 'bg-[#25D366]' : 'bg-indigo-600'
-                }`}>
+                <div className="p-2 rounded-xl text-white bg-[#25D366]">
                   <FileText size={18} />
                 </div>
                 <div>
                   <h4 className="text-sm font-black text-slate-900 dark:text-slate-100 uppercase tracking-wide">
-                    {previewModalType === 'whatsapp' 
-                      ? 'Pré-visualização: WhatsApp (Versão Resumida)' 
-                      : 'Pré-visualização: E-mail (Versão Completa)'}
+                    Pré-visualização: Resumo Formatado para WhatsApp
                   </h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {previewModalType === 'whatsapp' 
-                      ? 'Texto conciso formatado com negrito e destaques para envio rápido.' 
-                      : 'Texto analítico tabular com todas as métricas, setores e paradas.'}
+                    Texto oficial com status por setor, pódios, terceiros e produtividade mensal.
                   </p>
                 </div>
               </div>
 
               <button
                 type="button"
-                onClick={() => setPreviewModalType(null)}
+                onClick={() => setIsPreviewModalOpen(false)}
                 className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
                 title="Fechar"
               >
@@ -993,45 +1056,37 @@ export const WarehouseReportsTab: React.FC<WarehouseReportsTabProps> = ({
 
             {/* Modal Content */}
             <div className="p-6 overflow-y-auto flex-1 bg-slate-950">
-              <pre className={`font-mono text-xs leading-relaxed whitespace-pre-wrap select-all ${
-                'text-emerald-300'
-              }`}>
-                generateWhatsAppSummaryText()
+              <pre className="font-mono text-xs leading-relaxed whitespace-pre-wrap select-all text-emerald-300">
+                {generateWhatsAppSummaryText()}
               </pre>
             </div>
 
             {/* Modal Footer Actions */}
             <div className="px-6 py-4 bg-slate-50 dark:bg-slate-900/80 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
               <span className="text-[11px] text-slate-400 font-medium">
-                {previewModalType === 'whatsapp' 
-                  ? 'Pronto para colar em grupos ou enviar via Web WhatsApp.' 
-                  : 'Pronto para colar no corpo da sua mensagem de e-mail corporativo.'}
+                Pronto para copiar e colar diretamente no grupo ou chat.
               </span>
 
               <div className="flex items-center gap-2">
-                {previewModalType === 'whatsapp' && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={handleCopyWhatsApp}
-                      className="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
-                    >
-                      {copiedWhatsApp ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
-                      <span>{copiedWhatsApp ? 'Copiado!' : 'Copiar Texto'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleShareWhatsApp();
-                        setPreviewModalType(null);
-                      }}
-                      className="px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-sm"
-                    >
-                      <Share2 size={14} />
-                      <span>Abrir no WhatsApp</span>
-                    </button>
-                  </>
-                )}
+                <button
+                  type="button"
+                  onClick={handleCopyWhatsApp}
+                  className="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  {copiedWhatsApp ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
+                  <span>{copiedWhatsApp ? 'Copiado!' : 'Copiar Texto'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleShareWhatsApp();
+                    setIsPreviewModalOpen(false);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-sm"
+                >
+                  <Share2 size={14} />
+                  <span>Abrir no WhatsApp</span>
+                </button>
               </div>
             </div>
           </div>

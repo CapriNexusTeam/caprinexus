@@ -790,3 +790,396 @@ export const exportDashboardPDF = ({
   const fileName = `Dashboard_Executivo_CAPRI_NEXUS_${selectedDate}_${escopoAnalise}.pdf`;
   doc.save(fileName);
 };
+
+/**
+ * Parâmetros para o Boletim Diário Oficial de Produção em PDF
+ */
+export interface BoletimDiarioSectorItem {
+  title: string;
+  category: string;
+  producaoTotal: number;
+  qtddSacaHora: number;
+  horasComProd: string;
+  horasSemProd: string;
+  colaboradores: number;
+  eficiencia: number;
+  statusText: string;
+  detalhes: string;
+}
+
+export interface ExportBoletimDiarioPDFParams {
+  date: string;
+  sectorCards: BoletimDiarioSectorItem[];
+  podiumDia: { name: string; volume: number }[];
+  podiumSemana: { name: string; volume: number }[];
+  semanaPeriodoStr: string;
+  rebeneficio: {
+    producao: number;
+    repasse: number;
+    metaDiaria: number;
+    taxaRetrabalho: number;
+  };
+  terceiros: {
+    diaEntries: {
+      cliente: string;
+      atividade: string;
+      sacas: number;
+      guia: string;
+      detalhes: string;
+    }[];
+    volumeDia: number;
+    volumeMes: number;
+    volumeAno: number;
+    acumuladoAnoClientes: {
+      cliente: string;
+      sacas: number;
+      participacao: number;
+    }[];
+  };
+  totalDia: number;
+  totalMes: number;
+  totalAno: number;
+  volumeProprioDia: number;
+}
+
+/**
+ * Gera e baixa o PDF oficial do Boletim Diário de Produção Operacional
+ */
+export const exportBoletimDiarioPDF = ({
+  date,
+  sectorCards,
+  podiumDia,
+  podiumSemana,
+  semanaPeriodoStr,
+  rebeneficio,
+  terceiros,
+  totalDia,
+  totalMes,
+  totalAno,
+  volumeProprioDia
+}: ExportBoletimDiarioPDFParams) => {
+  const doc = new jsPDF({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const now = new Date();
+  const emissionDate = now.toLocaleDateString('pt-BR') + ' às ' + now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const dataFormatada = formatDateBR(date);
+
+  // ==========================================
+  // PÁGINA 1: CABEÇALHO, ATIVIDADES DO DIA, PÓDIOS E REBENEFÍCIO
+  // ==========================================
+
+  // Banner Superior
+  doc.setFillColor(15, 23, 42); // slate-900
+  doc.rect(0, 0, 297, 24, 'F');
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(12);
+  doc.setFont('helvetica', 'bold');
+  doc.text('BOLETIM DIÁRIO DE PRODUÇÃO OPERACIONAL', 14, 9);
+
+  doc.setFontSize(8);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(148, 163, 184); // slate-400
+  doc.text(`CAPRICORNIO COFFEES • SISTEMA TALOS • DATA DE REFERÊNCIA: ${dataFormatada} • EMISSÃO: ${emissionDate}`, 14, 16);
+
+  // Badges Consolidados (Topo Direito)
+  doc.setFillColor(30, 41, 59); // slate-800
+  doc.roundedRect(165, 3.5, 118, 17, 2, 2, 'F');
+
+  doc.setFontSize(7);
+  doc.setTextColor(148, 163, 184);
+  doc.text('MOVIMENTAÇÃO DIA', 170, 8.5);
+  doc.text('PRODUÇÃO PRÓPRIA', 205, 8.5);
+  doc.text('TERCEIROS (DIA)', 240, 8.5);
+  doc.text('TOTAL NO MÊS', 265, 8.5);
+
+  doc.setFontSize(9.5);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(52, 211, 153); // emerald-400
+  doc.text(`${formatNumberBR(totalDia)} sc`, 170, 15.5);
+
+  doc.setTextColor(56, 189, 248); // sky-400
+  doc.text(`${formatNumberBR(volumeProprioDia)} sc`, 205, 15.5);
+
+  doc.setTextColor(192, 132, 252); // purple-400
+  doc.text(`${formatNumberBR(terceiros.volumeDia)} sc`, 240, 15.5);
+
+  doc.setTextColor(251, 191, 36); // amber-400
+  doc.text(`${formatNumberBR(totalMes)} sc`, 265, 15.5);
+
+  // TÍTULO DA SEÇÃO 1: ATIVIDADES DO DIA
+  doc.setFillColor(30, 41, 59);
+  doc.rect(14, 27, 269, 5.5, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(8);
+  doc.setFont('helvetica', 'bold');
+  doc.text(`1. MOVIMENTAÇÕES E ATIVIDADES OPERACIONAIS DO DIA (${dataFormatada})`, 17, 30.8);
+
+  // Tabela das 8 Atividades
+  const sectorTableHead = [
+    ['Setor / Atividade', 'Volume (sc)', 'Ritmo (sc/h)', 'Horas C/Prod.', 'Horas Parada', 'Colab.', 'Eficiência', 'Status / Situação', 'Observações / Lotes / Clientes']
+  ];
+
+  const sectorTableBody = sectorCards.map(s => [
+    s.title,
+    s.producaoTotal > 0 ? `${formatNumberBR(s.producaoTotal)} sc` : '-',
+    s.qtddSacaHora > 0 ? `${formatNumberBR(s.qtddSacaHora)} sc/h` : '-',
+    s.horasComProd || '00:00',
+    s.horasSemProd || '00:00',
+    s.colaboradores > 0 ? `${s.colaboradores}` : '-',
+    s.eficiencia > 0 ? `${s.eficiencia}%` : '-',
+    s.statusText || 'Sem Movimentação',
+    s.detalhes !== 'SEM MOVIMENTAÇÕES NO DIA' ? s.detalhes : '-'
+  ]);
+
+  autoTable(doc, {
+    head: sectorTableHead,
+    body: sectorTableBody,
+    startY: 34,
+    theme: 'grid',
+    headStyles: {
+      fillColor: [15, 23, 42],
+      textColor: [255, 255, 255],
+      fontSize: 7,
+      fontStyle: 'bold',
+      halign: 'center',
+      cellPadding: 1.8
+    },
+    bodyStyles: {
+      fontSize: 6.8,
+      cellPadding: 1.5,
+      textColor: [30, 41, 59],
+      valign: 'middle'
+    },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+    columnStyles: {
+      0: { cellWidth: 50, fontStyle: 'bold' },
+      1: { cellWidth: 22, halign: 'center', fontStyle: 'bold' },
+      2: { cellWidth: 20, halign: 'center' },
+      3: { cellWidth: 19, halign: 'center' },
+      4: { cellWidth: 19, halign: 'center' },
+      5: { cellWidth: 13, halign: 'center' },
+      6: { cellWidth: 16, halign: 'center' },
+      7: { cellWidth: 35, halign: 'left' },
+      8: { cellWidth: 75, halign: 'left' }
+    },
+    margin: { left: 14, right: 14 }
+  });
+
+  const finalYPage1 = (doc as any).lastAutoTable.finalY + 5;
+
+  // TÍTULO DA SEÇÃO 2: PÓDIOS DO DIA E DA SEMANA + REBENEFÍCIO
+  doc.setFillColor(30, 41, 59);
+  doc.rect(14, finalYPage1, 269, 5.5, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(8);
+  doc.setFont('helvetica', 'bold');
+  doc.text(`2. PÓDIOS DE PRODUTIVIDADE E REBENEFÍCIO (PRODUÇÃO vs REPASSE)`, 17, finalYPage1 + 3.8);
+
+  // Sub-tabela 1: Pódio do Dia (Top 5)
+  const topDiaRows = podiumDia.slice(0, 5).map((p, idx) => [
+    `${idx + 1}º`,
+    p.name,
+    `${formatNumberBR(p.volume)} sc`
+  ]);
+
+  autoTable(doc, {
+    head: [['Pos.', 'Atividade no Dia', 'Volume']],
+    body: topDiaRows.length > 0 ? topDiaRows : [['-', 'Sem movimentação no dia', '0 sc']],
+    startY: finalYPage1 + 7,
+    theme: 'grid',
+    headStyles: { fillColor: [16, 185, 129], textColor: [255, 255, 255], fontSize: 6.8, halign: 'center', fontStyle: 'bold' },
+    bodyStyles: { fontSize: 6.5, cellPadding: 1.3 },
+    columnStyles: {
+      0: { cellWidth: 12, halign: 'center', fontStyle: 'bold' },
+      1: { cellWidth: 46, fontStyle: 'bold' },
+      2: { cellWidth: 26, halign: 'center', fontStyle: 'bold' }
+    },
+    tableWidth: 84,
+    margin: { left: 14 }
+  });
+
+  // Sub-tabela 2: Pódio da Semana (Domingo a Sábado)
+  const topSemanaRows = podiumSemana.slice(0, 5).map((p, idx) => [
+    `${idx + 1}º`,
+    p.name,
+    `${formatNumberBR(p.volume)} sc`
+  ]);
+
+  autoTable(doc, {
+    head: [[`Pos.`, `Semana: ${semanaPeriodoStr}`, 'Volume']],
+    body: topSemanaRows.length > 0 ? topSemanaRows : [['-', 'Sem movimentação na semana', '0 sc']],
+    startY: finalYPage1 + 7,
+    theme: 'grid',
+    headStyles: { fillColor: [14, 165, 233], textColor: [255, 255, 255], fontSize: 6.8, halign: 'center', fontStyle: 'bold' },
+    bodyStyles: { fontSize: 6.5, cellPadding: 1.3 },
+    columnStyles: {
+      0: { cellWidth: 12, halign: 'center', fontStyle: 'bold' },
+      1: { cellWidth: 54, fontStyle: 'bold' },
+      2: { cellWidth: 26, halign: 'center', fontStyle: 'bold' }
+    },
+    tableWidth: 92,
+    margin: { left: 102 }
+  });
+
+  // Sub-tabela 3: Rebenefício (Produção vs Repasse)
+  const rebenRows = [
+    ['Produção Efetiva', `${formatNumberBR(rebeneficio.producao)} sc`, rebeneficio.metaDiaria > 0 ? `Meta: ${formatNumberBR(rebeneficio.metaDiaria)} sc` : 'Sob Demanda'],
+    ['Repasse (Retrabalho)', `${formatNumberBR(rebeneficio.repasse)} sc`, `Taxa: ${rebeneficio.taxaRetrabalho}%`],
+    ['Total Rebeneficiado', `${formatNumberBR(rebeneficio.producao + rebeneficio.repasse)} sc`, '100%']
+  ];
+
+  autoTable(doc, {
+    head: [['Rebenefício', 'Volume', 'Indicador']],
+    body: rebenRows,
+    startY: finalYPage1 + 7,
+    theme: 'grid',
+    headStyles: { fillColor: [245, 158, 11], textColor: [255, 255, 255], fontSize: 6.8, halign: 'center', fontStyle: 'bold' },
+    bodyStyles: { fontSize: 6.5, cellPadding: 1.3 },
+    columnStyles: {
+      0: { cellWidth: 38, fontStyle: 'bold' },
+      1: { cellWidth: 26, halign: 'center', fontStyle: 'bold' },
+      2: { cellWidth: 25, halign: 'center' }
+    },
+    tableWidth: 89,
+    margin: { left: 198 }
+  });
+
+  // ==========================================
+  // PÁGINA 2: SEÇÃO DE TERCEIROS E PARCEIROS
+  // ==========================================
+  doc.addPage();
+
+  // Banner Topo Página 2
+  doc.setFillColor(15, 23, 42);
+  doc.rect(0, 0, 297, 24, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(12);
+  doc.setFont('helvetica', 'bold');
+  doc.text('BOLETIM DIÁRIO - TERCEIROS E PARCEIROS', 14, 9);
+
+  doc.setFontSize(8);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(148, 163, 184);
+  doc.text(`DISCRIMINAÇÃO DE PRESTAÇÃO DE SERVIÇOS • REFERÊNCIA: ${dataFormatada} • ANO: ${date.slice(0, 4)}`, 14, 16);
+
+  // Badges Terceiros Topo
+  doc.setFillColor(30, 41, 59);
+  doc.roundedRect(165, 3.5, 118, 17, 2, 2, 'F');
+
+  doc.setFontSize(7);
+  doc.setTextColor(148, 163, 184);
+  doc.text('TERCEIROS NO DIA', 170, 8.5);
+  doc.text('TERCEIROS NO MÊS', 205, 8.5);
+  doc.text('ACUMULADO NO ANO', 242, 8.5);
+
+  doc.setFontSize(9.5);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(192, 132, 252); // purple-400
+  doc.text(`${formatNumberBR(terceiros.volumeDia)} sc`, 170, 15.5);
+
+  doc.setTextColor(56, 189, 248); // sky-400
+  doc.text(`${formatNumberBR(terceiros.volumeMes)} sc`, 205, 15.5);
+
+  doc.setTextColor(52, 211, 153); // emerald-400
+  doc.text(`${formatNumberBR(terceiros.volumeAno)} sc`, 242, 15.5);
+
+  // TÍTULO DA SEÇÃO 3: MOVIMENTAÇÃO DO DIA DE TERCEIROS
+  doc.setFillColor(30, 41, 59);
+  doc.rect(14, 27, 269, 5.5, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(8);
+  doc.setFont('helvetica', 'bold');
+  doc.text(`3. MOVIMENTAÇÕES EXCLUSIVAS DE TERCEIROS NO DIA (${dataFormatada})`, 17, 30.8);
+
+  const tercDiaRows = terceiros.diaEntries.map(e => [
+    e.cliente || 'Terceiro Não Especificado',
+    e.atividade,
+    `${formatNumberBR(e.sacas)} sc`,
+    e.guia || '-',
+    e.detalhes || '-'
+  ]);
+
+  autoTable(doc, {
+    head: [['Cliente / Parceiro', 'Atividade Realizada', 'Volume (sc)', 'Guia / Lote', 'Detalhes da Operação']],
+    body: tercDiaRows.length > 0 ? tercDiaRows : [['Nenhum terceiro', 'Sem movimentações de terceiros no dia', '0 sc', '-', 'Operação 100% própria']],
+    startY: 34,
+    theme: 'grid',
+    headStyles: { fillColor: [124, 58, 237], textColor: [255, 255, 255], fontSize: 7, halign: 'center', fontStyle: 'bold' },
+    bodyStyles: { fontSize: 6.8, cellPadding: 1.5, valign: 'middle' },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+    columnStyles: {
+      0: { cellWidth: 55, fontStyle: 'bold' },
+      1: { cellWidth: 50, fontStyle: 'bold' },
+      2: { cellWidth: 26, halign: 'center', fontStyle: 'bold' },
+      3: { cellWidth: 30, halign: 'center' },
+      4: { cellWidth: 108, halign: 'left' }
+    },
+    margin: { left: 14, right: 14 }
+  });
+
+  const finalYTercDia = (doc as any).lastAutoTable.finalY + 6;
+
+  // TÍTULO DA SEÇÃO 4: ACUMULADO DO ANO POR CLIENTE
+  doc.setFillColor(30, 41, 59);
+  doc.rect(14, finalYTercDia, 269, 5.5, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(8);
+  doc.setFont('helvetica', 'bold');
+  doc.text(`4. ACUMULADO ANUAL DE TERCEIROS SEPARADO POR CLIENTE (${date.slice(0, 4)})`, 17, finalYTercDia + 3.8);
+
+  const tercAnoRows = terceiros.acumuladoAnoClientes.map((c, idx) => [
+    `${idx + 1}º`,
+    c.cliente,
+    `${formatNumberBR(c.sacas)} sc`,
+    `${c.participacao}% do volume de terceiros`,
+    c.sacas >= 10000 ? 'Parceiro Estratégico' : c.sacas >= 3000 ? 'Ativo Regular' : 'Operação Pontual'
+  ]);
+
+  autoTable(doc, {
+    head: [['Pos.', 'Cliente Terceiro / Cooperativa / Parceiro', 'Total Acumulado no Ano', 'Participação (%)', 'Classificação']],
+    body: tercAnoRows.length > 0 ? tercAnoRows : [['-', 'Nenhum registro de terceiro no ano', '0 sc', '0%', '-']],
+    startY: finalYTercDia + 7,
+    theme: 'grid',
+    headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontSize: 7, halign: 'center', fontStyle: 'bold' },
+    bodyStyles: { fontSize: 6.8, cellPadding: 1.5, valign: 'middle' },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+    columnStyles: {
+      0: { cellWidth: 14, halign: 'center', fontStyle: 'bold' },
+      1: { cellWidth: 95, fontStyle: 'bold' },
+      2: { cellWidth: 45, halign: 'center', fontStyle: 'bold' },
+      3: { cellWidth: 50, halign: 'center' },
+      4: { cellWidth: 65, halign: 'center' }
+    },
+    margin: { left: 14, right: 14 }
+  });
+
+  // ==========================================
+  // RODAPÉ E NUMERAÇÃO DE PÁGINAS
+  // ==========================================
+  const pageCount = (doc as any).internal.getNumberOfPages();
+  for (let i = 1; i <= pageCount; i++) {
+    doc.setPage(i);
+    doc.setFontSize(7);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(148, 163, 184);
+    doc.text(
+      `TALOS CMMS • Capricornio Coffees • Boletim Diário de Produção • Página ${i} de ${pageCount}`,
+      14,
+      doc.internal.pageSize.height - 6
+    );
+    doc.text(
+      `Gerado eletronicamente em ${emissionDate} • Data Ref: ${dataFormatada}`,
+      doc.internal.pageSize.width - 14,
+      doc.internal.pageSize.height - 6,
+      { align: 'right' }
+    );
+  }
+
+  const fileName = `Boletim_Diario_Producao_${date}.pdf`;
+  doc.save(fileName);
+};

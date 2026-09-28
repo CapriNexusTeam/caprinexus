@@ -13,7 +13,6 @@ import {
   SectorTargetConfig,
   parseDateSafe
 } from '../../services/warehouseData';
-import { exportDashboardPDF, DashboardSectorPdfItem } from '../../services/pdfExportService';
 import { Card } from '../ui';
 import { 
   ResponsiveContainer, 
@@ -986,44 +985,6 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
     };
   }, [dayEntries]);
 
-  // Trigger Comprehensive PDF Export for Dashboard with ALL screen data
-  const handleExportDashboardPDF = () => {
-    const pdfSectorItems: DashboardSectorPdfItem[] = sectorCards.map(c => ({
-      setor: c.title,
-      category: c.category,
-      producaoTotal: c.producaoTotal,
-      qtddSacaHora: c.qtddSacaHora,
-      horasComProd: c.horasComProd,
-      horasSemProd: c.horasSemProd,
-      colaboradores: c.colaboradores,
-      eficiencia: c.eficiencia,
-      metaDiaria: c.title === 'REBENEFÍCIO (PRODUÇÃO)' ? rebeneficioTarget.metaDiaria : c.targetConfig.metaDiaria,
-      metaPorHora: c.title === 'REBENEFÍCIO (PRODUÇÃO)' ? rebeneficioTarget.metaPorHora : c.targetConfig.metaPorHora,
-      horarioConfig: `${c.targetConfig.horaInicio} - ${c.targetConfig.horaFim}`,
-      statusMeta: c.statusText,
-      detalhes: c.detalhes,
-    }));
-
-    exportDashboardPDF({
-      selectedDate,
-      escopoAnalise: dashboardOperacaoFilter,
-      volumeDiaTotal,
-      metaRebeneficioDiaria: rebeneficioTarget.metaDiaria,
-      metaRebeneficioHora: rebeneficioTarget.metaPorHora,
-      horarioOperacao: `${rebeneficioTarget.horaInicio} - ${rebeneficioTarget.horaFim}`,
-      volumeSegregado,
-      comparativoPeriodoData,
-      sectorData: pdfSectorItems,
-      monthlyBreakdown,
-      totalMensalAcumulado,
-      formattedMonthYear,
-      dailyChartData,
-      weeklyRanking: podiumWeeklyData,
-      rebeneficioLineData,
-      dayEntries,
-      dailyStoppages: dailyStoppages.list,
-    });
-  };
 
   // Helper de renderização: Card Total Consolidado
   const renderCardConsolidado = () => (
@@ -1402,16 +1363,6 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
 
 
 
-            {/* Botão Exportar PDF */}
-            <button
-              type="button"
-              onClick={handleExportDashboardPDF}
-              className="h-14 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-bold shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0 border border-blue-400"
-              title="Exportar Relatório Executivo em PDF deste Dashboard"
-            >
-              <Download size={14} />
-              <span>Exportar PDF</span>
-            </button>
           </div>
         </div>
       </Card>
