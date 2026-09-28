@@ -34,6 +34,7 @@ import { WarehouseQuickNCModal } from './WarehouseQuickNCModal';
 import { WarehouseProductionReportModal } from './WarehouseProductionReportModal';
 import { WarehouseCustomExporterModal } from './WarehouseCustomExporterModal';
 import { WarehouseImportExcelModal, downloadDailyEntryTemplate } from './WarehouseImportExcelModal';
+import { WarehouseBackupRestoreModal } from './WarehouseBackupRestoreModal';
 import { 
   WarehouseBatchActionsBar, 
   BatchDateModal, 
@@ -83,6 +84,7 @@ import {
   Zap,
   Building2,
   Users,
+  Database,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
@@ -3289,6 +3291,7 @@ export const WarehouseDailyEntryTab: React.FC<WarehouseDailyEntryTabProps> = ({
   // Batch, Grid, Lock & Sort States
   const [isQuickGridOpen, setIsQuickGridOpen] = useState(false);
   const [isImportExcelOpen, setIsImportExcelOpen] = useState(false);
+  const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState(false);
   const [isOeeModalOpen, setIsOeeModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [isCustomExportOpen, setIsCustomExportOpen] = useState(false);
@@ -4379,6 +4382,17 @@ export const WarehouseDailyEntryTab: React.FC<WarehouseDailyEntryTabProps> = ({
                 <Table size={13} />
                 <span>Matriz de Lançamento</span>
               </button>
+
+              {/* Central de Backup e Restauração Button */}
+              <button
+                type="button"
+                onClick={() => setIsBackupRestoreOpen(true)}
+                className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-sm shrink-0 border border-indigo-500"
+                title="Central de Backup Diário e Restauração de Dados"
+              >
+                <Database size={13} />
+                <span>Backup & Restauração</span>
+              </button>
             </div>
           </div>
 
@@ -5178,6 +5192,17 @@ export const WarehouseDailyEntryTab: React.FC<WarehouseDailyEntryTabProps> = ({
         existingIds={entries.map(e => e.id)}
         existingEntries={entries}
         defaultDate={selectedDate}
+      />
+
+      {/* Modal Central de Backup & Restauração */}
+      <WarehouseBackupRestoreModal
+        isOpen={isBackupRestoreOpen}
+        onClose={() => setIsBackupRestoreOpen(false)}
+        entries={entries}
+        onRefreshEntries={() => {
+          window.dispatchEvent(new CustomEvent('talos_data_updated', { detail: { module: 'warehouse' } }));
+        }}
+        addNotification={addNotification}
       />
 
       {/* Modal de Limpeza Operacional (Zerar Banco de Testes) */}

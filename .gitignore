@@ -28,3 +28,7 @@ dist-ssr/
 # Scratch and temporary scripts
 scratch/
 .tempmediaStorage/
+
+# Database daily backup dumps (saved in OneDrive)
+backups/*.json
+backups/*.xlsx
