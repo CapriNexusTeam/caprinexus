@@ -3,17 +3,13 @@ import {
   Users,
   Building2,
   Tag,
-  AlertTriangle,
-  CheckCircle2,
   Plus,
   Trash2,
   Edit2,
   Check,
   X,
   RotateCcw,
-  Search,
   Layers,
-  Sparkles,
   Info
 } from 'lucide-react';
 import { PlanoCadastrosConfig } from '../types';
@@ -55,20 +51,6 @@ const COLUMNS: ColumnConfig[] = [
     singular: 'Categoria',
     icon: Tag,
     badgeBg: 'bg-amber-600'
-  },
-  {
-    key: 'prioridades',
-    title: 'PRIORIDADES',
-    singular: 'Prioridade',
-    icon: AlertTriangle,
-    badgeBg: 'bg-rose-600'
-  },
-  {
-    key: 'status',
-    title: 'STATUS',
-    singular: 'Status',
-    icon: CheckCircle2,
-    badgeBg: 'bg-emerald-600'
   }
 ];
 
@@ -88,15 +70,6 @@ export const PlanoCadastrosTab: React.FC<Props> = ({
 
   // Estado para inclusão rápida por coluna
   const [newValues, setNewValues] = useState<Record<keyof PlanoCadastrosConfig, string>>({
-    setores: '',
-    colaboradores: '',
-    categorias: '',
-    prioridades: '',
-    status: ''
-  });
-
-  // Filtro de busca individual por coluna
-  const [searchTerms, setSearchTerms] = useState<Record<keyof PlanoCadastrosConfig, string>>({
     setores: '',
     colaboradores: '',
     categorias: '',
@@ -130,11 +103,9 @@ export const PlanoCadastrosTab: React.FC<Props> = ({
   };
 
   const totalCadastros =
-    cadastrosConfig.setores.length +
-    cadastrosConfig.colaboradores.length +
-    cadastrosConfig.categorias.length +
-    cadastrosConfig.prioridades.length +
-    cadastrosConfig.status.length;
+    (cadastrosConfig.setores?.length || 0) +
+    (cadastrosConfig.colaboradores?.length || 0) +
+    (cadastrosConfig.categorias?.length || 0);
 
   return (
     <div className="space-y-6">
@@ -153,7 +124,7 @@ export const PlanoCadastrosTab: React.FC<Props> = ({
                 </span>
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Altere ou cadastre itens livremente. As opções salvas aqui alimentam automaticamente a criação de ações (<strong>+ Nova Ação</strong>), matriz 5W2H e filtros do sistema.
+                Cadastre e edite livremente os <strong>Setores</strong>, <strong>Colaboradores</strong> e <strong>Categorias</strong>. As opções salvas aqui alimentam a criação de ações (<strong>+ Nova Ação</strong>), o Painel 5W2H e os filtros.
               </p>
             </div>
           </div>
@@ -163,37 +134,32 @@ export const PlanoCadastrosTab: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => {
-              if (window.confirm('Deseja restaurar todas as listas de opções para o padrão oficial original?')) {
+              if (window.confirm('Deseja restaurar as listas de setores, colaboradores e categorias para o padrão inicial?')) {
                 onResetDefaults();
               }
             }}
             className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer shadow-sm"
-            title="Restaura todos os setores, colaboradores, categorias, prioridades e status padrão"
+            title="Restaura setores, colaboradores e categorias para o padrão"
           >
             <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
-            <span>Restaurar Padrões Globais</span>
+            <span>Restaurar Padrões</span>
           </button>
         </div>
       </div>
 
-      {/* Grid de 5 Colunas (Estilo Planilha Oficial da Imagem) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4.5">
+      {/* Grid de 3 Colunas: SETORES, COLABORADORES, CATEGORIAS */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {COLUMNS.map(col => {
           const list = cadastrosConfig[col.key] || [];
-          const query = (searchTerms[col.key] || '').toLowerCase().trim();
-          const filteredIndices = list
-            .map((item, idx) => ({ item, originalIdx: idx }))
-            .filter(({ item }) => !query || item.toLowerCase().includes(query));
-
           const IconComponent = col.icon;
 
           return (
             <div
               key={col.key}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden flex flex-col min-h-[580px]"
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden flex flex-col min-h-[560px]"
             >
-              {/* Cabeçalho da Coluna (Azul Royal no estilo da imagem de referência) */}
-              <div className="bg-[#1b5e91] dark:bg-[#124268] text-white px-4 py-3 flex items-center justify-between border-b border-blue-900/30">
+              {/* Cabeçalho da Coluna (Azul Royal no padrão de layout homologado) */}
+              <div className="bg-[#1b5e91] dark:bg-[#124268] text-white px-4 py-3.5 flex items-center justify-between border-b border-blue-900/30">
                 <div className="flex items-center gap-2">
                   <IconComponent className="w-4 h-4 text-blue-200" />
                   <span className="font-extrabold text-sm tracking-wide text-white uppercase">
@@ -219,7 +185,7 @@ export const PlanoCadastrosTab: React.FC<Props> = ({
                 </div>
               </div>
 
-              {/* Input de Adicionar Novo Item */}
+              {/* Input de Adicionar Novo Item (+ Maiszinho) */}
               <div className="p-3 bg-slate-50 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800">
                 <form
                   onSubmit={(e) => handleAddSubmit(col.key, e)}
@@ -243,41 +209,16 @@ export const PlanoCadastrosTab: React.FC<Props> = ({
                     <Plus className="w-4 h-4" />
                   </button>
                 </form>
-
-                {/* Filtro de Busca na coluna se tiver mais de 8 itens */}
-                {list.length > 8 && (
-                  <div className="relative mt-2">
-                    <Search className="w-3 h-3 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      placeholder="Filtrar nesta lista..."
-                      value={searchTerms[col.key]}
-                      onChange={(e) =>
-                        setSearchTerms(prev => ({ ...prev, [col.key]: e.target.value }))
-                      }
-                      className="w-full text-[11px] bg-white/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-md pl-7 pr-2 py-1 text-slate-700 dark:text-slate-300 placeholder-slate-400 focus:outline-none"
-                    />
-                    {searchTerms[col.key] && (
-                      <button
-                        type="button"
-                        onClick={() => setSearchTerms(prev => ({ ...prev, [col.key]: '' }))}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                      >
-                        <X className="w-2.5 h-2.5" />
-                      </button>
-                    )}
-                  </div>
-                )}
               </div>
 
               {/* Lista dos Itens Cadastrados (Item a Item) */}
               <div className="flex-1 overflow-y-auto max-h-[560px] divide-y divide-slate-100 dark:divide-slate-800/60 p-1">
-                {filteredIndices.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-slate-400 dark:text-slate-500">
-                    {searchTerms[col.key] ? 'Nenhum resultado' : 'Nenhum item cadastrado'}
+                {list.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-slate-400 dark:text-slate-500">
+                    Nenhum item cadastrado
                   </div>
                 ) : (
-                  filteredIndices.map(({ item, originalIdx }) => {
+                  list.map((item, originalIdx) => {
                     const isEditing =
                       editingItem?.key === col.key && editingItem?.index === originalIdx;
 
@@ -379,8 +320,8 @@ export const PlanoCadastrosTab: React.FC<Props> = ({
               </div>
 
               {/* Rodapé da Coluna */}
-              <div className="p-2 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-200 dark:border-slate-800 text-[10px] text-slate-400 text-center font-mono">
-                Total: {list.length} itens
+              <div className="p-2.5 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-200 dark:border-slate-800 text-[10px] text-slate-400 text-center font-mono">
+                Total: {list.length} {list.length === 1 ? 'item' : 'itens'}
               </div>
             </div>
           );
@@ -393,7 +334,7 @@ export const PlanoCadastrosTab: React.FC<Props> = ({
         <div>
           <p className="font-semibold">Sincronização Automática com Ações e Filtros</p>
           <p className="text-[11px] text-indigo-700 dark:text-indigo-300 mt-0.5 leading-relaxed">
-            Todas as inclusões, edições de nome e exclusões feitas nesta aba são salvas automaticamente e refletidas de imediato nas opções dos formulários de <strong>+ Nova Ação</strong>, <strong>Painel 5W2H</strong> e nos filtros de pesquisa da planilha mestre.
+            Todas as inclusões, edições de nome e exclusões feitas nos <strong>Setores</strong>, <strong>Colaboradores</strong> e <strong>Categorias</strong> são salvas de imediato e refletidas automaticamente nos formulários de criação de ação, no <strong>Painel 5W2H</strong> e nos filtros da planilha mestre.
           </p>
         </div>
       </div>

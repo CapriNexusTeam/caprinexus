@@ -33,7 +33,11 @@ import {
   ShieldAlert,
   ChevronDown,
   ChevronUp,
-  Tag
+  Tag,
+  LayoutGrid,
+  List,
+  Trash2,
+  ArrowUpDown
 } from 'lucide-react';
 
 interface Plano5W2HTabProps {
@@ -58,6 +62,12 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
   const activePriorities = cadastrosConfig?.prioridades || ['Baixa', 'Média', 'Alta', 'Crítica'];
   const activeStatuses = cadastrosConfig?.status || ['Não Iniciado', 'Em Andamento', 'Concluído', 'Atrasado'];
   const activeCollaborators = cadastrosConfig?.colaboradores || collaboratorsList;
+
+  // View Mode: 'cards' ou 'table'
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
+  const [tableSortBy, setTableSortBy] = useState<'id' | 'prazo' | 'prioridade' | 'status'>('id');
+  const [tableSortAsc, setTableSortAsc] = useState<boolean>(false);
+
   // Filters
   const [priorityFilter, setPriorityFilter] = useState<'TODAS' | PlanoPriority>('TODAS');
   const [statusFilter, setStatusFilter] = useState<'TODOS' | PlanoStatus>('TODOS');
@@ -156,6 +166,29 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
       return true;
     });
   }, [actions, priorityFilter, statusFilter, sectorFilter, searchTerm]);
+
+  // Sorted list for Table View
+  const displayedActions = useMemo(() => {
+    if (viewMode !== 'table') return filteredActions;
+    return [...filteredActions].sort((a, b) => {
+      if (tableSortBy === 'id') {
+        return tableSortAsc ? a.id - b.id : b.id - a.id;
+      }
+      if (tableSortBy === 'prazo') {
+        return tableSortAsc ? a.prazo.localeCompare(b.prazo) : b.prazo.localeCompare(a.prazo);
+      }
+      if (tableSortBy === 'prioridade') {
+        const pOrder: Record<string, number> = { 'Crítica': 4, 'Alta': 3, 'Média': 2, 'Baixa': 1 };
+        const valA = pOrder[a.prioridade] || 0;
+        const valB = pOrder[b.prioridade] || 0;
+        return tableSortAsc ? valA - valB : valB - valA;
+      }
+      if (tableSortBy === 'status') {
+        return tableSortAsc ? a.status.localeCompare(b.status) : b.status.localeCompare(a.status);
+      }
+      return 0;
+    });
+  }, [filteredActions, viewMode, tableSortBy, tableSortAsc]);
 
   // Handle quick status toggle
   const handleQuickStatusChange = (action: ActionItem, newStatus: PlanoStatus) => {
@@ -531,56 +564,325 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
           </div>
         </div>
 
-        {/* Secondary Filters: Search, Status, Sector */}
-        <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-          <div className="relative min-w-[240px] flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
-              placeholder="Buscar por O quê, Como, Responsável, Setor..."
-              className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs"
-            />
+        {/* Secondary Filters: Search, Status, Sector, View Mode Switcher */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[280px]">
+            <div className="relative min-w-[220px] flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={e => setSearchTerm(e.target.value)}
+                placeholder="Buscar por O quê, Como, Responsável, Setor..."
+                className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs"
+              />
+            </div>
+
+            <div>
+              <select
+                value={statusFilter}
+                onChange={e => setStatusFilter(e.target.value as any)}
+                className="px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
+              >
+                <option value="TODOS">Status: Todos</option>
+                <option value="Não Iniciado">Não Iniciado</option>
+                <option value="Em Andamento">Em Andamento</option>
+                <option value="Concluído">Concluído</option>
+                <option value="Atrasado">Atrasado</option>
+              </select>
+            </div>
+
+            <div>
+              <select
+                value={sectorFilter}
+                onChange={e => setSectorFilter(e.target.value as any)}
+                className="px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
+              >
+                <option value="TODOS">Setor: Todos ({activeSectors.length})</option>
+                {activeSectors.map(s => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+            </div>
           </div>
 
-          <div>
-            <select
-              value={statusFilter}
-              onChange={e => setStatusFilter(e.target.value as any)}
-              className="px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold"
+          {/* Toggle: Grade (Cards 5W2H) vs Tabela / Lista */}
+          <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700 shrink-0 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => setViewMode('cards')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                viewMode === 'cards'
+                  ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+              title="Visualização em Grade de Cards 5W2H"
             >
-              <option value="TODOS">Status: Todos</option>
-              <option value="Não Iniciado">Não Iniciado</option>
-              <option value="Em Andamento">Em Andamento</option>
-              <option value="Concluído">Concluído</option>
-              <option value="Atrasado">Atrasado</option>
-            </select>
-          </div>
-
-          <div>
-            <select
-              value={sectorFilter}
-              onChange={e => setSectorFilter(e.target.value as any)}
-              className="px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold"
+              <LayoutGrid size={14} />
+              <span>Grade (Cards)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                viewMode === 'table'
+                  ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+              title="Visualização em Tabela / Lista em Linhas"
             >
-              <option value="TODOS">Setor: Todos ({activeSectors.length})</option>
-              {activeSectors.map(s => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
+              <List size={14} />
+              <span>Tabela / Lista</span>
+            </button>
           </div>
         </div>
       </div>
 
-      {/* CARDS DE VISUALIZAÇÃO 5W2H */}
+      {/* VISUALIZAÇÃO: TABELA / LISTA OU GRADE DE CARDS */}
       {filteredActions.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center">
           <HelpCircle size={36} className="mx-auto text-slate-400 mb-3" />
           <h3 className="text-base font-bold text-slate-800 dark:text-white">Nenhuma ação 5W2H encontrada</h3>
           <p className="text-xs text-slate-500 mt-1">Tente ajustar os filtros ou cadastre uma nova ação acima.</p>
         </div>
+      ) : viewMode === 'table' ? (
+        /* MODO TABELA / LISTA EM LINHAS */
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="bg-[#1b5e91] dark:bg-[#124268] text-white border-b border-blue-900/30 text-[11px] font-extrabold uppercase tracking-wider">
+                  <th 
+                    onClick={() => {
+                      if (tableSortBy === 'id') setTableSortAsc(!tableSortAsc);
+                      else { setTableSortBy('id'); setTableSortAsc(false); }
+                    }}
+                    className="py-3 px-3 cursor-pointer hover:bg-blue-800/40 select-none whitespace-nowrap"
+                  >
+                    <div className="flex items-center gap-1">
+                      <span>#ID</span>
+                      <ArrowUpDown size={12} className="opacity-70" />
+                    </div>
+                  </th>
+                  <th className="py-3 px-3 whitespace-nowrap">Início</th>
+                  <th className="py-3 px-3 whitespace-nowrap">Setor / Onde</th>
+                  <th className="py-3 px-3 whitespace-nowrap">Categoria</th>
+                  <th className="py-3 px-4 min-w-[220px]">O Quê (Pendência)</th>
+                  <th className="py-3 px-4 min-w-[240px]">Como (Ação Operacional)</th>
+                  <th className="py-3 px-3 whitespace-nowrap">Quem (Resp.)</th>
+                  <th 
+                    onClick={() => {
+                      if (tableSortBy === 'prazo') setTableSortAsc(!tableSortAsc);
+                      else { setTableSortBy('prazo'); setTableSortAsc(true); }
+                    }}
+                    className="py-3 px-3 cursor-pointer hover:bg-blue-800/40 select-none whitespace-nowrap"
+                  >
+                    <div className="flex items-center gap-1">
+                      <span>Prazo</span>
+                      <ArrowUpDown size={12} className="opacity-70" />
+                    </div>
+                  </th>
+                  <th className="py-3 px-3 whitespace-nowrap text-right">Custo</th>
+                  <th 
+                    onClick={() => {
+                      if (tableSortBy === 'prioridade') setTableSortAsc(!tableSortAsc);
+                      else { setTableSortBy('prioridade'); setTableSortAsc(false); }
+                    }}
+                    className="py-3 px-3 cursor-pointer hover:bg-blue-800/40 select-none whitespace-nowrap text-center"
+                  >
+                    <div className="flex items-center justify-center gap-1">
+                      <span>Prioridade</span>
+                      <ArrowUpDown size={12} className="opacity-70" />
+                    </div>
+                  </th>
+                  <th 
+                    onClick={() => {
+                      if (tableSortBy === 'status') setTableSortAsc(!tableSortAsc);
+                      else { setTableSortBy('status'); setTableSortAsc(true); }
+                    }}
+                    className="py-3 px-3 cursor-pointer hover:bg-blue-800/40 select-none whitespace-nowrap text-center"
+                  >
+                    <div className="flex items-center justify-center gap-1">
+                      <span>Status</span>
+                      <ArrowUpDown size={12} className="opacity-70" />
+                    </div>
+                  </th>
+                  <th className="py-3 px-3 text-center whitespace-nowrap">Ações</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                {displayedActions.map((item, index) => {
+                  const isCompleted = item.status === 'Concluído';
+
+                  return (
+                    <tr
+                      key={item.id}
+                      className={`transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50 ${
+                        index % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/40 dark:bg-slate-900/60'
+                      } ${isCompleted ? 'opacity-75' : ''}`}
+                    >
+                      {/* ID */}
+                      <td className="py-3 px-3 font-mono font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                        #{item.id}
+                      </td>
+
+                      {/* Início */}
+                      <td className="py-3 px-3 font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        {item.dataInicio || '—'}
+                      </td>
+
+                      {/* Setor */}
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">
+                          {item.onde || item.setor}
+                        </span>
+                      </td>
+
+                      {/* Categoria */}
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                          {item.categoria}
+                        </span>
+                      </td>
+
+                      {/* Pendência */}
+                      <td className="py-3 px-4">
+                        <div className="font-bold text-slate-900 dark:text-white leading-tight">
+                          {item.pendencia}
+                        </div>
+                        {item.porQue && (
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1">
+                            <span className="font-semibold text-amber-600 dark:text-amber-400">Por quê:</span> {item.porQue}
+                          </div>
+                        )}
+                      </td>
+
+                      {/* Como / Ação */}
+                      <td className="py-3 px-4">
+                        <div className="text-slate-700 dark:text-slate-300 leading-snug line-clamp-2" title={item.descAcao}>
+                          {item.descAcao}
+                        </div>
+                      </td>
+
+                      {/* Responsável */}
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5 font-medium text-slate-800 dark:text-slate-200">
+                          <User size={13} className="text-slate-400 shrink-0" />
+                          <span>{item.responsavel}</span>
+                        </div>
+                      </td>
+
+                      {/* Prazo */}
+                      <td className="py-3 px-3 font-mono text-[11px] font-bold whitespace-nowrap">
+                        <div className="flex items-center gap-1 text-slate-700 dark:text-slate-300">
+                          <Calendar size={13} className="text-slate-400 shrink-0" />
+                          <span>{item.prazo}</span>
+                        </div>
+                      </td>
+
+                      {/* Custo */}
+                      <td className="py-3 px-3 font-mono font-semibold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap">
+                        {item.quantoCusta ? `R$ ${item.quantoCusta.toFixed(2)}` : '—'}
+                      </td>
+
+                      {/* Prioridade */}
+                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                        <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border ${
+                          item.prioridade === 'Crítica'
+                            ? 'bg-red-100 text-red-800 border-red-300 dark:bg-red-950 dark:text-red-300 dark:border-red-800'
+                            : item.prioridade === 'Alta'
+                            ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800'
+                            : item.prioridade === 'Média'
+                            ? 'bg-yellow-100 text-yellow-800 border-yellow-300 dark:bg-yellow-950 dark:text-yellow-300 dark:border-yellow-800'
+                            : 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800'
+                        }`}>
+                          {item.prioridade}
+                        </span>
+                      </td>
+
+                      {/* Status */}
+                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const newStatus = isCompleted ? 'Em Andamento' : 'Concluído';
+                            handleQuickStatusChange(item, newStatus);
+                          }}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase border cursor-pointer transition-all hover:scale-105 ${
+                            isCompleted
+                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300'
+                              : item.status === 'Em Andamento'
+                              ? 'bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950 dark:text-blue-300'
+                              : item.status === 'Atrasado'
+                              ? 'bg-red-100 text-red-800 border-red-300 dark:bg-red-950 dark:text-red-300 animate-pulse'
+                              : 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300'
+                          }`}
+                          title="Clique para alternar status"
+                        >
+                          {isCompleted ? <CheckCircle2 size={11} /> : <Clock size={11} />}
+                          <span>{item.status}</span>
+                        </button>
+                      </td>
+
+                      {/* Ações */}
+                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                        <div className="flex items-center justify-center gap-1.5">
+                          {!isCompleted ? (
+                            <button
+                              type="button"
+                              onClick={() => handleQuickStatusChange(item, 'Concluído')}
+                              className="p-1 rounded text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors"
+                              title="Concluir ação"
+                            >
+                              <CheckCircle2 size={15} />
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleQuickStatusChange(item, 'Em Andamento')}
+                              className="p-1 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                              title="Reabrir ação"
+                            >
+                              <Clock size={15} />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (window.confirm(`Excluir ação #${item.id} - "${item.pendencia}"?`)) {
+                                onDeleteAction(item.id);
+                              }
+                            }}
+                            className="p-1 rounded text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                            title="Excluir ação"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Rodapé da Tabela */}
+          <div className="p-3 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex items-center justify-between">
+            <span>Exibindo <strong>{displayedActions.length}</strong> de <strong>{actions.length}</strong> ações</span>
+            <div className="flex items-center gap-3 text-[11px]">
+              <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                ✓ {displayedActions.filter(a => a.status === 'Concluído').length} Concluídas
+              </span>
+              <span>•</span>
+              <span className="text-blue-600 dark:text-blue-400 font-bold">
+                ⚡ {displayedActions.filter(a => a.status === 'Em Andamento').length} Em Andamento
+              </span>
+            </div>
+          </div>
+        </div>
       ) : (
+        /* MODO GRADE (CARDS 5W2H) */
         <div className="grid grid-cols-1 gap-4">
           {filteredActions.map(item => {
             const isCompleted = item.status === 'Concluído';
@@ -642,7 +944,7 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       <button
                         type="button"
                         onClick={() => handleQuickStatusChange(item, 'Concluído')}
-                        className="px-2.5 py-1 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-all shadow-xs flex items-center gap-1"
+                        className="px-2.5 py-1 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-all shadow-xs flex items-center gap-1 cursor-pointer"
                         title="Marcar como Concluída"
                       >
                         <CheckCircle2 size={13} />
@@ -652,7 +954,7 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       <button
                         type="button"
                         onClick={() => handleQuickStatusChange(item, 'Em Andamento')}
-                        className="px-2.5 py-1 text-xs font-bold bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg transition-all"
+                        className="px-2.5 py-1 text-xs font-bold bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg transition-all cursor-pointer"
                         title="Reabrir Ação"
                       >
                         Reabrir
