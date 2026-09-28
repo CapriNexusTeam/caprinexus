@@ -20,6 +20,24 @@ export const MASTER_ADMIN_USER: AppUser = {
   favoriteAssets: [],
 };
 
+export const SERGIO_ADMIN_EMAIL = 'sergio@capricorniocoffees.com.br';
+export const SERGIO_ADMIN_USERNAME = 'SergioTI';
+export const SERGIO_ADMIN_PASS = 'CapriNexus@2026';
+
+export const SERGIO_ADMIN_USER: AppUser = {
+  id: 'user_sergio_ti',
+  email: SERGIO_ADMIN_EMAIL,
+  username: SERGIO_ADMIN_USERNAME,
+  role: 'admin',
+  specialty: 'Gestão de TI & Infraestrutura',
+  cargo: 'Gestor de TI',
+  departamento: 'Tecnologia da Informação',
+  status: 'Ativo',
+  useCustomPermissions: false,
+  forcePasswordChange: false,
+  favoriteAssets: [],
+};
+
 interface StoredAccount {
   user: AppUser;
   passwordHash: string; // Senha em texto/hash local para validação direta
@@ -64,6 +82,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       {
         user: MASTER_ADMIN_USER,
         passwordHash: MASTER_ADMIN_PASS
+      },
+      {
+        user: SERGIO_ADMIN_USER,
+        passwordHash: SERGIO_ADMIN_PASS
       }
     ];
   }, []);
@@ -99,8 +121,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       accounts = accounts.filter(a => 
         a.user.email?.toLowerCase() !== MASTER_ADMIN_EMAIL.toLowerCase() && 
         a.user.username?.toLowerCase() !== 'wilian' &&
-        a.user.username?.toLowerCase() !== 'wilianjcr'
+        a.user.username?.toLowerCase() !== 'wilianjcr' &&
+        a.user.email?.toLowerCase() !== SERGIO_ADMIN_EMAIL.toLowerCase() &&
+        a.user.username?.toLowerCase() !== 'sergioti'
       );
+      accounts.unshift({
+        user: SERGIO_ADMIN_USER,
+        passwordHash: SERGIO_ADMIN_PASS
+      });
       accounts.unshift({
         user: MASTER_ADMIN_USER,
         passwordHash: MASTER_ADMIN_PASS
