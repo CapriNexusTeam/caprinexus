@@ -1,4 +1,4 @@
-{
+﻿{
   "name": "capri-nexus",
   "private": true,
   "version": "0.0.0",
@@ -7,8 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "lint": "NODE_OPTIONS=--max-old-space-size=4096 tsc --noEmit",
-    "deploy": "NODE_OPTIONS=--experimental-require-module npx firebase-tools deploy --only hosting"
+    "lint": "NODE_OPTIONS=--max-old-space-size=4096 tsc --noEmit"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",
