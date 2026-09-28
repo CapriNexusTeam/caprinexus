@@ -1,6 +1,6 @@
 // public/sw.js - Service Worker oficial do TALOS PWA
 
-const CACHE_VERSION = '2026.09.24-03';
+const CACHE_VERSION = '2026.09.28-04';
 const CACHE_NAME = `talos-pwa-v${CACHE_VERSION}`;
 
 const STATIC_ASSETS = [
@@ -53,10 +53,11 @@ self.addEventListener('message', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // 1. Não interceptar chamadas de desenvolvimento (Vite, HMR, localhost), Firebase ou APIs externas
+  // 1. Não interceptar chamadas de desenvolvimento, checagem de versão, Firebase ou APIs externas
   if (
     url.hostname === 'localhost' ||
     url.hostname === '127.0.0.1' ||
+    url.pathname.startsWith('/version.json') ||
     url.pathname.startsWith('/@vite') ||
     url.pathname.startsWith('/@fs') ||
     url.pathname.startsWith('/@id') ||

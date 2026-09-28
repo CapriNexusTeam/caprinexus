@@ -1,10 +1,68 @@
 import path from 'path';
-import { defineConfig } from 'vite';
+import fs from 'fs';
+import { defineConfig, Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const BUILD_TIMESTAMP = Date.now();
+const BUILD_ID = `BUILD-${BUILD_TIMESTAMP}`;
+const BUILD_TIME = new Date().toISOString();
+
+// Garante que public/version.json e dist/version.json estejam sempre sincronizados com o BUILD_ID da compilação atual
+try {
+  const publicDir = path.resolve(__dirname, 'public');
+  if (!fs.existsSync(publicDir)) {
+    fs.mkdirSync(publicDir, { recursive: true });
+  }
+  const versionFile = path.resolve(publicDir, 'version.json');
+  fs.writeFileSync(versionFile, JSON.stringify({
+    version: '2026.09.28',
+    buildId: BUILD_ID,
+    buildTime: BUILD_TIME,
+    description: 'Nova versão oficial do sistema TALOS publicada no servidor.'
+  }, null, 2), 'utf-8');
+} catch (e) {
+  console.warn('[vite.config.ts] Falha ao atualizar public/version.json:', e);
+}
+
+function talosVersionPlugin(): Plugin {
+  return {
+    name: 'talos-version-plugin',
+    generateBundle() {
+      const versionPayload = JSON.stringify({
+        version: '2026.09.28',
+        buildId: BUILD_ID,
+        buildTime: BUILD_TIME,
+        description: 'Atualização oficial do sistema TALOS publicada no servidor.'
+      }, null, 2);
+
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: versionPayload
+      });
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (req.url && req.url.startsWith('/version.json')) {
+          res.setHeader('Content-Type', 'application/json');
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+          res.end(JSON.stringify({
+            version: '2026.09.28',
+            buildId: BUILD_ID,
+            buildTime: BUILD_TIME,
+            description: 'Ambiente de desenvolvimento local TALOS'
+          }));
+          return;
+        }
+        next();
+      });
+    }
+  };
+}
 
 export default defineConfig({
   root: __dirname,
@@ -12,7 +70,14 @@ export default defineConfig({
     port: 3000,
     host: '0.0.0.0',
   },
-  plugins: [react()],
+  define: {
+    __TALOS_BUILD_ID__: JSON.stringify(BUILD_ID),
+    __TALOS_BUILD_TIME__: JSON.stringify(BUILD_TIME),
+  },
+  plugins: [
+    react(),
+    talosVersionPlugin()
+  ],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, '.'),
