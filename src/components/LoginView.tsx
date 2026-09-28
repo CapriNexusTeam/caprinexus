@@ -111,7 +111,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
     <div className="min-h-screen w-full relative flex flex-col items-center justify-start p-4 py-6 sm:py-10 select-none overflow-y-auto bg-slate-950 font-sans custom-scroll">
       
       {/* Background Cinematográfico Fixo de Grãos de Café */}
-      <div className="fixed inset-0 z-0 pointer-events-none">
+      <div className="fixed inset-0 z-0 pointer-events-none welcome-background-art">
         <img 
           src="/roasted_coffee_beans.jpg" 
           alt="Café Especial Capricornio" 

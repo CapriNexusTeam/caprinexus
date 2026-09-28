@@ -488,25 +488,30 @@ html:not(.dark) ::-webkit-scrollbar-thumb:active {
 
 /* ==========================================================================
    SOLID THEMES (SEM ARTE NO FUNDO)
-   Oculta a imagem de papel de parede de fundo das telas mantendo o cabeçalho (ModuleBanner)
+   Oculta a imagem de papel de parede de fundo das telas operacionais mantendo
+   o cabeçalho (ModuleBanner) e a Tela Inicial / Dashboard Central (Welcome)
    ========================================================================== */
-html.theme-solid div.fixed.inset-0.z-0.pointer-events-none,
-html.theme-solid div.fixed.inset-0.pointer-events-none.select-none {
+html.theme-solid div.fixed.inset-0.z-0.pointer-events-none:not(.welcome-background-art),
+html.theme-solid div.fixed.inset-0.pointer-events-none.select-none:not(.welcome-background-art) {
   display: none !important;
 }
 
 html.theme-solid,
 html.theme-solid body,
 html.theme-solid #root,
-html.theme-solid main {
+html.theme-solid main:not(.is-welcome-main) {
   background-color: #f1f5f9 !important;
 }
 
 html.theme-solid.dark,
 html.theme-solid.dark body,
 html.theme-solid.dark #root,
-html.theme-solid.dark main {
+html.theme-solid.dark main:not(.is-welcome-main) {
   background-color: #0b1120 !important;
+}
+
+html.theme-solid main.is-welcome-main {
+  background-color: transparent !important;
 }
 
 

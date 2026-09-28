@@ -99,7 +99,7 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
         resetScrollToTop();
     };
 
-    const mainClass = `flex-1 w-full min-h-0 relative pb-16 md:pb-0 ${isWelcome ? 'pt-16 overflow-y-auto' : 'custom-scroll overflow-y-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6'}`;
+    const mainClass = `flex-1 w-full min-h-0 relative pb-16 md:pb-0 ${isWelcome ? 'is-welcome-main pt-16 overflow-y-auto' : 'custom-scroll overflow-y-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6'}`;
 
     return (
     <div className="relative h-screen w-full max-w-full font-sans text-slate-800 dark:text-slate-200 flex flex-col overflow-hidden">
