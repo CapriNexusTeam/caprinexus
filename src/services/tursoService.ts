@@ -202,3 +202,50 @@ export async function batchDeleteProductionEntriesFromTurso(entries: ProductionE
   }));
   await client.batch(statements);
 }
+
+// --- USER PREFERENCES & FAVORITES (SYNC NA NUVEM TURSO) ---
+
+export async function fetchUserFavoritesFromTurso(userEmail: string): Promise<string[] | null> {
+  const client = getTursoClient();
+  if (!client || !userEmail) return null;
+
+  try {
+    const normalizedEmail = userEmail.toLowerCase().trim();
+    const rs = await client.execute({
+      sql: 'SELECT favorites FROM user_preferences WHERE user_email = ? LIMIT 1',
+      args: [normalizedEmail]
+    });
+
+    if (rs.rows && rs.rows.length > 0) {
+      const row = rs.rows[0];
+      const raw = row.favorites;
+      if (raw) {
+        return JSON.parse(String(raw));
+      }
+    }
+  } catch (err) {
+    console.warn('[Turso] Erro ao buscar favoritos do usuário na nuvem:', err);
+  }
+  return null;
+}
+
+export async function saveUserFavoritesToTurso(userEmail: string, favorites: string[]): Promise<void> {
+  const client = getTursoClient();
+  if (!client || !userEmail) return;
+
+  try {
+    const normalizedEmail = userEmail.toLowerCase().trim();
+    const updatedAt = new Date().toISOString();
+    await client.execute({
+      sql: `
+        INSERT OR REPLACE INTO user_preferences (user_email, favorites, updated_at)
+        VALUES (?, ?, ?)
+      `,
+      args: [normalizedEmail, JSON.stringify(favorites), updatedAt]
+    });
+    console.log(`[Turso] Favoritos sincronizados na nuvem para "${normalizedEmail}":`, favorites);
+  } catch (err) {
+    console.warn('[Turso] Erro ao sincronizar favoritos na nuvem:', err);
+  }
+}
+

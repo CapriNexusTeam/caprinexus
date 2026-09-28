@@ -128,18 +128,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setDataLoading(true);
     const unsubs: (() => void)[] = [];
 
-    // Subscribe to active collections
-    unsubs.push(genericFirebase.subscribeToCollection('almoxarifado', setAlmoxarifado));
-    unsubs.push(genericFirebase.subscribeToCollection('ordens_servico', setOrdensServico));
-    unsubs.push(genericFirebase.subscribeToCollection('plano_acao', setPlanoAcao));
-    unsubs.push(genericFirebase.subscribeToCollection('inventario_patrimonial', setInventarioPatrimonial));
-    unsubs.push(genericFirebase.subscribeToCollection('horas_extras', setHorasExtras));
-    unsubs.push(genericFirebase.subscribeToCollection('absenteismo_registros', setAbsenteismo));
-    unsubs.push(genericFirebase.subscribeToCollection('absenteismo_ferias', setFerias));
-    unsubs.push(genericFirebase.subscribeToCollection('movimentacao_carga', setMovimentacaoCarga));
-    unsubs.push(genericFirebase.subscribeToCollection('cafe_terceiros', setCafeTerceiros));
-    unsubs.push(genericFirebase.subscribeToCollection('consumo_glp', setConsumoGlp));
-    unsubs.push(genericFirebase.subscribeToCollection('fog', setFog));
+    // Otimização de Performance: As coleções de módulos operacionais são carregadas sob demanda (lazy load)
+    // ao invés de ler todo o banco na inicialização do sistema.
 
     let receivedFirstBatch = false;
     const markBatchLoaded = () => {

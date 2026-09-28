@@ -5,6 +5,7 @@ import { SystemDiagnosticsModal } from './SystemDiagnosticsModal';
 import { UserRole, View, AppUser } from '../types';
 import { hasPermission } from '../rbac';
 import { TalosBrainLogo } from './TalosBrainLogo';
+import { fetchUserFavoritesFromTurso, saveUserFavoritesToTurso } from '../services/tursoService';
 
 interface NavItemProps {
   icon: React.ReactNode;
@@ -346,10 +347,10 @@ const Sidebar: React.FC<SidebarProps> = ({
     const containerRef = React.useRef<HTMLDivElement>(null);
 
     // Chave de persistência de favoritos por usuário
-    const currentUserIdentifier = (userEmail || user?.email || 'default').toLowerCase().trim();
+    const currentUserIdentifier = (user?.username || user?.email || userEmail || user?.id || 'default').toLowerCase().trim();
     const storageKey = `talos_favorites_${currentUserIdentifier}`;
 
-    // Estado dos favoritos carregado do localStorage
+    // Estado dos favoritos carregado do localStorage (render imediato 0ms)
     const [favorites, setFavorites] = useState<View[]>(() => {
       try {
         const saved = localStorage.getItem(storageKey);
@@ -359,7 +360,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       }
     });
 
-    // Sincroniza se o usuário mudar
+    // Sincroniza se o usuário mudar e carrega da nuvem Turso (acesso de qualquer lugar)
     React.useEffect(() => {
       try {
         const saved = localStorage.getItem(storageKey);
@@ -371,7 +372,30 @@ const Sidebar: React.FC<SidebarProps> = ({
       } catch {
         setFavorites([]);
       }
-    }, [storageKey]);
+
+      // Sincronização em nuvem Turso
+      if (currentUserIdentifier && currentUserIdentifier !== 'default') {
+        let isMounted = true;
+        fetchUserFavoritesFromTurso(currentUserIdentifier)
+          .then(cloudFavs => {
+            if (isMounted && cloudFavs && Array.isArray(cloudFavs)) {
+              setFavorites(cloudFavs as View[]);
+              try {
+                localStorage.setItem(storageKey, JSON.stringify(cloudFavs));
+              } catch {
+                // ignore
+              }
+            }
+          })
+          .catch(err => {
+            console.warn('[Sidebar] Erro ao sincronizar favoritos do Turso:', err);
+          });
+
+        return () => {
+          isMounted = false;
+        };
+      }
+    }, [storageKey, currentUserIdentifier]);
 
     // Identifica qual categoria contém a visualização/aba ativa no momento
     const activeGroup = React.useMemo(() => {
@@ -429,6 +453,12 @@ const Sidebar: React.FC<SidebarProps> = ({
         } catch (err) {
           console.error('Erro ao salvar favoritos:', err);
         }
+        // Salva na nuvem Turso para sincronizar em qualquer dispositivo
+        if (currentUserIdentifier && currentUserIdentifier !== 'default') {
+          saveUserFavoritesToTurso(currentUserIdentifier, next).catch(err => {
+            console.warn('[Sidebar] Erro ao sincronizar favoritos na nuvem Turso:', err);
+          });
+        }
         return next;
       });
 
@@ -452,6 +482,12 @@ const Sidebar: React.FC<SidebarProps> = ({
         } catch (err) {
           console.error('Erro ao salvar ordem dos favoritos:', err);
         }
+        // Salva na nuvem Turso
+        if (currentUserIdentifier && currentUserIdentifier !== 'default') {
+          saveUserFavoritesToTurso(currentUserIdentifier, next).catch(err => {
+            console.warn('[Sidebar] Erro ao sincronizar favoritos na nuvem Turso:', err);
+          });
+        }
         return next;
       });
     };
@@ -471,6 +507,12 @@ const Sidebar: React.FC<SidebarProps> = ({
           localStorage.setItem(storageKey, JSON.stringify(next));
         } catch (err) {
           console.error('Erro ao salvar ordem dos favoritos:', err);
+        }
+        // Salva na nuvem Turso
+        if (currentUserIdentifier && currentUserIdentifier !== 'default') {
+          saveUserFavoritesToTurso(currentUserIdentifier, next).catch(err => {
+            console.warn('[Sidebar] Erro ao sincronizar favoritos na nuvem Turso:', err);
+          });
         }
         return next;
       });
