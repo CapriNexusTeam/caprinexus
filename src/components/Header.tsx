@@ -1,10 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Menu, Bell, Settings, Moon, Sun, LogOut, RotateCcw } from 'lucide-react';
+import { Menu, Bell, Settings, Moon, Sun, LogOut } from 'lucide-react';
 import { UserRole, View } from '../types';
 import { ROLE_DISPLAY_NAMES } from '../rbac';
 import RoleAvatar from './RoleAvatar';
 import { TalosBrainLogo } from './TalosBrainLogo';
-import { sessionRestoreService, SavedSession } from '../services/sessionRestoreService';
 
 interface HeaderProps {
     isWelcome: boolean;
@@ -37,15 +36,6 @@ const Header: React.FC<HeaderProps> = ({
 }) => {
     const [isProfileDropdownOpen, setProfileDropdownOpen] = useState(false);
     const profileDropdownRef = useRef<HTMLDivElement>(null);
-    const [savedSession, setSavedSession] = useState<SavedSession | null>(() => sessionRestoreService.getSavedSession());
-
-    useEffect(() => {
-        const handleUpdate = (e: any) => {
-            setSavedSession(e.detail || sessionRestoreService.getSavedSession());
-        };
-        window.addEventListener('talos_session_updated', handleUpdate);
-        return () => window.removeEventListener('talos_session_updated', handleUpdate);
-    }, []);
 
     const cycleTheme = () => {
         const themes = ['dark-modern', 'light-modern'];
@@ -107,26 +97,6 @@ const Header: React.FC<HeaderProps> = ({
 
             {/* Right Side */}
             <div className="flex items-center gap-2 pointer-events-auto">
-                 {savedSession && savedSession.view && savedSession.view !== 'welcome' && (
-                     <button
-                         type="button"
-                         onClick={(e) => {
-                             e.preventDefault();
-                             setView(savedSession.view as View);
-                         }}
-                         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs transition cursor-pointer border ${
-                             isWelcome 
-                                 ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 hover:bg-amber-500/30' 
-                                 : 'bg-amber-500/10 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/20'
-                         }`}
-                         title={`Restaurar sessão anterior: ${savedSession.title}`}
-                     >
-                         <RotateCcw size={14} className="stroke-[2.5]" />
-                         <span className="hidden md:inline">Restaurar: {savedSession.title}</span>
-                         <span className="md:hidden">Restaurar</span>
-                     </button>
-                 )}
-
                  <button 
                     type="button"
                     onClick={(e) => { e.preventDefault(); toggleNotificationPanel(); }} 
@@ -162,20 +132,6 @@ const Header: React.FC<HeaderProps> = ({
                                 <p className="font-semibold text-sm text-slate-800 dark:text-slate-100 truncate">{username || userEmail.split('@')[0]}</p>
                                 <p className="text-xs text-slate-500 dark:text-slate-400 capitalize">{ROLE_DISPLAY_NAMES[userRole]}</p>
                             </div>
-                            {savedSession && savedSession.view && savedSession.view !== 'welcome' && (
-                                <button 
-                                    type="button"
-                                    onClick={(e) => { 
-                                        e.preventDefault(); 
-                                        setProfileDropdownOpen(false); 
-                                        setView(savedSession.view as View); 
-                                    }} 
-                                    className="w-full text-left flex items-center gap-3 px-4 py-2 text-sm text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 font-semibold border-b dark:border-slate-700/60"
-                                    title={`Restaurar: ${savedSession.title}`}
-                                >
-                                    <RotateCcw size={16}/> Continuar Onde Parei
-                                </button>
-                            )}
                             <button 
                                 type="button"
                                 onClick={(e) => { e.preventDefault(); setProfileModalOpen(true); setProfileDropdownOpen(false); }} 

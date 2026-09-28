@@ -15,6 +15,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import { hasPermission, ROLE_DISPLAY_NAMES } from './rbac';
 import { ShieldAlert } from 'lucide-react';
 import { UpdateNotificationPopup } from './components/UpdateNotificationPopup';
+import { SessionRestorePrompt } from './components/SessionRestorePrompt';
 
 // Lazy load view components
 const AuditingView = React.lazy(() => import('./components/AuditingView'));
@@ -377,6 +378,7 @@ const App: React.FC = () => {
       </Layout>
       <NotificationContainer />
       <UpdateNotificationPopup />
+      <SessionRestorePrompt />
     </>
   );
 };

@@ -1,16 +1,22 @@
 // src/services/sessionRestoreService.ts
-// Gerenciador de restauração de abas e sessão de trabalho (similar à restauração de abas do navegador)
+// Gerenciador de detecção e recuperação de dados NÃO SALVOS em formulários
 
-export interface SavedSession {
+export interface UnsavedFormDraft {
   view: string;
   path: string;
-  hash: string;
-  title: string;
+  moduleTitle: string;
+  fields: Record<string, string>;
+  fieldCount: number;
   timestamp: number;
-  userEmail?: string;
 }
 
-const STORAGE_KEY = 'talos_saved_session';
+const STORAGE_KEY = 'talos_unsaved_form_draft';
+const LEGACY_SESSION_KEY = 'talos_saved_session';
+
+// Limpeza imediata de chaves legadas obsoletas
+try {
+  localStorage.removeItem(LEGACY_SESSION_KEY);
+} catch {}
 
 export const MODULE_FRIENDLY_NAMES: Record<string, string> = {
   welcome: 'Tela Inicial (CAPRI NEXUS)',
@@ -41,71 +47,149 @@ export const MODULE_FRIENDLY_NAMES: Record<string, string> = {
   notifications: 'Central de Notificações'
 };
 
-export const sessionRestoreService = {
-  /**
-   * Salva a sessão ativa atual no localStorage sempre que o usuário navega
-   */
-  saveSession(view: string, path?: string, userEmail?: string): void {
-    if (!view || view === 'welcome' || view === 'login') return;
+class DraftRecoveryManager {
+  private activeFields: Record<string, string> = {};
+  private currentView: string = '';
+  private debounceTimer: any = null;
 
-    const friendlyTitle = MODULE_FRIENDLY_NAMES[view] || view;
-    const currentHash = window.location.hash || `#/${view}`;
-    const cleanPath = path || `/${view}`;
+  constructor() {
+    this.initWatcher();
+  }
 
-    const sessionData: SavedSession = {
-      view,
-      path: cleanPath,
-      hash: currentHash,
-      title: friendlyTitle,
-      timestamp: Date.now(),
-      userEmail
+  private initWatcher() {
+    if (typeof window === 'undefined') return;
+
+    // Escuta digitação em tempo real em campos de formulários
+    window.addEventListener('input', (e) => this.handleInput(e as any), true);
+    window.addEventListener('change', (e) => this.handleInput(e as any), true);
+
+    // Escuta cliques em botões de salvar/confirmar/cancelar para expurgar rascunhos salvos
+    window.addEventListener('click', (e) => this.handleClick(e), true);
+    window.addEventListener('submit', () => this.clearUnsavedDraft(), true);
+  }
+
+  private handleInput(e: { target: HTMLElement | null }) {
+    if (!e || !e.target) return;
+    const el = e.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+
+    // Ignora elementos que não sejam inputs editáveis
+    const tag = el.tagName?.toLowerCase();
+    if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') return;
+
+    // Ignora inputs de senha, checkbox simples, rádio ou campos de busca/pesquisa/filtro
+    const type = (el.getAttribute('type') || '').toLowerCase();
+    if (type === 'password' || type === 'hidden' || type === 'file') return;
+
+    const nameOrId = (el.name || el.id || el.getAttribute('placeholder') || '').toLowerCase();
+    if (
+      nameOrId.includes('search') ||
+      nameOrId.includes('busca') ||
+      nameOrId.includes('pesquisa') ||
+      nameOrId.includes('filtro') ||
+      nameOrId.includes('filter')
+    ) {
+      return;
+    }
+
+    const value = el.value?.trim() || '';
+    const fieldIdentifier = el.name || el.id || el.getAttribute('placeholder') || `field_${Object.keys(this.activeFields).length}`;
+
+    if (value.length > 0) {
+      this.activeFields[fieldIdentifier] = value;
+    } else {
+      delete this.activeFields[fieldIdentifier];
+    }
+
+    // Identifica o módulo ativo atual pela rota hash
+    const hash = window.location.hash.replace(/^#\/?/, '').trim();
+    const view = hash.split('/')[0] || 'welcome';
+    this.currentView = view;
+
+    // Debounce para gravar em localStorage
+    clearTimeout(this.debounceTimer);
+    this.debounceTimer = setTimeout(() => {
+      this.persistDraftIfDirty();
+    }, 600);
+  }
+
+  private persistDraftIfDirty() {
+    const keys = Object.keys(this.activeFields);
+    if (keys.length === 0 || !this.currentView || this.currentView === 'welcome') {
+      this.clearUnsavedDraft();
+      return;
+    }
+
+    const draft: UnsavedFormDraft = {
+      view: this.currentView,
+      path: `/${this.currentView}`,
+      moduleTitle: MODULE_FRIENDLY_NAMES[this.currentView] || this.currentView,
+      fields: { ...this.activeFields },
+      fieldCount: keys.length,
+      timestamp: Date.now()
     };
 
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(sessionData));
-      localStorage.setItem('talos_current_view', view);
-      window.dispatchEvent(new CustomEvent('talos_session_updated', { detail: sessionData }));
-    } catch (e) {
-      console.warn('[SessionRestore] Falha ao persistir sessão:', e);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
+    } catch {}
+  }
+
+  private handleClick(e: MouseEvent) {
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+
+    const btn = target.closest('button');
+    if (!btn) return;
+
+    const text = (btn.innerText || btn.textContent || btn.getAttribute('aria-label') || '').toLowerCase().trim();
+
+    // Se o usuário clicou para salvar, cadastrar, confirmar, cancelar ou descartar
+    const isSaveAction = 
+      text.includes('salvar') || 
+      text.includes('cadastrar') || 
+      text.includes('confirmar') || 
+      text.includes('gravar') || 
+      text.includes('adicionar') || 
+      text.includes('enviar');
+
+    const isCancelAction = 
+      text.includes('cancelar') || 
+      text.includes('descartar') || 
+      text.includes('fechar') || 
+      text.includes('voltar');
+
+    if (isSaveAction || isCancelAction) {
+      this.clearUnsavedDraft();
     }
-  },
+  }
 
   /**
-   * Obtém a última sessão salva no navegador
+   * Retorna os dados não salvos se (e somente se) o usuário estava preenchendo algo
    */
-  getSavedSession(): SavedSession | null {
+  public getUnsavedDraft(): UnsavedFormDraft | null {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) {
-        // Fallback para talos_current_view caso STORAGE_KEY ainda não esteja preenchido
-        const legacyView = localStorage.getItem('talos_current_view');
-        if (legacyView && legacyView !== 'welcome') {
-          return {
-            view: legacyView,
-            path: `/${legacyView}`,
-            hash: `#/${legacyView}`,
-            title: MODULE_FRIENDLY_NAMES[legacyView] || legacyView,
-            timestamp: Date.now()
-          };
-        }
+      if (!raw) return null;
+      const parsed: UnsavedFormDraft = JSON.parse(raw);
+      if (!parsed || !parsed.fields || Object.keys(parsed.fields).length === 0) {
         return null;
       }
-      const data: SavedSession = JSON.parse(raw);
-      if (!data.view || data.view === 'welcome') return null;
-      return data;
+      return parsed;
     } catch {
       return null;
     }
-  },
+  }
 
   /**
-   * Limpa a sessão anterior salva (ex: quando o usuário expressamente não quer restaurar)
+   * Limpa integralmente o rascunho de dados não salvos
    */
-  clearSession(): void {
+  public clearUnsavedDraft(): void {
+    this.activeFields = {};
     try {
       localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem('talos_current_view');
-      window.dispatchEvent(new CustomEvent('talos_session_updated', { detail: null }));
+      localStorage.removeItem(LEGACY_SESSION_KEY);
+      window.dispatchEvent(new CustomEvent('talos_unsaved_draft_cleared'));
     } catch {}
   }
-};
+}
+
+export const sessionRestoreService = new DraftRecoveryManager();

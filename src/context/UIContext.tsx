@@ -6,7 +6,6 @@ import { useData } from './DataContext';
 import { ThemeMode } from '../theme/types';
 import { notificationEngine } from '../services/notificationEngine';
 import { notificationService } from '../services/notificationService';
-import { sessionRestoreService } from '../services/sessionRestoreService';
 
 const VALID_VIEWS: View[] = [
   'welcome',
@@ -179,25 +178,14 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     }
   }, [user, isAuthLoading, navigate]);
 
-  // Se o usuário está autenticado e a URL atual for raiz ou welcome, restaura última tela ativa se houver
-  useEffect(() => {
-    if (!isAuthLoading && user && (!viewPath || viewPath === 'welcome')) {
-      const savedSession = sessionRestoreService.getSavedSession();
-      if (savedSession && savedSession.view && savedSession.view !== 'welcome' && VALID_VIEWS.includes(savedSession.view as View)) {
-        console.log(`[Talos UIContext] Sessão anterior detectada: "${savedSession.title}". Pronta para restauração.`);
-      }
-    }
-  }, [user, isAuthLoading, viewPath, navigate]);
-
-  // Mantém talos_current_view e sessionRestoreService sempre atualizados com a rota ativa
+  // Mantém talos_current_view sincronizado com a rota ativa
   useEffect(() => {
     if (view && view !== 'welcome' && VALID_VIEWS.includes(view)) {
       try {
         localStorage.setItem('talos_current_view', view);
-        sessionRestoreService.saveSession(view, `/${view}`, user?.email);
       } catch {}
     }
-  }, [view, user]);
+  }, [view]);
 
   const handleSetView = (newView: View, payload?: any) => {
     console.log(`[Talos UIContext] Navigating from "${view}" to "${newView}"`, payload || '');
@@ -209,9 +197,6 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
     try {
       localStorage.setItem('talos_current_view', newView);
-      if (newView !== 'welcome') {
-        sessionRestoreService.saveSession(newView, `/${newView}`, user?.email);
-      }
     } catch {}
     navigate(`/${newView}`);
     setIsNotificationPanelOpen(false);

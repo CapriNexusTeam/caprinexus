@@ -4,7 +4,6 @@ import {
   ShieldCheck 
 } from 'lucide-react';
 import { UserRole, View } from '../types';
-import { SessionRestorePrompt } from './SessionRestorePrompt';
 
 interface WelcomeViewProps {
   userRole?: UserRole;
@@ -104,9 +103,6 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({ setView }) => {
               </span>
             </div>
           </div>
-
-          {/* Prompt de Restauração de Sessão (Como no Navegador) */}
-          <SessionRestorePrompt onRestore={() => setView && setView('welcome')} />
 
           {/* Action Links */}
           <div className="pt-2 flex items-center justify-center max-w-xs mx-auto">
