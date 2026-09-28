@@ -327,7 +327,7 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
       <ModuleContainer className="relative z-10">
         <ModuleBanner
           title="Registro Operacional"
-          subtitle="Registros operacionais diários, consolidação de sacas, produtividade por equipe e relatórios para e-mail."
+          subtitle="Registros operacionais diários, consolidação de sacas, produtividade por equipe e relatórios executivos."
           badgeText={`${entries.length} Registros`}
           icon={<FileSpreadsheet size={24} />}
           themeColor="emerald"

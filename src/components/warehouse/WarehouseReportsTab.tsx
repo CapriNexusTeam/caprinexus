@@ -451,36 +451,7 @@ export const WarehouseReportsTab: React.FC<WarehouseReportsTabProps> = ({
               </button>
             </div>
 
-            {/* Bloco 2: E-mail Corporativo (Versão Completa) */}
-            <div className="flex items-center rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 p-1 gap-1">
-              <button
-                type="button"
-                onClick={handleCopyEmail}
-                className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
-                title="Copiar Relatório Operacional Completo e Analítico para E-mail"
-              >
-                {copiedEmail ? <Check size={13} className="text-white" /> : <Copy size={13} />}
-                <span>{copiedEmail ? 'Copiado!' : 'E-mail (Completo)'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleOpenEmailClient}
-                className="p-1.5 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 text-xs font-bold transition cursor-pointer"
-                title="Abrir no cliente de e-mail padrão pré-preenchido"
-              >
-                <Share2 size={14} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setPreviewModalType('email')}
-                className="p-1.5 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 text-xs font-bold transition cursor-pointer"
-                title="Visualizar texto completo do e-mail"
-              >
-                <FileText size={14} />
-              </button>
-            </div>
-
-            {/* Bloco 3: Exportar PDF */}
+            {/* Bloco 2: Exportar PDF */}
             <button
               type="button"
               onClick={handleExportPdf}
@@ -1023,9 +994,9 @@ export const WarehouseReportsTab: React.FC<WarehouseReportsTabProps> = ({
             {/* Modal Content */}
             <div className="p-6 overflow-y-auto flex-1 bg-slate-950">
               <pre className={`font-mono text-xs leading-relaxed whitespace-pre-wrap select-all ${
-                previewModalType === 'whatsapp' ? 'text-emerald-300' : 'text-indigo-200'
+                'text-emerald-300'
               }`}>
-                {previewModalType === 'whatsapp' ? generateWhatsAppSummaryText() : generateEmailFullText()}
+                generateWhatsAppSummaryText()
               </pre>
             </div>
 
@@ -1038,7 +1009,7 @@ export const WarehouseReportsTab: React.FC<WarehouseReportsTabProps> = ({
               </span>
 
               <div className="flex items-center gap-2">
-                {previewModalType === 'whatsapp' ? (
+                {previewModalType === 'whatsapp' && (
                   <>
                     <button
                       type="button"
@@ -1058,28 +1029,6 @@ export const WarehouseReportsTab: React.FC<WarehouseReportsTabProps> = ({
                     >
                       <Share2 size={14} />
                       <span>Abrir no WhatsApp</span>
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={handleCopyEmail}
-                      className="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
-                    >
-                      {copiedEmail ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
-                      <span>{copiedEmail ? 'Copiado!' : 'Copiar Texto'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleOpenEmailClient();
-                        setPreviewModalType(null);
-                      }}
-                      className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-sm"
-                    >
-                      <Share2 size={14} />
-                      <span>Abrir Cliente de E-mail</span>
                     </button>
                   </>
                 )}

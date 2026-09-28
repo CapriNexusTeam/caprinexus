@@ -198,7 +198,6 @@ export const MovimentacaoCargaModuleView: React.FC = () => {
           { id: 'resultado', label: 'RESULTADO (Apuração Semanal)', icon: Calculator },
           { id: 'registros', label: 'REGISTROS (Lançamentos Diários)', icon: FileSpreadsheet, badge: records.length },
           { id: 'tabela_precos', label: 'Plan1 (Tabela Mestra e INPC)', icon: DollarSign },
-          { id: 'email', label: 'E-MAIL (Comunicação Pronta)', icon: Mail },
           { id: 'etiqueta', label: 'ETIQUETA (Ficha de Doca)', icon: Tag, badge: tickets.length },
           { id: 'simulador', label: 'SIMULADOR DE CUSTO', icon: Sparkles }
         ]}

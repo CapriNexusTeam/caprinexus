@@ -216,7 +216,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         {mode === 'login' ? (
           <form onSubmit={handleSubmitLogin} className="space-y-4">
             
-            {/* Usuário ou E-mail */}
+            {/* Usuário */}
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-300">
                 Usuário ou E-mail *
