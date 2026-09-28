@@ -1,16 +1,14 @@
-// src/services/pushNotificationService.ts - Gerenciamento de Web Push e Permissões do TALOS
+// src/services/pushNotificationService.ts - Gerenciamento de Web Push e Permissões do TALOS / CAPRI NEXUS
 
 import { db } from './firebaseConfig';
 import { notificationService } from './notificationService';
-
-const DISMISS_KEY = 'talos_push_prompt_dismissed_v1';
 
 export class PushNotificationService {
   /**
    * Verifica se o navegador suporta notificações Web Push
    */
   public isSupported(): boolean {
-    return typeof window !== 'undefined' && 'Notification' in window && 'serviceWorker' in navigator;
+    return typeof window !== 'undefined' && 'Notification' in window;
   }
 
   /**
@@ -22,28 +20,15 @@ export class PushNotificationService {
   }
 
   /**
-   * Determina se o prompt amigável deve ser oferecido ao usuário
+   * Determina se o prompt deve insistir com o usuário até ativar
    */
   public shouldShowPrompt(): boolean {
     if (!this.isSupported()) return false;
-    if (Notification.permission === 'granted' || Notification.permission === 'denied') return false;
-
-    try {
-      const dismissed = localStorage.getItem(DISMISS_KEY);
-      if (dismissed) {
-        const time = parseInt(dismissed, 10);
-        // Não incomodar se recusou nas últimas 72 horas
-        if (!isNaN(time) && Date.now() - time < 72 * 60 * 60 * 1000) {
-          return false;
-        }
-      }
-    } catch {}
-
-    return true;
+    return Notification.permission !== 'granted';
   }
 
   /**
-   * Solicita a permissão nativa do navegador e salva no Cloud Firestore
+   * Solicita a permissão nativa do navegador imediatamente sem travamentos
    */
   public async requestPermission(userEmail?: string): Promise<boolean> {
     if (!this.isSupported()) {
@@ -51,52 +36,57 @@ export class PushNotificationService {
     }
 
     try {
+      // Solicita permissão diretamente ao navegador de forma instantânea
       const permission = await Notification.requestPermission();
       
       if (permission === 'granted') {
-        console.log('[TALOS Push] Permissão concedida pelo usuário.');
-
-        // Registra subscription no service worker
-        await this.registerSubscriptionInFirestore(userEmail);
+        console.log('[Push] Permissão concedida pelo usuário com sucesso.');
 
         notificationService.success({
           title: 'Notificações Ativadas',
-          message: 'Você receberá alertas de O.S e atualizações operacionais em tempo real.'
+          message: 'Você receberá alertas operacionais e chamados em tempo real.'
         });
+
+        // Tenta registrar subscrição em background de forma segura (timeout de 2s para nunca travar a tela)
+        this.registerSubscriptionInBackground(userEmail).catch(err => {
+          console.warn('[Push] Registro em background finalizado:', err);
+        });
+
         return true;
       } else {
-        this.dismissPrompt();
         return false;
       }
     } catch (err) {
-      console.warn('[TALOS Push] Erro ao solicitar permissão de notificações:', err);
-      this.dismissPrompt();
+      console.warn('[Push] Erro ao solicitar permissão:', err);
       return false;
     }
   }
 
   /**
-   * Guarda a recusa amigável para não reexibir repetidamente
+   * Registra a assinatura em segundo plano sem bloquear a interface
    */
-  public dismissPrompt() {
-    try {
-      localStorage.setItem(DISMISS_KEY, Date.now().toString());
-    } catch {}
-  }
+  private async registerSubscriptionInBackground(userEmail?: string): Promise<void> {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
 
-  /**
-   * Registra a assinatura no Cloud Firestore associada ao e-mail do usuário
-   */
-  private async registerSubscriptionInFirestore(userEmail?: string) {
     try {
-      const registration = await navigator.serviceWorker.ready;
-      
-      // Tenta obter subscription existente ou criar nova se houver suporte
-      let subscription = await registration.pushManager.getSubscription();
+      // Limita a espera do service worker a 2 segundos para nunca congelar
+      const swReadyPromise = navigator.serviceWorker.ready;
+      const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 2000));
+      const registration = await Promise.race([swReadyPromise, timeoutPromise]);
 
-      const userDocId = (userEmail || 'usuario_anonimo').replace(/[@.]/g, '_');
+      if (!registration) {
+        console.log('[Push] ServiceWorker não pronto ou sem suporte a push nativo.');
+        return;
+      }
+
+      let subscription = null;
+      if (registration.pushManager) {
+        subscription = await registration.pushManager.getSubscription();
+      }
+
+      const userDocId = (userEmail || 'usuario_operacional').replace(/[@.]/g, '_');
       const subscriptionPayload = {
-        userEmail: userEmail || 'sistema@capricorniocoffees.com.br',
+        userEmail: userEmail || 'operacao@capricorniocoffees.com.br',
         endpoint: subscription?.endpoint || 'web-notification-native-granted',
         userAgent: navigator.userAgent,
         platform: navigator.platform,
@@ -105,9 +95,9 @@ export class PushNotificationService {
       };
 
       await db.collection('user_push_subscriptions').doc(userDocId).set(subscriptionPayload, { merge: true });
-      console.log('[TALOS Push] Subscrição vinculada no Cloud Firestore para:', userEmail);
+      console.log('[Push] Subscrição registrada com sucesso.');
     } catch (e) {
-      console.warn('[TALOS Push] Aviso ao vincular subscrição no Firestore (permissão local permanece ativa):', e);
+      console.warn('[Push] Aviso ao registrar subscrição (notificações locais ativas):', e);
     }
   }
 }
