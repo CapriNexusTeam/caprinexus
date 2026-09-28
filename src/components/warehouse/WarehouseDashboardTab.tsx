@@ -13,6 +13,7 @@ import {
   SectorTargetConfig,
   parseDateSafe
 } from '../../services/warehouseData';
+import { exportBoletimDiarioPDF, prepareBoletimDiarioData } from '../../services/pdfExportService';
 import { Card } from '../ui';
 import { 
   ResponsiveContainer, 
@@ -218,6 +219,11 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
   });
   const [isAddMetaModalOpen, setIsAddMetaModalOpen] = useState(false);
   const [metaDraft, setMetaDraft] = useState<RebeneficioTargetConfig>({ ...rebeneficioTarget });
+
+  const handleExportBoletimPDF = () => {
+    const data = prepareBoletimDiarioData(entries, selectedDate);
+    exportBoletimDiarioPDF(data);
+  };
 
   const sectorTargets = useMemo(() => {
     return loadSectorTargets();
@@ -1361,8 +1367,22 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
               </span>
             </div>
 
-
-
+            {/* Botão de Exportar Boletim Diário Oficial (PDF) */}
+            <button
+              type="button"
+              onClick={handleExportBoletimPDF}
+              className="h-14 px-3.5 py-1.5 rounded-xl font-bold text-xs shadow-md bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white flex items-center gap-2 transition-all cursor-pointer border border-emerald-400/50 active:scale-95 group"
+              title="Gerar e Baixar Boletim Diário de Produção Armazém em PDF Oficial"
+            >
+              <div className="p-1.5 rounded-lg bg-emerald-700/60 text-white group-hover:bg-emerald-600 transition-colors">
+                <FileText size={16} />
+              </div>
+              <div className="text-left flex flex-col justify-center leading-tight">
+                <span className="text-[9px] uppercase tracking-wider text-emerald-200 font-bold">Relatório Oficial</span>
+                <span className="text-xs font-black text-white">Boletim Diário</span>
+              </div>
+              <Download size={14} className="text-emerald-200 ml-0.5" />
+            </button>
           </div>
         </div>
       </Card>

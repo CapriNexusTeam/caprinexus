@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { ProductionEntry } from '../../types';
 import { timeToHours, hoursToTime, loadRebeneficioTarget } from '../../services/warehouseData';
-import { exportBoletimDiarioPDF, BoletimDiarioSectorItem } from '../../services/pdfExportService';
+import { exportBoletimDiarioPDF, BoletimDiarioSectorItem, MatrizTerceiroClienteItem, TotaisAtividadesTerceiros, VolumeResumoGeralPdf } from '../../services/pdfExportService';
 import { 
   FileText, 
   Calendar, 
@@ -344,7 +344,18 @@ export const WarehouseReportsTab: React.FC<WarehouseReportsTabProps> = ({
     };
   }, [sectorCards]);
 
-  // Terceiros e Parceiros (Dia, Mês e Acumulado Ano por Cliente)
+  // Helper de categorização de atividade de terceiros
+  const categorizeTerceiroAtividade = (atividadeStr: string): 'recebimento' | 'rebeneficio' | 'pilhaSimples' | 'ensaque' | 'embarque' | 'outros' => {
+    const a = (atividadeStr || '').toUpperCase();
+    if (a.includes('RECEB')) return 'recebimento';
+    if (a.includes('REBENEF')) return 'rebeneficio';
+    if (a.includes('PILHA') || a.includes('LIGA')) return 'pilhaSimples';
+    if (a.includes('ENSAQ') || a.includes('PACKING')) return 'ensaque';
+    if (a.includes('EMBARQ') || a.includes('BOX')) return 'embarque';
+    return 'outros';
+  };
+
+  // Terceiros e Parceiros (Dia, Mês e Acumulado Ano por Cliente com Matriz por Atividade)
   const terceirosData = useMemo(() => {
     // 1. Movimentações do Dia de Terceiros
     const diaTercEntries = dayEntries.filter(e => e.tipoOperacao === 'TERCEIRO').map(e => ({
@@ -361,20 +372,67 @@ export const WarehouseReportsTab: React.FC<WarehouseReportsTabProps> = ({
     const mesTercEntries = monthEntries.filter(e => e.tipoOperacao === 'TERCEIRO');
     const volumeMes = mesTercEntries.reduce((acc, curr) => acc + getCleanSacas(curr), 0);
 
-    // 3. Acumulado do Ano Separado por Cliente
+    // 3. Acumulado do Ano Separado por Cliente e Matriz de Atividades
     const anoTercEntries = yearEntries.filter(e => e.tipoOperacao === 'TERCEIRO');
     const volumeAno = anoTercEntries.reduce((acc, curr) => acc + getCleanSacas(curr), 0);
 
-    const clientMap = new Map<string, number>();
+    const clientActivityMap = new Map<string, {
+      cliente: string;
+      recebimento: number;
+      rebeneficio: number;
+      pilhaSimples: number;
+      ensaque: number;
+      embarque: number;
+      outros: number;
+      total: number;
+    }>();
+
     anoTercEntries.forEach(e => {
       const cli = (e.clienteTerceiro || 'Não Especificado').trim();
-      clientMap.set(cli, (clientMap.get(cli) || 0) + getCleanSacas(e));
+      const sacas = getCleanSacas(e);
+      const cat = categorizeTerceiroAtividade(e.atividade || '');
+
+      let item = clientActivityMap.get(cli);
+      if (!item) {
+        item = {
+          cliente: cli,
+          recebimento: 0,
+          rebeneficio: 0,
+          pilhaSimples: 0,
+          ensaque: 0,
+          embarque: 0,
+          outros: 0,
+          total: 0,
+        };
+        clientActivityMap.set(cli, item);
+      }
+
+      item[cat] += sacas;
+      item.total += sacas;
     });
 
-    const acumuladoAnoClientes = Array.from(clientMap.entries()).map(([cliente, sacas]) => {
-      const participacao = volumeAno > 0 ? Math.round((sacas / volumeAno) * 100) : 0;
-      return { cliente, sacas, participacao };
-    }).sort((a, b) => b.sacas - a.sacas);
+    const matrizClientesAno: MatrizTerceiroClienteItem[] = Array.from(clientActivityMap.values())
+      .map(item => ({
+        ...item,
+        participacao: volumeAno > 0 ? Number(((item.total / volumeAno) * 100).toFixed(1)) : 0,
+      }))
+      .sort((a, b) => b.total - a.total);
+
+    const totaisAtividadesAno: TotaisAtividadesTerceiros = {
+      recebimento: matrizClientesAno.reduce((acc, c) => acc + c.recebimento, 0),
+      rebeneficio: matrizClientesAno.reduce((acc, c) => acc + c.rebeneficio, 0),
+      pilhaSimples: matrizClientesAno.reduce((acc, c) => acc + c.pilhaSimples, 0),
+      ensaque: matrizClientesAno.reduce((acc, c) => acc + c.ensaque, 0),
+      embarque: matrizClientesAno.reduce((acc, c) => acc + c.embarque, 0),
+      outros: matrizClientesAno.reduce((acc, c) => acc + c.outros, 0),
+      totalGeral: volumeAno,
+    };
+
+    const acumuladoAnoClientes = matrizClientesAno.map(c => ({
+      cliente: c.cliente,
+      sacas: c.total,
+      participacao: c.participacao,
+    }));
 
     return {
       diaEntries: diaTercEntries,
@@ -382,8 +440,41 @@ export const WarehouseReportsTab: React.FC<WarehouseReportsTabProps> = ({
       volumeMes,
       volumeAno,
       acumuladoAnoClientes,
+      matrizClientesAno,
+      totaisAtividadesAno,
     };
   }, [dayEntries, monthEntries, yearEntries]);
+
+  // Resumo Geral de Movimentação (Capricórnio vs Terceiros: Dia, Mês, Ano)
+  const volumeResumoGeral: VolumeResumoGeralPdf = useMemo(() => {
+    const capDia = dayEntries.filter(e => e.tipoOperacao !== 'TERCEIRO').reduce((acc, curr) => acc + getCleanSacas(curr), 0);
+    const capMes = monthEntries.filter(e => e.tipoOperacao !== 'TERCEIRO').reduce((acc, curr) => acc + getCleanSacas(curr), 0);
+    const capAno = yearEntries.filter(e => e.tipoOperacao !== 'TERCEIRO').reduce((acc, curr) => acc + getCleanSacas(curr), 0);
+
+    const totDia = capDia + terceirosData.volumeDia;
+    const totMes = capMes + terceirosData.volumeMes;
+    const totAno = capAno + terceirosData.volumeAno;
+
+    return {
+      capricornio: {
+        dia: capDia,
+        mes: capMes,
+        ano: capAno,
+        shareDia: totDia > 0 ? Number(((capDia / totDia) * 100).toFixed(1)) : 0,
+      },
+      terceiros: {
+        dia: terceirosData.volumeDia,
+        mes: terceirosData.volumeMes,
+        ano: terceirosData.volumeAno,
+        shareDia: totDia > 0 ? Number(((terceirosData.volumeDia / totDia) * 100).toFixed(1)) : 0,
+      },
+      total: {
+        dia: totDia,
+        mes: totMes,
+        ano: totAno,
+      },
+    };
+  }, [dayEntries, monthEntries, yearEntries, terceirosData.volumeDia, terceirosData.volumeMes, terceirosData.volumeAno]);
 
   // Gerador de Texto Formatado para WhatsApp (Estrutura Exata Solicitada pelo Usuário)
   const generateWhatsAppSummaryText = (): string => {
@@ -502,7 +593,8 @@ export const WarehouseReportsTab: React.FC<WarehouseReportsTabProps> = ({
       totalDia,
       totalMes,
       totalAno,
-      volumeProprioDia
+      volumeProprioDia,
+      volumeResumoGeral
     });
     addNotification?.(`Boletim Diário de Produção (${currentDate.split('-').reverse().join('/')}) exportado com sucesso!`, 'success');
   };
@@ -625,6 +717,100 @@ export const WarehouseReportsTab: React.FC<WarehouseReportsTabProps> = ({
               Terc. Ano: {terceirosData.volumeAno.toLocaleString('pt-BR')} sc
             </span>
           </div>
+        </div>
+      </div>
+
+      {/* RESUMO GERAL DE MOVIMENTAÇÃO (CAPRICÓRNIO vs TERCEIROS: DIA, MÊS E ANO) */}
+      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-2">
+            <div className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+              <Scale size={18} className="text-emerald-500" />
+            </div>
+            <div>
+              <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100 uppercase tracking-wide">
+                Resumo Geral de Movimentação (Capricórnio vs Terceiros)
+              </h4>
+              <span className="text-[10px] text-slate-400">
+                Comparativo de volume no Dia ({currentDate.split('-').reverse().join('/')}), Mês ({currentMonth.split('-').reverse().join('/')}) e Ano ({currentYear})
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 font-mono text-xs">
+            <span className="text-[11px] font-bold text-slate-500 uppercase">Total Dia:</span>
+            <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-black">
+              {volumeResumoGeral.total.dia.toLocaleString('pt-BR')} sc
+            </span>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 font-bold uppercase text-[10px]">
+              <tr>
+                <th className="py-2.5 px-3">Segmento Operacional</th>
+                <th className="py-2.5 px-3 text-center">Volume Dia</th>
+                <th className="py-2.5 px-3 text-center">% Share Dia</th>
+                <th className="py-2.5 px-3 text-center">Volume Mês</th>
+                <th className="py-2.5 px-3 text-center">Acumulado Ano</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tr className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
+                <td className="py-2.5 px-3 font-bold text-sky-600 dark:text-sky-400 flex items-center gap-1.5">
+                  <Building2 size={14} /> Empresa Capricornio (Operação Própria)
+                </td>
+                <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-900 dark:text-slate-100">
+                  {volumeResumoGeral.capricornio.dia.toLocaleString('pt-BR')} sc
+                </td>
+                <td className="py-2.5 px-3 text-center font-mono text-slate-500">
+                  {volumeResumoGeral.capricornio.shareDia}%
+                </td>
+                <td className="py-2.5 px-3 text-center font-mono font-bold text-sky-600 dark:text-sky-400">
+                  {volumeResumoGeral.capricornio.mes.toLocaleString('pt-BR')} sc
+                </td>
+                <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-900 dark:text-slate-100">
+                  {volumeResumoGeral.capricornio.ano.toLocaleString('pt-BR')} sc
+                </td>
+              </tr>
+              <tr className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
+                <td className="py-2.5 px-3 font-bold text-purple-600 dark:text-purple-400 flex items-center gap-1.5">
+                  <Users size={14} /> Terceiros e Parceiros (Prestação de Serviços)
+                </td>
+                <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-900 dark:text-slate-100">
+                  {volumeResumoGeral.terceiros.dia.toLocaleString('pt-BR')} sc
+                </td>
+                <td className="py-2.5 px-3 text-center font-mono text-slate-500">
+                  {volumeResumoGeral.terceiros.shareDia}%
+                </td>
+                <td className="py-2.5 px-3 text-center font-mono font-bold text-purple-600 dark:text-purple-400">
+                  {volumeResumoGeral.terceiros.mes.toLocaleString('pt-BR')} sc
+                </td>
+                <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-900 dark:text-slate-100">
+                  {volumeResumoGeral.terceiros.ano.toLocaleString('pt-BR')} sc
+                </td>
+              </tr>
+            </tbody>
+            <tfoot className="bg-slate-100 dark:bg-slate-800 font-bold border-t border-slate-200 dark:border-slate-700">
+              <tr>
+                <td className="py-2.5 px-3 text-slate-900 dark:text-slate-100 font-black uppercase text-[11px]">
+                  TOTAL GERAL CONSOLIDADO
+                </td>
+                <td className="py-2.5 px-3 text-center font-mono font-black text-emerald-600 dark:text-emerald-400 text-sm">
+                  {volumeResumoGeral.total.dia.toLocaleString('pt-BR')} sc
+                </td>
+                <td className="py-2.5 px-3 text-center font-mono text-slate-600 dark:text-slate-400">
+                  100.0%
+                </td>
+                <td className="py-2.5 px-3 text-center font-mono font-black text-slate-900 dark:text-slate-100 text-sm">
+                  {volumeResumoGeral.total.mes.toLocaleString('pt-BR')} sc
+                </td>
+                <td className="py-2.5 px-3 text-center font-mono font-black text-slate-900 dark:text-slate-100 text-sm">
+                  {volumeResumoGeral.total.ano.toLocaleString('pt-BR')} sc
+                </td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
       </div>
 
@@ -1021,6 +1207,111 @@ export const WarehouseReportsTab: React.FC<WarehouseReportsTabProps> = ({
               </div>
             )}
           </div>
+        </div>
+
+        {/* Sub-bloco 3: Matriz Consolidada de Terceiros por Cliente e Atividade (Ano Vigente) */}
+        <div className="pt-3 border-t border-purple-100 dark:border-purple-900/50 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h5 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                Matriz de Prestação de Serviços por Cliente e Atividade ({currentYear})
+              </h5>
+              <span className="text-[10px] text-slate-400">
+                Distribuição detalhada das sacas movimentadas por atividade para cada parceiro terceiro
+              </span>
+            </div>
+            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-purple-50 dark:bg-purple-950 text-purple-600 dark:text-purple-400 border border-purple-200 dark:border-purple-800">
+              {terceirosData.matrizClientesAno?.length || 0} parceiro(s) ativo(s)
+            </span>
+          </div>
+
+          {(terceirosData.matrizClientesAno && terceirosData.matrizClientesAno.length > 0) ? (
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-purple-900/90 text-white font-bold uppercase text-[10px]">
+                  <tr>
+                    <th className="py-2.5 px-3">Cliente / Parceiro Terceiro</th>
+                    <th className="py-2.5 px-2 text-center">Recebimento</th>
+                    <th className="py-2.5 px-2 text-center">Rebenefício</th>
+                    <th className="py-2.5 px-2 text-center">Pilha Simples</th>
+                    <th className="py-2.5 px-2 text-center">Ensaque</th>
+                    <th className="py-2.5 px-2 text-center">Embarque</th>
+                    <th className="py-2.5 px-2 text-center">Embal./Outros</th>
+                    <th className="py-2.5 px-3 text-center">Total Cliente</th>
+                    <th className="py-2.5 px-2 text-center">% Share</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {terceirosData.matrizClientesAno.map((m, idx) => (
+                    <tr key={idx} className="hover:bg-purple-50/40 dark:hover:bg-purple-950/20">
+                      <td className="py-2 px-3 font-bold text-slate-900 dark:text-slate-100">
+                        {m.cliente}
+                      </td>
+                      <td className="py-2 px-2 text-center font-mono text-slate-700 dark:text-slate-300">
+                        {m.recebimento > 0 ? `${m.recebimento.toLocaleString('pt-BR')} sc` : '-'}
+                      </td>
+                      <td className="py-2 px-2 text-center font-mono text-slate-700 dark:text-slate-300">
+                        {m.rebeneficio > 0 ? `${m.rebeneficio.toLocaleString('pt-BR')} sc` : '-'}
+                      </td>
+                      <td className="py-2 px-2 text-center font-mono text-slate-700 dark:text-slate-300">
+                        {m.pilhaSimples > 0 ? `${m.pilhaSimples.toLocaleString('pt-BR')} sc` : '-'}
+                      </td>
+                      <td className="py-2 px-2 text-center font-mono text-slate-700 dark:text-slate-300">
+                        {m.ensaque > 0 ? `${m.ensaque.toLocaleString('pt-BR')} sc` : '-'}
+                      </td>
+                      <td className="py-2 px-2 text-center font-mono text-slate-700 dark:text-slate-300">
+                        {m.embarque > 0 ? `${m.embarque.toLocaleString('pt-BR')} sc` : '-'}
+                      </td>
+                      <td className="py-2 px-2 text-center font-mono text-slate-700 dark:text-slate-300">
+                        {m.outros > 0 ? `${m.outros.toLocaleString('pt-BR')} sc` : '-'}
+                      </td>
+                      <td className="py-2 px-3 text-center font-mono font-black text-purple-600 dark:text-purple-400">
+                        {m.total.toLocaleString('pt-BR')} sc
+                      </td>
+                      <td className="py-2 px-2 text-center font-mono text-slate-500">
+                        {m.participacao}%
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="bg-slate-900 text-white font-bold border-t border-slate-700">
+                  <tr>
+                    <td className="py-2.5 px-3 text-purple-300 font-black uppercase text-[11px]">
+                      TOTAL GERAL DE TERCEIROS (TODOS OS CLIENTES)
+                    </td>
+                    <td className="py-2.5 px-2 text-center font-mono text-xs text-white">
+                      {(terceirosData.totaisAtividadesAno?.recebimento || 0) > 0 ? `${terceirosData.totaisAtividadesAno?.recebimento.toLocaleString('pt-BR')} sc` : '-'}
+                    </td>
+                    <td className="py-2.5 px-2 text-center font-mono text-xs text-white">
+                      {(terceirosData.totaisAtividadesAno?.rebeneficio || 0) > 0 ? `${terceirosData.totaisAtividadesAno?.rebeneficio.toLocaleString('pt-BR')} sc` : '-'}
+                    </td>
+                    <td className="py-2.5 px-2 text-center font-mono text-xs text-white">
+                      {(terceirosData.totaisAtividadesAno?.pilhaSimples || 0) > 0 ? `${terceirosData.totaisAtividadesAno?.pilhaSimples.toLocaleString('pt-BR')} sc` : '-'}
+                    </td>
+                    <td className="py-2.5 px-2 text-center font-mono text-xs text-white">
+                      {(terceirosData.totaisAtividadesAno?.ensaque || 0) > 0 ? `${terceirosData.totaisAtividadesAno?.ensaque.toLocaleString('pt-BR')} sc` : '-'}
+                    </td>
+                    <td className="py-2.5 px-2 text-center font-mono text-xs text-white">
+                      {(terceirosData.totaisAtividadesAno?.embarque || 0) > 0 ? `${terceirosData.totaisAtividadesAno?.embarque.toLocaleString('pt-BR')} sc` : '-'}
+                    </td>
+                    <td className="py-2.5 px-2 text-center font-mono text-xs text-white">
+                      {(terceirosData.totaisAtividadesAno?.outros || 0) > 0 ? `${terceirosData.totaisAtividadesAno?.outros.toLocaleString('pt-BR')} sc` : '-'}
+                    </td>
+                    <td className="py-2.5 px-3 text-center font-mono font-black text-purple-300 text-sm">
+                      {(terceirosData.totaisAtividadesAno?.totalGeral || 0).toLocaleString('pt-BR')} sc
+                    </td>
+                    <td className="py-2.5 px-2 text-center font-mono text-xs text-purple-300">
+                      100.0%
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          ) : (
+            <div className="p-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-800 text-center text-xs text-slate-400">
+              Nenhuma movimentação de parceiros terceiros registrada no ano de {currentYear}.
+            </div>
+          )}
         </div>
       </div>
 
