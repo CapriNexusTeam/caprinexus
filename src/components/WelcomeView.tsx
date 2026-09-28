@@ -4,13 +4,14 @@ import {
   ShieldCheck 
 } from 'lucide-react';
 import { UserRole, View } from '../types';
+import { SessionRestorePrompt } from './SessionRestorePrompt';
 
 interface WelcomeViewProps {
   userRole?: UserRole;
   setView?: (view: View) => void;
 }
 
-export const WelcomeView: React.FC<WelcomeViewProps> = () => {
+export const WelcomeView: React.FC<WelcomeViewProps> = ({ setView }) => {
   return (
     <div className="relative w-full min-h-[calc(100vh-4rem)] flex flex-col justify-between items-center text-white overflow-hidden select-none animate-fade-in px-4 py-8 sm:py-12">
       {/* Background Imagery with Dark Atmosphere */}
@@ -103,6 +104,9 @@ export const WelcomeView: React.FC<WelcomeViewProps> = () => {
               </span>
             </div>
           </div>
+
+          {/* Prompt de Restauração de Sessão (Como no Navegador) */}
+          <SessionRestorePrompt onRestore={() => setView && setView('welcome')} />
 
           {/* Action Links */}
           <div className="pt-2 flex items-center justify-center max-w-xs mx-auto">

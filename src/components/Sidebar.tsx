@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LayoutDashboard, Users, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Wrench, Bug, Building2, ShieldAlert, Target, Shield, Trash2, Cpu, Info, Star, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Coffee, Briefcase } from 'lucide-react';
+import { LayoutDashboard, Users, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Wrench, Bug, Building2, ShieldAlert, Target, Shield, Database, Trash2, Cpu, Info, Star, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Coffee, Briefcase } from 'lucide-react';
 import { TALOS_VERSION, TALOS_BUILD_ID } from '../version';
 import { SystemDiagnosticsModal } from './SystemDiagnosticsModal';
 import { UserRole, View, AppUser } from '../types';
@@ -324,6 +324,7 @@ const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
   // Administração
   { view: 'user_management', label: 'Usuários e Permissões', icon: <Users size={20} />, group: 'admin' },
   { view: 'auditing', label: 'Log do Sistema', icon: <Shield size={20} />, group: 'admin' },
+  { view: 'backup', label: 'Backup e Restauração', icon: <Database size={20} />, group: 'admin' },
   { view: 'recycle_bin', label: 'Lixeira do Sistema', icon: <Trash2 size={20} />, group: 'admin' }
 ];
 

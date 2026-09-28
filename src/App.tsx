@@ -14,9 +14,11 @@ import EditTicketModal from './components/EditTicketModal';
 import ErrorBoundary from './components/ErrorBoundary';
 import { hasPermission, ROLE_DISPLAY_NAMES } from './rbac';
 import { ShieldAlert } from 'lucide-react';
+import { UpdateNotificationPopup } from './components/UpdateNotificationPopup';
 
 // Lazy load view components
 const AuditingView = React.lazy(() => import('./components/AuditingView'));
+const BackupView = React.lazy(() => import('./components/BackupView'));
 const UserManagementView = React.lazy(() => import('./components/UserManagementView'));
 const ReportsView = React.lazy(() => import('./components/ReportsView'));
 const ProjectsView = React.lazy(() => import('./components/ProjectsView'));
@@ -232,6 +234,7 @@ const App: React.FC = () => {
         <Route path="/welcome" element={<WelcomeView userRole={user.role} setView={setView} />} />
         <Route path="/dashboard" element={<Navigate to="/welcome" replace />} />
         <Route path="/auditing" element={<ProtectedRoute requiredView="auditing"><AuditingView logs={auditLogs} isLoading={dataLoading} goBack={goBack} canGoBack={canGoBack} userRole={user.role} logAction={logAction} loadMore={() => loadMore('auditLogs')} hasMore={hasMore('auditLogs')} addNotification={addNotification} /></ProtectedRoute>} />
+        <Route path="/backup" element={<ProtectedRoute requiredView="backup"><BackupView addNotification={addNotification} /></ProtectedRoute>} />
         <Route path="/user_management" element={<ProtectedRoute requiredView="user_management"><UserManagementView users={users} isLoading={dataLoading} goBack={goBack} canGoBack={canGoBack} logAction={logAction} addNotification={addNotification} loadMore={() => loadMore('users')} hasMore={hasMore('users')} /></ProtectedRoute>} />
         <Route path="/recycle_bin" element={<ProtectedRoute requiredView="recycle_bin"><RecycleBinView items={recycledItems} isLoading={dataLoading} goBack={goBack} canGoBack={canGoBack} logAction={logAction} /></ProtectedRoute>} />
         <Route path="/reports" element={<ProtectedRoute requiredView="reports"><ReportsView goBack={goBack} canGoBack={canGoBack} userRole={user.role} logAction={logAction} /></ProtectedRoute>} />
@@ -281,6 +284,7 @@ const App: React.FC = () => {
         <Route path="/he" element={<Navigate to="/horas_extras" replace />} />
         <Route path="/cargas" element={<Navigate to="/movimentacao_carga" replace />} />
         <Route path="/cafe" element={<Navigate to="/cafe_terceiros" replace />} />
+        <Route path="/backups" element={<Navigate to="/backup" replace />} />
 
         {/* Redirecionamentos de rotas legadas */}
         <Route path="/list" element={<Navigate to="/ordens_servico" replace />} />
@@ -372,6 +376,7 @@ const App: React.FC = () => {
         </ErrorBoundary>
       </Layout>
       <NotificationContainer />
+      <UpdateNotificationPopup />
     </>
   );
 };

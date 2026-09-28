@@ -173,6 +173,13 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
     defaultActions: ['view']
   },
   {
+    id: 'backup',
+    label: 'Backup e Restauração',
+    category: 'Administração e Relatórios',
+    description: 'Rotinas automáticas diárias, restauração do banco e governança de snapshots',
+    defaultActions: ['view', 'create', 'delete']
+  },
+  {
     id: 'user_management',
     label: 'Usuários e Permissões',
     category: 'Administração e Relatórios',
@@ -228,6 +235,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'nc_ac',
     'plano_acao',
     'auditing',
+    'backup',
     'user_management',
     'recycle_bin',
     'welcome',
