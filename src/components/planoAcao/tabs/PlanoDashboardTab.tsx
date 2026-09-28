@@ -36,25 +36,27 @@ import {
   PlanoFilterState,
   SectorSummary,
   ResponsavelSummary,
-  PrioritySummary
+  PrioritySummary,
+  PlanoCadastrosConfig
 } from '../types';
 import { SECTORS, CATEGORIES, PRIORITIES, STATUSES } from '../mockData';
 import { calculateActionStats } from '../utils';
 
 interface Props {
   actions: ActionItem[];
+  cadastrosConfig?: PlanoCadastrosConfig;
   onOpenActionTable: () => void;
   onNewAction: () => void;
 }
 
-const PRIORITY_COLORS: Record<PlanoPriority, string> = {
+const PRIORITY_COLORS: Record<string, string> = {
   Crítica: '#ef4444', // Red
   Alta: '#f97316',    // Orange
   Média: '#eab308',   // Yellow / Amber
   Baixa: '#22c55e'    // Green
 };
 
-const STATUS_COLORS: Record<PlanoStatus, string> = {
+const STATUS_COLORS: Record<string, string> = {
   'Concluído': '#10b981',
   'Em Andamento': '#3b82f6',
   'Atrasado': '#ef4444',
@@ -63,9 +65,14 @@ const STATUS_COLORS: Record<PlanoStatus, string> = {
 
 export const PlanoDashboardTab: React.FC<Props> = ({
   actions,
+  cadastrosConfig,
   onOpenActionTable,
   onNewAction
 }) => {
+  const activeSectors = cadastrosConfig?.setores || SECTORS;
+  const activeCategories = cadastrosConfig?.categorias || CATEGORIES;
+  const activePriorities = cadastrosConfig?.prioridades || PRIORITIES;
+  const activeStatuses = cadastrosConfig?.status || STATUSES;
   // Global Filters inside Dashboard
   const [filters, setFilters] = useState<PlanoFilterState>({
     setor: 'TODOS',
@@ -116,7 +123,7 @@ export const PlanoDashboardTab: React.FC<Props> = ({
 
   // Sector Breakdown Table
   const sectorData: SectorSummary[] = useMemo(() => {
-    return SECTORS.map(sec => {
+    return activeSectors.map(sec => {
       const secActions = filteredActions.filter(a => a.setor === sec);
       const secTotal = secActions.length;
       const secConcluido = secActions.filter(a => a.status === 'Concluído').length;
@@ -141,7 +148,7 @@ export const PlanoDashboardTab: React.FC<Props> = ({
         percentConcluido: secPct
       };
     });
-  }, [filteredActions]);
+  }, [activeSectors, filteredActions]);
 
   // Responsavel Breakdown Table
   const responsaveisData: ResponsavelSummary[] = useMemo(() => {
@@ -177,16 +184,16 @@ export const PlanoDashboardTab: React.FC<Props> = ({
 
   // Priority Distribution
   const priorityData: PrioritySummary[] = useMemo(() => {
-    return PRIORITIES.map(p => {
+    return activePriorities.map(p => {
       const count = filteredActions.filter(a => a.prioridade === p).length;
       return {
         prioridade: p,
         total: count,
         percentual: total > 0 ? (count / total) * 100 : 0,
-        color: PRIORITY_COLORS[p]
+        color: PRIORITY_COLORS[p] || '#6366f1'
       };
     });
-  }, [filteredActions, total]);
+  }, [activePriorities, filteredActions, total]);
 
   // Chart 1: BarClustered Data (Active Sectors only for clean visual)
   const chartBarData = useMemo(() => {
@@ -275,8 +282,8 @@ export const PlanoDashboardTab: React.FC<Props> = ({
               onChange={(e) => setFilters(prev => ({ ...prev, setor: e.target.value }))}
               className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg p-2 text-slate-800 dark:text-slate-200"
             >
-              <option value="TODOS">Todos os Setores (14)</option>
-              {SECTORS.map(s => (
+              <option value="TODOS">Todos os Setores ({activeSectors.length})</option>
+              {activeSectors.map(s => (
                 <option key={s} value={s}>{s}</option>
               ))}
             </select>
@@ -293,7 +300,7 @@ export const PlanoDashboardTab: React.FC<Props> = ({
               className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg p-2 text-slate-800 dark:text-slate-200"
             >
               <option value="TODOS">Todas as Prioridades</option>
-              {PRIORITIES.map(p => (
+              {activePriorities.map(p => (
                 <option key={p} value={p}>{p}</option>
               ))}
             </select>
@@ -310,7 +317,7 @@ export const PlanoDashboardTab: React.FC<Props> = ({
               className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg p-2 text-slate-800 dark:text-slate-200"
             >
               <option value="TODOS">Todos os Status</option>
-              {STATUSES.map(st => (
+              {activeStatuses.map(st => (
                 <option key={st} value={st}>{st}</option>
               ))}
             </select>
@@ -326,8 +333,8 @@ export const PlanoDashboardTab: React.FC<Props> = ({
               onChange={(e) => setFilters(prev => ({ ...prev, categoria: e.target.value }))}
               className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg p-2 text-slate-800 dark:text-slate-200"
             >
-              <option value="TODOS">Todas as Categorias (8)</option>
-              {CATEGORIES.map(c => (
+              <option value="TODOS">Todas as Categorias ({activeCategories.length})</option>
+              {activeCategories.map(c => (
                 <option key={c} value={c}>{c}</option>
               ))}
             </select>

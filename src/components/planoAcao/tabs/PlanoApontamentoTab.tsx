@@ -28,7 +28,8 @@ import {
   PlanoCategory,
   PlanoPriority,
   PlanoStatus,
-  PlanoFilterState
+  PlanoFilterState,
+  PlanoCadastrosConfig
 } from '../types';
 import { SECTORS, CATEGORIES, PRIORITIES, STATUSES } from '../mockData';
 import { calculateActionStats } from '../utils';
@@ -37,6 +38,7 @@ import { useData } from '../../../context/DataContext';
 interface Props {
   actions: ActionItem[];
   collaboratorsList?: string[];
+  cadastrosConfig?: PlanoCadastrosConfig;
   onAddAction: (action: ActionItem) => void;
   onUpdateAction: (action: ActionItem) => void;
   onDeleteAction: (id: number) => void;
@@ -45,16 +47,25 @@ interface Props {
   setIsNewModalOpen?: (open: boolean) => void;
 }
 
-const PRIORITY_BADGES: Record<PlanoPriority, { bg: string; text: string; border: string }> = {
+const PRIORITY_BADGES: Record<string, { bg: string; text: string; border: string }> = {
   Crítica: { bg: 'bg-red-100 dark:bg-red-950/60', text: 'text-red-800 dark:text-red-300', border: 'border-red-300 dark:border-red-800' },
   Alta: { bg: 'bg-orange-100 dark:bg-orange-950/60', text: 'text-orange-800 dark:text-orange-300', border: 'border-orange-300 dark:border-orange-800' },
   Média: { bg: 'bg-amber-100 dark:bg-amber-950/60', text: 'text-amber-800 dark:text-amber-300', border: 'border-amber-300 dark:border-amber-800' },
   Baixa: { bg: 'bg-emerald-100 dark:bg-emerald-950/60', text: 'text-emerald-800 dark:text-emerald-300', border: 'border-emerald-300 dark:border-emerald-800' }
 };
 
+const getPriorityBadge = (p: string) => {
+  return PRIORITY_BADGES[p] || {
+    bg: 'bg-slate-100 dark:bg-slate-800',
+    text: 'text-slate-700 dark:text-slate-300',
+    border: 'border-slate-300 dark:border-slate-700'
+  };
+};
+
 export const PlanoApontamentoTab: React.FC<Props> = ({
   actions,
   collaboratorsList,
+  cadastrosConfig,
   onAddAction,
   onUpdateAction,
   onDeleteAction,
@@ -62,12 +73,18 @@ export const PlanoApontamentoTab: React.FC<Props> = ({
   isNewModalOpen: externalModalOpen,
   setIsNewModalOpen: externalSetModalOpen
 }) => {
+  const activeSectors = cadastrosConfig?.setores || SECTORS;
+  const activeCategories = cadastrosConfig?.categorias || CATEGORIES;
+  const activePriorities = cadastrosConfig?.prioridades || PRIORITIES;
+  const activeStatuses = cadastrosConfig?.status || STATUSES;
+
   const { users } = useData();
   const availableCollaborators = useMemo(() => {
+    const fromCadastros = cadastrosConfig?.colaboradores || [];
     const fromUsers = (users || []).map(u => u.username || u.email).filter(Boolean);
-    const combined = [...(collaboratorsList || []), ...fromUsers];
+    const combined = [...fromCadastros, ...(collaboratorsList || []), ...fromUsers];
     return Array.from(new Set(combined.map(c => c.trim()).filter(Boolean)));
-  }, [collaboratorsList, users]);
+  }, [cadastrosConfig?.colaboradores, collaboratorsList, users]);
 
   // Modal State
   const [internalModalOpen, setInternalModalOpen] = useState(false);
@@ -389,8 +406,8 @@ export const PlanoApontamentoTab: React.FC<Props> = ({
             onChange={(e) => setFilters(prev => ({ ...prev, setor: e.target.value as any }))}
             className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 font-medium cursor-pointer"
           >
-            <option value="TODOS">Setor: Todos (14)</option>
-            {SECTORS.map(s => <option key={s} value={s}>{s}</option>)}
+            <option value="TODOS">Setor: Todos ({activeSectors.length})</option>
+            {activeSectors.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
 
           {/* Categoria */}
@@ -399,8 +416,8 @@ export const PlanoApontamentoTab: React.FC<Props> = ({
             onChange={(e) => setFilters(prev => ({ ...prev, categoria: e.target.value as any }))}
             className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 font-medium cursor-pointer"
           >
-            <option value="TODOS">Categoria: Todas (12)</option>
-            {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+            <option value="TODOS">Categoria: Todas ({activeCategories.length})</option>
+            {activeCategories.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
 
           {/* Prioridade */}
@@ -410,7 +427,7 @@ export const PlanoApontamentoTab: React.FC<Props> = ({
             className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 font-medium cursor-pointer"
           >
             <option value="TODOS">Prioridade: Todas</option>
-            {PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
+            {activePriorities.map(p => <option key={p} value={p}>{p}</option>)}
           </select>
 
           {/* Status */}
@@ -420,7 +437,7 @@ export const PlanoApontamentoTab: React.FC<Props> = ({
             className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 font-medium cursor-pointer"
           >
             <option value="TODOS">Status: Todos</option>
-            {STATUSES.map(st => <option key={st} value={st}>{st}</option>)}
+            {activeStatuses.map(st => <option key={st} value={st}>{st}</option>)}
           </select>
 
           {/* Responsável */}
@@ -553,9 +570,14 @@ export const PlanoApontamentoTab: React.FC<Props> = ({
 
                     {/* Prioridade */}
                     <td className="py-3 px-3 whitespace-nowrap">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${PRIORITY_BADGES[item.prioridade].bg} ${PRIORITY_BADGES[item.prioridade].text} ${PRIORITY_BADGES[item.prioridade].border}`}>
-                        {item.prioridade}
-                      </span>
+                      {(() => {
+                        const pBadge = getPriorityBadge(item.prioridade);
+                        return (
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${pBadge.bg} ${pBadge.text} ${pBadge.border}`}>
+                            {item.prioridade}
+                          </span>
+                        );
+                      })()}
                     </td>
 
                     {/* Responsável */}
@@ -791,14 +813,14 @@ export const PlanoApontamentoTab: React.FC<Props> = ({
                 {/* Setor */}
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Setor (14) *
+                    Setor ({activeSectors.length}) *
                   </label>
                   <select
                     value={formData.setor}
                     onChange={(e) => setFormData(prev => ({ ...prev, setor: e.target.value as PlanoSector }))}
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5 text-slate-900 dark:text-slate-100"
                   >
-                    {SECTORS.map(s => (
+                    {activeSectors.map(s => (
                       <option key={s} value={s}>{s}</option>
                     ))}
                   </select>
@@ -807,14 +829,14 @@ export const PlanoApontamentoTab: React.FC<Props> = ({
                 {/* Categoria */}
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Categoria (8) *
+                    Categoria ({activeCategories.length}) *
                   </label>
                   <select
                     value={formData.categoria}
                     onChange={(e) => setFormData(prev => ({ ...prev, categoria: e.target.value as PlanoCategory }))}
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5 text-slate-900 dark:text-slate-100"
                   >
-                    {CATEGORIES.map(c => (
+                    {activeCategories.map(c => (
                       <option key={c} value={c}>{c}</option>
                     ))}
                   </select>
@@ -890,7 +912,7 @@ export const PlanoApontamentoTab: React.FC<Props> = ({
                     onChange={(e) => setFormData(prev => ({ ...prev, prioridade: e.target.value as PlanoPriority }))}
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5 text-slate-900 dark:text-slate-100 font-semibold"
                   >
-                    {PRIORITIES.map(p => (
+                    {activePriorities.map(p => (
                       <option key={p} value={p}>{p}</option>
                     ))}
                   </select>
@@ -954,7 +976,7 @@ export const PlanoApontamentoTab: React.FC<Props> = ({
                     onChange={(e) => setFormData(prev => ({ ...prev, status: e.target.value as PlanoStatus }))}
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5 text-slate-900 dark:text-slate-100 font-bold"
                   >
-                    {STATUSES.map(s => (
+                    {activeStatuses.map(s => (
                       <option key={s} value={s}>{s}</option>
                     ))}
                   </select>
@@ -1030,7 +1052,7 @@ export const PlanoApontamentoTab: React.FC<Props> = ({
                     onChange={(e) => setEditingAction({ ...editingAction, setor: e.target.value as PlanoSector })}
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5"
                   >
-                    {SECTORS.map(s => (
+                    {activeSectors.map(s => (
                       <option key={s} value={s}>{s}</option>
                     ))}
                   </select>
@@ -1043,7 +1065,7 @@ export const PlanoApontamentoTab: React.FC<Props> = ({
                     onChange={(e) => setEditingAction({ ...editingAction, categoria: e.target.value as PlanoCategory })}
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5"
                   >
-                    {CATEGORIES.map(c => (
+                    {activeCategories.map(c => (
                       <option key={c} value={c}>{c}</option>
                     ))}
                   </select>
@@ -1056,7 +1078,7 @@ export const PlanoApontamentoTab: React.FC<Props> = ({
                     onChange={(e) => setEditingAction({ ...editingAction, prioridade: e.target.value as PlanoPriority })}
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5 font-bold"
                   >
-                    {PRIORITIES.map(p => (
+                    {activePriorities.map(p => (
                       <option key={p} value={p}>{p}</option>
                     ))}
                   </select>
@@ -1163,7 +1185,7 @@ export const PlanoApontamentoTab: React.FC<Props> = ({
                     }}
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5 font-bold"
                   >
-                    {STATUSES.map(s => (
+                    {activeStatuses.map(s => (
                       <option key={s} value={s}>{s}</option>
                     ))}
                   </select>

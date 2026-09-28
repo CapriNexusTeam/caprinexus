@@ -4,7 +4,8 @@ import {
   PlanoPriority, 
   PlanoStatus, 
   PlanoSector, 
-  PlanoCategory 
+  PlanoCategory,
+  PlanoCadastrosConfig
 } from '../types';
 import { 
   SECTORS, 
@@ -38,6 +39,7 @@ import {
 interface Plano5W2HTabProps {
   actions: ActionItem[];
   collaboratorsList: string[];
+  cadastrosConfig?: PlanoCadastrosConfig;
   onAddAction: (action: ActionItem) => void;
   onUpdateAction: (action: ActionItem) => void;
   onDeleteAction: (id: number) => void;
@@ -46,10 +48,16 @@ interface Plano5W2HTabProps {
 export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
   actions,
   collaboratorsList,
+  cadastrosConfig,
   onAddAction,
   onUpdateAction,
   onDeleteAction,
 }) => {
+  const activeSectors = cadastrosConfig?.setores || SECTORS;
+  const activeCategories = cadastrosConfig?.categorias || CATEGORIES;
+  const activePriorities = cadastrosConfig?.prioridades || ['Baixa', 'Média', 'Alta', 'Crítica'];
+  const activeStatuses = cadastrosConfig?.status || ['Não Iniciado', 'Em Andamento', 'Concluído', 'Atrasado'];
+  const activeCollaborators = cadastrosConfig?.colaboradores || collaboratorsList;
   // Filters
   const [priorityFilter, setPriorityFilter] = useState<'TODAS' | PlanoPriority>('TODAS');
   const [statusFilter, setStatusFilter] = useState<'TODOS' | PlanoStatus>('TODOS');
@@ -299,7 +307,7 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                   onChange={e => setFormWhere(e.target.value)}
                   className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                 >
-                  {SECTORS.map(s => (
+                  {activeSectors.map(s => (
                     <option key={s} value={s}>{s}</option>
                   ))}
                 </select>
@@ -327,7 +335,7 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                   onChange={e => setFormWho(e.target.value)}
                   className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                 >
-                  {collaboratorsList.map(c => (
+                  {activeCollaborators.map(c => (
                     <option key={c} value={c}>{c}</option>
                   ))}
                 </select>
@@ -556,8 +564,8 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
               onChange={e => setSectorFilter(e.target.value as any)}
               className="px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold"
             >
-              <option value="TODOS">Setor: Todos</option>
-              {SECTORS.map(s => (
+              <option value="TODOS">Setor: Todos ({activeSectors.length})</option>
+              {activeSectors.map(s => (
                 <option key={s} value={s}>{s}</option>
               ))}
             </select>

@@ -7,21 +7,24 @@ import {
   Layers,
   Target,
   Sparkles,
-  Plus
+  Plus,
+  Settings
 } from 'lucide-react';
-import { ActionItem } from './types';
-import { INITIAL_ACTION_ITEMS } from './mockData';
+import { ActionItem, PlanoCadastrosConfig } from './types';
+import { INITIAL_ACTION_ITEMS, DEFAULT_CADASTROS_CONFIG } from './mockData';
 import { useData } from '../../context/DataContext';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
+import { db } from '../../services/firebaseConfig';
 
 // Tabs
 import { PlanoDashboardTab } from './tabs/PlanoDashboardTab';
 import { Plano5W2HTab } from './tabs/Plano5W2HTab';
 import { PlanoApontamentoTab } from './tabs/PlanoApontamentoTab';
+import { PlanoCadastrosTab } from './tabs/PlanoCadastrosTab';
 
-export type PlanoTabKey = 'dashboard' | 'painel_5w2h' | 'apontamento';
+export type PlanoTabKey = 'dashboard' | 'painel_5w2h' | 'apontamento' | 'cadastros';
 
-const STORAGE_KEY_PLANO_COLLABS = 'capricornio_plano_acao_collabs_v2';
+const STORAGE_KEY_PLANO_CADASTROS = 'capricornio_plano_cadastros_v1';
 
 export const PlanoAcaoModuleView: React.FC = () => {
   // Always default to 'dashboard'
@@ -43,39 +46,143 @@ export const PlanoAcaoModuleView: React.FC = () => {
 
   const { users } = useData();
 
-  // Custom collaborators list state
-  const [customCollaborators, setCustomCollaborators] = useState<string[]>(() => {
+  // Cadastros Mestres (Setores, Colaboradores, Categorias, Prioridades, Status)
+  const [cadastrosConfig, setCadastrosConfig] = useState<PlanoCadastrosConfig>(() => {
     try {
-      localStorage.removeItem('capricornio_plano_collaborators_v1');
-      const saved = localStorage.getItem(STORAGE_KEY_PLANO_COLLABS);
+      const saved = localStorage.getItem(STORAGE_KEY_PLANO_CADASTROS);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          const isLegacyMock = parsed.some(n => n === 'Filipe/Wilian' || n === 'Filipe/Marcos/Wilian');
-          if (!isLegacyMock) return parsed;
+        if (
+          parsed &&
+          Array.isArray(parsed.setores) &&
+          Array.isArray(parsed.colaboradores) &&
+          Array.isArray(parsed.categorias) &&
+          Array.isArray(parsed.prioridades) &&
+          Array.isArray(parsed.status)
+        ) {
+          return parsed;
         }
       }
     } catch (e) {
-      console.error('Error loading collabs from storage', e);
+      console.error('Error loading cadastros config from localStorage', e);
     }
-    return [];
+    return DEFAULT_CADASTROS_CONFIG;
   });
 
-  // Colaboradores oficiais derivados dinamicamente de DataContext (usuários reais)
-  const collaboratorsList = useMemo<string[]>(() => {
-    const fromUsers = (users || []).map(u => u.username || u.email).filter(Boolean);
-    const userNames = new Set(fromUsers.map(n => n.toLowerCase().trim()));
-    const extra = customCollaborators.filter(c => !userNames.has(c.toLowerCase().trim()));
-    return [...fromUsers, ...extra];
-  }, [users, customCollaborators]);
-
+  // Carregar do Firestore na inicialização (se disponível)
   useEffect(() => {
+    let isMounted = true;
+    const fetchRemote = async () => {
+      try {
+        const snap = await db.collection('configuracoes_modulos').doc('plano_acao_cadastros').get();
+        if (snap.exists && isMounted) {
+          const remoteData = snap.data() as PlanoCadastrosConfig;
+          if (
+            remoteData &&
+            Array.isArray(remoteData.setores) &&
+            Array.isArray(remoteData.colaboradores) &&
+            Array.isArray(remoteData.categorias) &&
+            Array.isArray(remoteData.prioridades) &&
+            Array.isArray(remoteData.status)
+          ) {
+            setCadastrosConfig(remoteData);
+            try {
+              localStorage.setItem(STORAGE_KEY_PLANO_CADASTROS, JSON.stringify(remoteData));
+            } catch {}
+          }
+        }
+      } catch (err) {
+        console.warn('Could not sync plano_acao_cadastros from Firestore, using LocalStorage', err);
+      }
+    };
+    fetchRemote();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Helper para persistir alterações local e remotamente
+  const saveCadastros = (newCfg: PlanoCadastrosConfig) => {
+    setCadastrosConfig(newCfg);
     try {
-      localStorage.setItem(STORAGE_KEY_PLANO_COLLABS, JSON.stringify(customCollaborators));
+      localStorage.setItem(STORAGE_KEY_PLANO_CADASTROS, JSON.stringify(newCfg));
     } catch (e) {
-      console.error('Error saving collabs to storage', e);
+      console.error('Error saving cadastros to localStorage', e);
     }
-  }, [customCollaborators]);
+    try {
+      db.collection('configuracoes_modulos')
+        .doc('plano_acao_cadastros')
+        .set(newCfg, { merge: true })
+        .catch(err => console.warn('Failed to save cadastros to Firestore', err));
+    } catch (e) {
+      console.warn('Firestore set error', e);
+    }
+  };
+
+  const handleAddOption = (type: keyof PlanoCadastrosConfig, value: string) => {
+    const trimmed = value.trim();
+    if (!trimmed) return;
+    if (cadastrosConfig[type].some(i => i.toLowerCase() === trimmed.toLowerCase())) return;
+    const updated = {
+      ...cadastrosConfig,
+      [type]: [...cadastrosConfig[type], trimmed]
+    };
+    saveCadastros(updated);
+  };
+
+  const handleEditOption = (type: keyof PlanoCadastrosConfig, index: number, newValue: string) => {
+    const trimmed = newValue.trim();
+    if (!trimmed) return;
+    const list = [...cadastrosConfig[type]];
+    if (index >= 0 && index < list.length) {
+      list[index] = trimmed;
+      const updated = {
+        ...cadastrosConfig,
+        [type]: list
+      };
+      saveCadastros(updated);
+    }
+  };
+
+  const handleDeleteOption = (type: keyof PlanoCadastrosConfig, index: number) => {
+    const list = [...cadastrosConfig[type]];
+    if (index >= 0 && index < list.length) {
+      list.splice(index, 1);
+      const updated = {
+        ...cadastrosConfig,
+        [type]: list
+      };
+      saveCadastros(updated);
+    }
+  };
+
+  const handleResetDefaults = (type?: keyof PlanoCadastrosConfig) => {
+    if (type) {
+      const updated = {
+        ...cadastrosConfig,
+        [type]: [...DEFAULT_CADASTROS_CONFIG[type]]
+      };
+      saveCadastros(updated);
+    } else {
+      const updated = {
+        setores: [...DEFAULT_CADASTROS_CONFIG.setores],
+        colaboradores: [...DEFAULT_CADASTROS_CONFIG.colaboradores],
+        categorias: [...DEFAULT_CADASTROS_CONFIG.categorias],
+        prioridades: [...DEFAULT_CADASTROS_CONFIG.prioridades],
+        status: [...DEFAULT_CADASTROS_CONFIG.status]
+      };
+      saveCadastros(updated);
+    }
+  };
+
+  // Colaboradores derived from cadastrosConfig + users from DataContext
+  const collaboratorsList = useMemo<string[]>(() => {
+    const fromCadastros = cadastrosConfig.colaboradores || [];
+    const fromUsers = (users || []).map(u => u.username || u.email).filter(Boolean);
+    const existing = new Set(fromCadastros.map(n => n.toLowerCase().trim()));
+    const extraUsers = fromUsers.filter(u => !existing.has(u.toLowerCase().trim()));
+    return [...fromCadastros, ...extraUsers];
+  }, [cadastrosConfig.colaboradores, users]);
 
   // Action handlers sincronizados com Firestore
   const handleAddAction = async (newAction: ActionItem) => {
@@ -94,16 +201,6 @@ export const PlanoAcaoModuleView: React.FC = () => {
     await batchDeleteActions(ids);
   };
 
-  const handleAddCollaborator = (name: string) => {
-    if (!collaboratorsList.includes(name)) {
-      setCustomCollaborators(prev => [...prev, name]);
-    }
-  };
-
-  const handleRemoveCollaborator = (name: string) => {
-    setCustomCollaborators(prev => prev.filter(c => c !== name));
-  };
-
   // Quick stats
   const concluidosCount = actions.filter(a => a.status === 'Concluído').length;
   const emAndamentoCount = actions.filter(a => a.status === 'Em Andamento').length;
@@ -112,6 +209,7 @@ export const PlanoAcaoModuleView: React.FC = () => {
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'painel_5w2h', label: 'Painel 5W2H', icon: Sparkles },
     { id: 'apontamento', label: 'Apontamento e Tabela', icon: Layers, badge: actions.length },
+    { id: 'cadastros', label: 'Cadastros', icon: Settings },
   ];
 
   return (
@@ -167,6 +265,7 @@ export const PlanoAcaoModuleView: React.FC = () => {
         {activeTab === 'dashboard' && (
           <PlanoDashboardTab
             actions={actions}
+            cadastrosConfig={cadastrosConfig}
             onOpenActionTable={() => setActiveTab('apontamento')}
             onNewAction={() => {
               setActiveTab('painel_5w2h');
@@ -178,6 +277,7 @@ export const PlanoAcaoModuleView: React.FC = () => {
           <Plano5W2HTab
             actions={actions}
             collaboratorsList={collaboratorsList}
+            cadastrosConfig={cadastrosConfig}
             onAddAction={handleAddAction}
             onUpdateAction={handleUpdateAction}
             onDeleteAction={handleDeleteAction}
@@ -188,12 +288,23 @@ export const PlanoAcaoModuleView: React.FC = () => {
           <PlanoApontamentoTab
             actions={actions}
             collaboratorsList={collaboratorsList}
+            cadastrosConfig={cadastrosConfig}
             onAddAction={handleAddAction}
             onUpdateAction={handleUpdateAction}
             onDeleteAction={handleDeleteAction}
             onBatchDeleteActions={handleBatchDeleteActions}
             isNewModalOpen={isNewModalOpen}
             setIsNewModalOpen={setIsNewModalOpen}
+          />
+        )}
+
+        {activeTab === 'cadastros' && (
+          <PlanoCadastrosTab
+            cadastrosConfig={cadastrosConfig}
+            onAddOption={handleAddOption}
+            onEditOption={handleEditOption}
+            onDeleteOption={handleDeleteOption}
+            onResetDefaults={handleResetDefaults}
           />
         )}
       </div>

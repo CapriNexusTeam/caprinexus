@@ -12,7 +12,8 @@ export type PlanoSector =
   | 'RH'
   | 'Financeiro'
   | 'TI'
-  | 'Segurança do Trabalho';
+  | 'Segurança do Trabalho'
+  | (string & {});
 
 export type PlanoCategory =
   | 'Manutenção'
@@ -22,11 +23,20 @@ export type PlanoCategory =
   | 'Processo'
   | 'Treinamento'
   | 'Equipamento'
-  | 'Outros';
+  | 'Outros'
+  | (string & {});
 
-export type PlanoPriority = 'Baixa' | 'Média' | 'Alta' | 'Crítica';
+export type PlanoPriority = 'Baixa' | 'Média' | 'Alta' | 'Crítica' | (string & {});
 
-export type PlanoStatus = 'Não Iniciado' | 'Em Andamento' | 'Concluído' | 'Atrasado';
+export type PlanoStatus = 'Não Iniciado' | 'Em Andamento' | 'Concluído' | 'Atrasado' | (string & {});
+
+export interface PlanoCadastrosConfig {
+  setores: string[];
+  colaboradores: string[];
+  categorias: string[];
+  prioridades: string[];
+  status: string[];
+}
 
 export interface ActionItem {
   id: number; // Row ID (=ROW()-9 or sequential)
