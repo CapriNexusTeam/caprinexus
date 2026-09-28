@@ -222,8 +222,8 @@ export const PlanoAcaoModuleView: React.FC = () => {
         {/* Top Banner */}
         <ModuleBanner
           title="Plano de Ação e Melhoria Contínua"
-          subtitle="Gestão integrada de pendências operacionais, metodologia 5W2H, responsáveis e prazos de resolução."
-          badgeText="5W Action Tracker"
+          subtitle="Metodologia 5W2H, responsáveis e prazos operacionais."
+          badgeText="Melhoria Contínua"
           icon={<Target size={24} />}
           themeColor="indigo"
           backgroundImage="/plano_acao_bg.jpg?v=1"

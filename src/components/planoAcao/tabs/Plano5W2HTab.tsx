@@ -12,10 +12,8 @@ import {
   CATEGORIES 
 } from '../mockData';
 import { 
-  Plus, 
   Search, 
   Calendar, 
-  User, 
   DollarSign, 
   MapPin, 
   HelpCircle, 
@@ -23,15 +21,15 @@ import {
   CheckCircle2, 
   Clock, 
   AlertTriangle, 
-  FileCheck2,
-  ChevronUp,
-  Tag,
-  LayoutGrid,
-  List,
-  Trash2,
-  ArrowUpDown,
-  Edit2,
-  X
+  FileCheck2, 
+  Tag, 
+  LayoutGrid, 
+  List, 
+  Trash2, 
+  ArrowUpDown, 
+  Edit2, 
+  X,
+  UserCheck
 } from 'lucide-react';
 
 interface Plano5W2HTabProps {
@@ -57,7 +55,7 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
   const activeStatuses = cadastrosConfig?.status || ['Não Iniciado', 'Em Andamento', 'Concluído', 'Atrasado'];
   const activeCollaborators = cadastrosConfig?.colaboradores || collaboratorsList;
 
-  // View Mode: 'table' (padrão mais comum) ou 'cards'
+  // View Mode: 'table' (padrão) ou 'cards'
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('table');
   const [tableSortBy, setTableSortBy] = useState<'id' | 'prazo' | 'prioridade' | 'status'>('id');
   const [tableSortAsc, setTableSortAsc] = useState<boolean>(false);
@@ -68,8 +66,8 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
   const [sectorFilter, setSectorFilter] = useState<'TODOS' | PlanoSector>('TODOS');
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Form toggle & edit state
-  const [showForm, setShowForm] = useState(false);
+  // Modal Pop-up State
+  const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingActionId, setEditingActionId] = useState<number | null>(null);
 
   // Form State 5W2H
@@ -89,7 +87,25 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
   const [formNotes, setFormNotes] = useState('');
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Open Edit Form pre-populated
+  // Open Modal for New Action
+  const handleOpenNew = () => {
+    setEditingActionId(null);
+    setFormWhat('');
+    setFormWhy('');
+    setFormWhere(activeSectors[0] || 'Armazém');
+    setFormWhenStart(new Date().toISOString().split('T')[0]);
+    setFormWhenDeadline(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
+    setFormWho(activeCollaborators[0] || '');
+    setFormHow('');
+    setFormHowMuch('');
+    setFormPriority('Média');
+    setFormCategory('Manutenção');
+    setFormStatus('Não Iniciado');
+    setFormNotes('');
+    setIsModalOpen(true);
+  };
+
+  // Open Modal for Editing existing Action
   const handleOpenEdit = (action: ActionItem) => {
     setEditingActionId(action.id);
     setFormWhat(action.pendencia || '');
@@ -104,32 +120,19 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
     setFormCategory(action.categoria || 'Manutenção');
     setFormStatus(action.status || 'Não Iniciado');
     setFormNotes(action.observacao || '');
-    setShowForm(true);
-    window.scrollTo({ top: 150, behavior: 'smooth' });
+    setIsModalOpen(true);
   };
 
-  const resetFormFields = () => {
-    setFormWhat('');
-    setFormWhy('');
-    setFormWhere(activeSectors[0] || 'Armazém');
-    setFormWhenStart(new Date().toISOString().split('T')[0]);
-    setFormWhenDeadline(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
-    setFormWho(activeCollaborators[0] || '');
-    setFormHow('');
-    setFormHowMuch('');
-    setFormPriority('Média');
-    setFormCategory('Manutenção');
-    setFormStatus('Não Iniciado');
-    setFormNotes('');
+  const handleCloseModal = () => {
+    setIsModalOpen(false);
     setEditingActionId(null);
-    setShowForm(false);
   };
 
   // Submission (Create or Update)
   const handleSave5W2HAction = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formWhat.trim() || !formHow.trim() || !formWho.trim() || !formWhenDeadline) {
-      alert('Por favor preencha os campos obrigatórios do 5W2H: O quê (What), Como (How), Quem (Who) e Prazo (When).');
+      alert('Por favor preencha os campos essenciais do 5W2H: O quê (What), Como (How), Quem (Who) e Prazo (When).');
       return;
     }
 
@@ -185,22 +188,11 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
       setSuccessMsg(`Ação 5W2H #${nextId} cadastrada com sucesso!`);
     }
 
-    resetFormFields();
+    handleCloseModal();
     setTimeout(() => {
       setSuccessMsg(null);
     }, 4000);
   };
-
-  // Priority count stats
-  const priorityCounts = useMemo(() => {
-    return {
-      critica: actions.filter(a => a.prioridade === 'Crítica').length,
-      alta: actions.filter(a => a.prioridade === 'Alta').length,
-      media: actions.filter(a => a.prioridade === 'Média').length,
-      baixa: actions.filter(a => a.prioridade === 'Baixa').length,
-      total: actions.length
-    };
-  }, [actions]);
 
   // Filtered list of actions
   const filteredActions = useMemo(() => {
@@ -272,13 +264,6 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
     }
   };
 
-  const getInitials = (name?: string) => {
-    if (!name) return '??';
-    const parts = name.trim().split(/[\s/]+/);
-    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-  };
-
   const checkIsOverdue = (prazo: string, status: PlanoStatus) => {
     if (status === 'Concluído') return false;
     if (!prazo) return false;
@@ -287,61 +272,51 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      {/* Top Banner with 5W2H Overview & Toggle Form Button */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-              Painel Visual Metodologia de Plano de Ação
-            </h2>
+    <div className="space-y-4">
+      {/* Top Unified 5W2H Banner + Nova Ação */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 shadow-sm">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          {/* 7 Pilares 5W2H Unificados */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 flex-1 text-[11px]">
+            <div className="bg-slate-50 dark:bg-slate-800/80 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
+              <span className="font-black text-indigo-600 dark:text-indigo-400 block text-xs">1. WHAT</span>
+              <span className="text-slate-600 dark:text-slate-400 font-medium">O que fazer?</span>
+            </div>
+            <div className="bg-slate-50 dark:bg-slate-800/80 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
+              <span className="font-black text-indigo-600 dark:text-indigo-400 block text-xs">2. WHY</span>
+              <span className="text-slate-600 dark:text-slate-400 font-medium">Por que fazer?</span>
+            </div>
+            <div className="bg-slate-50 dark:bg-slate-800/80 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
+              <span className="font-black text-indigo-600 dark:text-indigo-400 block text-xs">3. WHERE</span>
+              <span className="text-slate-600 dark:text-slate-400 font-medium">Onde será feito?</span>
+            </div>
+            <div className="bg-slate-50 dark:bg-slate-800/80 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
+              <span className="font-black text-indigo-600 dark:text-indigo-400 block text-xs">4. WHEN</span>
+              <span className="text-slate-600 dark:text-slate-400 font-medium">Quando / Prazo?</span>
+            </div>
+            <div className="bg-slate-50 dark:bg-slate-800/80 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
+              <span className="font-black text-indigo-600 dark:text-indigo-400 block text-xs">5. WHO</span>
+              <span className="text-slate-600 dark:text-slate-400 font-medium">Quem fará?</span>
+            </div>
+            <div className="bg-slate-50 dark:bg-slate-800/80 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
+              <span className="font-black text-indigo-600 dark:text-indigo-400 block text-xs">6. HOW</span>
+              <span className="text-slate-600 dark:text-slate-400 font-medium">Como será feito?</span>
+            </div>
+            <div className="bg-slate-50 dark:bg-slate-800/80 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
+              <span className="font-black text-indigo-600 dark:text-indigo-400 block text-xs">7. HOW MUCH</span>
+              <span className="text-slate-600 dark:text-slate-400 font-medium">Quanto custará?</span>
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (showForm) {
-                resetFormFields();
-              } else {
-                setShowForm(true);
-              }
-            }}
-            className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center gap-2 self-start sm:self-auto cursor-pointer"
-          >
-            {showForm ? <ChevronUp size={16} /> : <Plus size={16} />}
-            <span>{showForm ? 'Recolher Formulário' : 'Nova Ação 5W2H'}</span>
-          </button>
-        </div>
-
-        {/* 5W2H Legend Pills */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 text-[11px]">
-          <div className="bg-slate-50 dark:bg-slate-800/80 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
-            <span className="font-black text-indigo-600 dark:text-indigo-400 block text-xs">1. WHAT</span>
-            <span className="text-slate-600 dark:text-slate-400 font-medium">O que fazer?</span>
-          </div>
-          <div className="bg-slate-50 dark:bg-slate-800/80 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
-            <span className="font-black text-indigo-600 dark:text-indigo-400 block text-xs">2. WHY</span>
-            <span className="text-slate-600 dark:text-slate-400 font-medium">Por que fazer?</span>
-          </div>
-          <div className="bg-slate-50 dark:bg-slate-800/80 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
-            <span className="font-black text-indigo-600 dark:text-indigo-400 block text-xs">3. WHERE</span>
-            <span className="text-slate-600 dark:text-slate-400 font-medium">Onde será feito?</span>
-          </div>
-          <div className="bg-slate-50 dark:bg-slate-800/80 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
-            <span className="font-black text-indigo-600 dark:text-indigo-400 block text-xs">4. WHEN</span>
-            <span className="text-slate-600 dark:text-slate-400 font-medium">Quando / Prazo?</span>
-          </div>
-          <div className="bg-slate-50 dark:bg-slate-800/80 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
-            <span className="font-black text-indigo-600 dark:text-indigo-400 block text-xs">5. WHO</span>
-            <span className="text-slate-600 dark:text-slate-400 font-medium">Quem fará?</span>
-          </div>
-          <div className="bg-slate-50 dark:bg-slate-800/80 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
-            <span className="font-black text-indigo-600 dark:text-indigo-400 block text-xs">6. HOW</span>
-            <span className="text-slate-600 dark:text-slate-400 font-medium">Como será feito?</span>
-          </div>
-          <div className="bg-slate-50 dark:bg-slate-800/80 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
-            <span className="font-black text-indigo-600 dark:text-indigo-400 block text-xs">7. HOW MUCH</span>
-            <span className="text-slate-600 dark:text-slate-400 font-medium">Quanto custará?</span>
+          {/* Botão Nova Ação */}
+          <div className="shrink-0 flex items-center">
+            <button
+              type="button"
+              onClick={handleOpenNew}
+              className="w-full sm:w-auto px-5 py-3 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center justify-center cursor-pointer"
+            >
+              Nova Ação
+            </button>
           </div>
         </div>
       </div>
@@ -353,228 +328,230 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
         </div>
       )}
 
-      {/* FORMULÁRIO OTIMIZADO DE CADASTRO / EDIÇÃO DE AÇÕES 5W2H */}
-      {showForm && (
-        <div className="bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/80 rounded-2xl p-6 shadow-xl transition-all">
-          <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 mb-5">
-            <div className="flex items-center gap-2.5 text-indigo-600 dark:text-indigo-400">
-              <FileCheck2 size={22} />
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  {editingActionId !== null ? `Editar Ação 5W2H #${editingActionId}` : 'Cadastro Estruturado de Ação (5W2H)'}
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Preencha os pilares da metodologia para registrar ou atualizar o plano de ação
-                </p>
+      {/* POP-UP / MODAL DE CADASTRO OU EDIÇÃO 5W2H */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-4xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
+            {/* Header do Pop-up */}
+            <div className="flex items-center justify-between p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40">
+              <div className="flex items-center gap-2.5 text-indigo-600 dark:text-indigo-400">
+                <FileCheck2 size={22} />
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                    {editingActionId !== null ? `Editar Ação 5W2H #${editingActionId}` : 'Nova Ação 5W2H'}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Preencha os campos da metodologia estruturada
+                  </p>
+                </div>
               </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-400 hidden sm:inline">Campos com * são obrigatórios</span>
+
               <button
                 type="button"
-                onClick={resetFormFields}
-                className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                title="Fechar formulário"
+                onClick={handleCloseModal}
+                className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                title="Fechar pop-up"
               >
                 <X size={18} />
               </button>
             </div>
-          </div>
 
-          <form onSubmit={handleSave5W2HAction} className="space-y-5">
-            {/* Bloco 1: WHAT & WHY */}
-            <div className="bg-slate-50/70 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200/70 dark:border-slate-700/60 space-y-3">
-              <div className="text-[11px] font-black uppercase text-indigo-600 dark:text-indigo-400 tracking-wider">
-                Definição do Desvio ou Oportunidade
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    1. WHAT (O que fazer / Pendência / Desvio) *
-                  </label>
-                  <input
-                    type="text"
-                    value={formWhat}
-                    onChange={e => setFormWhat(e.target.value)}
-                    placeholder="Ex: Instalar proteção de acrílico no sensor do elevador de canecas"
-                    className="w-full text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 font-semibold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none"
-                    required
-                  />
+            {/* Corpo do Pop-up com Scroll */}
+            <form onSubmit={handleSave5W2HAction} className="flex-1 overflow-y-auto p-6 space-y-4">
+              {/* Bloco 1: WHAT & WHY */}
+              <div className="bg-slate-50/70 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200/70 dark:border-slate-700/60 space-y-3">
+                <div className="text-[11px] font-black uppercase text-indigo-600 dark:text-indigo-400 tracking-wider">
+                  Definição do Desvio ou Oportunidade
                 </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      1. WHAT (O que fazer / Pendência / Desvio) *
+                    </label>
+                    <input
+                      type="text"
+                      value={formWhat}
+                      onChange={e => setFormWhat(e.target.value)}
+                      placeholder="Ex: Instalar proteção de acrílico no sensor do elevador de canecas"
+                      className="w-full text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 font-semibold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none"
+                      required
+                    />
+                  </div>
 
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      2. WHY (Por que fazer / Causa Raiz / Justificativa)
+                    </label>
+                    <input
+                      type="text"
+                      value={formWhy}
+                      onChange={e => setFormWhy(e.target.value)}
+                      placeholder="Ex: Poeira excessiva causa acionamento falso e parada da moega"
+                      className="w-full text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Bloco 2: HOW (Como fazer) */}
+              <div className="bg-slate-50/70 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200/70 dark:border-slate-700/60 space-y-3">
+                <div className="text-[11px] font-black uppercase text-indigo-600 dark:text-indigo-400 tracking-wider">
+                  Execução Operacional
+                </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    2. WHY (Por que fazer / Causa Raiz / Justificativa)
+                    6. HOW (Como será feito / Método detalhado e etapas de resolução) *
                   </label>
-                  <input
-                    type="text"
-                    value={formWhy}
-                    onChange={e => setFormWhy(e.target.value)}
-                    placeholder="Ex: Poeira excessiva causa acionamento falso e parada da moega"
+                  <textarea
+                    rows={2}
+                    value={formHow}
+                    onChange={e => setFormHow(e.target.value)}
+                    placeholder="Ex: Confeccionar suporte metálico na oficina, fixar chapa acrílica transparente e vedar com borracha..."
                     className="w-full text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Bloco 2: HOW (Como fazer) */}
-            <div className="bg-slate-50/70 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200/70 dark:border-slate-700/60 space-y-3">
-              <div className="text-[11px] font-black uppercase text-indigo-600 dark:text-indigo-400 tracking-wider">
-                Execução Operacional
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  6. HOW (Como será feito / Método detalhado e etapas de resolução) *
-                </label>
-                <textarea
-                  rows={2}
-                  value={formHow}
-                  onChange={e => setFormHow(e.target.value)}
-                  placeholder="Ex: Confeccionar suporte metálico na oficina, fixar chapa acrílica transparente e vedar com borracha esponjosa..."
-                  className="w-full text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none"
-                  required
-                />
-              </div>
-            </div>
-
-            {/* Bloco 3: WHERE, WHEN, WHO, HOW MUCH */}
-            <div className="bg-slate-50/70 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200/70 dark:border-slate-700/60 space-y-3">
-              <div className="text-[11px] font-black uppercase text-indigo-600 dark:text-indigo-400 tracking-wider">
-                Logística, Responsabilidade e Custos
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    3. WHERE (Onde / Setor) *
-                  </label>
-                  <select
-                    value={formWhere}
-                    onChange={e => setFormWhere(e.target.value)}
-                    className="w-full text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 font-semibold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none cursor-pointer"
-                  >
-                    {activeSectors.map(s => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    4. WHEN (Prazo Limite) *
-                  </label>
-                  <input
-                    type="date"
-                    value={formWhenDeadline}
-                    onChange={e => setFormWhenDeadline(e.target.value)}
-                    className="w-full text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 font-mono font-bold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none"
                     required
                   />
                 </div>
+              </div>
+
+              {/* Bloco 3: WHERE, WHEN, WHO, HOW MUCH */}
+              <div className="bg-slate-50/70 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200/70 dark:border-slate-700/60 space-y-3">
+                <div className="text-[11px] font-black uppercase text-indigo-600 dark:text-indigo-400 tracking-wider">
+                  Logística, Responsabilidade e Custos
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      3. WHERE (Onde / Setor) *
+                    </label>
+                    <select
+                      value={formWhere}
+                      onChange={e => setFormWhere(e.target.value)}
+                      className="w-full text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 font-semibold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none cursor-pointer"
+                    >
+                      {activeSectors.map(s => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      4. WHEN (Prazo Limite) *
+                    </label>
+                    <input
+                      type="date"
+                      value={formWhenDeadline}
+                      onChange={e => setFormWhenDeadline(e.target.value)}
+                      className="w-full text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 font-mono font-bold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      5. WHO (Quem / Responsável) *
+                    </label>
+                    <select
+                      value={formWho}
+                      onChange={e => setFormWho(e.target.value)}
+                      className="w-full text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 font-semibold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none cursor-pointer"
+                    >
+                      {activeCollaborators.map(c => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      7. HOW MUCH (Custo Estimado R$)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={formHowMuch}
+                      onChange={e => setFormHowMuch(e.target.value === '' ? '' : Number(e.target.value))}
+                      placeholder="0,00"
+                      className="w-full text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 font-mono focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Bloco 4: Prioridade, Categoria, Status inicial e Observações */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Grau de Prioridade *
+                  </label>
+                  <select
+                    value={formPriority}
+                    onChange={e => setFormPriority(e.target.value as PlanoPriority)}
+                    className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 font-bold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none cursor-pointer"
+                  >
+                    <option value="Crítica">🔴 Crítica (Urgente / Risco Grave)</option>
+                    <option value="Alta">🟠 Alta (Impacto Operacional)</option>
+                    <option value="Média">🟡 Média (Rotina Normal)</option>
+                    <option value="Baixa">🟢 Baixa (Melhoria Gradual)</option>
+                  </select>
+                </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    5. WHO (Quem / Responsável) *
+                    Categoria da Ação
                   </label>
                   <select
-                    value={formWho}
-                    onChange={e => setFormWho(e.target.value)}
-                    className="w-full text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 font-semibold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none cursor-pointer"
+                    value={formCategory}
+                    onChange={e => setFormCategory(e.target.value as PlanoCategory)}
+                    className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none cursor-pointer"
                   >
-                    {activeCollaborators.map(c => (
-                      <option key={c} value={c}>{c}</option>
+                    {CATEGORIES.map(cat => (
+                      <option key={cat} value={cat}>{cat}</option>
                     ))}
                   </select>
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    7. HOW MUCH (Custo Estimado R$)
+                    Status da Ação
                   </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={formHowMuch}
-                    onChange={e => setFormHowMuch(e.target.value === '' ? '' : Number(e.target.value))}
-                    placeholder="0,00"
-                    className="w-full text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 font-mono focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none"
-                  />
+                  <select
+                    value={formStatus}
+                    onChange={e => setFormStatus(e.target.value as PlanoStatus)}
+                    className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 font-semibold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none cursor-pointer"
+                  >
+                    <option value="Não Iniciado">Não Iniciado</option>
+                    <option value="Em Andamento">Em Andamento</option>
+                    <option value="Concluído">Concluído</option>
+                    <option value="Atrasado">Atrasado</option>
+                  </select>
                 </div>
               </div>
-            </div>
 
-            {/* Bloco 4: Prioridade, Categoria, Status inicial e Observações */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Grau de Prioridade *
-                </label>
-                <select
-                  value={formPriority}
-                  onChange={e => setFormPriority(e.target.value as PlanoPriority)}
-                  className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 font-bold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none cursor-pointer"
+              {/* Botões do Rodapé do Pop-up */}
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={handleCloseModal}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
                 >
-                  <option value="Crítica">🔴 Crítica (Urgente / Risco Grave)</option>
-                  <option value="Alta">🟠 Alta (Impacto Operacional)</option>
-                  <option value="Média">🟡 Média (Rotina Normal)</option>
-                  <option value="Baixa">🟢 Baixa (Melhoria Gradual)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Categoria da Ação
-                </label>
-                <select
-                  value={formCategory}
-                  onChange={e => setFormCategory(e.target.value as PlanoCategory)}
-                  className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none cursor-pointer"
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-black uppercase tracking-wider rounded-xl shadow-md flex items-center gap-2 transition-all cursor-pointer"
                 >
-                  {CATEGORIES.map(cat => (
-                    <option key={cat} value={cat}>{cat}</option>
-                  ))}
-                </select>
+                  <CheckCircle2 size={16} />
+                  <span>{editingActionId !== null ? 'Salvar Alterações' : 'Salvar Ação 5W2H'}</span>
+                </button>
               </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Status da Ação
-                </label>
-                <select
-                  value={formStatus}
-                  onChange={e => setFormStatus(e.target.value as PlanoStatus)}
-                  className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 font-semibold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none cursor-pointer"
-                >
-                  <option value="Não Iniciado">Não Iniciado</option>
-                  <option value="Em Andamento">Em Andamento</option>
-                  <option value="Concluído">Concluído</option>
-                  <option value="Atrasado">Atrasado</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Buttons */}
-            <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={resetFormFields}
-                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-black uppercase tracking-wider rounded-xl shadow-md flex items-center gap-2 transition-all cursor-pointer"
-              >
-                <CheckCircle2 size={16} />
-                <span>{editingActionId !== null ? 'Salvar Alterações' : 'Salvar Ação 5W2H'}</span>
-              </button>
-            </div>
-          </form>
+            </form>
+          </div>
         </div>
       )}
 
-      {/* FILTROS UNIFICADOS: Linha única com busca, prioridade, status, setor e alternador de visualização */}
+      {/* FILTROS UNIFICADOS: Linha única sutil sem contadores numéricos */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           {/* Inputs & Dropdowns */}
@@ -600,18 +577,18 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
               )}
             </div>
 
-            {/* Prioridade Dropdown */}
-            <div className="min-w-[155px]">
+            {/* Prioridade Dropdown (sem números) */}
+            <div className="min-w-[150px]">
               <select
                 value={priorityFilter}
                 onChange={e => setPriorityFilter(e.target.value as any)}
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
               >
-                <option value="TODAS">Prioridade: Todas ({priorityCounts.total})</option>
-                <option value="Crítica">🔴 Crítica ({priorityCounts.critica})</option>
-                <option value="Alta">🟠 Alta ({priorityCounts.alta})</option>
-                <option value="Média">🟡 Média ({priorityCounts.media})</option>
-                <option value="Baixa">🟢 Baixa ({priorityCounts.baixa})</option>
+                <option value="TODAS">Todas as Prioridades</option>
+                <option value="Crítica">Crítica</option>
+                <option value="Alta">Alta</option>
+                <option value="Média">Média</option>
+                <option value="Baixa">Baixa</option>
               </select>
             </div>
 
@@ -622,21 +599,21 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                 onChange={e => setStatusFilter(e.target.value as any)}
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
               >
-                <option value="TODOS">Status: Todos</option>
+                <option value="TODOS">Todos os Status</option>
                 {activeStatuses.map(st => (
                   <option key={st} value={st}>{st}</option>
                 ))}
               </select>
             </div>
 
-            {/* Setor Dropdown */}
+            {/* Setor Dropdown (sem número) */}
             <div className="min-w-[150px]">
               <select
                 value={sectorFilter}
                 onChange={e => setSectorFilter(e.target.value as any)}
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
               >
-                <option value="TODOS">Setor: Todos ({activeSectors.length})</option>
+                <option value="TODOS">Todos os Setores</option>
                 {activeSectors.map(s => (
                   <option key={s} value={s}>{s}</option>
                 ))}
@@ -690,7 +667,7 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
           <p className="text-xs text-slate-500 mt-1">Tente ajustar os filtros ou cadastre uma nova ação acima.</p>
         </div>
       ) : viewMode === 'table' ? (
-        /* MODO TABELA / LISTA REFATORADA */
+        /* MODO TABELA 5W2H CORRESPONDENTE */
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
@@ -708,11 +685,12 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       <ArrowUpDown size={12} className="opacity-70" />
                     </div>
                   </th>
-                  <th className="py-3 px-3 whitespace-nowrap">Setor / Onde</th>
+                  <th className="py-3 px-3 whitespace-nowrap">Onde (Where)</th>
                   <th className="py-3 px-3 whitespace-nowrap">Categoria</th>
-                  <th className="py-3 px-4 min-w-[260px]">O Quê (Pendência) & Por Quê</th>
-                  <th className="py-3 px-4 min-w-[240px]">Como (Método Operacional)</th>
-                  <th className="py-3 px-3 whitespace-nowrap">Quem (Resp.)</th>
+                  <th className="py-3 px-4 min-w-[220px]">O Quê (What)</th>
+                  <th className="py-3 px-4 min-w-[200px]">Por Quê (Why)</th>
+                  <th className="py-3 px-4 min-w-[220px]">Como (How)</th>
+                  <th className="py-3 px-3 whitespace-nowrap">Quem (Who)</th>
                   <th 
                     onClick={() => {
                       if (tableSortBy === 'prazo') setTableSortAsc(!tableSortAsc);
@@ -721,11 +699,11 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                     className="py-3 px-3 cursor-pointer hover:bg-slate-200/60 dark:hover:bg-slate-700/60 select-none whitespace-nowrap"
                   >
                     <div className="flex items-center gap-1">
-                      <span>Prazo</span>
+                      <span>Prazo (When)</span>
                       <ArrowUpDown size={12} className="opacity-70" />
                     </div>
                   </th>
-                  <th className="py-3 px-3 whitespace-nowrap text-right">Custo Estimado</th>
+                  <th className="py-3 px-3 whitespace-nowrap text-right">Custo (How Much)</th>
                   <th 
                     onClick={() => {
                       if (tableSortBy === 'prioridade') setTableSortAsc(!tableSortAsc);
@@ -765,14 +743,14 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                         index % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/30 dark:bg-slate-900/60'
                       } ${isCompleted ? 'opacity-80' : ''}`}
                     >
-                      {/* ID */}
+                      {/* #ID */}
                       <td className="py-3.5 px-3 font-mono font-bold whitespace-nowrap">
                         <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] border border-slate-200 dark:border-slate-700">
                           #{String(item.id).padStart(2, '0')}
                         </span>
                       </td>
 
-                      {/* Setor */}
+                      {/* Onde (Where / Setor) */}
                       <td className="py-3.5 px-3 whitespace-nowrap">
                         <span className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                           <MapPin size={12} className="text-slate-400 shrink-0" />
@@ -787,39 +765,39 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                         </span>
                       </td>
 
-                      {/* O Quê (Pendência) & Por Quê */}
+                      {/* 1. O Quê (What / Pendência) */}
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-slate-900 dark:text-white leading-tight">
                           {item.pendencia}
                         </div>
-                        {item.porQue && (
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-start gap-1">
-                            <span className="font-semibold text-amber-600 dark:text-amber-400 shrink-0">Motivo:</span>
-                            <span className="line-clamp-2">{item.porQue}</span>
+                      </td>
+
+                      {/* 2. Por Quê (Why / Causa Raiz) */}
+                      <td className="py-3.5 px-4">
+                        {item.porQue ? (
+                          <div className="text-xs text-slate-600 dark:text-slate-300 leading-snug">
+                            {item.porQue}
                           </div>
+                        ) : (
+                          <span className="text-slate-400 italic text-[11px]">—</span>
                         )}
                       </td>
 
-                      {/* Como / Método */}
+                      {/* 6. Como (How / Método Operacional) */}
                       <td className="py-3.5 px-4">
                         <div className="text-slate-700 dark:text-slate-300 leading-relaxed text-xs line-clamp-2" title={item.descAcao}>
                           {item.descAcao}
                         </div>
                       </td>
 
-                      {/* Responsável */}
+                      {/* 5. Quem (Who / Responsável - Nome Direto) */}
                       <td className="py-3.5 px-3 whitespace-nowrap">
-                        <div className="flex items-center gap-2">
-                          <div className="w-6 h-6 rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-black flex items-center justify-center shrink-0 border border-indigo-200 dark:border-indigo-800">
-                            {getInitials(item.responsavel)}
-                          </div>
-                          <span className="font-medium text-slate-800 dark:text-slate-200 text-xs">
-                            {item.responsavel}
-                          </span>
-                        </div>
+                        <span className="font-semibold text-slate-800 dark:text-slate-200 text-xs">
+                          {item.responsavel}
+                        </span>
                       </td>
 
-                      {/* Prazo */}
+                      {/* 4. Prazo (When) */}
                       <td className="py-3.5 px-3 whitespace-nowrap">
                         <div className="flex flex-col">
                           <div className="flex items-center gap-1 font-mono text-[11px] font-bold text-slate-700 dark:text-slate-300">
@@ -835,7 +813,7 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                         </div>
                       </td>
 
-                      {/* Custo */}
+                      {/* 7. Custo (How Much) */}
                       <td className="py-3.5 px-3 font-mono font-semibold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap">
                         {formatCurrency(item.quantoCusta)}
                       </td>
@@ -887,7 +865,7 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       {/* Ações */}
                       <td className="py-3.5 px-3 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1">
-                          {/* Editar */}
+                          {/* Editar no Pop-up */}
                           <button
                             type="button"
                             onClick={() => handleOpenEdit(item)}
@@ -942,7 +920,7 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
 
           {/* Rodapé da Tabela */}
           <div className="p-3.5 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <span>Exibindo <strong>{displayedActions.length}</strong> de <strong>{actions.length}</strong> ações registradas</span>
+            <span>Exibindo <strong>{displayedActions.length}</strong> de <strong>{actions.length}</strong> ações</span>
             <div className="flex items-center gap-3 text-[11px]">
               <span className="text-emerald-600 dark:text-emerald-400 font-bold">
                 ✓ {displayedActions.filter(a => a.status === 'Concluído').length} Concluídas
@@ -959,8 +937,8 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
           </div>
         </div>
       ) : (
-        /* MODO GRADE (CARDS 5W2H) REFATORADA */
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4.5">
+        /* MODO GRADE (CARDS 5W2H) ESPAÇOSA E AREJADA */
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
           {filteredActions.map(item => {
             const isCompleted = item.status === 'Concluído';
             const isCritical = item.prioridade === 'Crítica';
@@ -970,7 +948,7 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
             return (
               <div
                 key={item.id}
-                className={`bg-white dark:bg-slate-900 rounded-2xl border transition-all shadow-sm flex flex-col justify-between overflow-hidden ${
+                className={`bg-white dark:bg-slate-900 rounded-2xl border transition-all shadow-sm flex flex-col justify-between overflow-hidden hover:shadow-md ${
                   isCompleted
                     ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/5'
                     : isCritical
@@ -981,15 +959,15 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                 }`}
               >
                 {/* Header Card: ID, Category, Priority Badge, Status */}
-                <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                <div className="p-4 bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-xs px-2 py-0.5 bg-slate-200/80 dark:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-md">
+                    <span className="font-mono font-bold text-xs px-2.5 py-0.5 bg-slate-200/80 dark:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-md">
                       #{String(item.id).padStart(2, '0')}
                     </span>
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                    <span className="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                       {item.categoria}
                     </span>
-                    <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full border ${
+                    <span className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full border ${
                       item.prioridade === 'Crítica'
                         ? 'bg-red-100 text-red-800 border-red-300 dark:bg-red-950 dark:text-red-300 dark:border-red-800'
                         : item.prioridade === 'Alta'
@@ -1002,7 +980,7 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                     </span>
                   </div>
 
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase flex items-center gap-1 border ${
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase flex items-center gap-1 border ${
                     isCompleted
                       ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300'
                       : item.status === 'Em Andamento'
@@ -1011,18 +989,18 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       ? 'bg-red-100 text-red-800 border-red-300 dark:bg-red-950 dark:text-red-300 animate-pulse'
                       : 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300'
                   }`}>
-                    {isCompleted ? <CheckCircle2 size={11} /> : <Clock size={11} />}
+                    {isCompleted ? <CheckCircle2 size={12} /> : <Clock size={12} />}
                     {item.status}
                   </span>
                 </div>
 
-                {/* Card Body: 5W2H Matrix */}
-                <div className="p-4 space-y-3 flex-1">
+                {/* Card Body: 5W2H Estruturado com Espaçamento Amplo */}
+                <div className="p-5 space-y-4 flex-1">
                   {/* WHAT */}
                   <div>
                     <div className="text-[10px] font-black uppercase text-indigo-600 dark:text-indigo-400 tracking-wider flex items-center gap-1 mb-1">
-                      <Tag size={11} />
-                      WHAT (O quê / Pendência)
+                      <Tag size={12} />
+                      WHAT (O que fazer)
                     </div>
                     <div className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
                       {item.pendencia}
@@ -1031,12 +1009,12 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
 
                   {/* WHY */}
                   {item.porQue && (
-                    <div className="p-2.5 bg-amber-50/50 dark:bg-amber-950/20 rounded-xl border border-amber-100 dark:border-amber-900/40">
-                      <div className="text-[10px] font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1 mb-0.5">
-                        <HelpCircle size={11} />
-                        WHY (Causa Raiz / Motivo):
+                    <div className="p-3 bg-amber-500/5 dark:bg-amber-500/10 rounded-xl border border-amber-500/20">
+                      <div className="text-[10px] font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1 mb-1">
+                        <HelpCircle size={12} />
+                        WHY (Por que fazer / Causa Raiz):
                       </div>
-                      <div className="text-xs text-slate-700 dark:text-slate-300 leading-snug">
+                      <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
                         {item.porQue}
                       </div>
                     </div>
@@ -1045,48 +1023,48 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                   {/* HOW */}
                   <div>
                     <div className="text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 tracking-wider flex items-center gap-1 mb-1">
-                      <Wrench size={11} />
+                      <Wrench size={12} />
                       HOW (Como será feito)
                     </div>
-                    <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
+                    <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
                       {item.descAcao}
                     </div>
                   </div>
 
-                  {/* Meta Pills (Where, When, Who, How Much) */}
-                  <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
-                    <div className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60">
-                      <MapPin size={14} className="text-slate-400 shrink-0" />
+                  {/* Meta Pills (Where, When, Who, How Much) com espaço confortável */}
+                  <div className="grid grid-cols-2 gap-2.5 pt-1 text-xs">
+                    <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60">
+                      <MapPin size={15} className="text-slate-400 shrink-0" />
                       <div className="min-w-0">
-                        <div className="text-[10px] font-bold text-slate-400 uppercase">WHERE</div>
+                        <div className="text-[10px] font-bold text-slate-400 uppercase">WHERE (Onde)</div>
                         <div className="font-semibold text-slate-800 dark:text-white truncate">
                           {item.onde || item.setor}
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60">
-                      <Calendar size={14} className="text-slate-400 shrink-0" />
+                    <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60">
+                      <Calendar size={15} className="text-slate-400 shrink-0" />
                       <div className="min-w-0">
-                        <div className="text-[10px] font-bold text-slate-400 uppercase">WHEN</div>
+                        <div className="text-[10px] font-bold text-slate-400 uppercase">WHEN (Prazo)</div>
                         <div className={`font-mono font-bold truncate ${isOverdue ? 'text-red-600 dark:text-red-400' : 'text-slate-800 dark:text-white'}`}>
                           {formatDateBR(item.prazo)}
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60">
-                      <User size={14} className="text-slate-400 shrink-0" />
+                    <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60">
+                      <UserCheck size={15} className="text-slate-400 shrink-0" />
                       <div className="min-w-0">
-                        <div className="text-[10px] font-bold text-slate-400 uppercase">WHO</div>
+                        <div className="text-[10px] font-bold text-slate-400 uppercase">WHO (Quem)</div>
                         <div className="font-semibold text-slate-800 dark:text-white truncate">
                           {item.responsavel}
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60">
-                      <DollarSign size={14} className="text-slate-400 shrink-0" />
+                    <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60">
+                      <DollarSign size={15} className="text-slate-400 shrink-0" />
                       <div className="min-w-0">
                         <div className="text-[10px] font-bold text-slate-400 uppercase">HOW MUCH</div>
                         <div className="font-mono font-bold text-emerald-600 dark:text-emerald-400 truncate">
@@ -1098,12 +1076,12 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                 </div>
 
                 {/* Footer Action Bar */}
-                <div className="p-3 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
+                <div className="p-3.5 bg-slate-50/80 dark:bg-slate-800/60 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => handleOpenEdit(item)}
-                      className="px-2.5 py-1 text-xs font-bold text-slate-600 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-400 hover:bg-slate-200/70 dark:hover:bg-slate-700 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                      className="px-3 py-1.5 text-xs font-bold text-slate-600 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-400 hover:bg-slate-200/70 dark:hover:bg-slate-700 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
                       title="Editar esta ação"
                     >
                       <Edit2 size={13} />
@@ -1116,7 +1094,7 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                           onDeleteAction(item.id);
                         }
                       }}
-                      className="px-2.5 py-1 text-xs font-bold text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                      className="px-3 py-1.5 text-xs font-bold text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
                       title="Excluir ação"
                     >
                       <Trash2 size={13} />
@@ -1130,7 +1108,7 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       const newStatus = isCompleted ? 'Em Andamento' : 'Concluído';
                       handleQuickStatusChange(item, newStatus);
                     }}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                       isCompleted
                         ? 'bg-slate-200 hover:bg-slate-300 text-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 dark:text-slate-200'
                         : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
