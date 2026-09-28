@@ -5,7 +5,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   LayoutDashboard,
   Target,
-  Sparkles,
+  ClipboardList,
   Settings
 } from 'lucide-react';
 import { ActionItem, PlanoCadastrosConfig } from './types';
@@ -201,7 +201,7 @@ export const PlanoAcaoModuleView: React.FC = () => {
 
   const tabs: TabItem[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'painel_5w2h', label: 'Painel 5W2H', icon: Sparkles, badge: actions.length },
+    { id: 'painel_5w2h', label: 'Painel 5W2H', icon: ClipboardList, badge: actions.length },
     { id: 'cadastros', label: 'Cadastros', icon: Settings },
   ];
 
