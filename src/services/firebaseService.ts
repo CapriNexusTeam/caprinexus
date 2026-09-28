@@ -2,8 +2,16 @@
 import firebase from 'firebase/compat/app';
 // FIX: Removed 'ProjectTask' from import as it does not exist in types.ts.
 import { UserRole, Ticket, Asset, AuditLog, AppUser, InventoryItem, MaintenancePlan, Project, RecycledItem, Guia, Boletim, ProductionEntry } from '../types';
-import { NcAcRecord } from '../types/ncAcTypes';
 import { db, auth, firebaseConfig } from './firebaseConfig';
+import { NcAcRecord } from '../types/ncAcTypes';
+import {
+    isTursoConfigured,
+    fetchProductionEntriesFromTurso,
+    saveProductionEntryToTurso,
+    batchSaveProductionEntriesToTurso,
+    deleteProductionEntryFromTurso,
+    batchDeleteProductionEntriesFromTurso
+} from './tursoService';
 
 // Fix: Define FirebaseUser type for v8 compatibility.
 type FirebaseUser = firebase.User;
@@ -1103,6 +1111,28 @@ export const deleteBoletim = async (id: string) => {
 
 // --- BOLETIM DE PRODUÇÃO & ARMAZÉM (PRODUCTION ENTRIES REAL-TIME SYNC) ---
 export const getProductionEntriesSubscription = (callback: (entries: ProductionEntry[]) => void) => {
+    if (isTursoConfigured()) {
+        let isSubActive = true;
+        const loadFromTurso = async () => {
+            try {
+                const entries = await fetchProductionEntriesFromTurso();
+                if (isSubActive) {
+                    callback(entries);
+                }
+            } catch (err) {
+                console.warn("Turso fetch offline/erro:", err);
+            }
+        };
+
+        loadFromTurso();
+        const intervalId = setInterval(loadFromTurso, 30000);
+
+        return () => {
+            isSubActive = false;
+            clearInterval(intervalId);
+        };
+    }
+
     const q = db.collection('boletim_producao').orderBy('data', 'desc');
     return q.onSnapshot((snapshot) => {
         if (!snapshot.empty) {
@@ -1162,9 +1192,16 @@ export const saveProductionEntryToCloud = async (entry: ProductionEntry) => {
             id,
             updatedAt: new Date().toISOString()
         });
+
+        if (isTursoConfigured()) {
+            await saveProductionEntryToTurso(cleanData as ProductionEntry);
+            db.collection('boletim_producao').doc(id).set(cleanData, { merge: true }).catch(console.warn);
+            return;
+        }
+
         await db.collection('boletim_producao').doc(id).set(cleanData, { merge: true });
     } catch (e) {
-        console.warn('Erro ao salvar apontamento de produção no Firestore:', e);
+        console.warn('Erro ao salvar apontamento de produção:', e);
         throw e;
     }
 };
@@ -1172,6 +1209,11 @@ export const saveProductionEntryToCloud = async (entry: ProductionEntry) => {
 export const batchSaveProductionEntriesToCloud = async (entries: ProductionEntry[]) => {
     if (!entries || entries.length === 0) return;
     try {
+        if (isTursoConfigured()) {
+            await batchSaveProductionEntriesToTurso(entries);
+            return;
+        }
+
         const chunkSize = 400;
         for (let i = 0; i < entries.length; i += chunkSize) {
             const chunk = entries.slice(i, i + chunkSize);
@@ -1188,22 +1230,31 @@ export const batchSaveProductionEntriesToCloud = async (entries: ProductionEntry
             await batch.commit();
         }
     } catch (e) {
-        console.warn('Erro ao salvar lote de produção no Firestore:', e);
+        console.warn('Erro ao salvar lote de produção:', e);
         throw e;
     }
 };
 
 export const deleteProductionEntryFromCloud = async (id: string, entryData?: ProductionEntry) => {
     try {
+        if (isTursoConfigured()) {
+            await deleteProductionEntryFromTurso(id);
+            db.collection('boletim_producao').doc(id).delete().catch(console.warn);
+            return;
+        }
         await db.collection('boletim_producao').doc(id).delete();
     } catch (e) {
-        console.warn('Erro ao excluir apontamento de produção no Firestore:', e);
+        console.warn('Erro ao excluir apontamento de produção:', e);
     }
 };
 
 export const batchDeleteProductionEntriesFromCloud = async (entries: ProductionEntry[]) => {
     if (!entries || entries.length === 0) return;
     try {
+        if (isTursoConfigured()) {
+            await batchDeleteProductionEntriesFromTurso(entries);
+            return;
+        }
         const chunkSize = 400;
         for (let i = 0; i < entries.length; i += chunkSize) {
             const chunk = entries.slice(i, i + chunkSize);
@@ -1214,7 +1265,7 @@ export const batchDeleteProductionEntriesFromCloud = async (entries: ProductionE
             await batch.commit();
         }
     } catch (e) {
-        console.warn('Erro ao excluir lote no Firestore:', e);
+        console.warn('Erro ao excluir lote:', e);
     }
 };
 

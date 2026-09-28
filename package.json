@@ -11,6 +11,7 @@
     "deploy": "NODE_OPTIONS=--experimental-require-module npx firebase-tools deploy --only hosting"
   },
   "dependencies": {
+    "@libsql/client": "^0.18.0",
     "firebase": "^12.6.0",
     "jspdf": "^2.5.1",
     "jspdf-autotable": "^3.8.2",

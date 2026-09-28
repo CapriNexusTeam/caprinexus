@@ -1,0 +1,204 @@
+import { createClient } from '@libsql/client/web';
+import { ProductionEntry } from '../types';
+
+const metaEnv = (import.meta as any).env || {};
+const RAW_TURSO_URL = metaEnv.VITE_TURSO_DATABASE_URL || 'https://capri-nexus-db-wilianjcr.aws-us-east-1.turso.io';
+const TURSO_URL = String(RAW_TURSO_URL).replace('libsql://', 'https://');
+const TURSO_TOKEN = metaEnv.VITE_TURSO_AUTH_TOKEN || 'eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhIjoicnciLCJpYXQiOjE3OTA1OTg2NDUsImlkIjoiMDFhMGU3ZmQtM2IwMS03ZTAyLTk5YzQtZmUxZmU5M2FjNmE4Iiwia2lkIjoiOEJCeTk2QkpSUll1bjVtbFY2V0NWNGwydFlsV0xWTDJJNjBweng3SkdoZyIsInJpZCI6IjI4YzJiMmVjLTJkY2MtNDIzNy1hYjAzLTg1NGRjZjdmNjgxNyJ9.dAZSe7nsqnHog2iMV9d-XfHFSO0AtsbicmwXjZbFGIYUN-L_f9BcWeA_N46IhKMvzzDJWlwJ21penMtrAQgJBQ';
+
+let tursoClient: ReturnType<typeof createClient> | null = null;
+
+export function getTursoClient() {
+  if (!tursoClient && TURSO_URL && TURSO_TOKEN) {
+    try {
+      tursoClient = createClient({
+        url: TURSO_URL,
+        authToken: TURSO_TOKEN
+      });
+    } catch (e) {
+      console.warn('Erro ao inicializar cliente Turso:', e);
+    }
+  }
+  return tursoClient;
+}
+
+export function isTursoConfigured(): boolean {
+  return Boolean(TURSO_URL && TURSO_TOKEN);
+}
+
+export async function fetchProductionEntriesFromTurso(): Promise<ProductionEntry[]> {
+  const client = getTursoClient();
+  if (!client) return [];
+
+  const rs = await client.execute({
+    sql: 'SELECT * FROM boletim_producao ORDER BY data DESC, id ASC',
+    args: []
+  });
+
+  return rs.rows.map((row: any) => {
+    if (row.raw_data) {
+      try {
+        const parsed = JSON.parse(String(row.raw_data));
+        return {
+          ...parsed,
+          id: String(row.id),
+          data: String(row.data),
+          setor: row.setor,
+          atividade: row.atividade,
+          qtddSacas: Number(row.qtddSacas || 0),
+          horasProducao: String(row.horasProducao || '00:00'),
+          horasSemProducao: String(row.horasSemProducao || '00:00'),
+          tipoOperacao: (row.tipoOperacao || 'PROPRIA') as 'PROPRIA' | 'TERCEIRO',
+          clienteTerceiro: String(row.clienteTerceiro || ''),
+          sacasPorHora: Number(row.sacasPorHora || 0),
+          taxaUtilizacao: Number(row.taxaUtilizacao || 0),
+          numColab: Number(row.numColab || 0),
+          numGuia: String(row.numGuia || ''),
+          motivoParada: String(row.motivoParada || ''),
+          detalhes: String(row.detalhes || '')
+        } as ProductionEntry;
+      } catch (e) {
+        // Fallback para campos diretos da linha caso JSON falhe
+      }
+    }
+    return {
+      id: String(row.id),
+      data: String(row.data),
+      turno: (row.turno || '1º') as '1º' | '2º',
+      horaEntrada: String(row.horaEntrada || '07:30'),
+      horaIntervalo: String(row.horaIntervalo || '01:08'),
+      horaSaida: String(row.horaSaida || '17:30'),
+      jornadaTotal: String(row.jornadaTotal || '08:52'),
+      setor: row.setor,
+      atividade: row.atividade,
+      qtddSacas: Number(row.qtddSacas || 0),
+      numGuia: String(row.numGuia || ''),
+      horasProducao: String(row.horasProducao || '00:00'),
+      horasSemProducao: String(row.horasSemProducao || '00:00'),
+      motivoParada: String(row.motivoParada || ''),
+      numColab: Number(row.numColab || 0),
+      detalhes: String(row.detalhes || ''),
+      tipoOperacao: (row.tipoOperacao || 'PROPRIA') as 'PROPRIA' | 'TERCEIRO',
+      clienteTerceiro: String(row.clienteTerceiro || ''),
+      sacasPorHora: Number(row.sacasPorHora || 0),
+      taxaUtilizacao: Number(row.taxaUtilizacao || 0),
+      createdAt: String(row.createdAt || new Date().toISOString()),
+      updatedAt: String(row.updatedAt || new Date().toISOString())
+    } as ProductionEntry;
+  });
+}
+
+export async function saveProductionEntryToTurso(entry: ProductionEntry): Promise<void> {
+  const client = getTursoClient();
+  if (!client) return;
+
+  const id = entry.id || `prod-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
+  const updatedAt = new Date().toISOString();
+  const entryWithMeta = { ...entry, id, updatedAt };
+
+  await client.execute({
+    sql: `
+      INSERT OR REPLACE INTO boletim_producao (
+        id, data, turno, horaEntrada, horaIntervalo, horaSaida, jornadaTotal,
+        setor, atividade, qtddSacas, numGuia, horasProducao, horasSemProducao,
+        motivoParada, numColab, detalhes, tipoOperacao, clienteTerceiro,
+        sacasPorHora, taxaUtilizacao, createdAt, updatedAt, raw_data
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `,
+    args: [
+      id,
+      entry.data || '',
+      entry.turno || '1º',
+      entry.horaEntrada || '07:30',
+      entry.horaIntervalo || '01:08',
+      entry.horaSaida || '17:30',
+      entry.jornadaTotal || '08:52',
+      entry.setor || '',
+      entry.atividade || '',
+      Number(entry.qtddSacas || 0),
+      entry.numGuia || '',
+      entry.horasProducao || '00:00',
+      entry.horasSemProducao || '00:00',
+      entry.motivoParada || '',
+      Number(entry.numColab || 0),
+      entry.detalhes || '',
+      entry.tipoOperacao || 'PROPRIA',
+      entry.clienteTerceiro || '',
+      Number(entry.sacasPorHora || 0),
+      Number(entry.taxaUtilizacao || 0),
+      entry.createdAt || updatedAt,
+      updatedAt,
+      JSON.stringify(entryWithMeta)
+    ]
+  });
+}
+
+export async function batchSaveProductionEntriesToTurso(entries: ProductionEntry[]): Promise<void> {
+  const client = getTursoClient();
+  if (!client || !entries.length) return;
+
+  const chunkSize = 100;
+  for (let i = 0; i < entries.length; i += chunkSize) {
+    const chunk = entries.slice(i, i + chunkSize);
+    const statements = chunk.map(entry => {
+      const id = entry.id || `prod-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
+      const updatedAt = new Date().toISOString();
+      const entryWithMeta = { ...entry, id, updatedAt };
+      return {
+        sql: `
+          INSERT OR REPLACE INTO boletim_producao (
+            id, data, turno, horaEntrada, horaIntervalo, horaSaida, jornadaTotal,
+            setor, atividade, qtddSacas, numGuia, horasProducao, horasSemProducao,
+            motivoParada, numColab, detalhes, tipoOperacao, clienteTerceiro,
+            sacasPorHora, taxaUtilizacao, createdAt, updatedAt, raw_data
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `,
+        args: [
+          id,
+          entry.data || '',
+          entry.turno || '1º',
+          entry.horaEntrada || '07:30',
+          entry.horaIntervalo || '01:08',
+          entry.horaSaida || '17:30',
+          entry.jornadaTotal || '08:52',
+          entry.setor || '',
+          entry.atividade || '',
+          Number(entry.qtddSacas || 0),
+          entry.numGuia || '',
+          entry.horasProducao || '00:00',
+          entry.horasSemProducao || '00:00',
+          entry.motivoParada || '',
+          Number(entry.numColab || 0),
+          entry.detalhes || '',
+          entry.tipoOperacao || 'PROPRIA',
+          entry.clienteTerceiro || '',
+          Number(entry.sacasPorHora || 0),
+          Number(entry.taxaUtilizacao || 0),
+          entry.createdAt || updatedAt,
+          updatedAt,
+          JSON.stringify(entryWithMeta)
+        ]
+      };
+    });
+    await client.batch(statements);
+  }
+}
+
+export async function deleteProductionEntryFromTurso(id: string): Promise<void> {
+  const client = getTursoClient();
+  if (!client) return;
+  await client.execute({
+    sql: 'DELETE FROM boletim_producao WHERE id = ?',
+    args: [id]
+  });
+}
+
+export async function batchDeleteProductionEntriesFromTurso(entries: ProductionEntry[]): Promise<void> {
+  const client = getTursoClient();
+  if (!client || !entries.length) return;
+  const statements = entries.map(e => ({
+    sql: 'DELETE FROM boletim_producao WHERE id = ?',
+    args: [e.id]
+  }));
+  await client.batch(statements);
+}
