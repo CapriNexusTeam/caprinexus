@@ -195,7 +195,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
     try {
       await onSave({
         username,
-        email,
+        email: user?.email || (username.toLowerCase().trim().replace(/\s+/g, '.') + '@caprinexus.local'),
         role,
         cargo: cargo.trim(),
         dataAdmissao: dataAdmissao || undefined,
@@ -225,7 +225,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
             </div>
             <div>
               <h3 className="text-base sm:text-lg font-black text-white uppercase tracking-wide">
-                {user ? `Editar Colaborador • ${user.username || user.email}` : 'Novo Colaborador / Usuário'}
+                {user ? `Editar Colaborador • ${user.username}` : 'Novo Colaborador / Usuário'}
               </h3>
               <p className="text-xs text-slate-400">
                 {user
@@ -249,47 +249,37 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-                Nome Completo <span className="text-rose-500">*</span>
+                Nome de Usuário / Colaborador <span className="text-rose-500">*</span>
               </label>
               <input
                 type="text"
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Ex: João da Silva"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
+                placeholder="Ex: primeiro.sobrenome ou Nome"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 font-mono"
               />
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-                E-mail Corporativo <span className="text-rose-500">*</span>
+                Cargo / Função Operacional
               </label>
-              <input
-                type="email"
-                required
-                value={email}
-                disabled={!!user}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="nome@capricorniocoffees.com.br"
-                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none ${
-                  user
-                    ? 'bg-slate-950/50 border-slate-800 text-slate-400 cursor-not-allowed'
-                    : 'bg-slate-950 border-slate-700 text-white placeholder-slate-500 focus:border-amber-500 focus:ring-1 focus:ring-amber-500'
-                }`}
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-                Data de Admissão
-              </label>
-              <input
-                type="date"
-                value={dataAdmissao}
-                onChange={(e) => setDataAdmissao(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
-              />
+              <div className="relative">
+                <input
+                  type="text"
+                  list="cargos-list"
+                  value={cargo}
+                  onChange={(e) => setCargo(e.target.value)}
+                  placeholder="Ex: Operador de Empilhadeira, Almoxarife..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 uppercase"
+                />
+                <datalist id="cargos-list">
+                  {existingCargos.map((c, i) => (
+                    <option key={i} value={c} />
+                  ))}
+                </datalist>
+              </div>
             </div>
 
             <div>
@@ -313,23 +303,14 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
 
             <div>
               <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-                Cargo / Função Operacional
+                Data de Admissão
               </label>
-              <div className="relative">
-                <input
-                  type="text"
-                  list="cargos-list"
-                  value={cargo}
-                  onChange={(e) => setCargo(e.target.value)}
-                  placeholder="Ex: Operador de Empilhadeira, Almoxarife..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 uppercase"
-                />
-                <datalist id="cargos-list">
-                  {existingCargos.map((c, i) => (
-                    <option key={i} value={c} />
-                  ))}
-                </datalist>
-              </div>
+              <input
+                type="date"
+                value={dataAdmissao}
+                onChange={(e) => setDataAdmissao(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
+              />
             </div>
 
             <div>

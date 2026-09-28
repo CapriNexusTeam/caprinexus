@@ -414,7 +414,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                             )}
                           </div>
                           <span className="text-xs text-slate-500 dark:text-slate-400 font-mono truncate block">
-                            {user.email || 'Sem e-mail'}
+                            {user.departamento || user.cargo || 'Operação'}
                           </span>
                         </div>
                       </div>
