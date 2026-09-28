@@ -1,0 +1,290 @@
+
+import React, { createContext, useState, useEffect, useContext, useMemo, useCallback } from 'react';
+import * as firebaseService from '../services/firebaseService';
+import * as genericFirebase from '../services/genericFirebase';
+import { Ticket, Asset, AppUser, AuditLog, InventoryItem, MaintenancePlan, Project, RecycledItem, UserRole, Guia, Boletim } from '../types';
+import { PAGE_SIZE } from '../constants';
+import { useAuth } from './AuthContext';
+import { getSafeDate } from '../utils';
+
+interface DataContextType {
+  dataLoading: boolean;
+  tickets: Ticket[];
+  capricornioAssets: Asset[]; // New state for test view assets
+  users: AppUser[];
+  auditLogs: AuditLog[];
+  inventory: InventoryItem[];
+  maintenancePlans: MaintenancePlan[];
+  projects: Project[];
+  recycledItems: RecycledItem[];
+  guias: Guia[];
+  testGuias: Guia[]; // New isolated state for Test View
+  boletins: Boletim[];
+  dashboardStats: any;
+  sidebarCounts: any;
+
+  // Generic states for generic models
+  almoxarifado: any[];
+  ordensServico: any[];
+  planoAcao: any[];
+  inventarioPatrimonial: any[];
+  horasExtras: any[];
+  absenteismo: any[];
+  ferias: any[];
+  movimentacaoCarga: any[];
+  cafeTerceiros: any[];
+  consumoGlp: any[];
+  fog: any[];
+
+  logAction: (action: string, details?: Record<string, any>) => void;
+  loadMore: (collection: 'tickets' | 'users' | 'auditLogs' | 'inventory' | 'maintenancePlans') => void;
+  hasMore: (collection: 'tickets' | 'users' | 'auditLogs' | 'inventory' | 'maintenancePlans') => boolean;
+
+  // Generic CRUD
+  createDocument: (collectionName: string, id: string | null, data: any) => Promise<string>;
+  updateDocument: (collectionName: string, id: string, data: any) => Promise<void>;
+  deleteDocument: (collectionName: string, id: string) => Promise<void>;
+}
+
+const DataContext = createContext<DataContextType | undefined>(undefined);
+
+export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user } = useAuth();
+  const [dataLoading, setDataLoading] = useState(true);
+
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [ticketLimit, setTicketLimit] = useState(PAGE_SIZE);
+  const [hasMoreTickets, setHasMoreTickets] = useState(true);
+
+  const [capricornioAssets, setCapricornioAssets] = useState<Asset[]>([]);
+  
+  const [users, setUsers] = useState<AppUser[]>([]);
+  const [userLimit, setUserLimit] = useState(PAGE_SIZE);
+  const [hasMoreUsers, setHasMoreUsers] = useState(true);
+  
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [auditLogLimit, setAuditLogLimit] = useState(PAGE_SIZE);
+  const [hasMoreAuditLogs, setHasMoreAuditLogs] = useState(true);
+  
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [inventoryLimit, setInventoryLimit] = useState(PAGE_SIZE);
+  const [hasMoreInventory, setHasMoreInventory] = useState(true);
+
+  const [maintenancePlans, setMaintenancePlans] = useState<MaintenancePlan[]>([]);
+  const [maintenancePlanLimit, setMaintenancePlanLimit] = useState(PAGE_SIZE);
+  const [hasMoreMaintenancePlans, setHasMoreMaintenancePlans] = useState(true);
+
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [recycledItems, setRecycledItems] = useState<RecycledItem[]>([]);
+  const [guias, setGuias] = useState<Guia[]>([]);
+  const [testGuias, setTestGuias] = useState<Guia[]>([]); // New state
+  const [boletins, setBoletins] = useState<Boletim[]>([]);
+
+  // Generic generic states
+  const [almoxarifado, setAlmoxarifado] = useState<any[]>([]);
+  const [ordensServico, setOrdensServico] = useState<any[]>([]);
+  const [planoAcao, setPlanoAcao] = useState<any[]>([]);
+  const [inventarioPatrimonial, setInventarioPatrimonial] = useState<any[]>([]);
+  const [horasExtras, setHorasExtras] = useState<any[]>([]);
+  const [absenteismo, setAbsenteismo] = useState<any[]>([]);
+  const [ferias, setFerias] = useState<any[]>([]);
+  const [movimentacaoCarga, setMovimentacaoCarga] = useState<any[]>([]);
+  const [cafeTerceiros, setCafeTerceiros] = useState<any[]>([]);
+  const [consumoGlp, setConsumoGlp] = useState<any[]>([]);
+  const [fog, setFog] = useState<any[]>([]);
+  
+  const userRole = user?.role;
+  const userEmail = user?.email;
+
+  useEffect(() => {
+    if (!user || !userRole || !userEmail) {
+        setDataLoading(false);
+        setTickets([]);
+        setCapricornioAssets([]);
+        setUsers([]);
+        setAuditLogs([]);
+        setInventory([]);
+        setMaintenancePlans([]);
+        setProjects([]);
+        setRecycledItems([]);
+        setGuias([]);
+        setTestGuias([]);
+        setBoletins([]);
+
+        setAlmoxarifado([]);
+        setOrdensServico([]);
+        setPlanoAcao([]);
+        setInventarioPatrimonial([]);
+        setHorasExtras([]);
+        setAbsenteismo([]);
+        setFerias([]);
+        setMovimentacaoCarga([]);
+        setCafeTerceiros([]);
+        setConsumoGlp([]);
+        setFog([]);
+        return;
+    }
+    
+    setDataLoading(true);
+    const unsubs: (() => void)[] = [];
+
+    // Subscribe to active collections
+    unsubs.push(genericFirebase.subscribeToCollection('almoxarifado', setAlmoxarifado));
+    unsubs.push(genericFirebase.subscribeToCollection('ordens_servico', setOrdensServico));
+    unsubs.push(genericFirebase.subscribeToCollection('plano_acao', setPlanoAcao));
+    unsubs.push(genericFirebase.subscribeToCollection('inventario_patrimonial', setInventarioPatrimonial));
+    unsubs.push(genericFirebase.subscribeToCollection('horas_extras', setHorasExtras));
+    unsubs.push(genericFirebase.subscribeToCollection('absenteismo_registros', setAbsenteismo));
+    unsubs.push(genericFirebase.subscribeToCollection('absenteismo_ferias', setFerias));
+    unsubs.push(genericFirebase.subscribeToCollection('movimentacao_carga', setMovimentacaoCarga));
+    unsubs.push(genericFirebase.subscribeToCollection('cafe_terceiros', setCafeTerceiros));
+    unsubs.push(genericFirebase.subscribeToCollection('consumo_glp', setConsumoGlp));
+    unsubs.push(genericFirebase.subscribeToCollection('fog', setFog));
+
+    let receivedFirstBatch = false;
+    const markBatchLoaded = () => {
+      if (!receivedFirstBatch) {
+        receivedFirstBatch = true;
+        setDataLoading(false);
+      }
+    };
+
+    // Subscrição da Lixeira Central (Recycle Bin)
+    unsubs.push(firebaseService.getRecycleBinSubscription(setRecycledItems));
+
+    // Inscrição de usuários para todo o sistema (seleção central de colaboradores e operadores)
+    unsubs.push(firebaseService.getUsersSubscription(d => { 
+      setUsers(d); 
+      setHasMoreUsers(d.length >= userLimit); 
+      markBatchLoaded();
+    }, userLimit));
+
+    if (userRole === 'admin') {
+      unsubs.push(firebaseService.getAuditLogsSubscription(d => { setAuditLogs(d); setHasMoreAuditLogs(d.length >= auditLogLimit); }, auditLogLimit));
+    }
+    
+    // Timeout de segurança resiliente para garantir que o loading termine sem travar a interface
+    const safetyTimer = setTimeout(() => {
+      setDataLoading(false);
+    }, 1200);
+
+    return () => {
+      clearTimeout(safetyTimer);
+      unsubs.forEach(unsub => unsub());
+    };
+  }, [user, userRole, userEmail, ticketLimit, userLimit, auditLogLimit, inventoryLimit, maintenancePlanLimit]);
+  
+  const logAction = useCallback((action: string, details?: Record<string, any>) => {
+    if (userEmail && userRole) {
+      firebaseService.createAuditLog({ userEmail, userRole, action, details });
+    }
+  }, [userEmail, userRole]);
+
+  const loadMore = (collection: 'tickets' | 'users' | 'auditLogs' | 'inventory' | 'maintenancePlans') => {
+    switch (collection) {
+      case 'tickets': setTicketLimit(p => p + PAGE_SIZE); break;
+      case 'users': setUserLimit(p => p + PAGE_SIZE); break;
+      case 'auditLogs': setAuditLogLimit(p => p + PAGE_SIZE); break;
+      case 'inventory': setInventoryLimit(p => p + PAGE_SIZE); break;
+      case 'maintenancePlans': setMaintenancePlanLimit(p => p + PAGE_SIZE); break;
+    }
+  };
+
+  const hasMore = (collection: 'tickets' | 'users' | 'auditLogs' | 'inventory' | 'maintenancePlans') => {
+      switch (collection) {
+          case 'tickets': return hasMoreTickets;
+          case 'users': return hasMoreUsers;
+          case 'auditLogs': return hasMoreAuditLogs;
+          case 'inventory': return hasMoreInventory;
+          case 'maintenancePlans': return hasMoreMaintenancePlans;
+      }
+  };
+  
+  const dashboardStats = useMemo(() => {
+    const open = tickets.filter(t => t.status === 'ABERTO').length;
+    const inProgress = tickets.filter(t => t.status === 'EM_ANDAMENTO').length;
+    const done = tickets.filter(t => t.status === 'FINALIZADA').length;
+    const completionRate = tickets.length ? Math.round((done / tickets.length) * 100) : 0;
+    const overdue = tickets.filter(t => t.status !== 'FINALIZADA' && t.dueDate && getSafeDate(t.dueDate) < new Date()).length;
+
+    const completedTickets = tickets.filter(t => t.status === 'FINALIZADA' && t.createdAt && t.updatedAt);
+    const totalRepairTimeMs = completedTickets.reduce((acc, t) => {
+        return acc + (getSafeDate(t.updatedAt).getTime() - getSafeDate(t.createdAt).getTime());
+    }, 0);
+    const mttr = completedTickets.length > 0 ? totalRepairTimeMs / completedTickets.length : 0;
+
+    // MTBF: Mean Time Between Failures (for corrective maintenance)
+    const correctiveTickets = tickets
+      .filter(t => t.maintenanceType === 'corretiva')
+      .sort((a, b) => getSafeDate(a.createdAt).getTime() - getSafeDate(b.createdAt).getTime());
+    
+    let totalTimeBetween = 0;
+    for(let i = 1; i < correctiveTickets.length; i++) {
+        totalTimeBetween += getSafeDate(correctiveTickets[i].createdAt).getTime() - getSafeDate(correctiveTickets[i-1].createdAt).getTime();
+    }
+    const avgTimeBetween = correctiveTickets.length > 1 ? totalTimeBetween / (correctiveTickets.length - 1) : 0;
+
+
+    return { open, inProgress, done, completionRate, overdue, mttr, avgTimeBetween };
+  }, [tickets]);
+
+  const sidebarCounts = useMemo(() => {
+    return {
+        tickets: tickets.filter(t => t.status !== 'FINALIZADA').length,
+        preventive: tickets.filter(t => t.maintenanceType === 'preventiva' && t.status !== 'FINALIZADA').length,
+        plans: maintenancePlans.length,
+        inventory: inventory.length,
+        projects: projects.filter(p => p.status !== 'COMPLETED').length,
+        guias: guias.filter(g => g.status !== 'concluida').length,
+    };
+  }, [tickets, maintenancePlans, inventory, projects, guias]);
+
+  const value = {
+    dataLoading,
+    tickets,
+    capricornioAssets,
+    users,
+    auditLogs,
+    inventory,
+    maintenancePlans,
+    projects,
+    recycledItems,
+    guias,
+    testGuias,
+    boletins,
+    dashboardStats,
+    sidebarCounts,
+    
+    // Generic states
+    almoxarifado,
+    ordensServico,
+    planoAcao,
+    inventarioPatrimonial,
+    horasExtras,
+    absenteismo,
+    ferias,
+    movimentacaoCarga,
+    cafeTerceiros,
+    consumoGlp,
+    fog,
+
+    logAction,
+    loadMore,
+    hasMore,
+    
+    // Generic CRUD
+    createDocument: genericFirebase.createDocument,
+    updateDocument: genericFirebase.updateDocument,
+    deleteDocument: genericFirebase.deleteDocument,
+  };
+
+  return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
+};
+
+export const useData = () => {
+  const context = useContext(DataContext);
+  if (context === undefined) {
+    throw new Error('useData must be used within a DataProvider');
+  }
+  return context;
+};

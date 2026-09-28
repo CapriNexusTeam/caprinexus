@@ -1,0 +1,159 @@
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="icon" type="image/png" href="/talos-logo.png" />
+    <link rel="shortcut icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#020617" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="CAPRI NEXUS" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="google" content="notranslate" />
+    <title>CAPRI NEXUS</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              slate: {
+                750: '#293548',
+                850: '#172033',
+              }
+            },
+            fontFamily: {
+              sans: ['Inter', 'sans-serif'],
+            },
+          }
+        }
+      }
+    </script>
+    <style>
+      @import url('https://rsms.me/inter/inter.css');
+      html {
+        zoom: 0.9;
+      }
+      html, body, #root { 
+        font-family: 'Inter', sans-serif; 
+        scroll-behavior: smooth;
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+      }
+      .w-screen {
+        width: calc(100vw / 0.9) !important;
+      }
+      .h-screen {
+        height: calc(100vh / 0.9) !important;
+      }
+      .min-h-screen {
+        min-height: calc(100vh / 0.9) !important;
+      }
+      .max-h-screen {
+        max-height: calc(100vh / 0.9) !important;
+      }
+      *, *::before, *::after {
+        -webkit-user-select: none;
+        -moz-user-select: none;
+        -ms-user-select: none;
+        user-select: none;
+      }
+      ::selection {
+        background: transparent;
+        color: inherit;
+      }
+      input,
+      textarea,
+      [contenteditable="true"],
+      [contenteditable="true"] *,
+      .select-text,
+      .select-all {
+        -webkit-user-select: text !important;
+        -moz-user-select: text !important;
+        -ms-user-select: text !important;
+        user-select: text !important;
+      }
+      input::selection,
+      textarea::selection,
+      [contenteditable="true"]::selection,
+      .select-text::selection,
+      .select-all::selection {
+        background: #3b82f6 !important;
+        color: #ffffff !important;
+      }
+      body {
+        transition: background-color 0.3s ease, color 0.3s ease;
+        background-color: #f1f5f9; 
+      }
+      html.dark body,
+      .dark body {
+        background-color: #020617;
+      }
+      @keyframes fade-in {
+        from { opacity: 0; }
+        to { opacity: 1; }
+      }
+      @keyframes scale-in {
+        from { opacity: 0; transform: scale(0.95); }
+        to { opacity: 1; transform: scale(1); }
+      }
+      .animate-fade-in {
+        animation: fade-in 0.3s ease-out forwards;
+      }
+      .animate-scale-in {
+        animation: scale-in 0.2s ease-out forwards;
+      }
+
+      /* Hide native password reveal button */
+      input[type="password"]::-ms-reveal,
+      input[type="password"]::-ms-clear {
+          display: none;
+      }
+      input[type="password"]::-webkit-reveal {
+          display: none;
+      }
+
+      /* --- Scrollbar Universal (Visível e Clicável) --- */
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, 0.22);
+        border-radius: 9999px;
+        cursor: pointer;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: rgba(255, 255, 255, 0.45);
+      }
+    </style>
+    <script>
+      // Redireciona qualquer URL direta (ex: QR code /ativo/TAG-001) para HashRouter antes do carregamento do React
+      if (window.location.pathname && window.location.pathname !== '/' && !window.location.hash) {
+        window.location.replace('/#' + window.location.pathname + window.location.search);
+      }
+    </script>
+    <link rel="stylesheet" href="/src/index.css" />
+  </head>
+  <body class="notranslate">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

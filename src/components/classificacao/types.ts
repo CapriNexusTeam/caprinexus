@@ -1,0 +1,58 @@
+export type GuiaStatus = 'Pendente' | 'Em execução' | 'Concluído';
+
+export type ClassificacaoTab = 'registro_operacional' | 'fila_maquinacao' | 'rebeneficio_fila' | 'dashboard_pcp';
+
+export interface GuiaRebeneficio {
+  id: string;
+  depositante: string;          // Col. B
+  numeroGuia: string;           // Col. C
+  quantidadeSacas: number;      // Col. E
+  dataEnvio: string;            // Col. F (YYYY-MM-DD)
+  dataInicioProcessamento?: string; // Col. G (YYYY-MM-DD)
+  previsaoTermino?: string;     // Col. H (YYYY-MM-DD)
+  status: GuiaStatus;           // Col. I ('Pendente' | 'Em execução' | 'Concluído')
+  producaoDia?: number;         // Col. L (sacas produzidas no dia)
+  dataProducao?: string;        // Col. M (data do apontamento de produção)
+  observacoes?: string;
+  criadoEm?: string;
+  atualizadoEm?: string;
+}
+
+export interface ProducaoApontamento {
+  id: string;
+  data: string; // YYYY-MM-DD
+  sacasProduzidas: number;
+  guiaRef?: string;
+  observacoes?: string;
+}
+
+export interface PcpIndicadores {
+  producaoMediaDiaria: number;
+  totalSacasFila: number;
+  totalGuiasFila: number;
+  totalGuiasConcluidas: number;
+  totalSacasConcluidas: number;
+  dataHoje: string;
+}
+
+export interface SimuladorNovoClienteResultado {
+  sacasNovas: number;
+  producaoMedia: number;
+  filaAtualSacas: number;
+  diasAguardandoInicio: number;
+  dataDisponivelInicio: string;
+  diasProcessamento: number;
+  dataEstimadaTermino: string;
+}
+
+export interface SimuladorConsultaGuiaResultado {
+  guia: GuiaRebeneficio;
+  posicaoFila: number;
+  totalGuiasNaFila: number;
+  sacasNaFrente: number;
+  sacasDaGuia: number;
+  diasAteInicio: number;
+  diasProcessamento: number;
+  diasTotais: number;
+  dataEstimadaTermino: string;
+}

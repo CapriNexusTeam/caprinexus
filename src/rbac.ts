@@ -1,0 +1,375 @@
+import { UserRole, View, AppModule, AppUser, PermissionAction } from './types';
+
+export type ModuleCategory = 'Gestão' | 'Operações' | 'Manutenção e Qualidade' | 'Administração e Relatórios' | 'Manutenção & Qualidade' | 'Administração & Relatórios';
+
+export interface SystemModuleConfig {
+  id: AppModule;
+  label: string;
+  category: ModuleCategory;
+  description: string;
+  defaultActions: PermissionAction[];
+}
+
+export const SYSTEM_MODULES: SystemModuleConfig[] = [
+  // --- GESTÃO ---
+  {
+    id: 'dashboard',
+    label: 'Painel Gerencial',
+    category: 'Gestão',
+    description: 'Dashboard executivo consolidado com gráficos, KPIs e indicadores gerais de todos os setores',
+    defaultActions: ['view']
+  },
+  {
+    id: 'absenteismo',
+    label: 'Absenteísmo & RH',
+    category: 'Gestão',
+    description: 'Gestão de assiduidade, férias e escala da equipe do Armazém',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'horas_extras',
+    label: 'Horas Extras',
+    category: 'Gestão',
+    description: 'Controle de jornadas extraordinárias, justificativas e aprovações',
+    defaultActions: ['view', 'create', 'edit', 'delete', 'validate']
+  },
+  {
+    id: 'nuvem_ideias',
+    label: 'Nuvem de Ideias',
+    category: 'Gestão',
+    description: 'Banco colaborativo de sugestões de melhoria contínua e resolução de problemas',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'avaliacao_desempenho',
+    label: 'Avaliação de Desempenho',
+    category: 'Gestão',
+    description: 'Avaliação de competências técnicas, operacionais e feedback de equipes',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+
+  // --- OPERAÇÕES ---
+  {
+    id: 'boletim_producao',
+    label: 'Registro Operacional',
+    category: 'Operações',
+    description: 'Apontamento de lotes, rebenefício, repasse e rendimento de café',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'movimentacao_carga',
+    label: 'Movimentação de Carga',
+    category: 'Operações',
+    description: 'Registro de carregamentos, descarregamentos e pesagens',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'cafe_terceiros',
+    label: 'Café de Terceiros',
+    category: 'Operações',
+    description: 'Custódia, pesagens, amostragem e conferência de sacaria externa',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'classificacao_rebeneficio',
+    label: 'Operações Classificação',
+    category: 'Operações',
+    description: 'Registro operacional, medição QUALILAB e fila de maquinação com PCP',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'classificacao_registro',
+    label: 'Registro Operacional (Classificação)',
+    category: 'Operações',
+    description: 'Apontamento diário de amostras e dashboard QUALILAB',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'classificacao_fila',
+    label: 'Fila de Maquinação (Rebenefício)',
+    category: 'Operações',
+    description: 'Sequência de rebenefício, programação de produção e simuladores preditivos',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'logistica_armazem',
+    label: 'Logística Armazém',
+    category: 'Operações',
+    description: 'Controle de 255 ruas (LAG), slotting, mapa e capacidade de pátio',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'logistica_balanca',
+    label: 'Logística Balança',
+    category: 'Operações',
+    description: 'Pesagem, monitoramento inteligente de embarques e AI Monitor',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'consumo_glp',
+    label: 'Consumo de Gás GLP',
+    category: 'Operações',
+    description: 'Monitoramento diário de GLP nas empilhadeiras (Formulário F_052)',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+
+  // --- MANUTENÇÃO & QUALIDADE ---
+  {
+    id: 'almoxarifado',
+    label: 'Almoxarifado',
+    category: 'Manutenção & Qualidade',
+    description: 'Controle de saldo físico, requisições, entradas e compras',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'ordens_servico',
+    label: 'Ordens de Serviço (O.S)',
+    category: 'Manutenção & Qualidade',
+    description: 'Abertura, acompanhamento e fechamento de chamados técnicos',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'inventario_patrimonial',
+    label: 'Registro Patrimonial',
+    category: 'Manutenção & Qualidade',
+    description: 'Gestão de ativos imobilizados, plaquetas, estados e centros de custo',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'fog',
+    label: 'Termonebulização',
+    category: 'Manutenção & Qualidade',
+    description: 'Cronograma, aplicação de termonebulização e controle de pragas',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'nc_ac',
+    label: 'NC/AC',
+    category: 'Manutenção & Qualidade',
+    description: 'Não Conformidades e Ações Corretivas com análise de causa raiz',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'plano_acao',
+    label: 'Plano de Ação (5W2H)',
+    category: 'Manutenção & Qualidade',
+    description: 'Matriz 5W2H para projetos de melhoria, prazos e responsáveis',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'controle_goteiras',
+    label: 'Pluviometria e Goteiras',
+    category: 'Manutenção e Qualidade',
+    description: 'Gestão de goteiras no telhado industrial, terças, posições, manutenções e pluviometria',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+
+  // --- ADMINISTRAÇÃO E RELATÓRIOS ---
+  {
+    id: 'auditing',
+    label: 'Log do Sistema',
+    category: 'Administração e Relatórios',
+    description: 'Rastreabilidade completa de ações e auditoria de usuários',
+    defaultActions: ['view']
+  },
+  {
+    id: 'user_management',
+    label: 'Usuários e Permissões',
+    category: 'Administração e Relatórios',
+    description: 'Gestão de contas, matriz RBAC e permissões granulares',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'recycle_bin',
+    label: 'Lixeira do Sistema',
+    category: 'Administração e Relatórios',
+    description: 'Recuperação e exclusão permanente de registros descartados',
+    defaultActions: ['view', 'edit', 'delete']
+  },
+  {
+    id: 'notifications',
+    label: 'Notificações e Alertas',
+    category: 'Administração e Relatórios',
+    description: 'Central de monitoramento de alertas e notificações operacionais',
+    defaultActions: ['view', 'edit', 'delete']
+  }
+];
+
+export const ROLE_DISPLAY_NAMES: Record<UserRole, string> = {
+  admin: 'Administrador',
+  manutencao: 'Manutenção e Engenharia',
+  control: 'Controladoria e Operações',
+  qualidade: 'Qualidade e Processos',
+  requester: 'Colaborador Solicitante'
+};
+
+// Default role permissions matrix
+export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = {
+  admin: [
+    'dashboard',
+    'absenteismo',
+    'horas_extras',
+    'nuvem_ideias',
+    'avaliacao_desempenho',
+    'controle_goteiras',
+    'boletim_producao',
+    'movimentacao_carga',
+    'cafe_terceiros',
+    'classificacao_rebeneficio',
+    'classificacao_registro',
+    'classificacao_fila',
+    'logistica_armazem',
+    'logistica_balanca',
+    'consumo_glp',
+    'almoxarifado',
+    'ordens_servico',
+    'fog',
+    'inventario_patrimonial',
+    'nc_ac',
+    'plano_acao',
+    'auditing',
+    'user_management',
+    'recycle_bin',
+    'welcome',
+    'list',
+    'new_ticket',
+    'my_tickets',
+    'inventory_list',
+    'maintenance_plans',
+    'preventive_maintenance',
+    'reports',
+    'projects',
+    'guias',
+    'ativos',
+    'teste'
+  ],
+  manutencao: [
+    'dashboard',
+    'nuvem_ideias',
+    'almoxarifado',
+    'ordens_servico',
+    'fog',
+    'inventario_patrimonial',
+    'plano_acao',
+    'controle_goteiras',
+    'consumo_glp',
+    'welcome',
+    'list',
+    'new_ticket',
+    'my_tickets',
+    'inventory_list',
+    'maintenance_plans',
+    'preventive_maintenance',
+    'ativos'
+  ],
+  qualidade: [
+    'dashboard',
+    'nuvem_ideias',
+    'avaliacao_desempenho',
+    'nc_ac',
+    'plano_acao',
+    'controle_goteiras',
+    'fog',
+    'welcome',
+    'new_ticket',
+    'my_tickets'
+  ],
+  control: [
+    'dashboard',
+    'absenteismo',
+    'horas_extras',
+    'nuvem_ideias',
+    'avaliacao_desempenho',
+    'boletim_producao',
+    'movimentacao_carga',
+    'cafe_terceiros',
+    'classificacao_rebeneficio',
+    'classificacao_registro',
+    'classificacao_fila',
+    'logistica_armazem',
+    'logistica_balanca',
+    'welcome',
+    'reports'
+  ],
+  requester: [
+    'dashboard',
+    'nuvem_ideias',
+    'ordens_servico',
+    'nc_ac',
+    'welcome',
+    'new_ticket',
+    'my_tickets'
+  ]
+};
+
+// Backward-compatibility alias
+export const ROLE_PERMISSIONS = ROLE_DEFAULT_PERMISSIONS;
+
+/**
+ * Check if a user or role has access to a specific module or view.
+ * Supports:
+ * 1. Admin master role (always true)
+ * 2. Custom granular permissions per user (when useCustomPermissions is enabled)
+ * 3. Default role-based access control (RBAC fallback)
+ */
+export const hasPermission = (
+  userOrRole: UserRole | AppUser | null | undefined,
+  viewOrModule: View | AppModule,
+  action?: PermissionAction
+): boolean => {
+  if (!userOrRole) return false;
+
+  // Notificações e Tela de Boas-Vindas são universalmente acessíveis a qualquer usuário autenticado
+  if (viewOrModule === 'notifications' || viewOrModule === 'welcome') return true;
+
+  // If passed an AppUser object
+  if (typeof userOrRole === 'object') {
+    const user = userOrRole;
+    if (!user.role) return false;
+
+    // Admin has full access
+    if (user.role === 'admin') return true;
+
+    // Custom granular permissions enabled (respeita estritamente o que foi ou não selecionado)
+    if (user.useCustomPermissions || (user.permissions !== undefined && user.permissions !== null)) {
+      const perms = user.permissions || {};
+      const modulePerms = perms[viewOrModule];
+      if (!modulePerms || !Array.isArray(modulePerms) || modulePerms.length === 0) {
+        return false;
+      }
+
+      if (action) {
+        return modulePerms.includes(action);
+      }
+      // If checking general view/access, has access if has 'view' or any action
+      return modulePerms.includes('view') || modulePerms.length > 0;
+    }
+
+    // Default to role permissions
+    const allowed = ROLE_DEFAULT_PERMISSIONS[user.role] || [];
+    if (!allowed.includes(viewOrModule)) return false;
+    if (action && user.role === 'requester' && (action === 'delete' || action === 'validate')) {
+      return false;
+    }
+    return true;
+  }
+
+  // If passed a simple UserRole string
+  const role = userOrRole;
+  if (role === 'admin') return true;
+
+  const allowed = ROLE_DEFAULT_PERMISSIONS[role] || [];
+  if (!allowed.includes(viewOrModule)) return false;
+  if (action && role === 'requester' && (action === 'delete' || action === 'validate')) {
+    return false;
+  }
+  return true;
+};
+
+export const getModulesForCategory = (category: ModuleCategory): SystemModuleConfig[] => {
+  return SYSTEM_MODULES.filter(m => m.category === category);
+};
+
+export const getVisibleModules = (userOrRole: UserRole | AppUser | null | undefined): SystemModuleConfig[] => {
+  return SYSTEM_MODULES.filter(m => hasPermission(userOrRole, m.id));
+};

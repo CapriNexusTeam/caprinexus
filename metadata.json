@@ -1,0 +1,6 @@
+{
+  "name": "Talos",
+  "description": "Talos é a inteligência que garante a excelência da sua operação. Um sistema de Gestão Integrada de Ativos que unifica o controle, a precisão e o monitoramento contínuo em todo o ciclo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

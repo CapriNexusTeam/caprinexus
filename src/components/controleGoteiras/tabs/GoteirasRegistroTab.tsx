@@ -1,0 +1,813 @@
+// src/components/controleGoteiras/tabs/GoteirasRegistroTab.tsx
+// Aba Oficial de Registro de Goteiras (tblGoteiras) com Tabela Dinâmica, Ações Rápidas e Exportação
+
+import React, { useState, useMemo } from 'react';
+import { 
+  Search, 
+  Plus, 
+  UploadCloud, 
+  Download, 
+  Printer, 
+  CheckCircle2, 
+  Clock, 
+  AlertTriangle, 
+  Filter, 
+  Trash2, 
+  Edit2, 
+  Check, 
+  X,
+  ChevronLeft, 
+  ChevronRight,
+  ChevronDown,
+  MapPin,
+  Calendar,
+  CloudRain,
+  User,
+  SlidersHorizontal,
+  RefreshCw,
+  ArrowDown,
+  ArrowUp,
+  FileText
+} from 'lucide-react';
+import * as XLSX from 'xlsx';
+import { GoteiraRecord, GoteiraStatus, GoteiraPrioridade } from '../types';
+import { useNotify } from '../../../context/NotificationContext';
+import { GoteirasRelatorioModal } from '../components/GoteirasRelatorioModal';
+
+interface GoteirasRegistroTabProps {
+  records: GoteiraRecord[];
+  onOpenNovoModal: () => void;
+  onOpenEditarModal: (record: GoteiraRecord) => void;
+  onOpenImportarModal: () => void;
+  onDeleteRecord: (id: string) => Promise<void>;
+  onBatchDelete: (ids: string[]) => Promise<void>;
+  onToggleStatus: (record: GoteiraRecord, newStatus: GoteiraStatus) => Promise<void>;
+  onBatchSetStatus: (ids: string[], newStatus: GoteiraStatus) => Promise<void>;
+  isLoading?: boolean;
+  initialLocalFilter?: string;
+  initialStatusFilter?: string;
+}
+
+export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
+  records,
+  onOpenNovoModal,
+  onOpenEditarModal,
+  onOpenImportarModal,
+  onDeleteRecord,
+  onBatchDelete,
+  onToggleStatus,
+  onBatchSetStatus,
+  isLoading = false,
+  initialLocalFilter,
+  initialStatusFilter
+}) => {
+  const { notify } = useNotify();
+
+  // Estados de Filtro e Busca
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'TODOS' | GoteiraStatus>(
+    (initialStatusFilter as GoteiraStatus) || 'TODOS'
+  );
+  const [localFilter, setLocalFilter] = useState<string>(initialLocalFilter || 'TODOS');
+  const [prioridadeFilter, setPrioridadeFilter] = useState<'TODAS' | GoteiraPrioridade>('TODAS');
+  const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
+
+  // Ordenação por ID (Padrão: Decrescente)
+  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
+
+  // Modal de Relatório Executivo
+  const [isRelatorioModalOpen, setIsRelatorioModalOpen] = useState(false);
+
+  // Helper para extrair o valor numérico do ID
+  const parseNumericId = (id: string | undefined): number => {
+    if (!id) return 0;
+    const match = id.replace(/\D/g, '');
+    return match ? parseInt(match, 10) : 0;
+  };
+
+  // Helper para formatar o ID de forma sequencial limpa (ex: "GOT-001" -> "1", "1" -> "1")
+  const formatGoteiraId = (id: string | undefined): string => {
+    if (!id) return '';
+    const num = parseNumericId(id);
+    return num > 0 ? String(num) : id;
+  };
+
+  // Seleção em Lote
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
+  // Paginação
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 25;
+
+  // Lista única de locais para o dropdown de filtros
+  const locaisUnicos = useMemo(() => {
+    const set = new Set<string>();
+    records.forEach(r => {
+      if (r.localRua) set.add(r.localRua);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  }, [records]);
+
+  // Registros Filtrados e Ordenados por ID (Padrão: Decrescente)
+  const filteredRecords = useMemo(() => {
+    const list = records.filter(r => {
+      // Filtro por Status
+      if (statusFilter !== 'TODOS' && r.status !== statusFilter) return false;
+
+      // Filtro por Local
+      if (localFilter !== 'TODOS' && r.localRua !== localFilter) return false;
+
+      // Filtro por Prioridade
+      if (prioridadeFilter !== 'TODAS' && r.prioridade !== prioridadeFilter) return false;
+
+      // Busca por Texto Livre
+      if (searchTerm.trim()) {
+        const q = searchTerm.toLowerCase();
+        const matchId = (r.id || '').toLowerCase().includes(q);
+        const matchLocal = (r.localRua || '').toLowerCase().includes(q);
+        const matchTerca = (r.numeroTerca || '').toLowerCase().includes(q);
+        const matchPosicao = (r.quadradoPosicao || '').toLowerCase().includes(q);
+        const matchObs = (r.observacoes || '').toLowerCase().includes(q);
+        const matchTec = (r.tecnicos || []).some(t => t.toLowerCase().includes(q));
+        if (!matchId && !matchLocal && !matchTerca && !matchPosicao && !matchObs && !matchTec) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+
+    // Ordenação Numérica Decrescente por ID
+    return list.sort((a, b) => {
+      const numA = parseNumericId(a.id);
+      const numB = parseNumericId(b.id);
+      if (numA !== numB) {
+        return sortOrder === 'desc' ? numB - numA : numA - numB;
+      }
+      return sortOrder === 'desc'
+        ? b.id.localeCompare(a.id, undefined, { numeric: true })
+        : a.id.localeCompare(b.id, undefined, { numeric: true });
+    });
+  }, [records, statusFilter, localFilter, prioridadeFilter, searchTerm, sortOrder]);
+
+  // Contadores para chips rápidos
+  const statusCounts = useMemo(() => {
+    return {
+      todos: records.length,
+      pendente: records.filter(r => r.status === 'Pendente').length,
+      emAndamento: records.filter(r => r.status === 'Em Andamento').length,
+      concluido: records.filter(r => r.status === 'Concluído').length,
+    };
+  }, [records]);
+
+  // Paginação aplicada
+  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / itemsPerPage));
+  const paginatedRecords = useMemo(() => {
+    const start = (currentPage - 1) * itemsPerPage;
+    return filteredRecords.slice(start, start + itemsPerPage);
+  }, [filteredRecords, currentPage, itemsPerPage]);
+
+  // Handlers de Seleção em Lote
+  const handleToggleSelect = (id: string) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleSelectAllCurrentPage = () => {
+    const pageIds = paginatedRecords.map(r => r.id);
+    const allSelected = pageIds.every(id => selectedIds.has(id));
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (allSelected) {
+        pageIds.forEach(id => next.delete(id));
+      } else {
+        pageIds.forEach(id => next.add(id));
+      }
+      return next;
+    });
+  };
+
+  const handleBatchConcluir = async () => {
+    if (selectedIds.size === 0) return;
+    const ids = Array.from(selectedIds);
+    await onBatchSetStatus(ids, 'Concluído');
+    setSelectedIds(new Set());
+  };
+
+  const handleBatchReabrir = async () => {
+    if (selectedIds.size === 0) return;
+    const ids = Array.from(selectedIds);
+    await onBatchSetStatus(ids, 'Pendente');
+    setSelectedIds(new Set());
+  };
+
+  const handleBatchDeleteAction = async () => {
+    if (selectedIds.size === 0) return;
+    if (!window.confirm(`Deseja realmente excluir as ${selectedIds.size} goteiras selecionadas?`)) return;
+    const ids = Array.from(selectedIds);
+    await onBatchDelete(ids);
+    setSelectedIds(new Set());
+  };
+
+  // Registro único para edição direta na barra de rodapé
+  const selectedSingleRecord = useMemo(() => {
+    if (selectedIds.size !== 1) return null;
+    const singleId = Array.from(selectedIds)[0];
+    return records.find(r => r.id === singleId) || null;
+  }, [selectedIds, records]);
+
+  // Exportação para Excel (.xlsx)
+  const handleExportExcel = () => {
+    if (records.length === 0) {
+      notify.warning({ title: 'Atenção', message: 'Nenhum registro para exportar.' });
+      return;
+    }
+
+    const dataToExport = filteredRecords.map(r => ({
+      'ID': formatGoteiraId(r.id),
+      'Local / Rua': r.localRua,
+      'Nº Terça': r.numeroTerca || '-',
+      'Quadrado / Posição': r.quadradoPosicao || '-',
+      'Status': r.status,
+      'Prioridade': r.prioridade,
+      'Data Verificação': r.dataVerificacao,
+      'Data Solicitação': r.dataSolicitacao || '',
+      'Data Manutenção': r.dataManutencao || '',
+      'Técnicos': (r.tecnicos || []).join(', '),
+      'Observações': r.observacoes || ''
+    }));
+
+    const ws = XLSX.utils.json_to_sheet(dataToExport);
+    ws['!cols'] = [
+      { wch: 8 },  // ID
+      { wch: 22 }, // Local / Rua
+      { wch: 12 }, // Nº Terça
+      { wch: 20 }, // Quadrado / Posição
+      { wch: 16 }, // Status
+      { wch: 14 }, // Prioridade
+      { wch: 16 }, // Data Verificação
+      { wch: 16 }, // Data Solicitação
+      { wch: 16 }, // Data Manutenção
+      { wch: 25 }, // Técnicos
+      { wch: 35 }  // Observações
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'tblGoteiras');
+    XLSX.writeFile(wb, `controle_goteiras_${new Date().toISOString().split('T')[0]}.xlsx`);
+
+    notify.success({
+      title: 'Exportação Concluída',
+      message: `Planilha gerada com ${dataToExport.length} registros.`
+    });
+  };
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  return (
+    <div className="space-y-4 animate-fade-in">
+      
+      {/* BARRA UNIFICADA DE FILTROS, BUSCA E AÇÕES */}
+      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/90 dark:border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+        
+        {/* Bloco Esquerdo: Botão Único de Filtro por Status + Campo de Busca colado ao lado */}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Botão Único de Filtro por Status com Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setIsStatusDropdownOpen(prev => !prev)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 border shadow-xs cursor-pointer select-none ${
+                statusFilter === 'TODOS'
+                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 border-slate-900 dark:border-white'
+                  : statusFilter === 'Pendente'
+                  ? 'bg-amber-500 text-white border-amber-600 font-black'
+                  : statusFilter === 'Em Andamento'
+                  ? 'bg-blue-600 text-white border-blue-700 font-black'
+                  : 'bg-emerald-600 text-white border-emerald-700 font-black'
+              }`}
+              title="Filtrar por Status (Todas, Pendentes, Em Andamento, Concluídas)"
+            >
+              <span className="flex items-center gap-1.5">
+                {statusFilter === 'TODOS' && <span className="w-2 h-2 rounded-full bg-slate-400 dark:bg-slate-600 shrink-0"></span>}
+                {statusFilter === 'Pendente' && <span className="w-2 h-2 rounded-full bg-amber-200 shrink-0"></span>}
+                {statusFilter === 'Em Andamento' && <span className="w-2 h-2 rounded-full bg-blue-200 shrink-0"></span>}
+                {statusFilter === 'Concluído' && <span className="w-2 h-2 rounded-full bg-emerald-200 shrink-0"></span>}
+                
+                <span>
+                  {statusFilter === 'TODOS' && `Todas (${statusCounts.todos})`}
+                  {statusFilter === 'Pendente' && `Pendentes (${statusCounts.pendente})`}
+                  {statusFilter === 'Em Andamento' && `Em Andamento (${statusCounts.emAndamento})`}
+                  {statusFilter === 'Concluído' && `Concluídas (${statusCounts.concluido})`}
+                </span>
+              </span>
+              <ChevronDown size={14} className={`opacity-80 transition-transform ${isStatusDropdownOpen ? 'rotate-180' : ''}`} />
+            </button>
+
+            {isStatusDropdownOpen && (
+              <>
+                <div 
+                  className="fixed inset-0 z-30" 
+                  onClick={() => setIsStatusDropdownOpen(false)} 
+                />
+                <div className="absolute left-0 mt-1.5 w-52 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl z-40 py-1.5 animate-scale-in">
+                  <div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-slate-700/60 mb-1">
+                    Filtrar por Status
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => { setStatusFilter('TODOS'); setCurrentPage(1); setIsStatusDropdownOpen(false); }}
+                    className={`w-full px-3 py-2 text-left text-xs font-bold flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-700/60 transition cursor-pointer ${
+                      statusFilter === 'TODOS' ? 'text-cyan-600 dark:text-cyan-400 bg-cyan-50/50 dark:bg-cyan-950/30' : 'text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-slate-500"></span>
+                      <span>Todas as Goteiras</span>
+                    </span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-black">
+                      {statusCounts.todos}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => { setStatusFilter('Pendente'); setCurrentPage(1); setIsStatusDropdownOpen(false); }}
+                    className={`w-full px-3 py-2 text-left text-xs font-bold flex items-center justify-between hover:bg-amber-50 dark:hover:bg-amber-950/30 transition cursor-pointer ${
+                      statusFilter === 'Pendente' ? 'text-amber-600 dark:text-amber-400 bg-amber-50/70 dark:bg-amber-950/40' : 'text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+                      <span>Pendentes</span>
+                    </span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 font-black">
+                      {statusCounts.pendente}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => { setStatusFilter('Em Andamento'); setCurrentPage(1); setIsStatusDropdownOpen(false); }}
+                    className={`w-full px-3 py-2 text-left text-xs font-bold flex items-center justify-between hover:bg-blue-50 dark:hover:bg-blue-950/30 transition cursor-pointer ${
+                      statusFilter === 'Em Andamento' ? 'text-blue-600 dark:text-blue-400 bg-blue-50/70 dark:bg-blue-950/40' : 'text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-blue-500"></span>
+                      <span>Em Andamento</span>
+                    </span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 font-black">
+                      {statusCounts.emAndamento}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => { setStatusFilter('Concluído'); setCurrentPage(1); setIsStatusDropdownOpen(false); }}
+                    className={`w-full px-3 py-2 text-left text-xs font-bold flex items-center justify-between hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition cursor-pointer ${
+                      statusFilter === 'Concluído' ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/40' : 'text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                      <span>Concluídas</span>
+                    </span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-black">
+                      {statusCounts.concluido}
+                    </span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Campo de Busca Rápida (do lado do botão de Status) */}
+          <div className="relative w-56 sm:w-64 md:w-72">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-3.5 h-3.5" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="Buscar Rua, Terça, Técnico, ID..."
+              className="w-full pl-8 pr-7 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 rounded-full"
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Bloco Direito: Dropdowns compactos + Ações na ordem solicitada (Importar -> Exportar -> Imprimir -> Nova Goteira) */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* Filtro por Local/Rua */}
+          <select
+            value={localFilter}
+            onChange={(e) => { setLocalFilter(e.target.value); setCurrentPage(1); }}
+            className="px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-cyan-500 max-w-[155px] truncate cursor-pointer"
+            title="Filtrar por Local / Rua"
+          >
+            <option value="TODOS">Todos os Locais ({locaisUnicos.length})</option>
+            {locaisUnicos.map(loc => (
+              <option key={loc} value={loc}>{loc}</option>
+            ))}
+          </select>
+
+          {/* Filtro por Prioridade */}
+          <select
+            value={prioridadeFilter}
+            onChange={(e) => { setPrioridadeFilter(e.target.value as any); setCurrentPage(1); }}
+            className="px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-cyan-500 w-auto cursor-pointer"
+            title="Filtrar por Prioridade"
+          >
+            <option value="TODAS">Todas Prioridades</option>
+            <option value="Urgente">Urgente</option>
+            <option value="Alta">Alta</option>
+            <option value="Média">Média</option>
+            <option value="Baixa">Baixa</option>
+          </select>
+
+          <div className="hidden sm:block h-5 w-px bg-slate-200 dark:bg-slate-700 mx-0.5" />
+
+          {/* 1. Importar Planilha (primeiro, como solicitado) */}
+          <button
+            type="button"
+            onClick={onOpenImportarModal}
+            className="px-3 py-1.5 rounded-xl border border-cyan-300 dark:border-cyan-800 bg-cyan-50/80 dark:bg-cyan-950/50 hover:bg-cyan-100 dark:hover:bg-cyan-900/70 text-xs font-black text-cyan-700 dark:text-cyan-300 transition flex items-center gap-1.5 shadow-2xs cursor-pointer"
+            title="Importar dados da planilha oficial existente"
+          >
+            <UploadCloud size={14} />
+            <span className="whitespace-nowrap">Importar Planilha (.xlsx)</span>
+          </button>
+
+          {/* 2. Exportar Excel */}
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-xs font-bold text-slate-700 dark:text-slate-200 transition flex items-center gap-1 shadow-2xs cursor-pointer"
+            title="Exportar base para Excel (.xlsx)"
+          >
+            <Download size={14} className="text-emerald-500" />
+            <span className="hidden sm:inline">Exportar Excel</span>
+          </button>
+
+          {/* 3. Relatório Executivo Formato E-mail / PDF */}
+          <button
+            type="button"
+            onClick={() => setIsRelatorioModalOpen(true)}
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-xs font-bold text-slate-700 dark:text-slate-200 transition flex items-center gap-1.5 shadow-2xs cursor-pointer"
+            title="Visualizar Relatório Executivo formatado com Dashboard e Indicadores"
+          >
+            <Printer size={14} className="text-cyan-600 dark:text-cyan-400" />
+            <span className="hidden sm:inline">Relatório Executivo</span>
+          </button>
+
+          {/* 4. Nova Goteira (por último) */}
+          <button
+            type="button"
+            onClick={onOpenNovoModal}
+            className="px-3.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 active:scale-95 text-xs font-black text-white transition flex items-center gap-1.5 shadow-sm shadow-cyan-600/20 cursor-pointer whitespace-nowrap"
+          >
+            <Plus size={15} />
+            <span>Nova Goteira</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 4. TABELA PRINCIPAL TBLGOTEIRAS */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs table-fixed">
+            <colgroup>
+              <col className="w-10" />
+              <col className="w-16" />
+              <col className="w-[14%]" />
+              <col className="w-24" />
+              <col className="w-[19%]" />
+              <col className="w-28" />
+              <col className="w-20" />
+              <col className="w-24" />
+              <col className="w-24" />
+              <col className="w-[14%]" />
+              <col className="w-[17%]" />
+            </colgroup>
+            <thead>
+              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-850 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px]">
+                <th className="p-3 text-center shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={paginatedRecords.length > 0 && paginatedRecords.every(r => selectedIds.has(r.id))}
+                    onChange={handleSelectAllCurrentPage}
+                    className="rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer"
+                  />
+                </th>
+                <th 
+                  onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
+                  className="p-3 text-center cursor-pointer hover:text-cyan-600 transition select-none group whitespace-nowrap"
+                  title="Clique para alternar ordenação por ID (Decrescente / Crescente)"
+                >
+                  <span className="inline-flex items-center justify-center gap-1 font-bold">
+                    <span>ID</span>
+                    {sortOrder === 'desc' ? (
+                      <ArrowDown size={13} className="text-cyan-600 dark:text-cyan-400 group-hover:translate-y-0.5 transition-transform" />
+                    ) : (
+                      <ArrowUp size={13} className="text-cyan-600 dark:text-cyan-400 group-hover:-translate-y-0.5 transition-transform" />
+                    )}
+                  </span>
+                </th>
+                <th className="p-3 whitespace-nowrap">Local / Rua</th>
+                <th className="p-3 text-center whitespace-nowrap">Nº Terça</th>
+                <th className="p-3 whitespace-nowrap">Posição</th>
+                <th className="p-3 text-center whitespace-nowrap">Status</th>
+                <th className="p-3 text-center whitespace-nowrap">Prioridade</th>
+                <th className="p-3 text-center whitespace-nowrap">Verificação</th>
+                <th className="p-3 text-center whitespace-nowrap">Manutenção</th>
+                <th className="p-3 whitespace-nowrap">Técnicos</th>
+                <th className="p-3 whitespace-nowrap">Observações</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {isLoading ? (
+                <tr>
+                  <td colSpan={11} className="p-10 text-center text-slate-400">
+                    <div className="w-8 h-8 rounded-full border-2 border-cyan-500 border-t-transparent animate-spin mx-auto mb-2" />
+                    <span>Carregando base de goteiras...</span>
+                  </td>
+                </tr>
+              ) : paginatedRecords.length === 0 ? (
+                <tr>
+                  <td colSpan={11} className="p-12 text-center text-slate-400">
+                    <CloudRain size={36} className="mx-auto mb-2 text-slate-300 dark:text-slate-700" />
+                    <p className="font-bold text-sm text-slate-600 dark:text-slate-300">Nenhuma goteira encontrada</p>
+                    <p className="text-xs text-slate-400 mt-1">
+                      {records.length === 0 
+                        ? 'Você pode importar sua planilha existente ou cadastrar um novo registro.' 
+                        : 'Nenhum registro coincide com os filtros aplicados.'}
+                    </p>
+                    {records.length === 0 && (
+                      <div className="mt-4 flex items-center justify-center gap-3">
+                        <button
+                          type="button"
+                          onClick={onOpenImportarModal}
+                          className="px-4 py-2 bg-cyan-600 text-white rounded-xl font-bold text-xs hover:bg-cyan-700 transition"
+                        >
+                          Importar Planilha (.xlsx)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onOpenNovoModal}
+                          className="px-4 py-2 bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-xl font-bold text-xs hover:bg-slate-300 transition"
+                        >
+                          + Cadastrar Manualmente
+                        </button>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ) : (
+                paginatedRecords.map((r) => {
+                  const isSelected = selectedIds.has(r.id);
+                  return (
+                    <tr 
+                      key={r.id} 
+                      onClick={() => handleToggleSelect(r.id)}
+                      className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer select-none ${
+                        isSelected ? 'bg-cyan-50/50 dark:bg-cyan-950/30 font-medium' : ''
+                      }`}
+                    >
+                      {/* Checkbox de Seleção */}
+                      <td className="p-2.5 text-center shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => handleToggleSelect(r.id)}
+                          className="rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer"
+                        />
+                      </td>
+
+                      {/* ID */}
+                      <td className="p-2.5 text-center font-mono font-black text-cyan-700 dark:text-cyan-400 whitespace-nowrap">
+                        {formatGoteiraId(r.id)}
+                      </td>
+
+                      {/* Local / Rua */}
+                      <td className="p-2.5 font-bold text-slate-900 dark:text-white break-words">
+                        <div className="flex items-start gap-1">
+                          <MapPin size={12} className="text-cyan-500 shrink-0 mt-0.5" />
+                          <span className="leading-snug">{r.localRua}</span>
+                        </div>
+                      </td>
+
+                      {/* Nº Terça */}
+                      <td className="p-2.5 font-semibold text-slate-700 dark:text-slate-300 text-center whitespace-nowrap">
+                        {r.numeroTerca || '-'}
+                      </td>
+
+                      {/* Quadrado / Posição (quebra de linha automática) */}
+                      <td className="p-2.5 text-slate-600 dark:text-slate-400 break-words leading-snug">
+                        {r.quadradoPosicao || '-'}
+                      </td>
+
+                      {/* Status */}
+                      <td className="p-2.5 text-center whitespace-nowrap">
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                          r.status === 'Concluído'
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+                            : r.status === 'Em Andamento'
+                            ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-300 dark:border-blue-800'
+                            : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
+                        }`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${
+                            r.status === 'Concluído' ? 'bg-emerald-500' : r.status === 'Em Andamento' ? 'bg-blue-500' : 'bg-amber-500'
+                          }`}></span>
+                          <span>{r.status}</span>
+                        </span>
+                      </td>
+
+                      {/* Prioridade */}
+                      <td className="p-2.5 text-center whitespace-nowrap">
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                          r.prioridade === 'Urgente'
+                            ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                            : r.prioridade === 'Alta'
+                            ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                            : r.prioridade === 'Média'
+                            ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+                            : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                        }`}>
+                          {r.prioridade}
+                        </span>
+                      </td>
+
+                      {/* Data Verificação */}
+                      <td className="p-2.5 text-center font-mono text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                        {r.dataVerificacao || '-'}
+                      </td>
+
+                      {/* Data Manutenção */}
+                      <td className="p-2.5 text-center font-mono text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                        {r.dataManutencao ? (
+                          <span className="text-emerald-600 dark:text-emerald-400 font-bold">{r.dataManutencao}</span>
+                        ) : (
+                          <span className="text-slate-400 italic">Pendente</span>
+                        )}
+                      </td>
+
+                      {/* Técnicos (quebra de linha automática) */}
+                      <td className="p-2.5 text-slate-700 dark:text-slate-300 break-words leading-snug">
+                        {(r.tecnicos && r.tecnicos.length > 0) ? r.tecnicos.join(', ') : <span className="text-slate-400 italic">Não informado</span>}
+                      </td>
+
+                      {/* Observações (quebra de linha automática) */}
+                      <td className="p-2.5 text-slate-600 dark:text-slate-400 break-words leading-snug">
+                        {r.observacoes || <span className="text-slate-400 italic">-</span>}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Paginação */}
+        {totalPages > 1 && (
+          <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+            <span>
+              Mostrando {((currentPage - 1) * itemsPerPage) + 1} a {Math.min(currentPage * itemsPerPage, filteredRecords.length)} de {filteredRecords.length} registros
+            </span>
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <span className="px-3 py-1 font-bold text-slate-800 dark:text-slate-200">
+                {currentPage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={currentPage === totalPages}
+                onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 5. BARRA DE AÇÕES NO RODAPÉ (BARRA FLUTUANTE ACIONADA PELOS CHECKBOXES) */}
+      {selectedIds.size > 0 && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-[94%] max-w-3xl bg-slate-900/95 dark:bg-slate-950/95 text-white backdrop-blur-xl border border-cyan-500/40 rounded-2xl p-3 sm:p-4 shadow-2xl shadow-cyan-950/50 flex flex-wrap items-center justify-between gap-3 animate-in slide-in-from-bottom-5 duration-300">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center font-black text-xs border border-cyan-500/30 shrink-0">
+              {selectedIds.size}
+            </div>
+            <div>
+              <span className="text-xs sm:text-sm font-bold text-white block">
+                {selectedIds.size === 1 
+                  ? `1 goteira selecionada (${Array.from(selectedIds)[0]})` 
+                  : `${selectedIds.size} goteiras selecionadas`}
+              </span>
+              <span className="text-[10px] text-cyan-300/80">
+                Ações no rodapé para os itens selecionados
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Botão Editar: ativo apenas quando 1 registro está selecionado */}
+            {selectedIds.size === 1 && selectedSingleRecord && (
+              <button
+                type="button"
+                onClick={() => onOpenEditarModal(selectedSingleRecord)}
+                className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-sm cursor-pointer active:scale-95"
+                title="Editar os dados da goteira selecionada"
+              >
+                <Edit2 size={14} />
+                <span>Editar</span>
+              </button>
+            )}
+
+            {/* Marcar como Concluída(s) */}
+            <button
+              type="button"
+              onClick={handleBatchConcluir}
+              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-sm cursor-pointer active:scale-95"
+              title="Marcar goteira(s) como Concluído"
+            >
+              <CheckCircle2 size={14} />
+              <span>Concluir</span>
+            </button>
+
+            {/* Reabrir como Pendente(s) */}
+            <button
+              type="button"
+              onClick={handleBatchReabrir}
+              className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-sm cursor-pointer active:scale-95"
+              title="Reabrir goteira(s) como Pendente"
+            >
+              <Clock size={14} />
+              <span>Reabrir Pendente</span>
+            </button>
+
+            {/* Excluir */}
+            <button
+              type="button"
+              onClick={handleBatchDeleteAction}
+              className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-sm cursor-pointer active:scale-95"
+              title="Excluir goteira(s) selecionada(s)"
+            >
+              <Trash2 size={14} />
+              <span>Excluir</span>
+            </button>
+
+            {/* Desmarcar / Fechar */}
+            <button
+              type="button"
+              onClick={() => setSelectedIds(new Set())}
+              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition cursor-pointer"
+              title="Desmarcar seleção"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Relatório Executivo Formatado para E-mail e Impressão */}
+      <GoteirasRelatorioModal
+        isOpen={isRelatorioModalOpen}
+        onClose={() => setIsRelatorioModalOpen(false)}
+        records={filteredRecords}
+        activeFilterSummary={
+          statusFilter !== 'TODOS' || localFilter !== 'TODOS' || prioridadeFilter !== 'TODAS'
+            ? `Filtrado por: ${statusFilter !== 'TODOS' ? `Status: ${statusFilter} | ` : ''}${localFilter !== 'TODOS' ? `Rua: ${localFilter} | ` : ''}${prioridadeFilter !== 'TODAS' ? `Prioridade: ${prioridadeFilter}` : ''}`
+            : 'Todos os Registros da Base Oficial'
+        }
+      />
+
+    </div>
+  );
+};

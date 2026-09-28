@@ -1,0 +1,380 @@
+
+import React, { Suspense, useEffect } from 'react';
+import { useAuth } from './context/AuthContext';
+import { useUI } from './context/UIContext';
+import { useData } from './context/DataContext';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+
+import PasswordResetView from './components/PasswordResetView';
+import Layout from './components/Layout';
+import AppLoadingScreen from './components/AppLoadingScreen';
+import LoginView from './components/LoginView';
+import { Spinner, NotificationContainer, Button } from './components/ui';
+import EditTicketModal from './components/EditTicketModal';
+import ErrorBoundary from './components/ErrorBoundary';
+import { hasPermission, ROLE_DISPLAY_NAMES } from './rbac';
+import { ShieldAlert } from 'lucide-react';
+
+// Lazy load view components
+const AuditingView = React.lazy(() => import('./components/AuditingView'));
+const UserManagementView = React.lazy(() => import('./components/UserManagementView'));
+const ReportsView = React.lazy(() => import('./components/ReportsView'));
+const ProjectsView = React.lazy(() => import('./components/ProjectsView'));
+const WelcomeView = React.lazy(() => import('./components/WelcomeView')); 
+const BoletimView = React.lazy(() => import('./components/BoletimView'));
+const NcAcView = React.lazy(() => import('./components/NcAcView'));
+const AlmoxarifadoModuleView = React.lazy(() => import('./components/almoxarifado/AlmoxarifadoModuleView').then(m => ({ default: m.AlmoxarifadoModuleView })));
+const GlpModuleView = React.lazy(() => import('./components/glp/GlpModuleView').then(m => ({ default: m.GlpModuleView })));
+const FogModuleView = React.lazy(() => import('./components/fog/FogModuleView').then(m => ({ default: m.FogModuleView })));
+const HorasExtrasModuleView = React.lazy(() => import('./components/horasExtras/HorasExtrasModuleView').then(m => ({ default: m.HorasExtrasModuleView })));
+const OrdensServicoModuleView = React.lazy(() => import('./components/ordensServico/OrdensServicoModuleView').then(m => ({ default: m.OrdensServicoModuleView })));
+const PlanoAcaoModuleView = React.lazy(() => import('./components/planoAcao/PlanoAcaoModuleView').then(m => ({ default: m.PlanoAcaoModuleView })));
+const InventarioPatrimonialModuleView = React.lazy(() => import('./components/inventarioPatrimonial/InventarioPatrimonialModuleView').then(m => ({ default: m.InventarioPatrimonialModuleView })));
+const MovimentacaoCargaModuleView = React.lazy(() => import('./components/movimentacaoCarga/MovimentacaoCargaModuleView').then(m => ({ default: m.MovimentacaoCargaModuleView })));
+const CafeTerceirosModuleView = React.lazy(() => import('./components/cafeTerceiros/CafeTerceirosModuleView').then(m => ({ default: m.CafeTerceirosModuleView })));
+const AbsenteismoModuleView = React.lazy(() => import('./components/absenteismo/AbsenteismoModuleView').then(m => ({ default: m.AbsenteismoModuleView })));
+const LogisticaArmazemModuleView = React.lazy(() => import('./components/logisticaArmazem/LogisticaArmazemModuleView').then(m => ({ default: m.LogisticaArmazemModuleView })));
+const LogisticaBalancaModuleView = React.lazy(() => import('./components/logisticaBalanca/LogisticaBalancaModuleView').then(m => ({ default: m.LogisticaBalancaModuleView })));
+const NuvemIdeiasModuleView = React.lazy(() => import('./components/nuvemIdeias/NuvemIdeiasModuleView').then(m => ({ default: m.NuvemIdeiasModuleView })));
+const ControleGoteirasModuleView = React.lazy(() => import('./components/controleGoteiras/ControleGoteirasModuleView').then(m => ({ default: m.ControleGoteirasModuleView })));
+const AvaliacaoDesempenhoModuleView = React.lazy(() => import('./components/avaliacaoDesempenho/AvaliacaoDesempenhoModuleView').then(m => ({ default: m.AvaliacaoDesempenhoModuleView })));
+const ClassificacaoRegistroModuleView = React.lazy(() => import('./components/classificacao/ClassificacaoRegistroModuleView').then(m => ({ default: m.ClassificacaoRegistroModuleView })));
+const FilaMaquinacaoModuleView = React.lazy(() => import('./components/classificacao/FilaMaquinacaoModuleView').then(m => ({ default: m.FilaMaquinacaoModuleView })));
+const RecycleBinView = React.lazy(() => import('./components/RecycleBinView'));
+const NotificationsView = React.lazy(() => import('./components/NotificationsView'));
+const AssetsOperationView = React.lazy(() => import('./components/AssetsOperationView'));
+const FichaDigitalAtivoPublicView = React.lazy(() => import('./components/inventarioPatrimonial/pages/FichaDigitalAtivoPublicView').then(m => ({ default: m.FichaDigitalAtivoPublicView })));
+
+const ProtectedRoute: React.FC<{ requiredView: string; children: React.ReactNode }> = ({ requiredView, children }) => {
+  const { user } = useAuth();
+  const { setView } = useUI();
+
+  if (!user) return null;
+  if (requiredView !== 'welcome' && !hasPermission(user, requiredView as any)) {
+    return (
+      <div className="flex flex-col items-center justify-center p-8 sm:p-12 text-center min-h-[60vh]">
+        <div className="w-16 h-16 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 rounded-2xl flex items-center justify-center mb-4 border border-red-200 dark:border-red-800">
+          <ShieldAlert size={32} />
+        </div>
+        <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100 mb-2">Acesso Não Autorizado</h2>
+        <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mb-6 leading-relaxed">
+          Seu perfil ({ROLE_DISPLAY_NAMES[user.role] || user.role}) não possui permissão para visualizar o módulo solicitado.
+        </p>
+        <Button onClick={() => setView('welcome')}>
+          Voltar à Tela Inicial
+        </Button>
+      </div>
+    );
+  }
+  return <>{children}</>;
+};
+
+const App: React.FC = () => {
+  const location = useLocation();
+  const isPublicAtivoRoute = location.pathname.startsWith('/ativo/');
+
+  useEffect(() => {
+    // Redireciona qualquer URL direta sem hash (ex: /ativo/TAG-001, /almoxarifado, /fog, /ordens_servico) para o HashRouter preservando o path
+    if (window.location.pathname && window.location.pathname !== '/' && !window.location.hash) {
+      window.location.replace('/#' + window.location.pathname + window.location.search);
+    }
+  }, []);
+
+  const { user, isAuthLoading, forcePasswordChange, loginError, clearLoginError, handleLogout, handleAuth, handleLogin, handleRequestAccess } = useAuth();
+  const { view, setTheme, theme, setView, goBack, canGoBack, addNotification, ticketFilter, setTicketFilter, unreadTalosNotificationCount, ticketForModal, setTicketForModal } = useUI();
+  const { dataLoading, tickets, users, auditLogs, inventory, maintenancePlans, projects, recycledItems, guias, boletins, dashboardStats, sidebarCounts, logAction, loadMore, hasMore, capricornioAssets } = useData();
+
+  useEffect(() => {
+    document.documentElement.className = theme;
+    // Handle dark mode class for tailwind
+    if (theme === 'dark-modern') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, [theme]);
+
+  // Higienização automática e única de dados simulados acumulados no localStorage do cliente
+  useEffect(() => {
+    try {
+      const sanitizedFlag = 'talos_system_sanitized_v5';
+      if (!localStorage.getItem(sanitizedFlag)) {
+        // 1. Chaves de horas extras antigas
+        localStorage.removeItem('talos_he_collaborators_v1');
+        localStorage.removeItem('talos_he_collaborators_v2');
+        localStorage.removeItem('talos_he_collaborators_v3');
+        localStorage.removeItem('talos_he_overtime_records_v1');
+        localStorage.removeItem('talos_he_overtime_records_v2');
+        localStorage.removeItem('talos_he_overtime_records_v3');
+
+        // 2. Chaves de ordens de serviço antigas
+        localStorage.removeItem('capricornio_os_collaborators_v1');
+        localStorage.removeItem('capricornio_os_collabs_v2');
+
+        // 3. Chaves de plano de ação antigas
+        localStorage.removeItem('capricornio_plano_collaborators_v1');
+        localStorage.removeItem('capricornio_plano_acao_collabs_v2');
+
+        // 4. Chaves antigas de absenteísmo com dados fictícios
+        localStorage.removeItem('capricornio_absenteismo_records_v2');
+        localStorage.removeItem('capricornio_ferias_records_v2');
+
+        // 5. Config do almoxarifado com nomes fictícios
+        const oldAlmox = localStorage.getItem('cap_almoxarifado_config_v1');
+        if (oldAlmox) {
+          try {
+            const parsed = JSON.parse(oldAlmox);
+            if (parsed && Array.isArray(parsed.responsaveis)) {
+              parsed.responsaveis = parsed.responsaveis.filter((r: string) => !r.includes('(Almoxarife Líder)') && !r.includes('(Gestor)') && !r.includes('(Assistente)') && !r.includes('(Conferente)') && !r.includes('(Supervisor)'));
+              localStorage.setItem('cap_almoxarifado_config_v1', JSON.stringify(parsed));
+            }
+          } catch (_) {}
+        }
+
+        // 6. Higienização cirúrgica do Boletim de Produção (expurga apenas dados mock de agosto/2026)
+        const oldWarehouseProd = localStorage.getItem('talos_warehouse_entries_v3');
+        if (oldWarehouseProd) {
+          try {
+            const parsed = JSON.parse(oldWarehouseProd);
+            if (Array.isArray(parsed)) {
+              // Preserva dados legítimos de usuários e remove apenas os gerados pelo mock (prod-202608*)
+              const realOnly = parsed.filter(item => {
+                if (!item || typeof item !== 'object') return false;
+                const id = String(item.id || '');
+                return !id.startsWith('prod-202608');
+              });
+              localStorage.setItem('talos_warehouse_entries_v3', JSON.stringify(realOnly));
+              console.log(`[TALOS Sanitize] Registros mock de produção expurgados. Legítimos preservados: ${realOnly.length}`);
+            }
+          } catch (_) {}
+        }
+
+        // 7. Higienização de dados simulados em utilitários
+        localStorage.removeItem('talos_warehouse_energy_v3_v2');
+        localStorage.removeItem('talos_warehouse_nc_v3_v2');
+        localStorage.removeItem('talos_warehouse_maintenance_v3_v2');
+        localStorage.removeItem('talos_warehouse_gas_v3_v2');
+
+        // 8. Higienização de NC/AC legadas com prefixo nc-rec-
+        const oldNcAc = localStorage.getItem('talosq_nc_ac_records_v2');
+        if (oldNcAc) {
+          try {
+            const parsed = JSON.parse(oldNcAc);
+            if (Array.isArray(parsed)) {
+              const realOnly = parsed.filter(item => !String(item.id || '').startsWith('nc-rec-'));
+              localStorage.setItem('talosq_nc_ac_records_v2', JSON.stringify(realOnly));
+            }
+          } catch (_) {}
+        }
+
+        // 9. Higienização de chaves de sub-abas (navegação limpa na primeira aba padrão)
+        localStorage.removeItem('talos_nuvem_ideias_subtab');
+        localStorage.removeItem('talos_glp_active_subtab');
+        localStorage.removeItem('talos_horas_extras_subtab');
+        localStorage.removeItem('talos_avaliacao_desempenho_subtab');
+        try {
+          sessionStorage.removeItem('talos_warehouse_active_subtab');
+        } catch (_) {}
+
+        localStorage.setItem(sanitizedFlag, 'true');
+        console.log('[TALOS Sanitize] Higienização v5 de integridade do sistema concluída com sucesso.');
+      }
+    } catch (e) {
+      console.warn('[TALOS] Aviso na higienização de cache local:', e);
+    }
+  }, []);
+
+  // Debug log to trace view state changes and diagnose any unintended resets
+  useEffect(() => {
+    const timestamp = new Date().toLocaleTimeString('pt-BR');
+    console.log(`%c[Talos Navigation Debug] 📍 View ativa alterada para: "${view}" às ${timestamp}`, 'color: #3b82f6; font-weight: bold;');
+    
+    if (!view) {
+      console.warn(`[Talos Navigation Debug] ⚠️ Atenção: 'view' está indefinido. Rastreamento:`, new Error().stack);
+    }
+  }, [view]);
+
+  // Listener to monitor popstate (Browser Back / Forward buttons) and trace potential conflicts
+  useEffect(() => {
+    const handlePopState = (event: PopStateEvent) => {
+      const currentHash = window.location.hash.replace(/^#\/?/, '').trim();
+      const savedView = localStorage.getItem('talos_current_view');
+      console.log(
+        `%c[Talos Navigation Debug] 🧭 Browser Back/Forward navigation event ('popstate') detected!`,
+        'color: #eab308; font-weight: bold;',
+        {
+          state: event.state,
+          currentHash,
+          activeView: view,
+          savedViewInLocalStorage: savedView,
+          fullLocation: window.location.href,
+        }
+      );
+
+      if (currentHash && currentHash !== view) {
+        console.warn(`[Talos Navigation Debug] ⚠️ Popstate detectou hash "${currentHash}" diferente do estado 'view' atual ("${view}"). Sincronizando estado.`);
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [view]);
+  
+
+  const renderView = () => {
+    if (!user) return null;
+
+    return (
+      <Routes>
+        <Route path="/" element={<Navigate to="/welcome" replace />} />
+        <Route path="/welcome" element={<WelcomeView userRole={user.role} setView={setView} />} />
+        <Route path="/dashboard" element={<Navigate to="/welcome" replace />} />
+        <Route path="/auditing" element={<ProtectedRoute requiredView="auditing"><AuditingView logs={auditLogs} isLoading={dataLoading} goBack={goBack} canGoBack={canGoBack} userRole={user.role} logAction={logAction} loadMore={() => loadMore('auditLogs')} hasMore={hasMore('auditLogs')} /></ProtectedRoute>} />
+        <Route path="/user_management" element={<ProtectedRoute requiredView="user_management"><UserManagementView users={users} isLoading={dataLoading} goBack={goBack} canGoBack={canGoBack} logAction={logAction} addNotification={addNotification} loadMore={() => loadMore('users')} hasMore={hasMore('users')} /></ProtectedRoute>} />
+        <Route path="/recycle_bin" element={<ProtectedRoute requiredView="recycle_bin"><RecycleBinView items={recycledItems} isLoading={dataLoading} goBack={goBack} canGoBack={canGoBack} logAction={logAction} /></ProtectedRoute>} />
+        <Route path="/reports" element={<ProtectedRoute requiredView="reports"><ReportsView goBack={goBack} canGoBack={canGoBack} userRole={user.role} logAction={logAction} /></ProtectedRoute>} />
+        <Route path="/projects" element={<ProtectedRoute requiredView="projects"><ProjectsView user={user} users={users} goBack={goBack} canGoBack={canGoBack} logAction={logAction} addNotification={addNotification} projects={projects} /></ProtectedRoute>} />
+        <Route path="/boletim_producao" element={<ProtectedRoute requiredView="boletim_producao"><BoletimView boletins={boletins} goBack={goBack} canGoBack={canGoBack} logAction={logAction} addNotification={addNotification} /></ProtectedRoute>} />
+        <Route path="/nc_ac" element={<ProtectedRoute requiredView="nc_ac"><NcAcView goBack={goBack} canGoBack={canGoBack} logAction={logAction} addNotification={addNotification} /></ProtectedRoute>} />
+        <Route path="/almoxarifado" element={<ProtectedRoute requiredView="almoxarifado"><AlmoxarifadoModuleView /></ProtectedRoute>} />
+        <Route path="/consumo_glp" element={<ProtectedRoute requiredView="consumo_glp"><GlpModuleView /></ProtectedRoute>} />
+        <Route path="/fog" element={<ProtectedRoute requiredView="fog"><FogModuleView /></ProtectedRoute>} />
+        <Route path="/horas_extras" element={<ProtectedRoute requiredView="horas_extras"><HorasExtrasModuleView /></ProtectedRoute>} />
+        <Route path="/ordens_servico" element={<ProtectedRoute requiredView="ordens_servico"><OrdensServicoModuleView /></ProtectedRoute>} />
+        <Route path="/plano_acao" element={<ProtectedRoute requiredView="plano_acao"><PlanoAcaoModuleView /></ProtectedRoute>} />
+        <Route path="/inventario_patrimonial" element={<ProtectedRoute requiredView="inventario_patrimonial"><InventarioPatrimonialModuleView /></ProtectedRoute>} />
+        <Route path="/movimentacao_carga" element={<ProtectedRoute requiredView="movimentacao_carga"><MovimentacaoCargaModuleView /></ProtectedRoute>} />
+        <Route path="/cafe_terceiros" element={<ProtectedRoute requiredView="cafe_terceiros"><CafeTerceirosModuleView /></ProtectedRoute>} />
+        <Route path="/absenteismo" element={<ProtectedRoute requiredView="absenteismo"><AbsenteismoModuleView /></ProtectedRoute>} />
+        <Route path="/logistica_armazem" element={<ProtectedRoute requiredView="logistica_armazem"><LogisticaArmazemModuleView /></ProtectedRoute>} />
+        <Route path="/logistica_balanca" element={<ProtectedRoute requiredView="logistica_balanca"><LogisticaBalancaModuleView /></ProtectedRoute>} />
+        <Route path="/nuvem_ideias" element={<ProtectedRoute requiredView="nuvem_ideias"><NuvemIdeiasModuleView /></ProtectedRoute>} />
+        <Route path="/controle_goteiras" element={<ProtectedRoute requiredView="controle_goteiras"><ControleGoteirasModuleView /></ProtectedRoute>} />
+        <Route path="/avaliacao_desempenho" element={<ProtectedRoute requiredView="avaliacao_desempenho"><AvaliacaoDesempenhoModuleView /></ProtectedRoute>} />
+        <Route path="/classificacao_registro" element={<ProtectedRoute requiredView="classificacao_registro"><ClassificacaoRegistroModuleView /></ProtectedRoute>} />
+        <Route path="/classificacao_fila" element={<ProtectedRoute requiredView="classificacao_fila"><FilaMaquinacaoModuleView /></ProtectedRoute>} />
+        <Route path="/classificacao" element={<Navigate to="/classificacao_registro" replace />} />
+        <Route path="/classificacao_rebeneficio" element={<Navigate to="/classificacao_registro" replace />} />
+        <Route path="/fila_maquinacao" element={<Navigate to="/classificacao_fila" replace />} />
+        <Route path="/rebeneficio" element={<Navigate to="/classificacao_fila" replace />} />
+        <Route path="/pcp" element={<Navigate to="/classificacao_fila" replace />} />
+        <Route path="/ativos" element={<ProtectedRoute requiredView="ativos"><AssetsOperationView /></ProtectedRoute>} />
+        <Route path="/ativo/:tag" element={<FichaDigitalAtivoPublicView />} />
+        <Route path="/notifications" element={<ProtectedRoute requiredView="notifications"><NotificationsView userEmail={user.email} onNavigate={setView} /></ProtectedRoute>} />
+        <Route path="/notificacoes" element={<Navigate to="/notifications" replace />} />
+        <Route path="/armazem" element={<Navigate to="/boletim_producao" replace />} />
+        <Route path="/producao" element={<Navigate to="/boletim_producao" replace />} />
+        <Route path="/termonebulizacao" element={<Navigate to="/fog" replace />} />
+        <Route path="/goteiras" element={<Navigate to="/controle_goteiras" replace />} />
+        <Route path="/pluviometria" element={<Navigate to="/controle_goteiras" replace />} />
+        <Route path="/manutencao" element={<Navigate to="/ordens_servico" replace />} />
+        <Route path="/os" element={<Navigate to="/ordens_servico" replace />} />
+        <Route path="/patrimonio" element={<Navigate to="/inventario_patrimonial" replace />} />
+        <Route path="/estoque" element={<Navigate to="/almoxarifado" replace />} />
+        <Route path="/glp" element={<Navigate to="/consumo_glp" replace />} />
+        <Route path="/gas" element={<Navigate to="/consumo_glp" replace />} />
+        <Route path="/balanca" element={<Navigate to="/logistica_balanca" replace />} />
+        <Route path="/desempenho" element={<Navigate to="/avaliacao_desempenho" replace />} />
+        <Route path="/5w2h" element={<Navigate to="/plano_acao" replace />} />
+        <Route path="/he" element={<Navigate to="/horas_extras" replace />} />
+        <Route path="/cargas" element={<Navigate to="/movimentacao_carga" replace />} />
+        <Route path="/cafe" element={<Navigate to="/cafe_terceiros" replace />} />
+
+        {/* Redirecionamentos de rotas legadas */}
+        <Route path="/list" element={<Navigate to="/ordens_servico" replace />} />
+        <Route path="/my_tickets" element={<Navigate to="/ordens_servico" replace />} />
+        <Route path="/new_ticket" element={<Navigate to="/ordens_servico" replace />} />
+        <Route path="/preventive_maintenance" element={<Navigate to="/ordens_servico" replace />} />
+        <Route path="/inventory_list" element={<Navigate to="/inventario_patrimonial" replace />} />
+        <Route path="/maintenance_plans" element={<Navigate to="/ordens_servico" replace />} />
+
+        {/* Rota Fallback Segura: Redireciona para /dashboard se autorizado, ou para /welcome */}
+        <Route path="*" element={<Navigate to={hasPermission(user, 'dashboard') ? "/dashboard" : "/welcome"} replace />} />
+      </Routes>
+    );
+  };
+  
+  if (isAuthLoading) {
+    return <AppLoadingScreen />;
+  }
+  
+  if (forcePasswordChange) {
+    return <PasswordResetView />;
+  }
+
+  // Ficha Digital do Ativo via QR Code (Mobile-First sem o Layout administrativo pesado)
+  if (isPublicAtivoRoute) {
+    return (
+      <ErrorBoundary>
+        <Suspense fallback={<div className="h-screen w-screen flex items-center justify-center bg-slate-950 text-white"><Spinner /></div>}>
+          <Routes>
+            <Route path="/ativo/:tag" element={<FichaDigitalAtivoPublicView />} />
+            <Route path="*" element={<Navigate to="/welcome" replace />} />
+          </Routes>
+        </Suspense>
+        <NotificationContainer />
+      </ErrorBoundary>
+    );
+  }
+
+  if (!user) {
+    return (
+      <>
+        <LoginView
+          onLogin={handleLogin}
+          onRequestAccess={handleRequestAccess}
+          loginError={loginError}
+          clearError={clearLoginError}
+        />
+        <NotificationContainer />
+      </>
+    );
+  }
+
+  return (
+    <>
+      {ticketForModal && user && (
+        <EditTicketModal
+          isOpen={!!ticketForModal}
+          onClose={() => setTicketForModal(null)}
+          ticket={ticketForModal}
+          logAction={logAction}
+          userRole={user.role}
+          userEmail={user.email}
+        />
+      )}
+      <Layout 
+        userEmail={user.email} 
+        username={user.username}
+        userRole={user.role} 
+        user={user}
+        view={view} 
+        setView={setView} 
+        onLogout={() => { logAction('logout'); handleLogout(); }} 
+        ticketCount={sidebarCounts.tickets}
+        preventiveCount={sidebarCounts.preventive}
+        inventoryCount={sidebarCounts.inventory}
+        plansCount={sidebarCounts.plans}
+        projectsCount={sidebarCounts.projects}
+        guiasCount={sidebarCounts.guias}
+        unreadNotificationCount={unreadTalosNotificationCount}
+        goBack={goBack}
+        canGoBack={canGoBack}
+        theme={theme}
+        setTheme={setTheme}
+      >
+        <ErrorBoundary>
+          <Suspense fallback={<div className="h-full w-full flex items-center justify-center"><Spinner /></div>}>
+            {renderView()}
+          </Suspense>
+        </ErrorBoundary>
+      </Layout>
+      <NotificationContainer />
+    </>
+  );
+};
+
+export default App;
+// cache bust

@@ -1,0 +1,173 @@
+
+import React, { useState, useEffect } from 'react';
+import { Menu } from 'lucide-react';
+import { UserRole, View, AppUser } from '../types';
+import { ROLE_DISPLAY_NAMES, hasPermission } from '../rbac';
+
+import { Button, Spinner, Card } from './ui';
+import { useUI } from '../context/UIContext';
+import NotificationPanel from './NotificationPanel';
+import GlobalBackground from './GlobalBackground';
+import ProfileModal from './ProfileModal';
+import Sidebar from './Sidebar';
+import Header from './Header';
+import { MobileBottomNav } from './navigation/MobileBottomNav';
+import { PwaInstallPrompt } from './pwa/PwaInstallPrompt';
+import { NotificationPromptModal } from './pwa/NotificationPromptModal';
+import { CookieConsentBanner } from './pwa/CookieConsentBanner';
+import { OsAberturaGlobalModal } from './ordensServico/components/OsAberturaGlobalModal';
+import { manutencaoService } from '../services/manutencaoService';
+
+interface LayoutProps {
+  userEmail: string;
+  username?: string;
+  userRole: UserRole;
+  user?: AppUser;
+  view: View;
+  setView: (view: View) => void;
+  onLogout: () => void;
+  ticketCount: number;
+  preventiveCount?: number;
+  inventoryCount?: number;
+  plansCount?: number;
+  projectsCount?: number;
+  guiasCount?: number;
+  unreadNotificationCount?: number;
+  children: React.ReactNode;
+  goBack: () => void;
+  canGoBack: boolean;
+  theme: string;
+  setTheme: (theme: string) => void;
+}
+
+// RoleAvatar, ProfileModal, Sidebar extracted to separate files
+
+
+const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
+    const [sidebarOpen, setSidebarOpen] = useState(false);
+    const { isNotificationPanelOpen, toggleNotificationPanel, addNotification } = useUI();
+    const isWelcome = props.view === 'welcome';
+    
+    const [profileModalOpen, setProfileModalOpen] = useState(false);
+
+    const displayName = props.user?.username || username;
+    const canCreateOs = hasPermission(props.user || ({ role: props.userRole } as any), 'ordens_servico', 'create');
+
+    const mainRef = React.useRef<HTMLElement>(null);
+
+    const resetScrollToTop = () => {
+        if (mainRef.current) {
+            mainRef.current.scrollTop = 0;
+            if (typeof mainRef.current.scrollTo === 'function') {
+                mainRef.current.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+            }
+        }
+        window.scrollTo(0, 0);
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+    };
+
+    useEffect(() => {
+        // Always reset scroll to the top when navigating between views
+        resetScrollToTop();
+    }, [props.view]);
+
+    // Global listener for explicit scroll reset events (e.g. from tab navigation)
+    useEffect(() => {
+        const handleGlobalResetScroll = () => {
+            resetScrollToTop();
+        };
+        window.addEventListener('talos_reset_scroll', handleGlobalResetScroll);
+        return () => window.removeEventListener('talos_reset_scroll', handleGlobalResetScroll);
+    }, []);
+
+    // Atalho global de teclado: Alt + N para abrir o modal de Nova O.S
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.altKey && (e.key === 'n' || e.key === 'N')) {
+                e.preventDefault();
+                manutencaoService.openNovaOsModal();
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, []);
+
+    const handleNavigation = (view: View) => {
+        props.setView(view);
+        setSidebarOpen(false);
+        resetScrollToTop();
+    };
+
+    const mainClass = `flex-1 w-full min-h-0 relative pb-16 md:pb-0 ${isWelcome ? 'pt-16 overflow-y-auto' : 'custom-scroll overflow-y-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6'}`;
+
+    return (
+    <div className="relative h-screen w-full max-w-full font-sans text-slate-800 dark:text-slate-200 flex flex-col overflow-hidden">
+        
+        {/* Main Content wrapper */}
+        <div className="relative z-10 flex flex-col h-full w-full overflow-hidden min-h-0">
+        <ProfileModal isOpen={profileModalOpen} onClose={() => setProfileModalOpen(false)} userEmail={props.userEmail} username={username || displayName} userRole={props.userRole} />
+
+        {/* Unified Overlay Sidebar (Mobile & Desktop) */}
+        <div className={`fixed inset-0 z-[60] flex transition-transform duration-300 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+            <aside className="w-80 max-w-[85vw] bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 h-full shadow-2xl relative z-50">
+                <Sidebar {...props} setView={handleNavigation} />
+            </aside>
+            {/* Backdrop */}
+            <div 
+                className={`fixed inset-0 bg-black/40 z-40 transition-opacity duration-300 ${sidebarOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`} 
+                onClick={() => setSidebarOpen(false)}
+            ></div>
+        </div>
+
+        {isNotificationPanelOpen && <NotificationPanel />}
+
+        <Header 
+            isWelcome={isWelcome}
+            setSidebarOpen={setSidebarOpen}
+            setView={handleNavigation}
+            toggleNotificationPanel={toggleNotificationPanel}
+            unreadNotificationCount={props.unreadNotificationCount}
+            userRole={props.userRole}
+            userEmail={props.userEmail}
+            username={username || displayName}
+            theme={props.theme}
+            setTheme={props.setTheme}
+            onLogout={props.onLogout}
+            setProfileModalOpen={setProfileModalOpen}
+        />
+
+
+      {/* Main Content Area */}
+      <main ref={mainRef} className={mainClass}>
+        {children}
+      </main>
+
+      {/* Mobile Touch Bottom Navigation Bar (hidden on md and above) */}
+      <MobileBottomNav
+        currentView={props.view}
+        onNavigate={handleNavigation}
+        onOpenQuickOs={() => manutencaoService.openNovaOsModal()}
+        onOpenNotifications={toggleNotificationPanel}
+        onOpenMenu={() => setSidebarOpen(true)}
+        unreadCount={props.unreadNotificationCount}
+        canCreateOs={canCreateOs}
+      />
+
+      {/* Pop-up / Modal Global Flutuante de Abertura de O.S (Acessível em todas as telas) */}
+      <OsAberturaGlobalModal />
+
+      {/* PWA Smart Install Banner */}
+      <PwaInstallPrompt />
+
+      {/* Web Push Notification Opt-In Prompt */}
+      <NotificationPromptModal />
+
+      {/* Discreet Essential Cookies Banner */}
+      <CookieConsentBanner />
+      </div>
+    </div>
+  );
+};
+
+export default Layout;

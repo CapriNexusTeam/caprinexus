@@ -1,0 +1,1369 @@
+// src/services/almoxarifadoService.ts - Serviço Central Firestore do Almoxarifado TALOS
+
+import { db } from './firebaseConfig';
+import { 
+  AlmoxarifadoItem, 
+  AlmoxarifadoMovimentacao, 
+  AlmoxarifadoSolicitacao, 
+  AlmoxarifadoConfig,
+  AlmoxarifadoTipoMovimento,
+  AlmoxarifadoStatusItem,
+  AlmoxarifadoStatusSolicitacao,
+  AlmoxarifadoItemEstoque,
+  AlmoxarifadoEntrada,
+  AlmoxarifadoSaida,
+  AlmoxarifadoAnaliseItem,
+  AlmoxarifadoAnaliseGeral,
+  AlmoxarifadoConsumoMes,
+  AlmoxarifadoClassificacaoConsumo
+} from '../types/almoxarifadoTypes';
+
+const COLS = {
+  ITENS: 'almoxarifado_itens',
+  MOVIMENTACOES: 'almoxarifado_movimentacoes',
+  SOLICITACOES: 'almoxarifado_solicitacoes',
+  CONFIG: 'almoxarifado_config',
+};
+
+const LOCAL_STORAGE_PREFIX = 'talos_almoxarifado_cache_v2_';
+
+/**
+ * Converte recursivamente qualquer campo `undefined` para `null`
+ * evitando falha de gravação do Firestore ('Unsupported field value: undefined')
+ */
+export function sanitizeFirestoreDoc<T extends Record<string, any>>(obj: T): T {
+  const result: any = {};
+  for (const [key, val] of Object.entries(obj)) {
+    if (val === undefined) {
+      result[key] = null;
+    } else if (val !== null && typeof val === 'object' && !Array.isArray(val) && !(val instanceof Date)) {
+      result[key] = sanitizeFirestoreDoc(val);
+    } else {
+      result[key] = val;
+    }
+  }
+  return result;
+}
+
+export const DEFAULT_ALMOXARIFADO_CONFIG: AlmoxarifadoConfig = {
+  unidades: ['UN', 'KG', 'M', 'CX', 'PAR', 'LT', 'PCT', 'ROL', 'JOGO', 'BARRA'],
+  categorias: [
+    { id: 'cat-epi', nome: 'EPI e Proteção', prefixo: 'EPI', descricao: 'Equipamentos de Proteção Individual e Segurança' },
+    { id: 'cat-pec', nome: 'Peças e Mecânica', prefixo: 'PEC', descricao: 'Rolamentos, correias, engrenagens e peças de reposição' },
+    { id: 'cat-ele', nome: 'Elétrica e Automação', prefixo: 'ELE', descricao: 'Disjuntores, cabos, sensores, contatores' },
+    { id: 'cat-hid', nome: 'Hidráulica e Pneumática', prefixo: 'HID', descricao: 'Válvulas, conexões, mangueiras, cilindros' },
+    { id: 'cat-fer', nome: 'Ferramental', prefixo: 'FER', descricao: 'Ferramentas manuais, chaves, ferramentas elétricas' },
+    { id: 'cat-emb', nome: 'Embalagens e Logística', prefixo: 'EMB', descricao: 'Sacos de café, fitas, filme stretch, paletes' },
+    { id: 'cat-lim', nome: 'Higiene e Limpeza', prefixo: 'LIM', descricao: 'Produtos de sanitização e limpeza industrial' },
+    { id: 'cat-mat', nome: 'Materiais Gerais', prefixo: 'MAT', descricao: 'Insumos gerais de manutenção e consumo' },
+  ],
+  setores: [
+    'Manutenção Mecânica',
+    'Manutenção Elétrica',
+    'Produção - Rebenefício Linha 1',
+    'Produção - Rebenefício Linha 2',
+    'Produção - Repasse e Ensaios',
+    'Armazém / Pátio (LAG)',
+    'Recebimento de Café',
+    'Expedição e Paletização',
+    'Qualidade e Laboratório',
+    'Segurança do Trabalho (SESMT)',
+    'Administrativo / TI'
+  ],
+  fornecedores: [
+    'Delta EPI Distribuidora Ltda',
+    'TecnoPeças Industriais S/A',
+    'Master Ferramentas & Equipamentos',
+    'Global Embalagens e Fitas',
+    'BioClean Produtos Químicos',
+    'EletroSul Componentes Elétricos',
+    'HidroForte Conexões e Válvulas',
+    'SulMineira Comercial de Suprimentos'
+  ],
+  responsaveis: [
+    'Carlos Eduardo (Almoxarife Líder)',
+    'Wilian Rodrigues (Gestor)',
+    'Gustavo Santos (Mecânico Líder)',
+    'Lucas Mendes (Almoxarife Assistente)'
+  ],
+  solicitantes: [
+    'Gustavo Santos (Mecânico)',
+    'Wilian Rodrigues (Gestor)',
+    'Antônio Carlos (Operador Linha 1)',
+    'Diego Ferreira (Eletricista)',
+    'Fernanda Costa (Qualidade)'
+  ],
+  regrasEstoqueMinimo: [
+    { precoMax: 20, estMinSugerido: 50, label: 'Baixo Custo (Até R$ 20)' },
+    { precoMax: 100, estMinSugerido: 20, label: 'Médio Custo (R$ 20 a R$ 100)' },
+    { precoMax: 500, estMinSugerido: 10, label: 'Alto Custo (R$ 100 a R$ 500)' },
+    { precoMax: 999999, estMinSugerido: 3, label: 'Crítico / Muito Alto (Acima R$ 500)' },
+  ],
+  sequenciaisPorPrefixo: {
+    EPI: 1,
+    PEC: 1,
+    ELE: 1,
+    HID: 1,
+    FER: 1,
+    EMB: 1,
+    LIM: 1,
+    MAT: 1
+  },
+  diasMargemSeguranca: 15,
+  diasCoberturaEstoque: 30,
+  diasPeriodoAnalise: 90,
+  alertaEstoqueMinimo: true,
+  bloquearSaldoNegativo: true,
+  exigirOsEmSaida: false,
+};
+
+export const DEFAULT_ALMOXARIFADO_ITENS: AlmoxarifadoItem[] = [
+  {
+    id: 'item_PEC-001',
+    codigo: 'PEC-001',
+    descricao: 'Rolamento Autocompensador de Rolos 22216 EK',
+    categoria: 'Peças e Mecânica',
+    subcategoria: 'Mecânica Pesada',
+    unidade: 'UN',
+    estoqueAtual: 10,
+    quantidade: 10,
+    estoqueMinimo: 4,
+    estoqueMaximo: 20,
+    localizacao: 'Prateleira M-02 / Gaveteiro 04',
+    fornecedorPadrao: 'TecnoPeças Industriais S/A',
+    custoUnitario: 850,
+    custoMedio: 850,
+    precoUnitario: 850,
+    precoMedio: 850,
+    status: 'NORMAL',
+    caNumero: null,
+    caValidade: null,
+    lote: 'L-2026-081',
+    dataValidade: null,
+    equipamentosCompativeis: ['Elevador de Canecas 01', 'Descascador Linha 1'],
+    observacoes: 'Item de alto impacto financeiro (Classe A). Reposição crítica.',
+    criadoEm: '2026-09-25T12:00:00.000Z',
+    atualizadoEm: '2026-09-25T12:00:00.000Z',
+    atualizadoPor: 'Wilian Rodrigues (Gestor)',
+  },
+  {
+    id: 'item_ELE-001',
+    codigo: 'ELE-001',
+    descricao: 'Contator Tripolar 32A 220V TeSys Schneider',
+    categoria: 'Elétrica e Automação',
+    subcategoria: 'Painéis e CCM',
+    unidade: 'UN',
+    estoqueAtual: 8,
+    quantidade: 8,
+    estoqueMinimo: 3,
+    estoqueMaximo: 15,
+    localizacao: 'Prateleira E-01 / Gaveteiro 02',
+    fornecedorPadrao: 'EletroSul Componentes Elétricos',
+    custoUnitario: 220,
+    custoMedio: 220,
+    precoUnitario: 220,
+    precoMedio: 220,
+    status: 'NORMAL',
+    caNumero: null,
+    caValidade: null,
+    lote: 'L-2026-E12',
+    dataValidade: null,
+    equipamentosCompativeis: ['Painel CCM Central', 'Mesa Densimétrica 02'],
+    observacoes: 'Componente elétrico intermediário (Classe B).',
+    criadoEm: '2026-09-25T12:00:00.000Z',
+    atualizadoEm: '2026-09-25T12:00:00.000Z',
+    atualizadoPor: 'Wilian Rodrigues (Gestor)',
+  },
+  {
+    id: 'item_EPI-001',
+    codigo: 'EPI-001',
+    descricao: 'Luva de Vaqueta Mista Cano Curto com Reforço Palmar',
+    categoria: 'EPI e Proteção',
+    subcategoria: 'Proteção Manual',
+    unidade: 'PAR',
+    estoqueAtual: 25,
+    quantidade: 25,
+    estoqueMinimo: 10,
+    estoqueMaximo: 50,
+    localizacao: 'Armário EPI-A / Prateleira 01',
+    fornecedorPadrao: 'Delta EPI Distribuidora Ltda',
+    custoUnitario: 26,
+    custoMedio: 26,
+    precoUnitario: 26,
+    precoMedio: 26,
+    status: 'NORMAL',
+    caNumero: '15432',
+    caValidade: '2027-12-31',
+    lote: 'L-2026-V88',
+    dataValidade: '2028-12-31',
+    equipamentosCompativeis: [],
+    observacoes: 'Item de giro contínuo e baixo custo unitário (Classe C). C.A regularizado.',
+    criadoEm: '2026-09-25T12:00:00.000Z',
+    atualizadoEm: '2026-09-25T12:00:00.000Z',
+    atualizadoPor: 'Wilian Rodrigues (Gestor)',
+  }
+];
+
+export const DEFAULT_ALMOXARIFADO_MOVIMENTACOES: AlmoxarifadoMovimentacao[] = [
+  {
+    id: 'mov_ent_pec001',
+    itemId: 'item_PEC-001',
+    codigo: 'PEC-001',
+    codigoItem: 'PEC-001',
+    descricao: 'Rolamento Autocompensador de Rolos 22216 EK',
+    descricaoItem: 'Rolamento Autocompensador de Rolos 22216 EK',
+    tipo: 'ENTRADA',
+    quantidade: 10,
+    saldoAnterior: 0,
+    saldoNovo: 10,
+    saldoResultante: 10,
+    custoUnitario: 850,
+    precoUnitario: 850,
+    valorTotal: 8500,
+    usuario: 'Wilian Rodrigues (Gestor)',
+    usuarioNome: 'Wilian Rodrigues (Gestor)',
+    fornecedor: 'TecnoPeças Industriais S/A',
+    motivo: 'Saldo de Implantação / Estoque Inicial',
+    documento: 'NF-e 04821',
+    data: '2026-09-25',
+    dataHora: '2026-09-25T12:00:00.000Z'
+  },
+  {
+    id: 'mov_ent_ele001',
+    itemId: 'item_ELE-001',
+    codigo: 'ELE-001',
+    codigoItem: 'ELE-001',
+    descricao: 'Contator Tripolar 32A 220V TeSys Schneider',
+    descricaoItem: 'Contator Tripolar 32A 220V TeSys Schneider',
+    tipo: 'ENTRADA',
+    quantidade: 8,
+    saldoAnterior: 0,
+    saldoNovo: 8,
+    saldoResultante: 8,
+    custoUnitario: 220,
+    precoUnitario: 220,
+    valorTotal: 1760,
+    usuario: 'Wilian Rodrigues (Gestor)',
+    usuarioNome: 'Wilian Rodrigues (Gestor)',
+    fornecedor: 'EletroSul Componentes Elétricos',
+    motivo: 'Saldo de Implantação / Estoque Inicial',
+    documento: 'NF-e 11942',
+    data: '2026-09-25',
+    dataHora: '2026-09-25T12:05:00.000Z'
+  },
+  {
+    id: 'mov_ent_epi001',
+    itemId: 'item_EPI-001',
+    codigo: 'EPI-001',
+    codigoItem: 'EPI-001',
+    descricao: 'Luva de Vaqueta Mista Cano Curto com Reforço Palmar',
+    descricaoItem: 'Luva de Vaqueta Mista Cano Curto com Reforço Palmar',
+    tipo: 'ENTRADA',
+    quantidade: 25,
+    saldoAnterior: 0,
+    saldoNovo: 25,
+    saldoResultante: 25,
+    custoUnitario: 26,
+    precoUnitario: 26,
+    valorTotal: 650,
+    usuario: 'Wilian Rodrigues (Gestor)',
+    usuarioNome: 'Wilian Rodrigues (Gestor)',
+    fornecedor: 'Delta EPI Distribuidora Ltda',
+    motivo: 'Saldo de Implantação / Estoque Inicial',
+    documento: 'NF-e 88310',
+    data: '2026-09-25',
+    dataHora: '2026-09-25T12:10:00.000Z'
+  }
+];
+
+export function calcularStatusEstoque(estoqueAtual: number, estoqueMinimo: number, _estoqueMaximo?: number): AlmoxarifadoStatusItem {
+  if (estoqueAtual <= 0) return 'SEM_ESTOQUE';
+  if (estoqueMinimo > 0 && estoqueAtual < estoqueMinimo) return 'ABAIXO_MINIMO';
+  if (estoqueMinimo > 0 && estoqueAtual === estoqueMinimo) return 'ESTOQUE_BAIXO';
+  return 'NORMAL';
+}
+
+export function getPrefixoPorCategoria(categoria: string, categoriasConfig: any[] = []): string {
+  if (!categoria) return 'MAT';
+  const cat = categoriasConfig.find(c => (c.nome || '').toLowerCase() === categoria.toLowerCase() || (c.id || '').toLowerCase() === categoria.toLowerCase());
+  if (cat && cat.prefixo) return cat.prefixo;
+  const map: Record<string, string> = {
+    'EPI': 'EPI',
+    'PEÇAS': 'PEC',
+    'PECAS': 'PEC',
+    'ELÉTRICA': 'ELE',
+    'ELETRICA': 'ELE',
+    'HIDRÁULICA': 'HID',
+    'HIDRAULICA': 'HID',
+    'FERRAMENTAS': 'FER',
+    'FERRAMENTAL': 'FER',
+    'EMBALAGENS': 'EMB',
+    'LIMPEZA': 'LIM',
+    'MATERIAIS': 'MAT'
+  };
+  const upper = categoria.toUpperCase();
+  for (const [key, prefix] of Object.entries(map)) {
+    if (upper.includes(key)) return prefix;
+  }
+  return 'MAT';
+}
+
+class AlmoxarifadoService {
+  private itens: AlmoxarifadoItem[] = [];
+  private movimentacoes: AlmoxarifadoMovimentacao[] = [];
+  private solicitacoes: AlmoxarifadoSolicitacao[] = [];
+  private config: AlmoxarifadoConfig = DEFAULT_ALMOXARIFADO_CONFIG;
+  private listeners: Set<() => void> = new Set();
+  private isInitialized = false;
+
+  constructor() {
+    this.loadFromCache();
+    this.initRealtimeFirestore();
+  }
+
+  public async init(): Promise<void> {
+    this.initRealtimeFirestore();
+    if (this.itens.length === 0) {
+      await this.seedDefaultItemsIfEmpty();
+    }
+  }
+
+  public async seedDefaultItemsIfEmpty(): Promise<void> {
+    try {
+      const snap = await db.collection(COLS.ITENS).get();
+      if (snap.empty) {
+        console.log('[AlmoxarifadoService] Cadastrando 3 itens homologados para Curva ABC...');
+        const batch = db.batch();
+        for (const item of DEFAULT_ALMOXARIFADO_ITENS) {
+          batch.set(db.collection(COLS.ITENS).doc(item.id), sanitizeFirestoreDoc(item), { merge: true });
+        }
+        for (const mov of DEFAULT_ALMOXARIFADO_MOVIMENTACOES) {
+          batch.set(db.collection(COLS.MOVIMENTACOES).doc(mov.id), sanitizeFirestoreDoc(mov), { merge: true });
+        }
+        await batch.commit();
+        this.itens = [...DEFAULT_ALMOXARIFADO_ITENS];
+        this.movimentacoes = [...DEFAULT_ALMOXARIFADO_MOVIMENTACOES];
+        this.saveToCache();
+        this.notify();
+      }
+    } catch (err) {
+      console.warn('[AlmoxarifadoService] Erro ao cadastrar 3 itens de exemplo:', err);
+    }
+  }
+
+  public subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private notify() {
+    this.listeners.forEach(cb => {
+      try { cb(); } catch (err) { console.error('[AlmoxarifadoService] Erro em listener:', err); }
+    });
+  }
+
+  private loadFromCache() {
+    try {
+      const cachedItens = localStorage.getItem(LOCAL_STORAGE_PREFIX + 'itens');
+      const cachedMovs = localStorage.getItem(LOCAL_STORAGE_PREFIX + 'movimentacoes');
+      const cachedSols = localStorage.getItem(LOCAL_STORAGE_PREFIX + 'solicitacoes');
+      const cachedConfig = localStorage.getItem(LOCAL_STORAGE_PREFIX + 'config');
+
+      if (cachedItens) {
+        this.itens = JSON.parse(cachedItens);
+      }
+      const isCleared = localStorage.getItem(LOCAL_STORAGE_PREFIX + 'cleared') === 'true';
+      if (!isCleared && (!this.itens || this.itens.length === 0)) {
+        // Carrega os 3 itens padrão para demonstração imediata
+        this.itens = [...DEFAULT_ALMOXARIFADO_ITENS];
+        this.movimentacoes = [...DEFAULT_ALMOXARIFADO_MOVIMENTACOES];
+      }
+      if (cachedMovs) this.movimentacoes = JSON.parse(cachedMovs);
+      if (cachedSols) this.solicitacoes = JSON.parse(cachedSols);
+      if (cachedConfig) this.config = { ...DEFAULT_ALMOXARIFADO_CONFIG, ...JSON.parse(cachedConfig) };
+    } catch (_) {}
+  }
+
+  private saveToCache() {
+    try {
+      localStorage.setItem(LOCAL_STORAGE_PREFIX + 'itens', JSON.stringify(this.itens));
+      localStorage.setItem(LOCAL_STORAGE_PREFIX + 'movimentacoes', JSON.stringify(this.movimentacoes));
+      localStorage.setItem(LOCAL_STORAGE_PREFIX + 'solicitacoes', JSON.stringify(this.solicitacoes));
+      localStorage.setItem(LOCAL_STORAGE_PREFIX + 'config', JSON.stringify(this.config));
+    } catch (_) {}
+  }
+
+  private initRealtimeFirestore() {
+    if (this.isInitialized) return;
+    this.isInitialized = true;
+
+    try {
+      // 1. Catálogo de Itens
+      db.collection(COLS.ITENS).onSnapshot(snap => {
+        if (snap.empty) {
+          // Se o banco estiver vazio, cadastra os 3 itens solicitados pelo usuário
+          this.seedDefaultItemsIfEmpty();
+        } else {
+          const loaded = snap.docs.map(doc => {
+            const data = doc.data();
+            const estoque = Number(data.estoqueAtual ?? data.quantidade ?? 0);
+            const cMedio = Number(data.custoMedio ?? data.precoMedio ?? 0);
+            const cUnit = Number(data.custoUnitario ?? data.precoUnitario ?? 0);
+            return {
+              id: doc.id,
+              ...data,
+              estoqueAtual: estoque,
+              quantidade: estoque,
+              custoMedio: cMedio,
+              precoMedio: cMedio,
+              custoUnitario: cUnit,
+              precoUnitario: cUnit,
+              fornecedor: data.fornecedorPadrao || data.fornecedor,
+              ca: data.caNumero || data.ca,
+            } as AlmoxarifadoItem;
+          });
+
+          this.itens = loaded;
+        }
+        this.saveToCache();
+        this.notify();
+      }, err => console.warn('[AlmoxarifadoService] Itens offline/sync:', err));
+
+      // 2. Movimentações Transacionais
+      db.collection(COLS.MOVIMENTACOES).orderBy('dataHora', 'desc').onSnapshot(snap => {
+        this.movimentacoes = snap.docs.map(doc => {
+          const data = doc.data();
+          const sRes = Number(data.saldoResultante ?? data.saldoNovo ?? 0);
+          const cUnit = Number(data.custoUnitario ?? data.precoUnitario ?? 0);
+          return {
+            id: doc.id,
+            ...data,
+            codigoItem: data.codigo || data.codigoItem,
+            descricaoItem: data.descricao || data.descricaoItem,
+            saldoNovo: sRes,
+            saldoResultante: sRes,
+            precoUnitario: cUnit,
+            custoUnitario: cUnit,
+            usuarioNome: data.usuario || data.usuarioNome || data.responsavel,
+            responsavel: data.usuario || data.responsavel,
+            observacoes: data.observacao || data.observacoes,
+            data: data.data || data.dataHora?.split('T')[0] || new Date().toISOString().split('T')[0],
+          } as AlmoxarifadoMovimentacao;
+        });
+        this.saveToCache();
+        this.notify();
+      }, err => console.warn('[AlmoxarifadoService] Movimentações offline/sync:', err));
+
+      // 3. Solicitações
+      db.collection(COLS.SOLICITACOES).orderBy('dataHora', 'desc').onSnapshot(snap => {
+        this.solicitacoes = snap.docs.map(doc => {
+          const data = doc.data();
+          return {
+            id: doc.id,
+            ...data,
+            data: data.data || data.dataHora?.split('T')[0] || new Date().toISOString().split('T')[0],
+            justificativa: data.justificativa || data.observacoes,
+          } as AlmoxarifadoSolicitacao;
+        });
+        this.saveToCache();
+        this.notify();
+      }, err => console.warn('[AlmoxarifadoService] Solicitações offline/sync:', err));
+
+      // 4. Configuração
+      db.collection(COLS.CONFIG).doc('global').onSnapshot(doc => {
+        if (doc.exists) {
+          this.config = { ...DEFAULT_ALMOXARIFADO_CONFIG, ...(doc.data() as AlmoxarifadoConfig) };
+          this.saveToCache();
+          this.notify();
+        }
+      }, err => console.warn('[AlmoxarifadoService] Config offline/sync:', err));
+
+    } catch (err) {
+      console.warn('[AlmoxarifadoService] Erro ao iniciar listeners Firestore:', err);
+    }
+  }
+
+  // --- CONSULTAS ---
+
+  public getItens(): AlmoxarifadoItem[] {
+    return [...this.itens];
+  }
+
+  public getItem(idOrCode: string): AlmoxarifadoItem | undefined {
+    const clean = idOrCode.trim().toLowerCase();
+    return this.itens.find(i => i.id.toLowerCase() === clean || i.codigo.toLowerCase() === clean);
+  }
+
+  public getMovimentacoes(): AlmoxarifadoMovimentacao[] {
+    return [...this.movimentacoes];
+  }
+
+  public getMovimentacoesByItem(idOrCode: string): AlmoxarifadoMovimentacao[] {
+    const item = this.getItem(idOrCode);
+    if (!item) return [];
+    return this.movimentacoes.filter(m => m.itemId === item.id || m.codigo === item.codigo);
+  }
+
+  public getMovimentacoesByOs(numeroOs: string | number): AlmoxarifadoMovimentacao[] {
+    const osStr = String(numeroOs).trim();
+    return this.movimentacoes.filter(m => String(m.numeroOs || '').trim() === osStr);
+  }
+
+  public getSolicitacoes(): AlmoxarifadoSolicitacao[] {
+    return [...this.solicitacoes];
+  }
+
+  public getConfig(): AlmoxarifadoConfig {
+    return { ...this.config };
+  }
+
+  // --- CRUD DE ITENS ---
+
+  public async saveItem(itemData: Partial<AlmoxarifadoItem> & { codigo: string; descricao: string }): Promise<AlmoxarifadoItem> {
+    const now = new Date().toISOString();
+    const codigoUpper = itemData.codigo.trim().toUpperCase();
+    const id = itemData.id || `item_${codigoUpper}`;
+
+    const estoqueAtual = Number(itemData.estoqueAtual ?? 0);
+    const estoqueMinimo = Number(itemData.estoqueMinimo ?? 0);
+    const custoUnitario = Number(itemData.custoUnitario ?? 0);
+    const custoMedio = Number(itemData.custoMedio ?? custoUnitario);
+
+    const status = calcularStatusEstoque(estoqueAtual, estoqueMinimo);
+
+    const itemFinal: AlmoxarifadoItem = {
+      id,
+      codigo: codigoUpper,
+      descricao: itemData.descricao.trim(),
+      categoria: itemData.categoria || 'Geral',
+      subcategoria: itemData.subcategoria || '',
+      unidade: itemData.unidade || 'UN',
+      estoqueAtual,
+      estoqueMinimo,
+      estoqueMaximo: (itemData.estoqueMaximo !== undefined && itemData.estoqueMaximo !== null && (itemData.estoqueMaximo as any) !== '') 
+        ? Number(itemData.estoqueMaximo) 
+        : null,
+      localizacao: itemData.localizacao || 'Almoxarifado Geral',
+      fornecedorPadrao: itemData.fornecedorPadrao || null,
+      custoUnitario,
+      custoMedio,
+      status,
+      caNumero: itemData.caNumero || null,
+      caValidade: itemData.caValidade || null,
+      lote: itemData.lote || null,
+      dataValidade: itemData.dataValidade || (itemData as any).validade || null,
+      equipamentosCompativeis: Array.isArray(itemData.equipamentosCompativeis) ? itemData.equipamentosCompativeis : [],
+      observacoes: itemData.observacoes || null,
+      criadoEm: itemData.criadoEm || now,
+      atualizadoEm: now,
+      atualizadoPor: itemData.atualizadoPor || 'Operador',
+      quantidade: estoqueAtual,
+      precoMedio: custoMedio,
+      precoUnitario: custoUnitario,
+    };
+
+    // Salva no Firestore tratando todos os campos undefined com sanitizeFirestoreDoc
+    const payloadSanitizado = sanitizeFirestoreDoc(itemFinal);
+    await db.collection(COLS.ITENS).doc(id).set(payloadSanitizado, { merge: true });
+
+    // Atualiza cache em memória
+    const idx = this.itens.findIndex(i => i.id === id);
+    if (idx >= 0) {
+      this.itens[idx] = itemFinal;
+    } else {
+      this.itens.unshift(itemFinal);
+    }
+    this.saveToCache();
+    this.notify();
+
+    return itemFinal;
+  }
+
+  public async deleteItem(id: string): Promise<void> {
+    await db.collection(COLS.ITENS).doc(id).delete();
+    this.itens = this.itens.filter(i => i.id !== id);
+    this.saveToCache();
+    this.notify();
+  }
+
+  /**
+   * Gera o próximo código sequencial padronizado por categoria (ex: EPI-001, PEC-042, INS-005)
+   */
+  public getNextCodigoItem(prefixo: string = 'PEC'): string {
+    const pref = (prefixo || 'PEC').trim().toUpperCase();
+    let maxNum = 0;
+
+    this.itens.forEach(item => {
+      const cod = (item.codigo || '').trim().toUpperCase();
+      // Busca estritamente pelo prefixo da categoria solicitada (ex: EPI-001)
+      const match = cod.match(new RegExp(`^${pref}-?(\\d+)`));
+      if (match && match[1]) {
+        const num = parseInt(match[1], 10);
+        if (!isNaN(num) && num > maxNum) {
+          maxNum = num;
+        }
+      }
+    });
+
+    const next = maxNum + 1;
+    return `${pref}-${String(next).padStart(3, '0')}`;
+  }
+
+  // --- MOVIMENTAÇÕES (ENTRADA, SAÍDA, AJUSTE) ---
+
+  public async registrarMovimentacao(params: {
+    itemId?: string;
+    codigo?: string;
+    tipo: AlmoxarifadoTipoMovimento;
+    quantidade: number;
+    custoUnitario?: number;
+    usuario: string;
+    setor?: string;
+    solicitante?: string;
+    fornecedor?: string;
+    motivo?: string;
+    numeroOs?: string;
+    equipamento?: string;
+    ativoTag?: string;
+    ativoId?: string;
+    lote?: string;
+    validade?: string;
+    observacao?: string;
+  }): Promise<AlmoxarifadoMovimentacao> {
+    const idOrCode = params.itemId || params.codigo;
+    if (!idOrCode) {
+      throw new Error('Identificador ou código do item não informado.');
+    }
+
+    const item = this.getItem(idOrCode);
+    if (!item) {
+      throw new Error(`Item ${idOrCode} não encontrado no catálogo do Almoxarifado.`);
+    }
+
+    const qtd = Math.abs(Number(params.quantidade));
+    if (isNaN(qtd) || qtd <= 0) {
+      throw new Error('Quantidade informada deve ser maior que zero.');
+    }
+
+    const saldoAnterior = item.estoqueAtual || 0;
+    let saldoResultante = saldoAnterior;
+    const custoInformado = Number(params.custoUnitario ?? item.custoMedio ?? item.custoUnitario ?? 0);
+    let novoCustoMedio = item.custoMedio || custoInformado;
+
+    if (params.tipo === 'ENTRADA') {
+      saldoResultante = saldoAnterior + qtd;
+      // Recálculo do Custo Médio Ponderado
+      if (saldoResultante > 0) {
+        novoCustoMedio = ((saldoAnterior * (item.custoMedio || 0)) + (qtd * custoInformado)) / saldoResultante;
+      }
+    } else if (params.tipo === 'SAIDA') {
+      if (saldoAnterior < qtd) {
+        throw new Error(`Saldo insuficiente para saída. Disponível: ${saldoAnterior} ${item.unidade}, Solicitado: ${qtd} ${item.unidade}.`);
+      }
+      saldoResultante = saldoAnterior - qtd;
+    } else if (params.tipo === 'AJUSTE') {
+      // Ajuste define o saldo físico direto
+      saldoResultante = Number(params.quantidade);
+    }
+
+    const novoStatus = calcularStatusEstoque(saldoResultante, item.estoqueMinimo);
+
+    const now = new Date();
+    const movId = `mov_${now.getTime()}_${Math.random().toString(36).substring(2, 6)}`;
+    const dataHoraIso = now.toISOString();
+    const dataFormatada = dataHoraIso.split('T')[0];
+
+    const novaMovimentacao: AlmoxarifadoMovimentacao = {
+      id: movId,
+      itemId: item.id,
+      codigo: item.codigo,
+      descricao: item.descricao,
+      tipo: params.tipo,
+      quantidade: qtd,
+      saldoAnterior,
+      saldoResultante,
+      custoUnitario: custoInformado,
+      valorTotal: qtd * custoInformado,
+      dataHora: dataHoraIso,
+      data: dataFormatada,
+      usuario: params.usuario,
+      origem: params.tipo === 'ENTRADA' ? (params.fornecedor || 'Fornecedor') : 'Almoxarifado',
+      destino: params.tipo === 'SAIDA' ? (params.setor || 'Operação') : 'Estoque Físico',
+      solicitante: params.solicitante || '',
+      fornecedor: params.fornecedor || '',
+      motivo: params.motivo || '',
+      numeroOs: params.numeroOs ? String(params.numeroOs) : undefined,
+      equipamento: params.equipamento || undefined,
+      ativoTag: params.ativoTag || undefined,
+      ativoId: params.ativoId || undefined,
+      lote: params.lote || '',
+      validade: params.validade || '',
+      observacao: params.observacao || '',
+    };
+
+    // Atualiza o item no Firestore tratando undefined
+    await db.collection(COLS.ITENS).doc(item.id).update(sanitizeFirestoreDoc({
+      estoqueAtual: saldoResultante,
+      custoMedio: novoCustoMedio,
+      custoUnitario: custoInformado > 0 ? custoInformado : item.custoUnitario,
+      status: novoStatus,
+      atualizadoEm: dataHoraIso,
+      atualizadoPor: params.usuario,
+      ...(params.tipo === 'ENTRADA' && params.lote ? { lote: params.lote } : {}),
+      ...(params.tipo === 'ENTRADA' && params.validade ? { dataValidade: params.validade, validade: params.validade } : {}),
+    }));
+
+    // Registra a movimentação transacional tratando undefined
+    await db.collection(COLS.MOVIMENTACOES).doc(movId).set(sanitizeFirestoreDoc(novaMovimentacao));
+
+    // Atualiza estados locais
+    item.estoqueAtual = saldoResultante;
+    item.quantidade = saldoResultante;
+    item.custoMedio = novoCustoMedio;
+    item.precoMedio = novoCustoMedio;
+    item.status = novoStatus;
+    if (params.tipo === 'ENTRADA' && params.lote) item.lote = params.lote;
+    if (params.tipo === 'ENTRADA' && params.validade) { item.dataValidade = params.validade; item.validade = params.validade; }
+    this.movimentacoes.unshift(novaMovimentacao);
+
+    this.saveToCache();
+    this.notify();
+
+    return novaMovimentacao;
+  }
+
+  public async deleteMovimentacao(id: string, reverterSaldo: boolean = true): Promise<void> {
+    const mov = this.movimentacoes.find(m => m.id === id);
+    if (!mov) {
+      // Se não encontrou no cache em memória, tenta excluir direto do Firestore
+      await db.collection(COLS.MOVIMENTACOES).doc(id).delete();
+      this.movimentacoes = this.movimentacoes.filter(m => m.id !== id);
+      this.saveToCache();
+      this.notify();
+      return;
+    }
+
+    const item = this.getItem(mov.itemId || mov.codigo || '');
+    if (item && reverterSaldo) {
+      let novoSaldo = item.estoqueAtual ?? 0;
+      const qtd = Math.abs(Number(mov.quantidade || 0));
+
+      if (mov.tipo === 'ENTRADA') {
+        // Estorno de Entrada: subtrai o que havia sido adicionado
+        novoSaldo = Math.max(0, novoSaldo - qtd);
+      } else if (mov.tipo === 'SAIDA') {
+        // Estorno de Saída: devolve a quantidade para o estoque disponível
+        novoSaldo = novoSaldo + qtd;
+      } else if (mov.tipo === 'AJUSTE') {
+        // Estorno de Ajuste: se houver saldo anterior registrado, restaura-o
+        if (mov.saldoAnterior !== undefined && mov.saldoAnterior !== null) {
+          novoSaldo = Math.max(0, Number(mov.saldoAnterior));
+        }
+      }
+
+      const novoStatus = calcularStatusEstoque(novoSaldo, item.estoqueMinimo);
+      const nowIso = new Date().toISOString();
+
+      await db.collection(COLS.ITENS).doc(item.id).update(sanitizeFirestoreDoc({
+        estoqueAtual: novoSaldo,
+        status: novoStatus,
+        atualizadoEm: nowIso,
+        atualizadoPor: 'Estorno Operacional',
+      }));
+
+      item.estoqueAtual = novoSaldo;
+      item.status = novoStatus;
+    }
+
+    // Exclui a movimentação do Firestore
+    await db.collection(COLS.MOVIMENTACOES).doc(id).delete();
+
+    // Remove do cache local
+    this.movimentacoes = this.movimentacoes.filter(m => m.id !== id);
+    this.saveToCache();
+    this.notify();
+  }
+
+  public async deleteMultipleMovimentacoes(ids: string[], reverterSaldo: boolean = true): Promise<number> {
+    if (!ids || ids.length === 0) return 0;
+    let deletedCount = 0;
+    for (const id of ids) {
+      try {
+        await this.deleteMovimentacao(id, reverterSaldo);
+        deletedCount++;
+      } catch (err) {
+        console.error(`[AlmoxarifadoService] Erro ao excluir movimentação ${id}:`, err);
+      }
+    }
+    return deletedCount;
+  }
+
+  public async deleteMultipleItens(ids: string[]): Promise<number> {
+    if (!ids || ids.length === 0) return 0;
+    let deletedCount = 0;
+    for (const id of ids) {
+      try {
+        await this.deleteItem(id);
+        deletedCount++;
+      } catch (err) {
+        console.error(`[AlmoxarifadoService] Erro ao excluir item ${id}:`, err);
+      }
+    }
+    return deletedCount;
+  }
+
+  public async deleteSolicitacao(id: string): Promise<void> {
+    await db.collection(COLS.SOLICITACOES).doc(id).delete();
+    this.solicitacoes = this.solicitacoes.filter(s => s.id !== id);
+    this.saveToCache();
+    this.notify();
+  }
+
+  public async deleteMultipleSolicitacoes(ids: string[]): Promise<number> {
+    if (!ids || ids.length === 0) return 0;
+    let deletedCount = 0;
+    for (const id of ids) {
+      try {
+        await this.deleteSolicitacao(id);
+        deletedCount++;
+      } catch (err) {
+        console.error(`[AlmoxarifadoService] Erro ao excluir solicitação ${id}:`, err);
+      }
+    }
+    return deletedCount;
+  }
+
+  // --- SOLICITAÇÕES DE MATERIAIS ---
+
+  public async criarSolicitacao(params: {
+    solicitante: string;
+    setor: string;
+    numeroOs?: string;
+    itens: {
+      itemId: string;
+      quantidade: number;
+    }[];
+    observacoes?: string;
+  }): Promise<AlmoxarifadoSolicitacao> {
+    const now = new Date();
+    const countThisYear = this.solicitacoes.length + 1;
+    const numeroSolicitacao = `REQ-${now.getFullYear()}-${String(countThisYear).padStart(3, '0')}`;
+    const id = `req_${now.getTime()}`;
+
+    const itensResolvidos = params.itens.map(it => {
+      const item = this.getItem(it.itemId);
+      if (!item) throw new Error(`Item ${it.itemId} não localizado.`);
+      return {
+        itemId: item.id,
+        codigo: item.codigo,
+        descricao: item.descricao,
+        quantidade: it.quantidade,
+        unidade: item.unidade,
+        atendidaQtd: 0,
+      };
+    });
+
+    const novaSolicitacao: AlmoxarifadoSolicitacao = {
+      id,
+      numeroSolicitacao,
+      dataHora: now.toISOString(),
+      data: now.toISOString().split('T')[0],
+      solicitante: params.solicitante,
+      setor: params.setor,
+      numeroOs: params.numeroOs ? String(params.numeroOs) : undefined,
+      status: 'PENDENTE',
+      itens: itensResolvidos,
+      observacoes: params.observacoes || '',
+    };
+
+    await db.collection(COLS.SOLICITACOES).doc(id).set(novaSolicitacao);
+    this.solicitacoes.unshift(novaSolicitacao);
+    this.saveToCache();
+    this.notify();
+
+    return novaSolicitacao;
+  }
+
+  public async atualizarStatusSolicitacao(id: string, novoStatus: AlmoxarifadoStatusSolicitacao, usuario: string = 'Operador'): Promise<void> {
+    const sol = this.solicitacoes.find(s => s.id === id);
+    if (!sol) throw new Error('Solicitação não encontrada.');
+
+    const updateData: Partial<AlmoxarifadoSolicitacao> = {
+      status: novoStatus,
+    };
+
+    if (novoStatus === 'ATENDIDA') {
+      updateData.atendidoPor = usuario;
+      updateData.atendidoEm = new Date().toISOString();
+    }
+
+    await db.collection(COLS.SOLICITACOES).doc(id).update(updateData);
+    Object.assign(sol, updateData);
+    this.saveToCache();
+    this.notify();
+  }
+
+  public async atenderSolicitacaoComBaixa(id: string, usuario: string = 'Operador', numeroOs?: string): Promise<boolean> {
+    const sol = this.solicitacoes.find(s => s.id === id);
+    if (!sol) throw new Error('Solicitação não encontrada.');
+
+    const osVinculo = numeroOs || sol.numeroOs;
+
+    // Dá baixa em cada item da solicitação
+    for (const it of sol.itens) {
+      await this.registrarMovimentacao({
+        itemId: it.itemId,
+        tipo: 'SAIDA',
+        quantidade: it.quantidade,
+        usuario,
+        setor: sol.setor,
+        solicitante: sol.solicitante,
+        numeroOs: osVinculo,
+        motivo: `Atendimento de Solicitação #${sol.numeroSolicitacao}`,
+      });
+      it.atendidaQtd = it.quantidade;
+    }
+
+    await this.atualizarStatusSolicitacao(id, 'ATENDIDA', usuario);
+    return true;
+  }
+
+  // --- CONFIGURAÇÃO ---
+
+  public async saveConfig(newConfig: Partial<AlmoxarifadoConfig>): Promise<void> {
+    this.config = { ...this.config, ...newConfig };
+    await db.collection(COLS.CONFIG).doc('global').set(this.config, { merge: true });
+    this.saveToCache();
+    this.notify();
+  }
+
+  public async salvarConfig(newConfig: Partial<AlmoxarifadoConfig>): Promise<void> {
+    return this.saveConfig(newConfig);
+  }
+
+  // --- INTELIGÊNCIA DE ESTOQUE MÍNIMO E ANÁLISE DE CONSUMO ---
+
+  /**
+   * Atualiza manualmente ou via aceitação da sugestão o estoque mínimo de um item
+   */
+  public async atualizarEstoqueMinimo(itemId: string, novoMinimo: number, usuario: string = 'Operador'): Promise<void> {
+    const item = this.getItem(itemId);
+    if (!item) throw new Error(`Item ${itemId} não localizado para atualização.`);
+
+    const min = Math.max(0, Number(novoMinimo) || 0);
+    const novoStatus = calcularStatusEstoque(item.estoqueAtual, min);
+    const now = new Date().toISOString();
+
+    await db.collection(COLS.ITENS).doc(item.id).update({
+      estoqueMinimo: min,
+      status: novoStatus,
+      atualizadoEm: now,
+      atualizadoPor: usuario,
+    });
+
+    item.estoqueMinimo = min;
+    item.status = novoStatus;
+    item.atualizadoEm = now;
+    item.atualizadoPor = usuario;
+
+    this.saveToCache();
+    this.notify();
+  }
+
+  /**
+   * Analisa o comportamento histórico de consumo de um item específico
+   * Calcula: total consumido, consumo no mês, últimos 3 meses, média mensal,
+   * tendência, classificação de consumo e sugestão inteligente de estoque mínimo.
+   */
+  public analisarConsumoItem(itemIdOrCode: string): AlmoxarifadoAnaliseItem {
+    const item = this.getItem(itemIdOrCode);
+    if (!item) {
+      return {
+        itemId: itemIdOrCode,
+        codigo: itemIdOrCode,
+        descricao: 'Item não localizado',
+        categoria: 'Geral',
+        estoqueAtual: 0,
+        estoqueMinimoAtual: 0,
+        estoqueMinimoSugerido: null,
+        motivoSugestao: 'Dados históricos insuficientes ou item em inicialização.',
+        temHistoricoSuficiente: false,
+        classificacaoConsumo: 'BAIXO_CONSUMO',
+        totalConsumidoGeral: 0,
+        consumoMesAtual: 0,
+        consumoUltimos3Meses: 0,
+        mediaMensalConsumo: 0,
+        mediaDiariaConsumo: 0,
+        totalSaidasCount: 0,
+        ultimaSaidaData: null,
+        ultimaSaidaMotivo: null,
+        tendencia: 'INSUFICIENTE',
+        tendenciaPercentual: 0,
+        sugestaoCompraQtd: 0,
+        grauCriticidade: 'NORMAL',
+        pontuacaoCriticidade: 0,
+        historicoMensal: [],
+        custoUnitario: 0,
+        custoMedio: 0,
+        valorTotalEstoque: 0,
+      };
+    }
+
+    const saidas = this.movimentacoes
+      .filter(m => (m.itemId === item.id || m.codigo === item.codigo) && m.tipo === 'SAIDA')
+      .sort((a, b) => new Date(b.dataHora || b.data).getTime() - new Date(a.dataHora || a.data).getTime());
+
+    const estoqueAtual = Number(item.estoqueAtual ?? 0);
+    const estoqueMinimoAtual = Number(item.estoqueMinimo ?? 0);
+    const custoUnitario = Number(item.custoUnitario || item.custoMedio || 0);
+    const custoMedio = Number(item.custoMedio || custoUnitario);
+    const valorTotalEstoque = estoqueAtual * custoMedio;
+
+    const diasMargem = this.config.diasMargemSeguranca || 15;
+    const diasCobertura = this.config.diasCoberturaEstoque || 30;
+
+    // Gerar meses dos últimos 6 meses (incluindo o atual)
+    const now = new Date();
+    const mesesRotulos = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+    const historicoMensal: AlmoxarifadoConsumoMes[] = [];
+
+    for (let i = 0; i < 6; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const ano = d.getFullYear();
+      const mesNum = String(d.getMonth() + 1).padStart(2, '0');
+      const mesAno = `${ano}-${mesNum}`;
+      const mesRotulo = `${mesesRotulos[d.getMonth()]}/${String(ano).slice(2)}`;
+
+      const saidasMes = saidas.filter(m => {
+        const dataStr = m.data || m.dataHora || '';
+        return dataStr.startsWith(mesAno);
+      });
+
+      const quantidade = saidasMes.reduce((acc, m) => acc + (Number(m.quantidade) || 0), 0);
+      const valorTotal = saidasMes.reduce((acc, m) => acc + (Number(m.valorTotal) || 0), 0);
+
+      historicoMensal.push({
+        mesAno,
+        mesRotulo,
+        quantidade,
+        valorTotal,
+        saidasCount: saidasMes.length,
+      });
+    }
+
+    const totalConsumidoGeral = saidas.reduce((acc, m) => acc + (Number(m.quantidade) || 0), 0);
+    const totalSaidasCount = saidas.length;
+    const ultimaSaida = saidas[0] || null;
+
+    // Se não há histórico suficiente de saídas
+    if (totalSaidasCount === 0 || totalConsumidoGeral <= 0) {
+      let grauCrit: 'CRITICO' | 'ALTO' | 'MEDIO' | 'NORMAL' = 'NORMAL';
+      if (estoqueAtual <= 0) grauCrit = 'CRITICO';
+      else if (estoqueAtual <= estoqueMinimoAtual) grauCrit = 'ALTO';
+
+      return {
+        itemId: item.id,
+        codigo: item.codigo,
+        descricao: item.descricao,
+        categoria: item.categoria,
+        estoqueAtual,
+        estoqueMinimoAtual,
+        estoqueMinimoSugerido: null,
+        motivoSugestao: 'Dados insuficientes para calcular o estoque mínimo sugerido.',
+        temHistoricoSuficiente: false,
+        classificacaoConsumo: 'DADOS_INSUFICIENTES',
+        totalConsumidoGeral: 0,
+        consumoMesAtual: 0,
+        consumoUltimos3Meses: 0,
+        mediaMensalConsumo: 0,
+        mediaDiariaConsumo: 0,
+        totalSaidasCount: 0,
+        ultimaSaidaData: null,
+        ultimaSaidaMotivo: null,
+        tendencia: 'INSUFICIENTE',
+        tendenciaPercentual: 0,
+        sugestaoCompraQtd: estoqueAtual <= estoqueMinimoAtual ? Math.max(0, estoqueMinimoAtual - estoqueAtual) : 0,
+        grauCriticidade: grauCrit,
+        pontuacaoCriticidade: estoqueAtual <= 0 ? 50 : estoqueAtual <= estoqueMinimoAtual ? 35 : 0,
+        historicoMensal,
+        custoUnitario,
+        custoMedio,
+        valorTotalEstoque,
+      };
+    }
+
+    const consumoMesAtual = historicoMensal[0]?.quantidade || 0;
+    const consumoUltimos3Meses = historicoMensal.slice(0, 3).reduce((acc, m) => acc + m.quantidade, 0);
+
+    // Média mensal (baseada nos últimos 3 meses ou no total de saídas disponíveis)
+    const mediaMensalConsumo = Math.round((consumoUltimos3Meses / 3) * 10) / 10 || Math.round(totalConsumidoGeral * 10) / 10;
+    const mediaDiariaConsumo = Math.round((mediaMensalConsumo / 30) * 100) / 100;
+
+    // Tendência comparando mês atual com mês anterior
+    const consumoRecente = historicoMensal[0]?.quantidade || 0;
+    const consumoAnterior = historicoMensal[1]?.quantidade || 0;
+    let tendencia: 'ALTA' | 'ESTAVEL' | 'BAIXA' | 'INSUFICIENTE' = 'ESTAVEL';
+    let tendenciaPercentual = 0;
+
+    if (consumoAnterior > 0) {
+      tendenciaPercentual = Math.round(((consumoRecente - consumoAnterior) / consumoAnterior) * 100);
+      if (tendenciaPercentual >= 20) tendencia = 'ALTA';
+      else if (tendenciaPercentual <= -20) tendencia = 'BAIXA';
+      else tendencia = 'ESTAVEL';
+    } else if (consumoRecente > 0) {
+      tendencia = 'ALTA';
+      tendenciaPercentual = 100;
+    }
+
+    // Classificação de consumo baseada em frequência e volume real
+    let classificacaoConsumo: AlmoxarifadoClassificacaoConsumo = 'CONSUMO_NORMAL';
+    if (mediaMensalConsumo >= 30 || totalSaidasCount >= 8) {
+      classificacaoConsumo = 'CONSUMO_MUITO_ALTO';
+    } else if (mediaMensalConsumo >= 12 || totalSaidasCount >= 4) {
+      classificacaoConsumo = 'ALTO_CONSUMO';
+    } else if (mediaMensalConsumo >= 3 || totalSaidasCount >= 2) {
+      classificacaoConsumo = 'CONSUMO_NORMAL';
+    } else {
+      classificacaoConsumo = 'BAIXO_CONSUMO';
+    }
+
+    // Cálculo da Sugestão de Estoque Mínimo
+    const baseDiaria = Math.max(mediaDiariaConsumo, (consumoRecente > 0 ? consumoRecente / 30 : 0));
+    let estoqueMinimoSugerido = Math.ceil(baseDiaria * diasMargem);
+    if (estoqueMinimoSugerido < 1) estoqueMinimoSugerido = 1;
+
+    if (tendencia === 'ALTA' && tendenciaPercentual > 25) {
+      estoqueMinimoSugerido = Math.ceil(estoqueMinimoSugerido * 1.25);
+    }
+
+    let motivoSugestao = '';
+    if (estoqueMinimoSugerido > estoqueMinimoAtual) {
+      motivoSugestao = `Consumo médio recente (${mediaMensalConsumo} ${item.unidade}/mês) acima do estoque mínimo atual (${estoqueMinimoAtual}).`;
+    } else if (tendencia === 'ALTA') {
+      motivoSugestao = `Item com aceleração de consumo (+${tendenciaPercentual}% no período recente).`;
+    } else if (totalSaidasCount >= 6) {
+      motivoSugestao = `Item com alta frequência de saídas e giros operacionais frequentes.`;
+    } else if (estoqueMinimoSugerido < estoqueMinimoAtual) {
+      motivoSugestao = `Consumo médio recente reduzido. Sugestão otimiza capital imobilizado.`;
+    } else {
+      motivoSugestao = `Estoque mínimo atual está calibrado com o consumo médio diário (${mediaDiariaConsumo} ${item.unidade}/dia).`;
+    }
+
+    // Sugestão de Reposição / Compra
+    let sugestaoCompraQtd = 0;
+    const coberturaEsperada = Math.ceil(baseDiaria * (diasCobertura + diasMargem));
+    if (estoqueAtual <= estoqueMinimoAtual || estoqueAtual <= (baseDiaria * 7)) {
+      sugestaoCompraQtd = Math.max(0, coberturaEsperada - estoqueAtual);
+    }
+
+    // Pontuação de Criticidade (Score Multicritério)
+    let pontuacaoCriticidade = 0;
+    if (estoqueAtual <= 0) pontuacaoCriticidade += 50;
+    else if (estoqueAtual <= estoqueMinimoAtual) pontuacaoCriticidade += 35;
+    else if (estoqueAtual <= estoqueMinimoAtual * 1.25) pontuacaoCriticidade += 20;
+
+    if (classificacaoConsumo === 'CONSUMO_MUITO_ALTO') pontuacaoCriticidade += 30;
+    else if (classificacaoConsumo === 'ALTO_CONSUMO') pontuacaoCriticidade += 20;
+    else if (classificacaoConsumo === 'CONSUMO_NORMAL') pontuacaoCriticidade += 10;
+
+    if (custoUnitario > 200) pontuacaoCriticidade += 20;
+    else if (custoUnitario > 50) pontuacaoCriticidade += 10;
+    else pontuacaoCriticidade += 5;
+
+    let grauCriticidade: 'CRITICO' | 'ALTO' | 'MEDIO' | 'NORMAL' = 'NORMAL';
+    if (pontuacaoCriticidade >= 70) grauCriticidade = 'CRITICO';
+    else if (pontuacaoCriticidade >= 50) grauCriticidade = 'ALTO';
+    else if (pontuacaoCriticidade >= 30) grauCriticidade = 'MEDIO';
+
+    return {
+      itemId: item.id,
+      codigo: item.codigo,
+      descricao: item.descricao,
+      categoria: item.categoria,
+      estoqueAtual,
+      estoqueMinimoAtual,
+      estoqueMinimoSugerido,
+      motivoSugestao,
+      temHistoricoSuficiente: true,
+      classificacaoConsumo,
+      totalConsumidoGeral,
+      consumoMesAtual,
+      consumoUltimos3Meses,
+      mediaMensalConsumo,
+      mediaDiariaConsumo,
+      totalSaidasCount,
+      ultimaSaidaData: ultimaSaida ? (ultimaSaida.data || ultimaSaida.dataHora.split('T')[0]) : null,
+      ultimaSaidaMotivo: ultimaSaida ? (ultimaSaida.motivo || (ultimaSaida.numeroOs ? `O.S #${ultimaSaida.numeroOs}` : null)) : null,
+      tendencia,
+      tendenciaPercentual,
+      sugestaoCompraQtd,
+      grauCriticidade,
+      pontuacaoCriticidade,
+      historicoMensal,
+      custoUnitario,
+      custoMedio,
+      valorTotalEstoque,
+    };
+  }
+
+  /**
+   * Realiza a análise global do catálogo para alimentar Dashboard e Indicadores
+   */
+  public analisarCatalogoCompleto(): AlmoxarifadoAnaliseGeral {
+    const analises = this.itens.map(i => this.analisarConsumoItem(i.id));
+
+    const totalValorEstoque = analises.reduce((acc, a) => acc + a.valorTotalEstoque, 0);
+    const totalItensAbaixoMinimo = analises.filter(a => a.estoqueAtual <= a.estoqueMinimoAtual && a.estoqueAtual > 0).length;
+    const totalItensZerados = analises.filter(a => a.estoqueAtual <= 0).length;
+
+    // Peças Críticas que Merecem Atenção (alto risco de ruptura e/ou alto giro)
+    const itensCriticos = [...analises]
+      .filter(a => a.estoqueAtual <= a.estoqueMinimoAtual * 1.25 || a.grauCriticidade === 'CRITICO' || a.grauCriticidade === 'ALTO')
+      .sort((a, b) => b.pontuacaoCriticidade - a.pontuacaoCriticidade);
+
+    // Itens de Alto Consumo
+    const itensAltoConsumo = [...analises]
+      .filter(a => a.classificacaoConsumo === 'ALTO_CONSUMO' || a.classificacaoConsumo === 'CONSUMO_MUITO_ALTO')
+      .sort((a, b) => b.mediaMensalConsumo - a.mediaMensalConsumo);
+
+    // Itens com Aceleração de Consumo (Tendência de Alta)
+    const itensTendenciaAlta = [...analises]
+      .filter(a => a.tendencia === 'ALTA')
+      .sort((a, b) => b.tendenciaPercentual - a.tendenciaPercentual);
+
+    // Mediana de custo unitário para cruzamento financeiro
+    const custosValidos = analises.map(a => a.custoUnitario).filter(c => c > 0).sort((a, b) => a - b);
+    const custoMediano = custosValidos.length > 0 ? custosValidos[Math.floor(custosValidos.length / 2)] : 50;
+
+    // Itens Caros de Baixo Giro
+    const itensCarosBaixoGiro = [...analises]
+      .filter(a => a.custoUnitario >= custoMediano && (a.classificacaoConsumo === 'BAIXO_CONSUMO' || a.classificacaoConsumo === 'DADOS_INSUFICIENTES'))
+      .sort((a, b) => b.custoUnitario - a.custoUnitario);
+
+    // Itens Baratos de Alto Giro
+    const itensBaratosAltoGiro = [...analises]
+      .filter(a => a.custoUnitario < custoMediano && (a.classificacaoConsumo === 'ALTO_CONSUMO' || a.classificacaoConsumo === 'CONSUMO_MUITO_ALTO' || a.classificacaoConsumo === 'CONSUMO_NORMAL'))
+      .sort((a, b) => b.mediaMensalConsumo - a.mediaMensalConsumo);
+
+    // Curva ABC de Valor Imobilizado
+    const sortedPorValor = [...analises].sort((a, b) => b.valorTotalEstoque - a.valorTotalEstoque);
+    let acumulado = 0;
+    const classeA: AlmoxarifadoAnaliseItem[] = [];
+    const classeB: AlmoxarifadoAnaliseItem[] = [];
+    const classeC: AlmoxarifadoAnaliseItem[] = [];
+
+    sortedPorValor.forEach(item => {
+      acumulado += item.valorTotalEstoque;
+      const pct = totalValorEstoque > 0 ? (acumulado / totalValorEstoque) * 100 : 0;
+      if (pct <= 75) classeA.push(item);
+      else if (pct <= 92) classeB.push(item);
+      else classeC.push(item);
+    });
+
+    return {
+      itensCriticos,
+      itensAltoConsumo,
+      itensTendenciaAlta,
+      itensCarosBaixoGiro,
+      itensBaratosAltoGiro,
+      totalValorEstoque,
+      totalItensAbaixoMinimo,
+      totalItensZerados,
+      curvaABC: { classeA, classeB, classeC },
+    };
+  }
+
+  // --- COMPATIBILIDADE RETROATIVA (Para telas legadas ou DashboardView) ---
+
+  public calcularPosicaoEstoque(): AlmoxarifadoItemEstoque[] {
+    return this.itens.map(i => ({
+      ...i,
+      saldoFisico: i.estoqueAtual,
+      saldoDisponivel: i.estoqueAtual,
+      estoqueMaximo: i.estoqueMaximo || 0,
+      valorTotalEstoque: i.estoqueAtual * (i.custoMedio || i.custoUnitario || 0),
+      saldoAtual: i.estoqueAtual,
+      valorEmEstoque: i.estoqueAtual * (i.custoMedio || i.custoUnitario || 0),
+      totalEntradas: this.movimentacoes.filter(m => m.itemId === i.id && m.tipo === 'ENTRADA').reduce((acc, m) => acc + m.quantidade, 0),
+      totalSaidas: this.movimentacoes.filter(m => m.itemId === i.id && m.tipo === 'SAIDA').reduce((acc, m) => acc + m.quantidade, 0),
+      curvaABC: (i.estoqueAtual * (i.custoMedio || i.custoUnitario || 0)) > 2000 ? 'A' : (i.estoqueAtual * (i.custoMedio || i.custoUnitario || 0)) > 500 ? 'B' : 'C',
+    }));
+  }
+
+  public getEntradas(): AlmoxarifadoEntrada[] {
+    return this.movimentacoes
+      .filter(m => m.tipo === 'ENTRADA')
+      .map(m => ({
+        id: m.id,
+        data: m.data,
+        codigoItem: m.codigo,
+        descricaoItem: m.descricao,
+        quantidade: m.quantidade,
+        unidade: 'UN',
+        fornecedor: m.fornecedor || 'Geral',
+        numeroNotaFiscal: m.documento || '',
+        valorUnitario: m.custoUnitario || 0,
+        valorTotal: m.valorTotal || 0,
+        responsavelRecebimento: m.usuario,
+        ...m,
+      }));
+  }
+
+  public getSaidas(): AlmoxarifadoSaida[] {
+    return this.movimentacoes
+      .filter(m => m.tipo === 'SAIDA')
+      .map(m => ({
+        id: m.id,
+        data: m.data,
+        codigoItem: m.codigo,
+        descricaoItem: m.descricao,
+        quantidade: m.quantidade,
+        destinatario: m.solicitante || 'Manutenção',
+        setorDestino: m.destino || 'Fábrica',
+        responsavelEntrega: m.usuario,
+        motivo: m.motivo || 'Aplicação em O.S',
+        custoTotal: m.valorTotal || 0,
+        ...m,
+      }));
+  }
+
+  public async clearAllData(): Promise<void> {
+    try {
+      localStorage.setItem(LOCAL_STORAGE_PREFIX + 'cleared', 'true');
+      localStorage.removeItem(LOCAL_STORAGE_PREFIX + 'itens');
+      localStorage.removeItem(LOCAL_STORAGE_PREFIX + 'movimentacoes');
+      localStorage.removeItem(LOCAL_STORAGE_PREFIX + 'solicitacoes');
+
+      this.itens = [];
+      this.movimentacoes = [];
+      this.solicitacoes = [];
+
+      const deleteCollection = async (colName: string) => {
+        const snap = await db.collection(colName).get();
+        const chunkSize = 400;
+        for (let i = 0; i < snap.docs.length; i += chunkSize) {
+          const chunk = snap.docs.slice(i, i + chunkSize);
+          const batch = db.batch();
+          chunk.forEach(doc => batch.delete(doc.ref));
+          await batch.commit();
+        }
+      };
+
+      await Promise.all([
+        deleteCollection(COLS.ITENS),
+        deleteCollection(COLS.MOVIMENTACOES),
+        deleteCollection(COLS.SOLICITACOES)
+      ]);
+
+      this.saveToCache();
+      this.notify();
+    } catch (err) {
+      console.error('[AlmoxarifadoService] Erro ao limpar dados:', err);
+    }
+  }
+}
+
+export const almoxarifadoService = new AlmoxarifadoService();
+
+// Export retrocompatível para substituir almoxarifadoRepo em qualquer arquivo que ainda o importe
+export const almoxarifadoRepo = almoxarifadoService;

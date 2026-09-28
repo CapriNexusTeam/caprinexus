@@ -1,0 +1,82 @@
+<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="talosBrainOrganic" x1="6" y1="12" x2="30" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fb7185" />
+      <stop offset="45%" stop-color="#f43f5e" />
+      <stop offset="100%" stop-color="#e11d48" />
+    </linearGradient>
+    <linearGradient id="talosSulcus" x1="12" y1="16" x2="28" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9f1239" />
+      <stop offset="100%" stop-color="#be123c" />
+    </linearGradient>
+    <linearGradient id="talosBrainCyber" x1="32" y1="10" x2="58" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="50%" stop-color="#0ea5e9" />
+      <stop offset="100%" stop-color="#0284c7" />
+    </linearGradient>
+    <linearGradient id="talosChipGrad" x1="30" y1="24" x2="42" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0369a1" />
+      <stop offset="100%" stop-color="#0c4a6e" />
+    </linearGradient>
+    <filter id="talosCyanGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="0.8" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+  </defs>
+
+  <!-- LEFT HEMISPHERE: ORGANIC ANATOMICAL BRAIN LOBES -->
+  <path 
+    d="M31 10.5 C28.2 10.5 25.5 11.2 23 12.6 C20.8 11.4 18.2 11.2 16 12.2 C13.2 13.5 11.5 16.2 11.5 19.5 C9.2 21.2 8 24 8.2 27 C8.4 29.5 9.8 31.8 11.8 33.2 C10.2 35.5 10 38.5 11.2 41 C12.5 43.8 15.2 45.6 18.2 45.8 C19.8 48.2 22.8 49.8 26 49.5 C28.2 49.3 30 48.2 31 46.8 Z" 
+    fill="url(#talosBrainOrganic)"
+  />
+
+  <path d="M17.5 19 C19.5 21 23 21 26 18.5 C28 16.8 29.5 17.5 31 18" stroke="url(#talosSulcus)" stroke-width="2.2" stroke-linecap="round" fill="none" opacity="0.85" />
+  <path d="M11 28 C14 27.5 18 29.5 20.5 27.5 C23.5 25.2 26 27 31 26" stroke="url(#talosSulcus)" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.85" />
+  <path d="M14 36.5 C16.5 35 20 37 23 35 C25.5 33.5 28 35.5 31 34.5" stroke="url(#talosSulcus)" stroke-width="2.2" stroke-linecap="round" fill="none" opacity="0.85" />
+  <path d="M20 44 C22.5 42 26 43 28.5 41" stroke="url(#talosSulcus)" stroke-width="2.2" stroke-linecap="round" fill="none" opacity="0.85" />
+  <path d="M14 15.5 C16 13.8 19 13.5 22 14.8" stroke="#fda4af" stroke-width="1.2" stroke-linecap="round" fill="none" opacity="0.75" />
+  <path d="M10 24.5 C9.8 22.5 11 20.5 13 19.5" stroke="#fda4af" stroke-width="1.2" stroke-linecap="round" fill="none" opacity="0.6" />
+
+  <!-- CENTRAL NEURAL-DIGITAL DIVIDER -->
+  <path d="M32 11 L32 47.5" stroke="#0284c7" stroke-width="2.5" stroke-linecap="round" />
+  <path d="M32 15 L32 43.5" stroke="#38bdf8" stroke-width="1.2" stroke-linecap="round" />
+
+  <!-- RIGHT HEMISPHERE: INTEGRATED CYBERNETIC CIRCUIT PATHS -->
+  <rect x="34" y="25" width="10" height="10" rx="2" fill="url(#talosChipGrad)" stroke="#38bdf8" stroke-width="1.5" />
+  <circle cx="39" cy="30" r="1.8" fill="#38bdf8" />
+  <path d="M36 27 L37.5 28.5 M42 27 L40.5 28.5 M36 33 L37.5 31.5 M42 33 L40.5 31.5" stroke="#38bdf8" stroke-width="1" stroke-linecap="round" />
+  <line x1="32" y1="28" x2="34" y2="28" stroke="#38bdf8" stroke-width="1.5" stroke-linecap="round" />
+  <line x1="32" y1="32" x2="34" y2="32" stroke="#38bdf8" stroke-width="1.5" stroke-linecap="round" />
+
+  <path d="M32 14.5 L41 14.5 L45 18 L50 18" stroke="url(#talosBrainCyber)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+  <path d="M41 14.5 L43 11 L46 11" stroke="url(#talosBrainCyber)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+
+  <path d="M44 28 L48 28 L52 24 L56 24" stroke="url(#talosBrainCyber)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+  <path d="M44 32 L49 32 L53 36 L57 36" stroke="url(#talosBrainCyber)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+
+  <path d="M39 35 L39 41 L44 46 L49 46" stroke="url(#talosBrainCyber)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+  <path d="M32 44 L36 44 L38 47 L41 47" stroke="url(#talosBrainCyber)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+
+  <!-- CIRCUIT NODES / VIAS (GLOWING NODES) -->
+  <circle cx="46" cy="11" r="2.2" fill="#0284c7" stroke="#38bdf8" stroke-width="1.2" filter="url(#talosCyanGlow)" />
+  <circle cx="46" cy="11" r="0.9" fill="#e0f2fe" />
+
+  <circle cx="50" cy="18" r="2.4" fill="#0284c7" stroke="#38bdf8" stroke-width="1.2" filter="url(#talosCyanGlow)" />
+  <circle cx="50" cy="18" r="1" fill="#e0f2fe" />
+
+  <circle cx="56" cy="24" r="2.4" fill="#0284c7" stroke="#38bdf8" stroke-width="1.2" filter="url(#talosCyanGlow)" />
+  <circle cx="56" cy="24" r="1" fill="#e0f2fe" />
+
+  <circle cx="57" cy="36" r="2.4" fill="#0284c7" stroke="#38bdf8" stroke-width="1.2" filter="url(#talosCyanGlow)" />
+  <circle cx="57" cy="36" r="1" fill="#e0f2fe" />
+
+  <circle cx="49" cy="46" r="2.4" fill="#0284c7" stroke="#38bdf8" stroke-width="1.2" filter="url(#talosCyanGlow)" />
+  <circle cx="49" cy="46" r="1" fill="#e0f2fe" />
+
+  <circle cx="41" cy="47" r="2" fill="#0284c7" stroke="#38bdf8" stroke-width="1.2" filter="url(#talosCyanGlow)" />
+  <circle cx="41" cy="47" r="0.8" fill="#e0f2fe" />
+
+  <circle cx="45" cy="18" r="1.2" fill="#38bdf8" opacity="0.8" />
+  <circle cx="49" cy="32" r="1.2" fill="#38bdf8" opacity="0.8" />
+  <circle cx="39" cy="41" r="1.2" fill="#38bdf8" opacity="0.8" />
+</svg>

@@ -1,0 +1,831 @@
+import React, { useState } from 'react';
+import { LayoutDashboard, Users, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Wrench, Bug, Building2, ShieldAlert, Target, Shield, Trash2, Cpu, Info, Star, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Coffee, Briefcase } from 'lucide-react';
+import { TALOS_VERSION, TALOS_BUILD_ID } from '../version';
+import { SystemDiagnosticsModal } from './SystemDiagnosticsModal';
+import { UserRole, View, AppUser } from '../types';
+import { hasPermission } from '../rbac';
+import { TalosBrainLogo } from './TalosBrainLogo';
+
+interface NavItemProps {
+  icon: React.ReactNode;
+  label: string;
+  isActive: boolean;
+  isHighlighted?: boolean;
+  viewKey?: View;
+  onClick: (e: React.MouseEvent) => void;
+  count?: number;
+  isFavorite?: boolean;
+  onToggleFavorite?: (e: React.MouseEvent) => void;
+  onMoveUp?: (e: React.MouseEvent) => void;
+  onMoveDown?: (e: React.MouseEvent) => void;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+}
+
+const NavItem: React.FC<NavItemProps> = ({ 
+  icon, 
+  label, 
+  isActive, 
+  isHighlighted, 
+  viewKey, 
+  onClick, 
+  count,
+  isFavorite,
+  onToggleFavorite,
+  onMoveUp,
+  onMoveDown,
+  canMoveUp,
+  canMoveDown
+}) => (
+  <div className="relative group/nav flex items-center">
+    <button
+      type="button"
+      data-sidebar-view={viewKey}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onClick(e);
+      }}
+      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-[11px] font-medium transition-all outline-none ${
+        onMoveUp || onMoveDown ? 'pr-16' : onToggleFavorite ? 'pr-8' : ''
+      } ${
+        isActive 
+          ? 'bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-bold' 
+          : isHighlighted
+          ? 'ring-2 ring-indigo-500/80 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-100 shadow-xs'
+          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+      } ${isHighlighted && isActive ? 'ring-2 ring-indigo-500/80 shadow-xs' : ''}`}
+    >
+      <span className="shrink-0">{icon}</span>
+      <span className="flex-1 text-left uppercase font-bold text-[11px] tracking-wide truncate">{label}</span>
+      {typeof count !== 'undefined' && (
+        <span className="text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-200 font-bold rounded-full px-2 py-0.5 shrink-0">
+          {count}
+        </span>
+      )}
+    </button>
+    {(onMoveUp || onMoveDown) && (
+      <div className="absolute right-7 top-1/2 -translate-y-1/2 flex items-center gap-0.5 opacity-0 group-hover/nav:opacity-100 transition-opacity z-10">
+        <button
+          type="button"
+          disabled={!canMoveUp}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (canMoveUp && onMoveUp) onMoveUp(e);
+          }}
+          title="Mover para cima"
+          aria-label="Mover favorito para cima"
+          className="p-1 rounded text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-20 disabled:hover:bg-transparent cursor-pointer disabled:cursor-not-allowed transition-all"
+        >
+          <ChevronUp size={13} />
+        </button>
+        <button
+          type="button"
+          disabled={!canMoveDown}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (canMoveDown && onMoveDown) onMoveDown(e);
+          }}
+          title="Mover para baixo"
+          aria-label="Mover favorito para baixo"
+          className="p-1 rounded text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-20 disabled:hover:bg-transparent cursor-pointer disabled:cursor-not-allowed transition-all"
+        >
+          <ChevronDown size={13} />
+        </button>
+      </div>
+    )}
+    {onToggleFavorite && (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onToggleFavorite(e);
+        }}
+        title={isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+        aria-label={isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+        className={`absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md transition-all cursor-pointer z-10 ${
+          isFavorite
+            ? 'opacity-100 text-amber-500 hover:text-amber-600 dark:text-amber-400 hover:scale-110'
+            : 'opacity-0 group-hover/nav:opacity-100 text-slate-400 dark:text-slate-500 hover:text-amber-500 dark:hover:text-amber-400 hover:scale-110'
+        }`}
+      >
+        <Star 
+          size={14} 
+          className={isFavorite ? 'fill-amber-400 text-amber-500 dark:text-amber-400' : 'stroke-current'} 
+        />
+      </button>
+    )}
+  </div>
+);
+
+type AccentColor = 'amber' | 'indigo' | 'emerald' | 'orange' | 'sky' | 'teal' | 'rose';
+
+interface AccordionGroupProps {
+  title: string;
+  isOpen: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+  badge?: React.ReactNode;
+  hasActiveChild?: boolean;
+  icon?: React.ReactNode;
+  accentColor?: AccentColor;
+}
+
+const ACCENT_STYLES: Record<AccentColor, {
+  containerBorder: string;
+  iconBox: string;
+  activeBorder: string;
+  activeBg: string;
+  activeText: string;
+  hoverText: string;
+  indicatorDot: string;
+}> = {
+  amber: {
+    containerBorder: 'hover:border-amber-400/50 dark:hover:border-amber-500/40',
+    iconBox: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 ring-1 ring-amber-500/30',
+    activeBorder: 'border-l-amber-500 dark:border-l-amber-400',
+    activeBg: 'bg-amber-500/10 dark:bg-amber-950/30 border-amber-300/60 dark:border-amber-700/50',
+    activeText: 'text-amber-800 dark:text-amber-300',
+    hoverText: 'group-hover:text-amber-600 dark:group-hover:text-amber-400',
+    indicatorDot: 'bg-amber-500'
+  },
+  indigo: {
+    containerBorder: 'hover:border-indigo-400/50 dark:hover:border-indigo-500/40',
+    iconBox: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 ring-1 ring-indigo-500/30',
+    activeBorder: 'border-l-indigo-500 dark:border-l-indigo-400',
+    activeBg: 'bg-indigo-500/10 dark:bg-indigo-950/30 border-indigo-300/60 dark:border-indigo-700/50',
+    activeText: 'text-indigo-800 dark:text-indigo-300',
+    hoverText: 'group-hover:text-indigo-600 dark:group-hover:text-indigo-400',
+    indicatorDot: 'bg-indigo-500'
+  },
+  emerald: {
+    containerBorder: 'hover:border-emerald-400/50 dark:hover:border-emerald-500/40',
+    iconBox: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 ring-1 ring-emerald-500/30',
+    activeBorder: 'border-l-emerald-500 dark:border-l-emerald-400',
+    activeBg: 'bg-emerald-500/10 dark:bg-emerald-950/30 border-emerald-300/60 dark:border-emerald-700/50',
+    activeText: 'text-emerald-800 dark:text-emerald-300',
+    hoverText: 'group-hover:text-emerald-600 dark:group-hover:text-emerald-400',
+    indicatorDot: 'bg-emerald-500'
+  },
+  orange: {
+    containerBorder: 'hover:border-orange-400/50 dark:hover:border-orange-500/40',
+    iconBox: 'bg-orange-500/15 text-orange-600 dark:text-orange-400 ring-1 ring-orange-500/30',
+    activeBorder: 'border-l-orange-500 dark:border-l-orange-400',
+    activeBg: 'bg-orange-500/10 dark:bg-orange-950/30 border-orange-300/60 dark:border-orange-700/50',
+    activeText: 'text-orange-800 dark:text-orange-300',
+    hoverText: 'group-hover:text-orange-600 dark:group-hover:text-orange-400',
+    indicatorDot: 'bg-orange-500'
+  },
+  sky: {
+    containerBorder: 'hover:border-sky-400/50 dark:hover:border-sky-500/40',
+    iconBox: 'bg-sky-500/15 text-sky-600 dark:text-sky-400 ring-1 ring-sky-500/30',
+    activeBorder: 'border-l-sky-500 dark:border-l-sky-400',
+    activeBg: 'bg-sky-500/10 dark:bg-sky-950/30 border-sky-300/60 dark:border-sky-700/50',
+    activeText: 'text-sky-800 dark:text-sky-300',
+    hoverText: 'group-hover:text-sky-600 dark:group-hover:text-sky-400',
+    indicatorDot: 'bg-sky-500'
+  },
+  teal: {
+    containerBorder: 'hover:border-teal-400/50 dark:hover:border-teal-500/40',
+    iconBox: 'bg-teal-500/15 text-teal-600 dark:text-teal-400 ring-1 ring-teal-500/30',
+    activeBorder: 'border-l-teal-500 dark:border-l-teal-400',
+    activeBg: 'bg-teal-500/10 dark:bg-teal-950/30 border-teal-300/60 dark:border-teal-700/50',
+    activeText: 'text-teal-800 dark:text-teal-300',
+    hoverText: 'group-hover:text-teal-600 dark:group-hover:text-teal-400',
+    indicatorDot: 'bg-teal-500'
+  },
+  rose: {
+    containerBorder: 'hover:border-rose-400/50 dark:hover:border-rose-500/40',
+    iconBox: 'bg-rose-500/15 text-rose-600 dark:text-rose-400 ring-1 ring-rose-500/30',
+    activeBorder: 'border-l-rose-500 dark:border-l-rose-400',
+    activeBg: 'bg-rose-500/10 dark:bg-rose-950/30 border-rose-300/60 dark:border-rose-700/50',
+    activeText: 'text-rose-800 dark:text-rose-300',
+    hoverText: 'group-hover:text-rose-600 dark:group-hover:text-rose-400',
+    indicatorDot: 'bg-rose-500'
+  }
+};
+
+const AccordionGroup: React.FC<AccordionGroupProps> = ({ 
+  title, 
+  children, 
+  badge, 
+  isOpen, 
+  onToggle,
+  hasActiveChild,
+  icon,
+  accentColor = 'amber'
+}) => {
+  const hasValidChildren = React.Children.toArray(children).some(child => !!child);
+
+  if (!hasValidChildren) return null;
+
+  const style = ACCENT_STYLES[accentColor] || ACCENT_STYLES.amber;
+
+  return (
+    <div className={`transition-all rounded-xl border border-slate-200/70 dark:border-slate-800/80 p-1 mb-2 bg-slate-50/50 dark:bg-slate-900/60 shadow-2xs ${style.containerBorder}`}>
+      <button
+        type="button"
+        onClick={onToggle}
+        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[11px] font-bold uppercase tracking-wide transition-all cursor-pointer select-none group ${
+          isOpen
+            ? `${style.activeBg} ${style.activeText} border-l-4 ${style.activeBorder} shadow-2xs`
+            : hasActiveChild
+            ? `${style.activeText} bg-slate-100/70 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60`
+            : `text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 border border-transparent`
+        }`}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <span className={`transition-transform duration-200 shrink-0 ${
+            isOpen ? style.activeText : `text-slate-400 ${style.hoverText}`
+          }`}>
+            {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+          </span>
+          {icon && (
+            <span className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${style.iconBox}`}>
+              {icon}
+            </span>
+          )}
+          <span className={`flex-1 text-left uppercase font-black text-[11px] tracking-wide truncate whitespace-nowrap ${
+            isOpen ? style.activeText : ''
+          }`}>
+            {title}
+          </span>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {hasActiveChild && !isOpen && (
+            <span className={`w-2 h-2 rounded-full ${style.indicatorDot} shadow-xs animate-pulse`} title="Módulo ativo nesta categoria" />
+          )}
+          {badge}
+        </div>
+      </button>
+      {isOpen && (
+        <div className="mt-1 pl-2 ml-1.5 border-l-2 border-slate-200 dark:border-slate-800/80 space-y-0.5 pt-0.5">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export interface SidebarProps {
+  userEmail: string;
+  userRole: UserRole;
+  user?: AppUser;
+  view: View;
+  setView: (view: View) => void;
+  onLogout: () => void;
+  ticketCount: number;
+  preventiveCount?: number;
+  inventoryCount?: number;
+  plansCount?: number;
+  projectsCount?: number;
+  guiasCount?: number;
+}
+
+interface MenuItemConfig {
+  view: View;
+  label: string;
+  icon: React.ReactNode;
+  group: 'gestao' | 'operacoes_armazem' | 'operacoes_classificacao' | 'operacoes_balanca' | 'manutencao' | 'admin';
+}
+
+const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
+  // Gestão
+  { view: 'absenteismo', label: 'Absenteísmo e RH', icon: <Users size={20} />, group: 'gestao' },
+  { view: 'horas_extras', label: 'Horas Extras', icon: <Clock size={20} />, group: 'gestao' },
+  { view: 'nuvem_ideias', label: 'Nuvem de Ideias', icon: <Lightbulb size={20} />, group: 'gestao' },
+
+  // Operações Armazém
+  { view: 'boletim_producao', label: 'Registro Operacional', icon: <FileSpreadsheet size={20} />, group: 'operacoes_armazem' },
+  { view: 'movimentacao_carga', label: 'Movimentação de Carga', icon: <Truck size={20} />, group: 'operacoes_armazem' },
+  { view: 'cafe_terceiros', label: 'Café de Terceiros', icon: <Layers size={20} />, group: 'operacoes_armazem' },
+  { view: 'logistica_armazem', label: 'Logística Armazém', icon: <Warehouse size={20} />, group: 'operacoes_armazem' },
+  { view: 'consumo_glp', label: 'Consumo de Gás GLP', icon: <Flame size={20} />, group: 'operacoes_armazem' },
+
+  // Operações Classificação
+  { view: 'classificacao_registro', label: 'Registro Operacional', icon: <Coffee size={20} />, group: 'operacoes_classificacao' },
+  { view: 'classificacao_fila', label: 'Fila de Maquinação', icon: <Layers size={20} />, group: 'operacoes_classificacao' },
+
+  // Operações Balança
+  { view: 'logistica_balanca', label: 'Logística Balança', icon: <Scale size={20} />, group: 'operacoes_balanca' },
+
+  // Manutenção e Qualidade (ordem homologada)
+  { view: 'almoxarifado', label: 'Almoxarifado', icon: <Boxes size={20} />, group: 'manutencao' },
+  { view: 'ordens_servico', label: 'Ordem de Serviço', icon: <Wrench size={20} />, group: 'manutencao' },
+  { view: 'inventario_patrimonial', label: 'Registro Patrimonial', icon: <Building2 size={20} />, group: 'manutencao' },
+  { view: 'fog', label: 'Termonebulização', icon: <Bug size={20} />, group: 'manutencao' },
+  { view: 'nc_ac', label: 'NC/AC', icon: <ShieldAlert size={20} />, group: 'manutencao' },
+  { view: 'plano_acao', label: 'Plano de Ação (5W2H)', icon: <Target size={20} />, group: 'manutencao' },
+  { view: 'controle_goteiras', label: 'Pluviometria e Goteiras', icon: <CloudRain size={20} />, group: 'manutencao' },
+
+  // Administração
+  { view: 'user_management', label: 'Usuários e Permissões', icon: <Users size={20} />, group: 'admin' },
+  { view: 'auditing', label: 'Log do Sistema', icon: <Shield size={20} />, group: 'admin' },
+  { view: 'recycle_bin', label: 'Lixeira do Sistema', icon: <Trash2 size={20} />, group: 'admin' }
+];
+
+const Sidebar: React.FC<SidebarProps> = ({ 
+    userEmail, 
+    userRole, 
+    user,
+    view, 
+    setView, 
+    ticketCount, 
+    preventiveCount, 
+    inventoryCount, 
+    plansCount,
+    projectsCount,
+    guiasCount
+}) => {
+    const userOrRole = user || userRole;
+    const [isDiagnosticsOpen, setIsDiagnosticsOpen] = useState<boolean>(false);
+    const containerRef = React.useRef<HTMLDivElement>(null);
+
+    // Chave de persistência de favoritos por usuário
+    const currentUserIdentifier = (userEmail || user?.email || 'default').toLowerCase().trim();
+    const storageKey = `talos_favorites_${currentUserIdentifier}`;
+
+    // Estado dos favoritos carregado do localStorage
+    const [favorites, setFavorites] = useState<View[]>(() => {
+      try {
+        const saved = localStorage.getItem(storageKey);
+        return saved ? JSON.parse(saved) : [];
+      } catch {
+        return [];
+      }
+    });
+
+    // Sincroniza se o usuário mudar
+    React.useEffect(() => {
+      try {
+        const saved = localStorage.getItem(storageKey);
+        if (saved) {
+          setFavorites(JSON.parse(saved));
+        } else {
+          setFavorites([]);
+        }
+      } catch {
+        setFavorites([]);
+      }
+    }, [storageKey]);
+
+    // Identifica qual categoria contém a visualização/aba ativa no momento
+    const activeGroup = React.useMemo(() => {
+      const item = MENU_ITEMS_CONFIG.find(i => i.view === view);
+      return item?.group || null;
+    }, [view]);
+
+    // Estado controlado das categorias: na tela inicial ('welcome'), todas iniciam fechadas; apenas a categoria ativa permanece aberta
+    const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
+      if (view === 'welcome') return {};
+      const item = MENU_ITEMS_CONFIG.find(i => i.view === view);
+      return item?.group ? { [item.group]: true } : {};
+    });
+
+    // Modo Acordeão Exclusivo: Garante que apenas a categoria do módulo logado/ativo permaneça aberta.
+    // Todas as outras categorias se fecham automaticamente.
+    // Ao ir para a Área de Trabalho (welcome), todas as categorias se fecham.
+    React.useEffect(() => {
+      if (view === 'welcome') {
+        setOpenGroups({});
+        return;
+      }
+      if (activeGroup) {
+        setOpenGroups({ [activeGroup]: true });
+      }
+    }, [activeGroup, view]);
+
+    // Ao alternar manualmente uma categoria: fecha todas as outras e abre apenas a clicada
+    const toggleGroup = (groupId: string) => {
+      setOpenGroups(prev => (prev[groupId] ? {} : { [groupId]: true }));
+    };
+
+    const isGroupOpen = (groupId: string) => {
+      return !!openGroups[groupId];
+    };
+
+    // Mapeamento rápido de itens
+    const itemMap = React.useMemo(() => {
+      const map = new Map<View, MenuItemConfig>();
+      MENU_ITEMS_CONFIG.forEach(item => map.set(item.view, item));
+      return map;
+    }, []);
+
+    // Função para alternar favorito: abre exclusivamente os Favoritos para feedback visual imediato
+    const toggleFavorite = (targetView: View, e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setFavorites(prev => {
+        const exists = prev.includes(targetView);
+        const next = exists 
+          ? prev.filter(v => v !== targetView) 
+          : [...prev, targetView];
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(next));
+        } catch (err) {
+          console.error('Erro ao salvar favoritos:', err);
+        }
+        return next;
+      });
+
+      // Abre exclusivamente a categoria de favoritos para feedback visual imediato
+      setOpenGroups({ favoritos: true });
+    };
+
+    // Reordenar itens favoritados (subir na lista)
+    const moveFavoriteUp = (targetView: View, e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setFavorites(prev => {
+        const index = prev.indexOf(targetView);
+        if (index <= 0) return prev;
+        const next = [...prev];
+        const temp = next[index - 1];
+        next[index - 1] = next[index];
+        next[index] = temp;
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(next));
+        } catch (err) {
+          console.error('Erro ao salvar ordem dos favoritos:', err);
+        }
+        return next;
+      });
+    };
+
+    // Reordenar itens favoritados (descer na lista)
+    const moveFavoriteDown = (targetView: View, e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setFavorites(prev => {
+        const index = prev.indexOf(targetView);
+        if (index === -1 || index >= prev.length - 1) return prev;
+        const next = [...prev];
+        const temp = next[index + 1];
+        next[index + 1] = next[index];
+        next[index] = temp;
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(next));
+        } catch (err) {
+          console.error('Erro ao salvar ordem dos favoritos:', err);
+        }
+        return next;
+      });
+    };
+
+    // Lista de itens favoritados permitidos para o usuário atual (na ordem em que foram favoritados)
+    const favoriteItems = React.useMemo(() => {
+      return favorites
+        .map(v => itemMap.get(v))
+        .filter((item): item is MenuItemConfig => !!item && hasPermission(userOrRole, item.view));
+    }, [favorites, itemMap, userOrRole]);
+
+    // Lista ordenada de todos os itens navegáveis permitidos para o usuário atual
+    const permittedItems = React.useMemo(() => {
+      return MENU_ITEMS_CONFIG.filter(item => hasPermission(userOrRole, item.view));
+    }, [userOrRole]);
+
+    // Índice do item com foco visual via teclado (inicia null para não circular nenhum item inadvertidamente)
+    const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null);
+
+    // Limpa destaque de teclado sempre que a view mudar
+    React.useEffect(() => {
+      setHighlightedIndex(null);
+    }, [view]);
+
+    // Limpa destaque de teclado quando o usuário clica com o mouse
+    React.useEffect(() => {
+      const handleMouseDown = () => {
+        setHighlightedIndex(null);
+      };
+      window.addEventListener('mousedown', handleMouseDown);
+      return () => window.removeEventListener('mousedown', handleMouseDown);
+    }, []);
+
+    // Listener de keydown para setas (ativo quando a barra lateral possui foco ou via Alt+Setas)
+    React.useEffect(() => {
+      const handleKeyDown = (e: KeyboardEvent) => {
+        // Apenas intercepta se o foco estiver na sidebar ou se Alt+Setas for utilizado
+        const isSidebarFocused = containerRef.current && (
+          containerRef.current.contains(document.activeElement) ||
+          document.activeElement === containerRef.current
+        );
+        const isAltNav = e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp');
+
+        if (!isSidebarFocused && !isAltNav) {
+          return;
+        }
+
+        // Ignora caso o foco esteja em campo editável ou input de formulário
+        const target = e.target as HTMLElement | null;
+        if (target) {
+          const tagName = target.tagName?.toUpperCase();
+          if (tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT' || target.isContentEditable) {
+            return;
+          }
+        }
+
+        // Ignora caso haja modal ou diálogo aberto
+        if (
+          document.querySelector('[role="dialog"]') || 
+          document.querySelector('.z-\\[99999\\]') || 
+          document.querySelector('.z-\\[9999\\]') ||
+          document.querySelector('.z-50')
+        ) {
+          return;
+        }
+
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setHighlightedIndex(prev => {
+            if (prev === null) {
+              const curIdx = permittedItems.findIndex(item => item.view === view);
+              return curIdx >= 0 ? (curIdx + 1) % permittedItems.length : 0;
+            }
+            return (prev + 1) % permittedItems.length;
+          });
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setHighlightedIndex(prev => {
+            if (prev === null) {
+              const curIdx = permittedItems.findIndex(item => item.view === view);
+              return curIdx >= 0 ? (curIdx - 1 + permittedItems.length) % permittedItems.length : permittedItems.length - 1;
+            }
+            return (prev - 1 + permittedItems.length) % permittedItems.length;
+          });
+        } else if (e.key === 'Enter' && highlightedIndex !== null) {
+          const selected = permittedItems[highlightedIndex];
+          if (selected) {
+            e.preventDefault();
+            setView(selected.view);
+            setHighlightedIndex(null);
+          }
+        }
+      };
+
+      window.addEventListener('keydown', handleKeyDown);
+      return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [permittedItems, highlightedIndex, setView, view]);
+
+    // Garante que o item com destaque visual permaneça visível no scroll da sidebar
+    React.useEffect(() => {
+      if (highlightedIndex !== null && permittedItems[highlightedIndex]) {
+        const activeViewKey = permittedItems[highlightedIndex].view;
+        const el = document.querySelector(`[data-sidebar-view="${activeViewKey}"]`);
+        if (el) {
+          el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+      }
+    }, [highlightedIndex, permittedItems]);
+
+    const isViewHighlighted = (targetView: View) => {
+      if (highlightedIndex === null) return false;
+      return permittedItems[highlightedIndex]?.view === targetView;
+    };
+
+    const handleLogoClick = (e?: React.MouseEvent) => {
+        if (e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        setOpenGroups({});
+        setView('welcome');
+    };
+
+    return (
+    <div ref={containerRef} className="flex flex-col h-full bg-white dark:bg-slate-900 min-h-0 overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
+          <button 
+            type="button"
+            onClick={handleLogoClick}
+            className="flex items-center gap-2.5 text-slate-900 dark:text-slate-100 font-bold w-full hover:opacity-80 transition-opacity text-left outline-none rounded-lg p-1 -m-1 cursor-pointer"
+            title="Ir para a Tela Inicial (CAPRI NEXUS)"
+          >
+            <TalosBrainLogo className="h-8 w-8 shrink-0" />
+            <span className="talos-brand-gradient text-xl font-black tracking-wider uppercase whitespace-nowrap leading-none">
+              CAPRI NEXUS
+            </span>
+          </button>
+        </div>
+        
+        <nav 
+            className="flex-1 min-h-0 p-2 space-y-1 sidebar-scroll overflow-y-auto overscroll-contain"
+            style={{ overscrollBehavior: 'contain' }}
+        >
+          {/* SEÇÃO FAVORITOS (Fixada no topo quando houver itens favoritados pelo usuário) */}
+          {favoriteItems.length > 0 && (
+            <AccordionGroup 
+              title="Favoritos" 
+              accentColor="amber"
+              icon={<Star size={15} className="fill-amber-400 text-amber-500" />}
+              isOpen={isGroupOpen('favoritos')}
+              onToggle={() => toggleGroup('favoritos')}
+              hasActiveChild={favoriteItems.some(item => item.view === view)}
+              badge={
+                <span className="inline-flex items-center gap-1 text-[9px] font-black text-amber-700 dark:text-amber-300 bg-amber-200/60 dark:bg-amber-900/50 px-2 py-0.5 rounded-full border border-amber-400/40 dark:border-amber-600/40">
+                  <Star size={10} className="fill-amber-500 text-amber-500" />
+                  {favoriteItems.length}
+                </span>
+              }
+            >
+              {favoriteItems.map((item, index) => (
+                <NavItem
+                  key={`fav-${item.view}`}
+                  icon={item.icon}
+                  label={item.label}
+                  isActive={view === item.view}
+                  isHighlighted={isViewHighlighted(item.view)}
+                  viewKey={item.view}
+                  isFavorite={true}
+                  onToggleFavorite={(e) => toggleFavorite(item.view, e)}
+                  onMoveUp={(e) => moveFavoriteUp(item.view, e)}
+                  onMoveDown={(e) => moveFavoriteDown(item.view, e)}
+                  canMoveUp={index > 0}
+                  canMoveDown={index < favoriteItems.length - 1}
+                  onClick={(e) => { 
+                    e.preventDefault(); 
+                    setView(item.view); 
+                  }}
+                />
+              ))}
+            </AccordionGroup>
+          )}
+
+          <AccordionGroup 
+            title="Gestão" 
+            accentColor="indigo"
+            icon={<Briefcase size={15} />}
+            isOpen={isGroupOpen('gestao')}
+            onToggle={() => toggleGroup('gestao')}
+            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'gestao' && i.view === view)}
+          >
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'gestao' && hasPermission(userOrRole, i.view)).map(item => (
+              <NavItem
+                key={item.view}
+                icon={item.icon}
+                label={item.label}
+                isActive={view === item.view}
+                isHighlighted={isViewHighlighted(item.view)}
+                viewKey={item.view}
+                isFavorite={favorites.includes(item.view)}
+                onToggleFavorite={(e) => toggleFavorite(item.view, e)}
+                onClick={(e) => { e.preventDefault(); setView(item.view); }}
+              />
+            ))}
+          </AccordionGroup>
+
+          <AccordionGroup 
+            title="Operações Armazém" 
+            accentColor="emerald"
+            icon={<Warehouse size={15} />}
+            isOpen={isGroupOpen('operacoes_armazem')}
+            onToggle={() => toggleGroup('operacoes_armazem')}
+            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_armazem' && i.view === view)}
+          >
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_armazem' && hasPermission(userOrRole, i.view)).map(item => (
+              <NavItem
+                key={item.view}
+                icon={item.icon}
+                label={item.label}
+                isActive={view === item.view}
+                isHighlighted={isViewHighlighted(item.view)}
+                viewKey={item.view}
+                isFavorite={favorites.includes(item.view)}
+                onToggleFavorite={(e) => toggleFavorite(item.view, e)}
+                onClick={(e) => { e.preventDefault(); setView(item.view); }}
+              />
+            ))}
+          </AccordionGroup>
+
+          <AccordionGroup 
+            title="Operações Classificação" 
+            accentColor="orange"
+            icon={<Coffee size={15} />}
+            isOpen={isGroupOpen('operacoes_classificacao')}
+            onToggle={() => toggleGroup('operacoes_classificacao')}
+            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_classificacao' && i.view === view)}
+          >
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_classificacao' && hasPermission(userOrRole, i.view)).map(item => (
+              <NavItem
+                key={item.view}
+                icon={item.icon}
+                label={item.label}
+                isActive={view === item.view}
+                isHighlighted={isViewHighlighted(item.view)}
+                viewKey={item.view}
+                isFavorite={favorites.includes(item.view)}
+                onToggleFavorite={(e) => toggleFavorite(item.view, e)}
+                onClick={(e) => { e.preventDefault(); setView(item.view); }}
+              />
+            ))}
+          </AccordionGroup>
+
+          <AccordionGroup 
+            title="Operações Balança" 
+            accentColor="sky"
+            icon={<Scale size={15} />}
+            isOpen={isGroupOpen('operacoes_balanca')}
+            onToggle={() => toggleGroup('operacoes_balanca')}
+            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_balanca' && i.view === view)}
+          >
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_balanca' && hasPermission(userOrRole, i.view)).map(item => (
+              <NavItem
+                key={item.view}
+                icon={item.icon}
+                label={item.label}
+                isActive={view === item.view}
+                isHighlighted={isViewHighlighted(item.view)}
+                viewKey={item.view}
+                isFavorite={favorites.includes(item.view)}
+                onToggleFavorite={(e) => toggleFavorite(item.view, e)}
+                onClick={(e) => { e.preventDefault(); setView(item.view); }}
+              />
+            ))}
+          </AccordionGroup>
+
+          <AccordionGroup 
+            title="Manutenção e Qualidade" 
+            accentColor="teal"
+            icon={<Wrench size={15} />}
+            isOpen={isGroupOpen('manutencao')}
+            onToggle={() => toggleGroup('manutencao')}
+            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'manutencao' && i.view === view)}
+          >
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'manutencao' && hasPermission(userOrRole, i.view)).map(item => (
+              <NavItem
+                key={item.view}
+                icon={item.icon}
+                label={item.label}
+                isActive={view === item.view}
+                isHighlighted={isViewHighlighted(item.view)}
+                viewKey={item.view}
+                isFavorite={favorites.includes(item.view)}
+                onToggleFavorite={(e) => toggleFavorite(item.view, e)}
+                onClick={(e) => { e.preventDefault(); setView(item.view); }}
+              />
+            ))}
+          </AccordionGroup>
+
+          <AccordionGroup 
+            title="Administração" 
+            accentColor="rose"
+            icon={<Shield size={15} />}
+            isOpen={isGroupOpen('admin')}
+            onToggle={() => toggleGroup('admin')}
+            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'admin' && i.view === view)}
+          >
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'admin' && hasPermission(userOrRole, i.view)).map(item => (
+              <NavItem
+                key={item.view}
+                icon={item.icon}
+                label={item.label}
+                isActive={view === item.view}
+                isHighlighted={isViewHighlighted(item.view)}
+                viewKey={item.view}
+                isFavorite={favorites.includes(item.view)}
+                onToggleFavorite={(e) => toggleFavorite(item.view, e)}
+                onClick={(e) => { e.preventDefault(); setView(item.view); }}
+              />
+            ))}
+          </AccordionGroup>
+        </nav>
+
+        {/* Rodapé Oficial de Versão e Diagnóstico do Sistema */}
+        <div className="p-3 border-t border-slate-200 dark:border-slate-800 shrink-0 bg-slate-50/80 dark:bg-slate-900/80">
+          <button
+            type="button"
+            onClick={() => setIsDiagnosticsOpen(true)}
+            className="w-full text-left group p-2 rounded-xl hover:bg-white dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition-all cursor-pointer shadow-none hover:shadow-xs"
+            title="Verificar integridade do sistema, versão de build e atualizações"
+          >
+            <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-slate-300 font-mono">
+              <span className="group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors flex items-center gap-1">
+                <Info size={12} className="text-slate-400 group-hover:text-indigo-500" />
+                v{TALOS_VERSION}
+              </span>
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 font-black">
+                {TALOS_BUILD_ID}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-[10px] text-slate-400 mt-1">
+              <span className="truncate">Cloud Firestore</span>
+              <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                Oficial
+              </span>
+            </div>
+          </button>
+        </div>
+
+        {/* Modal de Diagnóstico Técnico */}
+        <SystemDiagnosticsModal
+          isOpen={isDiagnosticsOpen}
+          onClose={() => setIsDiagnosticsOpen(false)}
+        />
+    </div>
+    );
+};
+
+export default Sidebar;

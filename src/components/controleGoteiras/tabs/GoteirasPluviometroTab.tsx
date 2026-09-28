@@ -1,0 +1,1906 @@
+// src/components/controleGoteiras/tabs/GoteirasPluviometroTab.tsx
+// Aba de Gestão Pluviométrica, Previsão do Tempo com Localização e Cruzamento Analítico Chuva x Goteiras
+
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  CloudRain, 
+  Droplets, 
+  Sun, 
+  SunMedium,
+  CloudSun,
+  Cloud, 
+  CloudFog,
+  CloudDrizzle,
+  CloudLightning,
+  Calendar, 
+  CalendarDays,
+  Clock, 
+  MapPin, 
+  Search, 
+  Plus, 
+  AlertTriangle, 
+  CheckCircle2, 
+  ShieldCheck, 
+  ShieldAlert, 
+  TrendingUp, 
+  BarChart3, 
+  Layers, 
+  Filter, 
+  Trash2, 
+  Edit3, 
+  RefreshCw, 
+  Sparkles,
+  ChevronRight,
+  Info,
+  X,
+  Wind,
+  BellRing,
+  Send
+} from 'lucide-react';
+import { 
+  PluviometroRegistro, 
+  GoteiraRecord, 
+  PrevisaoClimaAtual, 
+  PrevisaoClimaDia, 
+  CruzamentoChuvaGoteiraItem,
+  IntensidadeChuva
+} from '../types';
+import { weatherService, LocalizacaoUnidade, DEFAULT_LOCALIZACAO, WeatherProvider } from '../../../services/weatherService';
+import { weatherAlertService } from '../../../services/weatherAlertService';
+import { NovoRegistroChuvaModal } from '../components/NovoRegistroChuvaModal';
+import { GoteirasAlertasWhatsAppModal } from '../components/GoteirasAlertasWhatsAppModal';
+import { OutlookCalendarView } from '../../common/OutlookCalendar/OutlookCalendarView';
+import { OutlookCalendarEvent, OutlookCalendarCategory } from '../../common/OutlookCalendar/types';
+import { useNotify } from '../../../context/NotificationContext';
+import { 
+  ResponsiveContainer, 
+  BarChart, 
+  Bar, 
+  LineChart, 
+  Line, 
+  XAxis, 
+  YAxis, 
+  Tooltip, 
+  CartesianGrid, 
+  Legend,
+  ComposedChart
+} from 'recharts';
+
+interface GoteirasPluviometroTabProps {
+  registrosPluv: PluviometroRegistro[];
+  recordsGoteiras: GoteiraRecord[];
+  onAddPluv: (registro: Omit<PluviometroRegistro, 'id'> & { id?: string }) => Promise<void>;
+  onUpdatePluv: (id: string, registro: Partial<PluviometroRegistro>) => Promise<void>;
+  onDeletePluv: (id: string) => Promise<void>;
+  isLoadingPluv?: boolean;
+}
+
+type SubVisaoPluv = 'registros' | 'previsao' | 'cruzamento';
+
+export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
+  registrosPluv,
+  recordsGoteiras,
+  onAddPluv,
+  onUpdatePluv,
+  onDeletePluv,
+  isLoadingPluv = false
+}) => {
+  const { notify } = useNotify();
+
+  // Sub-visão ativa da aba
+  const [subVisao, setSubVisao] = useState<SubVisaoPluv>('registros');
+
+  // Modal de Apontamento
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingRecord, setEditingRecord] = useState<PluviometroRegistro | null>(null);
+
+  // Estados de Previsão Meteorológica com carga instantânea (0ms)
+  const [provedorClima, setProvedorClima] = useState<WeatherProvider>(() => weatherService.getProvider());
+  const [isRadarModalOpen, setIsRadarModalOpen] = useState(false);
+  const [isAlertasModalOpen, setIsAlertasModalOpen] = useState(false);
+  const [localizacaoAtual, setLocalizacaoAtual] = useState<LocalizacaoUnidade>(() => weatherService.getLocalizacao());
+  const [previsao, setPrevisao] = useState<PrevisaoClimaAtual | null>(() => weatherService.getCachedPrevisao(undefined, weatherService.getProvider()));
+  const [isLoadingPrevisao, setIsLoadingPrevisao] = useState<boolean>(() => !weatherService.getCachedPrevisao(undefined, weatherService.getProvider()));
+  const [modoPrevisao, setModoPrevisao] = useState<'7dias' | 'calendario'>('7dias');
+  const [selectedDiaCalendario, setSelectedDiaCalendario] = useState<PrevisaoClimaDia | null>(null);
+
+  // Avaliação automática de alertas meteorológicos preventivos (Hoje, Amanhã e Fim de Semana)
+  const alertaMeteorologico = useMemo(() => {
+    if (!previsao) return null;
+    return weatherAlertService.avaliarRisco(previsao, localizacaoAtual);
+  }, [previsao, localizacaoAtual]);
+
+  // Estrutura de dados para o Calendário Mensal Completo
+  const calendarioMensalData = useMemo(() => {
+    const dias = previsao?.diasMes || [];
+    if (dias.length === 0) return { paddingStart: 0, dias: [] };
+
+    const primeiroDia = dias[0];
+    if (!primeiroDia?.data || typeof primeiroDia.data !== 'string' || !primeiroDia.data.includes('-')) return { paddingStart: 0, dias: [] };
+    const [ano, mes, dia] = primeiroDia.data.split('-').map(Number);
+    const dateObj = new Date(ano, mes - 1, dia);
+    const paddingStart = isNaN(dateObj.getTime()) ? 0 : dateObj.getDay(); // 0 = Dom, 1 = Seg, etc.
+
+    return {
+      paddingStart,
+      dias
+    };
+  }, [previsao?.diasMes]);
+
+  // Métricas do Mês para o Calendário
+  const resumoMensal = useMemo(() => {
+    const dias = previsao?.diasMes || [];
+    const totalDias = dias.length;
+    const diasSeguros = dias.filter(d => d.janelaManutencao === 'IDEAL').length;
+    const diasAtencao = dias.filter(d => d.janelaManutencao === 'ATENCAO').length;
+    const diasRisco = dias.filter(d => d.janelaManutencao === 'RISCO_CHUVA').length;
+    const totalChuvaMm = dias.reduce((acc, d) => acc + (Number(d.precipitacaoMm) || 0), 0).toFixed(1);
+
+    return {
+      totalDias,
+      diasSeguros,
+      diasAtencao,
+      diasRisco,
+      totalChuvaMm
+    };
+  }, [previsao?.diasMes]);
+
+  // Categorias do Calendário Empresarial Outlook
+  const outlookCategories: OutlookCalendarCategory[] = useMemo(() => [
+    {
+      id: 'medicao_real',
+      name: 'Medição Real Pluviômetro (mm)',
+      color: 'blue',
+      bgClass: 'bg-blue-500/10 dark:bg-blue-900/30',
+      borderClass: 'border-blue-500',
+      textClass: 'text-blue-700 dark:text-blue-300',
+      dotClass: 'bg-blue-500'
+    },
+    {
+      id: 'previsao_chuva',
+      name: 'Previsão Meteorológica',
+      color: 'cyan',
+      bgClass: 'bg-cyan-500/10 dark:bg-cyan-900/30',
+      borderClass: 'border-cyan-500',
+      textClass: 'text-cyan-700 dark:text-cyan-300',
+      dotClass: 'bg-cyan-500'
+    },
+    {
+      id: 'alerta_severo',
+      name: 'Alerta Severo / Tempestade',
+      color: 'amber',
+      bgClass: 'bg-amber-500/10 dark:bg-amber-900/30',
+      borderClass: 'border-amber-500',
+      textClass: 'text-amber-700 dark:text-amber-300',
+      dotClass: 'bg-amber-500'
+    },
+    {
+      id: 'goteira_ocorrencia',
+      name: 'Ponto / Vistoria de Goteira',
+      color: 'rose',
+      bgClass: 'bg-rose-500/10 dark:bg-rose-900/30',
+      borderClass: 'border-rose-500',
+      textClass: 'text-rose-700 dark:text-rose-300',
+      dotClass: 'bg-rose-500'
+    }
+  ], []);
+
+  // Eventos estruturados para o Calendário Outlook
+  const outlookEvents: OutlookCalendarEvent[] = useMemo(() => {
+    const list: OutlookCalendarEvent[] = [];
+
+    // 1. Medições reais do pluviômetro no histórico
+    registrosPluv.forEach(r => {
+      if (!r.data) return;
+      list.push({
+        id: `pluv_${r.id}`,
+        title: `💧 ${r.volumeMm} mm medidos`,
+        subtitle: `Pluviômetro Central ${r.hora ? `(${r.hora})` : ''}`,
+        date: r.data,
+        startTime: r.hora || '08:00',
+        categoryId: 'medicao_real',
+        categoryLabel: 'Pluviômetro',
+        location: r.unidade || 'Armazém Central',
+        responsible: r.responsavel || 'Equipe TALOS',
+        statusBadge: {
+          text: `${r.volumeMm} mm`,
+          variant: r.volumeMm >= 25 ? 'danger' : r.volumeMm >= 8 ? 'warning' : 'info'
+        },
+        details: [
+          { label: 'Volume Medido', value: `${r.volumeMm} mm` },
+          { label: 'Intensidade', value: r.intensidade || 'Chuva' },
+          { label: 'Horário da Leitura', value: r.hora || '08:00' },
+          { label: 'Observações', value: r.observacoes || 'Nenhuma' }
+        ],
+        rawItem: r
+      });
+    });
+
+    // 2. Previsão de Chuva dos dias da API Open-Meteo / Cache
+    const diasPrevisao = previsao?.diasMes || previsao?.dias || [];
+    diasPrevisao.forEach(dia => {
+      if (!dia.data) return;
+      const mm = Number(dia.precipitacaoMm) || 0;
+      if (mm > 0 || dia.probabilidadeChuvaPercent >= 20 || dia.janelaManutencao === 'RISCO_CHUVA') {
+        const isRisco = dia.janelaManutencao === 'RISCO_CHUVA';
+        const janelaDesc = dia.janelaHorariaChuva && dia.janelaHorariaChuva !== 'Sem chuva prevista'
+          ? ` • Horário: ${dia.janelaHorariaChuva}`
+          : '';
+
+        list.push({
+          id: `prev_${dia.data}`,
+          title: `🌧️ ${dia.precipitacaoMm} mm (${dia.probabilidadeChuvaPercent}%)`,
+          subtitle: `${dia.descricaoClima}${janelaDesc}`,
+          date: dia.data,
+          startTime: dia.horarioInicioChuva || '00:00',
+          endTime: dia.horarioTerminoChuva || '23:59',
+          categoryId: isRisco ? 'alerta_severo' : 'previsao_chuva',
+          categoryLabel: isRisco ? 'Alerta Risco' : 'Previsão',
+          location: localizacaoAtual.cidade,
+          statusBadge: {
+            text: isRisco ? 'Risco Chuva' : `${dia.precipitacaoMm} mm`,
+            variant: isRisco ? 'danger' : mm >= 10 ? 'warning' : 'info'
+          },
+          details: [
+            { label: 'Volume Estimado', value: `${dia.precipitacaoMm} mm` },
+            { label: 'Probabilidade', value: `${dia.probabilidadeChuvaPercent}%` },
+            { label: 'Condição', value: dia.descricaoClima },
+            { label: 'Janela Provável de Chuva', value: dia.janelaHorariaChuva || 'Acompanhar' },
+            { label: 'Temperaturas', value: `${dia.temperaturaMax}°C / ${dia.temperaturaMin}°C` },
+            { label: 'Segurança NR-35', value: dia.janelaManutencao === 'IDEAL' ? 'Trabalho em altura seguro' : 'Trabalho em telhado suspenso' }
+          ],
+          rawItem: dia
+        });
+      }
+    });
+
+    // 3. Registros de Goteiras
+    recordsGoteiras.forEach(g => {
+      const dataGoteira = g.dataVerificacao || g.dataSolicitacao || g.dataManutencao;
+      if (!dataGoteira || typeof dataGoteira !== 'string') return;
+      const dataIso = dataGoteira.includes('T') ? dataGoteira.split('T')[0] : dataGoteira;
+      const isConcluido = g.status === 'Concluído';
+
+      list.push({
+        id: `got_${g.id}`,
+        title: `⚠️ ${g.localRua} • ${g.numeroTerca}`,
+        subtitle: `${g.quadradoPosicao ? `Posição: ${g.quadradoPosicao} • ` : ''}Status: ${g.status}`,
+        date: dataIso,
+        categoryId: 'goteira_ocorrencia',
+        categoryLabel: 'Goteira',
+        location: `${g.localRua} - ${g.numeroTerca}`,
+        responsible: g.tecnicos && g.tecnicos.length > 0 ? g.tecnicos.join(', ') : 'Manutenção',
+        statusBadge: {
+          text: g.status,
+          variant: isConcluido ? 'success' : g.status === 'Em Andamento' ? 'warning' : 'danger'
+        },
+        details: [
+          { label: 'Local / Rua', value: g.localRua },
+          { label: 'Número da Terça', value: g.numeroTerca },
+          { label: 'Posição / Quadrado', value: g.quadradoPosicao || 'N/A' },
+          { label: 'Status do Reparo', value: g.status },
+          { label: 'Prioridade', value: g.prioridade },
+          { label: 'Técnicos', value: g.tecnicos?.join(', ') || 'Não informado' },
+          { label: 'Observações', value: g.observacoes || 'N/A' }
+        ],
+        rawItem: g
+      });
+    });
+
+    return list;
+  }, [registrosPluv, previsao?.diasMes, previsao?.dias, recordsGoteiras, localizacaoAtual.cidade]);
+
+  // Helper para nome do dia da semana
+  const getDiaSemanaExtenso = (dateStr: string): string => {
+    try {
+      if (!dateStr || typeof dateStr !== 'string' || !dateStr.includes('-')) return 'Dia';
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const date = new Date(y, m - 1, d);
+      const dias = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+      return dias[date.getDay()] || 'Dia';
+    } catch {
+      return 'Dia';
+    }
+  };
+
+  // Manipulador de clique em evento no Calendário Outlook (Modal Único Unificado)
+  const handleOutlookEventClick = (event: OutlookCalendarEvent) => {
+    if (event.categoryId === 'medicao_real' && event.rawItem) {
+      setEditingRecord(event.rawItem as PluviometroRegistro);
+      setIsModalOpen(true);
+    } else if (event.categoryId === 'goteira_ocorrencia' && event.rawItem) {
+      const g = event.rawItem as GoteiraRecord;
+      const targetDate = g.dataVerificacao || g.dataSolicitacao || event.date;
+      const diaCorrespondente = previsao?.diasMes?.find(d => d.data === targetDate) || previsao?.dias?.find(d => d.data === targetDate);
+      if (diaCorrespondente) {
+        setSelectedDiaCalendario(diaCorrespondente);
+      } else if (targetDate) {
+        setSelectedDiaCalendario({
+          data: targetDate,
+          diaSemana: getDiaSemanaExtenso(targetDate),
+          temperaturaMax: 28,
+          temperaturaMin: 18,
+          precipitacaoMm: 0,
+          probabilidadeChuvaPercent: 0,
+          codigoClima: 1,
+          descricaoClima: 'Registro de Ocorrência',
+          iconeClima: 'Cloud',
+          janelaManutencao: 'IDEAL',
+          alertaMensagem: `Ocorrência registrada no armazém: ${g.localRua} - ${g.numeroTerca} (${g.status})`,
+          janelaHorariaChuva: 'Sem chuva prevista'
+        });
+      }
+    } else if (event.categoryId === 'previsao_chuva' && event.rawItem) {
+      setSelectedDiaCalendario(event.rawItem as PrevisaoClimaDia);
+    } else if (event.rawItem && (event.rawItem as PrevisaoClimaDia).data) {
+      setSelectedDiaCalendario(event.rawItem as PrevisaoClimaDia);
+    } else if (event.date) {
+      const diaCorrespondente = previsao?.diasMes?.find(d => d.data === event.date) || previsao?.dias?.find(d => d.data === event.date);
+      if (diaCorrespondente) {
+        setSelectedDiaCalendario(diaCorrespondente);
+      } else {
+        setSelectedDiaCalendario({
+          data: event.date,
+          diaSemana: getDiaSemanaExtenso(event.date),
+          temperaturaMax: 28,
+          temperaturaMin: 18,
+          precipitacaoMm: 0,
+          probabilidadeChuvaPercent: 0,
+          codigoClima: 1,
+          descricaoClima: 'Consulta de Data',
+          iconeClima: 'Cloud',
+          janelaManutencao: 'IDEAL',
+          alertaMensagem: 'Sem alertas meteorológicos cadastrados para esta data.',
+          janelaHorariaChuva: 'Sem chuva prevista'
+        });
+      }
+    }
+  };
+  
+  // Busca de Localização / Cidades
+  const [isEditingLocation, setIsEditingLocation] = useState(false);
+  const [searchCidadeQuery, setSearchCidadeQuery] = useState('');
+  const [cidadesSugeridas, setCidadesSugeridas] = useState<LocalizacaoUnidade[]>([]);
+  const [isSearchingCities, setIsSearchingCities] = useState(false);
+
+  // Carrega previsão do tempo na montagem ou ao alterar localização / provedor
+  useEffect(() => {
+    carregarPrevisao(localizacaoAtual, provedorClima);
+  }, [localizacaoAtual]);
+
+  const carregarPrevisao = async (loc: LocalizacaoUnidade, provOverride?: WeatherProvider) => {
+    const prov = provOverride || provedorClima;
+    const cached = weatherService.getCachedPrevisao(loc, prov);
+    if (cached) {
+      setPrevisao(cached);
+    } else {
+      setIsLoadingPrevisao(true);
+    }
+    try {
+      const data = await weatherService.getPrevisao(loc, prov);
+      setPrevisao(data);
+    } catch (err: any) {
+      console.warn('Erro ao carregar previsão:', err);
+    } finally {
+      setIsLoadingPrevisao(false);
+    }
+  };
+
+  const handleTrocarProvedor = (prov: WeatherProvider) => {
+    if (prov === provedorClima) return;
+    weatherService.setProvider(prov);
+    setProvedorClima(prov);
+    carregarPrevisao(localizacaoAtual, prov);
+    notify.info(`Modelo de previsão alterado para: ${prov === 'windy' ? 'Windy (ECMWF IFS 0.25°)' : 'Meteoblue (Consenso MultiModel)'}`);
+  };
+
+  // Busca cidades ao digitar
+  const handleSearchCidade = async (query: string) => {
+    setSearchCidadeQuery(query);
+    if (!query || query.trim().length < 2) {
+      setCidadesSugeridas([]);
+      return;
+    }
+    setIsSearchingCities(true);
+    try {
+      const results = await weatherService.buscarCidades(query);
+      setCidadesSugeridas(results);
+    } catch (e) {
+      console.warn(e);
+    } finally {
+      setIsSearchingCities(false);
+    }
+  };
+
+  const handleSelectCidade = (loc: LocalizacaoUnidade) => {
+    weatherService.setLocalizacao(loc);
+    setLocalizacaoAtual(loc);
+    setIsEditingLocation(false);
+    setSearchCidadeQuery('');
+    setCidadesSugeridas([]);
+    notify.success(`Localização definida para: ${loc.nome}`);
+  };
+
+  // --- MÉTRICAS E KPIS PLUVIOMÉTRICOS ---
+  const kpis = useMemo(() => {
+    const now = new Date();
+    const currentMonthPrefix = now.toISOString().slice(0, 7); // "YYYY-MM"
+    const todayIso = now.toISOString().split('T')[0];
+
+    // 7 dias atrás
+    const seteDiasAtras = new Date(now);
+    seteDiasAtras.setDate(seteDiasAtras.getDate() - 7);
+    const seteDiasIso = seteDiasAtras.toISOString().split('T')[0];
+
+    let chuvaHoje = 0;
+    let chuvaMes = 0;
+    let chuvaSemana = 0;
+    let maiorPico = 0;
+    let diasComChuvaSet = new Set<string>();
+
+    registrosPluv.forEach(r => {
+      const v = Number(r.volumeMm) || 0;
+      if (r.data === todayIso) {
+        chuvaHoje += v;
+      }
+      if (r.data && r.data.startsWith(currentMonthPrefix)) {
+        chuvaMes += v;
+      }
+      if (r.data && r.data >= seteDiasIso) {
+        chuvaSemana += v;
+      }
+      if (v > maiorPico) {
+        maiorPico = v;
+      }
+      if (v > 0 && r.data) {
+        diasComChuvaSet.add(r.data);
+      }
+    });
+
+    // Próxima chuva na previsão
+    const proximoDiaComChuva = previsao?.dias?.find(d => d.precipitacaoMm > 2 || d.probabilidadeChuvaPercent >= 50);
+
+    return {
+      chuvaHoje: Number(chuvaHoje.toFixed(1)),
+      chuvaMes: Number(chuvaMes.toFixed(1)),
+      chuvaSemana: Number(chuvaSemana.toFixed(1)),
+      maiorPico: Number(maiorPico.toFixed(1)),
+      diasComChuvaTotal: diasComChuvaSet.size,
+      proximoDiaComChuva
+    };
+  }, [registrosPluv, previsao]);
+
+  // --- DADOS PARA O GRÁFICO HISTÓRICO DE CHUVA ---
+  const chartDataHistorico = useMemo(() => {
+    // Agrupa chuvas por dia
+    const map = new Map<string, number>();
+
+    registrosPluv.forEach(r => {
+      const d = r.data;
+      if (!d) return;
+      const cur = map.get(d) || 0;
+      map.set(d, cur + (Number(r.volumeMm) || 0));
+    });
+
+    // Ordena por data e pega os últimos 15 eventos
+    return Array.from(map.entries())
+      .map(([data, volume]) => {
+        const [y, m, dia] = (data && typeof data === 'string' && data.includes('-')) ? data.split('-') : ['', '', data || ''];
+        return {
+          data,
+          dataFmt: dia && m ? `${dia}/${m}` : data,
+          volume: Number(volume.toFixed(1))
+        };
+      })
+      .sort((a, b) => a.data.localeCompare(b.data))
+      .slice(-15);
+  }, [registrosPluv]);
+
+  // --- DADOS PARA O CRUZAMENTO ANALÍTICO: CHUVA X GOTEIRAS ---
+  const dadosCruzamento = useMemo(() => {
+    // Mapeamento de goteiras por data
+    const goteirasPorData = new Map<string, { criadas: number; concluidas: number }>();
+    recordsGoteiras.forEach(g => {
+      const dtVerif = g.dataVerificacao || g.dataSolicitacao;
+      if (dtVerif) {
+        const cur = goteirasPorData.get(dtVerif) || { criadas: 0, concluidas: 0 };
+        cur.criadas += 1;
+        goteirasPorData.set(dtVerif, cur);
+      }
+      if (g.dataManutencao) {
+        const cur = goteirasPorData.get(g.dataManutencao) || { criadas: 0, concluidas: 0 };
+        cur.concluidas += 1;
+        goteirasPorData.set(g.dataManutencao, cur);
+      }
+    });
+
+    // Mapeamento de chuvas por data
+    const chuvasPorData = new Map<string, { mm: number; intens?: IntensidadeChuva; notadas: number }>();
+    registrosPluv.forEach(p => {
+      if (!p.data) return;
+      const cur = chuvasPorData.get(p.data) || { mm: 0, notadas: 0 };
+      cur.mm += Number(p.volumeMm) || 0;
+      cur.notadas += Number(p.goteirasNotadas) || 0;
+      cur.intens = p.intensidade;
+      chuvasPorData.set(p.data, cur);
+    });
+
+    // Reúne todas as datas únicas com chuva ou com registro de goteiras
+    const allDates = new Set<string>();
+    chuvasPorData.forEach((_, d) => allDates.add(d));
+    goteirasPorData.forEach((_, d) => allDates.add(d));
+
+    const lista: CruzamentoChuvaGoteiraItem[] = [];
+
+    Array.from(allDates).sort().reverse().slice(0, 20).forEach(d => {
+      const ch = chuvasPorData.get(d);
+      const got = goteirasPorData.get(d);
+      const mm = ch ? Number(ch.mm.toFixed(1)) : 0;
+      const reportadas = (got?.criadas || 0) + (ch?.notadas || 0);
+      const reparadas = got?.concluidas || 0;
+
+      let impactoTelhado: 'NENHUM' | 'LEVE' | 'MODERADO' | 'CRITICO' = 'NENHUM';
+      if (mm > 30 || reportadas >= 5) {
+        impactoTelhado = 'CRITICO';
+      } else if (mm > 15 || reportadas >= 3) {
+        impactoTelhado = 'MODERADO';
+      } else if (mm > 0 || reportadas > 0) {
+        impactoTelhado = 'LEVE';
+      }
+
+      const [y, m, dia] = d.split('-');
+      lista.push({
+        data: d,
+        dataFmt: `${dia}/${m}/${y}`,
+        chuvaMm: mm,
+        intensidadeChuva: ch?.intens,
+        goteirasReportadas: reportadas,
+        goteirasPendentesNoDia: reportadas, // proxy representativo
+        goteirasReparadasNoDia: reparadas,
+        impactoTelhado
+      });
+    });
+
+    return lista;
+  }, [registrosPluv, recordsGoteiras]);
+
+  // Ícone Meteorológico dinâmico
+  const renderWeatherIcon = (iconName: string, size: number = 24, className: string = '') => {
+    switch (iconName) {
+      case 'Sun':
+        return <Sun size={size} className={`text-amber-500 ${className}`} />;
+      case 'SunMedium':
+        return <SunMedium size={size} className={`text-amber-500 ${className}`} />;
+      case 'CloudSun':
+        return <CloudSun size={size} className={`text-amber-400 ${className}`} />;
+      case 'Cloud':
+        return <Cloud size={size} className={`text-slate-400 ${className}`} />;
+      case 'CloudFog':
+        return <CloudFog size={size} className={`text-slate-400 ${className}`} />;
+      case 'CloudDrizzle':
+        return <CloudDrizzle size={size} className={`text-cyan-400 ${className}`} />;
+      case 'CloudRain':
+        return <CloudRain size={size} className={`text-blue-500 ${className}`} />;
+      case 'CloudLightning':
+        return <CloudLightning size={size} className={`text-purple-500 ${className}`} />;
+      default:
+        return <Cloud size={size} className={`text-slate-400 ${className}`} />;
+    }
+  };
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      
+      {/* BARRA SUPERIOR DE SUB-NAVEGAÇÃO E KPIS PRINCIPAIS */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-6 shadow-xl">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
+          
+          {/* Identificação do Módulo */}
+          <div className="flex items-center gap-3">
+            <div className="p-3 bg-gradient-to-br from-blue-500 to-cyan-600 text-white rounded-2xl shadow-md shadow-blue-500/20 shrink-0">
+              <CloudRain size={26} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
+                  Estação Pluviométrica e Clima
+                </h2>
+                <span className="bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 text-[10px] font-black px-2.5 py-0.5 rounded-full border border-blue-200 dark:border-blue-900/60">
+                  Tempo Real
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Monitoramento de precipitação (mm), previsão meteorológica e correlação com avarias de telhado
+              </p>
+            </div>
+          </div>
+
+          {/* Sub-Abas de Navegação */}
+          <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 self-start lg:self-center">
+            <button
+              type="button"
+              onClick={() => setSubVisao('registros')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                subVisao === 'registros'
+                  ? 'bg-blue-600 text-white shadow-md font-black'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+              }`}
+            >
+              <Droplets size={14} />
+              <span>1. Medições (mm)</span>
+              {registrosPluv.length > 0 && (
+                <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${subVisao === 'registros' ? 'bg-white/20' : 'bg-slate-300 dark:bg-slate-600'}`}>
+                  {registrosPluv.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSubVisao('previsao')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                subVisao === 'previsao'
+                  ? 'bg-blue-600 text-white shadow-md font-black'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+              }`}
+            >
+              <Sun size={14} />
+              <span>2. Calendário Meteorológico</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSubVisao('cruzamento')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                subVisao === 'cruzamento'
+                  ? 'bg-blue-600 text-white shadow-md font-black'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+              }`}
+            >
+              <TrendingUp size={14} />
+              <span>3. Cruzamento Chuva x Goteiras</span>
+            </button>
+          </div>
+
+        </div>
+
+        {/* 4 CARDS DE INDICADORES / KPIS PLUVIOMÉTRICOS */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 mt-5">
+          
+          {/* Card 1: Chuva Hoje */}
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Chuva Hoje
+              </span>
+              <Droplets size={16} className="text-blue-500" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-1.5">
+              <span className="text-2xl sm:text-3xl font-black font-mono text-slate-900 dark:text-white">
+                {kpis.chuvaHoje}
+              </span>
+              <span className="text-xs font-bold text-blue-600 dark:text-blue-400">
+                mm
+              </span>
+            </div>
+            <span className="text-[10px] text-slate-400 block mt-0.5">
+              {kpis.chuvaHoje > 0 ? 'Precipitação registrada hoje' : 'Sem chuva registrada hoje'}
+            </span>
+          </div>
+
+          {/* Card 2: Acumulado do Mês */}
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Acumulado do Mês
+              </span>
+              <Calendar size={16} className="text-cyan-500" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-1.5">
+              <span className="text-2xl sm:text-3xl font-black font-mono text-slate-900 dark:text-white">
+                {kpis.chuvaMes}
+              </span>
+              <span className="text-xs font-bold text-cyan-600 dark:text-cyan-400">
+                mm
+              </span>
+            </div>
+            <span className="text-[10px] text-slate-400 block mt-0.5">
+              {kpis.diasComChuvaTotal} {kpis.diasComChuvaTotal === 1 ? 'dia com chuva' : 'dias com chuva'} no histórico
+            </span>
+          </div>
+
+          {/* Card 3: Janela de Manutenção de Telhado */}
+          <div className={`p-4 rounded-2xl border transition-all ${
+            kpis.proximoDiaComChuva
+              ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800/60'
+              : 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800/60'
+          }`}>
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                Janela de Telhado
+              </span>
+              {kpis.proximoDiaComChuva ? (
+                <ShieldAlert size={16} className="text-amber-600 dark:text-amber-400" />
+              ) : (
+                <ShieldCheck size={16} className="text-emerald-600 dark:text-emerald-400" />
+              )}
+            </div>
+            <div className="mt-2">
+              <span className={`text-xs sm:text-sm font-black block ${
+                kpis.proximoDiaComChuva ? 'text-amber-800 dark:text-amber-200' : 'text-emerald-800 dark:text-emerald-200'
+              }`}>
+                {kpis.proximoDiaComChuva ? 'Risco de Chuva Próxima' : 'Tempo Firme (Janela Segura)'}
+              </span>
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                {kpis.proximoDiaComChuva 
+                  ? `Chuva prevista em ${kpis.proximoDiaComChuva.diaSemana} (${kpis.proximoDiaComChuva.precipitacaoMm}mm)`
+                  : 'Sem risco iminente de chuva para reparo'}
+              </span>
+            </div>
+          </div>
+
+          {/* Card 4: Localização Atual */}
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Unidade / Radar
+              </span>
+              <MapPin size={16} className="text-rose-500" />
+            </div>
+            <div className="mt-1.5">
+              <span className="text-sm font-bold text-slate-800 dark:text-slate-200 block truncate" title={localizacaoAtual.nome}>
+                {localizacaoAtual.cidade} - {localizacaoAtual.estado || 'SP'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsEditingLocation(true)}
+                className="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer flex items-center gap-1 mt-0.5"
+              >
+                <span>Alterar Localização</span>
+                <ChevronRight size={10} />
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+        {/* POP-UP / SELETOR DE LOCALIZAÇÃO */}
+        {isEditingLocation && (
+          <div className="mt-4 p-4 rounded-2xl bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 animate-fade-in">
+            <div className="flex items-center justify-between mb-2">
+              <h4 className="text-xs font-bold text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
+                <MapPin size={14} className="text-blue-600" />
+                <span>Configurar Endereço / Cidade para a Previsão Meteorológica</span>
+              </h4>
+              <button
+                type="button"
+                onClick={() => setIsEditingLocation(false)}
+                className="text-xs text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 cursor-pointer"
+              >
+                Fechar
+              </button>
+            </div>
+
+            <div className="relative">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
+              <input
+                type="text"
+                value={searchCidadeQuery}
+                onChange={(e) => handleSearchCidade(e.target.value)}
+                placeholder="Digite o nome da cidade ou município (ex: Pirajuí, Marília, Bauru, Santos)..."
+                autoFocus
+                className="w-full pl-10 pr-4 py-2 bg-white dark:bg-slate-900 border border-blue-300 dark:border-blue-800 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              />
+            </div>
+
+            {/* Sugestões de Cidades */}
+            {cidadesSugeridas.length > 0 && (
+              <div className="mt-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-lg divide-y divide-slate-100 dark:divide-slate-800 max-h-48 overflow-y-auto">
+                {cidadesSugeridas.map((cidade, idx) => (
+                  <button
+                    key={`${cidade.nome}-${idx}`}
+                    type="button"
+                    onClick={() => handleSelectCidade(cidade)}
+                    className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-800 flex items-center justify-between cursor-pointer"
+                  >
+                    <span>{cidade.nome}</span>
+                    <span className="text-[10px] text-slate-400">
+                      Lat: {cidade.latitude.toFixed(2)}, Lon: {cidade.longitude.toFixed(2)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+      </div>
+
+      {/* ========================================================================= */}
+      {/* SUB-VISÃO 1: REGISTRO DE MEDIÇÕES DO PLUVIÔMETRO */}
+      {/* ========================================================================= */}
+      {subVisao === 'registros' && (
+        <div className="space-y-6">
+          
+          {/* Barra de Ações: Botão Novo Registro + Gráfico */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Histórico de Medições do Pluviômetro
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Lançamento manual de pluviômetros físicos de tubo ou estação digital local
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditingRecord(null);
+                setIsModalOpen(true);
+              }}
+              className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700 text-white font-bold text-xs shadow-md shadow-blue-500/20 active:scale-95 transition flex items-center gap-2 cursor-pointer self-start sm:self-auto"
+            >
+              <Plus size={16} />
+              <span>Novo Apontamento de Chuva (mm)</span>
+            </button>
+          </div>
+
+          {/* Gráfico de Volume Diário de Chuva (Recharts) */}
+          {chartDataHistorico.length > 0 && (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-xl">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                  <BarChart3 size={18} className="text-blue-500" />
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Precipitação Diária (mm de chuva por dia)
+                  </h4>
+                </div>
+                <span className="text-xs text-slate-400">Últimos {chartDataHistorico.length} registros</span>
+              </div>
+
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartDataHistorico} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.2} />
+                    <XAxis dataKey="dataFmt" tick={{ fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11 }} />
+                    <Tooltip 
+                      formatter={(val: any) => [`${val} mm`, 'Chuva']}
+                      labelFormatter={(label) => `Data: ${label}`}
+                      contentStyle={{ borderRadius: '12px', fontSize: '12px' }}
+                    />
+                    <Bar dataKey="volume" fill="#0284c7" radius={[6, 6, 0, 0]} name="Chuva (mm)" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+
+          {/* Tabela de Registros do Pluviômetro */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-xl overflow-hidden">
+            <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                Lançamentos Realizados ({registrosPluv.length})
+              </span>
+            </div>
+
+            {registrosPluv.length === 0 ? (
+              <div className="p-12 text-center text-slate-400 space-y-3">
+                <Droplets size={36} className="mx-auto text-slate-300 dark:text-slate-700" />
+                <p className="text-sm font-medium">Nenhum apontamento de chuva cadastrado no pluviômetro.</p>
+                <p className="text-xs">Clique no botão acima para registrar a primeira medição de precipitação em milímetros.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
+                  <thead className="bg-slate-50 dark:bg-slate-800/80 text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
+                    <tr>
+                      <th className="px-4 py-3">Data / Hora</th>
+                      <th className="px-4 py-3">Volume Medido</th>
+                      <th className="px-4 py-3">Intensidade</th>
+                      <th className="px-4 py-3">Duração</th>
+                      <th className="px-4 py-3">Goteiras Notadas</th>
+                      <th className="px-4 py-3">Observações</th>
+                      <th className="px-4 py-3">Responsável</th>
+                      <th className="px-4 py-3 text-right">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {registrosPluv.map((reg) => {
+                      const intensidadeBadge: Record<IntensidadeChuva, { label: string; bg: string }> = {
+                        FRACA: { label: 'Fraca / Garoa', bg: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' },
+                        MODERADA: { label: 'Moderada', bg: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300' },
+                        FORTE: { label: 'Forte', bg: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' },
+                        TEMPESTADE: { label: 'Tempestade', bg: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300' }
+                      };
+                      const badge = intensidadeBadge[reg.intensidade] || intensidadeBadge.MODERADA;
+
+                      return (
+                        <tr key={reg.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition">
+                          <td className="px-4 py-3 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                            {reg.data.split('-').reverse().join('/')} {reg.hora ? `às ${reg.hora}` : ''}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <span className="font-mono font-black text-sm text-blue-600 dark:text-blue-400">
+                              {reg.volumeMm} mm
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${badge.bg}`}>
+                              {badge.label}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            {reg.duracaoHoras ? `${reg.duracaoHoras}h` : '—'}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            {reg.goteirasNotadas !== undefined && reg.goteirasNotadas !== null ? (
+                              <span className={`font-bold ${Number(reg.goteirasNotadas) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400'}`}>
+                                {reg.goteirasNotadas} {reg.goteirasNotadas === 1 ? 'goteira' : 'goteiras'}
+                              </span>
+                            ) : '—'}
+                          </td>
+                          <td className="px-4 py-3 max-w-xs truncate" title={reg.observacoes}>
+                            {reg.observacoes || '—'}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            {reg.responsavel}
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingRecord(reg);
+                                  setIsModalOpen(true);
+                                }}
+                                className="p-1 text-slate-400 hover:text-blue-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                                title="Editar medição"
+                              >
+                                <Edit3 size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (window.confirm(`Excluir a medição de ${reg.volumeMm}mm do dia ${reg.data}?`)) {
+                                    onDeletePluv(reg.id);
+                                  }
+                                }}
+                                className="p-1 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950 transition"
+                                title="Excluir medição"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* SUB-VISÃO 2: PREVISÃO DO TEMPO & CALENDÁRIO MENSAL DO TELHADO */}
+      {/* ========================================================================= */}
+      {subVisao === 'previsao' && (
+        <div className="space-y-6">
+          
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 rounded-3xl shadow-sm">
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+                  {modoPrevisao === '7dias' 
+                    ? 'Previsão Meteorológica (7 Dias)' 
+                    : `Grade Meteorológica Completa: ${previsao?.mesAno || 'Mês Corrente'}`}
+                </h3>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-100 dark:bg-cyan-950 text-cyan-700 dark:text-cyan-300">
+                  {modoPrevisao === '7dias' ? 'Visão Rápida' : 'Mês Inteiro'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                {modoPrevisao === '7dias' 
+                  ? 'Monitoramento diário com foco nos próximos 7 dias para planejamento de manutenções imediatas.' 
+                  : 'Visão integral do dia 1º ao último dia do mês com histórico, previsões e janelas operacionais de telhado.'}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+              {/* Seletor de Modelo / API de Previsão */}
+              <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => handleTrocarProvedor('meteoblue')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                    provedorClima === 'meteoblue'
+                      ? 'bg-gradient-to-r from-blue-600 to-cyan-600 text-white shadow-sm font-black'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                  title="Meteoblue: Consenso inteligente MultiModel com IA para microrregiões. Modelo mais preciso do mundo para volume e probabilidade de chuva"
+                >
+                  <span>🔵</span>
+                  <span>Meteoblue</span>
+                  <span className="text-[9px] bg-amber-400 text-slate-950 font-black px-1.5 py-0.2 rounded-full uppercase tracking-tighter">
+                    Mais Preciso
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleTrocarProvedor('windy')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                    provedorClima === 'windy'
+                      ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-sm font-black'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                  title="Windy: Modelo europeu ECMWF IFS 0.25°, líder global em ventanias, frentes frias e radar ao vivo"
+                >
+                  <span>🌪️</span>
+                  <span>Windy (ECMWF)</span>
+                </button>
+              </div>
+
+              {/* Botão Alertas WhatsApp (Defesa Civil do Armazém) */}
+              <button
+                type="button"
+                onClick={() => setIsAlertasModalOpen(true)}
+                className={`relative px-3.5 py-1.5 rounded-xl border text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs ${
+                  alertaMeteorologico?.alertaGeralAtivo
+                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500 font-black animate-pulse'
+                    : 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                }`}
+                title="Configurar e disparar alertas preventivos no grupo do WhatsApp (Defesa Civil)"
+              >
+                <BellRing size={14} className={alertaMeteorologico?.alertaGeralAtivo ? 'animate-bounce' : ''} />
+                <span>Alertas WhatsApp</span>
+                {alertaMeteorologico?.alertaGeralAtivo && (
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500 border-2 border-white dark:border-slate-900 absolute -top-1 -right-1" />
+                )}
+              </button>
+
+              {/* Botão Radar Windy ao Vivo */}
+              <button
+                type="button"
+                onClick={() => setIsRadarModalOpen(true)}
+                className="px-3 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-100 dark:bg-orange-950/40 dark:hover:bg-orange-900/50 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-800 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+                title="Abrir mapa de radar meteorológico interativo do Windy com coordenadas da unidade"
+              >
+                <span>🛰️</span>
+                <span className="hidden sm:inline">Radar Windy</span>
+              </button>
+
+              {/* Seletor de Modo: 7 Dias vs Grade Mês */}
+              <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700">
+
+                <button
+                  type="button"
+                  onClick={() => setModoPrevisao('7dias')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                    modoPrevisao === '7dias'
+                      ? 'bg-blue-600 text-white shadow-sm font-black'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                  title="Exibir próximos 7 dias em cards"
+                >
+                  <Calendar size={14} />
+                  <span>7 Dias</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setModoPrevisao('calendario')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                    modoPrevisao === 'calendario'
+                      ? 'bg-blue-600 text-white shadow-sm font-black'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                  title="Exibir mês corrente em grade simples"
+                >
+                  <Layers size={14} />
+                  <span>Grade Mês</span>
+                </button>
+              </div>
+
+              {/* Botão Atualizar */}
+              <button
+                type="button"
+                onClick={() => carregarPrevisao(localizacaoAtual, provedorClima)}
+                disabled={isLoadingPrevisao}
+                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                title="Atualizar dados meteorológicos"
+              >
+                <RefreshCw size={14} className={isLoadingPrevisao ? 'animate-spin' : ''} />
+                <span className="hidden sm:inline">Atualizar</span>
+              </button>
+            </div>
+          </div>
+
+          {/* BANNER DE ALERTA PREVENTIVO DE DEFESA CIVIL DETECTADO */}
+          {alertaMeteorologico?.alertaGeralAtivo && (
+            <div className={`p-4 sm:p-5 rounded-3xl border shadow-lg transition-all animate-in fade-in slide-in-from-top-2 duration-300 ${
+              alertaMeteorologico.alertaGeralAtivo.nivel === 'ALERTA_MAXIMO'
+                ? 'bg-gradient-to-r from-rose-500/15 via-red-500/10 to-rose-500/5 border-rose-400 dark:border-rose-800 text-rose-950 dark:text-rose-100'
+                : alertaMeteorologico.alertaGeralAtivo.nivel === 'ALERTA_PREVENTIVO'
+                  ? 'bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/5 border-amber-400 dark:border-amber-800 text-amber-950 dark:text-amber-100'
+                  : 'bg-gradient-to-r from-blue-500/15 via-cyan-500/10 to-blue-500/5 border-blue-400 dark:border-blue-800 text-blue-950 dark:text-blue-100'
+            }`}>
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex items-start gap-3.5">
+                  <div className={`p-3 rounded-2xl shrink-0 shadow-sm ${
+                    alertaMeteorologico.alertaGeralAtivo.nivel === 'ALERTA_MAXIMO'
+                      ? 'bg-rose-600 text-white animate-pulse'
+                      : alertaMeteorologico.alertaGeralAtivo.nivel === 'ALERTA_PREVENTIVO'
+                        ? 'bg-amber-600 text-white'
+                        : 'bg-blue-600 text-white'
+                  }`}>
+                    <BellRing size={22} />
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-black/10 dark:bg-white/10 tracking-wide">
+                        {alertaMeteorologico.alertaGeralAtivo.periodoRotulo}
+                      </span>
+                      <h4 className="text-sm sm:text-base font-black tracking-tight">
+                        {alertaMeteorologico.alertaGeralAtivo.titulo}
+                      </h4>
+                    </div>
+                    <p className="text-xs mt-1 opacity-90 leading-relaxed font-medium">
+                      Previsão de <strong>{alertaMeteorologico.alertaGeralAtivo.volumeTotalMm} mm</strong> de chuva ({alertaMeteorologico.alertaGeralAtivo.probabilidadeMaxima}% prob.) em {localizacaoAtual.cidade} - {localizacaoAtual.estado}. {alertaMeteorologico.alertaGeralAtivo.motivosRisco.join(' • ')}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 self-end md:self-auto shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setIsAlertasModalOpen(true)}
+                    className="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black transition flex items-center gap-2 cursor-pointer shadow-md hover:shadow-lg"
+                  >
+                    <Send size={15} />
+                    <span>Disparar no WhatsApp</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {isLoadingPrevisao ? (
+            <div className="p-12 text-center text-slate-400 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800">
+              <RefreshCw size={28} className="animate-spin mx-auto mb-2 text-blue-500" />
+              <p className="text-xs font-medium">Consultando radar meteorológico da unidade...</p>
+            </div>
+          ) : !previsao?.dias || previsao.dias.length === 0 ? (
+            <div className="p-10 text-center text-slate-400 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800">
+              <AlertTriangle size={32} className="mx-auto mb-2 text-amber-500" />
+              <p className="text-sm font-bold">Não foi possível carregar a previsão no momento.</p>
+              <p className="text-xs mt-1">Verifique sua conexão ou tente atualizar novamente.</p>
+            </div>
+          ) : modoPrevisao === '7dias' ? (
+            /* ================= MODO 1: 7 DIAS EM CARDS DETALHADOS ================= */
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
+              {previsao.dias.map((dia, idx) => {
+                const isToday = idx === 0;
+                const isRisco = dia.janelaManutencao === 'RISCO_CHUVA';
+                const isAtencao = dia.janelaManutencao === 'ATENCAO';
+
+                return (
+                  <div
+                    key={dia.data}
+                    onClick={() => setSelectedDiaCalendario(dia)}
+                    className={`p-4 rounded-2xl border flex flex-col justify-between transition-all cursor-pointer hover:border-blue-400 dark:hover:border-blue-500 hover:shadow-md hover:scale-[1.02] ${
+                      isRisco
+                        ? 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/60 shadow-sm'
+                        : isAtencao
+                        ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/60'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-sm'
+                    }`}
+                    title="Clique para ver detalhamento operacional completo em pop-up"
+                  >
+                    <div>
+                      {/* Topo do Card: Dia da Semana e Data */}
+                      <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+                        <span className="text-xs font-black text-slate-900 dark:text-white uppercase">
+                          {isToday ? 'Hoje' : dia.diaSemana}
+                        </span>
+                        <span className="text-[10px] text-slate-400">
+                          {dia.data && dia.data.includes('-') ? dia.data.split('-').slice(1).reverse().join('/') : (dia.data || '')}
+                        </span>
+                      </div>
+
+                      {/* Ícone e Condição */}
+                      <div className="py-4 text-center">
+                        <div className="flex justify-center mb-2">
+                          {renderWeatherIcon(dia.iconeClima, 32)}
+                        </div>
+                        <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block truncate" title={dia.descricaoClima}>
+                          {dia.descricaoClima}
+                        </span>
+                        <div className="flex items-center justify-center gap-2 mt-1 text-xs font-medium text-slate-500">
+                          <span className="font-bold text-slate-900 dark:text-white">{dia.temperaturaMax}°</span>
+                          <span>/</span>
+                          <span>{dia.temperaturaMin}°</span>
+                        </div>
+                      </div>
+
+                      {/* Indicadores de Chuva */}
+                      <div className="bg-slate-100/70 dark:bg-slate-800/60 p-2.5 rounded-xl space-y-1 text-center">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-slate-500">Precipitação:</span>
+                          <span className="font-mono font-black text-blue-600 dark:text-blue-400">
+                            {dia.precipitacaoMm} mm
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-slate-500">Probabilidade:</span>
+                          <span className="font-bold text-slate-700 dark:text-slate-300">
+                            {dia.probabilidadeChuvaPercent}%
+                          </span>
+                        </div>
+                        {dia.janelaHorariaChuva && dia.janelaHorariaChuva !== 'Sem chuva prevista' && (
+                          <div className="pt-1 mt-1 border-t border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between text-[10px]">
+                            <span className="text-blue-600 dark:text-blue-400 font-bold flex items-center gap-1">
+                              <Clock size={10} /> Janela:
+                            </span>
+                            <span className="font-bold text-slate-800 dark:text-slate-200 font-mono text-[9px]">
+                              {dia.janelaHorariaChuva}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Badge de Janela de Manutenção Operacional */}
+                    <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-center">
+                      <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md inline-block ${
+                        isRisco
+                          ? 'bg-rose-600 text-white'
+                          : isAtencao
+                          ? 'bg-amber-600 text-white'
+                          : 'bg-emerald-600 text-white'
+                      }`}>
+                        {isRisco ? 'Risco Chuva' : isAtencao ? 'Atenção' : 'Janela Ideal'}
+                      </span>
+                    </div>
+
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            /* ================= MODO 2: CALENDÁRIO DO MÊS INTEIRO ================= */
+            <div className="space-y-4">
+              
+              {/* Resumo Consolidado do Mês */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+                <div className="flex items-center gap-3">
+                  <div className="w-3 h-3 rounded-full bg-emerald-500 shrink-0" />
+                  <div>
+                    <span className="text-xs text-slate-500 dark:text-slate-400 block font-medium">Janelas Seguras</span>
+                    <span className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400">{resumoMensal.diasSeguros} dias</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <div className="w-3 h-3 rounded-full bg-amber-500 shrink-0" />
+                  <div>
+                    <span className="text-xs text-slate-500 dark:text-slate-400 block font-medium">Dias de Atenção</span>
+                    <span className="text-base sm:text-lg font-black text-amber-600 dark:text-amber-400">{resumoMensal.diasAtencao} dias</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <div className="w-3 h-3 rounded-full bg-rose-500 shrink-0" />
+                  <div>
+                    <span className="text-xs text-slate-500 dark:text-slate-400 block font-medium">Risco de Chuva</span>
+                    <span className="text-base sm:text-lg font-black text-rose-600 dark:text-rose-400">{resumoMensal.diasRisco} dias</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <div className="w-3 h-3 rounded-full bg-blue-500 shrink-0" />
+                  <div>
+                    <span className="text-xs text-slate-500 dark:text-slate-400 block font-medium">Precipitação Total</span>
+                    <span className="text-base sm:text-lg font-black text-blue-600 dark:text-blue-400">{resumoMensal.totalChuvaMm} mm</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Grade do Calendário Mensal */}
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-3 sm:p-5 shadow-sm">
+                
+                {/* Cabeçalho dos Dias da Semana */}
+                <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-black uppercase text-slate-500 dark:text-slate-400 pb-3 border-b border-slate-100 dark:border-slate-800">
+                  <span>Domingo</span>
+                  <span>Segunda</span>
+                  <span>Terça</span>
+                  <span>Quarta</span>
+                  <span>Quinta</span>
+                  <span>Sexta</span>
+                  <span>Sábado</span>
+                </div>
+
+                {/* Dias do Mês */}
+                <div className="grid grid-cols-7 gap-2 sm:gap-3 mt-3">
+                  {/* Padding de dias antes do dia 1º */}
+                  {Array.from({ length: calendarioMensalData.paddingStart }).map((_, i) => (
+                    <div 
+                      key={`pad-${i}`} 
+                      className="min-h-[110px] rounded-2xl bg-slate-50/50 dark:bg-slate-850/20 border border-dashed border-slate-200/60 dark:border-slate-800/40 opacity-30 pointer-events-none" 
+                    />
+                  ))}
+
+                  {/* Células de cada dia do mês */}
+                  {calendarioMensalData.dias.map((dia) => {
+                    const hojeIso = new Date().toISOString().split('T')[0];
+                    const isToday = dia.data === hojeIso;
+                    const isSelected = selectedDiaCalendario?.data === dia.data;
+                    const isRisco = dia.janelaManutencao === 'RISCO_CHUVA';
+                    const isAtencao = dia.janelaManutencao === 'ATENCAO';
+                    
+                    const medicaoReal = registrosPluv.find(r => r.data === dia.data);
+                    const goteirasNoDia = recordsGoteiras.filter(g => g.dataVerificacao === dia.data || g.dataSolicitacao === dia.data);
+                    const diaNum = dia.data && dia.data.includes('-') ? dia.data.split('-')[2] : (dia.data || dia.diaSemana || '');
+
+                    return (
+                      <div
+                        key={dia.data}
+                        onClick={() => setSelectedDiaCalendario(dia)}
+                        className={`min-h-[115px] sm:min-h-[125px] p-2 sm:p-2.5 rounded-2xl border flex flex-col justify-between transition-all cursor-pointer relative ${
+                          isSelected
+                            ? 'ring-2 ring-blue-500 bg-blue-50/80 dark:bg-blue-950/50 border-blue-400 shadow-md scale-[1.01]'
+                            : isToday
+                            ? 'border-blue-500 bg-blue-50/40 dark:bg-blue-950/20 shadow-xs ring-1 ring-blue-500/40'
+                            : isRisco
+                            ? 'bg-rose-50/50 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/40 hover:border-rose-300'
+                            : isAtencao
+                            ? 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/40 hover:border-amber-300'
+                            : 'bg-white dark:bg-slate-850/40 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                        }`}
+                      >
+                        {/* Topo: Número do dia e badge Hoje */}
+                        <div className="flex items-center justify-between">
+                          <span className={`text-xs sm:text-sm font-black ${isToday ? 'text-blue-600 dark:text-blue-400 font-extrabold' : 'text-slate-800 dark:text-slate-200'}`}>
+                            {diaNum}
+                          </span>
+                          {isToday && (
+                            <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded bg-blue-600 text-white shadow-xs">
+                              Hoje
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Ícone e Temperaturas */}
+                        <div className="my-1 flex items-center justify-between">
+                          <div className="scale-80 sm:scale-90 origin-left">
+                            {renderWeatherIcon(dia.iconeClima, 22)}
+                          </div>
+                          <div className="text-right text-[10px] sm:text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                            <span>{dia.temperaturaMax}°</span>
+                            <span className="text-slate-400 text-[9px] ml-0.5 font-normal">/{dia.temperaturaMin}°</span>
+                          </div>
+                        </div>
+
+                        {/* Chuva e Badges */}
+                        <div className="space-y-1 text-[9px] sm:text-[10px]">
+                          <div className="flex items-center justify-between font-mono">
+                            <span className="text-slate-400">Chuva:</span>
+                            <span className={`font-bold ${dia.precipitacaoMm > 0 ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400'}`}>
+                              {dia.precipitacaoMm} mm
+                            </span>
+                          </div>
+
+                          {/* Medição Real Pluviômetro */}
+                          {medicaoReal && (
+                            <div className="bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-200 px-1 py-0.5 rounded text-[8px] sm:text-[9px] font-black truncate" title={`Medição real no armazém: ${medicaoReal.volumeMm} mm`}>
+                              💧 {medicaoReal.volumeMm} mm real
+                            </div>
+                          )}
+
+                          {/* Goteiras reportadas */}
+                          {goteirasNoDia.length > 0 && (
+                            <div className="bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-200 px-1 py-0.5 rounded text-[8px] sm:text-[9px] font-black truncate">
+                              ⚠️ {goteirasNoDia.length} goteira{goteirasNoDia.length > 1 ? 's' : ''}
+                            </div>
+                          )}
+
+                          {/* Status Operacional */}
+                          <div className={`text-center py-0.5 rounded text-[8px] font-black uppercase tracking-wider ${
+                            isRisco ? 'bg-rose-600 text-white' : isAtencao ? 'bg-amber-600 text-white' : 'bg-emerald-600 text-white'
+                          }`}>
+                            {isRisco ? 'Risco Chuva' : isAtencao ? 'Atenção' : 'Janela Ideal'}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Card com Guia Prático Operacional para a Equipe de Manutenção */}
+          <div className="p-5 rounded-3xl bg-gradient-to-r from-blue-50 to-cyan-50 dark:from-slate-800 dark:to-slate-850 border border-blue-200 dark:border-slate-700 shadow-sm">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-blue-600 text-white shrink-0 mt-0.5">
+                <Info size={18} />
+              </div>
+              <div>
+                <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Diretrizes de Segurança & Janela de Manutenção no Telhado (NR-35)
+                </h4>
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                  • <strong>Sinal Verde (Janela Ideal):</strong> Dias sem previsão de chuva (0 mm e probabilidade &lt; 20%) são ideais para alocação da equipe de manutenção em altura, substituição de telhas translúcidas e vedação de terças.<br />
+                  • <strong>Sinal Vermelho (Risco de Chuva):</strong> Quando houver chuva prevista superior a 5 mm, é proibido o trabalho em altura por risco de escorregamento. A equipe deve posicionar lonas preventivas nas ruas com goteiras pendentes para resguardar as sacarias de café.
+                </p>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* SUB-VISÃO 3: CRUZAMENTO ANALÍTICO CHUVA X GOTEIRAS */}
+      {/* ========================================================================= */}
+      {subVisao === 'cruzamento' && (
+        <div className="space-y-6">
+          
+          <div>
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">
+              Cruzamento Analítico: Volume de Chuva x Ocorrência de Goteiras
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Correlação entre milímetros precipitados e sensibilidade das terças e ruas do armazém
+            </p>
+          </div>
+
+          {/* Gráfico Combinado: Chuva (mm) vs Goteiras Reportadas */}
+          {dadosCruzamento.length > 0 && (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-xl">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                  <TrendingUp size={18} className="text-blue-500" />
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Correlação Temporal: Precipitação (mm) vs Goteiras Notadas
+                  </h4>
+                </div>
+                <span className="text-xs text-slate-400">Histórico de eventos</span>
+              </div>
+
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart data={dadosCruzamento.slice().reverse()} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.2} />
+                    <XAxis dataKey="dataFmt" tick={{ fontSize: 11 }} />
+                    <YAxis yAxisId="left" tick={{ fontSize: 11 }} label={{ value: 'Chuva (mm)', angle: -90, position: 'insideLeft', fontSize: 10 }} />
+                    <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11 }} label={{ value: 'Goteiras', angle: 90, position: 'insideRight', fontSize: 10 }} />
+                    <Tooltip contentStyle={{ borderRadius: '12px', fontSize: '12px' }} />
+                    <Legend />
+                    <Bar yAxisId="left" dataKey="chuvaMm" fill="#0284c7" name="Chuva (mm)" radius={[4, 4, 0, 0]} />
+                    <Line yAxisId="right" type="monotone" dataKey="goteirasReportadas" stroke="#e11d48" strokeWidth={2.5} name="Goteiras Notadas" />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+
+          {/* Tabela de Eventos Cruzados */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-xl overflow-hidden">
+            <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                Matriz de Impacto por Evento Climático
+              </span>
+            </div>
+
+            {dadosCruzamento.length === 0 ? (
+              <div className="p-8 text-center text-slate-400 text-xs">
+                Ainda não há registros suficientes para cruzar dados de chuva com goteiras.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
+                  <thead className="bg-slate-50 dark:bg-slate-800/80 text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
+                    <tr>
+                      <th className="px-4 py-3">Data do Evento</th>
+                      <th className="px-4 py-3">Chuva no Pluviômetro</th>
+                      <th className="px-4 py-3">Intensidade</th>
+                      <th className="px-4 py-3">Goteiras Notadas</th>
+                      <th className="px-4 py-3">Reparos Concluídos</th>
+                      <th className="px-4 py-3">Impacto no Armazém</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {dadosCruzamento.map((item, idx) => {
+                      const impactoBadge: Record<string, { label: string; bg: string }> = {
+                        NENHUM: { label: 'Sem Ocorrências', bg: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' },
+                        LEVE: { label: 'Impacto Leve', bg: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300' },
+                        MODERADO: { label: 'Impacto Moderado', bg: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' },
+                        CRITICO: { label: 'Crítico / Alerta', bg: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300' }
+                      };
+                      const badge = impactoBadge[item.impactoTelhado] || impactoBadge.NENHUM;
+
+                      return (
+                        <tr key={`${item.data}-${idx}`} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition">
+                          <td className="px-4 py-3 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                            {item.dataFmt}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <span className="font-mono font-black text-sm text-blue-600 dark:text-blue-400">
+                              {item.chuvaMm} mm
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            {item.intensidadeChuva || '—'}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <span className={`font-bold ${item.goteirasReportadas > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400'}`}>
+                              {item.goteirasReportadas} {item.goteirasReportadas === 1 ? 'goteira' : 'goteiras'}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-emerald-600 dark:text-emerald-400 font-bold">
+                            {item.goteirasReparadasNoDia > 0 ? `${item.goteirasReparadasNoDia} reparadas` : '—'}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${badge.bg}`}>
+                              {badge.label}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+        </div>
+      )}
+
+      {/* MODAL DE NOVO APONTAMENTO DE CHUVA */}
+      <NovoRegistroChuvaModal
+        isOpen={isModalOpen}
+        onClose={() => {
+          setIsModalOpen(false);
+          setEditingRecord(null);
+        }}
+        onSave={async (registro) => {
+          if (editingRecord) {
+            await onUpdatePluv(editingRecord.id, registro);
+          } else {
+            await onAddPluv(registro);
+          }
+        }}
+        editingRecord={editingRecord}
+        proximoNumero={registrosPluv.length + 1}
+      />
+
+      {/* ========================================================================= */}
+      {/* MODAL POP-UP CENTRALIZADO: DETALHAMENTO DO DIA (PUXADO PARA FRENTE) */}
+      {/* ========================================================================= */}
+      {selectedDiaCalendario && (() => {
+        const rawDate = selectedDiaCalendario.data || (selectedDiaCalendario as any).dataVerificacao || (selectedDiaCalendario as any).dataSolicitacao || '';
+        const medicaoReal = rawDate ? registrosPluv.find(r => r.data === rawDate) : undefined;
+        const goteirasNoDia = rawDate 
+          ? recordsGoteiras.filter(g => g.dataVerificacao === rawDate || g.dataSolicitacao === rawDate)
+          : [];
+        const isRisco = selectedDiaCalendario.janelaManutencao === 'RISCO_CHUVA';
+        const isAtencao = selectedDiaCalendario.janelaManutencao === 'ATENCAO';
+        const parts = rawDate ? rawDate.split('-') : [];
+        const ano = parts[0] || String(new Date().getFullYear());
+        const mes = parts[1] || String(new Date().getMonth() + 1).padStart(2, '0');
+        const diaNum = parts[2] || String(new Date().getDate()).padStart(2, '0');
+        const nomesMeses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+        const mesIdx = Math.max(0, Math.min(11, Number(mes) - 1));
+        const dataPorExtenso = `${diaNum} de ${nomesMeses[mesIdx]} de ${ano}`;
+
+        return (
+          <div 
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-in fade-in duration-200"
+            onClick={() => setSelectedDiaCalendario(null)}
+          >
+            <div 
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header do Pop-up */}
+              <div className="p-5 bg-gradient-to-r from-slate-50 to-blue-50/50 dark:from-slate-800/80 dark:to-slate-850 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between">
+                <div className="flex items-center gap-3">
+                  <div className={`p-3 rounded-2xl shadow-sm ${
+                    isRisco 
+                      ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400' 
+                      : isAtencao 
+                      ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400' 
+                      : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400'
+                  }`}>
+                    {renderWeatherIcon(selectedDiaCalendario.iconeClima || 'Cloud', 28)}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+                        {dataPorExtenso}
+                      </h3>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                        {selectedDiaCalendario.diaSemana || 'Dia'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      <MapPin size={12} />
+                      <span>{localizacaoAtual.cidade} - {localizacaoAtual.estado}</span>
+                      <span>•</span>
+                      <span className="font-semibold text-blue-600 dark:text-blue-400">
+                        {provedorClima === 'windy' ? '🌪️ Windy (ECMWF IFS)' : '🔵 Meteoblue (MultiModel)'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedDiaCalendario(null)}
+                  className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800 transition cursor-pointer"
+                  title="Fechar"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              {/* Corpo do Pop-up */}
+              <div className="p-5 sm:p-6 space-y-4 max-h-[75vh] overflow-y-auto custom-scrollbar">
+                
+                {/* Condição Principal & Temperaturas */}
+                <div className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                  <div>
+                    <span className="text-[11px] uppercase font-black text-slate-400 tracking-wider">Condição Prevista</span>
+                    <p className="text-sm font-black text-slate-900 dark:text-white">{selectedDiaCalendario.descricaoClima || 'Condição Estável'}</p>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[11px] uppercase font-black text-slate-400 tracking-wider">Temperatura</span>
+                    <p className="text-sm font-mono font-black text-slate-900 dark:text-white">
+                      <span className="text-rose-500">{selectedDiaCalendario.temperaturaMax ?? 28}°C</span>
+                      <span className="text-slate-400 mx-1">/</span>
+                      <span className="text-blue-500">{selectedDiaCalendario.temperaturaMin ?? 18}°C</span>
+                    </p>
+                  </div>
+                </div>
+
+                {/* Métricas de Chuva */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3.5 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/40">
+                    <span className="text-[11px] font-bold text-blue-700 dark:text-blue-300 block">Precipitação Estimada</span>
+                    <span className="text-xl font-mono font-black text-blue-600 dark:text-blue-400">
+                      {selectedDiaCalendario.precipitacaoMm ?? 0} mm
+                    </span>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-cyan-50/70 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-900/40">
+                    <span className="text-[11px] font-bold text-cyan-700 dark:text-cyan-300 block">Probabilidade de Chuva</span>
+                    <span className="text-xl font-mono font-black text-cyan-600 dark:text-cyan-400">
+                      {selectedDiaCalendario.probabilidadeChuvaPercent ?? 0}%
+                    </span>
+                  </div>
+                </div>
+
+                {/* Janela Horária Prevista de Chuva (Início e Término) */}
+                <div className="p-3.5 rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <div className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-indigo-900 dark:text-indigo-200">
+                      <Clock size={15} className="text-indigo-600 dark:text-indigo-400" />
+                      <span>Janela Horária Prevista de Chuva</span>
+                    </div>
+                    {selectedDiaCalendario.janelaHorariaChuva && selectedDiaCalendario.janelaHorariaChuva !== 'Sem chuva prevista' && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-200/80 dark:bg-indigo-900/80 text-indigo-800 dark:text-indigo-200">
+                        Horário Provável
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-indigo-950 dark:text-indigo-100">
+                      {selectedDiaCalendario.janelaHorariaChuva && selectedDiaCalendario.janelaHorariaChuva !== 'Sem chuva prevista' ? (
+                        <span>🌧️ Precipitação estimada {selectedDiaCalendario.janelaHorariaChuva}</span>
+                      ) : (
+                        <span className="text-slate-500 dark:text-slate-400 font-normal">☀️ Sem ocorrência prevista de chuva para as 24h deste dia.</span>
+                      )}
+                    </div>
+                    {selectedDiaCalendario.horarioInicioChuva && selectedDiaCalendario.horarioTerminoChuva && (
+                      <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold shrink-0">
+                        <span className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shadow-2xs">
+                          Início: {selectedDiaCalendario.horarioInicioChuva}
+                        </span>
+                        <span className="text-slate-400">→</span>
+                        <span className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shadow-2xs">
+                          Término: {selectedDiaCalendario.horarioTerminoChuva}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Classificação Operacional e NR-35 */}
+                <div className={`p-4 rounded-2xl border ${
+                  isRisco
+                    ? 'bg-rose-50/80 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900/60'
+                    : isAtencao
+                    ? 'bg-amber-50/80 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900/60'
+                    : 'bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900/60'
+                }`}>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                      Janela Operacional de Telhado (NR-35)
+                    </span>
+                    <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${
+                      isRisco ? 'bg-rose-600 text-white' : isAtencao ? 'bg-amber-600 text-white' : 'bg-emerald-600 text-white'
+                    }`}>
+                      {isRisco ? 'Risco de Chuva' : isAtencao ? 'Atenção Operacional' : 'Janela Ideal'}
+                    </span>
+                  </div>
+                  <p className="text-xs font-medium text-slate-700 dark:text-slate-300 leading-relaxed">
+                    {selectedDiaCalendario.alertaMensagem || 'Tempo estável. Realize inspeções rotineiras de telhado e calhas.'}
+                  </p>
+                </div>
+
+                {/* Apontamentos do Armazém */}
+                <div className="space-y-2">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-slate-400 block">
+                    Apontamentos do Armazém Nesta Data
+                  </span>
+
+                  {medicaoReal ? (
+                    <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-2">
+                        <Droplets size={16} className="text-blue-500" />
+                        <span className="font-bold text-slate-800 dark:text-slate-200">Pluviômetro Físico Central:</span>
+                      </div>
+                      <span className="font-mono font-black text-blue-600 dark:text-blue-400">
+                        {medicaoReal.volumeMm} mm medidos ({medicaoReal.hora || 'Leitura diária'})
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 text-[11px] text-slate-400">
+                      Nenhuma medição manual de pluviômetro registrada para este dia.
+                    </div>
+                  )}
+
+                  {goteirasNoDia.length > 0 ? (
+                    <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs">
+                      <div className="flex items-center justify-between font-bold text-rose-700 dark:text-rose-300 mb-1">
+                        <div className="flex items-center gap-1.5">
+                          <AlertTriangle size={14} />
+                          <span>Goteiras Detectadas: {goteirasNoDia.length} ponto(s)</span>
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                        Registros de verificação ou prazo de conserto de goteira vinculados a esta data.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 text-[11px] text-slate-400">
+                      Nenhuma ocorrência de goteira vinculada a este dia.
+                    </div>
+                  )}
+                </div>
+
+              </div>
+
+              {/* Rodapé do Modal com Ações */}
+              <div className="p-4 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedDiaCalendario(null);
+                    setIsRadarModalOpen(true);
+                  }}
+                  className="px-3 py-2 rounded-xl bg-orange-100 hover:bg-orange-200 dark:bg-orange-950/50 dark:hover:bg-orange-900/50 text-orange-700 dark:text-orange-300 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <span>🛰️</span>
+                  <span>Ver no Radar Windy</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedDiaCalendario(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-xs font-bold transition cursor-pointer"
+                >
+                  Fechar Detalhes
+                </button>
+              </div>
+
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ========================================================================= */}
+      {/* MODAL DO RADAR WINDY AO VIVO */}
+      {/* ========================================================================= */}
+      {isRadarModalOpen && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-3 sm:p-5 animate-in fade-in duration-200"
+          onClick={() => setIsRadarModalOpen(false)}
+        >
+          <div 
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-5xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header do Radar */}
+            <div className="p-4 sm:p-5 bg-gradient-to-r from-orange-500/10 via-amber-500/5 to-slate-900/10 dark:from-orange-950/40 dark:to-slate-850 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-2xl bg-gradient-to-br from-orange-500 to-amber-600 text-white shadow-sm">
+                  <Wind size={22} />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+                      Radar Meteorológico ao Vivo - Windy
+                    </h3>
+                    <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-orange-100 dark:bg-orange-950 text-orange-700 dark:text-orange-300">
+                      ECMWF Interativo
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Monitoramento dinâmico de nuvens, chuvas e frentes frias sobre as coordenadas de <span className="font-bold text-slate-700 dark:text-slate-300">{localizacaoAtual.nome}</span> ({localizacaoAtual.latitude.toFixed(4)}, {localizacaoAtual.longitude.toFixed(4)})
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsRadarModalOpen(false)}
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800 transition cursor-pointer"
+                title="Fechar Radar"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Iframe Interativo do Windy */}
+            <div className="flex-1 min-h-[480px] sm:min-h-[540px] bg-slate-950 relative">
+              <iframe
+                title="Radar Windy da Unidade"
+                width="100%"
+                height="100%"
+                src={`https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=mm&metricTemp=°C&metricWind=km%2Fh&zoom=8&overlay=rain&product=ecmwf&level=surface&lat=${localizacaoAtual.latitude}&lon=${localizacaoAtual.longitude}`}
+                frameBorder="0"
+                className="w-full h-full min-h-[480px] sm:min-h-[540px]"
+                loading="lazy"
+              />
+            </div>
+
+            {/* Rodapé Informativo */}
+            <div className="p-3 sm:p-4 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+              <div className="flex items-center gap-2">
+                <Info size={14} className="text-blue-500 shrink-0" />
+                <span>Utilize a barra de reprodução e camadas do mapa para simular nuvens e trajetórias de chuva em tempo real.</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsRadarModalOpen(false)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-xs font-bold transition cursor-pointer self-end sm:self-auto"
+              >
+                Fechar Radar
+              </button>
+            </div>
+
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL DE ALERTAS METEOROLÓGICOS WHATSAPP (DEFESA CIVIL) */}
+      {/* ========================================================================= */}
+      <GoteirasAlertasWhatsAppModal
+        isOpen={isAlertasModalOpen}
+        onClose={() => setIsAlertasModalOpen(false)}
+        previsao={previsao}
+        localizacao={localizacaoAtual}
+      />
+
+    </div>
+  );
+};

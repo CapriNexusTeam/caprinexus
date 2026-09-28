@@ -1,0 +1,489 @@
+@import "./design-tokens.css";
+
+/* Global 90% scale requested: renders entire system with 10% more breathing room */
+html {
+  zoom: 0.9;
+}
+
+/* Layout symmetry: 100% width and height without artificial scrollbar gutters */
+html, body, #root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* Viewport scaling adjustments for 90% global zoom */
+.w-screen {
+  width: calc(100vw / 0.9) !important;
+}
+
+.h-screen {
+  height: calc(100vh / 0.9) !important;
+}
+
+.min-h-screen {
+  min-height: calc(100vh / 0.9) !important;
+}
+
+.max-h-screen {
+  max-height: calc(100vh / 0.9) !important;
+}
+
+/* ==========================================================================
+   GLOBAL TEXT SELECTION DISABLING
+   Impede seleção e marcação azul de textos ao passar/arrastar o mouse em todo o sistema.
+   Campos editáveis (input, textarea, contenteditable) permanecem 100% funcionais.
+   ========================================================================== */
+*, *::before, *::after {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+}
+
+::selection {
+  background: transparent;
+  color: inherit;
+}
+
+/* Preserva seleção e edição em campos de texto e formulários */
+input,
+textarea,
+[contenteditable="true"],
+[contenteditable="true"] *,
+.select-text,
+.select-all {
+  -webkit-user-select: text !important;
+  -moz-user-select: text !important;
+  -ms-user-select: text !important;
+  user-select: text !important;
+}
+
+input::selection,
+textarea::selection,
+[contenteditable="true"]::selection,
+.select-text::selection,
+.select-all::selection {
+  background: #3b82f6 !important;
+  color: #ffffff !important;
+}
+
+/* Hide HTML5 number spin arrows */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+/* Downward-only smooth animations (no sideways shifting) */
+@keyframes revealDown {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-reveal-down {
+  animation: revealDown 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* ==========================================================================
+   TALOS / CAPRI NEXUS BRAND GRADIENT & WAVE ANIMATION
+   Onda de luz/reflexo horizontal lenta e sutil entre amarelo/dourado e cinza/prata
+   ========================================================================== */
+
+@keyframes talosBrandWave {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+:root {
+  --talos-brand-gradient-bg: linear-gradient(
+    90deg,
+    #b45309 0%,
+    #d97706 15%,
+    #f59e0b 30%,
+    #94a3b8 48%,
+    #cbd5e1 55%,
+    #94a3b8 62%,
+    #f59e0b 80%,
+    #d97706 90%,
+    #b45309 100%
+  );
+}
+
+.dark,
+.is-welcome-theme {
+  --talos-brand-gradient-bg: linear-gradient(
+    90deg,
+    #d97706 0%,
+    #f59e0b 16%,
+    #fbbf24 30%,
+    #94a3b8 46%,
+    #cbd5e1 54%,
+    #94a3b8 62%,
+    #fbbf24 78%,
+    #f59e0b 90%,
+    #d97706 100%
+  );
+}
+
+.talos-brand-gradient {
+  background: var(--talos-brand-gradient-bg);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  color: transparent;
+  display: inline-block;
+  font-weight: 900;
+  text-transform: uppercase;
+  animation: talosBrandWave 8s ease-in-out infinite;
+  will-change: background-position;
+}
+
+/* ==========================================================================
+   TALOS HAMBURGER MENU BUTTON ANIMATED CONTOUR
+   Contorno arredondado com onda contínua de degradê amarelo/cinza circulando
+   Sincronizado em 8s com a paleta oficial da marca TALOS
+   ========================================================================== */
+
+@keyframes talosMenuContourRotate {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.talos-menu-btn-container {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  padding: 1.5px;
+  isolation: isolate;
+  transition: transform 0.25s ease;
+}
+
+.talos-menu-btn-contour {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: conic-gradient(
+    from 0deg,
+    #b45309 0deg,
+    #d97706 40deg,
+    #f59e0b 80deg,
+    #64748b 150deg,
+    #94a3b8 180deg,
+    #64748b 210deg,
+    #f59e0b 280deg,
+    #d97706 320deg,
+    #b45309 360deg
+  );
+  animation: talosMenuContourRotate 8s linear infinite;
+  opacity: 0.8;
+  transition: opacity 0.3s ease, filter 0.3s ease;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.dark .talos-menu-btn-contour,
+.talos-menu-btn-container.is-welcome .talos-menu-btn-contour {
+  background: conic-gradient(
+    from 0deg,
+    #d97706 0deg,
+    #f59e0b 35deg,
+    #fbbf24 75deg,
+    #94a3b8 145deg,
+    #cbd5e1 180deg,
+    #94a3b8 215deg,
+    #fbbf24 285deg,
+    #f59e0b 325deg,
+    #d97706 360deg
+  );
+  opacity: 0.85;
+}
+
+/* Sutil aura de brilho acompanhando o contorno */
+.talos-menu-btn-contour::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 9999px;
+  background: inherit;
+  filter: blur(4px);
+  opacity: 0.3;
+  transition: opacity 0.3s ease;
+}
+
+.talos-menu-btn-container:hover .talos-menu-btn-contour {
+  opacity: 1;
+  filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.45));
+}
+
+.talos-menu-btn-container:hover .talos-menu-btn-contour::before {
+  opacity: 0.6;
+}
+
+.talos-menu-btn-inner {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   TALOS BRAIN LIVING ANIMATION
+   Pulsação e respiração orgânica no cérebro com brilhos sinápticos nas conexões
+   ========================================================================== */
+
+@keyframes talosBrainPulse {
+  0%, 100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 12px rgba(14, 165, 233, 0.3)) drop-shadow(0 0 10px rgba(244, 63, 94, 0.25));
+  }
+  50% {
+    transform: scale(1.05);
+    filter: drop-shadow(0 0 20px rgba(14, 165, 233, 0.55)) drop-shadow(0 0 24px rgba(56, 189, 248, 0.65)) drop-shadow(0 0 16px rgba(244, 63, 94, 0.45));
+  }
+}
+
+@keyframes talosSynapseBlink {
+  0%, 100% {
+    opacity: 0.3;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+.talos-brain-living {
+  animation: talosBrainPulse 3.5s ease-in-out infinite;
+  will-change: transform, filter;
+}
+
+.talos-synapse-node {
+  animation: talosSynapseBlink 2.2s ease-in-out infinite;
+}
+
+.module-view-container {
+  padding: 0.75rem;
+  max-width: 1600px;
+  margin-left: auto;
+  margin-right: auto;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+@media (min-width: 640px) {
+  .module-view-container {
+    padding: 1.25rem;
+  }
+}
+@media (min-width: 1024px) {
+  .module-view-container {
+    padding: 1.75rem;
+  }
+}
+
+.module-view-padding {
+  padding: 0.75rem;
+}
+@media (min-width: 640px) {
+  .module-view-padding {
+    padding: 1.25rem;
+  }
+}
+@media (min-width: 1024px) {
+  .module-view-padding {
+    padding: 1.75rem;
+  }
+}
+
+/* --- Spacing Utilities mapped to Tokens --- */
+.gap-grid { gap: var(--space-grid); }
+.gap-content { gap: var(--space-content); }
+.p-card { padding: var(--space-card); }
+
+/* --- iOS Safe Area Utilities --- */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.pl-safe {
+  padding-left: env(safe-area-inset-left, 0px);
+}
+.pr-safe {
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* Mobile Touch & iOS Form Zoom Optimizations */
+@media (max-width: 640px) {
+  input, select, textarea {
+    font-size: 16px !important; /* Prevents auto-zoom in Safari iOS */
+  }
+  button, a {
+    touch-action: manipulation; /* Removes 300ms double-tap delay */
+  }
+}
+
+/* ==========================================================================
+   SCROLLBAR UNIVERSAL (SIDEBAR, PÁGINAS, ABAS E TABELAS)
+   Permite clique e arraste suave com mouse ou trackpad em qualquer navegador
+   ========================================================================== */
+
+.sidebar-scroll {
+  overflow-y: scroll !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+.custom-scroll {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Rolagem Horizontal Dedicada com Barra Visível e Arrastável para Abas */
+.tabs-scroll,
+.custom-scroll-x {
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+.tabs-scroll::-webkit-scrollbar,
+.custom-scroll-x::-webkit-scrollbar {
+  height: 6px !important;
+  width: 6px !important;
+  display: block !important;
+}
+
+.tabs-scroll::-webkit-scrollbar-track,
+.custom-scroll-x::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.12) !important;
+  border-radius: 9999px !important;
+}
+
+.dark .tabs-scroll::-webkit-scrollbar-track,
+.dark .custom-scroll-x::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border-radius: 9999px !important;
+}
+
+.tabs-scroll::-webkit-scrollbar-thumb,
+.custom-scroll-x::-webkit-scrollbar-thumb {
+  background: rgba(99, 102, 241, 0.45) !important;
+  border-radius: 9999px !important;
+  cursor: grab !important;
+}
+
+.tabs-scroll::-webkit-scrollbar-thumb:hover,
+.tabs-scroll::-webkit-scrollbar-thumb:active,
+.custom-scroll-x::-webkit-scrollbar-thumb:hover,
+.custom-scroll-x::-webkit-scrollbar-thumb:active {
+  background: rgba(99, 102, 241, 0.85) !important;
+  cursor: grabbing !important;
+}
+
+/* Largura da Scrollbar para WebKit (Chrome, Edge, Safari, Opera) */
+.custom-scroll::-webkit-scrollbar,
+.sidebar-scroll::-webkit-scrollbar,
+::-webkit-scrollbar {
+  width: 7px !important;
+  height: 7px !important;
+  display: block !important;
+}
+
+/* Fundo da Trilha (Sutilmente visível para dar referência visual perfeita dos cantos) */
+.custom-scroll::-webkit-scrollbar-track,
+.sidebar-scroll::-webkit-scrollbar-track,
+::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.25) !important;
+  border-radius: 9999px !important;
+}
+
+/* Pílula / Indicador de Rolagem (Thumb) - Tons Índigo/Slate idênticos ao menu lateral */
+.custom-scroll::-webkit-scrollbar-thumb,
+.sidebar-scroll::-webkit-scrollbar-thumb,
+::-webkit-scrollbar-thumb {
+  background: rgba(99, 102, 241, 0.5) !important;
+  border-radius: 9999px !important;
+  cursor: pointer !important;
+  min-height: 40px !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Destaque ao passar o mouse ou arrastar */
+.custom-scroll::-webkit-scrollbar-thumb:hover,
+.sidebar-scroll::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:hover,
+.custom-scroll::-webkit-scrollbar-thumb:active,
+.sidebar-scroll::-webkit-scrollbar-thumb:active,
+::-webkit-scrollbar-thumb:active {
+  background: rgba(99, 102, 241, 0.85) !important;
+}
+
+/* Adaptação suave para tema claro quando ativo */
+html:not(.dark) .custom-scroll::-webkit-scrollbar-track,
+html:not(.dark) .sidebar-scroll::-webkit-scrollbar-track,
+html:not(.dark) ::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.08) !important;
+}
+
+html:not(.dark) .custom-scroll::-webkit-scrollbar-thumb,
+html:not(.dark) .sidebar-scroll::-webkit-scrollbar-thumb,
+html:not(.dark) ::-webkit-scrollbar-thumb {
+  background: rgba(79, 70, 229, 0.5) !important;
+  border: 1px solid rgba(0, 0, 0, 0.05) !important;
+}
+html:not(.dark) .custom-scroll::-webkit-scrollbar-thumb:hover,
+html:not(.dark) .sidebar-scroll::-webkit-scrollbar-thumb:hover,
+html:not(.dark) ::-webkit-scrollbar-thumb:hover,
+html:not(.dark) .custom-scroll::-webkit-scrollbar-thumb:active,
+html:not(.dark) .sidebar-scroll::-webkit-scrollbar-thumb:active,
+html:not(.dark) ::-webkit-scrollbar-thumb:active {
+  background: rgba(79, 70, 229, 0.85) !important;
+}
+
+/* Suporte Firefox via @supports para não anular o ::-webkit-scrollbar no Chromium */
+@supports not selector(::-webkit-scrollbar) {
+  .custom-scroll,
+  .sidebar-scroll,
+  html,
+  body,
+  main {
+    scrollbar-width: thin !important;
+    scrollbar-color: rgba(99, 102, 241, 0.6) rgba(15, 23, 42, 0.25) !important;
+  }
+}
+
+

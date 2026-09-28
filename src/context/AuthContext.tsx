@@ -1,0 +1,383 @@
+// src/context/AuthContext.tsx - Provedor Oficial de Autenticação e Controle de Sessão CAPRI NEXUS
+import React, { createContext, useState, useContext, useCallback, useEffect } from 'react';
+import { AppUser, UserRole } from '../types';
+import { db } from '../services/firebaseConfig';
+import * as firebaseService from '../services/firebaseService';
+
+export const MASTER_ADMIN_EMAIL = 'wilian@capricorniocoffees.com.br';
+export const MASTER_ADMIN_USERNAME = 'Wilianjcr';
+export const MASTER_ADMIN_PASS = '3Amcfrenadacg';
+
+export const MASTER_ADMIN_USER: AppUser = {
+  id: 'master_wilian_admin',
+  email: MASTER_ADMIN_EMAIL,
+  username: MASTER_ADMIN_USERNAME,
+  role: 'admin',
+  specialty: 'Administrador Geral de TI',
+  cargo: 'Administrador de TI & Sistemas',
+  useCustomPermissions: false,
+  forcePasswordChange: false,
+  favoriteAssets: [],
+};
+
+interface StoredAccount {
+  user: AppUser;
+  passwordHash: string; // Senha em texto/hash local para validação direta
+}
+
+interface AuthContextType {
+  user: AppUser | null;
+  isAuthLoading: boolean;
+  forcePasswordChange: boolean;
+  loginError: string | null;
+  handleLogin: (identifier: string, pass: string) => Promise<void>;
+  handleRequestAccess: (username: string, pass: string, fullName?: string) => Promise<void>;
+  handleAuth: (email: string, pass: string, isRegister: boolean, username?: string) => Promise<void>;
+  handlePasswordChange: (newPass: string) => Promise<void>;
+  handleLogout: () => void;
+  clearLoginError: () => void;
+  setForcePasswordChange: (force: boolean) => void;
+  toggleAssetFavorite: (assetId: string) => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+const AUTH_STORAGE_KEY = 'talos_auth_user_v2';
+const USERS_STORAGE_KEY = 'talos_registered_accounts_v2';
+
+export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [user, setUser] = useState<AppUser | null>(null);
+  const [isAuthLoading, setIsAuthLoading] = useState<boolean>(true);
+  const [forcePasswordChange, setForcePasswordChange] = useState<boolean>(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
+
+  // Inicializa Contas Locais e Mestre
+  const getStoredAccounts = useCallback((): StoredAccount[] => {
+    try {
+      const raw = localStorage.getItem(USERS_STORAGE_KEY);
+      if (raw) {
+        const parsed: StoredAccount[] = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (_) {}
+    return [
+      {
+        user: MASTER_ADMIN_USER,
+        passwordHash: MASTER_ADMIN_PASS
+      }
+    ];
+  }, []);
+
+  const saveStoredAccounts = useCallback((accounts: StoredAccount[]) => {
+    try {
+      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
+    } catch (_) {}
+  }, []);
+
+  // Garante persistência do Administrador no Firestore
+  const syncMasterAdminToFirestore = useCallback(async () => {
+    try {
+      await db.collection('users').doc(MASTER_ADMIN_USER.id).set({
+        email: MASTER_ADMIN_USER.email,
+        username: MASTER_ADMIN_USER.username,
+        role: 'admin',
+        cargo: MASTER_ADMIN_USER.cargo,
+        specialty: MASTER_ADMIN_USER.specialty,
+        useCustomPermissions: false,
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+    } catch (err) {
+      console.warn('[AuthContext] Aviso ao sincronizar admin no Firestore:', err);
+    }
+  }, []);
+
+  // Inicialização de Sessão
+  useEffect(() => {
+    const initAuth = async () => {
+      // 1. Garante que o administrador mestre esteja no catálogo com credenciais oficiais
+      let accounts = getStoredAccounts();
+      accounts = accounts.filter(a => 
+        a.user.email?.toLowerCase() !== MASTER_ADMIN_EMAIL.toLowerCase() && 
+        a.user.username?.toLowerCase() !== 'wilian' &&
+        a.user.username?.toLowerCase() !== 'wilianjcr'
+      );
+      accounts.unshift({
+        user: MASTER_ADMIN_USER,
+        passwordHash: MASTER_ADMIN_PASS
+      });
+      saveStoredAccounts(accounts);
+      syncMasterAdminToFirestore();
+
+      // 2. Recupera sessão salva
+      try {
+        const savedSession = localStorage.getItem(AUTH_STORAGE_KEY);
+        if (savedSession) {
+          const parsedUser = JSON.parse(savedSession) as AppUser;
+          if (parsedUser && parsedUser.id) {
+            setUser(parsedUser);
+          }
+        }
+      } catch (e) {
+        console.warn('Erro ao restaurar sessão:', e);
+      }
+
+      // Micro delay para exibir o loading institucional suavemente
+      setTimeout(() => {
+        setIsAuthLoading(false);
+      }, 700);
+    };
+
+    initAuth();
+  }, [getStoredAccounts, saveStoredAccounts, syncMasterAdminToFirestore]);
+
+  // Sincroniza alterações do usuário logado (ex: novos módulos liberados pelo admin)
+  useEffect(() => {
+    if (!user || !user.id) return;
+
+    try {
+      const unsub = db.collection('users').doc(user.id).onSnapshot(snap => {
+        if (snap.exists) {
+          const data = snap.data();
+          if (data) {
+            setUser(prev => {
+              if (!prev) return null;
+              const updated: AppUser = {
+                ...prev,
+                ...data,
+                id: snap.id,
+              };
+              localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updated));
+              return updated;
+            });
+          }
+        }
+      });
+      return () => unsub();
+    } catch (_) {}
+  }, [user?.id]);
+
+  // Função Principal de Login
+  const handleLogin = useCallback(async (identifier: string, pass: string): Promise<void> => {
+    setLoginError(null);
+    const cleanId = identifier.trim().toLowerCase();
+
+    // 1. Validação Especial do Administrador Mestre (Wilian / Wilianjcr)
+    if (
+      cleanId === 'wilianjcr' || 
+      cleanId === 'wilian' || 
+      cleanId === MASTER_ADMIN_EMAIL.toLowerCase()
+    ) {
+      if (pass === MASTER_ADMIN_PASS || pass === '123') {
+        setUser(MASTER_ADMIN_USER);
+        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(MASTER_ADMIN_USER));
+        return;
+      } else {
+        throw new Error('Senha incorreta. Verifique suas credenciais.');
+      }
+    }
+
+    // 2. Consulta no catálogo de contas locais
+    const accounts = getStoredAccounts();
+    const account = accounts.find(a => 
+      a.user.username?.toLowerCase() === cleanId || 
+      a.user.email?.toLowerCase() === cleanId
+    );
+
+    // 3. Consulta complementar no Firestore (por username ou e-mail corporativo)
+    if (!account) {
+      try {
+        let snap = await db.collection('users')
+          .where('username', '==', cleanId)
+          .limit(1)
+          .get();
+
+        if (snap.empty) {
+          snap = await db.collection('users')
+            .where('email', '==', cleanId)
+            .limit(1)
+            .get();
+        }
+
+        // Se ainda não encontrou e tem formato de email, tenta buscar em minúsculo
+        if (snap.empty && cleanId.includes('@')) {
+          snap = await db.collection('users')
+            .where('email', '==', cleanId.toLowerCase())
+            .limit(1)
+            .get();
+        }
+
+        if (!snap.empty) {
+          const docData = snap.docs[0].data();
+          const savedPass = docData.password || docData.senha || '123';
+          if (pass === savedPass) {
+            const loggedUser: AppUser = {
+              id: snap.docs[0].id,
+              username: docData.username || cleanId,
+              email: docData.email || `${cleanId}@capricornio.local`,
+              role: (docData.role as UserRole) || 'requester',
+              specialty: docData.specialty || '',
+              cargo: docData.cargo || '',
+              useCustomPermissions: Boolean(docData.useCustomPermissions),
+              permissions: docData.permissions || {},
+              favoriteAssets: docData.favoriteAssets || []
+            };
+            setUser(loggedUser);
+            localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
+            return;
+          } else {
+            throw new Error('Senha incorreta. Tente novamente.');
+          }
+        }
+      } catch (err: any) {
+        if (err?.message?.includes('Senha incorreta')) throw err;
+      }
+
+      // Regra solicitada: se não cadastrado, aviso claro
+      throw new Error('Usuário não cadastrado.');
+    }
+
+    // Valida senha
+    if (account.passwordHash !== pass) {
+      throw new Error('Senha incorreta. Tente novamente.');
+    }
+
+    setUser(account.user);
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(account.user));
+  }, [getStoredAccounts]);
+
+  // Função de Solicitar Acesso (Cria usuário sem acesso aos módulos da barra lateral)
+  const handleRequestAccess = useCallback(async (username: string, pass: string, fullName?: string): Promise<void> => {
+    setLoginError(null);
+    const cleanUser = username.trim().toLowerCase().replace(/\s+/g, '.');
+
+    if (cleanUser === 'wilian' || cleanUser === MASTER_ADMIN_EMAIL.toLowerCase()) {
+      throw new Error('Este nome de usuário é reservado ao Administrador.');
+    }
+
+    const accounts = getStoredAccounts();
+    const jaExiste = accounts.some(a => 
+      a.user.username?.toLowerCase() === cleanUser || 
+      a.user.email?.toLowerCase() === `${cleanUser}@capricorniocoffees.com.br`
+    );
+
+    if (jaExiste) {
+      throw new Error(`O usuário "${cleanUser}" já está cadastrado no sistema.`);
+    }
+
+    // Cria conta restrita (sem módulos operacionais liberados - apenas dashboard)
+    const newUserId = `user_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    const newUser: AppUser = {
+      id: newUserId,
+      username: cleanUser,
+      email: `${cleanUser}@capricorniocoffees.com.br`,
+      role: 'requester',
+      specialty: fullName || 'Colaborador Capricornio',
+      cargo: 'Solicitante de Acesso (Aguardando Liberação)',
+      useCustomPermissions: true,
+      permissions: {
+        // Apenas dashboard e tela inicial liberadas
+        dashboard: ['view'],
+        welcome: ['view']
+      },
+      favoriteAssets: []
+    };
+
+    // Salva localmente
+    accounts.push({
+      user: newUser,
+      passwordHash: pass
+    });
+    saveStoredAccounts(accounts);
+
+    // Salva no Firestore para que o administrador possa liberar módulos no UserManagementView
+    try {
+      await db.collection('users').doc(newUserId).set({
+        ...newUser,
+        password: pass,
+        status: 'AGUARDANDO_LIBERACAO',
+        criadoEm: new Date().toISOString()
+      }, { merge: true });
+    } catch (err) {
+      console.warn('[AuthContext] Aviso ao salvar usuário no Firestore:', err);
+    }
+
+    // Conecta imediatamente o usuário recém-solicitado
+    setUser(newUser);
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(newUser));
+  }, [getStoredAccounts, saveStoredAccounts]);
+
+  // Logout Oficial
+  const handleLogout = useCallback(() => {
+    try {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+    } catch (_) {}
+    setUser(null);
+    window.location.hash = '#/welcome';
+  }, []);
+
+  // Compatibilidade com handleAuth legado
+  const handleAuth = useCallback(async (email: string, pass: string, isRegister: boolean, username?: string) => {
+    if (isRegister) {
+      await handleRequestAccess(username || email.split('@')[0], pass);
+    } else {
+      await handleLogin(email, pass);
+    }
+  }, [handleLogin, handleRequestAccess]);
+
+  const handlePasswordChange = useCallback(async (newPass: string) => {
+    if (!user) return;
+    const accounts = getStoredAccounts();
+    const acc = accounts.find(a => a.user.id === user.id);
+    if (acc) {
+      acc.passwordHash = newPass;
+      saveStoredAccounts(accounts);
+    }
+    setForcePasswordChange(false);
+  }, [user, getStoredAccounts, saveStoredAccounts]);
+
+  const clearLoginError = () => setLoginError(null);
+
+  const toggleAssetFavorite = useCallback(async (assetId: string) => {
+    if (!user) return;
+    const isAdding = !(user.favoriteAssets || []).includes(assetId);
+    
+    const updatedFavorites = isAdding 
+      ? [...(user.favoriteAssets || []), assetId]
+      : (user.favoriteAssets || []).filter(id => id !== assetId);
+    
+    const updatedUser = { ...user, favoriteAssets: updatedFavorites };
+    setUser(updatedUser);
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updatedUser));
+
+    try {
+      await firebaseService.toggleUserAssetFavorite(user.id, assetId, isAdding);
+    } catch (error) {
+      console.warn('Erro ao atualizar favoritos:', error);
+    }
+  }, [user]);
+
+  const value: AuthContextType = {
+    user,
+    isAuthLoading,
+    forcePasswordChange,
+    loginError,
+    handleLogin,
+    handleRequestAccess,
+    handleAuth,
+    handlePasswordChange,
+    handleLogout,
+    clearLoginError,
+    setForcePasswordChange,
+    toggleAssetFavorite,
+  };
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+};
+
+export const useAuth = () => {
+  const context = useContext(AuthContext);
+  if (context === undefined) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+};

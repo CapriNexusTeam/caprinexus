@@ -1,0 +1,283 @@
+import { ModuleContainer } from '../ModuleContainer';
+import { ModuleBanner } from '../ModuleBanner';
+import { ModuleTabs } from '../ModuleTabs';
+import React, { useState, useEffect } from 'react';
+import {
+  MovimentacaoArmazem,
+  ParametrosConfig,
+  QuadroLagData,
+  RuaArmazem
+} from './types';
+import {
+  DEFAULT_PARAMETROS,
+  DEFAULT_SEMANAS_MES,
+  INITIAL_QUADRO_LAG,
+  INITIAL_RUAS_ARMAZEM
+} from './constants';
+import { DashboardLagTab } from './tabs/DashboardLagTab';
+import { ControleRuasTab } from './tabs/ControleRuasTab';
+import { ResumoSetoresTab } from './tabs/ResumoSetoresTab';
+import { MapaArmazemTab } from './tabs/MapaArmazemTab';
+import { MovimentacoesTab } from './tabs/MovimentacoesTab';
+import { ParametrosTab } from './tabs/ParametrosTab';
+import { LeiaMeTab } from './tabs/LeiaMeTab';
+import {
+
+  LayoutDashboard,
+  Table,
+  PieChart,
+  Map,
+  ArrowLeftRight,
+  Settings,
+  BookOpen,
+  Warehouse,
+  Boxes,
+  RotateCcw
+} from 'lucide-react';
+
+const STORAGE_KEYS = {
+  RUAS: 'capricornio_lag_ruas_v1',
+  CONFIG: 'capricornio_lag_config_v1',
+  MOVIMENTACOES: 'capricornio_lag_movimentacoes_v1',
+  QUADRO_LAG: 'capricornio_lag_quadro_v1'
+};
+
+export const LogisticaArmazemModuleView: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<
+    'dashboard' | 'controle_ruas' | 'resumo_setores' | 'mapa' | 'movimentacoes' | 'parametros' | 'leia_me'
+  >('dashboard');
+
+  // Estado das Ruas (255 posições)
+  const [ruas, setRuas] = useState<RuaArmazem[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.RUAS);
+      if (saved !== null) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {
+      console.error('Erro ao carregar ruas salvas:', e);
+    }
+    return INITIAL_RUAS_ARMAZEM;
+  });
+
+  // Estado de Parâmetros
+  const [config, setConfig] = useState<ParametrosConfig>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.CONFIG);
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.error('Erro ao carregar configurações:', e);
+    }
+    return DEFAULT_PARAMETROS;
+  });
+
+  // Estado de Movimentações
+  const [movimentacoes, setMovimentacoes] = useState<MovimentacaoArmazem[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.MOVIMENTACOES);
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.error('Erro ao carregar movimentações salvas:', e);
+    }
+    return [];
+  });
+
+  // Estado do Quadro LAG (Quadro operacional diário)
+  const [quadroLag, setQuadroLag] = useState<QuadroLagData>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.QUADRO_LAG);
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.error('Erro ao carregar quadro LAG:', e);
+    }
+    return INITIAL_QUADRO_LAG;
+  });
+
+  // Persistência no LocalStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.RUAS, JSON.stringify(ruas));
+    } catch (e) {
+      console.error('Erro ao salvar ruas:', e);
+    }
+  }, [ruas]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.CONFIG, JSON.stringify(config));
+    } catch (e) {
+      console.error('Erro ao salvar config:', e);
+    }
+  }, [config]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.MOVIMENTACOES, JSON.stringify(movimentacoes));
+    } catch (e) {
+      console.error('Erro ao salvar movimentações:', e);
+    }
+  }, [movimentacoes]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.QUADRO_LAG, JSON.stringify(quadroLag));
+    } catch (e) {
+      console.error('Erro ao salvar quadro LAG:', e);
+    }
+  }, [quadroLag]);
+
+  // Manipuladores de Estado
+  const handleUpdateRua = (updatedRua: RuaArmazem) => {
+    setRuas(prev => prev.map(r => (r.id === updatedRua.id ? updatedRua : r)));
+  };
+
+  const handleBatchUpdateRuas = (updatedRuas: RuaArmazem[]) => {
+    setRuas(updatedRuas);
+  };
+
+  const handleResetAllRuas = () => {
+    if (window.confirm('Deseja zerar a ocupação de todas as 255 ruas do armazém?')) {
+      setRuas(prev => prev.map(r => ({ ...r, unidadesOcupadas: 0, loteAtual: undefined, tipoCafe: undefined })));
+    }
+  };
+
+  const handleAddMovimentacao = (novaMov: MovimentacaoArmazem) => {
+    setMovimentacoes(prev => [novaMov, ...prev]);
+
+    // Atualizar ocupação da rua correspondente
+    setRuas(prev =>
+      prev.map(r => {
+        if (r.codigo === novaMov.codigoRua) {
+          let novaOcupacao = r.unidadesOcupadas;
+          if (novaMov.tipo === 'Entrada') {
+            novaOcupacao = Math.min(r.capacidadeUnidades, r.unidadesOcupadas + novaMov.quantidade);
+          } else if (novaMov.tipo === 'Saída') {
+            novaOcupacao = Math.max(0, r.unidadesOcupadas - novaMov.quantidade);
+          }
+          return {
+            ...r,
+            unidadesOcupadas: novaOcupacao,
+            loteAtual: novaOcupacao > 0 ? novaMov.lote : undefined,
+            tipoCafe: novaOcupacao > 0 ? novaMov.tipoCafe : undefined
+          };
+        }
+        return r;
+      })
+    );
+  };
+
+  const handleDeleteMovimentacao = (id: string) => {
+    setMovimentacoes(prev => prev.filter(m => m.id !== id));
+  };
+
+  const handleClearMovimentacoes = () => {
+    if (window.confirm('Deseja limpar todo o histórico de movimentações do livro?')) {
+      setMovimentacoes([]);
+    }
+  };
+
+  const tabsConfig = [
+    { id: 'dashboard', label: 'Dashboard LAG', icon: LayoutDashboard },
+    { id: 'controle_ruas', label: 'Controle de Ruas (255)', icon: Table },
+    { id: 'resumo_setores', label: 'Resumo por Setores', icon: PieChart },
+    { id: 'mapa', label: 'Mapa do Armazém', icon: Map },
+    { id: 'movimentacoes', label: 'Movimentações', icon: ArrowLeftRight },
+    { id: 'parametros', label: 'Parâmetros e Fórmulas', icon: Settings },
+    { id: 'leia_me', label: 'Leia-me (Documentação)', icon: BookOpen }
+  ];
+
+  return (
+    <div className="relative min-h-screen">
+      {/* Background Exclusivo da aba Logística Armazém (35% Opacidade) */}
+      <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
+        <img 
+          src="/logistica_armazem_bg.jpg?v=1" 
+          alt="Logística do Armazém e Ruas LAG" 
+          className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]"
+        />
+        <div className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/65"></div>
+        <div className="absolute inset-0 bg-radial from-teal-500/5 via-transparent to-slate-950/70"></div>
+      </div>
+
+      <ModuleContainer className="relative z-10">
+        {/* Top Banner */}
+        <ModuleBanner
+          title="Logística do Armazém (Sistema LAG)"
+          subtitle="Gestão de capacidade, slotting, ocupação de pátio e plano de serviços de café da Capricornio Coffees."
+          badgeText="255 Ruas LAG"
+          icon={<Warehouse size={24} />}
+          themeColor="teal"
+          backgroundImage="/logistica_armazem_bg.jpg?v=1"
+        />
+
+      {/* Navegação de Abas do Módulo */}
+      <ModuleTabs
+        tabs={tabsConfig}
+        activeTab={activeTab}
+        onChange={(tabId) => setActiveTab(tabId as any)}
+        themeColor="teal"
+      />
+
+      {/* Conteúdo da Aba Selecionada */}
+      <div>
+        {activeTab === 'dashboard' && (
+          <DashboardLagTab
+            ruas={ruas}
+            config={config}
+            previsaoLag={quadroLag}
+            semanasMes={DEFAULT_SEMANAS_MES}
+            onUpdateConfig={setConfig}
+            onNavigateToTab={tabId => setActiveTab(tabId as any)}
+          />
+        )}
+
+        {activeTab === 'controle_ruas' && (
+          <ControleRuasTab
+            ruas={ruas}
+            config={config}
+            onUpdateRua={handleUpdateRua}
+            onBatchUpdateRuas={handleBatchUpdateRuas}
+            onResetAllRuas={handleResetAllRuas}
+          />
+        )}
+
+        {activeTab === 'resumo_setores' && (
+          <ResumoSetoresTab
+            ruas={ruas}
+            config={config}
+            onNavigateToTab={tabId => setActiveTab(tabId as any)}
+          />
+        )}
+
+        {activeTab === 'mapa' && (
+          <MapaArmazemTab
+            ruas={ruas}
+            config={config}
+          />
+        )}
+
+        {activeTab === 'movimentacoes' && (
+          <MovimentacoesTab
+            movimentacoes={movimentacoes}
+            ruas={ruas}
+            config={config}
+            onAddMovimentacao={handleAddMovimentacao}
+            onDeleteMovimentacao={handleDeleteMovimentacao}
+            onClearMovimentacoes={handleClearMovimentacoes}
+          />
+        )}
+
+        {activeTab === 'parametros' && (
+          <ParametrosTab
+            config={config}
+            onUpdateConfig={setConfig}
+          />
+        )}
+
+        {activeTab === 'leia_me' && <LeiaMeTab />}
+      </div>
+      </ModuleContainer>
+    </div>
+  );
+};

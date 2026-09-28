@@ -1,0 +1,256 @@
+import React, { createContext, useState, useContext, useCallback, useRef, useEffect, useMemo } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { View, NotificationItem, Ticket, TalosNotification } from '../types';
+import { useAuth } from './AuthContext';
+import { useData } from './DataContext';
+import { ThemeMode } from '../theme/types';
+import { notificationEngine } from '../services/notificationEngine';
+import { notificationService } from '../services/notificationService';
+
+const VALID_VIEWS: View[] = [
+  'welcome',
+  'list', 
+  'new_ticket', 
+  'my_tickets', 
+  'auditing',
+  'user_management',
+  'calendar',
+  'inventory_list',
+  'maintenance_plans',
+  'preventive_maintenance',
+  'reports',
+  'projects',
+  'recycle_bin',
+  'guias',
+  'new_guia',
+  'boletim_producao',
+  'nc_ac',
+  'almoxarifado',
+  'consumo_glp',
+  'fog',
+  'horas_extras',
+  'ordens_servico',
+  'plano_acao',
+  'inventario_patrimonial',
+  'movimentacao_carga',
+  'cafe_terceiros',
+  'absenteismo',
+  'logistica_armazem',
+  'logistica_balanca',
+  'nuvem_ideias',
+  'controle_goteiras',
+  'avaliacao_desempenho',
+  'classificacao_rebeneficio',
+  'classificacao_registro',
+  'classificacao_fila',
+  'teste',
+  'ativos',
+  'assets_list',
+  'assets_create',
+  'notifications'
+];
+
+interface UIContextType {
+  view: View;
+  viewHistory: View[];
+  theme: ThemeMode;
+  notifications: NotificationItem[];
+  talosNotifications: TalosNotification[];
+  unreadTalosNotificationCount: number;
+  isNotificationPanelOpen: boolean;
+  canGoBack: boolean;
+  ticketForModal: Ticket | null;
+  setView: (view: View, payload?: any) => void;
+  goBack: () => void;
+  setTheme: (theme: ThemeMode) => void;
+  addNotification: (message: string, type?: 'success' | 'info' | 'warning' | 'error', title?: string) => void;
+  removeNotification: (id: number | string) => void;
+  toggleNotificationPanel: () => void;
+  openNotificationPanel: () => void;
+  closeNotificationPanel: () => void;
+  markTalosNotificationAsRead: (id: string) => void;
+  markAllTalosNotificationsAsRead: () => void;
+  dismissTalosNotification: (id: string) => void;
+  refreshTalosNotifications: () => void;
+  setTicketForModal: React.Dispatch<React.SetStateAction<Ticket | null>>;
+  ticketFilter: Partial<Ticket> & { isOverdue?: boolean } | null;
+  setTicketFilter: React.Dispatch<React.SetStateAction<Partial<Ticket> & { isOverdue?: boolean } | null>>;
+}
+
+const UIContext = createContext<UIContextType | undefined>(undefined);
+
+export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user, isAuthLoading } = useAuth();
+  const { dataLoading, tickets } = useData();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const viewPath = location.pathname.replace('/', '').trim();
+  const view = (viewPath || 'welcome') as View;
+
+  const [theme, setThemeState] = useState<ThemeMode>(() => {
+    const savedTheme = localStorage.getItem('theme') as ThemeMode;
+    return ['dark-modern', 'light-modern'].includes(savedTheme) 
+      ? savedTheme 
+      : 'dark-modern';
+  });
+  
+  // Centralized system notifications (Layer B - Sininho & Firestore Realtime)
+  const [talosNotifications, setTalosNotifications] = useState<TalosNotification[]>([]);
+  const [isNotificationPanelOpen, setIsNotificationPanelOpen] = useState(false);
+  const unreadTalosNotificationCount = useMemo(() => talosNotifications.filter(n => !n.lida).length, [talosNotifications]);
+  const [ticketForModal, setTicketForModal] = useState<Ticket | null>(null);
+  
+  const [ticketFilter, setTicketFilter] = useState<Partial<Ticket> & { isOverdue?: boolean } | null>(null);
+
+  // Assinatura única em tempo real via NotificationEngine com cleanup
+  useEffect(() => {
+    if (!user) {
+      setTalosNotifications([]);
+      return;
+    }
+
+    const unsubscribe = notificationEngine.subscribeToNotifications(user, (items) => {
+      setTalosNotifications(items);
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [user]);
+
+  const refreshTalosNotifications = useCallback(() => {
+    // Listener do Firestore é em tempo real; mantido para compatibilidade de interface
+  }, []);
+
+  const addNotification = useCallback((message: string, type: 'success' | 'info' | 'warning' | 'error' = 'info', title?: string) => {
+    notificationService.emit(type, message, title);
+  }, []);
+
+  const removeNotification = useCallback((id: number | string) => {
+    notificationService.dismiss(String(id));
+  }, []);
+
+  const toggleNotificationPanel = useCallback(() => {
+    setIsNotificationPanelOpen(prev => !prev);
+  }, []);
+
+  const openNotificationPanel = useCallback(() => {
+    setIsNotificationPanelOpen(true);
+  }, []);
+
+  const closeNotificationPanel = useCallback(() => {
+    setIsNotificationPanelOpen(false);
+  }, []);
+  
+  const markTalosNotificationAsRead = useCallback((id: string) => {
+    if (user?.email) {
+      notificationEngine.markAsRead(id, user.email);
+    }
+    setTalosNotifications(prev => prev.map(n => n.id === id ? { ...n, lida: true } : n));
+  }, [user]);
+
+  const markAllTalosNotificationsAsRead = useCallback(() => {
+    const unreadIds = talosNotifications.filter(n => !n.lida).map(n => n.id);
+    if (user?.email && unreadIds.length > 0) {
+      notificationEngine.markAllAsRead(unreadIds, user.email);
+    }
+    setTalosNotifications(prev => prev.map(n => ({ ...n, lida: true })));
+  }, [talosNotifications, user]);
+
+  const dismissTalosNotification = useCallback((id: string) => {
+    if (user?.email) {
+      notificationEngine.dismissNotification(id, user.email);
+    }
+    setTalosNotifications(prev => prev.filter(n => n.id !== id));
+  }, [user]);
+
+  const setTheme = (newTheme: ThemeMode) => {
+      setThemeState(newTheme);
+      localStorage.setItem('theme', newTheme);
+  };
+  
+  useEffect(() => {
+    if (!isAuthLoading && !user) {
+      try {
+        localStorage.removeItem('talos_current_view');
+        navigate('/welcome');
+      } catch {}
+    }
+  }, [user, isAuthLoading, navigate]);
+
+  // Se o usuário está autenticado e a URL atual for raiz ou welcome, restaura última tela ativa se houver
+  useEffect(() => {
+    if (!isAuthLoading && user && (!viewPath || viewPath === 'welcome')) {
+      const savedView = localStorage.getItem('talos_current_view') as View;
+      if (savedView && savedView !== 'welcome' && VALID_VIEWS.includes(savedView)) {
+        navigate(`/${savedView}`, { replace: true });
+      }
+    }
+  }, [user, isAuthLoading, viewPath, navigate]);
+
+  // Mantém talos_current_view sempre atualizado com a rota ativa
+  useEffect(() => {
+    if (view && view !== 'welcome' && VALID_VIEWS.includes(view)) {
+      try {
+        localStorage.setItem('talos_current_view', view);
+      } catch {}
+    }
+  }, [view]);
+
+  const handleSetView = (newView: View, payload?: any) => {
+    console.log(`[Talos UIContext] Navigating from "${view}" to "${newView}"`, payload || '');
+    if ((newView === 'list' || newView === 'preventive_maintenance' || newView === 'my_tickets') && !payload) {
+        setTicketFilter(null);
+    } else if (newView === 'list' && payload?.filter) {
+        setTicketFilter(payload.filter);
+    }
+
+    try {
+      localStorage.setItem('talos_current_view', newView);
+    } catch {}
+    navigate(`/${newView}`);
+    setIsNotificationPanelOpen(false);
+  };
+
+  const goBack = () => {
+    navigate(-1);
+    setIsNotificationPanelOpen(false);
+  };
+
+  const value = {
+    view,
+    viewHistory: [],
+    theme,
+    notifications: [],
+    talosNotifications,
+    unreadTalosNotificationCount,
+    isNotificationPanelOpen,
+    canGoBack: location.key !== 'default',
+    ticketForModal,
+    setView: handleSetView,
+    goBack,
+    setTheme,
+    addNotification,
+    removeNotification,
+    toggleNotificationPanel,
+    openNotificationPanel,
+    closeNotificationPanel,
+    markTalosNotificationAsRead,
+    markAllTalosNotificationsAsRead,
+    dismissTalosNotification,
+    refreshTalosNotifications,
+    setTicketForModal,
+    ticketFilter,
+    setTicketFilter
+  };
+
+  return <UIContext.Provider value={value}>{children}</UIContext.Provider>;
+};
+
+export const useUI = () => {
+  const context = useContext(UIContext);
+  if (context === undefined) {
+    throw new Error('useUI must be used within a UIProvider');
+  }
+  return context;
+};

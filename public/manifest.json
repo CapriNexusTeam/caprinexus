@@ -1,0 +1,50 @@
+{
+  "short_name": "CAPRI NEXUS",
+  "name": "CAPRI NEXUS - Gestão Inteligente",
+  "description": "Sistema Integrado de Gestão e Operações - Capricornio Coffees",
+  "id": "/?source=pwa",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#020617",
+  "background_color": "#020617",
+  "lang": "pt-BR",
+  "categories": ["business", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "/talos-logo-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "/talos-logo-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    },
+    {
+      "src": "/talos-logo-maskable.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Nova O.S",
+      "short_name": "Nova OS",
+      "description": "Abertura rápida de Ordem de Serviço",
+      "url": "/#/dashboard?action=new_os",
+      "icons": [{ "src": "/talos-logo-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Painel Gerencial",
+      "short_name": "Dashboard",
+      "description": "Visão executiva e indicadores",
+      "url": "/#/dashboard",
+      "icons": [{ "src": "/talos-logo-192.png", "sizes": "192x192" }]
+    }
+  ]
+}
