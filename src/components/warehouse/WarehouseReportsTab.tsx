@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { ProductionEntry } from '../../types';
 import { timeToHours, hoursToTime, loadRebeneficioTarget } from '../../services/warehouseData';
-import { exportBoletimDiarioPDF, BoletimDiarioSectorItem, MatrizTerceiroClienteItem, TotaisAtividadesTerceiros, VolumeResumoGeralPdf } from '../../services/pdfExportService';
+import { exportBoletimDiarioPDF, prepareBoletimDiarioData, BoletimDiarioSectorItem, MatrizTerceiroClienteItem, TotaisAtividadesTerceiros, VolumeResumoGeralPdf } from '../../services/pdfExportService';
 import { 
   FileText, 
   Calendar, 
@@ -582,20 +582,8 @@ export const WarehouseReportsTab: React.FC<WarehouseReportsTabProps> = ({
 
   // Exportar Relatório Oficial em PDF
   const handleExportPdf = () => {
-    exportBoletimDiarioPDF({
-      date: currentDate,
-      sectorCards,
-      podiumDia,
-      podiumSemana,
-      semanaPeriodoStr,
-      rebeneficio: rebeneficioInfo,
-      terceiros: terceirosData,
-      totalDia,
-      totalMes,
-      totalAno,
-      volumeProprioDia,
-      volumeResumoGeral
-    });
+    const data = prepareBoletimDiarioData(entries, currentDate);
+    exportBoletimDiarioPDF(data);
     addNotification?.(`Boletim Diário de Produção (${currentDate.split('-').reverse().join('/')}) exportado com sucesso!`, 'success');
   };
 
