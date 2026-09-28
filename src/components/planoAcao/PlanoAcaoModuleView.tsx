@@ -6,7 +6,6 @@ import {
   LayoutDashboard,
   Target,
   Sparkles,
-  Plus,
   Settings
 } from 'lucide-react';
 import { ActionItem, PlanoCadastrosConfig } from './types';
@@ -198,9 +197,7 @@ export const PlanoAcaoModuleView: React.FC = () => {
     await batchDeleteActions(ids);
   };
 
-  // Quick stats
-  const concluidosCount = actions.filter(a => a.status === 'Concluído').length;
-  const emAndamentoCount = actions.filter(a => a.status === 'Em Andamento').length;
+
 
   const tabs: TabItem[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -238,22 +235,6 @@ export const PlanoAcaoModuleView: React.FC = () => {
         activeTab={activeTab}
         onChange={(tabId) => setActiveTab(tabId as PlanoTabKey)}
         themeColor="indigo"
-        extraActions={
-          <div className="flex items-center gap-2">
-            <div className="hidden sm:flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400 mr-1">
-              <span>{concluidosCount} Concluídas</span>
-              <span>•</span>
-              <span>{emAndamentoCount} Em Andamento</span>
-            </div>
-            <button
-              onClick={() => setActiveTab('painel_5w2h')}
-              className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm shadow-indigo-600/20 transition-all cursor-pointer"
-            >
-              <Plus size={15} />
-              <span>Nova Ação</span>
-            </button>
-          </div>
-        }
       />
 
       {/* Render Active Tab */}
