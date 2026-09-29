@@ -143,6 +143,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const parsedUser = JSON.parse(savedSession) as AppUser;
           if (parsedUser && parsedUser.id) {
             setUser(parsedUser);
+            if (parsedUser.forcePasswordChange) {
+              setForcePasswordChange(true);
+            }
           }
         }
       } catch (e) {
@@ -238,6 +241,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const docData = snap.docs[0].data();
           const savedPass = docData.password || docData.senha || '123';
           if (pass === savedPass) {
+            const isMustChange = pass === '0000' || Boolean(docData.forcePasswordChange);
             const loggedUser: AppUser = {
               id: snap.docs[0].id,
               username: docData.username || cleanId,
@@ -247,8 +251,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               cargo: docData.cargo || '',
               useCustomPermissions: Boolean(docData.useCustomPermissions),
               permissions: docData.permissions || {},
+              forcePasswordChange: isMustChange,
               favoriteAssets: docData.favoriteAssets || []
             };
+
+            if (isMustChange) {
+              setForcePasswordChange(true);
+            } else {
+              setForcePasswordChange(false);
+            }
+
             setUser(loggedUser);
             localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
             return;
@@ -269,8 +281,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error('Senha incorreta. Tente novamente.');
     }
 
-    setUser(account.user);
-    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(account.user));
+    const mustChange = pass === '0000' || Boolean(account.user.forcePasswordChange);
+    if (mustChange) {
+      setForcePasswordChange(true);
+    } else {
+      setForcePasswordChange(false);
+    }
+
+    const updatedUser = { ...account.user, forcePasswordChange: mustChange };
+    setUser(updatedUser);
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updatedUser));
   }, [getStoredAccounts]);
 
   // Função de Solicitar Acesso (Cria usuário sem acesso aos módulos da barra lateral)
@@ -355,11 +375,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const handlePasswordChange = useCallback(async (newPass: string) => {
     if (!user) return;
     const accounts = getStoredAccounts();
-    const acc = accounts.find(a => a.user.id === user.id);
+    const acc = accounts.find(a => a.user.id === user.id || a.user.username?.toLowerCase() === (user.username || '').toLowerCase());
     if (acc) {
       acc.passwordHash = newPass;
+      acc.user.forcePasswordChange = false;
       saveStoredAccounts(accounts);
     }
+
+    try {
+      await db.collection('users').doc(user.id).update({
+        password: newPass,
+        senha: newPass,
+        forcePasswordChange: false
+      });
+    } catch (_) {}
+
+    const updatedUser = { ...user, forcePasswordChange: false };
+    setUser(updatedUser);
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updatedUser));
     setForcePasswordChange(false);
   }, [user, getStoredAccounts, saveStoredAccounts]);
 

@@ -46,25 +46,14 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // Extrair cargos dinâmicos do banco de usuários
-  const existingCargos = useMemo(() => {
-    const set = new Set<string>();
-    users.forEach((u) => {
-      if (u.cargo && u.cargo.trim()) set.add(u.cargo.trim());
-      else if (u.specialty && u.specialty.trim()) set.add(u.specialty.trim());
-    });
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [users]);
-
   // Estatísticas do topo
   const stats = useMemo(() => {
     const total = users.length;
     const admins = users.filter((u) => u.role === 'admin').length;
     const manutencao = users.filter((u) => u.role === 'manutencao').length;
-    const requesters = users.filter((u) => u.role === 'requester').length;
-    const cargosCount = existingCargos.length;
-    return { total, admins, manutencao, requesters, cargosCount };
-  }, [users, existingCargos]);
+    const activeCount = users.filter((u) => u.status !== 'Inativo').length;
+    return { total, admins, manutencao, activeCount };
+  }, [users]);
 
   // Filtragem de usuários
   const filteredUsers = useMemo(() => {
@@ -74,8 +63,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         const q = searchQuery.toLowerCase();
         const matchName = (u.username || '').toLowerCase().includes(q);
         const matchEmail = (u.email || '').toLowerCase().includes(q);
-        const matchCargo = (u.cargo || u.specialty || '').toLowerCase().includes(q);
-        if (!matchName && !matchEmail && !matchCargo) return false;
+        if (!matchName && !matchEmail) return false;
       }
       return true;
     });
@@ -91,6 +79,43 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     setIsModalOpen(true);
   };
 
+  const handleResetPasswordTo0000 = async (targetUser: AppUser) => {
+    const name = targetUser.username || targetUser.email;
+    if (!window.confirm(`Deseja redefinir a senha de "${name}" para "0000"?\n\nNo próximo login, o sistema exigirá obrigatoriamente que o colaborador cadastre uma nova senha.`)) {
+      return;
+    }
+
+    try {
+      await firebaseService.updateUser(targetUser.id, {
+        password: '0000',
+        forcePasswordChange: true
+      } as any);
+
+      // Atualiza catálogo local de contas para validação imediata
+      try {
+        const raw = localStorage.getItem('talos_registered_accounts_v2');
+        if (raw) {
+          const accounts = JSON.parse(raw);
+          const idx = accounts.findIndex((a: any) => 
+            a.user?.id === targetUser.id || 
+            a.user?.username?.toLowerCase() === (targetUser.username || '').toLowerCase()
+          );
+          if (idx !== -1) {
+            accounts[idx].passwordHash = '0000';
+            accounts[idx].user.forcePasswordChange = true;
+            localStorage.setItem('talos_registered_accounts_v2', JSON.stringify(accounts));
+          }
+        }
+      } catch (_) {}
+
+      logAction?.('reset_password_to_0000', { userId: targetUser.id, username: name });
+      addNotification?.(`Senha de ${name} redefinida para "0000". Troca obrigatória no próximo login.`, 'success');
+    } catch (err: any) {
+      console.error(err);
+      addNotification?.(`Erro ao redefinir senha: ${err?.message || 'Falha'}`, 'error');
+    }
+  };
+
   const handleSaveUser = async (data: any) => {
     try {
       if (selectedUser) {
@@ -98,12 +123,6 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         const updates: Partial<AppUser> = {};
         if (data.username !== selectedUser.username) updates.username = data.username;
         if (data.role !== selectedUser.role) updates.role = data.role;
-        if (data.cargo !== (selectedUser.cargo || selectedUser.specialty)) {
-          updates.cargo = data.cargo;
-          updates.specialty = data.cargo;
-        }
-        if (data.dataAdmissao !== selectedUser.dataAdmissao) updates.dataAdmissao = data.dataAdmissao;
-        if (data.departamento !== selectedUser.departamento) updates.departamento = data.departamento;
         if (data.status !== selectedUser.status) updates.status = data.status;
         if (data.permissions) {
           updates.permissions = data.permissions;
@@ -112,10 +131,57 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         if (data.password) {
           (updates as any).password = data.password;
         }
+        if (data.forcePasswordChange !== undefined) {
+          (updates as any).forcePasswordChange = data.forcePasswordChange;
+        }
 
         await firebaseService.updateUser(selectedUser.id, updates);
 
-        logAction?.('update_user', { email: selectedUser.email, role: data.role });
+        // Sincronização direta em talos_registered_accounts_v2
+        try {
+          const raw = localStorage.getItem('talos_registered_accounts_v2');
+          if (raw) {
+            const accounts = JSON.parse(raw);
+            const idx = accounts.findIndex((a: any) => 
+              a.user?.id === selectedUser.id || 
+              a.user?.username?.toLowerCase() === (selectedUser.username || '').toLowerCase()
+            );
+            if (idx !== -1) {
+              accounts[idx].user = {
+                ...accounts[idx].user,
+                ...updates,
+                useCustomPermissions: true,
+                permissions: updates.permissions || accounts[idx].user.permissions
+              };
+              if (data.password) {
+                accounts[idx].passwordHash = data.password;
+              }
+              if (data.forcePasswordChange !== undefined) {
+                accounts[idx].user.forcePasswordChange = data.forcePasswordChange;
+              }
+              localStorage.setItem('talos_registered_accounts_v2', JSON.stringify(accounts));
+            }
+          }
+        } catch (_) {}
+
+        // Sincronização de sessão ativa se for o mesmo usuário
+        try {
+          const rawCurr = localStorage.getItem('talos_auth_user_v2');
+          if (rawCurr) {
+            const curr = JSON.parse(rawCurr);
+            if (curr.id === selectedUser.id || curr.username?.toLowerCase() === (selectedUser.username || '').toLowerCase()) {
+              const updatedCurr = {
+                ...curr,
+                ...updates,
+                useCustomPermissions: true,
+                permissions: updates.permissions || curr.permissions
+              };
+              localStorage.setItem('talos_auth_user_v2', JSON.stringify(updatedCurr));
+            }
+          }
+        } catch (_) {}
+
+        logAction?.('update_user', { username: selectedUser.username, role: data.role });
         addNotification?.(`Colaborador ${selectedUser.username || selectedUser.email} atualizado com sucesso!`, 'success');
       } else {
         // Criação de novo usuário
@@ -123,19 +189,37 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           username: data.username,
           email: data.email,
           role: data.role,
-          cargo: data.cargo,
-          specialty: data.cargo,
-          dataAdmissao: data.dataAdmissao,
-          departamento: data.departamento || 'Armazém',
           status: data.status || 'Ativo',
           permissions: data.permissions || {},
           useCustomPermissions: true,
-          password: data.password || '123456'
+          password: data.password || '0000',
+          forcePasswordChange: data.forcePasswordChange !== undefined ? data.forcePasswordChange : true
         };
 
-        await firebaseService.addUser(newUserData);
-        logAction?.('add_user', { email: data.email, role: data.role });
-        addNotification?.(`Colaborador ${data.username || data.email} cadastrado com sucesso!`, 'success');
+        const createdUser = await firebaseService.addUser(newUserData);
+
+        // Adiciona ao catálogo local de contas
+        try {
+          const raw = localStorage.getItem('talos_registered_accounts_v2');
+          const accounts = raw ? JSON.parse(raw) : [];
+          accounts.push({
+            user: {
+              id: createdUser.id,
+              username: data.username,
+              email: data.email,
+              role: data.role,
+              status: data.status || 'Ativo',
+              permissions: data.permissions || {},
+              useCustomPermissions: true,
+              forcePasswordChange: newUserData.forcePasswordChange
+            },
+            passwordHash: data.password || '0000'
+          });
+          localStorage.setItem('talos_registered_accounts_v2', JSON.stringify(accounts));
+        } catch (_) {}
+
+        logAction?.('add_user', { username: data.username, role: data.role });
+        addNotification?.(`Colaborador ${data.username} cadastrado com sucesso!`, 'success');
       }
     } catch (err: any) {
       console.error(err);
@@ -206,19 +290,32 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     }
   };
 
-  const getRoleBadge = (role: UserRole) => {
-    switch (role) {
-      case 'admin':
-        return <Badge color="red">Administrador</Badge>;
-      case 'manutencao':
-        return <Badge color="blue">Manutenção</Badge>;
-      case 'control':
-        return <Badge color="purple">Controladoria</Badge>;
-      case 'qualidade':
-        return <Badge color="indigo">Qualidade</Badge>;
-      default:
-        return <Badge color="gray">Colaborador</Badge>;
+  const getRoleBadge = (u: AppUser) => {
+    const isMasterUser = 
+      u.username?.toLowerCase() === 'wilianjcr' || 
+      u.username?.toLowerCase() === 'wilian' || 
+      u.email.toLowerCase() === 'wilian@capricorniocoffees.com.br';
+
+    if (isMasterUser) {
+      return <Badge color="red">Master Admin</Badge>;
     }
+    if (u.role === 'admin') {
+      return <Badge color="red">Administrador</Badge>;
+    }
+    const moduleCount = Object.keys(u.permissions || {}).filter(k => (u.permissions?.[k] || []).length > 0).length;
+    if (moduleCount >= 18) {
+      return <Badge color="yellow">Avançado ({moduleCount} mód.)</Badge>;
+    }
+    if (moduleCount >= 8) {
+      return <Badge color="blue">Pleno ({moduleCount} mód.)</Badge>;
+    }
+    if (moduleCount >= 2) {
+      return <Badge color="indigo">Operacional ({moduleCount} mód.)</Badge>;
+    }
+    if (moduleCount === 1) {
+      return <Badge color="gray">Restrito (1 mód.)</Badge>;
+    }
+    return <Badge color="gray">Colaborador</Badge>;
   };
 
   return (
@@ -266,15 +363,15 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
         <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm backdrop-blur-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Cargos Mapeados</span>
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Colaboradores Ativos</span>
             <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-500">
-              <Crown size={18} />
+              <CheckCircle2 size={18} />
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 font-mono mt-1">
-            {stats.cargosCount}
+            {stats.activeCount}
           </div>
-          <p className="text-[11px] text-slate-400 mt-0.5">Funções operacionais</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">Com acesso ao sistema</p>
         </div>
       </div>
 
@@ -288,7 +385,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar por nome, e-mail ou cargo..."
+              placeholder="Buscar por nome ou papel..."
               className="w-full pl-9 pr-3.5 py-2 text-xs sm:text-sm rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
           </div>
@@ -337,7 +434,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       {/* Tabela de Usuários */}
       <Card className="p-0 overflow-hidden border border-slate-200/80 dark:border-slate-800 shadow-md">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[900px] text-xs sm:text-sm">
+          <table className="w-full min-w-[700px] text-xs sm:text-sm">
             <thead className="bg-slate-50 dark:bg-slate-950/80 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
               <tr>
                 <th className="w-10 px-4 py-3.5 text-center">
@@ -349,9 +446,6 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                   />
                 </th>
                 <th className="px-4 py-3.5 text-left">Colaborador / Nome</th>
-                <th className="px-4 py-3.5 text-left">Data Admissão</th>
-                <th className="px-4 py-3.5 text-left">Cargo / Função</th>
-                <th className="px-4 py-3.5 text-left">Departamento</th>
                 <th className="px-4 py-3.5 text-center">Status</th>
                 <th className="px-4 py-3.5 text-left">Nível de Acesso</th>
                 <th className="px-4 py-3.5 text-right">Ações</th>
@@ -360,7 +454,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
               {isLoading && users.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center">
+                  <td colSpan={5} className="py-12 text-center">
                     <Spinner className="mx-auto" />
                     <p className="text-xs text-slate-400 mt-2">Carregando usuários do sistema...</p>
                   </td>
@@ -369,7 +463,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
               {!isLoading && filteredUsers.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
+                  <td colSpan={5} className="py-12 text-center text-slate-400">
                     <Users size={28} className="mx-auto mb-2 opacity-40" />
                     <p className="font-bold text-sm text-slate-300">Nenhum colaborador encontrado</p>
                     <p className="text-xs text-slate-500 mt-0.5">Tente ajustar os filtros ou cadastre um novo usuário.</p>
@@ -379,7 +473,10 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
               {filteredUsers.map((user) => {
                 const isSelected = selectedIds.has(user.id);
-                const isMaster = user.email.toLowerCase() === 'wilian@capricorniocoffees.com.br';
+                const isMaster = 
+                  user.username?.toLowerCase() === 'wilianjcr' || 
+                  user.username?.toLowerCase() === 'wilian' || 
+                  user.email.toLowerCase() === 'wilian@capricorniocoffees.com.br';
                 const isUserActive = user.status !== 'Inativo';
 
                 return (
@@ -413,37 +510,12 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                               </span>
                             )}
                           </div>
-                          <span className="text-xs text-slate-500 dark:text-slate-400 font-mono truncate block">
-                            {user.departamento || user.cargo || 'Operação'}
-                          </span>
                         </div>
                       </div>
                     </td>
 
-                    <td className="px-4 py-3 text-xs font-mono text-slate-600 dark:text-slate-300">
-                      {user.dataAdmissao && typeof user.dataAdmissao === 'string' && user.dataAdmissao.includes('-') ? (
-                        <span>{user.dataAdmissao.split('-').reverse().join('/')}</span>
-                      ) : (
-                        <span className="text-slate-400 italic">-</span>
-                      )}
-                    </td>
-
-                    <td className="px-4 py-3">
-                      {user.cargo || user.specialty ? (
-                        <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-semibold border border-slate-200 dark:border-slate-700">
-                          {user.cargo || user.specialty}
-                        </span>
-                      ) : (
-                        <span className="text-slate-400 text-xs italic">-</span>
-                      )}
-                    </td>
-
-                    <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300">
-                      {user.departamento || 'Armazém'}
-                    </td>
-
                     <td className="px-4 py-3 text-center">
-                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                         isUserActive
                           ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
                           : 'bg-slate-500/10 text-slate-500 border border-slate-500/30'
@@ -453,28 +525,46 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                       </span>
                     </td>
 
-                    <td className="px-4 py-3">{getRoleBadge(user.role)}</td>
+                    <td className="px-4 py-3">{getRoleBadge(user)}</td>
 
                     <td className="px-4 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEdit(user)}
-                          className="p-1.5 text-slate-500 hover:text-amber-500 dark:hover:text-amber-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                          title="Editar colaborador e permissões"
-                        >
-                          <Edit3 size={15} />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteUser(user)}
-                          className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                          title="Mover para a lixeira"
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
+                      {isMaster ? (
+                        <div className="flex items-center justify-end">
+                          <span 
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-400 text-[11px] font-bold border border-amber-500/20"
+                            title="Conta Administrador Master protegida"
+                          >
+                            <Lock size={12} /> Protegido
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleResetPasswordTo0000(user)}
+                            className="p-1.5 text-slate-400 hover:text-amber-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            title="Redefinir senha para 0000 (Exige troca no login)"
+                          >
+                            <KeyRound size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(user)}
+                            className="p-1.5 text-slate-500 hover:text-amber-500 dark:hover:text-amber-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            title="Editar colaborador e permissões"
+                          >
+                            <Edit3 size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteUser(user)}
+                            className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            title="Mover para a lixeira"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );
@@ -497,7 +587,6 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         user={selectedUser}
-        existingCargos={existingCargos}
         onSave={handleSaveUser}
       />
     </div>

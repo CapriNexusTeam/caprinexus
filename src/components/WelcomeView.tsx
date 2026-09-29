@@ -66,26 +66,16 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({ setView }) => {
             </div>
           </div>
 
-          {/* Brand & Subtitles */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-center gap-2">
-              <span className="talos-brand-gradient text-xs sm:text-sm font-black uppercase tracking-wider">
-                CAPRI NEXUS • GESTÃO INTELIGENTE DE DADOS
-              </span>
-            </div>
+          {/* Título de Boas-Vindas */}
+          <div className="pt-1">
             <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white">
               Bem-vindo
             </h1>
           </div>
 
-          {/* Core System Message & Progression */}
-          <div className="space-y-4 max-w-xl mx-auto">
-            <p className="text-sm sm:text-base text-slate-300 font-medium leading-relaxed">
-              Conectando dados e impulsionando resultados.
-            </p>
-
-            {/* Esteira Operacional de Valor */}
-            <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-semibold text-slate-300 pt-1">
+          {/* Esteira Operacional de Valor */}
+          <div className="max-w-xl mx-auto pt-1">
+            <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-semibold text-slate-300">
               <span className="px-3 py-1 rounded-lg bg-slate-800/80 border border-slate-700/60 text-slate-200">
                 Registro de Dados
               </span>

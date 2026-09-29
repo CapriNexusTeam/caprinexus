@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   X, 
@@ -11,7 +11,8 @@ import {
   Square, 
   Check, 
   Layers,
-  Crown
+  Crown,
+  KeyRound
 } from 'lucide-react';
 import { Card, Spinner } from '../../ui';
 import { AppUser, UserRole, UserPermissions, PermissionAction } from '../../../types';
@@ -21,7 +22,7 @@ export interface UserEditModalProps {
   isOpen: boolean;
   onClose: () => void;
   user: AppUser | null;
-  existingCargos: string[];
+  existingCargos?: string[];
   onSave: (userData: any) => Promise<void>;
 }
 
@@ -51,16 +52,12 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
   isOpen,
   onClose,
   user,
-  existingCargos,
   onSave,
 }) => {
   const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [isForceReset, setIsForceReset] = useState(false);
   const [role, setRole] = useState<UserRole>('requester');
-  const [cargo, setCargo] = useState('');
-  const [dataAdmissao, setDataAdmissao] = useState('');
-  const [departamento, setDepartamento] = useState('Armazém');
   const [status, setStatus] = useState<'Ativo' | 'Inativo'>('Ativo');
   const [permissions, setPermissions] = useState<UserPermissions>({});
   const [isSaving, setIsSaving] = useState(false);
@@ -74,13 +71,8 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
         return;
       }
       const actions: PermissionAction[] = ['view', 'create', 'edit', 'delete'];
-      if (mod === 'horas_extras') {
-        const isRhDeptOrCargo = 
-          (departamento && departamento.toLowerCase().includes('rh')) || 
-          (cargo && (cargo.toLowerCase().includes('rh') || cargo.toLowerCase().includes('recursos humanos')));
-        if (r === 'admin' || isRhDeptOrCargo) {
-          actions.push('validate');
-        }
+      if (mod === 'horas_extras' && r === 'admin') {
+        actions.push('validate');
       }
       defaults[mod] = actions;
     });
@@ -91,11 +83,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
     if (isOpen) {
       if (user) {
         setUsername(user.username || '');
-        setEmail(user.email || '');
         setRole(user.role || 'requester');
-        setCargo(user.cargo || user.specialty || '');
-        setDataAdmissao(user.dataAdmissao || '');
-        setDepartamento(user.departamento || 'Armazém');
         setStatus(user.status || 'Ativo');
         setPermissions(
           user.permissions !== undefined && user.permissions !== null
@@ -103,24 +91,81 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
             : {}
         );
         setPassword('');
+        setIsForceReset(Boolean(user.forcePasswordChange));
       } else {
         setUsername('');
-        setEmail('');
         setRole('requester');
-        setCargo('');
-        setDataAdmissao(new Date().toISOString().split('T')[0]);
-        setDepartamento('Armazém');
         setStatus('Ativo');
         setPermissions({});
-        setPassword('123456');
+        setPassword('0000');
+        setIsForceReset(true);
       }
     }
   }, [isOpen, user]);
+
+  // Ranking dinâmico baseado na quantidade de módulos e permissões liberadas
+  const grantedModulesCount = useMemo(() => {
+    return Object.keys(permissions).filter((k) => (permissions[k] || []).length > 0).length;
+  }, [permissions]);
+
+  const accessRank = useMemo(() => {
+    if (role === 'admin') {
+      return {
+        level: 'Nível 5',
+        title: 'Administrador Geral',
+        badge: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+        desc: 'Acesso total a todos os módulos e configurações do sistema'
+      };
+    }
+    if (grantedModulesCount >= 18) {
+      return {
+        level: 'Nível 4',
+        title: 'Operação Avançada',
+        badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+        desc: `${grantedModulesCount} módulos liberados`
+      };
+    }
+    if (grantedModulesCount >= 8) {
+      return {
+        level: 'Nível 3',
+        title: 'Operação Plena',
+        badge: 'bg-blue-500/15 text-blue-300 border-blue-500/30',
+        desc: `${grantedModulesCount} módulos liberados`
+      };
+    }
+    if (grantedModulesCount >= 2) {
+      return {
+        level: 'Nível 2',
+        title: 'Operação Básica',
+        badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+        desc: `${grantedModulesCount} módulos liberados`
+      };
+    }
+    if (grantedModulesCount === 1) {
+      return {
+        level: 'Nível 1',
+        title: 'Acesso Pontual',
+        badge: 'bg-slate-700 text-slate-300 border-slate-600',
+        desc: '1 módulo liberado'
+      };
+    }
+    return {
+      level: 'Nível 0',
+      title: 'Aguardando Liberação',
+      badge: 'bg-slate-800 text-slate-400 border-slate-700',
+      desc: 'Nenhum módulo operacional'
+    };
+  }, [role, grantedModulesCount]);
 
   if (!isOpen) return null;
 
   const handleRoleChange = (newRole: UserRole) => {
     setRole(newRole);
+  };
+
+  const handleSetTemporaryPassword = () => {
+    setPassword('0000');
+    setIsForceReset(true);
   };
 
   const handlePermissionChange = (module: string, action: PermissionAction) => {
@@ -186,22 +231,21 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
       alert('Senha é obrigatória para novos usuários.');
       return;
     }
-    if (!user && password.length < 6) {
-      alert('A senha deve ter no mínimo 6 caracteres.');
+    if (password && password.length < 4) {
+      alert('A senha deve ter no mínimo 4 caracteres.');
       return;
     }
 
     setIsSaving(true);
     try {
+      const isTemp = password === '0000' || isForceReset;
       await onSave({
-        username,
+        username: username.trim(),
         email: user?.email || (username.toLowerCase().trim().replace(/\s+/g, '.') + '@caprinexus.local'),
         role,
-        cargo: cargo.trim(),
-        dataAdmissao: dataAdmissao || undefined,
-        departamento: departamento || undefined,
         status: status || 'Ativo',
         password: password || undefined,
+        forcePasswordChange: isTemp,
         useCustomPermissions: true,
         permissions,
       });
@@ -229,8 +273,8 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
               </h3>
               <p className="text-xs text-slate-400">
                 {user
-                  ? 'Ajuste os dados de cadastro, admissão, departamento e matriz de permissões.'
-                  : 'Preencha os dados e conceda os acessos necessários para o colaborador.'}
+                  ? 'Ajuste os dados de cadastro e permissões de acesso aos módulos.'
+                  : 'Preencha o nome e conceda os acessos necessários para o colaborador.'}
               </p>
             </div>
           </div>
@@ -245,8 +289,8 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6 custom-scroll">
-          {/* Dados Principais */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Dados Principais Simplificados */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
                 Nome de Usuário / Colaborador <span className="text-rose-500">*</span>
@@ -258,58 +302,6 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Ex: primeiro.sobrenome ou Nome"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 font-mono"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-                Cargo / Função Operacional
-              </label>
-              <div className="relative">
-                <input
-                  type="text"
-                  list="cargos-list"
-                  value={cargo}
-                  onChange={(e) => setCargo(e.target.value)}
-                  placeholder="Ex: Operador de Empilhadeira, Almoxarife..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 uppercase"
-                />
-                <datalist id="cargos-list">
-                  {existingCargos.map((c, i) => (
-                    <option key={i} value={c} />
-                  ))}
-                </datalist>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-                Departamento / Setor
-              </label>
-              <select
-                value={departamento}
-                onChange={(e) => setDepartamento(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 cursor-pointer"
-              >
-                <option value="Armazém">Armazém / Operações</option>
-                <option value="Produção">Produção / Rebenefício</option>
-                <option value="Manutenção">Manutenção Industrial</option>
-                <option value="Qualidade">Qualidade / Laboratório</option>
-                <option value="Controladoria">Controladoria</option>
-                <option value="Administrativo/RH">Administrativo / RH</option>
-                <option value="TI">Tecnologia da Informação</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-                Data de Admissão
-              </label>
-              <input
-                type="date"
-                value={dataAdmissao}
-                onChange={(e) => setDataAdmissao(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
               />
             </div>
 
@@ -346,33 +338,62 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
 
             <div>
               <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-                {user ? 'Redefinir Senha (em branco = manter)' : 'Senha Provisória'}
+                {user ? 'Senha de Acesso (em branco = manter)' : 'Senha Provisória'}
                 {!user && <span className="text-rose-500"> *</span>}
               </label>
-              <div className="relative">
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={user ? '••••••••' : 'Mínimo de 6 caracteres (Ex: 123456)'}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
-                />
-                <Lock size={16} className="absolute right-3.5 top-3 text-slate-500" />
+              <div className="space-y-1.5">
+                <div className="relative">
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (e.target.value !== '0000') setIsForceReset(false);
+                    }}
+                    placeholder={user ? '••••••••' : 'Defina uma senha ou use 0000'}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 font-mono"
+                  />
+                  <Lock size={16} className="absolute right-3.5 top-3 text-slate-500" />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSetTemporaryPassword}
+                    className="text-[11px] font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 px-2.5 py-1 rounded-lg border border-amber-500/30 transition-colors cursor-pointer"
+                  >
+                    <KeyRound size={12} />
+                    Definir "0000" (Exige troca no login)
+                  </button>
+                  {password === '0000' && (
+                    <span className="text-[10px] text-amber-300 font-semibold animate-pulse">
+                      Exige nova senha
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Matriz Granular de Permissões */}
+          {/* Controle de Acesso por Módulo */}
           <div className="pt-4 border-t border-slate-800 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
-                  <Layers size={17} className="text-amber-400" />
-                  Matriz Granular de Acesso por Módulo (RBAC)
-                </h4>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Controle individualmente quais ações o usuário pode executar em cada área do CAPRI NEXUS.
-                </p>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-950/60 p-3.5 rounded-xl border border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0">
+                  <Layers size={18} />
+                </div>
+                <div>
+                  <h4 className="text-sm font-black text-white uppercase tracking-wider">
+                    Controle de Acesso por Módulo
+                  </h4>
+                  <div className="flex items-center gap-2 mt-0.5">
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${accessRank.badge}`}>
+                      {accessRank.level} • {accessRank.title}
+                    </span>
+                    <span className="text-[11px] text-slate-400 hidden sm:inline">
+                      ({accessRank.desc})
+                    </span>
+                  </div>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">

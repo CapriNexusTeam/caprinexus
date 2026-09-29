@@ -210,32 +210,6 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
                     </button>
                 </div>
                 
-                {/* Abas: Geral e Segurança */}
-                <div className="flex border-b border-slate-200 dark:border-slate-800 shrink-0 bg-slate-50/40 dark:bg-slate-900">
-                    <button 
-                        type="button"
-                        onClick={() => setActiveTab('general')}
-                        className={`flex-1 py-3 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer ${
-                            activeTab === 'general' 
-                                ? 'text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/40' 
-                                : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-                        }`}
-                    >
-                        Geral
-                    </button>
-                    <button 
-                        type="button"
-                        onClick={() => setActiveTab('password')}
-                        className={`flex-1 py-3 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer ${
-                            activeTab === 'password' 
-                                ? 'text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/40' 
-                                : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-                        }`}
-                    >
-                        Segurança
-                    </button>
-                </div>
-
                 {/* Conteúdo do Formulário */}
                 <div className="overflow-y-auto p-5 custom-scroll flex-1">
                     <form onSubmit={handleSave} className="space-y-5">
@@ -278,122 +252,30 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
                             >
                                 Alterar foto
                             </button>
-
-                            {/* Data de Ativação do Perfil (dia, mês e ano) */}
-                            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mt-2">
-                                <Calendar size={13} className="text-slate-400 shrink-0" />
-                                <span>Ativo desde: <strong className="text-slate-700 dark:text-slate-300 font-semibold">{activeSinceDate}</strong></span>
-                            </div>
                         </div>
 
-                        {activeTab === 'general' ? (
-                            <div className="space-y-3">
-                                <div className="p-3 bg-slate-50/80 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between">
-                                    <div className="flex items-center gap-2.5">
-                                        <Mail size={15} className="text-slate-400 shrink-0" />
-                                        <span className="text-xs text-slate-500 dark:text-slate-400">E-mail:</span>
-                                    </div>
-                                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[220px]" title={userEmail}>
-                                        {userEmail}
-                                    </span>
+                        {/* Dados da Conta (sem E-mail) */}
+                        <div className="space-y-3">
+                            <div className="p-3 bg-slate-50/80 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between">
+                                <div className="flex items-center gap-2.5">
+                                    <Shield size={15} className="text-slate-400 shrink-0" />
+                                    <span className="text-xs text-slate-500 dark:text-slate-400">Nível de Acesso:</span>
                                 </div>
-
-                                <div className="p-3 bg-slate-50/80 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between">
-                                    <div className="flex items-center gap-2.5">
-                                        <Shield size={15} className="text-slate-400 shrink-0" />
-                                        <span className="text-xs text-slate-500 dark:text-slate-400">Nível de Acesso:</span>
-                                    </div>
-                                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 uppercase tracking-wide">
-                                        {userRole}
-                                    </span>
-                                </div>
-
-                                {user?.cargo && (
-                                    <div className="p-3 bg-slate-50/80 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between">
-                                        <div className="flex items-center gap-2.5">
-                                            <Shield size={15} className="text-slate-400 shrink-0" />
-                                            <span className="text-xs text-slate-500 dark:text-slate-400">Cargo:</span>
-                                        </div>
-                                        <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                                            {user.cargo}
-                                        </span>
-                                    </div>
-                                )}
-
-                                {user?.departamento && (
-                                    <div className="p-3 bg-slate-50/80 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between">
-                                        <div className="flex items-center gap-2.5">
-                                            <Building2 size={15} className="text-slate-400 shrink-0" />
-                                            <span className="text-xs text-slate-500 dark:text-slate-400">Departamento:</span>
-                                        </div>
-                                        <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                                            {user.departamento}
-                                        </span>
-                                    </div>
-                                )}
-
-                                <div className="p-3 bg-slate-50/80 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between">
-                                    <div className="flex items-center gap-2.5">
-                                        <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                                        <span className="text-xs text-slate-500 dark:text-slate-400">Status da Conta:</span>
-                                    </div>
-                                    <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                                        Ativa e Conectada
-                                    </span>
-                                </div>
+                                <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 uppercase tracking-wide">
+                                    {userRole}
+                                </span>
                             </div>
-                        ) : (
-                            /* Aba Segurança: Alteração de Senha */
-                            <div className="space-y-4 pt-1">
-                                <div className="p-3 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-xs rounded-xl border border-amber-300/80 dark:border-amber-800/60 leading-relaxed">
-                                    <span className="font-bold">Aviso de Segurança:</span> Ao alterar sua senha, você será desconectado e deverá fazer login novamente com a nova credencial.
-                                </div>
 
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Nova Senha</label>
-                                    <div className="relative">
-                                        <input 
-                                            type={showPassword ? "text" : "password"}
-                                            value={password}
-                                            onChange={e => setPassword(e.target.value)}
-                                            className="w-full text-xs p-2.5 border rounded-xl bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 pr-10 focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none"
-                                            placeholder="Mínimo de 6 caracteres"
-                                            required
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowPassword(!showPassword)}
-                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 cursor-pointer"
-                                            title={showPassword ? "Ocultar senha" : "Ver senha"}
-                                        >
-                                            {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                                        </button>
-                                    </div>
+                            <div className="p-3 bg-slate-50/80 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between">
+                                <div className="flex items-center gap-2.5">
+                                    <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                                    <span className="text-xs text-slate-500 dark:text-slate-400">Status da Conta:</span>
                                 </div>
-
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Confirmar Nova Senha</label>
-                                    <div className="relative">
-                                        <input 
-                                            type={showPassword ? "text" : "password"}
-                                            value={confirmPassword}
-                                            onChange={e => setConfirmPassword(e.target.value)}
-                                            className="w-full text-xs p-2.5 border rounded-xl bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 pr-10 focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none"
-                                            placeholder="Repita a nova senha"
-                                            required
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowPassword(!showPassword)}
-                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 cursor-pointer"
-                                            title={showPassword ? "Ocultar senha" : "Ver senha"}
-                                        >
-                                            {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                                        </button>
-                                    </div>
-                                </div>
+                                <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                                    Ativa e Conectada
+                                </span>
                             </div>
-                        )}
+                        </div>
 
                         {/* Botões do Rodapé */}
                         <div className="flex gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
