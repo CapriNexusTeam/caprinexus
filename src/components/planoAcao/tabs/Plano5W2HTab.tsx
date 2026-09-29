@@ -393,32 +393,12 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                 </div>
               </div>
 
-              {/* Bloco 2: HOW (Como fazer) */}
+              {/* Bloco 2: WHERE, WHEN, WHO (Logística e Responsabilidade) */}
               <div className="bg-slate-50/70 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200/70 dark:border-slate-700/60 space-y-3">
                 <div className="text-[11px] font-black uppercase text-indigo-600 dark:text-indigo-400 tracking-wider">
-                  Execução Operacional
+                  Logística e Responsabilidade
                 </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    6. HOW (Como será feito / Método detalhado e etapas de resolução) *
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={formHow}
-                    onChange={e => setFormHow(e.target.value)}
-                    placeholder="Ex: Confeccionar suporte metálico na oficina, fixar chapa acrílica transparente e vedar com borracha..."
-                    className="w-full text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none"
-                    required
-                  />
-                </div>
-              </div>
-
-              {/* Bloco 3: WHERE, WHEN, WHO, HOW MUCH */}
-              <div className="bg-slate-50/70 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200/70 dark:border-slate-700/60 space-y-3">
-                <div className="text-[11px] font-black uppercase text-indigo-600 dark:text-indigo-400 tracking-wider">
-                  Logística, Responsabilidade e Custos
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                       3. WHERE (Onde / Setor) *
@@ -461,10 +441,32 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       ))}
                     </select>
                   </div>
+                </div>
+              </div>
 
-                  <div>
+              {/* Bloco 3: HOW & HOW MUCH (Execução Operacional e Custos) */}
+              <div className="bg-slate-50/70 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200/70 dark:border-slate-700/60 space-y-3">
+                <div className="text-[11px] font-black uppercase text-indigo-600 dark:text-indigo-400 tracking-wider">
+                  Execução Operacional e Custos
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                  <div className="md:col-span-3">
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      7. HOW MUCH (Custo Estimado R$)
+                      6. HOW (Como será feito / Método detalhado e etapas de resolução) *
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={formHow}
+                      onChange={e => setFormHow(e.target.value)}
+                      placeholder="Ex: Confeccionar suporte metálico na oficina, fixar chapa acrílica transparente e vedar com borracha..."
+                      className="w-full text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none"
+                      required
+                    />
+                  </div>
+
+                  <div className="md:col-span-1">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      7. HOW MUCH (Custo R$)
                     </label>
                     <input
                       type="number"
@@ -1020,17 +1022,6 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                     </div>
                   )}
 
-                  {/* HOW */}
-                  <div>
-                    <div className="text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 tracking-wider flex items-center gap-1 mb-1">
-                      <Wrench size={12} />
-                      HOW (Como será feito)
-                    </div>
-                    <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
-                      {item.descAcao}
-                    </div>
-                  </div>
-
                   {/* Meta Pills (Where, When, Who, How Much) com espaço confortável */}
                   <div className="grid grid-cols-2 gap-2.5 pt-1 text-xs">
                     <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60">
@@ -1071,6 +1062,17 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                           {formatCurrency(item.quantoCusta)}
                         </div>
                       </div>
+                    </div>
+                  </div>
+
+                  {/* HOW */}
+                  <div>
+                    <div className="text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 tracking-wider flex items-center gap-1 mb-1">
+                      <Wrench size={12} />
+                      HOW (Como será feito)
+                    </div>
+                    <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
+                      {item.descAcao}
                     </div>
                   </div>
                 </div>
