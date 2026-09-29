@@ -66,6 +66,14 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
   const [sectorFilter, setSectorFilter] = useState<'TODOS' | PlanoSector>('TODOS');
   const [searchTerm, setSearchTerm] = useState('');
 
+  // Action Menu Pop-up State (1 clique na linha da tabela)
+  const [selectedRowId, setSelectedRowId] = useState<number | null>(null);
+  const [actionMenu, setActionMenu] = useState<{
+    item: ActionItem;
+    top: number;
+    left: number;
+  } | null>(null);
+
   // Modal Pop-up State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingActionId, setEditingActionId] = useState<number | null>(null);
@@ -89,6 +97,7 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
 
   // Open Modal for New Action
   const handleOpenNew = () => {
+    setActionMenu(null);
     setEditingActionId(null);
     setFormWhat('');
     setFormWhy('');
@@ -107,6 +116,7 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
 
   // Open Modal for Editing existing Action
   const handleOpenEdit = (action: ActionItem) => {
+    setActionMenu(null);
     setEditingActionId(action.id);
     setFormWhat(action.pendencia || '');
     setFormWhy(action.porQue || '');
@@ -687,12 +697,9 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       <ArrowUpDown size={12} className="opacity-70" />
                     </div>
                   </th>
-                  <th className="py-3 px-3 whitespace-nowrap">Onde (Where)</th>
-                  <th className="py-3 px-3 whitespace-nowrap">Categoria</th>
-                  <th className="py-3 px-4 min-w-[220px]">O Quê (What)</th>
-                  <th className="py-3 px-4 min-w-[200px]">Por Quê (Why)</th>
-                  <th className="py-3 px-4 min-w-[220px]">Como (How)</th>
-                  <th className="py-3 px-3 whitespace-nowrap">Quem (Who)</th>
+                  <th className="py-3 px-4 min-w-[220px]">1. O Quê (What)</th>
+                  <th className="py-3 px-4 min-w-[180px]">2. Por Quê (Why)</th>
+                  <th className="py-3 px-3 whitespace-nowrap">3. Onde (Where)</th>
                   <th 
                     onClick={() => {
                       if (tableSortBy === 'prazo') setTableSortAsc(!tableSortAsc);
@@ -701,11 +708,14 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                     className="py-3 px-3 cursor-pointer hover:bg-slate-200/60 dark:hover:bg-slate-700/60 select-none whitespace-nowrap"
                   >
                     <div className="flex items-center gap-1">
-                      <span>Prazo (When)</span>
+                      <span>4. Prazo (When)</span>
                       <ArrowUpDown size={12} className="opacity-70" />
                     </div>
                   </th>
-                  <th className="py-3 px-3 whitespace-nowrap text-right">Custo (How Much)</th>
+                  <th className="py-3 px-3 whitespace-nowrap">5. Quem (Who)</th>
+                  <th className="py-3 px-4 min-w-[220px]">6. Como (How)</th>
+                  <th className="py-3 px-3 whitespace-nowrap text-right">7. Custo (How Much)</th>
+                  <th className="py-3 px-3 whitespace-nowrap">Categoria</th>
                   <th 
                     onClick={() => {
                       if (tableSortBy === 'prioridade') setTableSortAsc(!tableSortAsc);
@@ -730,40 +740,43 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       <ArrowUpDown size={12} className="opacity-70" />
                     </div>
                   </th>
-                  <th className="py-3 px-3 text-center whitespace-nowrap">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                 {displayedActions.map((item, index) => {
                   const isCompleted = item.status === 'Concluído';
                   const isOverdue = checkIsOverdue(item.prazo, item.status);
+                  const isSelected = selectedRowId === item.id;
 
                   return (
                     <tr
                       key={item.id}
-                      className={`transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40 ${
-                        index % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/30 dark:bg-slate-900/60'
-                      } ${isCompleted ? 'opacity-80' : ''}`}
+                      onClick={(e) => {
+                        setSelectedRowId(item.id);
+                        const menuWidth = 240;
+                        const menuHeight = 175;
+                        const left = Math.max(16, Math.min(e.clientX - 20, window.innerWidth - menuWidth - 16));
+                        const top = e.clientY + menuHeight > window.innerHeight
+                          ? Math.max(16, e.clientY - menuHeight)
+                          : e.clientY + 8;
+                        setActionMenu({ item, top, left });
+                      }}
+                      onDoubleClick={(e) => {
+                        e.preventDefault();
+                        setActionMenu(null);
+                        handleOpenEdit(item);
+                      }}
+                      className={`transition-colors cursor-pointer select-none ${
+                        isSelected 
+                          ? 'bg-indigo-50/80 dark:bg-indigo-950/50 ring-1 ring-inset ring-indigo-500/50' 
+                          : index % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/40 dark:bg-slate-900/60'
+                      } hover:bg-indigo-50/40 dark:hover:bg-indigo-950/30 ${isCompleted ? 'opacity-80' : ''}`}
+                      title="1 clique: Menu de ações • 2 cliques: Abrir detalhes completos"
                     >
                       {/* #ID */}
                       <td className="py-3.5 px-3 font-mono font-bold whitespace-nowrap">
                         <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] border border-slate-200 dark:border-slate-700">
                           #{String(item.id).padStart(2, '0')}
-                        </span>
-                      </td>
-
-                      {/* Onde (Where / Setor) */}
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        <span className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                          <MapPin size={12} className="text-slate-400 shrink-0" />
-                          {item.onde || item.setor}
-                        </span>
-                      </td>
-
-                      {/* Categoria */}
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60">
-                          {item.categoria}
                         </span>
                       </td>
 
@@ -785,17 +798,11 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                         )}
                       </td>
 
-                      {/* 6. Como (How / Método Operacional) */}
-                      <td className="py-3.5 px-4">
-                        <div className="text-slate-700 dark:text-slate-300 leading-relaxed text-xs line-clamp-2" title={item.descAcao}>
-                          {item.descAcao}
-                        </div>
-                      </td>
-
-                      {/* 5. Quem (Who / Responsável - Nome Direto) */}
+                      {/* 3. Onde (Where / Setor) */}
                       <td className="py-3.5 px-3 whitespace-nowrap">
-                        <span className="font-semibold text-slate-800 dark:text-slate-200 text-xs">
-                          {item.responsavel}
+                        <span className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                          <MapPin size={12} className="text-slate-400 shrink-0" />
+                          {item.onde || item.setor}
                         </span>
                       </td>
 
@@ -815,9 +822,30 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                         </div>
                       </td>
 
+                      {/* 5. Quem (Who / Responsável) */}
+                      <td className="py-3.5 px-3 whitespace-nowrap">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200 text-xs">
+                          {item.responsavel}
+                        </span>
+                      </td>
+
+                      {/* 6. Como (How / Método Operacional) */}
+                      <td className="py-3.5 px-4">
+                        <div className="text-slate-700 dark:text-slate-300 leading-relaxed text-xs line-clamp-2" title={item.descAcao}>
+                          {item.descAcao}
+                        </div>
+                      </td>
+
                       {/* 7. Custo (How Much) */}
                       <td className="py-3.5 px-3 font-mono font-semibold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap">
                         {formatCurrency(item.quantoCusta)}
+                      </td>
+
+                      {/* Categoria */}
+                      <td className="py-3.5 px-3 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded text-[11px] font-medium text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                          {item.categoria}
+                        </span>
                       </td>
 
                       {/* Prioridade */}
@@ -840,78 +868,22 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                         </span>
                       </td>
 
-                      {/* Status */}
+                      {/* Status (Destaque visual não-clicável) */}
                       <td className="py-3.5 px-3 text-center whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const newStatus = isCompleted ? 'Em Andamento' : 'Concluído';
-                            handleQuickStatusChange(item, newStatus);
-                          }}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase border cursor-pointer transition-all hover:scale-105 ${
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase border select-none ${
                             isCompleted
                               ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300'
                               : item.status === 'Em Andamento'
                               ? 'bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950 dark:text-blue-300'
                               : item.status === 'Atrasado'
-                              ? 'bg-red-100 text-red-800 border-red-300 dark:bg-red-950 dark:text-red-300 animate-pulse'
+                              ? 'bg-red-100 text-red-800 border-red-300 dark:bg-red-950 dark:text-red-300'
                               : 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300'
                           }`}
-                          title="Clique para alternar status"
                         >
                           {isCompleted ? <CheckCircle2 size={11} /> : <Clock size={11} />}
                           <span>{item.status}</span>
-                        </button>
-                      </td>
-
-                      {/* Ações */}
-                      <td className="py-3.5 px-3 text-center whitespace-nowrap">
-                        <div className="flex items-center justify-center gap-1">
-                          {/* Editar no Pop-up */}
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEdit(item)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors cursor-pointer"
-                            title="Editar ação"
-                          >
-                            <Edit2 size={14} />
-                          </button>
-
-                          {/* Quick complete / reopen */}
-                          {!isCompleted ? (
-                            <button
-                              type="button"
-                              onClick={() => handleQuickStatusChange(item, 'Concluído')}
-                              className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors cursor-pointer"
-                              title="Marcar como Concluída"
-                            >
-                              <CheckCircle2 size={15} />
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleQuickStatusChange(item, 'Em Andamento')}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                              title="Reabrir ação"
-                            >
-                              <Clock size={15} />
-                            </button>
-                          )}
-
-                          {/* Excluir */}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (window.confirm(`Excluir permanentemente a ação #${item.id} - "${item.pendencia}"?`)) {
-                                onDeleteAction(item.id);
-                              }
-                            }}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                            title="Excluir ação"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
+                        </span>
                       </td>
                     </tr>
                   );
@@ -920,9 +892,113 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
             </table>
           </div>
 
+          {/* Pop-up Flutuante de Ações (1 clique na linha) */}
+          {actionMenu && (
+            <>
+              <div 
+                className="fixed inset-0 z-40 bg-transparent"
+                onClick={() => setActionMenu(null)}
+              />
+              <div
+                style={{ top: actionMenu.top, left: actionMenu.left }}
+                className="fixed z-50 w-64 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-1.5 animate-in fade-in zoom-in-95 duration-100 space-y-1 text-xs"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {/* Header do Menu */}
+                <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 shrink-0">
+                      #{String(actionMenu.item.id).padStart(2, '0')}
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 truncate">
+                      {actionMenu.item.pendencia}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActionMenu(null)}
+                    className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded cursor-pointer shrink-0"
+                    title="Fechar"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+
+                {/* Lista de Ações */}
+                <div className="p-1 space-y-0.5">
+                  {/* 1. Abrir / Editar */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const it = actionMenu.item;
+                      setActionMenu(null);
+                      handleOpenEdit(it);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 hover:text-indigo-600 dark:hover:text-indigo-400 font-medium transition-colors text-left cursor-pointer"
+                  >
+                    <Edit2 size={14} className="text-indigo-500 shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <div className="font-bold">Abrir / Editar Ação</div>
+                      <div className="text-[10px] text-slate-400">Ou dê 2 cliques na linha</div>
+                    </div>
+                  </button>
+
+                  {/* 2. Marcar Concluído / Reabrir */}
+                  {actionMenu.item.status !== 'Concluído' ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleQuickStatusChange(actionMenu.item, 'Concluído');
+                        setActionMenu(null);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 hover:text-emerald-600 dark:hover:text-emerald-400 font-medium transition-colors text-left cursor-pointer"
+                    >
+                      <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />
+                      <span className="font-bold">Marcar como Concluída</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleQuickStatusChange(actionMenu.item, 'Em Andamento');
+                        setActionMenu(null);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-blue-950/60 hover:text-blue-600 dark:hover:text-blue-400 font-medium transition-colors text-left cursor-pointer"
+                    >
+                      <Clock size={14} className="text-blue-500 shrink-0" />
+                      <span className="font-bold">Reabrir (Em Andamento)</span>
+                    </button>
+                  )}
+
+                  {/* 3. Excluir */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const id = actionMenu.item.id;
+                      const pend = actionMenu.item.pendencia;
+                      setActionMenu(null);
+                      if (window.confirm(`Excluir permanentemente a ação #${id} - "${pend}"?`)) {
+                        onDeleteAction(id);
+                      }
+                    }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 font-medium transition-colors text-left cursor-pointer"
+                  >
+                    <Trash2 size={14} className="text-rose-500 shrink-0" />
+                    <span className="font-bold">Excluir Ação</span>
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+
           {/* Rodapé da Tabela */}
           <div className="p-3.5 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <span>Exibindo <strong>{displayedActions.length}</strong> de <strong>{actions.length}</strong> ações</span>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span>Exibindo <strong>{displayedActions.length}</strong> de <strong>{actions.length}</strong> ações</span>
+              <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-0.5 rounded-full border border-indigo-200/80 dark:border-indigo-800/60">
+                <span>💡</span> <strong>1 clique:</strong> Menu de Ações • <strong>2 cliques:</strong> Detalhes Completos
+              </span>
+            </div>
             <div className="flex items-center gap-3 text-[11px]">
               <span className="text-emerald-600 dark:text-emerald-400 font-bold">
                 ✓ {displayedActions.filter(a => a.status === 'Concluído').length} Concluídas
@@ -950,7 +1026,9 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
             return (
               <div
                 key={item.id}
-                className={`bg-white dark:bg-slate-900 rounded-2xl border transition-all shadow-sm flex flex-col justify-between overflow-hidden hover:shadow-md ${
+                onDoubleClick={() => handleOpenEdit(item)}
+                title="Dê 2 cliques para abrir e editar todos os detalhes 5W2H"
+                className={`bg-white dark:bg-slate-900 rounded-2xl border transition-all shadow-sm flex flex-col justify-between overflow-hidden hover:shadow-md cursor-pointer select-none ${
                   isCompleted
                     ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/5'
                     : isCritical
