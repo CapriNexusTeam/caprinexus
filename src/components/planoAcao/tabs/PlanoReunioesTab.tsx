@@ -444,7 +444,7 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                 <tr>
                   <th 
                     onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
-                    className="py-3.5 px-4 text-center whitespace-nowrap border-r border-slate-800 cursor-pointer hover:bg-slate-800 transition-colors select-none"
+                    className="py-3.5 px-4 text-center whitespace-nowrap cursor-pointer hover:bg-slate-800 transition-colors select-none"
                     title={`Ordenar por Data e Horário (${sortOrder === 'desc' ? 'Mais recentes primeiro' : 'Mais antigas primeiro'})`}
                   >
                     <div className="flex items-center justify-center gap-1.5">
@@ -452,11 +452,11 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                       <ArrowUpDown size={12} className="opacity-80" />
                     </div>
                   </th>
-                  <th className="py-3.5 px-4 text-center border-r border-slate-800">Assunto da Reunião</th>
-                  <th className="py-3.5 px-4 text-center whitespace-nowrap border-r border-slate-800">Local</th>
-                  <th className="py-3.5 px-4 text-center border-r border-slate-800">Itens 5W2H</th>
-                  <th className="py-3.5 px-4 text-center border-r border-slate-800">Participantes</th>
-                  <th className="py-3.5 px-4 text-center whitespace-nowrap border-r border-slate-800">Status</th>
+                  <th className="py-3.5 px-4 text-center">Assunto da Reunião</th>
+                  <th className="py-3.5 px-4 text-center whitespace-nowrap">Local</th>
+                  <th className="py-3.5 px-4 text-center">Itens 5W2H</th>
+                  <th className="py-3.5 px-4 text-center">Participantes</th>
+                  <th className="py-3.5 px-4 text-center whitespace-nowrap">Status</th>
                   <th className="py-3.5 px-4 text-center whitespace-nowrap">Ata / Decisões</th>
                 </tr>
               </thead>
@@ -479,7 +479,7 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                         title="Clique para selecionar e exibir as ações rápidas"
                       >
                         {/* Data e Horário em uma única linha */}
-                        <td className="py-3 px-4 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-700/60">
+                        <td className="py-3 px-4 text-center whitespace-nowrap">
                           <div className="inline-flex items-center justify-center gap-1.5 font-mono text-xs">
                             <span className="font-semibold text-slate-900 dark:text-white">{formatDateBR(r.data)}</span>
                             <span className="text-slate-400">—</span>
@@ -488,14 +488,14 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                         </td>
 
                         {/* Assunto (Expandido com mais espaço) */}
-                        <td className="py-3 px-4 text-center border-r border-slate-100 dark:border-slate-700/60">
+                        <td className="py-3 px-4 text-center">
                           <div className="font-semibold text-slate-900 dark:text-white max-w-md mx-auto truncate" title={r.titulo}>
                             {r.titulo}
                           </div>
                         </td>
 
                         {/* Local */}
-                        <td className="py-3 px-4 text-center whitespace-nowrap text-slate-600 dark:text-slate-300 border-r border-slate-100 dark:border-slate-700/60">
+                        <td className="py-3 px-4 text-center whitespace-nowrap text-slate-600 dark:text-slate-300">
                           <div className="flex items-center justify-center gap-1.5">
                             <MapPin size={12} className="text-slate-400 shrink-0" />
                             <span>{r.local || '—'}</span>
@@ -503,7 +503,7 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                         </td>
 
                         {/* Itens 5W2H com Badge Clicável para Ver Detalhes (Destaque Sutil) */}
-                        <td className="py-3 px-4 text-center border-r border-slate-100 dark:border-slate-700/60">
+                        <td className="py-3 px-4 text-center">
                           {r.itensPauta && r.itensPauta.length > 0 ? (
                             <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-xs mx-auto">
                               {r.itensPauta.map(itemId => {
@@ -546,7 +546,7 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                         </td>
 
                         {/* Participantes (Sem destaque excessivo - Texto Simples e Legível) */}
-                        <td className="py-3 px-4 text-center border-r border-slate-100 dark:border-slate-700/60 text-xs text-slate-600 dark:text-slate-300 font-normal">
+                        <td className="py-3 px-4 text-center text-xs text-slate-600 dark:text-slate-300 font-normal">
                           {r.participantes && r.participantes.length > 0 ? (
                             <span title={r.participantes.join(', ')} className="line-clamp-2 max-w-xs mx-auto">
                               {r.participantes.join(', ')}
@@ -557,7 +557,7 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                         </td>
 
                         {/* Status */}
-                        <td className="py-3 px-4 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-700/60">
+                        <td className="py-3 px-4 text-center whitespace-nowrap">
                           <span
                             className={`text-[10px] uppercase px-2.5 py-0.5 rounded-full border ${
                               isDone

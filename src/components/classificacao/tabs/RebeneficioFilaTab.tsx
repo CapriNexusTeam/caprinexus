@@ -84,9 +84,11 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Filtragem das guias
+  const [sortDataEnvio, setSortDataEnvio] = useState<'none' | 'asc' | 'desc'>('none');
+
+  // Filtragem e Ordenação das guias
   const filteredGuias = useMemo(() => {
-    return guias.filter(g => {
+    const list = guias.filter(g => {
       const matchSearch = 
         g.depositante.toLowerCase().includes(searchTerm.toLowerCase()) ||
         g.numeroGuia.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -97,7 +99,18 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
 
       return matchSearch && matchStatus;
     });
-  }, [guias, searchTerm, statusFilter]);
+
+    if (sortDataEnvio === 'none') {
+      return list;
+    }
+
+    return [...list].sort((a, b) => {
+      const dateA = a.dataEnvio || '9999-12-31';
+      const dateB = b.dataEnvio || '9999-12-31';
+      const cmp = dateA.localeCompare(dateB);
+      return sortDataEnvio === 'asc' ? cmp : -cmp;
+    });
+  }, [guias, searchTerm, statusFilter, sortDataEnvio]);
 
   // Reseta para a página 1 ao alterar busca ou filtro de status
   useEffect(() => {
@@ -143,6 +156,11 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     const toItem = filteredGuias[toIdx];
     if (!fromItem || !toItem) return;
 
+    // Bloqueia movimentação se for guia concluída ou cancelada
+    if (fromItem.status === 'Concluído' || fromItem.status === 'Cancelado' || toItem.status === 'Concluído' || toItem.status === 'Cancelado') {
+      return;
+    }
+
     setPendingReorder({
       fromIdx,
       toIdx,
@@ -159,6 +177,11 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     const fromItem = filteredGuias[fromIdx];
     const toItem = filteredGuias[toIdx];
     if (!fromItem || !toItem) return;
+
+    // Bloqueia movimentação se for guia concluída ou cancelada
+    if (fromItem.status === 'Concluído' || fromItem.status === 'Cancelado' || toItem.status === 'Concluído' || toItem.status === 'Cancelado') {
+      return;
+    }
 
     const realFromIdx = guias.findIndex(g => g.id === fromItem.id);
     const realToIdx = guias.findIndex(g => g.id === toItem.id);
@@ -622,7 +645,16 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                 <th className="py-3 px-3 text-center border-r border-slate-800">Nº Guia</th>
                 <th className="py-3 px-3 text-center border-r border-slate-800">Certificado</th>
                 <th className="py-3 px-3 text-right border-r border-slate-800">Qtd Sacas</th>
-                <th className="py-3 px-3 text-center border-r border-slate-800">Data Envio</th>
+                <th 
+                  onClick={() => setSortDataEnvio(prev => prev === 'none' ? 'asc' : prev === 'asc' ? 'desc' : 'none')}
+                  className="py-3 px-3 text-center border-r border-slate-800 cursor-pointer hover:bg-slate-800 transition-colors select-none"
+                  title={`Ordenar por Data de Envio (${sortDataEnvio === 'none' ? 'Clique para ordenar mais antigas primeiro' : sortDataEnvio === 'asc' ? 'Mais antigas primeiro (clique para mais recentes)' : 'Mais recentes primeiro (clique para voltar à ordem da fila)'})`}
+                >
+                  <div className="flex items-center justify-center gap-1">
+                    <span>Data Envio</span>
+                    <ArrowUpDown size={11} className={sortDataEnvio !== 'none' ? 'text-amber-400' : 'opacity-60'} />
+                  </div>
+                </th>
                 <th className="py-3 px-3 text-center border-r border-slate-800">Data Início</th>
                 <th className="py-3 px-3 text-center border-r border-slate-800">Prev. Término</th>
                 <th className="py-3 px-3 text-center border-r border-slate-800">Data Término</th>
@@ -657,14 +689,16 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                   return (
                     <tr
                       key={guia.id}
-                      draggable={true}
+                      draggable={!isConcluido && !isCancelado && sortDataEnvio === 'none'}
                       onDragStart={(e) => {
+                        if (isConcluido || isCancelado || sortDataEnvio !== 'none') return;
                         setDraggedIndex(globalIdx);
                         e.dataTransfer.effectAllowed = 'move';
                         e.dataTransfer.setData('text/plain', String(globalIdx));
                       }}
                       onDragOver={(e) => {
                         e.preventDefault();
+                        if (isConcluido || isCancelado || sortDataEnvio !== 'none') return;
                         e.dataTransfer.dropEffect = 'move';
                         if (dragOverIndex !== globalIdx) {
                           setDragOverIndex(globalIdx);
@@ -675,6 +709,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                       }}
                       onDrop={(e) => {
                         e.preventDefault();
+                        if (isConcluido || isCancelado || sortDataEnvio !== 'none') return;
                         if (draggedIndex !== null && draggedIndex !== globalIdx) {
                           handleMoveGuia(draggedIndex, globalIdx);
                         }
@@ -703,46 +738,58 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                     >
                       {/* 1. Fila / Ordem (Drag Handle + Posição + Duas Setas para Alterar Ordem) */}
                       <td className="py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
-                        <div className="flex items-center justify-center gap-1.5 text-slate-400">
-                          <span 
-                            className="cursor-grab active:cursor-grabbing p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
-                            title="Clique e arraste para reordenar a sequência na fila"
-                          >
-                            <GripVertical size={14} />
+                        {isConcluido || isCancelado ? (
+                          <span className="font-mono text-xs text-slate-400 dark:text-slate-600 select-none font-medium">
+                            -
                           </span>
+                        ) : (
+                          <div className="flex items-center justify-center gap-1.5 text-slate-400">
+                            {sortDataEnvio === 'none' && (
+                              <span 
+                                className="cursor-grab active:cursor-grabbing p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
+                                title="Clique e arraste para reordenar a sequência na fila"
+                              >
+                                <GripVertical size={14} />
+                              </span>
+                            )}
 
-                          <div className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800/90 py-1 px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 shadow-2xs">
-                            <button
-                              type="button"
-                              disabled={globalIdx === 0}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleMoveGuia(globalIdx, globalIdx - 1);
-                              }}
-                              title="Subir na fila (mover para posição anterior)"
-                              className="p-1 rounded hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 disabled:opacity-20 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors cursor-pointer"
-                            >
-                              <ChevronUp size={14} className="stroke-[2.5]" />
-                            </button>
+                            <div className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800/90 py-1 px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 shadow-2xs">
+                              {sortDataEnvio === 'none' && (
+                                <button
+                                  type="button"
+                                  disabled={globalIdx === 0}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleMoveGuia(globalIdx, globalIdx - 1);
+                                  }}
+                                  title="Subir na fila (mover para posição anterior)"
+                                  className="p-1 rounded hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 disabled:opacity-20 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                >
+                                  <ChevronUp size={14} className="stroke-[2.5]" />
+                                </button>
+                              )}
 
-                            <span className="font-mono font-bold text-xs text-slate-700 dark:text-slate-200 min-w-[28px] text-center select-none">
-                              {isConcluido || isCancelado ? '-' : `#${globalIdx + 1}`}
-                            </span>
+                              <span className="font-mono font-bold text-xs text-slate-700 dark:text-slate-200 min-w-[28px] text-center select-none">
+                                #{globalIdx + 1}
+                              </span>
 
-                            <button
-                              type="button"
-                              disabled={globalIdx === filteredGuias.length - 1}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleMoveGuia(globalIdx, globalIdx + 1);
-                              }}
-                              title="Descer na fila (mover para próxima posição)"
-                              className="p-1 rounded hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 disabled:opacity-20 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors cursor-pointer"
-                            >
-                              <ChevronDown size={14} className="stroke-[2.5]" />
-                            </button>
+                              {sortDataEnvio === 'none' && (
+                                <button
+                                  type="button"
+                                  disabled={globalIdx === filteredGuias.length - 1}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleMoveGuia(globalIdx, globalIdx + 1);
+                                  }}
+                                  title="Descer na fila (mover para próxima posição)"
+                                  className="p-1 rounded hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 disabled:opacity-20 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                >
+                                  <ChevronDown size={14} className="stroke-[2.5]" />
+                                </button>
+                              )}
+                            </div>
                           </div>
-                        </div>
+                        )}
                       </td>
 
                       {/* 2. Depositante */}

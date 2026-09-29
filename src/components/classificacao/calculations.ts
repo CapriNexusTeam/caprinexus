@@ -432,3 +432,41 @@ export function calcularSimuladorConsultaGuia(
     dataEstimadaTermino
   };
 }
+
+/**
+ * Calcula a Previsão Estimada de Término de uma Guia baseada na sua posição na fila
+ * ou na quantidade de sacas e média de produção diária (com inteligência automática).
+ */
+export function calcularPrevisaoTerminoAutomatica(
+  guia: { quantidadeSacas: number; dataInicioProcessamento?: string; ordem?: number; status?: string; id?: string },
+  guias: GuiaRebeneficio[],
+  mediaProducaoDiaria: number = 800
+): string {
+  const hoje = getHojeStr();
+  const safeMedia = mediaProducaoDiaria > 0 ? mediaProducaoDiaria : 800;
+  const qtdSacas = Number(guia.quantidadeSacas) || 0;
+
+  // Se já estiver em execução: data de início ou hoje + dias para processar a quantidade
+  if (guia.status === 'Em execução') {
+    const dataInicio = guia.dataInicioProcessamento || hoje;
+    const dias = Math.max(1, Math.ceil(qtdSacas / safeMedia));
+    return somarDias(dataInicio, dias);
+  }
+
+  // Se estiver pendente: usa a fila ativa para prever término exato
+  const filaOrdenada = obterGuiasOrdenadasNaFila(guias);
+  const indexNaFila = guia.id ? filaOrdenada.findIndex(g => g.id === guia.id) : -1;
+
+  let sacasNaFrente = 0;
+  if (indexNaFila > 0) {
+    for (let i = 0; i < indexNaFila; i++) {
+      sacasNaFrente += Number(filaOrdenada[i].quantidadeSacas) || 0;
+    }
+  } else if (indexNaFila === -1) {
+    // Se for guia nova (ainda não inserida na fila), entra no final da fila
+    sacasNaFrente = calcularFilaAtualSacas(guias);
+  }
+
+  const diasTotais = Math.max(1, Math.ceil((sacasNaFrente + qtdSacas) / safeMedia));
+  return somarDias(hoje, diasTotais);
+}

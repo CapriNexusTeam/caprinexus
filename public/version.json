@@ -1,6 +1,6 @@
 {
   "version": "2026.09.29",
-  "buildId": "BUILD-1790721000000",
-  "buildTime": "2026-09-29T21:18:00.000Z",
-  "description": "Fila de Maquinação: Adicionados status Pausado e Cancelado, filtros rápidos com contadores na sequência de rebenefício, preenchimento automático da Data Real de Término ao concluir guias, exibição da Data de Término na tabela e formulário, e suporte total na importação/exportação Excel."
+  "buildId": "BUILD-1790723000000",
+  "buildTime": "2026-09-29T21:43:00.000Z",
+  "description": "Fila de Maquinação e Sistema: Otimização de tempo de resposta instantâneo (0ms), remoção do card de perfil da Sidebar, reversão das linhas no Plano de Ação (5W2H e Reuniões), ordenação por data clicável nos cabeçalhos, bloqueio de reordenação para guias concluídas/canceladas, previsão de término e início automáticos, paginação de 10 itens nos logs e identificação precisa do operador."
 }

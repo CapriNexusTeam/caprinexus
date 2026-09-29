@@ -26,7 +26,7 @@ export const LogsFilaTab: React.FC<LogsFilaTabProps> = ({ logs, onClearLogs }) =
   const [searchTerm, setSearchTerm] = useState('');
   const [actionFilter, setActionFilter] = useState<'TODAS' | FilaLogAcao>('TODAS');
   const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 20;
+  const pageSize = 10;
 
   // Formatação de data/hora amigável
   const formatarDataHora = (isoStr: string) => {

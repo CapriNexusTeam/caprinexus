@@ -988,19 +988,19 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       } hover:bg-indigo-50/40 dark:hover:bg-indigo-950/30 ${isCompleted ? 'opacity-80' : ''}`}
                     >
                       {/* #ID */}
-                      <td className="py-3 px-2 text-center font-mono font-bold text-slate-800 dark:text-slate-200 text-xs whitespace-nowrap border-r border-slate-100 dark:border-slate-700/60">
+                      <td className="py-3 px-2 text-center font-mono font-normal text-slate-700 dark:text-slate-300 text-xs whitespace-nowrap">
                         #{String(item.id).padStart(2, '0')}
                       </td>
 
                       {/* 1. O Quê (What / Pendência) */}
-                      <td className="py-3 px-3 text-center border-r border-slate-100 dark:border-slate-700/60">
+                      <td className="py-3 px-3 text-center">
                         <div className="font-normal text-slate-800 dark:text-slate-200 leading-snug line-clamp-2">
                           {item.pendencia}
                         </div>
                       </td>
 
                       {/* 2. Por Quê (Why / Causa Raiz) */}
-                      <td className="py-3 px-3 text-center border-r border-slate-100 dark:border-slate-700/60">
+                      <td className="py-3 px-3 text-center">
                         {item.porQue ? (
                           <div className="text-xs text-slate-600 dark:text-slate-300 leading-snug line-clamp-2 font-normal">
                             {item.porQue}
@@ -1011,18 +1011,18 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       </td>
 
                       {/* 3. Onde (Where / Setor) */}
-                      <td className="py-3 px-2.5 text-center text-xs font-normal text-slate-700 dark:text-slate-300 whitespace-nowrap border-r border-slate-100 dark:border-slate-700/60">
+                      <td className="py-3 px-2.5 text-center text-xs font-normal text-slate-700 dark:text-slate-300 whitespace-nowrap">
                         {item.onde || item.setor}
                       </td>
 
                       {/* 4. Prazo (When) */}
-                      <td className="py-3 px-2.5 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-700/60">
+                      <td className="py-3 px-2.5 text-center whitespace-nowrap">
                         <div className="flex flex-col items-center">
-                          <span className={`font-mono text-xs font-normal ${isOverdue ? 'text-orange-600 dark:text-orange-400 font-bold' : 'text-slate-700 dark:text-slate-300'}`}>
+                          <span className={`font-mono text-xs font-normal ${isOverdue ? 'text-orange-600 dark:text-orange-400' : 'text-slate-700 dark:text-slate-300'}`}>
                             {formatDateBR(item.prazo)}
                           </span>
                           {isOverdue && (
-                            <span className="text-[10px] font-bold text-orange-600 dark:text-orange-400 flex items-center gap-0.5 mt-0.5">
+                            <span className="text-[10px] font-normal text-orange-600 dark:text-orange-400 flex items-center gap-0.5 mt-0.5">
                               <AlertTriangle size={10} />
                               Atrasado
                             </span>
@@ -1031,29 +1031,29 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       </td>
 
                       {/* 5. Quem (Who / Responsável) */}
-                      <td className="py-3 px-2.5 text-center text-xs font-normal text-slate-700 dark:text-slate-300 whitespace-nowrap border-r border-slate-100 dark:border-slate-700/60">
+                      <td className="py-3 px-2.5 text-center text-xs font-normal text-slate-700 dark:text-slate-300 whitespace-nowrap">
                         {item.responsavel}
                       </td>
 
                       {/* 6. Como (How / Método Operacional) */}
-                      <td className="py-3 px-3 text-center border-r border-slate-100 dark:border-slate-700/60">
+                      <td className="py-3 px-3 text-center">
                         <div className="text-slate-600 dark:text-slate-300 leading-relaxed text-xs line-clamp-2 font-normal" title={item.descAcao}>
                           {item.descAcao}
                         </div>
                       </td>
 
                       {/* 7. Custo (How Much) */}
-                      <td className="py-3 px-2.5 text-center font-mono font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap text-xs border-r border-slate-100 dark:border-slate-700/60">
+                      <td className="py-3 px-2.5 text-center font-mono font-normal text-emerald-600 dark:text-emerald-400 whitespace-nowrap text-xs">
                         {formatCurrency(item.quantoCusta)}
                       </td>
 
                       {/* Categoria */}
-                      <td className="py-3 px-2.5 text-center whitespace-nowrap text-[11px] font-medium text-slate-600 dark:text-slate-400 border-r border-slate-100 dark:border-slate-700/60">
+                      <td className="py-3 px-2.5 text-center whitespace-nowrap text-[11px] font-normal text-slate-600 dark:text-slate-400">
                         {item.categoria}
                       </td>
 
                       {/* Prioridade */}
-                      <td className="py-3 px-2 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-700/60">
+                      <td className="py-3 px-2 text-center whitespace-nowrap">
                         <div className="inline-flex items-center justify-center gap-1.5 text-[11px] font-normal">
                           <span className={`w-2 h-2 rounded-full ${
                             item.prioridade === 'Crítica' ? 'bg-red-500' :

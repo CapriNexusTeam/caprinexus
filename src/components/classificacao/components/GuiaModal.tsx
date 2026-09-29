@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { GuiaRebeneficio, GuiaStatus } from '../types';
-import { getHojeStr } from '../calculations';
+import { getHojeStr, somarDias } from '../calculations';
 import { X, Save, CheckCircle2, PlayCircle } from 'lucide-react';
 
 interface GuiaModalProps {
@@ -207,13 +207,29 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
                 value={formData.status}
                 onChange={e => {
                   const newStatus = e.target.value as GuiaStatus;
+                  let updatedDataInicio = formData.dataInicioProcessamento;
+                  let updatedPrevisao = formData.previsaoTermino;
                   let updatedDataTermino = formData.dataTermino;
+
+                  if (newStatus === 'Em execução') {
+                    if (!updatedDataInicio) {
+                      updatedDataInicio = getHojeStr();
+                    }
+                    if (!updatedPrevisao && formData.quantidadeSacas > 0) {
+                      const dias = Math.max(1, Math.ceil(formData.quantidadeSacas / 800));
+                      updatedPrevisao = somarDias(updatedDataInicio, dias);
+                    }
+                  }
+
                   if (newStatus === 'Concluído' && !updatedDataTermino) {
                     updatedDataTermino = getHojeStr();
                   }
+
                   setFormData({
                     ...formData,
                     status: newStatus,
+                    dataInicioProcessamento: updatedDataInicio,
+                    previsaoTermino: updatedPrevisao,
                     dataTermino: updatedDataTermino
                   });
                 }}

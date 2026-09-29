@@ -6,6 +6,8 @@ import { loadStoredGuias, saveStoredGuias, isMockGuia } from './mockData';
 import { FilaMaquinacaoTab } from './tabs/FilaMaquinacaoTab';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useNotify } from '../../context/NotificationContext';
+import { useAuth } from '../../context/AuthContext';
+import { getHojeStr, calcularPrevisaoTerminoAutomatica, calcularMetricasApontamentos } from './calculations';
 import { Layers } from 'lucide-react';
 
 const STORAGE_KEY_PRODUCAO = 'talos_rebeneficio_producao_v1';
@@ -13,18 +15,12 @@ const STORAGE_KEY_LOGS = 'talos_rebeneficio_logs_v1';
 
 export const FilaMaquinacaoModuleView: React.FC = () => {
   const { notify } = useNotify();
+  const { user } = useAuth();
 
-  // Usuário ativo no sistema
+  // Usuário ativo no sistema com identificação precisa do login
   const currentUserName = useMemo(() => {
-    try {
-      const savedUser = localStorage.getItem('talos_current_user') || localStorage.getItem('talos_user');
-      if (savedUser) {
-        const parsed = JSON.parse(savedUser);
-        return parsed.username || parsed.name || parsed.email?.split('@')[0] || 'Willianjcr';
-      }
-    } catch (_) {}
-    return 'Operador';
-  }, []);
+    return user?.username || user?.email?.split('@')[0] || 'Wilianjcr';
+  }, [user]);
 
   // 1. Conexão Firestore: Guias
   const {
@@ -101,10 +97,29 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     });
   }, [firestoreGuias, firestoreDeleteDoc]);
 
-  // Guias consolidadas: estritamente dados reais ordenados pelo número de ordem da fila
+  // Sincronização do Firestore para o estado local quando há novos dados remotos
+  useEffect(() => {
+    if (firestoreGuias && firestoreGuias.length > 0) {
+      const validos = firestoreGuias.filter(g => !isMockGuia(g));
+      setLocalGuias(validos);
+    }
+  }, [firestoreGuias]);
+
+  useEffect(() => {
+    if (firestoreApontamentos && firestoreApontamentos.length > 0) {
+      setLocalApontamentos(firestoreApontamentos);
+    }
+  }, [firestoreApontamentos]);
+
+  useEffect(() => {
+    if (firestoreLogs && firestoreLogs.length > 0) {
+      setLocalLogs(firestoreLogs);
+    }
+  }, [firestoreLogs]);
+
+  // Guias consolidadas: estritamente dados reais ordenados pelo número de ordem da fila (Reação 0ms)
   const guias = useMemo<GuiaRebeneficio[]>(() => {
-    const rawList = (firestoreGuias && firestoreGuias.length > 0) ? firestoreGuias : localGuias;
-    const list = rawList
+    const list = localGuias
       .filter(g => !isMockGuia(g))
       .map(g => ({
         ...g,
@@ -119,17 +134,13 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       if (ordA !== ordB) return ordA - ordB;
       return (a.criadoEm || '').localeCompare(b.criadoEm || '');
     });
-  }, [firestoreGuias, localGuias]);
+  }, [localGuias]);
 
-  // Apontamentos consolidados
-  const apontamentos = useMemo<ProducaoApontamento[]>(() => {
-    return (firestoreApontamentos && firestoreApontamentos.length > 0) ? firestoreApontamentos : localApontamentos;
-  }, [firestoreApontamentos, localApontamentos]);
+  // Apontamentos consolidados (Reação 0ms)
+  const apontamentos = localApontamentos;
 
-  // Logs consolidados
-  const logs = useMemo<FilaLog[]>(() => {
-    return (firestoreLogs && firestoreLogs.length > 0) ? firestoreLogs : localLogs;
-  }, [firestoreLogs, localLogs]);
+  // Logs consolidados (Reação 0ms)
+  const logs = localLogs;
 
   // Persistência local de guias reais
   useEffect(() => {
@@ -177,9 +188,22 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
   const handleAddGuia = async (guiaData: Omit<GuiaRebeneficio, 'id'>) => {
     const id = `guia-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
     const currentMaxOrdem = guias.reduce((max, g) => Math.max(max, g.ordem || 0), 0);
+    const media = calcularMetricasApontamentos(apontamentos).media30Dias || 800;
+    let dataInicio = guiaData.dataInicioProcessamento;
+    if (guiaData.status === 'Em execução' && !dataInicio) {
+      dataInicio = getHojeStr();
+    }
+    const prevCalculada = guiaData.previsaoTermino || calcularPrevisaoTerminoAutomatica(
+      { ...guiaData, ordem: currentMaxOrdem + 1, dataInicioProcessamento: dataInicio },
+      guias,
+      media
+    );
+
     const newGuia: GuiaRebeneficio = {
       ...guiaData,
       id,
+      dataInicioProcessamento: dataInicio,
+      previsaoTermino: prevCalculada,
       ordem: currentMaxOrdem + 1,
       criadoEm: new Date().toISOString()
     };
@@ -333,14 +357,35 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     const guiaAlvo = guias.find(g => g.id === id);
     if (!guiaAlvo) return;
 
+    let updatedDataInicio = guiaAlvo.dataInicioProcessamento;
+    let updatedPrevisao = guiaAlvo.previsaoTermino;
     let updatedDataTermino = guiaAlvo.dataTermino;
+
+    // Se mudou para Em execução: define dataInicio se não houver e calcula previsão se não houver
+    if (newStatus === 'Em execução') {
+      if (!updatedDataInicio) {
+        updatedDataInicio = getHojeStr();
+      }
+      if (!updatedPrevisao) {
+        const media = calcularMetricasApontamentos(apontamentos).media30Dias || 800;
+        updatedPrevisao = calcularPrevisaoTerminoAutomatica(
+          { ...guiaAlvo, status: newStatus, dataInicioProcessamento: updatedDataInicio },
+          guias,
+          media
+        );
+      }
+    }
+
+    // Se mudou para Concluído: define dataTermino se não houver
     if (newStatus === 'Concluído' && !updatedDataTermino) {
-      updatedDataTermino = new Date().toISOString().split('T')[0];
+      updatedDataTermino = getHojeStr();
     }
 
     const updated: GuiaRebeneficio = {
       ...guiaAlvo,
       status: newStatus,
+      dataInicioProcessamento: updatedDataInicio,
+      previsaoTermino: updatedPrevisao,
       dataTermino: updatedDataTermino,
       atualizadoEm: new Date().toISOString()
     };
@@ -349,6 +394,8 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     try {
       await firestoreUpdateDoc(id, { 
         status: newStatus, 
+        dataInicioProcessamento: updatedDataInicio || null,
+        previsaoTermino: updatedPrevisao || null,
         dataTermino: updatedDataTermino || null, 
         atualizadoEm: updated.atualizadoEm 
       });
@@ -357,7 +404,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     registrarLog(
       'STATUS',
       `Status da guia ${guiaAlvo.numeroGuia} alterado para "${newStatus}"`,
-      `Depositante: ${guiaAlvo.depositante}${newStatus === 'Concluído' && updatedDataTermino ? ` (Término: ${updatedDataTermino})` : ''}`
+      `Depositante: ${guiaAlvo.depositante}${newStatus === 'Concluído' && updatedDataTermino ? ` (Término: ${updatedDataTermino})` : newStatus === 'Em execução' && updatedPrevisao ? ` (Prev. Término: ${updatedPrevisao})` : ''}`
     );
 
     notify.success({

@@ -13,10 +13,11 @@ import {
   Clock, 
   X, 
   Save, 
-  ChevronLeft,
-  ChevronRight,
-  AlertTriangle,
-  CheckCircle2
+  ChevronLeft, 
+  ChevronRight, 
+  AlertTriangle, 
+  CheckCircle2,
+  ArrowUpDown
 } from 'lucide-react';
 
 interface ProdutividadeFilaTabProps {
@@ -40,6 +41,7 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ProducaoApontamento | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
+  const [sortDirection, setSortDirection] = useState<'desc' | 'asc'>('desc');
   const pageSize = 20;
 
   // Confirmação Segura de Exclusão (Digitando "EXCLUIR")
@@ -116,7 +118,7 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
     setEditingItem(null);
   };
 
-  // Filtro de apontamentos
+  // Filtro e Ordenação de apontamentos
   const filteredApontamentos = useMemo(() => {
     return apontamentos.filter(item => {
       const matchSearch =
@@ -126,8 +128,11 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
         (item.data && item.data.toLowerCase().includes(searchTerm.toLowerCase()));
 
       return matchSearch;
-    }).sort((a, b) => (b.data || '').localeCompare(a.data || ''));
-  }, [apontamentos, searchTerm]);
+    }).sort((a, b) => {
+      const cmp = (a.data || '').localeCompare(b.data || '');
+      return sortDirection === 'asc' ? cmp : -cmp;
+    });
+  }, [apontamentos, searchTerm, sortDirection]);
 
   // Paginação dos apontamentos (20 itens por página)
   const totalPages = Math.ceil(filteredApontamentos.length / pageSize) || 1;
@@ -284,7 +289,16 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
           <table className="w-full text-left text-xs border-collapse min-w-[900px]">
             <thead className="bg-slate-900 dark:bg-slate-950 text-white font-bold uppercase text-[10px] tracking-wider select-none">
               <tr>
-                <th className="py-3 px-4 text-center border-r border-slate-800 w-28">Data</th>
+                <th 
+                  onClick={() => setSortDirection(prev => prev === 'desc' ? 'asc' : 'desc')}
+                  className="py-3 px-4 text-center border-r border-slate-800 w-32 cursor-pointer hover:bg-slate-800 transition-colors select-none"
+                  title={`Ordenar por data (${sortDirection === 'desc' ? 'Mais recentes primeiro' : 'Mais antigas primeiro'})`}
+                >
+                  <div className="flex items-center justify-center gap-1.5">
+                    <span>Data</span>
+                    <ArrowUpDown size={12} className="opacity-80" />
+                  </div>
+                </th>
                 <th className="py-3 px-4 text-center border-r border-slate-800 w-32">Nº Guia</th>
                 <th className="py-3 px-4 border-r border-slate-800">Depositante</th>
                 <th className="py-3 px-4 text-right border-r border-slate-800 w-36">Sacas Produzidas</th>
