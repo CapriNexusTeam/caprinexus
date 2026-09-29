@@ -19,6 +19,7 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
   const [formData, setFormData] = useState<Omit<GuiaRebeneficio, 'id'>>({
     depositante: '',
     numeroGuia: '',
+    certificado: '',
     quantidadeSacas: 0,
     dataEnvio: getHojeStr(),
     dataInicioProcessamento: '',
@@ -34,6 +35,7 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
       setFormData({
         depositante: editingGuia.depositante || '',
         numeroGuia: editingGuia.numeroGuia || '',
+        certificado: editingGuia.certificado || '',
         quantidadeSacas: editingGuia.quantidadeSacas || 0,
         dataEnvio: editingGuia.dataEnvio || getHojeStr(),
         dataInicioProcessamento: editingGuia.dataInicioProcessamento || '',
@@ -47,6 +49,7 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
       setFormData({
         depositante: '',
         numeroGuia: '',
+        certificado: '',
         quantidadeSacas: 0,
         dataEnvio: getHojeStr(),
         dataInicioProcessamento: '',
@@ -141,6 +144,31 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
                 placeholder="Ex: G-10492"
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 font-mono focus:ring-2 focus:ring-amber-500 outline-none"
               />
+            </div>
+
+            {/* Certificado */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Certificado
+              </label>
+              <input
+                type="text"
+                list="modal-certificados-list"
+                value={formData.certificado || ''}
+                onChange={e => setFormData({ ...formData, certificado: e.target.value })}
+                placeholder="Ex: Rainforest, UTZ, Fairtrade, Orgânico..."
+                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none"
+              />
+              <datalist id="modal-certificados-list">
+                <option value="Rainforest Alliance" />
+                <option value="UTZ Certified" />
+                <option value="Fairtrade" />
+                <option value="Orgânico Brasil" />
+                <option value="Café Practices" />
+                <option value="4C Association" />
+                <option value="Certifica Minas" />
+                <option value="Convencional" />
+              </datalist>
             </div>
 
             {/* Quantidade de Sacas */}

@@ -6,6 +6,7 @@ export interface GuiaRebeneficio {
   id: string;
   depositante: string;          // Col. B
   numeroGuia: string;           // Col. C
+  certificado?: string;         // Certificado (UTZ, Rainforest, Fairtrade, Orgânico, etc.)
   quantidadeSacas: number;      // Col. E
   dataEnvio: string;            // Col. F (YYYY-MM-DD)
   dataInicioProcessamento?: string; // Col. G (YYYY-MM-DD)
@@ -14,6 +15,7 @@ export interface GuiaRebeneficio {
   producaoDia?: number;         // Col. L (sacas produzidas no dia)
   dataProducao?: string;        // Col. M (data do apontamento de produção)
   observacoes?: string;
+  ordem?: number;               // Sequência ordenada na fila de maquinação
   criadoEm?: string;
   atualizadoEm?: string;
 }

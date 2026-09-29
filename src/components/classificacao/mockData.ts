@@ -5,8 +5,10 @@ export const REBENEFICIO_STORAGE_KEY = 'talos_rebeneficio_guias_v1';
 export const INITIAL_GUIAS_MOCK: GuiaRebeneficio[] = [
   {
     id: 'guia-demo-001',
+    ordem: 1,
     depositante: 'Fazenda Santa Maria - José Carlos',
     numeroGuia: 'G-10492',
+    certificado: 'Rainforest Alliance',
     quantidadeSacas: 850,
     dataEnvio: '2026-09-18',
     dataInicioProcessamento: '2026-09-21',
@@ -18,8 +20,10 @@ export const INITIAL_GUIAS_MOCK: GuiaRebeneficio[] = [
   },
   {
     id: 'guia-demo-002',
+    ordem: 2,
     depositante: 'Cooperativa dos Cafeicultores do Cerrado',
     numeroGuia: 'G-10495',
+    certificado: 'UTZ Certified',
     quantidadeSacas: 1200,
     dataEnvio: '2026-09-20',
     dataInicioProcessamento: '2026-09-23',
@@ -31,8 +35,10 @@ export const INITIAL_GUIAS_MOCK: GuiaRebeneficio[] = [
   },
   {
     id: 'guia-demo-003',
+    ordem: 3,
     depositante: 'Agropecuária Rio Brilhante',
     numeroGuia: 'G-10501',
+    certificado: 'Fairtrade',
     quantidadeSacas: 650,
     dataEnvio: '2026-09-22',
     status: 'Pendente',
@@ -40,8 +46,10 @@ export const INITIAL_GUIAS_MOCK: GuiaRebeneficio[] = [
   },
   {
     id: 'guia-demo-004',
+    ordem: 4,
     depositante: 'Sitio Boa Vista - Marcos Prado',
     numeroGuia: 'G-10508',
+    certificado: 'Orgânico Brasil',
     quantidadeSacas: 1450,
     dataEnvio: '2026-09-23',
     status: 'Pendente',
@@ -49,8 +57,10 @@ export const INITIAL_GUIAS_MOCK: GuiaRebeneficio[] = [
   },
   {
     id: 'guia-demo-005',
+    ordem: 5,
     depositante: 'Fazenda Primavera Exportadora',
     numeroGuia: 'G-10515',
+    certificado: 'Rainforest Alliance',
     quantidadeSacas: 980,
     dataEnvio: '2026-09-24',
     status: 'Pendente',
@@ -58,8 +68,10 @@ export const INITIAL_GUIAS_MOCK: GuiaRebeneficio[] = [
   },
   {
     id: 'guia-demo-006',
+    ordem: 6,
     depositante: 'Cafés do Sul de Minas Ltda',
     numeroGuia: 'G-10480',
+    certificado: 'Convencional',
     quantidadeSacas: 1100,
     dataEnvio: '2026-09-12',
     dataInicioProcessamento: '2026-09-15',

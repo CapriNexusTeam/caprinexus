@@ -11,6 +11,7 @@ interface FilaMaquinacaoTabProps {
   onUpdateGuia: (guia: GuiaRebeneficio) => void;
   onDeleteGuia: (id: string) => void;
   onStatusChange: (id: string, newStatus: GuiaStatus) => void;
+  onReorderGuias?: (guias: GuiaRebeneficio[]) => void;
 }
 
 export type FilaSubTab = 'pcp_dashboard' | 'sequencia_fila';
@@ -21,7 +22,8 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
   onBatchAddGuias,
   onUpdateGuia,
   onDeleteGuia,
-  onStatusChange
+  onStatusChange,
+  onReorderGuias
 }) => {
   // A dashboard PCP e Simuladores é a primeira visão, conforme especificação
   const [subTab, setSubTab] = useState<FilaSubTab>('pcp_dashboard');
@@ -96,6 +98,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
             onUpdateGuia={onUpdateGuia}
             onDeleteGuia={onDeleteGuia}
             onStatusChange={onStatusChange}
+            onReorderGuias={onReorderGuias}
           />
         )}
       </div>

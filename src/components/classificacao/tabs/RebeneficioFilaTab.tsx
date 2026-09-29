@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import { GuiaRebeneficio, GuiaStatus } from '../types';
 import { GuiaModal } from '../components/GuiaModal';
@@ -6,7 +6,6 @@ import { formatarDataBr, somarDias, getHojeStr } from '../calculations';
 import { 
   Plus, 
   Search, 
-  Filter, 
   FileSpreadsheet, 
   Download, 
   Upload, 
@@ -15,10 +14,10 @@ import {
   PlayCircle, 
   CheckCircle2, 
   Clock, 
-  ChevronRight,
-  TrendingUp,
   Layers,
-  ArrowUpDown
+  ChevronDown,
+  ChevronUp,
+  GripVertical
 } from 'lucide-react';
 
 interface RebeneficioFilaTabProps {
@@ -28,6 +27,7 @@ interface RebeneficioFilaTabProps {
   onUpdateGuia: (guia: GuiaRebeneficio) => void;
   onDeleteGuia: (id: string) => void;
   onStatusChange: (id: string, status: GuiaStatus) => void;
+  onReorderGuias?: (guias: GuiaRebeneficio[]) => void;
 }
 
 export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
@@ -37,12 +37,29 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
   onUpdateGuia,
   onDeleteGuia,
   onStatusChange,
+  onReorderGuias
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'Todos' | GuiaStatus>('Todos');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingGuia, setEditingGuia] = useState<GuiaRebeneficio | null>(null);
+  const [isExcelMenuOpen, setIsExcelMenuOpen] = useState(false);
+  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const excelMenuRef = useRef<HTMLDivElement>(null);
+
+  // Fecha o menu de Excel ao clicar fora
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (excelMenuRef.current && !excelMenuRef.current.contains(e.target as Node)) {
+        setIsExcelMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   // Filtragem das guias
   const filteredGuias = useMemo(() => {
@@ -50,6 +67,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       const matchSearch = 
         g.depositante.toLowerCase().includes(searchTerm.toLowerCase()) ||
         g.numeroGuia.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (g.certificado && g.certificado.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (g.observacoes && g.observacoes.toLowerCase().includes(searchTerm.toLowerCase()));
 
       const matchStatus = statusFilter === 'Todos' ? true : g.status === statusFilter;
@@ -79,12 +97,33 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     };
   }, [guias]);
 
+  // Reordenação na fila (subir / descer / arrastar)
+  const handleMoveGuia = (fromIdx: number, toIdx: number) => {
+    if (fromIdx === toIdx) return;
+    const fromItem = filteredGuias[fromIdx];
+    const toItem = filteredGuias[toIdx];
+    if (!fromItem || !toItem) return;
+
+    const realFromIdx = guias.findIndex(g => g.id === fromItem.id);
+    const realToIdx = guias.findIndex(g => g.id === toItem.id);
+    if (realFromIdx === -1 || realToIdx === -1) return;
+
+    const nextGuias = [...guias];
+    const [moved] = nextGuias.splice(realFromIdx, 1);
+    nextGuias.splice(realToIdx, 0, moved);
+
+    if (onReorderGuias) {
+      onReorderGuias(nextGuias);
+    }
+  };
+
   // Exportar para Excel (.xlsx)
   const handleExportExcel = () => {
     try {
       const exportData = filteredGuias.map(g => ({
         'Depositante': g.depositante,
         'Número da Guia': g.numeroGuia,
+        'Certificado': g.certificado || 'Convencional',
         'Quantidade de Sacas': g.quantidadeSacas,
         'Data de Envio': g.dataEnvio,
         'Data Início Processamento': g.dataInicioProcessamento || '',
@@ -99,6 +138,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       ws['!cols'] = [
         { wch: 32 }, // Depositante
         { wch: 18 }, // Número da Guia
+        { wch: 22 }, // Certificado
         { wch: 18 }, // Quantidade de Sacas
         { wch: 16 }, // Data de Envio
         { wch: 22 }, // Data Início
@@ -110,8 +150,8 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       ];
 
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Rebenefício');
-      XLSX.writeFile(wb, `fila_rebeneficio_${getHojeStr()}.xlsx`);
+      XLSX.utils.book_append_sheet(wb, ws, 'Fila de Maquinação');
+      XLSX.writeFile(wb, `fila_maquinacao_${getHojeStr()}.xlsx`);
     } catch (err) {
       console.error('Erro ao exportar XLSX:', err);
       alert('Erro ao exportar planilha Excel.');
@@ -126,43 +166,47 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         {
           'Depositante': 'Fazenda Santa Maria - José Carlos',
           'Número da Guia': 'G-10492',
+          'Certificado': 'Rainforest Alliance',
           'Quantidade de Sacas': 850,
           'Data de Envio': hoje,
           'Data Início processamento': hoje,
           'Previsão de Término': somarDias(hoje, 2),
           'Status': 'Em execução',
           'Produção do dia': 850,
-          'Data': hoje
+          'Data': hoje,
+          'Observações': 'Lote cereja descascado padrão 84+'
         },
         {
           'Depositante': 'Cooperativa dos Cafeicultores',
           'Número da Guia': 'G-10495',
+          'Certificado': 'UTZ Certified',
           'Quantidade de Sacas': 1200,
           'Data de Envio': hoje,
           'Data Início processamento': '',
           'Previsão de Término': '',
           'Status': 'Pendente',
           'Produção do dia': '',
-          'Data': ''
+          'Data': '',
+          'Observações': 'Aguardando liberação de laudo'
         }
       ];
 
       const ws = XLSX.utils.json_to_sheet(templateData);
       ws['!cols'] = [
-        { wch: 32 }, { wch: 18 }, { wch: 18 }, { wch: 16 }, 
-        { wch: 22 }, { wch: 18 }, { wch: 16 }, { wch: 18 }, { wch: 16 }
+        { wch: 32 }, { wch: 18 }, { wch: 22 }, { wch: 18 }, { wch: 16 }, 
+        { wch: 22 }, { wch: 18 }, { wch: 16 }, { wch: 18 }, { wch: 16 }, { wch: 30 }
       ];
 
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Rebenefício');
-      XLSX.writeFile(wb, 'modelo_importacao_rebeneficio.xlsx');
+      XLSX.utils.book_append_sheet(wb, ws, 'Fila de Maquinação');
+      XLSX.writeFile(wb, 'modelo_importacao_fila_maquinacao.xlsx');
     } catch (err) {
       console.error('Erro ao baixar modelo:', err);
       alert('Erro ao gerar modelo de importação.');
     }
   };
 
-  // Importar Planilha (.xlsx, .csv)
+  // Importar Planilha (.xlsx, .xls, .csv)
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -184,6 +228,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       for (const row of rows) {
         const depositante = row['Depositante'] || row['DEPOSITANTE'] || row['depositante'] || row['Cliente'] || '';
         const numeroGuia = row['Número da Guia'] || row['Numero da Guia'] || row['Nº Guia'] || row['Guia'] || row['GUIA'] || '';
+        const certificado = row['Certificado'] || row['CERTIFICADO'] || row['Certificação'] || row['Certificacao'] || '';
         const rawSacas = row['Quantidade de Sacas'] || row['Quantidade'] || row['Sacas'] || row['Qtd Sacas'] || row['SACAS'] || 0;
         const rawDataEnvio = row['Data de Envio'] || row['Data Envio'] || row['Envio'] || '';
         const rawDataInicio = row['Data Início processamento'] || row['Data Início'] || row['Data Inicio'] || '';
@@ -191,6 +236,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         const rawStatus = row['Status'] || row['STATUS'] || 'Pendente';
         const rawProducao = row['Produção do dia'] || row['Producao do dia'] || row['Produção'] || 0;
         const rawDataProd = row['Data'] || row['DATA'] || '';
+        const rawObs = row['Observações'] || row['Observacoes'] || row['Obs'] || '';
 
         if (!numeroGuia || !String(numeroGuia).trim()) continue;
 
@@ -205,6 +251,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         parsedGuias.push({
           depositante: String(depositante).trim() || 'Depositante não informado',
           numeroGuia: String(numeroGuia).trim(),
+          certificado: certificado ? String(certificado).trim() : undefined,
           quantidadeSacas: Number(rawSacas) || 0,
           dataEnvio: String(rawDataEnvio).trim() || getHojeStr(),
           dataInicioProcessamento: rawDataInicio ? String(rawDataInicio).trim() : undefined,
@@ -212,6 +259,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
           status: statusFinal,
           producaoDia: rawProducao ? Number(rawProducao) : undefined,
           dataProducao: rawDataProd ? String(rawDataProd).trim() : undefined,
+          observacoes: rawObs ? String(rawObs).trim() : undefined,
           criadoEm: new Date().toISOString()
         });
       }
@@ -226,6 +274,57 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
+  };
+
+  // Badge Visual de Certificação
+  const renderCertificadoBadge = (cert?: string) => {
+    if (!cert || cert.trim() === '' || cert.trim().toLowerCase() === 'convencional') {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+          Convencional
+        </span>
+      );
+    }
+
+    const cLower = cert.toLowerCase();
+    if (cLower.includes('rainforest')) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+          Rainforest
+        </span>
+      );
+    }
+    if (cLower.includes('utz')) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 dark:bg-sky-950/70 text-sky-800 dark:text-sky-300 border border-sky-300 dark:border-sky-700">
+          <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0"></span>
+          UTZ
+        </span>
+      );
+    }
+    if (cLower.includes('fairtrade')) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span>
+          Fairtrade
+        </span>
+      );
+    }
+    if (cLower.includes('orgânic') || cLower.includes('organic')) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 dark:bg-teal-950/70 text-teal-800 dark:text-teal-300 border border-teal-300 dark:border-teal-700">
+          <span className="w-1.5 h-1.5 rounded-full bg-teal-500 shrink-0"></span>
+          Orgânico
+        </span>
+      );
+    }
+
+    return (
+      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+        {cert}
+      </span>
+    );
   };
 
   return (
@@ -299,7 +398,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
               type="text"
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
-              placeholder="Buscar por guia, depositante..."
+              placeholder="Buscar por guia, depositante, certificado..."
               className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:ring-2 focus:ring-amber-500 outline-none"
             />
           </div>
@@ -322,7 +421,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
           </div>
         </div>
 
-        {/* Botões de Ações (Import/Export e Novo) */}
+        {/* Botões de Ações: Menu Excel Unificado (.xlsx) + Nova Guia */}
         <div className="flex items-center gap-2 flex-wrap">
           {/* Input oculto para importação */}
           <input
@@ -333,36 +432,63 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
             className="hidden"
           />
 
-          <button
-            type="button"
-            onClick={handleDownloadTemplate}
-            title="Baixar Planilha Modelo (.xlsx)"
-            className="px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <Download size={14} />
-            <span className="hidden sm:inline">Modelo</span>
-          </button>
+          {/* Menu Dropdown Integrado: Planilha Excel (.xlsx) */}
+          <div className="relative" ref={excelMenuRef}>
+            <button
+              type="button"
+              onClick={() => setIsExcelMenuOpen(prev => !prev)}
+              className="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 border border-emerald-300/80 dark:border-emerald-700/80 text-xs font-semibold rounded-xl flex items-center gap-2 transition-all cursor-pointer shadow-2xs"
+              title="Opções de Planilha Excel (.xlsx)"
+            >
+              <FileSpreadsheet size={15} className="text-emerald-600 dark:text-emerald-400" />
+              <span>Planilha Excel (.xlsx)</span>
+              <ChevronDown size={14} className={`transition-transform duration-200 ${isExcelMenuOpen ? 'rotate-180' : ''}`} />
+            </button>
 
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            title="Importar Planilha (.xlsx, .csv)"
-            className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <Upload size={14} />
-            <span>Importar</span>
-          </button>
+            {isExcelMenuOpen && (
+              <div className="absolute right-0 mt-1.5 w-60 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-1.5 z-30 animate-in fade-in zoom-in-95 duration-150">
+                <button
+                  type="button"
+                  onClick={() => { setIsExcelMenuOpen(false); handleDownloadTemplate(); }}
+                  className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                >
+                  <Download size={15} className="text-slate-500" />
+                  <div>
+                    <p className="font-semibold text-slate-900 dark:text-slate-100">Baixar Modelo (.xlsx)</p>
+                    <p className="text-[10px] text-slate-400">Planilha formatada para preenchimento</p>
+                  </div>
+                </button>
 
-          <button
-            type="button"
-            onClick={handleExportExcel}
-            title="Exportar para Excel (.xlsx)"
-            className="px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <FileSpreadsheet size={14} />
-            <span>Exportar</span>
-          </button>
+                <button
+                  type="button"
+                  onClick={() => { setIsExcelMenuOpen(false); fileInputRef.current?.click(); }}
+                  className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                >
+                  <Upload size={15} className="text-emerald-600 dark:text-emerald-400" />
+                  <div>
+                    <p className="font-semibold text-slate-900 dark:text-slate-100">Importar Planilha (.xlsx)</p>
+                    <p className="text-[10px] text-slate-400">Subir guias em lote para a fila</p>
+                  </div>
+                </button>
 
+                <div className="h-px bg-slate-100 dark:bg-slate-800 my-1" />
+
+                <button
+                  type="button"
+                  onClick={() => { setIsExcelMenuOpen(false); handleExportExcel(); }}
+                  className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet size={15} className="text-indigo-600 dark:text-indigo-400" />
+                  <div>
+                    <p className="font-semibold text-slate-900 dark:text-slate-100">Exportar Fila (.xlsx)</p>
+                    <p className="text-[10px] text-slate-400">Baixar relatório das guias filtradas</p>
+                  </div>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Botão Nova Guia */}
           <button
             type="button"
             onClick={() => { setEditingGuia(null); setIsModalOpen(true); }}
@@ -377,25 +503,26 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       {/* Tabela Principal da Fila de Maquinação */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse min-w-[950px]">
+          <table className="w-full text-left text-xs border-collapse min-w-[1050px]">
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold uppercase text-[10px]">
-                <th className="py-3 px-3 w-12 text-center">Fila</th>
-                <th className="py-3 px-4">Depositante (Cliente)</th>
+                <th className="py-3 px-3 w-16 text-center">Fila</th>
+                <th className="py-3 px-4">Depositante</th>
                 <th className="py-3 px-3 text-center">Nº Guia</th>
+                <th className="py-3 px-3 text-center">Certificado</th>
                 <th className="py-3 px-3 text-right">Qtd Sacas</th>
                 <th className="py-3 px-3 text-center">Data Envio</th>
-                <th className="py-3 px-3 text-center">Início Proc.</th>
+                <th className="py-3 px-3 text-center">Data Início</th>
                 <th className="py-3 px-3 text-center">Prev. Término</th>
                 <th className="py-3 px-3 text-center">Status</th>
-                <th className="py-3 px-3 text-right">Prod. Dia</th>
-                <th className="py-3 px-3 text-center w-28">Ações</th>
+                <th className="py-3 px-4">Observações</th>
+                <th className="py-3 px-3 text-center w-24">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {filteredGuias.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-12 text-center text-slate-400">
+                  <td colSpan={11} className="py-12 text-center text-slate-400">
                     <Layers size={36} className="mx-auto mb-2 text-slate-400 dark:text-slate-600" />
                     <p className="font-semibold text-xs text-slate-600 dark:text-slate-400">
                       Nenhuma guia de rebenefício encontrada.
@@ -409,11 +536,45 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                 filteredGuias.map((guia, idx) => {
                   const isEmExecucao = guia.status === 'Em execução';
                   const isConcluido = guia.status === 'Concluído';
+                  const isDragged = draggedIndex === idx;
+                  const isDragOver = dragOverIndex === idx;
 
                   return (
                     <tr
                       key={guia.id}
-                      className={`transition-colors ${
+                      draggable={true}
+                      onDragStart={(e) => {
+                        setDraggedIndex(idx);
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', String(idx));
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (dragOverIndex !== idx) {
+                          setDragOverIndex(idx);
+                        }
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverIndex === idx) setDragOverIndex(null);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        if (draggedIndex !== null && draggedIndex !== idx) {
+                          handleMoveGuia(draggedIndex, idx);
+                        }
+                        setDraggedIndex(null);
+                        setDragOverIndex(null);
+                      }}
+                      onDragEnd={() => {
+                        setDraggedIndex(null);
+                        setDragOverIndex(null);
+                      }}
+                      className={`transition-all select-none ${
+                        isDragged ? 'opacity-40 bg-amber-100/50 dark:bg-amber-950/40' : ''
+                      } ${
+                        isDragOver ? 'border-t-2 border-amber-500 dark:border-amber-400 bg-amber-50/70 dark:bg-amber-950/30' : ''
+                      } ${
                         isEmExecucao
                           ? 'bg-amber-50/50 dark:bg-amber-950/20 hover:bg-amber-50/80 dark:hover:bg-amber-950/30'
                           : isConcluido
@@ -421,51 +582,85 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                           : 'hover:bg-slate-50 dark:hover:bg-slate-800/40 text-slate-800 dark:text-slate-200'
                       }`}
                     >
-                      {/* Posição na Fila */}
-                      <td className="py-3 px-3 text-center font-mono font-bold text-slate-400">
-                        {isConcluido ? '-' : `#${idx + 1}`}
-                      </td>
-
-                      {/* Depositante */}
-                      <td className="py-3 px-4 font-semibold">
-                        <div className="flex flex-col">
-                          <span className={isConcluido ? 'line-through text-slate-400' : 'text-slate-900 dark:text-slate-100'}>
-                            {guia.depositante}
+                      {/* 1. Fila / Ordem (Drag Handle + Posição + Setas) */}
+                      <td className="py-2.5 px-2 text-center whitespace-nowrap">
+                        <div className="flex items-center justify-center gap-1 text-slate-400">
+                          <span 
+                            className="cursor-grab active:cursor-grabbing p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
+                            title="Clique e arraste para reordenar a sequência na fila"
+                          >
+                            <GripVertical size={14} />
                           </span>
-                          {guia.observacoes && (
-                            <span className="text-[10px] text-slate-400 font-normal line-clamp-1">
-                              {guia.observacoes}
+                          <div className="flex flex-col items-center">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleMoveGuia(idx, idx - 1);
+                              }}
+                              title="Subir posição na fila"
+                              className="text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 disabled:opacity-20 cursor-pointer disabled:cursor-not-allowed leading-none p-0.5"
+                            >
+                              <ChevronUp size={11} />
+                            </button>
+                            <span className="font-mono font-bold text-[11px] text-slate-600 dark:text-slate-300 leading-none">
+                              {isConcluido ? '-' : `#${idx + 1}`}
                             </span>
-                          )}
+                            <button
+                              type="button"
+                              disabled={idx === filteredGuias.length - 1}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleMoveGuia(idx, idx + 1);
+                              }}
+                              title="Descer posição na fila"
+                              className="text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 disabled:opacity-20 cursor-pointer disabled:cursor-not-allowed leading-none p-0.5"
+                            >
+                              <ChevronDown size={11} />
+                            </button>
+                          </div>
                         </div>
                       </td>
 
-                      {/* Nº Guia */}
+                      {/* 2. Depositante */}
+                      <td className="py-3 px-4 font-semibold">
+                        <span className={isConcluido ? 'line-through text-slate-400' : 'text-slate-900 dark:text-slate-100'}>
+                          {guia.depositante}
+                        </span>
+                      </td>
+
+                      {/* 3. Nº Guia */}
                       <td className="py-3 px-3 text-center font-mono font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap">
                         {guia.numeroGuia}
                       </td>
 
-                      {/* Quantidade de Sacas */}
+                      {/* 4. Certificado */}
+                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                        {renderCertificadoBadge(guia.certificado)}
+                      </td>
+
+                      {/* 5. Quantidade de Sacas */}
                       <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                         {Number(guia.quantidadeSacas).toLocaleString('pt-BR')}
                       </td>
 
-                      {/* Data Envio */}
+                      {/* 6. Data Envio */}
                       <td className="py-3 px-3 text-center whitespace-nowrap font-mono text-slate-600 dark:text-slate-400">
                         {formatarDataBr(guia.dataEnvio)}
                       </td>
 
-                      {/* Data Início Processamento */}
+                      {/* 7. Data Início */}
                       <td className="py-3 px-3 text-center whitespace-nowrap font-mono text-slate-600 dark:text-slate-400">
                         {formatarDataBr(guia.dataInicioProcessamento)}
                       </td>
 
-                      {/* Previsão Término */}
+                      {/* 8. Previsão Término */}
                       <td className="py-3 px-3 text-center whitespace-nowrap font-mono text-slate-600 dark:text-slate-400">
                         {formatarDataBr(guia.previsaoTermino)}
                       </td>
 
-                      {/* Status com Dropdown Rápido */}
+                      {/* 9. Status com Dropdown Rápido */}
                       <td className="py-3 px-3 text-center whitespace-nowrap">
                         <div className="inline-block relative">
                           <select
@@ -486,12 +681,18 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                         </div>
                       </td>
 
-                      {/* Produção do Dia */}
-                      <td className="py-3 px-3 text-right font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                        {guia.producaoDia ? `${Number(guia.producaoDia).toLocaleString('pt-BR')} sc` : '-'}
+                      {/* 10. Observações */}
+                      <td className="py-3 px-4 max-w-[220px]">
+                        {guia.observacoes ? (
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate block" title={guia.observacoes}>
+                            {guia.observacoes}
+                          </span>
+                        ) : (
+                          <span className="text-slate-300 dark:text-slate-600">-</span>
+                        )}
                       </td>
 
-                      {/* Ações */}
+                      {/* 11. Ações */}
                       <td className="py-3 px-3 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1">
                           <button

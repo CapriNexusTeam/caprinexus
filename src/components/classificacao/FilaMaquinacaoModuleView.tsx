@@ -27,10 +27,13 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
   const [localGuias, setLocalGuias] = useState<GuiaRebeneficio[]>(() => loadStoredGuias());
 
   const guias = useMemo<GuiaRebeneficio[]>(() => {
-    if (firestoreGuias && firestoreGuias.length > 0) {
-      return firestoreGuias;
-    }
-    return localGuias;
+    const list = (firestoreGuias && firestoreGuias.length > 0) ? firestoreGuias : localGuias;
+    return [...list].sort((a, b) => {
+      const ordA = typeof a.ordem === 'number' ? a.ordem : 999999;
+      const ordB = typeof b.ordem === 'number' ? b.ordem : 999999;
+      if (ordA !== ordB) return ordA - ordB;
+      return (a.dataEnvio || '').localeCompare(b.dataEnvio || '');
+    });
   }, [firestoreGuias, localGuias]);
 
   // Sincroniza fallback local
@@ -55,6 +58,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     const newGuia: GuiaRebeneficio = {
       ...guiaData,
       id,
+      ordem: guias.length + 1,
       criadoEm: new Date().toISOString()
     };
 
@@ -71,9 +75,11 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
 
   // Handler Importação em Lote
   const handleBatchAddGuias = async (guiasNovas: Omit<GuiaRebeneficio, 'id'>[]) => {
-    const comId: GuiaRebeneficio[] = guiasNovas.map(g => ({
+    const currentMaxOrdem = guias.reduce((max, g) => Math.max(max, g.ordem || 0), 0);
+    const comId: GuiaRebeneficio[] = guiasNovas.map((g, idx) => ({
       ...g,
-      id: `guia-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
+      id: `guia-${Date.now()}-${Math.random().toString(36).substr(2, 6)}-${idx}`,
+      ordem: currentMaxOrdem + idx + 1,
       criadoEm: new Date().toISOString()
     }));
 
@@ -90,7 +96,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
 
     notify.success({
       title: 'Importação Concluída',
-      message: `${comId.length} guias importadas para a Fila de Rebenefício!`
+      message: `${comId.length} guias importadas para a Fila de Maquinação!`
     });
   };
 
@@ -134,6 +140,27 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     handleUpdateGuia(updated);
   };
 
+  // Handler Reordenar Fila (Drag & Drop e Botões de Subir/Descer)
+  const handleReorderGuias = async (reordered: GuiaRebeneficio[]) => {
+    const updated = reordered.map((g, idx) => ({
+      ...g,
+      ordem: idx + 1
+    }));
+    setLocalGuias(updated);
+    saveStoredGuias(updated);
+
+    try {
+      for (const g of updated) {
+        await firestoreUpdateDoc(g.id, { ordem: g.ordem });
+      }
+    } catch (_) {}
+
+    notify.success({
+      title: 'Sequência Reordenada',
+      message: 'A sequência da fila de maquinação foi atualizada com sucesso.'
+    });
+  };
+
   return (
     <div className="relative min-h-screen">
       {/* Background Temático Homologado TALOS (35% Opacidade) */}
@@ -150,8 +177,8 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       <ModuleContainer className="relative z-10 p-3 sm:p-5 lg:p-7 space-y-6 max-w-[1600px] mx-auto min-h-screen text-slate-800 dark:text-slate-200">
         {/* Banner Oficial do Módulo */}
         <ModuleBanner
-          title="FILA DE MAQUINAÇÃO (REBENEFÍCIO & PCP)"
-          subtitle="Programação e controle de produção (PCP), fila de maquinação e simulação preditiva de capacidade"
+          title="FILA DE MAQUINAÇÃO"
+          subtitle=""
           icon={<Layers size={24} className="text-white" />}
           themeColor="amber"
           backgroundImage="/roasted_coffee_beans.jpg?v=1"
@@ -166,6 +193,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
             onUpdateGuia={handleUpdateGuia}
             onDeleteGuia={handleDeleteGuia}
             onStatusChange={handleStatusChange}
+            onReorderGuias={handleReorderGuias}
           />
         </div>
       </ModuleContainer>

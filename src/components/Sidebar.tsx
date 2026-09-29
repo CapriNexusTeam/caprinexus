@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LayoutDashboard, Users, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Wrench, Bug, Building2, ShieldAlert, Target, Shield, Database, Trash2, Cpu, Info, Star, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Coffee, Briefcase, Pin, Settings } from 'lucide-react';
+import { LayoutDashboard, Users, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Wrench, Building2, ShieldAlert, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind } from 'lucide-react';
 import { UserRole, View, AppUser } from '../types';
 import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
 import { TalosBrainLogo } from './TalosBrainLogo';
@@ -50,16 +50,16 @@ const NavItem: React.FC<NavItemProps> = ({
         onMoveUp || onMoveDown ? 'pr-16' : onToggleFavorite ? 'pr-8' : ''
       } ${
         isActive 
-          ? 'bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-bold' 
+          ? 'bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-semibold' 
           : isHighlighted
           ? 'ring-2 ring-indigo-500/80 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-100 shadow-xs'
           : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
       } ${isHighlighted && isActive ? 'ring-2 ring-indigo-500/80 shadow-xs' : ''}`}
     >
       <span className="shrink-0">{icon}</span>
-      <span className="flex-1 text-left uppercase font-bold text-[11px] tracking-wide truncate">{label}</span>
+      <span className="flex-1 text-left uppercase font-semibold text-[11px] tracking-wider truncate">{label}</span>
       {typeof count !== 'undefined' && (
-        <span className="text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-200 font-bold rounded-full px-2 py-0.5 shrink-0">
+        <span className="text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-200 font-semibold rounded-full px-2 py-0.5 shrink-0">
           {count}
         </span>
       )}
@@ -112,7 +112,7 @@ const NavItem: React.FC<NavItemProps> = ({
             : 'opacity-0 group-hover/nav:opacity-100 text-slate-400 dark:text-slate-500 hover:text-amber-500 dark:hover:text-amber-400 hover:scale-110'
         }`}
       >
-        <Star 
+        <Bookmark 
           size={14} 
           className={isFavorite ? 'fill-amber-400 text-amber-500 dark:text-amber-400' : 'stroke-current'} 
         />
@@ -229,7 +229,7 @@ const AccordionGroup: React.FC<AccordionGroupProps> = ({
       <button
         type="button"
         onClick={onToggle}
-        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[11px] font-bold uppercase tracking-wide cursor-pointer select-none group ${
+        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[11px] font-semibold uppercase tracking-wider cursor-pointer select-none group ${
           isOpen
             ? `${style.activeBg} ${style.activeText} border-l-4 ${style.activeBorder} shadow-2xs`
             : hasActiveChild
@@ -248,7 +248,7 @@ const AccordionGroup: React.FC<AccordionGroupProps> = ({
               {icon}
             </span>
           )}
-          <span className={`flex-1 text-left uppercase font-black text-[11px] tracking-wide truncate whitespace-nowrap ${
+          <span className={`flex-1 text-left uppercase font-semibold text-[11px] tracking-wider truncate whitespace-nowrap ${
             isOpen ? style.activeText : ''
           }`}>
             {title}
@@ -298,38 +298,38 @@ interface MenuItemConfig {
 
 const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
   // Gestão
-  { view: 'absenteismo', label: 'Absenteísmo e RH', icon: <Users size={20} />, group: 'gestao' },
-  { view: 'horas_extras', label: 'Horas Extras', icon: <Clock size={20} />, group: 'gestao' },
-  { view: 'nuvem_ideias', label: 'Nuvem de Ideias', icon: <Lightbulb size={20} />, group: 'gestao' },
+  { view: 'absenteismo', label: 'Absenteísmo e RH', icon: <Users size={18} />, group: 'gestao' },
+  { view: 'horas_extras', label: 'Horas Extras', icon: <Clock size={18} />, group: 'gestao' },
+  { view: 'nuvem_ideias', label: 'Nuvem de Ideias', icon: <Lightbulb size={18} />, group: 'gestao' },
 
   // Operações Armazém
-  { view: 'boletim_producao', label: 'Registro Operacional', icon: <FileSpreadsheet size={20} />, group: 'operacoes_armazem' },
-  { view: 'movimentacao_carga', label: 'Movimentação de Carga', icon: <Truck size={20} />, group: 'operacoes_armazem' },
-  { view: 'cafe_terceiros', label: 'Café de Terceiros', icon: <Layers size={20} />, group: 'operacoes_armazem' },
-  { view: 'logistica_armazem', label: 'Logística Armazém', icon: <Warehouse size={20} />, group: 'operacoes_armazem' },
-  { view: 'consumo_glp', label: 'Consumo de Gás GLP', icon: <Flame size={20} />, group: 'operacoes_armazem' },
+  { view: 'boletim_producao', label: 'Registro Operacional', icon: <FileSpreadsheet size={18} />, group: 'operacoes_armazem' },
+  { view: 'movimentacao_carga', label: 'Movimentação de Carga', icon: <Truck size={18} />, group: 'operacoes_armazem' },
+  { view: 'cafe_terceiros', label: 'Café de Terceiros', icon: <Layers size={18} />, group: 'operacoes_armazem' },
+  { view: 'logistica_armazem', label: 'Logística Armazém', icon: <Warehouse size={18} />, group: 'operacoes_armazem' },
+  { view: 'consumo_glp', label: 'Consumo de Gás GLP', icon: <Flame size={18} />, group: 'operacoes_armazem' },
 
   // Operações Classificação
-  { view: 'classificacao_registro', label: 'Registro Operacional', icon: <Coffee size={20} />, group: 'operacoes_classificacao' },
-  { view: 'classificacao_fila', label: 'Fila de Maquinação', icon: <Layers size={20} />, group: 'operacoes_classificacao' },
+  { view: 'classificacao_registro', label: 'Registro Operacional', icon: <SlidersHorizontal size={18} />, group: 'operacoes_classificacao' },
+  { view: 'classificacao_fila', label: 'Fila de Maquinação', icon: <Layers size={18} />, group: 'operacoes_classificacao' },
 
   // Operações Balança
-  { view: 'logistica_balanca', label: 'Logística Balança', icon: <Scale size={20} />, group: 'operacoes_balanca' },
+  { view: 'logistica_balanca', label: 'Logística Balança', icon: <Scale size={18} />, group: 'operacoes_balanca' },
 
   // Manutenção e Qualidade (ordem homologada)
-  { view: 'almoxarifado', label: 'Almoxarifado', icon: <Boxes size={20} />, group: 'manutencao' },
-  { view: 'ordens_servico', label: 'Ordem de Serviço', icon: <Wrench size={20} />, group: 'manutencao' },
-  { view: 'inventario_patrimonial', label: 'Registro Patrimonial', icon: <Building2 size={20} />, group: 'manutencao' },
-  { view: 'fog', label: 'Termonebulização', icon: <Bug size={20} />, group: 'manutencao' },
-  { view: 'nc_ac', label: 'NC/AC', icon: <ShieldAlert size={20} />, group: 'manutencao' },
-  { view: 'plano_acao', label: 'Plano de Ação (5W2H)', icon: <Target size={20} />, group: 'manutencao' },
-  { view: 'controle_goteiras', label: 'Pluviometria e Goteiras', icon: <CloudRain size={20} />, group: 'manutencao' },
+  { view: 'almoxarifado', label: 'Almoxarifado', icon: <Boxes size={18} />, group: 'manutencao' },
+  { view: 'ordens_servico', label: 'Ordem de Serviço', icon: <Wrench size={18} />, group: 'manutencao' },
+  { view: 'inventario_patrimonial', label: 'Registro Patrimonial', icon: <Building2 size={18} />, group: 'manutencao' },
+  { view: 'fog', label: 'Termonebulização', icon: <Wind size={18} />, group: 'manutencao' },
+  { view: 'nc_ac', label: 'NC/AC', icon: <ShieldAlert size={18} />, group: 'manutencao' },
+  { view: 'plano_acao', label: 'Plano de Ação (5W2H)', icon: <Target size={18} />, group: 'manutencao' },
+  { view: 'controle_goteiras', label: 'Pluviometria e Goteiras', icon: <CloudRain size={18} />, group: 'manutencao' },
 
   // Administração
-  { view: 'user_management', label: 'Usuários e Permissões', icon: <Users size={20} />, group: 'admin' },
-  { view: 'auditing', label: 'Log do Sistema', icon: <Shield size={20} />, group: 'admin' },
-  { view: 'backup', label: 'Backup e Restauração do Sistema', icon: <Database size={20} />, group: 'admin' },
-  { view: 'recycle_bin', label: 'Lixeira do Sistema', icon: <Trash2 size={20} />, group: 'admin' }
+  { view: 'user_management', label: 'Usuários e Permissões', icon: <Users size={18} />, group: 'admin' },
+  { view: 'auditing', label: 'Log do Sistema', icon: <Shield size={18} />, group: 'admin' },
+  { view: 'backup', label: 'Backup e Restauração do Sistema', icon: <Database size={18} />, group: 'admin' },
+  { view: 'recycle_bin', label: 'Lixeira do Sistema', icon: <Trash2 size={18} />, group: 'admin' }
 ];
 
 const Sidebar: React.FC<SidebarProps> = ({ 
@@ -429,6 +429,22 @@ const Sidebar: React.FC<SidebarProps> = ({
       }
     }, [activeGroup, view]);
 
+    // Fechar categorias abertas ao clicar fora da barra lateral quando estiver na tela inicial / dashboard ('welcome')
+    React.useEffect(() => {
+      if (view !== 'welcome') return;
+
+      const handleClickOutside = (event: MouseEvent) => {
+        if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+          setOpenGroups({});
+        }
+      };
+
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => {
+        document.removeEventListener('mousedown', handleClickOutside);
+      };
+    }, [view]);
+
     // Ao alternar manualmente uma categoria: fecha todas as outras e abre apenas a clicada
     const toggleGroup = (groupId: string) => {
       setOpenGroups(prev => (prev[groupId] ? {} : { [groupId]: true }));
@@ -445,7 +461,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       return map;
     }, []);
 
-    // Função para alternar favorito: abre exclusivamente os Favoritos para feedback visual imediato
+    // Função para alternar favorito: apenas adiciona/remove sem forçar abertura automática da gaveta de favoritos
     const toggleFavorite = (targetView: View, e: React.MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
@@ -467,9 +483,6 @@ const Sidebar: React.FC<SidebarProps> = ({
         }
         return next;
       });
-
-      // Mantém a categoria atual aberta e garante que Favoritos também fique aberto
-      setOpenGroups(prev => ({ ...prev, favoritos: true }));
     };
 
     // Reordenar itens favoritados (subir na lista)
@@ -695,14 +708,14 @@ const Sidebar: React.FC<SidebarProps> = ({
           <AccordionGroup 
             title="Favoritos" 
             accentColor="amber"
-            icon={<Star size={15} className="fill-amber-400 text-amber-500" />}
+            icon={<Bookmark size={15} className="fill-amber-400 text-amber-500" />}
             isOpen={isGroupOpen('favoritos')}
             onToggle={() => toggleGroup('favoritos')}
             hasActiveChild={favoriteItems.some(item => item.view === view)}
             badge={
               favoriteItems.length > 0 ? (
-                <span className="inline-flex items-center gap-1 text-[9px] font-black text-amber-700 dark:text-amber-300 bg-amber-200/60 dark:bg-amber-900/50 px-2 py-0.5 rounded-full border border-amber-400/40 dark:border-amber-600/40">
-                  <Star size={10} className="fill-amber-500 text-amber-500" />
+                <span className="inline-flex items-center gap-1 text-[9px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-200/60 dark:bg-amber-900/50 px-2 py-0.5 rounded-full border border-amber-400/40 dark:border-amber-600/40">
+                  <Bookmark size={10} className="fill-amber-500 text-amber-500" />
                   {favoriteItems.length}
                 </span>
               ) : null
@@ -785,7 +798,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           <AccordionGroup 
             title="Operações Classificação" 
             accentColor="orange"
-            icon={<Coffee size={15} />}
+            icon={<SlidersHorizontal size={15} />}
             isOpen={isGroupOpen('operacoes_classificacao')}
             onToggle={() => toggleGroup('operacoes_classificacao')}
             hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_classificacao' && i.view === view)}
