@@ -41,7 +41,7 @@ export const MODULE_FRIENDLY_NAMES: Record<string, string> = {
   classificacao_registro: 'Registro Operacional (Classificação)',
   classificacao_fila: 'Fila de Maquinação (Rebenefício)',
   auditing: 'Log do Sistema',
-  backup: 'Backup e Restauração',
+  backup: 'Backup e Restauração do Sistema',
   user_management: 'Usuários e Permissões',
   recycle_bin: 'Lixeira do Sistema',
   notifications: 'Central de Notificações'

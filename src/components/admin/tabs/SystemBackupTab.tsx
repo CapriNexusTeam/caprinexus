@@ -369,7 +369,7 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 text-xs font-bold border border-indigo-500/40">
               <ShieldCheck size={14} className="text-indigo-400" />
-              <span>Rotina Diária Automática • Agendada às 23:59h</span>
+              <span>Rotina Diária Automática • Agendada de Segunda a Sexta às 17:00h</span>
             </div>
 
             <h3 className="text-base sm:text-lg font-black">
@@ -377,7 +377,7 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
             </h3>
 
             <p className="text-xs text-slate-300 leading-relaxed">
-              O sistema gera automaticamente cópias diárias com carimbo de data em formato <strong>Excel Multi-Abas (.xlsx)</strong> e <strong>Dump Estruturado (.json)</strong> diretamente no seu diretório sincronizado na nuvem:
+              O sistema gera automaticamente cópias de segurança de segunda a sexta-feira às 17:00h com carimbo de data em formato <strong>Excel Multi-Abas (.xlsx)</strong> e <strong>Dump Estruturado (.json)</strong> diretamente no seu diretório sincronizado na nuvem:
             </p>
 
             {/* Path Box */}
@@ -443,8 +443,8 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
               onChange={(e) => setTypeFilter(e.target.value as any)}
               className="px-3 py-2 text-xs font-bold rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
             >
-              <option value="ALL">Todos os Tipos (Automático & Manual)</option>
-              <option value="AUTOMATICO">Apenas Automáticos (23:59h)</option>
+              <option value="ALL">Todos os Tipos (Automático e Manual)</option>
+              <option value="AUTOMATICO">Apenas Automáticos (17:00h — Seg a Sex)</option>
               <option value="MANUAL">Apenas Manuais</option>
             </select>
           </div>

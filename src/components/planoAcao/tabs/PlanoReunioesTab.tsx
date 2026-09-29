@@ -71,6 +71,10 @@ export const PlanoReunioesTab: React.FC<Props> = ({
   // Expand Ata Inline State por Reunião
   const [expandedAta, setExpandedAta] = useState<Record<string, boolean>>({});
 
+  // Seleção de Linha para Barra Flutuante de Ações
+  const [selectedReuniaoId, setSelectedReuniaoId] = useState<string | null>(null);
+  const selectedReuniao = reunioes.find(r => r.id === selectedReuniaoId) || null;
+
   // Carregar do Firestore na montagem
   useEffect(() => {
     let isMounted = true;
@@ -395,7 +399,6 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                   <th className="py-3 px-4 text-center">Participantes</th>
                   <th className="py-3 px-4 text-center">Status</th>
                   <th className="py-3 px-4 text-center">Ata / Decisões</th>
-                  <th className="py-3 px-4 text-center">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300 font-normal">
@@ -403,10 +406,19 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                   const isDone = r.status === 'Realizada';
                   const isCanc = r.status === 'Cancelada';
                   const isExpanded = !!expandedAta[r.id];
+                  const isSelected = selectedReuniaoId === r.id;
 
                   return (
                     <React.Fragment key={r.id}>
-                      <tr className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                      <tr 
+                        onClick={() => setSelectedReuniaoId(isSelected ? null : r.id)}
+                        className={`transition-colors cursor-pointer select-none ${
+                          isSelected
+                            ? 'bg-indigo-50/90 dark:bg-indigo-950/60 ring-2 ring-indigo-500/70'
+                            : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/40'
+                        }`}
+                        title="Clique para selecionar e exibir as ações rápidas"
+                      >
                         {/* Data e Horário em uma única linha */}
                         <td className="py-3 px-4 text-center whitespace-nowrap">
                           <div className="inline-flex items-center justify-center gap-1.5 font-mono text-xs">
@@ -416,9 +428,9 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                           </div>
                         </td>
 
-                        {/* Assunto */}
+                        {/* Assunto (Expandido com mais espaço) */}
                         <td className="py-3 px-4 text-center">
-                          <div className="font-medium text-slate-900 dark:text-white max-w-xs mx-auto truncate" title={r.titulo}>
+                          <div className="font-semibold text-slate-900 dark:text-white max-w-md mx-auto truncate" title={r.titulo}>
                             {r.titulo}
                           </div>
                         </td>
@@ -456,7 +468,10 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                                   <button
                                     type="button"
                                     key={itemId}
-                                    onClick={() => setSelectedActionDetail(actionItem || itemFallback)}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setSelectedActionDetail(actionItem || itemFallback);
+                                    }}
                                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 font-bold transition-all cursor-pointer shadow-2xs hover:scale-105"
                                     title="Clique para ver os detalhes da ação 5W2H"
                                   >
@@ -511,14 +526,17 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                           </span>
                         </td>
 
-                        {/* Ata / Decisões */}
+                        {/* Ata / Decisões (Mais Amplo) */}
                         <td className="py-3 px-4 text-center whitespace-nowrap">
                           {r.ataDecisoes ? (
                             <div className="inline-flex items-center gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => setExpandedAta(prev => ({ ...prev, [r.id]: !prev[r.id] }))}
-                                className="px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-medium flex items-center gap-1 cursor-pointer hover:bg-emerald-100"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setExpandedAta(prev => ({ ...prev, [r.id]: !prev[r.id] }));
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-medium flex items-center gap-1 cursor-pointer hover:bg-emerald-100"
                                 title="Expandir ata na tabela"
                               >
                                 <FileText size={12} />
@@ -526,7 +544,10 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleOpenAtaModal(r)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenAtaModal(r);
+                                }}
                                 className="p-1 rounded-md text-slate-400 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                                 title="Editar Ata"
                               >
@@ -536,7 +557,10 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                           ) : (
                             <button
                               type="button"
-                              onClick={() => handleOpenAtaModal(r)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenAtaModal(r);
+                              }}
                               className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 text-[11px] font-semibold flex items-center gap-1 mx-auto hover:bg-indigo-100 cursor-pointer"
                             >
                               <Plus size={11} />
@@ -544,46 +568,12 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                             </button>
                           )}
                         </td>
-
-                        {/* Ações */}
-                        <td className="py-3 px-4 text-center whitespace-nowrap">
-                          <div className="flex items-center justify-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleConcluir(r)}
-                              className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                                isDone
-                                  ? 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100'
-                                  : 'text-slate-400 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-slate-800'
-                              }`}
-                              title={isDone ? 'Reabrir reunião' : 'Marcar como realizada'}
-                            >
-                              <CheckCircle2 size={15} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEdit(r)}
-                              className="p-1.5 text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-                              title="Editar agendamento da reunião"
-                            >
-                              <Edit2 size={14} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteReuniao(r.id, r.titulo)}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
-                              title="Excluir reunião"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        </td>
                       </tr>
 
                       {/* Linha de Expansão da Ata em Tabela */}
                       {isExpanded && r.ataDecisoes && (
                         <tr className="bg-emerald-50/20 dark:bg-emerald-950/10">
-                          <td colSpan={8} className="p-4 border-t border-slate-100 dark:border-slate-800">
+                          <td colSpan={7} className="p-4 border-t border-slate-100 dark:border-slate-800">
                             <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-emerald-200/60 dark:border-emerald-800/40 shadow-2xs">
                               <div className="flex items-center justify-between mb-1.5">
                                 <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
@@ -612,6 +602,72 @@ export const PlanoReunioesTab: React.FC<Props> = ({
               </tbody>
             </table>
           </div>
+
+          {/* Barra Flutuante de Ações Rápidas (Aparece ao clicar na linha da reunião) */}
+          {selectedReuniao && (
+            <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-slate-900/95 dark:bg-slate-950/95 text-white backdrop-blur-md px-4 py-2.5 rounded-2xl shadow-2xl border border-slate-700/80 flex flex-wrap items-center justify-center gap-3 animate-in fade-in slide-in-from-bottom-3 duration-150 max-w-[92vw]">
+              <div className="flex items-center gap-2 pr-3 border-r border-slate-700/80">
+                <span className="font-mono font-bold text-indigo-400 text-xs whitespace-nowrap">
+                  {formatDateBR(selectedReuniao.data)} {selectedReuniao.horario}
+                </span>
+                <span className="text-xs font-semibold max-w-[160px] sm:max-w-[240px] truncate text-slate-200" title={selectedReuniao.titulo}>
+                  {selectedReuniao.titulo}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleOpenEdit(selectedReuniao)}
+                className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+              >
+                <Edit2 size={13} />
+                <span>Abrir / Editar</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleOpenAtaModal(selectedReuniao)}
+                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+              >
+                <FileText size={13} />
+                <span>{selectedReuniao.ataDecisoes ? 'Ver / Editar Ata' : 'Registrar Ata'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleToggleConcluir(selectedReuniao)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs ${
+                  selectedReuniao.status === 'Realizada'
+                    ? 'bg-blue-600 hover:bg-blue-500 text-white'
+                    : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                }`}
+              >
+                {selectedReuniao.status === 'Realizada' ? <Clock size={13} /> : <CheckCircle2 size={13} />}
+                <span>{selectedReuniao.status === 'Realizada' ? 'Reabrir Reunião' : 'Marcar Realizada'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  handleDeleteReuniao(selectedReuniao.id, selectedReuniao.titulo);
+                  setSelectedReuniaoId(null);
+                }}
+                className="px-3 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Trash2 size={13} />
+                <span>Excluir</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSelectedReuniaoId(null)}
+                className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                title="Desmarcar / Fechar barra"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         /* Visualização em Grade (Cards) */

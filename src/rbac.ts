@@ -174,7 +174,7 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
   },
   {
     id: 'backup',
-    label: 'Backup e Restauração',
+    label: 'Backup e Restauração do Sistema',
     category: 'Administração e Relatórios',
     description: 'Rotinas automáticas diárias, restauração do banco e governança de snapshots',
     defaultActions: ['view', 'create', 'delete']

@@ -24,11 +24,11 @@ export const BackupView: React.FC<BackupViewProps> = ({ addNotification }) => {
 
       <ModuleContainer className="relative z-10">
         <ModuleBanner
-          title="BACKUP & RESTAURAÇÃO DO SISTEMA"
-          subtitle="Governança de snapshots, backups diários automáticos, downloads locais e restauração integral do banco de dados."
+          title="BACKUP E RESTAURAÇÃO DO SISTEMA"
+          subtitle="Governança de snapshots, backups automáticos de segunda a sexta às 17:00h, downloads locais e restauração integral do banco de dados."
           themeColor="indigo"
           backgroundImage="/log_sistema_bg.jpg?v=1"
-          badgeText="Administração & Segurança"
+          badgeText="Administração e Segurança"
           icon={<Database size={24} />}
         />
 

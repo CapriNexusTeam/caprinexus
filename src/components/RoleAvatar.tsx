@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { UserRole } from '../types';
-import { getUserCoffeeAvatar, COFFEE_AVATAR_STYLES, CoffeeBeanVector } from './coffeeAvatars';
+import { getUserCoffeeAvatar, COFFEE_AVATAR_STYLES } from './coffeeAvatars';
 
 interface RoleAvatarProps {
   role: UserRole;
@@ -42,11 +42,20 @@ const RoleAvatar: React.FC<RoleAvatarProps> = ({ email, username, size = "w-9 h-
 
   return (
     <div
-      className={`${size} rounded-full bg-gradient-to-br ${selectedStyle.bgRadial} border-2 ${selectedStyle.ringBorder} ring-2 ${selectedStyle.ringGlow} flex items-center justify-center relative shrink-0 transition-transform select-none shadow-sm`}
+      className={`${size} rounded-full border-2 ${selectedStyle.ringBorder} ring-2 ${selectedStyle.ringGlow} flex items-center justify-center relative shrink-0 transition-transform select-none shadow-md overflow-hidden bg-slate-950`}
+      title={`${selectedStyle.name} (${selectedStyle.tag})`}
     >
-      <div className="w-[78%] h-[78%] flex items-center justify-center">
-        <CoffeeBeanVector style={selectedStyle} />
-      </div>
+      <div
+        className="w-full h-full bg-cover bg-no-repeat transition-transform"
+        style={{
+          backgroundImage: `url('${selectedStyle.photoUrl}')`,
+          backgroundPosition: selectedStyle.bgPosition,
+          backgroundSize: selectedStyle.bgSize,
+          filter: selectedStyle.imgFilter || 'none'
+        }}
+      />
+      {/* Sombra interna para efeito tridimensional de medalhão de grão de café */}
+      <div className="absolute inset-0 rounded-full shadow-[inset_0_0_8px_rgba(0,0,0,0.6)] pointer-events-none" />
     </div>
   );
 };

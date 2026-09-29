@@ -328,7 +328,7 @@ const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
   // Administração
   { view: 'user_management', label: 'Usuários e Permissões', icon: <Users size={20} />, group: 'admin' },
   { view: 'auditing', label: 'Log do Sistema', icon: <Shield size={20} />, group: 'admin' },
-  { view: 'backup', label: 'Backup e Restauração', icon: <Database size={20} />, group: 'admin' },
+  { view: 'backup', label: 'Backup e Restauração do Sistema', icon: <Database size={20} />, group: 'admin' },
   { view: 'recycle_bin', label: 'Lixeira do Sistema', icon: <Trash2 size={20} />, group: 'admin' }
 ];
 
@@ -736,9 +736,9 @@ const Sidebar: React.FC<SidebarProps> = ({
             icon={<Briefcase size={15} />}
             isOpen={isGroupOpen('gestao')}
             onToggle={() => toggleGroup('gestao')}
-            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'gestao' && i.view === view)}
+            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'gestao' && i.view === view && !favorites.includes(i.view))}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'gestao' && hasPermission(userOrRole, i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'gestao' && hasPermission(userOrRole, i.view) && !favorites.includes(i.view)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -759,9 +759,9 @@ const Sidebar: React.FC<SidebarProps> = ({
             icon={<Warehouse size={15} />}
             isOpen={isGroupOpen('operacoes_armazem')}
             onToggle={() => toggleGroup('operacoes_armazem')}
-            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_armazem' && i.view === view)}
+            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_armazem' && i.view === view && !favorites.includes(i.view))}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_armazem' && hasPermission(userOrRole, i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_armazem' && hasPermission(userOrRole, i.view) && !favorites.includes(i.view)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -782,9 +782,9 @@ const Sidebar: React.FC<SidebarProps> = ({
             icon={<Coffee size={15} />}
             isOpen={isGroupOpen('operacoes_classificacao')}
             onToggle={() => toggleGroup('operacoes_classificacao')}
-            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_classificacao' && i.view === view)}
+            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_classificacao' && i.view === view && !favorites.includes(i.view))}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_classificacao' && hasPermission(userOrRole, i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_classificacao' && hasPermission(userOrRole, i.view) && !favorites.includes(i.view)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -805,9 +805,9 @@ const Sidebar: React.FC<SidebarProps> = ({
             icon={<Scale size={15} />}
             isOpen={isGroupOpen('operacoes_balanca')}
             onToggle={() => toggleGroup('operacoes_balanca')}
-            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_balanca' && i.view === view)}
+            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_balanca' && i.view === view && !favorites.includes(i.view))}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_balanca' && hasPermission(userOrRole, i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_balanca' && hasPermission(userOrRole, i.view) && !favorites.includes(i.view)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -828,9 +828,9 @@ const Sidebar: React.FC<SidebarProps> = ({
             icon={<Wrench size={15} />}
             isOpen={isGroupOpen('manutencao')}
             onToggle={() => toggleGroup('manutencao')}
-            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'manutencao' && i.view === view)}
+            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'manutencao' && i.view === view && !favorites.includes(i.view))}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'manutencao' && hasPermission(userOrRole, i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'manutencao' && hasPermission(userOrRole, i.view) && !favorites.includes(i.view)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -851,9 +851,9 @@ const Sidebar: React.FC<SidebarProps> = ({
             icon={<Shield size={15} />}
             isOpen={isGroupOpen('admin')}
             onToggle={() => toggleGroup('admin')}
-            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'admin' && i.view === view)}
+            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'admin' && i.view === view && !favorites.includes(i.view))}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'admin' && hasPermission(userOrRole, i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'admin' && hasPermission(userOrRole, i.view) && !favorites.includes(i.view)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
