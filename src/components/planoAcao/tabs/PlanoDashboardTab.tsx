@@ -504,10 +504,10 @@ export const PlanoDashboardTab: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Analytical Tables Grid: Setor vs Responsável */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {/* Analytical Tables Grid: Setor vs Responsável (Divisão Igual 50% / 50%) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Table 1: Matriz de Pendências por Setor */}
-        <div className="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden flex flex-col">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden flex flex-col">
           <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
             <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Layers className="w-4 h-4 text-indigo-600" />
@@ -524,10 +524,10 @@ export const PlanoDashboardTab: React.FC<Props> = ({
                   <th className="py-2.5 px-3 text-center">Concluído</th>
                   <th className="py-2.5 px-3 text-center">Em Andamento</th>
                   <th className="py-2.5 px-3 text-center">Atrasado</th>
-                  <th className="py-2.5 px-4 text-right">% Conclusão</th>
+                  <th className="py-2.5 px-3 text-center">% Conclusão</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300 font-normal">
                 {sectorData.map(sec => {
                   const isActive = sec.total > 0;
                   return (
@@ -537,23 +537,23 @@ export const PlanoDashboardTab: React.FC<Props> = ({
                         isActive ? 'font-medium' : 'opacity-60 text-slate-400'
                       }`}
                     >
-                      <td className="py-2 px-3 flex items-center gap-2">
+                      <td className="py-2.5 px-3 flex items-center gap-2">
                         <span className={`w-2 h-2 rounded-full ${isActive ? 'bg-indigo-500' : 'bg-slate-300'}`} />
                         <span className="font-semibold text-slate-900 dark:text-white">{sec.setor}</span>
                       </td>
-                      <td className="py-2 px-3 text-center font-bold">{sec.total}</td>
-                      <td className="py-2 px-3 text-center text-emerald-600 dark:text-emerald-400 font-semibold">{sec.concluido}</td>
-                      <td className="py-2 px-3 text-center text-blue-600 dark:text-blue-400">{sec.emAndamento}</td>
-                      <td className="py-2 px-3 text-center text-orange-600 dark:text-orange-400 font-semibold">{sec.atrasado}</td>
-                      <td className="py-2 px-4 text-right">
-                        <div className="flex items-center justify-end gap-2">
+                      <td className="py-2.5 px-3 text-center font-bold text-slate-800 dark:text-slate-100">{sec.total}</td>
+                      <td className="py-2.5 px-3 text-center text-emerald-600 dark:text-emerald-400 font-semibold">{sec.concluido}</td>
+                      <td className="py-2.5 px-3 text-center text-blue-600 dark:text-blue-400">{sec.emAndamento}</td>
+                      <td className="py-2.5 px-3 text-center text-orange-600 dark:text-orange-400 font-semibold">{sec.atrasado}</td>
+                      <td className="py-2.5 px-3 text-center">
+                        <div className="flex items-center justify-center gap-2">
                           <div className="w-16 bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden">
                             <div
                               className="bg-emerald-500 h-1.5 rounded-full"
                               style={{ width: `${sec.percentConcluido}%` }}
                             />
                           </div>
-                          <span className="font-mono font-bold text-[11px] w-10 text-right">
+                          <span className="font-mono font-bold text-[11px] w-8 text-right">
                             {sec.percentConcluido.toFixed(0)}%
                           </span>
                         </div>
@@ -578,26 +578,36 @@ export const PlanoDashboardTab: React.FC<Props> = ({
 
           <div className="overflow-x-auto max-h-[460px]">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold uppercase tracking-wider text-[10px] sticky top-0">
+              <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold uppercase tracking-wider text-[10px] sticky top-0 border-b border-slate-200 dark:border-slate-700">
                 <tr>
                   <th className="py-2.5 px-3">Colaborador / Dupla</th>
-                  <th className="py-2.5 px-2 text-center">Total</th>
-                  <th className="py-2.5 px-2 text-center text-emerald-600">Concluído</th>
-                  <th className="py-2.5 px-2 text-center text-blue-600">Em Andamento</th>
-                  <th className="py-2.5 px-3 text-right">% Conclusão</th>
+                  <th className="py-2.5 px-3 text-center">Total</th>
+                  <th className="py-2.5 px-3 text-center">Concluído</th>
+                  <th className="py-2.5 px-3 text-center">Em Andamento</th>
+                  <th className="py-2.5 px-3 text-center">% Conclusão</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300 font-normal">
                 {responsaveisData.map(r => (
                   <tr key={r.responsavel} className="hover:bg-slate-50 dark:hover:bg-slate-800/30">
-                    <td className="py-2 px-3 font-semibold text-slate-900 dark:text-white truncate max-w-[140px]">
+                    <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-white truncate max-w-[160px]">
                       {r.responsavel}
                     </td>
-                    <td className="py-2 px-2 text-center font-bold">{r.total}</td>
-                    <td className="py-2 px-2 text-center font-semibold text-emerald-600 dark:text-emerald-400">{r.concluido}</td>
-                    <td className="py-2 px-2 text-center text-blue-600 dark:text-blue-400">{r.emAndamento}</td>
-                    <td className="py-2 px-3 text-right font-mono font-bold text-[11px]">
-                      {r.percentConcluido.toFixed(0)}%
+                    <td className="py-2.5 px-3 text-center font-bold text-slate-800 dark:text-slate-100">{r.total}</td>
+                    <td className="py-2.5 px-3 text-center font-semibold text-emerald-600 dark:text-emerald-400">{r.concluido}</td>
+                    <td className="py-2.5 px-3 text-center text-blue-600 dark:text-blue-400">{r.emAndamento}</td>
+                    <td className="py-2.5 px-3 text-center">
+                      <div className="flex items-center justify-center gap-2">
+                        <div className="w-16 bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden">
+                          <div
+                            className="bg-emerald-500 h-1.5 rounded-full"
+                            style={{ width: `${r.percentConcluido}%` }}
+                          />
+                        </div>
+                        <span className="font-mono font-bold text-[11px] w-8 text-right">
+                          {r.percentConcluido.toFixed(0)}%
+                        </span>
+                      </div>
                     </td>
                   </tr>
                 ))}
