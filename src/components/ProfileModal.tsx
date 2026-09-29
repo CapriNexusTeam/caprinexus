@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { UserRole, AppUser } from '../types';
 import { Button, Spinner, Card } from './ui';
-import { X, Eye, EyeOff, Wrench, Calendar, Check } from 'lucide-react';
+import { X, Eye, EyeOff, Wrench, Calendar, Check, Camera, Mail, Shield, Building2 } from 'lucide-react';
 import * as firebaseService from '../services/firebaseService';
 import { db } from '../services/firebaseConfig';
 import { useUI } from '../context/UIContext';
@@ -33,6 +33,7 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
     const [confirmPassword, setConfirmPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
+    const [isPhotoModalOpen, setIsPhotoModalOpen] = useState(false);
     
     const userIdentifier = initialUsername || userEmail || 'usuario';
     const [selectedAvatarStyle, setSelectedAvatarStyle] = useState<string>(() => getUserCoffeeAvatar(userIdentifier));
@@ -42,6 +43,7 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
             setPassword('');
             setConfirmPassword('');
             setShowPassword(false);
+            setIsPhotoModalOpen(false);
             setSelectedAvatarStyle(getUserCoffeeAvatar(userIdentifier));
         }
     }, [isOpen, initialUsername, userIdentifier]);
@@ -239,75 +241,105 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
                     <form onSubmit={handleSave} className="space-y-5">
                         {/* Seção do Avatar e Identificação */}
                         <div className="flex flex-col items-center text-center p-4 bg-slate-50/60 dark:bg-slate-800/40 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
-                            <div className="mb-2">
-                                <RoleAvatar 
-                                    role={userRole} 
-                                    username={displayUsername} 
-                                    avatarStyleId={selectedAvatarStyle} 
-                                    size="w-20 h-20" 
-                                />
+                            <div className="relative mb-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsPhotoModalOpen(true)}
+                                    className="relative group cursor-pointer rounded-full focus:outline-none focus:ring-2 focus:ring-indigo-500/50 block transition-transform active:scale-95"
+                                    title="Clique para alterar a foto de perfil"
+                                >
+                                    <RoleAvatar 
+                                        role={userRole} 
+                                        username={displayUsername} 
+                                        avatarStyleId={selectedAvatarStyle} 
+                                        size="w-20 h-20" 
+                                    />
+                                    {/* Overlay hover suave com ícone de câmera */}
+                                    <div className="absolute inset-0 rounded-full bg-slate-950/45 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center transition-opacity text-white backdrop-blur-[0.5px]">
+                                        <Camera size={18} className="drop-shadow-sm mb-0.5" />
+                                        <span className="text-[9px] font-bold tracking-tight">Alterar</span>
+                                    </div>
+                                    {/* Badge inferior de câmera */}
+                                    <div className="absolute bottom-0 right-0 p-1.5 rounded-full bg-indigo-600 text-white shadow-md border-2 border-white dark:border-slate-900 group-hover:scale-110 transition-transform">
+                                        <Camera size={12} />
+                                    </div>
+                                </button>
                             </div>
                             
                             <h3 className="text-base font-black text-slate-900 dark:text-slate-100">
                                 {displayUsername}
                             </h3>
 
+                            {/* Botão sutil para abrir o seletor */}
+                            <button
+                                type="button"
+                                onClick={() => setIsPhotoModalOpen(true)}
+                                className="mt-0.5 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:underline cursor-pointer"
+                            >
+                                Alterar foto
+                            </button>
+
                             {/* Data de Ativação do Perfil (dia, mês e ano) */}
-                            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mt-1">
+                            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mt-2">
                                 <Calendar size={13} className="text-slate-400 shrink-0" />
                                 <span>Ativo desde: <strong className="text-slate-700 dark:text-slate-300 font-semibold">{activeSinceDate}</strong></span>
                             </div>
                         </div>
 
                         {activeTab === 'general' ? (
-                            <div className="space-y-4">
-                                {/* Seletor de Perfil */}
-                                <div>
-                                    <div className="flex items-center justify-between mb-2">
-                                        <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                                            Selecione o seu perfil
-                                        </label>
-                                        <span className="text-[10px] text-slate-400">
-                                            {COFFEE_AVATAR_STYLES.length} opções disponíveis
+                            <div className="space-y-3">
+                                <div className="p-3 bg-slate-50/80 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between">
+                                    <div className="flex items-center gap-2.5">
+                                        <Mail size={15} className="text-slate-400 shrink-0" />
+                                        <span className="text-xs text-slate-500 dark:text-slate-400">E-mail:</span>
+                                    </div>
+                                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[220px]" title={userEmail}>
+                                        {userEmail}
+                                    </span>
+                                </div>
+
+                                <div className="p-3 bg-slate-50/80 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between">
+                                    <div className="flex items-center gap-2.5">
+                                        <Shield size={15} className="text-slate-400 shrink-0" />
+                                        <span className="text-xs text-slate-500 dark:text-slate-400">Nível de Acesso:</span>
+                                    </div>
+                                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 uppercase tracking-wide">
+                                        {userRole}
+                                    </span>
+                                </div>
+
+                                {user?.cargo && (
+                                    <div className="p-3 bg-slate-50/80 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between">
+                                        <div className="flex items-center gap-2.5">
+                                            <Shield size={15} className="text-slate-400 shrink-0" />
+                                            <span className="text-xs text-slate-500 dark:text-slate-400">Cargo:</span>
+                                        </div>
+                                        <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                                            {user.cargo}
                                         </span>
                                     </div>
+                                )}
 
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto custom-scroll p-1 border border-slate-200/80 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-900/50">
-                                        {COFFEE_AVATAR_STYLES.map(style => {
-                                            const isSelected = selectedAvatarStyle === style.id;
-                                            return (
-                                                <button
-                                                    key={style.id}
-                                                    type="button"
-                                                    onClick={() => setSelectedAvatarStyle(style.id)}
-                                                    className={`flex items-center gap-2.5 p-2 rounded-xl border text-left transition-all cursor-pointer ${
-                                                        isSelected
-                                                            ? 'bg-amber-500/10 dark:bg-amber-500/15 border-amber-500 ring-2 ring-amber-500/30 shadow-xs'
-                                                            : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
-                                                    }`}
-                                                >
-                                                    <RoleAvatar 
-                                                        role={userRole} 
-                                                        avatarStyleId={style.id} 
-                                                        size="w-9 h-9" 
-                                                    />
-                                                    <div className="min-w-0 flex-1">
-                                                        <div className="flex items-center justify-between gap-1">
-                                                            <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
-                                                                {style.name}
-                                                            </span>
-                                                            {isSelected && (
-                                                                <Check size={13} className="text-amber-500 shrink-0 font-black" />
-                                                            )}
-                                                        </div>
-                                                        <div className="text-[10px] text-slate-400 truncate">
-                                                            {style.tag}
-                                                        </div>
-                                                    </div>
-                                                </button>
-                                            );
-                                        })}
+                                {user?.departamento && (
+                                    <div className="p-3 bg-slate-50/80 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between">
+                                        <div className="flex items-center gap-2.5">
+                                            <Building2 size={15} className="text-slate-400 shrink-0" />
+                                            <span className="text-xs text-slate-500 dark:text-slate-400">Departamento:</span>
+                                        </div>
+                                        <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                                            {user.departamento}
+                                        </span>
                                     </div>
+                                )}
+
+                                <div className="p-3 bg-slate-50/80 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between">
+                                    <div className="flex items-center gap-2.5">
+                                        <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                                        <span className="text-xs text-slate-500 dark:text-slate-400">Status da Conta:</span>
+                                    </div>
+                                    <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                                        Ativa e Conectada
+                                    </span>
                                 </div>
                             </div>
                         ) : (
@@ -385,6 +417,83 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
                     </form>
                 </div>
              </Card>
+
+             {/* Modal Pop-up para Escolha da Foto de Perfil */}
+             {isPhotoModalOpen && (
+                 <div 
+                     className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in"
+                     onClick={() => setIsPhotoModalOpen(false)}
+                 >
+                     <div 
+                         className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 animate-scale-up"
+                         onClick={e => e.stopPropagation()}
+                     >
+                         <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                             <div>
+                                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                                     Escolha sua foto de perfil
+                                 </h3>
+                                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                     Clique em uma das fotos para aplicar ao seu perfil
+                                 </p>
+                             </div>
+                             <button
+                                 type="button"
+                                 onClick={() => setIsPhotoModalOpen(false)}
+                                 className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                                 title="Fechar"
+                             >
+                                 <X size={18} />
+                             </button>
+                         </div>
+
+                         {/* Apenas as fotos circulares com suas cores e efeitos, sem textos */}
+                         <div className="grid grid-cols-4 gap-3 py-3 justify-items-center items-center">
+                             {COFFEE_AVATAR_STYLES.map(style => {
+                                 const isSelected = selectedAvatarStyle === style.id;
+                                 return (
+                                     <button
+                                         key={style.id}
+                                         type="button"
+                                         onClick={() => {
+                                             setSelectedAvatarStyle(style.id);
+                                             setIsPhotoModalOpen(false);
+                                         }}
+                                         className={`group relative flex items-center justify-center p-2 rounded-2xl transition-all cursor-pointer ${
+                                             isSelected 
+                                                 ? 'bg-indigo-50/80 dark:bg-indigo-950/60 ring-2 ring-indigo-500 scale-105 shadow-md' 
+                                                 : 'hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:scale-105'
+                                         }`}
+                                         title="Selecionar esta foto"
+                                     >
+                                         <RoleAvatar 
+                                             role={userRole} 
+                                             avatarStyleId={style.id} 
+                                             size="w-14 h-14 sm:w-16 sm:h-16" 
+                                         />
+                                         {isSelected && (
+                                             <div className="absolute -top-1 -right-1 bg-indigo-600 text-white rounded-full p-1 shadow-md border-2 border-white dark:border-slate-900">
+                                                 <Check size={12} className="stroke-[3]" />
+                                             </div>
+                                         )}
+                                     </button>
+                                 );
+                             })}
+                         </div>
+
+                         <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+                             <Button
+                                 type="button"
+                                 variant="secondary"
+                                 onClick={() => setIsPhotoModalOpen(false)}
+                                 className="text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer"
+                             >
+                                 Cancelar
+                             </Button>
+                         </div>
+                     </div>
+                 </div>
+             )}
         </div>
     );
 };
