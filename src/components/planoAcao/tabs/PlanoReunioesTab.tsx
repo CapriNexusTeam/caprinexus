@@ -16,7 +16,7 @@ import {
   ChevronDown,
   ChevronUp,
   LayoutGrid,
-  Table as TableIcon,
+  List,
   Eye,
   Info
 } from 'lucide-react';
@@ -337,32 +337,32 @@ export const PlanoReunioesTab: React.FC<Props> = ({
         </div>
 
         <div className="flex items-center gap-2.5 w-full lg:w-auto justify-end">
-          {/* Alternador de Visualização: Tabela vs Grade */}
+          {/* Alternador de Visualização: Lista vs Grade */}
           <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700 shrink-0">
             <button
               type="button"
               onClick={() => setViewMode('tabela')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                 viewMode === 'tabela'
                   ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
-              title="Visualização em Tabela"
+              title="Visualização em Lista"
             >
-              <TableIcon size={15} />
-              <span>Tabela</span>
+              <List size={14} />
+              <span>Lista</span>
             </button>
             <button
               type="button"
               onClick={() => setViewMode('grade')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                 viewMode === 'grade'
                   ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
               title="Visualização em Grade (Cards)"
             >
-              <LayoutGrid size={15} />
+              <LayoutGrid size={14} />
               <span>Grade</span>
             </button>
           </div>

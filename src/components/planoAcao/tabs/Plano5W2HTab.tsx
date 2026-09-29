@@ -825,10 +825,10 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                     ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
-                title="Visualização em Tabela / Lista"
+                title="Visualização em Lista"
               >
                 <List size={14} />
-                <span>Tabela</span>
+                <span>Lista</span>
               </button>
               <button
                 type="button"
