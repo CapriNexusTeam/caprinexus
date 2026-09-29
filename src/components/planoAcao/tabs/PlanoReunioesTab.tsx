@@ -7,7 +7,6 @@ import {
   Plus,
   Search,
   CheckCircle2,
-  AlertCircle,
   FileText,
   Trash2,
   Edit2,
@@ -15,7 +14,9 @@ import {
   Target,
   Check,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  LayoutGrid,
+  List
 } from 'lucide-react';
 import { ActionItem, PlanoReuniao } from '../types';
 import { db } from '../../../services/firebaseConfig';
@@ -42,6 +43,7 @@ export const PlanoReunioesTab: React.FC<Props> = ({
 
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'TODOS' | PlanoReuniao['status']>('TODOS');
+  const [viewMode, setViewMode] = useState<'grade' | 'lista'>('grade');
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -54,11 +56,10 @@ export const PlanoReunioesTab: React.FC<Props> = ({
   const [formLocal, setFormLocal] = useState('Sala de Reuniões Operacional');
   const [formItensPauta, setFormItensPauta] = useState<number[]>([]);
   const [formParticipantes, setFormParticipantes] = useState<string[]>([]);
-  const [formPautaDescricao, setFormPautaDescricao] = useState('');
   const [formStatus, setFormStatus] = useState<PlanoReuniao['status']>('Agendada');
   const [formAtaDecisoes, setFormAtaDecisoes] = useState('');
 
-  // Expand Ata State por Card
+  // Expand Ata State por Reunião (tanto em card quanto em tabela)
   const [expandedAta, setExpandedAta] = useState<Record<string, boolean>>({});
 
   // Carregar do Firestore na montagem
@@ -102,7 +103,6 @@ export const PlanoReunioesTab: React.FC<Props> = ({
     setFormLocal('Sala de Reuniões Operacional');
     setFormItensPauta([]);
     setFormParticipantes([]);
-    setFormPautaDescricao('');
     setFormStatus('Agendada');
     setFormAtaDecisoes('');
     setIsModalOpen(true);
@@ -116,7 +116,6 @@ export const PlanoReunioesTab: React.FC<Props> = ({
     setFormLocal(r.local);
     setFormItensPauta(r.itensPauta || []);
     setFormParticipantes(r.participantes || []);
-    setFormPautaDescricao(r.pautaDescricao || '');
     setFormStatus(r.status);
     setFormAtaDecisoes(r.ataDecisoes || '');
     setIsModalOpen(true);
@@ -139,7 +138,6 @@ export const PlanoReunioesTab: React.FC<Props> = ({
         itensPauta: formItensPauta,
         participantes: formParticipantes,
         status: formStatus,
-        pautaDescricao: formPautaDescricao.trim() || undefined,
         ataDecisoes: formAtaDecisoes.trim() || undefined,
         criadoEm: reunioes.find(r => r.id === editingReuniaoId)?.criadoEm || new Date().toISOString()
       };
@@ -163,7 +161,6 @@ export const PlanoReunioesTab: React.FC<Props> = ({
         itensPauta: formItensPauta,
         participantes: formParticipantes,
         status: formStatus,
-        pautaDescricao: formPautaDescricao.trim() || undefined,
         ataDecisoes: formAtaDecisoes.trim() || undefined,
         criadoEm: new Date().toISOString()
       };
@@ -224,10 +221,9 @@ export const PlanoReunioesTab: React.FC<Props> = ({
         const q = searchTerm.toLowerCase();
         const matchTitulo = r.titulo.toLowerCase().includes(q);
         const matchLocal = r.local?.toLowerCase().includes(q);
-        const matchPauta = r.pautaDescricao?.toLowerCase().includes(q);
         const matchPart = r.participantes?.some(p => p.toLowerCase().includes(q));
         const matchItem = r.itensPauta?.some(id => String(id) === q || `item ${id}`.includes(q));
-        if (!matchTitulo && !matchLocal && !matchPauta && !matchPart && !matchItem) return false;
+        if (!matchTitulo && !matchLocal && !matchPart && !matchItem) return false;
       }
       return true;
     }).sort((a, b) => b.data.localeCompare(a.data) || b.horario.localeCompare(a.horario));
@@ -273,24 +269,24 @@ export const PlanoReunioesTab: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Barra de Filtros e Botão Novo Agendamento */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div className="flex flex-1 items-center gap-2.5 w-full sm:w-auto">
-          <div className="relative flex-1 max-w-md">
+      {/* Barra de Filtros, Seletor Lista/Grade e Botão Novo Agendamento */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 shadow-sm flex flex-col lg:flex-row items-center justify-between gap-3">
+        <div className="flex flex-1 flex-wrap items-center gap-2.5 w-full lg:w-auto">
+          <div className="relative flex-1 min-w-[220px] max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               type="text"
               placeholder="Buscar por assunto, item, local, participante..."
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500"
+              className="w-full pl-9 pr-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500 font-normal"
             />
           </div>
 
           <select
             value={statusFilter}
             onChange={e => setStatusFilter(e.target.value as any)}
-            className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-800 dark:text-slate-200 cursor-pointer focus:outline-none focus:ring-1.5 focus:ring-indigo-500"
+            className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-800 dark:text-slate-200 cursor-pointer focus:outline-none focus:ring-1.5 focus:ring-indigo-500 font-normal"
           >
             <option value="TODOS">Todos os Status</option>
             <option value="Agendada">Agendada</option>
@@ -300,24 +296,57 @@ export const PlanoReunioesTab: React.FC<Props> = ({
           </select>
         </div>
 
-        <button
-          type="button"
-          onClick={handleOpenNew}
-          className="w-full sm:w-auto px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm shrink-0"
-        >
-          <Plus size={15} />
-          <span>Agendar Reunião</span>
-        </button>
+        <div className="flex items-center gap-2.5 w-full lg:w-auto justify-end">
+          {/* Alternador de Visualização: Grade vs Lista */}
+          <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700 shrink-0">
+            <button
+              type="button"
+              onClick={() => setViewMode('grade')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                viewMode === 'grade'
+                  ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+              title="Visualização em Grade (Cards)"
+            >
+              <LayoutGrid size={15} />
+              <span>Grade</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('lista')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                viewMode === 'lista'
+                  ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+              title="Visualização em Lista (Tabela)"
+            >
+              <List size={15} />
+              <span>Lista</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleOpenNew}
+            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm shrink-0"
+          >
+            <Plus size={15} />
+            <span>Agendar Reunião</span>
+          </button>
+        </div>
       </div>
 
-      {/* Lista de Reuniões */}
+      {/* Conteúdo: Reuniões em Grade ou Lista */}
       {filteredReunioes.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center">
           <Calendar size={36} className="mx-auto text-slate-400 mb-3" />
           <h3 className="text-base font-bold text-slate-800 dark:text-white">Nenhuma reunião encontrada</h3>
-          <p className="text-xs text-slate-500 mt-1">Clique em "Agendar Reunião" para registrar pautas e deliberações de itens 5W2H.</p>
+          <p className="text-xs text-slate-500 mt-1">Clique em "Agendar Reunião" para registrar alinhamentos e atas de itens do 5W2H.</p>
         </div>
-      ) : (
+      ) : viewMode === 'grade' ? (
+        /* Visualização em Grade (Cards) */
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredReunioes.map(r => {
             const isDone = r.status === 'Realizada';
@@ -361,13 +390,13 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  {/* Assunto / Título */}
-                  <h4 className="text-sm font-bold text-slate-900 dark:text-white leading-snug mb-2">
+                  {/* Assunto da Reunião */}
+                  <h4 className="text-sm font-semibold text-slate-900 dark:text-white leading-snug mb-2 font-normal">
                     {r.titulo}
                   </h4>
 
                   {/* Local */}
-                  <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 mb-3">
+                  <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 mb-3 font-normal">
                     <MapPin size={13} className="text-slate-400 shrink-0" />
                     <span className="truncate">{r.local || 'Local não informado'}</span>
                   </div>
@@ -388,7 +417,7 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                               className="text-[11px] font-normal px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 shadow-2xs"
                               title={actionItem?.pendencia ? `Ação #${itemId}: ${actionItem.pendencia}` : `Ação #${itemId}`}
                             >
-                              <strong>#{String(itemId).padStart(2, '0')}</strong> {actionItem?.pendencia ? `— ${actionItem.pendencia.slice(0, 30)}...` : ''}
+                              <strong>#{String(itemId).padStart(2, '0')}</strong> {actionItem?.pendencia ? `— ${actionItem.pendencia.slice(0, 32)}...` : ''}
                             </span>
                           );
                         })}
@@ -413,29 +442,22 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                     </div>
                   )}
 
-                  {/* Descrição da Pauta */}
-                  {r.pautaDescricao && (
-                    <p className="text-xs text-slate-600 dark:text-slate-300 mb-3 bg-slate-50/60 dark:bg-slate-800/30 p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 line-clamp-2">
-                      {r.pautaDescricao}
-                    </p>
-                  )}
-
                   {/* Ata e Deliberações */}
                   {r.ataDecisoes && (
                     <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                       <button
                         type="button"
                         onClick={() => setExpandedAta(prev => ({ ...prev, [r.id]: !prev[r.id] }))}
-                        className="w-full flex items-center justify-between text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:opacity-80 py-1"
+                        className="w-full flex items-center justify-between text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:opacity-80 py-1 cursor-pointer"
                       >
-                        <span className="flex items-center gap-1">
+                        <span className="flex items-center gap-1 font-normal">
                           <FileText size={12} />
                           Ata da Reunião / Decisões Registradas
                         </span>
                         {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                       </button>
                       {isExpanded && (
-                        <p className="text-xs text-slate-700 dark:text-slate-300 bg-emerald-50/40 dark:bg-emerald-950/20 p-2.5 rounded-lg border border-emerald-200/50 dark:border-emerald-800/40 mt-1 whitespace-pre-wrap">
+                        <p className="text-xs text-slate-700 dark:text-slate-300 bg-emerald-50/40 dark:bg-emerald-950/20 p-2.5 rounded-lg border border-emerald-200/50 dark:border-emerald-800/40 mt-1 whitespace-pre-wrap font-normal">
                           {r.ataDecisoes}
                         </p>
                       )}
@@ -481,6 +503,200 @@ export const PlanoReunioesTab: React.FC<Props> = ({
             );
           })}
         </div>
+      ) : (
+        /* Visualização em Lista (Tabela) */
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold uppercase tracking-wider text-[10px] border-b border-slate-200 dark:border-slate-700">
+                <tr>
+                  <th className="py-3 px-4">Data & Horário</th>
+                  <th className="py-3 px-4">Assunto da Reunião</th>
+                  <th className="py-3 px-4">Local</th>
+                  <th className="py-3 px-4">Itens 5W2H</th>
+                  <th className="py-3 px-4">Participantes</th>
+                  <th className="py-3 px-4 text-center">Status</th>
+                  <th className="py-3 px-4">Ata / Decisões</th>
+                  <th className="py-3 px-4 text-center">Ações</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300 font-normal">
+                {filteredReunioes.map(r => {
+                  const isDone = r.status === 'Realizada';
+                  const isCanc = r.status === 'Cancelada';
+                  const isExpanded = !!expandedAta[r.id];
+
+                  return (
+                    <React.Fragment key={r.id}>
+                      <tr className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                        {/* Data e Horário */}
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <div className="font-mono text-xs text-slate-900 dark:text-white">
+                            {formatDateBR(r.data)}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-0.5">
+                            <Clock size={11} className="text-indigo-500" />
+                            {r.horario}
+                          </div>
+                        </td>
+
+                        {/* Assunto */}
+                        <td className="py-3 px-4">
+                          <div className="font-medium text-slate-900 dark:text-white max-w-xs truncate" title={r.titulo}>
+                            {r.titulo}
+                          </div>
+                        </td>
+
+                        {/* Local */}
+                        <td className="py-3 px-4 whitespace-nowrap text-slate-600 dark:text-slate-300">
+                          <div className="flex items-center gap-1.5">
+                            <MapPin size={12} className="text-slate-400 shrink-0" />
+                            <span>{r.local || '—'}</span>
+                          </div>
+                        </td>
+
+                        {/* Itens 5W2H */}
+                        <td className="py-3 px-4">
+                          {r.itensPauta && r.itensPauta.length > 0 ? (
+                            <div className="flex flex-wrap gap-1 max-w-xs">
+                              {r.itensPauta.map(itemId => {
+                                const actionItem = actions.find(a => a.id === itemId);
+                                return (
+                                  <span
+                                    key={itemId}
+                                    className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-indigo-600 dark:text-indigo-400"
+                                    title={actionItem?.pendencia ? `Ação #${itemId}: ${actionItem.pendencia}` : `Ação #${itemId}`}
+                                  >
+                                    #{String(itemId).padStart(2, '0')}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 text-[11px]">—</span>
+                          )}
+                        </td>
+
+                        {/* Participantes */}
+                        <td className="py-3 px-4">
+                          {r.participantes && r.participantes.length > 0 ? (
+                            <div className="flex flex-wrap gap-1 max-w-xs">
+                              {r.participantes.slice(0, 3).map(p => (
+                                <span
+                                  key={p}
+                                  className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
+                                >
+                                  {p}
+                                </span>
+                              ))}
+                              {r.participantes.length > 3 && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 font-bold">
+                                  +{r.participantes.length - 3}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 text-[11px]">—</span>
+                          )}
+                        </td>
+
+                        {/* Status */}
+                        <td className="py-3 px-4 text-center whitespace-nowrap">
+                          <span
+                            className={`text-[10px] uppercase px-2 py-0.5 rounded-full border ${
+                              isDone
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                : r.status === 'Em Andamento'
+                                ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300'
+                                : isCanc
+                                ? 'bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800 dark:text-slate-400'
+                                : 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300'
+                            }`}
+                          >
+                            {r.status}
+                          </span>
+                        </td>
+
+                        {/* Ata / Decisões */}
+                        <td className="py-3 px-4 max-w-xs">
+                          {r.ataDecisoes ? (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedAta(prev => ({ ...prev, [r.id]: !prev[r.id] }))}
+                              className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 cursor-pointer font-medium"
+                            >
+                              <FileText size={12} />
+                              <span>{isExpanded ? 'Ocultar Ata' : 'Ver Ata Registrada'}</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEdit(r)}
+                              className="text-[11px] text-slate-400 hover:text-indigo-600 cursor-pointer italic"
+                            >
+                              + Registrar Ata
+                            </button>
+                          )}
+                        </td>
+
+                        {/* Ações */}
+                        <td className="py-3 px-4 text-center whitespace-nowrap">
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleConcluir(r)}
+                              className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                                isDone
+                                  ? 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100'
+                                  : 'text-slate-400 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-slate-800'
+                              }`}
+                              title={isDone ? 'Reabrir reunião' : 'Marcar como realizada'}
+                            >
+                              <CheckCircle2 size={15} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEdit(r)}
+                              className="p-1.5 text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                              title="Editar reunião ou registrar ata"
+                            >
+                              <Edit2 size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteReuniao(r.id, r.titulo)}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
+                              title="Excluir reunião"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+
+                      {/* Linha de Expansão da Ata em Tabela */}
+                      {isExpanded && r.ataDecisoes && (
+                        <tr className="bg-emerald-50/20 dark:bg-emerald-950/10">
+                          <td colSpan={8} className="p-4 border-t border-slate-100 dark:border-slate-800">
+                            <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-emerald-200/60 dark:border-emerald-800/40 shadow-2xs">
+                              <div className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider mb-1 flex items-center gap-1.5">
+                                <FileText size={13} />
+                                <span>Ata da Reunião — Deliberações e Decisões:</span>
+                              </div>
+                              <p className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed font-normal">
+                                {r.ataDecisoes}
+                              </p>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
 
       {/* Modal de Agendar / Editar Reunião */}
@@ -502,7 +718,7 @@ export const PlanoReunioesTab: React.FC<Props> = ({
             </div>
 
             <form onSubmit={handleSaveReuniao} className="space-y-4 text-xs">
-              {/* Assunto */}
+              {/* Assunto da Reunião */}
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Assunto da Reunião *
@@ -513,7 +729,7 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                   placeholder="Ex: Alinhamento de Ações 5W2H - Itens Críticos"
                   value={formTitulo}
                   onChange={e => setFormTitulo(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 font-normal focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                 />
               </div>
 
@@ -526,7 +742,7 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                     required
                     value={formData}
                     onChange={e => setFormData(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 font-mono font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 font-mono font-normal focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                   />
                 </div>
 
@@ -537,7 +753,7 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                     required
                     value={formHorario}
                     onChange={e => setFormHorario(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 font-mono font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 font-mono font-normal focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                   />
                 </div>
 
@@ -545,10 +761,10 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Local / Link</label>
                   <input
                     type="text"
-                    placeholder="Ex: Sala de Reuniões"
+                    placeholder="Ex: Sala de Reuniões Operacional"
                     value={formLocal}
                     onChange={e => setFormLocal(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 font-normal focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                   />
                 </div>
               </div>
@@ -560,7 +776,7 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                 </label>
                 <div className="max-h-36 overflow-y-auto bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800">
                   {actions.length === 0 ? (
-                    <div className="text-slate-400 py-2 text-center">Nenhum item cadastrado no 5W2H.</div>
+                    <div className="text-slate-400 py-2 text-center font-normal">Nenhum item cadastrado no 5W2H.</div>
                   ) : (
                     actions.map(a => {
                       const isSelected = formItensPauta.includes(a.id);
@@ -591,30 +807,34 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                 </div>
               </div>
 
-              {/* Convocação de Participantes */}
+              {/* Convocação de Participantes (Exclusivamente do Cadastro de Colaboradores) */}
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Participantes Convocados:
+                  Participantes Convocados (Colaboradores Cadastrados):
                 </label>
                 <div className="flex flex-wrap gap-1.5 p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-300 dark:border-slate-700 max-h-28 overflow-y-auto">
-                  {collaboratorsList.map(c => {
-                    const isSelected = formParticipantes.includes(c);
-                    return (
-                      <button
-                        type="button"
-                        key={c}
-                        onClick={() => toggleParticipante(c)}
-                        className={`px-2.5 py-1 rounded-full text-xs font-normal transition-all cursor-pointer ${
-                          isSelected
-                            ? 'bg-indigo-600 text-white shadow-2xs'
-                            : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-400'
-                        }`}
-                      >
-                        {isSelected && <Check size={11} className="inline mr-1 stroke-[3]" />}
-                        {c}
-                      </button>
-                    );
-                  })}
+                  {collaboratorsList.length === 0 ? (
+                    <div className="text-slate-400 text-xs py-1">Nenhum colaborador cadastrado.</div>
+                  ) : (
+                    collaboratorsList.map(c => {
+                      const isSelected = formParticipantes.includes(c);
+                      return (
+                        <button
+                          type="button"
+                          key={c}
+                          onClick={() => toggleParticipante(c)}
+                          className={`px-2.5 py-1 rounded-full text-xs font-normal transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-indigo-600 text-white shadow-2xs'
+                              : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-400'
+                          }`}
+                        >
+                          {isSelected && <Check size={11} className="inline mr-1 stroke-[3]" />}
+                          {c}
+                        </button>
+                      );
+                    })
+                  )}
                 </div>
               </div>
 
@@ -624,7 +844,7 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                 <select
                   value={formStatus}
                   onChange={e => setFormStatus(e.target.value as any)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 font-normal focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                 >
                   <option value="Agendada">Agendada</option>
                   <option value="Em Andamento">Em Andamento</option>
@@ -633,31 +853,17 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                 </select>
               </div>
 
-              {/* Pauta / Objetivos */}
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Pauta e Objetivos da Reunião
-                </label>
-                <textarea
-                  rows={2}
-                  placeholder="Descreva a pauta, tópicos e alinhamentos a serem realizados..."
-                  value={formPautaDescricao}
-                  onChange={e => setFormPautaDescricao(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-                />
-              </div>
-
-              {/* Ata e Deliberações da Reunião */}
+              {/* Ata e Deliberações da Reunião (Sem campo repetitivo de pauta) */}
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Ata da Reunião / Decisões e Conclusões
                 </label>
                 <textarea
-                  rows={3}
-                  placeholder="Registre o que foi deliberado na reunião, novos prazos ou resoluções acordadas..."
+                  rows={4}
+                  placeholder="Registre o que foi deliberado na reunião, novos prazos ou resoluções acordadas sobre os itens do 5W2H..."
                   value={formAtaDecisoes}
                   onChange={e => setFormAtaDecisoes(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 font-normal"
                 />
               </div>
 

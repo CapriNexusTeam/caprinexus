@@ -522,7 +522,7 @@ export const PlanoDashboardTab: React.FC<Props> = ({
                   <th className="py-2.5 px-3">Setor</th>
                   <th className="py-2.5 px-3 text-center">Total</th>
                   <th className="py-2.5 px-3 text-center">Concluído</th>
-                  <th className="py-2.5 px-3 text-center">Andamento</th>
+                  <th className="py-2.5 px-3 text-center">Em Andamento</th>
                   <th className="py-2.5 px-3 text-center">Atrasado</th>
                   <th className="py-2.5 px-4 text-right">% Conclusão</th>
                 </tr>
@@ -581,10 +581,10 @@ export const PlanoDashboardTab: React.FC<Props> = ({
               <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold uppercase tracking-wider text-[10px] sticky top-0">
                 <tr>
                   <th className="py-2.5 px-3">Colaborador / Dupla</th>
-                  <th className="py-2.5 px-2 text-center">Tot</th>
-                  <th className="py-2.5 px-2 text-center text-emerald-600">Conc</th>
-                  <th className="py-2.5 px-2 text-center text-blue-600">And</th>
-                  <th className="py-2.5 px-3 text-right">%</th>
+                  <th className="py-2.5 px-2 text-center">Total</th>
+                  <th className="py-2.5 px-2 text-center text-emerald-600">Concluído</th>
+                  <th className="py-2.5 px-2 text-center text-blue-600">Em Andamento</th>
+                  <th className="py-2.5 px-3 text-right">% Conclusão</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">

@@ -277,7 +277,7 @@ export const PlanoAcaoModuleView: React.FC = () => {
         {activeTab === 'reunioes' && (
           <PlanoReunioesTab
             actions={actions}
-            collaboratorsList={collaboratorsList}
+            collaboratorsList={cadastrosConfig.colaboradores}
           />
         )}
       </div>
