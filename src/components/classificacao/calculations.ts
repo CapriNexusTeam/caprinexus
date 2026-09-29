@@ -13,16 +13,69 @@ export function somarDias(dataBase: string | Date, dias: number): string {
 }
 
 /**
- * Formata data YYYY-MM-DD para o padrão visual DD/MM/AAAA
+ * Converte valor de data vindo do Excel (serial number, Date ou string) para YYYY-MM-DD
  */
-export function formatarDataBr(dataStr?: string): string {
+export function parseExcelDate(val: any): string {
+  if (!val && val !== 0) return '';
+  
+  // Se for objeto Date do Javascript
+  if (val instanceof Date) {
+    if (isNaN(val.getTime())) return '';
+    return val.toISOString().split('T')[0];
+  }
+
+  // Se for número ou string puramente numérica representando serial do Excel (ex: 45027)
+  const numVal = Number(val);
+  if (!isNaN(numVal) && !String(val).includes('-') && !String(val).includes('/')) {
+    if (numVal > 1000 && numVal < 100000) {
+      // Excel conta dias desde 30/12/1899 (25569 dias até 01/01/1970)
+      const dateMs = Math.round((numVal - 25569) * 86400 * 1000);
+      const jsDate = new Date(dateMs);
+      if (!isNaN(jsDate.getTime())) {
+        return jsDate.toISOString().split('T')[0];
+      }
+    }
+  }
+
+  const str = String(val).trim();
+  // Se já for DD/MM/AAAA
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(str)) {
+    const [d, m, y] = str.split('/');
+    return `${y}-${m}-${d}`;
+  }
+
+  // Se for YYYY-MM-DD
+  if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+    return str.substring(0, 10);
+  }
+
+  return str;
+}
+
+/**
+ * Formata data (YYYY-MM-DD, DD/MM/AAAA ou serial do Excel 45027) para o padrão visual DD/MM/AAAA
+ */
+export function formatarDataBr(dataStr?: string | number): string {
   if (!dataStr) return '-';
-  if (dataStr.includes('/')) return dataStr;
-  const parts = dataStr.split('-');
+  const str = String(dataStr).trim();
+  if (str === '' || str === '-') return '-';
+
+  // Se for número serial do Excel (ex: 45027)
+  const num = Number(str);
+  if (!isNaN(num) && !str.includes('/') && !str.includes('-') && num > 1000 && num < 100000) {
+    const parsedIso = parseExcelDate(num);
+    if (parsedIso && parsedIso.includes('-')) {
+      const p = parsedIso.split('-');
+      return `${p[2]}/${p[1]}/${p[0]}`;
+    }
+  }
+
+  if (str.includes('/')) return str;
+  const parts = str.split('-');
   if (parts.length === 3) {
     return `${parts[2]}/${parts[1]}/${parts[0]}`;
   }
-  return dataStr;
+  return str;
 }
 
 /**

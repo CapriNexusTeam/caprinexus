@@ -1,6 +1,6 @@
 {
   "version": "2026.09.29",
-  "buildId": "BUILD-1790708090000",
-  "buildTime": "2026-09-29T19:14:50.000Z",
-  "description": "Fila de Maquinação: Nova aba Produtividade com média diária, confirmação de ordem, paginação de 30 itens, exclusão com palavra EXCLUIR e aba Logs de auditoria."
+  "buildId": "BUILD-1790710730000",
+  "buildTime": "2026-09-29T19:39:00.000Z",
+  "description": "Fila de Maquinação: dados 100% reais sem mocks, conversão de datas seriais do Excel, certificado limpo sem inventar dados, duas setas para alterar ordem e sincronização com sobrescrita inteligente."
 }

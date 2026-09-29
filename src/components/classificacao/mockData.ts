@@ -2,102 +2,44 @@ import { GuiaRebeneficio } from './types';
 
 export const REBENEFICIO_STORAGE_KEY = 'talos_rebeneficio_guias_v1';
 
-export const INITIAL_GUIAS_MOCK: GuiaRebeneficio[] = [
-  {
-    id: 'guia-demo-001',
-    ordem: 1,
-    depositante: 'Fazenda Santa Maria - José Carlos',
-    numeroGuia: 'G-10492',
-    certificado: 'Rainforest Alliance',
-    quantidadeSacas: 850,
-    dataEnvio: '2026-09-18',
-    dataInicioProcessamento: '2026-09-21',
-    previsaoTermino: '2026-09-22',
-    status: 'Em execução',
-    producaoDia: 850,
-    dataProducao: '2026-09-22',
-    observacoes: 'Lote cereja descascado - padrão especial 84+'
-  },
-  {
-    id: 'guia-demo-002',
-    ordem: 2,
-    depositante: 'Cooperativa dos Cafeicultores do Cerrado',
-    numeroGuia: 'G-10495',
-    certificado: 'UTZ Certified',
-    quantidadeSacas: 1200,
-    dataEnvio: '2026-09-20',
-    dataInicioProcessamento: '2026-09-23',
-    previsaoTermino: '2026-09-25',
-    status: 'Em execução',
-    producaoDia: 920,
-    dataProducao: '2026-09-23',
-    observacoes: 'Preparo para exportação contêiner 40ft'
-  },
-  {
-    id: 'guia-demo-003',
-    ordem: 3,
-    depositante: 'Agropecuária Rio Brilhante',
-    numeroGuia: 'G-10501',
-    certificado: 'Fairtrade',
-    quantidadeSacas: 650,
-    dataEnvio: '2026-09-22',
-    status: 'Pendente',
-    observacoes: 'Aguardando liberação de laudo de classificação'
-  },
-  {
-    id: 'guia-demo-004',
-    ordem: 4,
-    depositante: 'Sitio Boa Vista - Marcos Prado',
-    numeroGuia: 'G-10508',
-    certificado: 'Orgânico Brasil',
-    quantidadeSacas: 1450,
-    dataEnvio: '2026-09-23',
-    status: 'Pendente',
-    observacoes: 'Prioridade média - embarque previsto para outubro'
-  },
-  {
-    id: 'guia-demo-005',
-    ordem: 5,
-    depositante: 'Fazenda Primavera Exportadora',
-    numeroGuia: 'G-10515',
-    certificado: 'Rainforest Alliance',
-    quantidadeSacas: 980,
-    dataEnvio: '2026-09-24',
-    status: 'Pendente',
-    observacoes: 'Lote bica corrida para peneiramento 16+'
-  },
-  {
-    id: 'guia-demo-006',
-    ordem: 6,
-    depositante: 'Cafés do Sul de Minas Ltda',
-    numeroGuia: 'G-10480',
-    certificado: 'Convencional',
-    quantidadeSacas: 1100,
-    dataEnvio: '2026-09-12',
-    dataInicioProcessamento: '2026-09-15',
-    previsaoTermino: '2026-09-17',
-    status: 'Concluído',
-    producaoDia: 1100,
-    dataProducao: '2026-09-17',
-    observacoes: 'Finalizado com 100% de conformidade'
-  }
+// Base oficial inicia vazia: dados reais são inseridos pelo operador ou importados via planilha
+export const INITIAL_GUIAS_MOCK: GuiaRebeneficio[] = [];
+
+const MOCK_DEPOSITANTES = [
+  'Fazenda Santa Maria - José Carlos',
+  'Cooperativa dos Cafeicultores do Cerrado',
+  'Agropecuária Rio Brilhante',
+  'Sitio Boa Vista - Marcos Prado',
+  'Fazenda Primavera Exportadora',
+  'Cafés do Sul de Minas Ltda'
 ];
+
+export const isMockGuia = (g: { id?: string; depositante?: string; numeroGuia?: string }): boolean => {
+  if (!g) return false;
+  if (g.id && g.id.startsWith('guia-demo-')) return true;
+  if (g.depositante && MOCK_DEPOSITANTES.includes(g.depositante)) return true;
+  if (g.numeroGuia && ['G-10492', 'G-10495', 'G-10501', 'G-10508', 'G-10515', 'G-10480'].includes(g.numeroGuia)) return true;
+  return false;
+};
 
 export const loadStoredGuias = (): GuiaRebeneficio[] => {
   try {
     const raw = localStorage.getItem(REBENEFICIO_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+      if (Array.isArray(parsed)) {
+        // Remove estritamente quaisquer guias mock/demonstração residuais
+        const reais = parsed.filter(g => !isMockGuia(g));
+        return reais;
       }
     }
   } catch (_) {}
-  return INITIAL_GUIAS_MOCK;
+  return [];
 };
 
 export const saveStoredGuias = (guias: GuiaRebeneficio[]) => {
   try {
-    localStorage.setItem(REBENEFICIO_STORAGE_KEY, JSON.stringify(guias));
+    const reais = guias.filter(g => !isMockGuia(g));
+    localStorage.setItem(REBENEFICIO_STORAGE_KEY, JSON.stringify(reais));
   } catch (_) {}
 };

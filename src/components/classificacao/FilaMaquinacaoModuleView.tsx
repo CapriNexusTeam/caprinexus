@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import { GuiaRebeneficio, GuiaStatus, ProducaoApontamento, FilaLog, FilaLogAcao } from './types';
-import { loadStoredGuias, saveStoredGuias } from './mockData';
+import { loadStoredGuias, saveStoredGuias, isMockGuia } from './mockData';
 import { FilaMaquinacaoTab } from './tabs/FilaMaquinacaoTab';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useNotify } from '../../context/NotificationContext';
@@ -34,7 +34,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     deleteDoc: firestoreDeleteDoc,
     batchAdd: firestoreBatchAdd,
   } = useFirestoreCollection<GuiaRebeneficio>('rebeneficio_guias', {
-    orderByField: 'dataEnvio',
+    orderByField: 'ordem',
     orderDirection: 'asc'
   });
 
@@ -58,7 +58,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     orderDirection: 'desc'
   });
 
-  // Base local de guias
+  // Base local de guias (sem dados de demonstração fictícios)
   const [localGuias, setLocalGuias] = useState<GuiaRebeneficio[]>(() => loadStoredGuias());
 
   // Base local de apontamentos
@@ -81,14 +81,43 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     }
   });
 
-  // Guias consolidadas
+  // Limpeza proativa de qualquer mock antigo residual do Firestore e LocalStorage
+  useEffect(() => {
+    if (firestoreGuias && firestoreGuias.length > 0) {
+      firestoreGuias.forEach(g => {
+        if (isMockGuia(g)) {
+          firestoreDeleteDoc(g.id).catch(() => {});
+        }
+      });
+    }
+
+    setLocalGuias(prev => {
+      const limpo = prev.filter(g => !isMockGuia(g));
+      if (limpo.length !== prev.length) {
+        saveStoredGuias(limpo);
+        return limpo;
+      }
+      return prev;
+    });
+  }, [firestoreGuias, firestoreDeleteDoc]);
+
+  // Guias consolidadas: estritamente dados reais ordenados pelo número de ordem da fila
   const guias = useMemo<GuiaRebeneficio[]>(() => {
-    const list = (firestoreGuias && firestoreGuias.length > 0) ? firestoreGuias : localGuias;
+    const rawList = (firestoreGuias && firestoreGuias.length > 0) ? firestoreGuias : localGuias;
+    const list = rawList
+      .filter(g => !isMockGuia(g))
+      .map(g => ({
+        ...g,
+        certificado: (g.certificado && g.certificado.trim() !== '' && g.certificado.trim().toLowerCase() !== 'convencional' && g.certificado.trim() !== '-')
+          ? g.certificado.trim()
+          : undefined
+      }));
+
     return [...list].sort((a, b) => {
       const ordA = typeof a.ordem === 'number' ? a.ordem : 999999;
       const ordB = typeof b.ordem === 'number' ? b.ordem : 999999;
       if (ordA !== ordB) return ordA - ordB;
-      return (a.dataEnvio || '').localeCompare(b.dataEnvio || '');
+      return (a.criadoEm || '').localeCompare(b.criadoEm || '');
     });
   }, [firestoreGuias, localGuias]);
 
@@ -102,7 +131,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     return (firestoreLogs && firestoreLogs.length > 0) ? firestoreLogs : localLogs;
   }, [firestoreLogs, localLogs]);
 
-  // Persistência local de guias
+  // Persistência local de guias reais
   useEffect(() => {
     if (guias.length > 0) {
       saveStoredGuias(guias);
@@ -127,45 +156,6 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     }
   }, [logs]);
 
-  // Auto-recuperação Firestore de guias
-  useEffect(() => {
-    if ((!firestoreGuias || firestoreGuias.length === 0) && localGuias.length > 0) {
-      if (firestoreBatchAdd) {
-        firestoreBatchAdd(localGuias).catch(console.warn);
-      }
-    }
-  }, [firestoreGuias, localGuias, firestoreBatchAdd]);
-
-  // Migração automática de apontamentos pré-existentes nas guias (producaoDia e dataProducao)
-  useEffect(() => {
-    if (apontamentos.length === 0 && guias.length > 0) {
-      const guiasComProducao = guias.filter(g => (Number(g.producaoDia) || 0) > 0 && g.dataProducao);
-      if (guiasComProducao.length > 0) {
-        const migrados: ProducaoApontamento[] = guiasComProducao.map((g, idx) => ({
-          id: `migrado-${g.id}-${idx}`,
-          data: g.dataProducao || g.dataEnvio,
-          sacasProduzidas: Number(g.producaoDia) || 0,
-          guiaRef: g.numeroGuia,
-          depositante: g.depositante,
-          observacoes: 'Apontamento migrado da fila anterior',
-          criadoEm: new Date().toISOString(),
-          criadoPor: 'Sistema'
-        }));
-
-        setLocalApontamentos(migrados);
-        try {
-          localStorage.setItem(STORAGE_KEY_PRODUCAO, JSON.stringify(migrados));
-        } catch (_) {}
-
-        migrados.forEach(item => {
-          try {
-            firestoreAddApontamento(item, item.id);
-          } catch (_) {}
-        });
-      }
-    }
-  }, [guias, apontamentos.length, firestoreAddApontamento]);
-
   // Função Oficial para Registrar Log de Auditoria
   const registrarLog = (acao: FilaLogAcao, titulo: string, detalhes?: string) => {
     const newLog: FilaLog = {
@@ -183,17 +173,18 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     } catch (_) {}
   };
 
-  // Handler Adicionar Guia
+  // Handler Adicionar Guia: vai SEMPRE para o FINAL da fila com ordem sequencial
   const handleAddGuia = async (guiaData: Omit<GuiaRebeneficio, 'id'>) => {
     const id = `guia-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
+    const currentMaxOrdem = guias.reduce((max, g) => Math.max(max, g.ordem || 0), 0);
     const newGuia: GuiaRebeneficio = {
       ...guiaData,
       id,
-      ordem: guias.length + 1,
+      ordem: currentMaxOrdem + 1,
       criadoEm: new Date().toISOString()
     };
 
-    setLocalGuias(prev => [newGuia, ...prev]);
+    setLocalGuias(prev => [...prev.filter(g => !isMockGuia(g)), newGuia]);
     try {
       await firestoreAddDoc(newGuia, id);
     } catch (_) {}
@@ -201,45 +192,99 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     registrarLog(
       'CRIACAO',
       `Nova guia ${newGuia.numeroGuia} cadastrada na fila`,
-      `${newGuia.depositante} - ${newGuia.quantidadeSacas.toLocaleString('pt-BR')} sacas (${newGuia.certificado || 'Convencional'})`
+      `${newGuia.depositante} - ${newGuia.quantidadeSacas.toLocaleString('pt-BR')} sacas`
     );
 
     notify.success({
       title: 'Guia Cadastrada',
-      message: `Guia ${newGuia.numeroGuia} inserida na fila de maquinação!`
+      message: `Guia ${newGuia.numeroGuia} inserida no final da fila (Posição #${currentMaxOrdem + 1})!`
     });
   };
 
-  // Handler Importação em Lote
+  // Handler Importação / Sincronização Inteligente via Excel:
+  // Se a guia já existir, sobrescreve/atualiza os dados faltantes mantendo sua ordem original.
+  // Se for nova, adiciona no final da fila na ordem em que foi lançada.
   const handleBatchAddGuias = async (guiasNovas: Omit<GuiaRebeneficio, 'id'>[]) => {
-    const currentMaxOrdem = guias.reduce((max, g) => Math.max(max, g.ordem || 0), 0);
-    const comId: GuiaRebeneficio[] = guiasNovas.map((g, idx) => ({
-      ...g,
-      id: `guia-${Date.now()}-${Math.random().toString(36).substr(2, 6)}-${idx}`,
-      ordem: currentMaxOrdem + idx + 1,
-      criadoEm: new Date().toISOString()
-    }));
+    const guiasAtuais = guias.filter(g => !isMockGuia(g));
+    let currentMaxOrdem = guiasAtuais.reduce((max, g) => Math.max(max, g.ordem || 0), 0);
 
-    setLocalGuias(prev => [...comId, ...prev]);
-    try {
-      if (firestoreBatchAdd) {
-        await firestoreBatchAdd(comId);
+    const guiasAtualizadas: GuiaRebeneficio[] = [];
+    const guiasNovasParaInserir: GuiaRebeneficio[] = [];
+    let countAtualizadas = 0;
+    let countNovas = 0;
+
+    // Indexa as guias atuais pelo número da guia normalizado
+    const mapaGuias = new Map<string, GuiaRebeneficio>();
+    guiasAtuais.forEach(g => {
+      mapaGuias.set(g.numeroGuia.trim().toUpperCase(), g);
+    });
+
+    for (const gNova of guiasNovas) {
+      const numLimpo = gNova.numeroGuia.trim().toUpperCase();
+      const guiaExistente = mapaGuias.get(numLimpo);
+
+      if (guiaExistente) {
+        // Sobrescreve os dados existentes / preenche os que estavam faltando
+        const certFinal = (gNova.certificado && gNova.certificado.trim() !== '' && gNova.certificado.trim().toLowerCase() !== 'convencional')
+          ? gNova.certificado.trim()
+          : undefined;
+
+        const mesclada: GuiaRebeneficio = {
+          ...guiaExistente,
+          depositante: gNova.depositante || guiaExistente.depositante,
+          certificado: certFinal,
+          quantidadeSacas: gNova.quantidadeSacas > 0 ? gNova.quantidadeSacas : guiaExistente.quantidadeSacas,
+          dataEnvio: gNova.dataEnvio || guiaExistente.dataEnvio,
+          dataInicioProcessamento: gNova.dataInicioProcessamento !== undefined ? gNova.dataInicioProcessamento : guiaExistente.dataInicioProcessamento,
+          previsaoTermino: gNova.previsaoTermino !== undefined ? gNova.previsaoTermino : guiaExistente.previsaoTermino,
+          status: gNova.status || guiaExistente.status,
+          observacoes: gNova.observacoes !== undefined ? gNova.observacoes : guiaExistente.observacoes,
+          atualizadoEm: new Date().toISOString()
+        };
+        mapaGuias.set(numLimpo, mesclada);
+        guiasAtualizadas.push(mesclada);
+        countAtualizadas++;
       } else {
-        for (const g of comId) {
-          await firestoreAddDoc(g, g.id);
-        }
+        // Nova guia: insere no final da fila na sequência da planilha
+        currentMaxOrdem += 1;
+        const novaGuia: GuiaRebeneficio = {
+          ...gNova,
+          id: `guia-${Date.now()}-${Math.random().toString(36).substr(2, 6)}-${countNovas}`,
+          ordem: currentMaxOrdem,
+          criadoEm: new Date().toISOString()
+        };
+        mapaGuias.set(numLimpo, novaGuia);
+        guiasNovasParaInserir.push(novaGuia);
+        countNovas++;
       }
-    } catch (_) {}
+    }
+
+    const listaFinal = Array.from(mapaGuias.values()).sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
+
+    setLocalGuias(listaFinal);
+    saveStoredGuias(listaFinal);
+
+    // Persiste no Firestore
+    try {
+      for (const g of guiasAtualizadas) {
+        await firestoreUpdateDoc(g.id, g);
+      }
+      for (const g of guiasNovasParaInserir) {
+        await firestoreAddDoc(g, g.id);
+      }
+    } catch (err) {
+      console.warn('Erro ao sincronizar com Firestore:', err);
+    }
 
     registrarLog(
       'IMPORTACAO',
-      `Importação em lote de ${comId.length} guias via planilha Excel`,
-      `Sequenciadas a partir da posição #${currentMaxOrdem + 1}`
+      `Sincronização via planilha Excel: ${countAtualizadas} atualizadas, ${countNovas} adicionadas`,
+      `Total na fila: ${listaFinal.length} guias ordenadas`
     );
 
     notify.success({
-      title: 'Importação Concluída',
-      message: `${comId.length} guias importadas para a Fila de Maquinação!`
+      title: 'Sincronização Concluída',
+      message: `${countAtualizadas} guias sobrescritas/atualizadas e ${countNovas} novas guias adicionadas ao final da fila!`
     });
   };
 

@@ -2,7 +2,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import { GuiaRebeneficio, GuiaStatus } from '../types';
 import { GuiaModal } from '../components/GuiaModal';
-import { formatarDataBr, somarDias, getHojeStr } from '../calculations';
+import { formatarDataBr, somarDias, getHojeStr, parseExcelDate } from '../calculations';
 import { 
   Plus, 
   Search, 
@@ -190,7 +190,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       const exportData = filteredGuias.map(g => ({
         'Depositante': g.depositante,
         'Número da Guia': g.numeroGuia,
-        'Certificado': g.certificado || 'Convencional',
+        'Certificado': g.certificado || '',
         'Quantidade de Sacas': g.quantidadeSacas,
         'Data de Envio': g.dataEnvio,
         'Data Início Processamento': g.dataInicioProcessamento || '',
@@ -242,7 +242,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         {
           'Depositante': 'Cooperativa dos Cafeicultores',
           'Número da Guia': 'G-10495',
-          'Certificado': 'UTZ Certified',
+          'Certificado': '',
           'Quantidade de Sacas': 1200,
           'Data de Envio': hoje,
           'Data Início processamento': '',
@@ -291,11 +291,11 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       for (const row of rows) {
         const depositante = row['Depositante'] || row['DEPOSITANTE'] || row['depositante'] || row['Cliente'] || '';
         const numeroGuia = row['Número da Guia'] || row['Numero da Guia'] || row['Nº Guia'] || row['Guia'] || row['GUIA'] || '';
-        const certificado = row['Certificado'] || row['CERTIFICADO'] || row['Certificação'] || row['Certificacao'] || '';
+        const rawCertificado = row['Certificado'] || row['CERTIFICADO'] || row['Certificação'] || row['Certificacao'] || '';
         const rawSacas = row['Quantidade de Sacas'] || row['Quantidade'] || row['Sacas'] || row['Qtd Sacas'] || row['SACAS'] || 0;
         const rawDataEnvio = row['Data de Envio'] || row['Data Envio'] || row['Envio'] || '';
-        const rawDataInicio = row['Data Início processamento'] || row['Data Início'] || row['Data Inicio'] || '';
-        const rawPrevisao = row['Previsão de Término'] || row['Previsão Término'] || row['Previsao'] || '';
+        const rawDataInicio = row['Data Início processamento'] || row['Data Início'] || row['Data Inicio'] || row['Data Início Processamento'] || '';
+        const rawPrevisao = row['Previsão de Término'] || row['Previsão Término'] || row['Previsao'] || row['Previsão'] || '';
         const rawStatus = row['Status'] || row['STATUS'] || 'Pendente';
         const rawProducao = row['Produção do dia'] || row['Producao do dia'] || row['Produção'] || 0;
         const rawDataProd = row['Data'] || row['DATA'] || '';
@@ -311,17 +311,32 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
           statusFinal = 'Concluído';
         }
 
+        // Certificado: estritamente o informado na planilha; se vazio ou convencional, não inventa dados
+        let certTratado: string | undefined = undefined;
+        if (rawCertificado && String(rawCertificado).trim() !== '') {
+          const cTrim = String(rawCertificado).trim();
+          if (cTrim.toLowerCase() !== 'convencional' && cTrim !== '-') {
+            certTratado = cTrim;
+          }
+        }
+
+        // Converte datas (incluindo números seriais do Excel como 45027) para formato padrão
+        const parsedDataEnvio = parseExcelDate(rawDataEnvio) || getHojeStr();
+        const parsedDataInicio = rawDataInicio ? parseExcelDate(rawDataInicio) : undefined;
+        const parsedPrevisao = rawPrevisao ? parseExcelDate(rawPrevisao) : undefined;
+        const parsedDataProd = rawDataProd ? parseExcelDate(rawDataProd) : undefined;
+
         parsedGuias.push({
           depositante: String(depositante).trim() || 'Depositante não informado',
           numeroGuia: String(numeroGuia).trim(),
-          certificado: certificado ? String(certificado).trim() : undefined,
+          certificado: certTratado,
           quantidadeSacas: Number(rawSacas) || 0,
-          dataEnvio: String(rawDataEnvio).trim() || getHojeStr(),
-          dataInicioProcessamento: rawDataInicio ? String(rawDataInicio).trim() : undefined,
-          previsaoTermino: rawPrevisao ? String(rawPrevisao).trim() : undefined,
+          dataEnvio: parsedDataEnvio,
+          dataInicioProcessamento: parsedDataInicio,
+          previsaoTermino: parsedPrevisao,
           status: statusFinal,
           producaoDia: rawProducao ? Number(rawProducao) : undefined,
-          dataProducao: rawDataProd ? String(rawDataProd).trim() : undefined,
+          dataProducao: parsedDataProd,
           observacoes: rawObs ? String(rawObs).trim() : undefined,
           criadoEm: new Date().toISOString()
         });
@@ -329,7 +344,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
 
       if (parsedGuias.length > 0) {
         await onBatchAddGuias(parsedGuias);
-        alert(`${parsedGuias.length} guias importadas com sucesso!`);
+        alert(`${parsedGuias.length} guias importadas/sincronizadas com sucesso!`);
       }
     } catch (err) {
       console.error('Erro na importação:', err);
@@ -339,12 +354,12 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     }
   };
 
-  // Badge Visual de Certificação
+  // Badge Visual de Certificação (Não inventa certificado se vazio ou convencional)
   const renderCertificadoBadge = (cert?: string) => {
-    if (!cert || cert.trim() === '' || cert.trim().toLowerCase() === 'convencional') {
+    if (!cert || cert.trim() === '' || cert.trim().toLowerCase() === 'convencional' || cert.trim() === '-') {
       return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
-          Convencional
+        <span className="text-slate-400 dark:text-slate-600 font-medium select-none">
+          -
         </span>
       );
     }
@@ -625,7 +640,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                       onDrop={(e) => {
                         e.preventDefault();
                         if (draggedIndex !== null && draggedIndex !== globalIdx) {
-                          requestMoveGuia(draggedIndex, globalIdx);
+                          handleMoveGuia(draggedIndex, globalIdx);
                         }
                         setDraggedIndex(null);
                         setDragOverIndex(null);
@@ -646,42 +661,45 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                           : 'hover:bg-slate-50 dark:hover:bg-slate-800/40 text-slate-800 dark:text-slate-200'
                       }`}
                     >
-                      {/* 1. Fila / Ordem (Drag Handle + Posição + Setas com Confirmação) */}
+                      {/* 1. Fila / Ordem (Drag Handle + Posição + Duas Setas para Alterar Ordem) */}
                       <td className="py-2.5 px-2 text-center whitespace-nowrap">
-                        <div className="flex items-center justify-center gap-1 text-slate-400">
+                        <div className="flex items-center justify-center gap-1.5 text-slate-400">
                           <span 
                             className="cursor-grab active:cursor-grabbing p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
                             title="Clique e arraste para reordenar a sequência na fila"
                           >
                             <GripVertical size={14} />
                           </span>
-                          <div className="flex flex-col items-center">
+
+                          <div className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800/90 py-1 px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 shadow-2xs">
                             <button
                               type="button"
                               disabled={globalIdx === 0}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                requestMoveGuia(globalIdx, globalIdx - 1);
+                                handleMoveGuia(globalIdx, globalIdx - 1);
                               }}
-                              title="Subir posição na fila (com confirmação)"
-                              className="text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 disabled:opacity-20 cursor-pointer disabled:cursor-not-allowed leading-none p-0.5"
+                              title="Subir na fila (mover para posição anterior)"
+                              className="p-1 rounded hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 disabled:opacity-20 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors cursor-pointer"
                             >
-                              <ChevronUp size={11} />
+                              <ChevronUp size={14} className="stroke-[2.5]" />
                             </button>
-                            <span className="font-mono font-bold text-[11px] text-slate-600 dark:text-slate-300 leading-none">
+
+                            <span className="font-mono font-bold text-xs text-slate-700 dark:text-slate-200 min-w-[28px] text-center select-none">
                               {isConcluido ? '-' : `#${globalIdx + 1}`}
                             </span>
+
                             <button
                               type="button"
                               disabled={globalIdx === filteredGuias.length - 1}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                requestMoveGuia(globalIdx, globalIdx + 1);
+                                handleMoveGuia(globalIdx, globalIdx + 1);
                               }}
-                              title="Descer posição na fila (com confirmação)"
-                              className="text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 disabled:opacity-20 cursor-pointer disabled:cursor-not-allowed leading-none p-0.5"
+                              title="Descer na fila (mover para próxima posição)"
+                              className="p-1 rounded hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 disabled:opacity-20 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors cursor-pointer"
                             >
-                              <ChevronDown size={11} />
+                              <ChevronDown size={14} className="stroke-[2.5]" />
                             </button>
                           </div>
                         </div>
