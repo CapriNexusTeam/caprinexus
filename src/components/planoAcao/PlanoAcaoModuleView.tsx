@@ -6,7 +6,8 @@ import {
   LayoutDashboard,
   Target,
   ClipboardList,
-  Settings
+  Settings,
+  Calendar
 } from 'lucide-react';
 import { ActionItem, PlanoCadastrosConfig } from './types';
 import { INITIAL_ACTION_ITEMS, DEFAULT_CADASTROS_CONFIG } from './mockData';
@@ -18,8 +19,9 @@ import { db } from '../../services/firebaseConfig';
 import { PlanoDashboardTab } from './tabs/PlanoDashboardTab';
 import { Plano5W2HTab } from './tabs/Plano5W2HTab';
 import { PlanoCadastrosTab } from './tabs/PlanoCadastrosTab';
+import { PlanoReunioesTab } from './tabs/PlanoReunioesTab';
 
-export type PlanoTabKey = 'dashboard' | 'painel_5w2h' | 'cadastros';
+export type PlanoTabKey = 'dashboard' | 'painel_5w2h' | 'cadastros' | 'reunioes';
 
 const STORAGE_KEY_PLANO_CADASTROS = 'capricornio_plano_cadastros_v1';
 
@@ -203,6 +205,7 @@ export const PlanoAcaoModuleView: React.FC = () => {
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'painel_5w2h', label: 'Painel 5W2H', icon: ClipboardList, badge: actions.length },
     { id: 'cadastros', label: 'Cadastros', icon: Settings },
+    { id: 'reunioes', label: 'Reuniões', icon: Calendar },
   ];
 
   return (
@@ -268,6 +271,13 @@ export const PlanoAcaoModuleView: React.FC = () => {
             onEditOption={handleEditOption}
             onDeleteOption={handleDeleteOption}
             onResetDefaults={handleResetDefaults}
+          />
+        )}
+
+        {activeTab === 'reunioes' && (
+          <PlanoReunioesTab
+            actions={actions}
+            collaboratorsList={collaboratorsList}
           />
         )}
       </div>

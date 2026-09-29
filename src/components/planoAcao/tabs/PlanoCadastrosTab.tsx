@@ -7,7 +7,9 @@ import {
   Trash2,
   Edit2,
   Check,
-  X
+  X,
+  Lock,
+  Unlock
 } from 'lucide-react';
 import { PlanoCadastrosConfig } from '../types';
 
@@ -57,6 +59,21 @@ export const PlanoCadastrosTab: React.FC<Props> = ({
   onEditOption,
   onDeleteOption
 }) => {
+  // Estado para itens desbloqueados (cadeado aberto individual)
+  const [unlockedItems, setUnlockedItems] = useState<Set<string>>(new Set());
+
+  const toggleLock = (itemKey: string) => {
+    setUnlockedItems(prev => {
+      const next = new Set(prev);
+      if (next.has(itemKey)) {
+        next.delete(itemKey);
+      } else {
+        next.add(itemKey);
+      }
+      return next;
+    });
+  };
+
   // Estado para edição inline
   const [editingItem, setEditingItem] = useState<{
     key: keyof PlanoCadastrosConfig;
@@ -160,6 +177,8 @@ export const PlanoCadastrosTab: React.FC<Props> = ({
                   </div>
                 ) : (
                   list.map((item, originalIdx) => {
+                    const itemKey = `${col.key}-${item}`;
+                    const isUnlocked = unlockedItems.has(itemKey);
                     const isEditing =
                       editingItem?.key === col.key && editingItem?.index === originalIdx;
 
@@ -192,7 +211,7 @@ export const PlanoCadastrosTab: React.FC<Props> = ({
                             <button
                               type="button"
                               onClick={handleSaveEdit}
-                              className="p-1 text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded transition-colors"
+                              className="p-1 text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded transition-colors cursor-pointer"
                               title="Salvar alteração"
                             >
                               <Check className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -200,7 +219,7 @@ export const PlanoCadastrosTab: React.FC<Props> = ({
                             <button
                               type="button"
                               onClick={handleCancelEdit}
-                              className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 rounded transition-colors"
+                              className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 rounded transition-colors cursor-pointer"
                               title="Cancelar"
                             >
                               <X className="w-3.5 h-3.5" />
@@ -209,35 +228,68 @@ export const PlanoCadastrosTab: React.FC<Props> = ({
                         ) : (
                           <>
                             <div className="flex items-center gap-2 overflow-hidden pr-2">
-                              <span className="text-[10px] font-mono text-slate-400 select-none w-5 text-right shrink-0">
+                              {/* Cadeado de Proteção (Travado por padrão para evitar alterações/exclusões acidentais) */}
+                              <button
+                                type="button"
+                                onClick={() => toggleLock(itemKey)}
+                                className={`p-1 rounded-md transition-all cursor-pointer shrink-0 ${
+                                  isUnlocked
+                                    ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-100/70 dark:bg-emerald-950/50 hover:bg-emerald-200'
+                                    : 'text-amber-500 hover:text-amber-600 dark:text-amber-400 hover:bg-amber-100/60 dark:hover:bg-amber-950/40'
+                                }`}
+                                title={
+                                  isUnlocked
+                                    ? 'Item desbloqueado para alteração/exclusão. Clique para travar novamente.'
+                                    : 'Item bloqueado contra alterações ou exclusões acidentais. Clique para destravar.'
+                                }
+                              >
+                                {isUnlocked ? (
+                                  <Unlock className="w-3.5 h-3.5 stroke-[2.2]" />
+                                ) : (
+                                  <Lock className="w-3.5 h-3.5 stroke-[2.2]" />
+                                )}
+                              </button>
+
+                              <span className="text-[10px] font-mono text-slate-400 select-none w-4 text-right shrink-0">
                                 {originalIdx + 1}.
                               </span>
                               <span
-                                onDoubleClick={() =>
-                                  handleStartEdit(col.key, originalIdx, item)
+                                onDoubleClick={() => {
+                                  if (isUnlocked) {
+                                    handleStartEdit(col.key, originalIdx, item);
+                                  }
+                                }}
+                                className={`truncate transition-colors ${
+                                  isUnlocked
+                                    ? 'cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 font-medium'
+                                    : 'cursor-default text-slate-700 dark:text-slate-300'
+                                }`}
+                                title={
+                                  isUnlocked
+                                    ? 'Dê duplo clique para editar'
+                                    : 'Item bloqueado. Clique no cadeado para liberar edição ou exclusão.'
                                 }
-                                className="font-medium truncate cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
-                                title="Dê duplo clique para editar"
                               >
                                 {item}
                               </span>
                             </div>
 
-                            {/* Ações: Editar e Excluir */}
-                            <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100 shrink-0">
+                            {/* Ações: Editar e Excluir protegidas pelo cadeado */}
+                            <div className="flex items-center gap-1 shrink-0">
                               <button
                                 type="button"
-                                onClick={() =>
-                                  handleStartEdit(col.key, originalIdx, item)
-                                }
-                                className="p-1 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 rounded transition-colors"
-                                title="Editar item"
+                                disabled={!isUnlocked}
+                                onClick={() => handleStartEdit(col.key, originalIdx, item)}
+                                className="p-1 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 disabled:opacity-20 disabled:hover:text-slate-400 disabled:hover:bg-transparent disabled:cursor-not-allowed rounded transition-colors cursor-pointer"
+                                title={isUnlocked ? 'Editar item' : 'Desbloqueie o cadeado para editar'}
                               >
                                 <Edit2 className="w-3 h-3" />
                               </button>
                               <button
                                 type="button"
+                                disabled={!isUnlocked}
                                 onClick={() => {
+                                  if (!isUnlocked) return;
                                   if (
                                     window.confirm(
                                       `Excluir o item "${item}" da lista de ${col.title.toLowerCase()}?`
@@ -246,8 +298,8 @@ export const PlanoCadastrosTab: React.FC<Props> = ({
                                     onDeleteOption(col.key, originalIdx);
                                   }
                                 }}
-                                className="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded transition-colors"
-                                title="Excluir item"
+                                className="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-20 disabled:hover:text-slate-400 disabled:hover:bg-transparent disabled:cursor-not-allowed rounded transition-colors cursor-pointer"
+                                title={isUnlocked ? 'Excluir item' : 'Desbloqueie o cadeado para excluir'}
                               >
                                 <Trash2 className="w-3 h-3" />
                               </button>
@@ -271,3 +323,4 @@ export const PlanoCadastrosTab: React.FC<Props> = ({
     </div>
   );
 };
+

@@ -108,4 +108,18 @@ export interface PrioritySummary {
   color: string;
 }
 
+export interface PlanoReuniao {
+  id: string;
+  titulo: string;
+  data: string; // YYYY-MM-DD
+  horario: string; // HH:MM
+  local: string;
+  itensPauta: number[]; // IDs das ações vinculadas 5W2H
+  participantes: string[];
+  status: 'Agendada' | 'Em Andamento' | 'Realizada' | 'Cancelada';
+  pautaDescricao?: string;
+  ataDecisoes?: string;
+  criadoEm: string;
+}
+
 export const PLANO_SENHA_DOC = 'PLANODEACAOMELHORIACONTINUA';

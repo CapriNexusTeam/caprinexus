@@ -218,8 +218,8 @@ export const PlanoDashboardTab: React.FC<Props> = ({
     return [
       { name: 'Concluído', value: concluidos, color: '#10b981' },
       { name: 'Em Andamento', value: emAndamento, color: '#3b82f6' },
-      { name: 'Atrasado', value: atrasados, color: '#ef4444' },
-      { name: 'Não Iniciado', value: naoIniciados, color: '#94a3b8' }
+      { name: 'Atrasado', value: atrasados, color: '#f97316' },
+      { name: 'Não Iniciado', value: naoIniciados, color: '#64748b' }
     ].filter(i => i.value > 0);
   }, [concluidos, emAndamento, atrasados, naoIniciados]);
 
@@ -332,63 +332,63 @@ export const PlanoDashboardTab: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Concluído (Verdinho) */}
-        <div className="bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/80 rounded-xl p-4 shadow-sm">
-          <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400 mb-1">
-            <span className="text-[11px] uppercase font-bold tracking-wider text-emerald-800 dark:text-emerald-300">Concluído</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+        {/* Concluído (Verde Sólido) */}
+        <div className="bg-emerald-600 dark:bg-emerald-600 border border-emerald-700 rounded-xl p-4 shadow-sm text-white">
+          <div className="flex items-center justify-between text-emerald-100 mb-1">
+            <span className="text-[11px] uppercase font-bold tracking-wider text-emerald-100">Concluído</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-200" />
           </div>
-          <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+          <div className="text-2xl font-black text-white">
             {concluidos}
           </div>
-          <div className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-1 font-bold">
+          <div className="text-[11px] text-emerald-100 mt-1 font-bold">
             {pctConcluido.toFixed(1)}% do total
           </div>
         </div>
 
-        {/* Em Andamento (Azulzinho) */}
-        <div className="bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/80 rounded-xl p-4 shadow-sm">
-          <div className="flex items-center justify-between text-blue-700 dark:text-blue-400 mb-1">
-            <span className="text-[11px] uppercase font-bold tracking-wider text-blue-800 dark:text-blue-300">Em Andamento</span>
-            <Clock className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+        {/* Em Andamento (Azul Sólido) */}
+        <div className="bg-blue-600 dark:bg-blue-600 border border-blue-700 rounded-xl p-4 shadow-sm text-white">
+          <div className="flex items-center justify-between text-blue-100 mb-1">
+            <span className="text-[11px] uppercase font-bold tracking-wider text-blue-100">Em Andamento</span>
+            <Clock className="w-4 h-4 text-blue-200" />
           </div>
-          <div className="text-2xl font-black text-blue-600 dark:text-blue-400">
+          <div className="text-2xl font-black text-white">
             {emAndamento}
           </div>
-          <div className="text-[11px] text-blue-700 dark:text-blue-400 mt-1 font-bold">
+          <div className="text-[11px] text-blue-100 mt-1 font-bold">
             {pctEmAndamento.toFixed(1)}% em execução
           </div>
         </div>
 
-        {/* Atrasado (Tom Vermelho) */}
-        <div className="bg-rose-50/80 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/80 rounded-xl p-4 shadow-sm">
-          <div className="flex items-center justify-between text-rose-700 dark:text-rose-400 mb-1">
-            <span className="text-[11px] uppercase font-bold tracking-wider text-rose-800 dark:text-rose-300">Atrasado</span>
-            <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+        {/* Atrasado (Laranja Sólido de Atenção) */}
+        <div className="bg-orange-500 dark:bg-orange-600 border border-orange-600 rounded-xl p-4 shadow-sm text-white">
+          <div className="flex items-center justify-between text-orange-100 mb-1">
+            <span className="text-[11px] uppercase font-bold tracking-wider text-orange-100">Atrasado</span>
+            <AlertTriangle className="w-4 h-4 text-orange-200" />
           </div>
-          <div className="text-2xl font-black text-rose-600 dark:text-rose-400">
+          <div className="text-2xl font-black text-white">
             {atrasados}
           </div>
-          <div className="text-[11px] text-rose-700 dark:text-rose-400 mt-1 font-bold">
+          <div className="text-[11px] text-orange-100 mt-1 font-bold">
             {atrasados > 0 ? `${pctAtrasado.toFixed(1)}% com prazo vencido` : '0% sem atrasos'}
           </div>
         </div>
 
-        {/* Não Iniciado (Tom Cinza/Escuro) */}
-        <div className="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 rounded-xl p-4 shadow-sm">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-1">
-            <span className="text-[11px] uppercase font-bold tracking-wider text-slate-700 dark:text-slate-300">Não Iniciado</span>
-            <Layers className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+        {/* Não Iniciado (Cinza Sólido) */}
+        <div className="bg-slate-600 dark:bg-slate-700 border border-slate-700 rounded-xl p-4 shadow-sm text-white">
+          <div className="flex items-center justify-between text-slate-200 mb-1">
+            <span className="text-[11px] uppercase font-bold tracking-wider text-slate-200">Não Iniciado</span>
+            <Layers className="w-4 h-4 text-slate-300" />
           </div>
-          <div className="text-2xl font-black text-slate-700 dark:text-slate-200">
+          <div className="text-2xl font-black text-white">
             {naoIniciados}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1 font-medium">
+          <div className="text-[11px] text-slate-200 mt-1 font-medium">
             Aguardando abertura
           </div>
         </div>
 
-        {/* Críticas (Vermelhão com fontes brancas) */}
+        {/* Críticas (Vermelho Sólido Mantido) */}
         <div className="bg-red-600 dark:bg-red-600 border border-red-700 rounded-xl p-4 shadow-md shadow-red-600/20 text-white">
           <div className="flex items-center justify-between text-red-100 mb-1">
             <span className="text-[11px] uppercase font-black tracking-wider text-white">Críticas</span>
@@ -407,8 +407,8 @@ export const PlanoDashboardTab: React.FC<Props> = ({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Chart 1: Status por Setor */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+          <div className="flex items-center justify-center text-center mb-4">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center justify-center gap-2 text-center">
               <BarChart3 className="w-4 h-4 text-indigo-600" />
               Pendências por Setor (Concluído x Em Andamento)
             </h3>
@@ -432,7 +432,7 @@ export const PlanoDashboardTab: React.FC<Props> = ({
                   <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
                   <Bar dataKey="Concluído" fill="#10b981" radius={[4, 4, 0, 0]} />
                   <Bar dataKey="Em Andamento" fill="#3b82f6" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="Atrasado" fill="#ef4444" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="Atrasado" fill="#f97316" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
@@ -445,8 +445,8 @@ export const PlanoDashboardTab: React.FC<Props> = ({
 
         {/* Chart 2: Priority Pie */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+          <div className="flex items-center justify-center text-center mb-4">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center justify-center gap-2 text-center">
               <PieIcon className="w-4 h-4 text-amber-500" />
               Distribuição por Prioridade
             </h3>
@@ -544,7 +544,7 @@ export const PlanoDashboardTab: React.FC<Props> = ({
                       <td className="py-2 px-3 text-center font-bold">{sec.total}</td>
                       <td className="py-2 px-3 text-center text-emerald-600 dark:text-emerald-400 font-semibold">{sec.concluido}</td>
                       <td className="py-2 px-3 text-center text-blue-600 dark:text-blue-400">{sec.emAndamento}</td>
-                      <td className="py-2 px-3 text-center text-rose-600 font-semibold">{sec.atrasado}</td>
+                      <td className="py-2 px-3 text-center text-orange-600 dark:text-orange-400 font-semibold">{sec.atrasado}</td>
                       <td className="py-2 px-4 text-right">
                         <div className="flex items-center justify-end gap-2">
                           <div className="w-16 bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden">

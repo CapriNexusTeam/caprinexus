@@ -60,7 +60,7 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
   // View Mode: 'table' (padrão) ou 'cards'
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('table');
   const [tableSortBy, setTableSortBy] = useState<'id' | 'prazo' | 'prioridade' | 'status'>('id');
-  const [tableSortAsc, setTableSortAsc] = useState<boolean>(false);
+  const [tableSortAsc, setTableSortAsc] = useState<boolean>(true);
 
   // Filters
   const [priorityFilter, setPriorityFilter] = useState<'TODAS' | PlanoPriority>('TODAS');
@@ -264,9 +264,8 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
     });
   }, [actions, priorityFilter, statusFilter, sectorFilter, searchTerm]);
 
-  // Sorted list for Table View
+  // Sorted list for Table and Cards View (ordem cronológica/ascendente por padrão)
   const displayedActions = useMemo(() => {
-    if (viewMode !== 'table') return filteredActions;
     return [...filteredActions].sort((a, b) => {
       if (tableSortBy === 'id') {
         return tableSortAsc ? a.id - b.id : b.id - a.id;
@@ -285,7 +284,7 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
       }
       return 0;
     });
-  }, [filteredActions, viewMode, tableSortBy, tableSortAsc]);
+  }, [filteredActions, tableSortBy, tableSortAsc]);
 
   // Handle quick status toggle
   const handleQuickStatusChange = (action: ActionItem, newStatus: PlanoStatus) => {
@@ -957,8 +956,9 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                 {paginatedActions.map((item, index) => {
-                  const isCompleted = item.status === 'Concluído';
                   const isOverdue = checkIsOverdue(item.prazo, item.status);
+                  const effectiveStatus: PlanoStatus = isOverdue ? 'Atrasado' : item.status;
+                  const isCompleted = effectiveStatus === 'Concluído';
                   const isSelected = selectedRowId === item.id;
 
                   return (
@@ -976,13 +976,13 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       } hover:bg-indigo-50/40 dark:hover:bg-indigo-950/30 ${isCompleted ? 'opacity-80' : ''}`}
                     >
                       {/* #ID */}
-                      <td className="py-3 px-2 text-center font-mono font-black text-slate-800 dark:text-slate-200 text-xs whitespace-nowrap">
+                      <td className="py-3 px-2 text-center font-mono font-normal text-slate-700 dark:text-slate-300 text-xs whitespace-nowrap">
                         #{String(item.id).padStart(2, '0')}
                       </td>
 
                       {/* 1. O Quê (What / Pendência) */}
                       <td className="py-3 px-3 text-center">
-                        <div className="font-semibold text-slate-900 dark:text-white leading-snug line-clamp-2">
+                        <div className="font-normal text-slate-800 dark:text-slate-200 leading-snug line-clamp-2">
                           {item.pendencia}
                         </div>
                       </td>
@@ -990,7 +990,7 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       {/* 2. Por Quê (Why / Causa Raiz) */}
                       <td className="py-3 px-3 text-center">
                         {item.porQue ? (
-                          <div className="text-xs text-slate-600 dark:text-slate-300 leading-snug line-clamp-2">
+                          <div className="text-xs text-slate-600 dark:text-slate-300 leading-snug line-clamp-2 font-normal">
                             {item.porQue}
                           </div>
                         ) : (
@@ -999,18 +999,18 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       </td>
 
                       {/* 3. Onde (Where / Setor) */}
-                      <td className="py-3 px-2.5 text-center text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                      <td className="py-3 px-2.5 text-center text-xs font-normal text-slate-700 dark:text-slate-300 whitespace-nowrap">
                         {item.onde || item.setor}
                       </td>
 
                       {/* 4. Prazo (When) */}
                       <td className="py-3 px-2.5 text-center whitespace-nowrap">
                         <div className="flex flex-col items-center">
-                          <span className="font-mono text-xs font-bold text-slate-700 dark:text-slate-300">
+                          <span className={`font-mono text-xs font-normal ${isOverdue ? 'text-orange-600 dark:text-orange-400' : 'text-slate-700 dark:text-slate-300'}`}>
                             {formatDateBR(item.prazo)}
                           </span>
                           {isOverdue && (
-                            <span className="text-[10px] font-black text-red-600 dark:text-red-400 flex items-center gap-0.5 mt-0.5">
+                            <span className="text-[10px] font-normal text-orange-600 dark:text-orange-400 flex items-center gap-0.5 mt-0.5">
                               <AlertTriangle size={10} />
                               Atrasado
                             </span>
@@ -1019,38 +1019,38 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       </td>
 
                       {/* 5. Quem (Who / Responsável) */}
-                      <td className="py-3 px-2.5 text-center text-xs font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                      <td className="py-3 px-2.5 text-center text-xs font-normal text-slate-700 dark:text-slate-300 whitespace-nowrap">
                         {item.responsavel}
                       </td>
 
                       {/* 6. Como (How / Método Operacional) */}
                       <td className="py-3 px-3 text-center">
-                        <div className="text-slate-600 dark:text-slate-300 leading-relaxed text-xs line-clamp-2" title={item.descAcao}>
+                        <div className="text-slate-600 dark:text-slate-300 leading-relaxed text-xs line-clamp-2 font-normal" title={item.descAcao}>
                           {item.descAcao}
                         </div>
                       </td>
 
                       {/* 7. Custo (How Much) */}
-                      <td className="py-3 px-2.5 text-center font-mono font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap text-xs">
+                      <td className="py-3 px-2.5 text-center font-mono font-normal text-emerald-600 dark:text-emerald-400 whitespace-nowrap text-xs">
                         {formatCurrency(item.quantoCusta)}
                       </td>
 
                       {/* Categoria */}
-                      <td className="py-3 px-2.5 text-center whitespace-nowrap text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      <td className="py-3 px-2.5 text-center whitespace-nowrap text-[11px] font-normal text-slate-600 dark:text-slate-400">
                         {item.categoria}
                       </td>
 
                       {/* Prioridade */}
                       <td className="py-3 px-2 text-center whitespace-nowrap">
-                        <div className="inline-flex items-center justify-center gap-1.5 text-[11px] font-semibold">
+                        <div className="inline-flex items-center justify-center gap-1.5 text-[11px] font-normal">
                           <span className={`w-2 h-2 rounded-full ${
                             item.prioridade === 'Crítica' ? 'bg-red-500' :
                             item.prioridade === 'Alta' ? 'bg-amber-500' :
                             item.prioridade === 'Média' ? 'bg-yellow-500' : 'bg-emerald-500'
                           }`} />
                           <span className={
-                            item.prioridade === 'Crítica' ? 'text-red-600 dark:text-red-400 font-bold' :
-                            item.prioridade === 'Alta' ? 'text-amber-600 dark:text-amber-400 font-bold' :
+                            item.prioridade === 'Crítica' ? 'text-red-600 dark:text-red-400' :
+                            item.prioridade === 'Alta' ? 'text-amber-600 dark:text-amber-400' :
                             item.prioridade === 'Média' ? 'text-yellow-600 dark:text-yellow-400' : 'text-emerald-600 dark:text-emerald-400'
                           }>{item.prioridade}</span>
                         </div>
@@ -1059,18 +1059,18 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       {/* Status (Destaque visual não-clicável) */}
                       <td className="py-3 px-2.5 text-center whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center justify-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                          className={`inline-flex items-center justify-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-normal ${
                             isCompleted
                               ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
-                              : item.status === 'Em Andamento'
+                              : effectiveStatus === 'Em Andamento'
                               ? 'bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800'
-                              : item.status === 'Atrasado'
-                              ? 'bg-red-50 text-red-700 border border-red-200 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800 font-black'
-                              : 'bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
+                              : effectiveStatus === 'Atrasado'
+                              ? 'bg-orange-50 text-orange-700 border border-orange-200 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-800'
+                              : 'bg-slate-100/90 text-slate-600 border border-slate-200/80 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700/80'
                           }`}
                         >
-                          {isCompleted ? <CheckCircle2 size={11} /> : <Clock size={11} />}
-                          <span>{item.status}</span>
+                          {isCompleted ? <CheckCircle2 size={11} /> : effectiveStatus === 'Atrasado' ? <AlertTriangle size={11} /> : <Clock size={11} />}
+                          <span>{effectiveStatus}</span>
                         </span>
                       </td>
                     </tr>
@@ -1195,13 +1195,14 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
           </div>
         </div>
       ) : (
-        /* MODO GRADE (CARDS 5W2H) ESPAÇOSA E AREJADA */
+        /* MODO GRADE (CARDS 5W2H) EM ORDEM CRONOLÓGICA E ESPAÇAMENTO AREJADO */
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-          {filteredActions.map(item => {
-            const isCompleted = item.status === 'Concluído';
+          {displayedActions.map(item => {
+            const isOverdue = checkIsOverdue(item.prazo, item.status);
+            const effectiveStatus: PlanoStatus = isOverdue ? 'Atrasado' : item.status;
+            const isCompleted = effectiveStatus === 'Concluído';
             const isCritical = item.prioridade === 'Crítica';
             const isHigh = item.prioridade === 'Alta';
-            const isOverdue = checkIsOverdue(item.prazo, item.status);
 
             return (
               <div
@@ -1221,13 +1222,13 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                 {/* Header Card: ID, Category, Priority Badge, Status */}
                 <div className="p-4 bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-xs px-2.5 py-0.5 bg-slate-200/80 dark:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-md">
+                    <span className="font-mono font-normal text-xs px-2.5 py-0.5 bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-md">
                       #{String(item.id).padStart(2, '0')}
                     </span>
-                    <span className="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                    <span className="text-xs font-normal px-2.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                       {item.categoria}
                     </span>
-                    <span className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full border ${
+                    <span className={`text-[10px] font-normal uppercase px-2.5 py-0.5 rounded-full border ${
                       item.prioridade === 'Crítica'
                         ? 'bg-red-100 text-red-800 border-red-300 dark:bg-red-950 dark:text-red-300 dark:border-red-800'
                         : item.prioridade === 'Alta'
@@ -1240,17 +1241,17 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                     </span>
                   </div>
 
-                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase flex items-center gap-1 border ${
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-normal uppercase flex items-center gap-1 border ${
                     isCompleted
                       ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300'
-                      : item.status === 'Em Andamento'
+                      : effectiveStatus === 'Em Andamento'
                       ? 'bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950 dark:text-blue-300'
-                      : item.status === 'Atrasado'
-                      ? 'bg-red-100 text-red-800 border-red-300 dark:bg-red-950 dark:text-red-300 animate-pulse'
-                      : 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300'
+                      : effectiveStatus === 'Atrasado'
+                      ? 'bg-orange-100 text-orange-800 border-orange-300 dark:bg-orange-950 dark:text-orange-300'
+                      : 'bg-slate-100/90 text-slate-700 border-slate-200/80 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700/80'
                   }`}>
-                    {isCompleted ? <CheckCircle2 size={12} /> : <Clock size={12} />}
-                    {item.status}
+                    {isCompleted ? <CheckCircle2 size={12} /> : effectiveStatus === 'Atrasado' ? <AlertTriangle size={12} /> : <Clock size={12} />}
+                    {effectiveStatus}
                   </span>
                 </div>
 
@@ -1258,11 +1259,11 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                 <div className="p-5 space-y-4 flex-1">
                   {/* WHAT */}
                   <div>
-                    <div className="text-[10px] font-black uppercase text-indigo-600 dark:text-indigo-400 tracking-wider flex items-center gap-1 mb-1">
+                    <div className="text-[10px] font-normal uppercase text-indigo-600 dark:text-indigo-400 tracking-wider flex items-center gap-1 mb-1">
                       <Tag size={12} />
                       WHAT (O que fazer)
                     </div>
-                    <div className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
+                    <div className="text-sm font-normal text-slate-800 dark:text-slate-200 leading-snug">
                       {item.pendencia}
                     </div>
                   </div>
@@ -1270,11 +1271,11 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                   {/* WHY */}
                   {item.porQue && (
                     <div className="p-3 bg-amber-500/5 dark:bg-amber-500/10 rounded-xl border border-amber-500/20">
-                      <div className="text-[10px] font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1 mb-1">
+                      <div className="text-[10px] font-normal text-amber-700 dark:text-amber-400 flex items-center gap-1 mb-1">
                         <HelpCircle size={12} />
                         WHY (Por que fazer / Causa Raiz):
                       </div>
-                      <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                      <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed font-normal">
                         {item.porQue}
                       </div>
                     </div>
@@ -1285,8 +1286,8 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                     <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60">
                       <MapPin size={15} className="text-slate-400 shrink-0" />
                       <div className="min-w-0">
-                        <div className="text-[10px] font-bold text-slate-400 uppercase">WHERE (Onde)</div>
-                        <div className="font-semibold text-slate-800 dark:text-white truncate">
+                        <div className="text-[10px] font-normal text-slate-400 uppercase">WHERE (Onde)</div>
+                        <div className="font-normal text-slate-800 dark:text-slate-200 truncate">
                           {item.onde || item.setor}
                         </div>
                       </div>
@@ -1295,8 +1296,8 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                     <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60">
                       <Calendar size={15} className="text-slate-400 shrink-0" />
                       <div className="min-w-0">
-                        <div className="text-[10px] font-bold text-slate-400 uppercase">WHEN (Prazo)</div>
-                        <div className={`font-mono font-bold truncate ${isOverdue ? 'text-red-600 dark:text-red-400' : 'text-slate-800 dark:text-white'}`}>
+                        <div className="text-[10px] font-normal text-slate-400 uppercase">WHEN (Prazo)</div>
+                        <div className={`font-mono font-normal truncate ${isOverdue ? 'text-orange-600 dark:text-orange-400' : 'text-slate-800 dark:text-slate-200'}`}>
                           {formatDateBR(item.prazo)}
                         </div>
                       </div>
@@ -1305,8 +1306,8 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                     <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60">
                       <UserCheck size={15} className="text-slate-400 shrink-0" />
                       <div className="min-w-0">
-                        <div className="text-[10px] font-bold text-slate-400 uppercase">WHO (Quem)</div>
-                        <div className="font-semibold text-slate-800 dark:text-white truncate">
+                        <div className="text-[10px] font-normal text-slate-400 uppercase">WHO (Quem)</div>
+                        <div className="font-normal text-slate-800 dark:text-slate-200 truncate">
                           {item.responsavel}
                         </div>
                       </div>
@@ -1315,8 +1316,8 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                     <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60">
                       <DollarSign size={15} className="text-slate-400 shrink-0" />
                       <div className="min-w-0">
-                        <div className="text-[10px] font-bold text-slate-400 uppercase">HOW MUCH</div>
-                        <div className="font-mono font-bold text-emerald-600 dark:text-emerald-400 truncate">
+                        <div className="text-[10px] font-normal text-slate-400 uppercase">HOW MUCH</div>
+                        <div className="font-mono font-normal text-emerald-600 dark:text-emerald-400 truncate">
                           {formatCurrency(item.quantoCusta)}
                         </div>
                       </div>
@@ -1325,11 +1326,11 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
 
                   {/* HOW */}
                   <div>
-                    <div className="text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 tracking-wider flex items-center gap-1 mb-1">
+                    <div className="text-[10px] font-normal uppercase text-slate-500 dark:text-slate-400 tracking-wider flex items-center gap-1 mb-1">
                       <Wrench size={12} />
                       HOW (Como será feito)
                     </div>
-                    <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
+                    <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/60 dark:border-slate-700/60 font-normal">
                       {item.descAcao}
                     </div>
                   </div>
