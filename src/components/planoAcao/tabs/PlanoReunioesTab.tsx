@@ -15,6 +15,10 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
+  ArrowUpDown,
+  AlertTriangle,
   LayoutGrid,
   List,
   Eye,
@@ -74,6 +78,18 @@ export const PlanoReunioesTab: React.FC<Props> = ({
   // Seleção de Linha para Barra Flutuante de Ações
   const [selectedReuniaoId, setSelectedReuniaoId] = useState<string | null>(null);
   const selectedReuniao = reunioes.find(r => r.id === selectedReuniaoId) || null;
+
+  // Ordenação por Data e Horário (alternável por setas no cabeçalho)
+  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
+
+  // Paginação (20 registros por página solicitado pelo usuário)
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 20;
+
+  // Modal de Confirmação Segura de Exclusão (Exige confirmação para não apagar por engano)
+  const [deleteConfirmReuniao, setDeleteConfirmReuniao] = useState<PlanoReuniao | null>(null);
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   // Carregar do Firestore na montagem
   useEffect(() => {
@@ -218,10 +234,23 @@ export const PlanoReunioesTab: React.FC<Props> = ({
     setAtaModalReuniao(null);
   };
 
-  const handleDeleteReuniao = async (id: string, titulo: string) => {
-    if (!window.confirm(`Tem certeza que deseja excluir o agendamento da reunião "${titulo}"?`)) return;
+  const handleRequestDelete = (r: PlanoReuniao) => {
+    setDeleteConfirmReuniao(r);
+    setDeleteConfirmInput('');
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteConfirmReuniao) return;
+    if (deleteConfirmInput.trim().toUpperCase() !== 'EXCLUIR') return;
+    const id = deleteConfirmReuniao.id;
+    const titulo = deleteConfirmReuniao.titulo;
     const newList = reunioes.filter(r => r.id !== id);
     saveReunioesList(newList);
+    if (selectedReuniaoId === id) setSelectedReuniaoId(null);
+    setDeleteConfirmReuniao(null);
+    setDeleteConfirmInput('');
+    setSuccessMsg(`Reunião "${titulo}" excluída permanentemente.`);
+    setTimeout(() => setSuccessMsg(null), 4000);
     try {
       await db.collection('plano_acao_reunioes').doc(id).delete();
     } catch (err) {
@@ -266,8 +295,29 @@ export const PlanoReunioesTab: React.FC<Props> = ({
         if (!matchTitulo && !matchLocal && !matchPart && !matchItem) return false;
       }
       return true;
-    }).sort((a, b) => b.data.localeCompare(a.data) || b.horario.localeCompare(a.horario));
+    });
   }, [reunioes, statusFilter, searchTerm]);
+
+  // Ordenação por Data e Horário (alternável por clique no cabeçalho)
+  const sortedReunioes = useMemo(() => {
+    return [...filteredReunioes].sort((a, b) => {
+      const cmp = a.data.localeCompare(b.data) || a.horario.localeCompare(b.horario);
+      return sortOrder === 'asc' ? cmp : -cmp;
+    });
+  }, [filteredReunioes, sortOrder]);
+
+  // Reseta para a página 1 ao filtrar ou ordenar
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, statusFilter, sortOrder]);
+
+  const totalPages = Math.ceil(sortedReunioes.length / pageSize) || 1;
+
+  // Itens paginados (20 registros por página conforme solicitado)
+  const paginatedReunioes = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return sortedReunioes.slice(start, start + pageSize);
+  }, [sortedReunioes, currentPage, pageSize]);
 
   // Contadores
   const totalAgendadas = reunioes.filter(r => r.status === 'Agendada').length;
@@ -392,7 +442,16 @@ export const PlanoReunioesTab: React.FC<Props> = ({
             <table className="w-full text-left text-xs border-collapse">
               <thead className="bg-slate-900 dark:bg-slate-950 text-white font-bold uppercase tracking-wider text-[11px] select-none border-b border-slate-800">
                 <tr>
-                  <th className="py-3.5 px-4 text-center whitespace-nowrap border-r border-slate-800">Data e Horário</th>
+                  <th 
+                    onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
+                    className="py-3.5 px-4 text-center whitespace-nowrap border-r border-slate-800 cursor-pointer hover:bg-slate-800 transition-colors select-none"
+                    title={`Ordenar por Data e Horário (${sortOrder === 'desc' ? 'Mais recentes primeiro' : 'Mais antigas primeiro'})`}
+                  >
+                    <div className="flex items-center justify-center gap-1.5">
+                      <span>Data e Horário</span>
+                      <ArrowUpDown size={12} className="opacity-80" />
+                    </div>
+                  </th>
                   <th className="py-3.5 px-4 text-center border-r border-slate-800">Assunto da Reunião</th>
                   <th className="py-3.5 px-4 text-center whitespace-nowrap border-r border-slate-800">Local</th>
                   <th className="py-3.5 px-4 text-center border-r border-slate-800">Itens 5W2H</th>
@@ -402,7 +461,7 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60 text-slate-700 dark:text-slate-300 font-medium">
-                {filteredReunioes.map(r => {
+                {paginatedReunioes.map(r => {
                   const isDone = r.status === 'Realizada';
                   const isCanc = r.status === 'Cancelada';
                   const isExpanded = !!expandedAta[r.id];
@@ -591,23 +650,59 @@ export const PlanoReunioesTab: React.FC<Props> = ({
             </table>
           </div>
 
-          {/* Rodapé Informativo da Tabela de Reuniões */}
-          <div className="p-3.5 bg-slate-50 dark:bg-slate-900/60 border-t border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          {/* Rodapé da Tabela com Paginação (20 itens por página) */}
+          <div className="p-3.5 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <Users size={16} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
-              <span>Total de <strong>{filteredReunioes.length}</strong> {filteredReunioes.length === 1 ? 'reunião listada' : 'reuniões listadas'}</span>
+              <span>
+                Exibindo <strong>{sortedReunioes.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}</strong>–<strong>{Math.min(currentPage * pageSize, sortedReunioes.length)}</strong> de <strong>{sortedReunioes.length}</strong> reuniões
+              </span>
+              {sortedReunioes.length > pageSize && (
+                <span className="text-[11px] text-slate-400 font-medium">
+                  • Página {currentPage} de {totalPages}
+                </span>
+              )}
             </div>
+
+            {/* Controles de Paginação (20 itens por página) */}
+            {totalPages > 1 && (
+              <div className="flex items-center gap-1.5 self-center sm:self-auto">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1}
+                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  title="Página anterior"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+
+                <span className="px-2.5 py-1 text-xs font-bold text-slate-800 dark:text-slate-200">
+                  {currentPage} / {totalPages}
+                </span>
+
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  title="Próxima página"
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            )}
+
             <div className="flex items-center gap-3 text-[11px]">
               <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-                ✓ {filteredReunioes.filter(r => r.status === 'Realizada').length} Realizadas
+                ✓ {sortedReunioes.filter(r => r.status === 'Realizada').length} Realizadas
               </span>
               <span>•</span>
               <span className="text-blue-600 dark:text-blue-400 font-bold">
-                📅 {filteredReunioes.filter(r => r.status === 'Agendada').length} Agendadas
+                📅 {sortedReunioes.filter(r => r.status === 'Agendada').length} Agendadas
               </span>
               <span>•</span>
               <span className="text-slate-500 font-bold">
-                ✕ {filteredReunioes.filter(r => r.status === 'Cancelada').length} Canceladas
+                ✕ {sortedReunioes.filter(r => r.status === 'Cancelada').length} Canceladas
               </span>
             </div>
           </div>
@@ -665,10 +760,7 @@ export const PlanoReunioesTab: React.FC<Props> = ({
 
               <button
                 type="button"
-                onClick={() => {
-                  handleDeleteReuniao(selectedReuniao.id, selectedReuniao.titulo);
-                  setSelectedReuniaoId(null);
-                }}
+                onClick={() => handleRequestDelete(selectedReuniao)}
                 className="px-3 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Trash2 size={13} />
@@ -688,8 +780,9 @@ export const PlanoReunioesTab: React.FC<Props> = ({
         </div>
       ) : (
         /* Visualização em Grade (Cards) */
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredReunioes.map(r => {
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {paginatedReunioes.map(r => {
             const isDone = r.status === 'Realizada';
             const isCanc = r.status === 'Cancelada';
             const isExpanded = !!expandedAta[r.id];
@@ -869,7 +962,7 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDeleteReuniao(r.id, r.titulo)}
+                      onClick={() => handleRequestDelete(r)}
                       className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
                       title="Excluir reunião"
                     >
@@ -881,6 +974,39 @@ export const PlanoReunioesTab: React.FC<Props> = ({
             );
           })}
         </div>
+
+        {/* Paginação da Grade (20 itens por página) */}
+        {totalPages > 1 && (
+          <div className="p-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs text-xs text-slate-500 dark:text-slate-400 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-4">
+            <span>
+              Exibindo <strong>{(currentPage - 1) * pageSize + 1}</strong>–<strong>{Math.min(currentPage * pageSize, sortedReunioes.length)}</strong> de <strong>{sortedReunioes.length}</strong> reuniões
+            </span>
+            <div className="flex items-center gap-1.5 self-center sm:self-auto">
+              <button
+                type="button"
+                disabled={currentPage <= 1}
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                title="Página anterior"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <span className="px-2.5 py-1 text-xs font-bold text-slate-800 dark:text-slate-200">
+                {currentPage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={currentPage >= totalPages}
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                title="Próxima página"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          </div>
+        )}
+      </>
       )}
 
       {/* MODAL 1: Agendar / Editar Agendamento (Sem campo de Ata no agendamento inicial) */}
@@ -1284,6 +1410,75 @@ export const PlanoReunioesTab: React.FC<Props> = ({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Modal de Confirmação Segura de Exclusão de Reunião (Exige digitar 'EXCLUIR') */}
+      {deleteConfirmReuniao && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                <AlertTriangle size={24} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Confirmar Exclusão
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {formatDateBR(deleteConfirmReuniao.data)} às {deleteConfirmReuniao.horario}
+                </p>
+              </div>
+            </div>
+
+            <div className="text-xs text-slate-600 dark:text-slate-300 space-y-2 bg-rose-50/50 dark:bg-rose-950/20 p-3.5 rounded-xl border border-rose-200/60 dark:border-rose-900/40">
+              <p>
+                Tem certeza de que deseja excluir permanentemente o agendamento da reunião <strong>"{deleteConfirmReuniao.titulo}"</strong>?
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Esta operação não pode ser desfeita. Para confirmar, digite <span className="font-mono font-black text-rose-600 dark:text-rose-400 select-all">EXCLUIR</span> no campo abaixo:
+              </p>
+            </div>
+
+            <input
+              type="text"
+              value={deleteConfirmInput}
+              onChange={e => setDeleteConfirmInput(e.target.value)}
+              placeholder="Digite EXCLUIR para liberar"
+              autoFocus
+              className="w-full text-xs font-mono font-bold uppercase bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-rose-500/30 focus:border-rose-500 focus:outline-none placeholder:normal-case placeholder:font-normal"
+            />
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteConfirmReuniao(null);
+                  setDeleteConfirmInput('');
+                }}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deleteConfirmInput.trim().toUpperCase() !== 'EXCLUIR'}
+                onClick={handleConfirmDelete}
+                className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl shadow-md flex items-center gap-2 transition-all cursor-pointer"
+              >
+                <Trash2 size={15} />
+                <span>Confirmar Exclusão</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Toast de Sucesso */}
+      {successMsg && (
+        <div className="fixed top-20 right-6 z-50 bg-emerald-600 text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 text-xs font-bold animate-in fade-in slide-in-from-top-2 duration-200">
+          <CheckCircle2 size={16} />
+          <span>{successMsg}</span>
         </div>
       )}
     </div>
