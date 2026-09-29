@@ -72,3 +72,10 @@ Este documento estabelece as **regras obrigatórias e inegociáveis** para qualq
 - **Validação Local Obrigatória:** Todo o desenvolvimento e validação devem ser feitos em ambiente local.
 - **Link Local em Cada Entrega:** A cada modificação realizada, forneça sempre o link do servidor local (ex.: `http://localhost:5173` ou a porta ativa) para que o usuário possa testar e validar o funcionamento diretamente.
 
+---
+
+## 7. Proibição de Abertura Automática do Navegador
+- **Não Abrir o Navegador Automaticamente:** É estritamente proibido abrir o navegador ou iniciar ferramentas automatizadas de inspeção web (`browser_subagent`) para validar alterações sem que o usuário peça explicitamente.
+- **Validação Ágil e Sem Demora:** As validações do assistente devem ser feitas exclusivamente via compilação estática (`npx tsc --noEmit`) e comandos de terminal rápidos, entregando diretamente o link local (`http://localhost:3000`) para que o usuário teste no próprio navegador.
+
+
