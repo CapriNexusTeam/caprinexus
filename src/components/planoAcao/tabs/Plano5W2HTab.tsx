@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   ActionItem, 
   PlanoPriority, 
@@ -29,7 +29,9 @@ import {
   ArrowUpDown, 
   Edit2, 
   X,
-  UserCheck
+  UserCheck,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 
 interface Plano5W2HTabProps {
@@ -66,13 +68,16 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
   const [sectorFilter, setSectorFilter] = useState<'TODOS' | PlanoSector>('TODOS');
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Action Menu Pop-up State (1 clique na linha da tabela)
+  // Action Selection State (1 clique na linha da tabela)
   const [selectedRowId, setSelectedRowId] = useState<number | null>(null);
-  const [actionMenu, setActionMenu] = useState<{
-    item: ActionItem;
-    top: number;
-    left: number;
-  } | null>(null);
+
+  // Deletion Confirmation Modal State (exige digitar 'EXCLUIR')
+  const [deleteConfirmAction, setDeleteConfirmAction] = useState<ActionItem | null>(null);
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
+
+  // Pagination State (25 itens por página)
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 25;
 
   // Modal Pop-up State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -95,9 +100,27 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
   const [formNotes, setFormNotes] = useState('');
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  // Currency input handler for 7. HOW MUCH (R$) - Digitação em tempo real
+  const handleCostInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const rawDigits = e.target.value.replace(/\D/g, '');
+    if (!rawDigits) {
+      setFormHowMuch('');
+      return;
+    }
+    const num = Number(rawDigits) / 100;
+    setFormHowMuch(num);
+  };
+
+  const formattedCostValue = useMemo(() => {
+    if (formHowMuch === '' || formHowMuch === undefined || isNaN(formHowMuch)) return '';
+    return new Intl.NumberFormat('pt-BR', {
+      style: 'currency',
+      currency: 'BRL',
+    }).format(formHowMuch);
+  }, [formHowMuch]);
+
   // Open Modal for New Action
   const handleOpenNew = () => {
-    setActionMenu(null);
     setEditingActionId(null);
     setFormWhat('');
     setFormWhy('');
@@ -116,7 +139,6 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
 
   // Open Modal for Editing existing Action
   const handleOpenEdit = (action: ActionItem) => {
-    setActionMenu(null);
     setEditingActionId(action.id);
     setFormWhat(action.pendencia || '');
     setFormWhy(action.porQue || '');
@@ -136,6 +158,24 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
   const handleCloseModal = () => {
     setIsModalOpen(false);
     setEditingActionId(null);
+  };
+
+  // Deletion Modal Handlers
+  const handleRequestDelete = (action: ActionItem) => {
+    setDeleteConfirmAction(action);
+    setDeleteConfirmInput('');
+  };
+
+  const handleConfirmDelete = () => {
+    if (!deleteConfirmAction) return;
+    if (deleteConfirmInput.trim().toUpperCase() !== 'EXCLUIR') return;
+    const id = deleteConfirmAction.id;
+    onDeleteAction(id);
+    if (selectedRowId === id) setSelectedRowId(null);
+    setDeleteConfirmAction(null);
+    setDeleteConfirmInput('');
+    setSuccessMsg(`Ação #${id} excluída permanentemente.`);
+    setTimeout(() => setSuccessMsg(null), 4000);
   };
 
   // Submission (Create or Update)
@@ -280,6 +320,62 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
     const today = new Date().toISOString().split('T')[0];
     return prazo < today;
   };
+
+  // Reset pagination on filter or search change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [priorityFilter, statusFilter, sectorFilter, searchTerm]);
+
+  const totalPages = Math.max(1, Math.ceil(displayedActions.length / pageSize));
+
+  // Clamping page if displayedActions shrinks
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [totalPages, currentPage]);
+
+  const paginatedActions = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return displayedActions.slice(start, start + pageSize);
+  }, [displayedActions, currentPage, pageSize]);
+
+  const selectedAction = useMemo(() => {
+    if (selectedRowId === null) return null;
+    return actions.find(a => a.id === selectedRowId) || null;
+  }, [actions, selectedRowId]);
+
+  const currentEditingAction = useMemo(() => {
+    if (editingActionId === null) return null;
+    return actions.find(a => a.id === editingActionId) || null;
+  }, [actions, editingActionId]);
+
+  const editingMetrics = useMemo(() => {
+    if (!currentEditingAction) return null;
+    const addedDate = currentEditingAction.dataInicio ? formatDateBR(currentEditingAction.dataInicio) : null;
+    const isDone = currentEditingAction.status === 'Concluído';
+    const finishedDate = isDone && currentEditingAction.dataConcluida ? formatDateBR(currentEditingAction.dataConcluida) : null;
+
+    let durationText = '';
+    if (currentEditingAction.dataInicio) {
+      try {
+        const dStart = new Date(currentEditingAction.dataInicio + 'T00:00:00');
+        if (isDone && currentEditingAction.dataConcluida) {
+          const dEnd = new Date(currentEditingAction.dataConcluida + 'T00:00:00');
+          const diffDays = Math.max(0, Math.round((dEnd.getTime() - dStart.getTime()) / (1000 * 60 * 60 * 24)));
+          durationText = diffDays === 0 ? 'Concluído no mesmo dia' : `Concluído em ${diffDays} ${diffDays === 1 ? 'dia' : 'dias'}`;
+        } else {
+          const today = new Date();
+          const diffDays = Math.max(0, Math.round((today.getTime() - dStart.getTime()) / (1000 * 60 * 60 * 24)));
+          durationText = diffDays === 0 ? 'Iniciado hoje' : `Em andamento há ${diffDays} ${diffDays === 1 ? 'dia' : 'dias'}`;
+        }
+      } catch {
+        durationText = '';
+      }
+    }
+
+    return { addedDate, finishedDate, durationText };
+  }, [currentEditingAction]);
 
   return (
     <div className="space-y-4">
@@ -479,13 +575,12 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       7. HOW MUCH (Custo R$)
                     </label>
                     <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={formHowMuch}
-                      onChange={e => setFormHowMuch(e.target.value === '' ? '' : Number(e.target.value))}
-                      placeholder="0,00"
-                      className="w-full text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 font-mono focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none"
+                      type="text"
+                      inputMode="numeric"
+                      value={formattedCostValue}
+                      onChange={handleCostInputChange}
+                      placeholder="R$ 0,00"
+                      className="w-full text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 font-mono font-bold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none"
                     />
                   </div>
                 </div>
@@ -541,24 +636,107 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                 </div>
               </div>
 
-              {/* Botões do Rodapé do Pop-up */}
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={handleCloseModal}
-                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-black uppercase tracking-wider rounded-xl shadow-md flex items-center gap-2 transition-all cursor-pointer"
-                >
-                  <CheckCircle2 size={16} />
-                  <span>{editingActionId !== null ? 'Salvar Alterações' : 'Salvar Ação 5W2H'}</span>
-                </button>
+              {/* Botões do Rodapé do Pop-up + Métricas de Registro e Lead Time */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+                {editingMetrics ? (
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    {editingMetrics.addedDate && (
+                      <span>Adicionado em: <strong className="text-slate-700 dark:text-slate-200 font-semibold">{editingMetrics.addedDate}</strong></span>
+                    )}
+                    {editingMetrics.finishedDate && (
+                      <>
+                        <span>•</span>
+                        <span>Finalizado em: <strong className="text-emerald-600 dark:text-emerald-400 font-semibold">{editingMetrics.finishedDate}</strong></span>
+                      </>
+                    )}
+                    {editingMetrics.durationText && (
+                      <>
+                        <span>•</span>
+                        <span className="font-semibold text-indigo-600 dark:text-indigo-400">{editingMetrics.durationText}</span>
+                      </>
+                    )}
+                  </div>
+                ) : <div />}
+
+                <div className="flex items-center justify-end gap-3 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleCloseModal}
+                    className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-black uppercase tracking-wider rounded-xl shadow-md flex items-center gap-2 transition-all cursor-pointer"
+                  >
+                    <CheckCircle2 size={16} />
+                    <span>{editingActionId !== null ? 'Salvar Alterações' : 'Salvar Ação 5W2H'}</span>
+                  </button>
+                </div>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE CONFIRMAÇÃO DE EXCLUSÃO COM DIGITAÇÃO OBRIGATÓRIA 'EXCLUIR' */}
+      {deleteConfirmAction && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4">
+            <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
+              <div className="p-2.5 bg-rose-100 dark:bg-rose-950/60 rounded-xl">
+                <AlertTriangle size={24} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Confirmar Exclusão
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Ação #{deleteConfirmAction.id}
+                </p>
+              </div>
+            </div>
+
+            <div className="text-xs text-slate-600 dark:text-slate-300 space-y-2 bg-rose-50/50 dark:bg-rose-950/20 p-3.5 rounded-xl border border-rose-200/60 dark:border-rose-900/40">
+              <p>
+                Tem certeza de que deseja excluir permanentemente a ação <strong>"{deleteConfirmAction.pendencia}"</strong>?
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Esta operação não pode ser desfeita. Para confirmar, digite <span className="font-mono font-black text-rose-600 dark:text-rose-400 select-all">EXCLUIR</span> no campo abaixo:
+              </p>
+            </div>
+
+            <input
+              type="text"
+              value={deleteConfirmInput}
+              onChange={e => setDeleteConfirmInput(e.target.value)}
+              placeholder="Digite EXCLUIR para liberar"
+              autoFocus
+              className="w-full text-xs font-mono font-bold uppercase bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-rose-500/30 focus:border-rose-500 focus:outline-none placeholder:normal-case placeholder:font-normal"
+            />
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteConfirmAction(null);
+                  setDeleteConfirmInput('');
+                }}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deleteConfirmInput.trim().toUpperCase() !== 'EXCLUIR'}
+                onClick={handleConfirmDelete}
+                className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl shadow-md flex items-center gap-2 transition-all cursor-pointer"
+              >
+                <Trash2 size={15} />
+                <span>Confirmar Exclusão</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -682,7 +860,7 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
         /* MODO TABELA 5W2H CORRESPONDENTE */
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full text-center text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase tracking-wider">
                   <th 
@@ -690,42 +868,77 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       if (tableSortBy === 'id') setTableSortAsc(!tableSortAsc);
                       else { setTableSortBy('id'); setTableSortAsc(false); }
                     }}
-                    className="py-3 px-3 cursor-pointer hover:bg-slate-200/60 dark:hover:bg-slate-700/60 select-none whitespace-nowrap"
+                    className="py-2.5 px-2 text-center w-14 cursor-pointer hover:bg-slate-200/60 dark:hover:bg-slate-700/60 select-none whitespace-nowrap"
                   >
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center justify-center gap-1">
                       <span>#ID</span>
-                      <ArrowUpDown size={12} className="opacity-70" />
+                      <ArrowUpDown size={11} className="opacity-70" />
                     </div>
                   </th>
-                  <th className="py-3 px-4 min-w-[220px]">1. O Quê (What)</th>
-                  <th className="py-3 px-4 min-w-[180px]">2. Por Quê (Why)</th>
-                  <th className="py-3 px-3 whitespace-nowrap">3. Onde (Where)</th>
+                  <th className="py-2.5 px-3 text-center min-w-[170px] max-w-[220px]">
+                    <div className="flex flex-col items-center">
+                      <span>1. O Quê</span>
+                      <span className="text-[9px] font-normal text-slate-500 dark:text-slate-400">WHAT</span>
+                    </div>
+                  </th>
+                  <th className="py-2.5 px-3 text-center min-w-[150px] max-w-[200px]">
+                    <div className="flex flex-col items-center">
+                      <span>2. Por Quê</span>
+                      <span className="text-[9px] font-normal text-slate-500 dark:text-slate-400">WHY</span>
+                    </div>
+                  </th>
+                  <th className="py-2.5 px-2.5 text-center whitespace-nowrap w-24">
+                    <div className="flex flex-col items-center">
+                      <span>3. Onde</span>
+                      <span className="text-[9px] font-normal text-slate-500 dark:text-slate-400">WHERE</span>
+                    </div>
+                  </th>
                   <th 
                     onClick={() => {
                       if (tableSortBy === 'prazo') setTableSortAsc(!tableSortAsc);
                       else { setTableSortBy('prazo'); setTableSortAsc(true); }
                     }}
-                    className="py-3 px-3 cursor-pointer hover:bg-slate-200/60 dark:hover:bg-slate-700/60 select-none whitespace-nowrap"
+                    className="py-2.5 px-2.5 text-center whitespace-nowrap w-28 cursor-pointer hover:bg-slate-200/60 dark:hover:bg-slate-700/60 select-none"
                   >
-                    <div className="flex items-center gap-1">
-                      <span>4. Prazo (When)</span>
-                      <ArrowUpDown size={12} className="opacity-70" />
+                    <div className="flex flex-col items-center">
+                      <div className="flex items-center justify-center gap-1">
+                        <span>4. Prazo</span>
+                        <ArrowUpDown size={11} className="opacity-70" />
+                      </div>
+                      <span className="text-[9px] font-normal text-slate-500 dark:text-slate-400">WHEN</span>
                     </div>
                   </th>
-                  <th className="py-3 px-3 whitespace-nowrap">5. Quem (Who)</th>
-                  <th className="py-3 px-4 min-w-[220px]">6. Como (How)</th>
-                  <th className="py-3 px-3 whitespace-nowrap text-right">7. Custo (How Much)</th>
-                  <th className="py-3 px-3 whitespace-nowrap">Categoria</th>
+                  <th className="py-2.5 px-2.5 text-center whitespace-nowrap w-28">
+                    <div className="flex flex-col items-center">
+                      <span>5. Quem</span>
+                      <span className="text-[9px] font-normal text-slate-500 dark:text-slate-400">WHO</span>
+                    </div>
+                  </th>
+                  <th className="py-2.5 px-3 text-center min-w-[170px] max-w-[220px]">
+                    <div className="flex flex-col items-center">
+                      <span>6. Como</span>
+                      <span className="text-[9px] font-normal text-slate-500 dark:text-slate-400">HOW</span>
+                    </div>
+                  </th>
+                  <th className="py-2.5 px-2.5 text-center whitespace-nowrap w-24">
+                    <div className="flex flex-col items-center">
+                      <span>7. Custo</span>
+                      <span className="text-[9px] font-normal text-slate-500 dark:text-slate-400">HOW MUCH</span>
+                    </div>
+                  </th>
+                  <th className="py-2.5 px-2.5 text-center whitespace-nowrap w-24">
+                    <span>Categoria</span>
+                  </th>
                   <th 
                     onClick={() => {
                       if (tableSortBy === 'prioridade') setTableSortAsc(!tableSortAsc);
                       else { setTableSortBy('prioridade'); setTableSortAsc(false); }
                     }}
-                    className="py-3 px-3 cursor-pointer hover:bg-slate-200/60 dark:hover:bg-slate-700/60 select-none whitespace-nowrap text-center"
+                    className="py-2.5 px-2 text-center whitespace-nowrap w-24 cursor-pointer hover:bg-slate-200/60 dark:hover:bg-slate-700/60 select-none"
                   >
                     <div className="flex items-center justify-center gap-1">
                       <span>Prioridade</span>
-                      <ArrowUpDown size={12} className="opacity-70" />
+                      <ArrowUpDown size={11} className="opacity-70" />
                     </div>
                   </th>
                   <th 
@@ -733,17 +946,17 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       if (tableSortBy === 'status') setTableSortAsc(!tableSortAsc);
                       else { setTableSortBy('status'); setTableSortAsc(true); }
                     }}
-                    className="py-3 px-3 cursor-pointer hover:bg-slate-200/60 dark:hover:bg-slate-700/60 select-none whitespace-nowrap text-center"
+                    className="py-2.5 px-2.5 text-center whitespace-nowrap w-28 cursor-pointer hover:bg-slate-200/60 dark:hover:bg-slate-700/60 select-none"
                   >
                     <div className="flex items-center justify-center gap-1">
                       <span>Status</span>
-                      <ArrowUpDown size={12} className="opacity-70" />
+                      <ArrowUpDown size={11} className="opacity-70" />
                     </div>
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                {displayedActions.map((item, index) => {
+                {paginatedActions.map((item, index) => {
                   const isCompleted = item.status === 'Concluído';
                   const isOverdue = checkIsOverdue(item.prazo, item.status);
                   const isSelected = selectedRowId === item.id;
@@ -751,46 +964,33 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                   return (
                     <tr
                       key={item.id}
-                      onClick={(e) => {
-                        setSelectedRowId(item.id);
-                        const menuWidth = 240;
-                        const menuHeight = 175;
-                        const left = Math.max(16, Math.min(e.clientX - 20, window.innerWidth - menuWidth - 16));
-                        const top = e.clientY + menuHeight > window.innerHeight
-                          ? Math.max(16, e.clientY - menuHeight)
-                          : e.clientY + 8;
-                        setActionMenu({ item, top, left });
-                      }}
+                      onClick={() => setSelectedRowId(selectedRowId === item.id ? null : item.id)}
                       onDoubleClick={(e) => {
                         e.preventDefault();
-                        setActionMenu(null);
                         handleOpenEdit(item);
                       }}
                       className={`transition-colors cursor-pointer select-none ${
                         isSelected 
-                          ? 'bg-indigo-50/80 dark:bg-indigo-950/50 ring-1 ring-inset ring-indigo-500/50' 
+                          ? 'bg-indigo-50/80 dark:bg-indigo-950/60 ring-1 ring-inset ring-indigo-500/60' 
                           : index % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/40 dark:bg-slate-900/60'
                       } hover:bg-indigo-50/40 dark:hover:bg-indigo-950/30 ${isCompleted ? 'opacity-80' : ''}`}
-                      title="1 clique: Menu de ações • 2 cliques: Abrir detalhes completos"
                     >
                       {/* #ID */}
-                      <td className="py-3.5 px-3 font-mono font-bold whitespace-nowrap">
-                        <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] border border-slate-200 dark:border-slate-700">
-                          #{String(item.id).padStart(2, '0')}
-                        </span>
+                      <td className="py-3 px-2 text-center font-mono font-black text-slate-800 dark:text-slate-200 text-xs whitespace-nowrap">
+                        #{String(item.id).padStart(2, '0')}
                       </td>
 
                       {/* 1. O Quê (What / Pendência) */}
-                      <td className="py-3.5 px-4">
-                        <div className="font-bold text-slate-900 dark:text-white leading-tight">
+                      <td className="py-3 px-3 text-center">
+                        <div className="font-semibold text-slate-900 dark:text-white leading-snug line-clamp-2">
                           {item.pendencia}
                         </div>
                       </td>
 
                       {/* 2. Por Quê (Why / Causa Raiz) */}
-                      <td className="py-3.5 px-4">
+                      <td className="py-3 px-3 text-center">
                         {item.porQue ? (
-                          <div className="text-xs text-slate-600 dark:text-slate-300 leading-snug">
+                          <div className="text-xs text-slate-600 dark:text-slate-300 leading-snug line-clamp-2">
                             {item.porQue}
                           </div>
                         ) : (
@@ -799,20 +999,16 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       </td>
 
                       {/* 3. Onde (Where / Setor) */}
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        <span className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                          <MapPin size={12} className="text-slate-400 shrink-0" />
-                          {item.onde || item.setor}
-                        </span>
+                      <td className="py-3 px-2.5 text-center text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                        {item.onde || item.setor}
                       </td>
 
                       {/* 4. Prazo (When) */}
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        <div className="flex flex-col">
-                          <div className="flex items-center gap-1 font-mono text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                            <Calendar size={12} className="text-slate-400 shrink-0" />
-                            <span>{formatDateBR(item.prazo)}</span>
-                          </div>
+                      <td className="py-3 px-2.5 text-center whitespace-nowrap">
+                        <div className="flex flex-col items-center">
+                          <span className="font-mono text-xs font-bold text-slate-700 dark:text-slate-300">
+                            {formatDateBR(item.prazo)}
+                          </span>
                           {isOverdue && (
                             <span className="text-[10px] font-black text-red-600 dark:text-red-400 flex items-center gap-0.5 mt-0.5">
                               <AlertTriangle size={10} />
@@ -823,62 +1019,54 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                       </td>
 
                       {/* 5. Quem (Who / Responsável) */}
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        <span className="font-semibold text-slate-800 dark:text-slate-200 text-xs">
-                          {item.responsavel}
-                        </span>
+                      <td className="py-3 px-2.5 text-center text-xs font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                        {item.responsavel}
                       </td>
 
                       {/* 6. Como (How / Método Operacional) */}
-                      <td className="py-3.5 px-4">
-                        <div className="text-slate-700 dark:text-slate-300 leading-relaxed text-xs line-clamp-2" title={item.descAcao}>
+                      <td className="py-3 px-3 text-center">
+                        <div className="text-slate-600 dark:text-slate-300 leading-relaxed text-xs line-clamp-2" title={item.descAcao}>
                           {item.descAcao}
                         </div>
                       </td>
 
                       {/* 7. Custo (How Much) */}
-                      <td className="py-3.5 px-3 font-mono font-semibold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap">
+                      <td className="py-3 px-2.5 text-center font-mono font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap text-xs">
                         {formatCurrency(item.quantoCusta)}
                       </td>
 
                       {/* Categoria */}
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        <span className="px-2 py-0.5 rounded text-[11px] font-medium text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                          {item.categoria}
-                        </span>
+                      <td className="py-3 px-2.5 text-center whitespace-nowrap text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                        {item.categoria}
                       </td>
 
                       {/* Prioridade */}
-                      <td className="py-3.5 px-3 text-center whitespace-nowrap">
-                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border ${
-                          item.prioridade === 'Crítica'
-                            ? 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800'
-                            : item.prioridade === 'Alta'
-                            ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800'
-                            : item.prioridade === 'Média'
-                            ? 'bg-yellow-50 text-yellow-700 border-yellow-200 dark:bg-yellow-950/60 dark:text-yellow-300 dark:border-yellow-800'
-                            : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
-                        }`}>
-                          <span className={`w-1.5 h-1.5 rounded-full ${
-                            item.prioridade === 'Crítica' ? 'bg-red-600' :
+                      <td className="py-3 px-2 text-center whitespace-nowrap">
+                        <div className="inline-flex items-center justify-center gap-1.5 text-[11px] font-semibold">
+                          <span className={`w-2 h-2 rounded-full ${
+                            item.prioridade === 'Crítica' ? 'bg-red-500' :
                             item.prioridade === 'Alta' ? 'bg-amber-500' :
                             item.prioridade === 'Média' ? 'bg-yellow-500' : 'bg-emerald-500'
                           }`} />
-                          {item.prioridade}
-                        </span>
+                          <span className={
+                            item.prioridade === 'Crítica' ? 'text-red-600 dark:text-red-400 font-bold' :
+                            item.prioridade === 'Alta' ? 'text-amber-600 dark:text-amber-400 font-bold' :
+                            item.prioridade === 'Média' ? 'text-yellow-600 dark:text-yellow-400' : 'text-emerald-600 dark:text-emerald-400'
+                          }>{item.prioridade}</span>
+                        </div>
                       </td>
 
                       {/* Status (Destaque visual não-clicável) */}
-                      <td className="py-3.5 px-3 text-center whitespace-nowrap">
+                      <td className="py-3 px-2.5 text-center whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase border select-none ${
+                          className={`inline-flex items-center justify-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                             isCompleted
-                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
                               : item.status === 'Em Andamento'
-                              ? 'bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950 dark:text-blue-300'
+                              ? 'bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800'
                               : item.status === 'Atrasado'
-                              ? 'bg-red-100 text-red-800 border-red-300 dark:bg-red-950 dark:text-red-300'
-                              : 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300'
+                              ? 'bg-red-50 text-red-700 border border-red-200 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800 font-black'
+                              : 'bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
                           }`}
                         >
                           {isCompleted ? <CheckCircle2 size={11} /> : <Clock size={11} />}
@@ -892,113 +1080,105 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
             </table>
           </div>
 
-          {/* Pop-up Flutuante de Ações (1 clique na linha) */}
-          {actionMenu && (
-            <>
-              <div 
-                className="fixed inset-0 z-40 bg-transparent"
-                onClick={() => setActionMenu(null)}
-              />
-              <div
-                style={{ top: actionMenu.top, left: actionMenu.left }}
-                className="fixed z-50 w-64 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-1.5 animate-in fade-in zoom-in-95 duration-100 space-y-1 text-xs"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {/* Header do Menu */}
-                <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 shrink-0">
-                      #{String(actionMenu.item.id).padStart(2, '0')}
-                    </span>
-                    <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 truncate">
-                      {actionMenu.item.pendencia}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActionMenu(null)}
-                    className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded cursor-pointer shrink-0"
-                    title="Fechar"
-                  >
-                    <X size={13} />
-                  </button>
-                </div>
-
-                {/* Lista de Ações */}
-                <div className="p-1 space-y-0.5">
-                  {/* 1. Abrir / Editar */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const it = actionMenu.item;
-                      setActionMenu(null);
-                      handleOpenEdit(it);
-                    }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 hover:text-indigo-600 dark:hover:text-indigo-400 font-medium transition-colors text-left cursor-pointer"
-                  >
-                    <Edit2 size={14} className="text-indigo-500 shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <div className="font-bold">Abrir / Editar Ação</div>
-                      <div className="text-[10px] text-slate-400">Ou dê 2 cliques na linha</div>
-                    </div>
-                  </button>
-
-                  {/* 2. Marcar Concluído / Reabrir */}
-                  {actionMenu.item.status !== 'Concluído' ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleQuickStatusChange(actionMenu.item, 'Concluído');
-                        setActionMenu(null);
-                      }}
-                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 hover:text-emerald-600 dark:hover:text-emerald-400 font-medium transition-colors text-left cursor-pointer"
-                    >
-                      <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />
-                      <span className="font-bold">Marcar como Concluída</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleQuickStatusChange(actionMenu.item, 'Em Andamento');
-                        setActionMenu(null);
-                      }}
-                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-blue-950/60 hover:text-blue-600 dark:hover:text-blue-400 font-medium transition-colors text-left cursor-pointer"
-                    >
-                      <Clock size={14} className="text-blue-500 shrink-0" />
-                      <span className="font-bold">Reabrir (Em Andamento)</span>
-                    </button>
-                  )}
-
-                  {/* 3. Excluir */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const id = actionMenu.item.id;
-                      const pend = actionMenu.item.pendencia;
-                      setActionMenu(null);
-                      if (window.confirm(`Excluir permanentemente a ação #${id} - "${pend}"?`)) {
-                        onDeleteAction(id);
-                      }
-                    }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 font-medium transition-colors text-left cursor-pointer"
-                  >
-                    <Trash2 size={14} className="text-rose-500 shrink-0" />
-                    <span className="font-bold">Excluir Ação</span>
-                  </button>
-                </div>
+          {/* Barra Flutuante de Ações no Rodapé (ao selecionar 1 linha) */}
+          {selectedAction && (
+            <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-slate-900/95 dark:bg-slate-950/95 text-white backdrop-blur-md px-4 py-2.5 rounded-2xl shadow-2xl border border-slate-700/80 flex flex-wrap items-center justify-center gap-3 animate-in fade-in slide-in-from-bottom-3 duration-150 max-w-[92vw]">
+              <div className="flex items-center gap-2 pr-3 border-r border-slate-700/80">
+                <span className="font-mono font-black text-indigo-400 text-xs">
+                  #{String(selectedAction.id).padStart(2, '0')}
+                </span>
+                <span className="text-xs font-semibold max-w-[160px] sm:max-w-[240px] truncate text-slate-200" title={selectedAction.pendencia}>
+                  {selectedAction.pendencia}
+                </span>
               </div>
-            </>
+
+              <button
+                type="button"
+                onClick={() => handleOpenEdit(selectedAction)}
+                className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+              >
+                <Edit2 size={13} />
+                <span>Abrir / Editar</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const newStatus = selectedAction.status === 'Concluído' ? 'Em Andamento' : 'Concluído';
+                  handleQuickStatusChange(selectedAction, newStatus);
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs ${
+                  selectedAction.status === 'Concluído'
+                    ? 'bg-blue-600 hover:bg-blue-500 text-white'
+                    : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                }`}
+              >
+                {selectedAction.status === 'Concluído' ? <Clock size={13} /> : <CheckCircle2 size={13} />}
+                <span>{selectedAction.status === 'Concluído' ? 'Reabrir' : 'Concluir'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleRequestDelete(selectedAction)}
+                className="px-3 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Trash2 size={13} />
+                <span>Excluir</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSelectedRowId(null)}
+                className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                title="Desmarcar / Fechar barra"
+              >
+                <X size={15} />
+              </button>
+            </div>
           )}
 
-          {/* Rodapé da Tabela */}
-          <div className="p-3.5 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span>Exibindo <strong>{displayedActions.length}</strong> de <strong>{actions.length}</strong> ações</span>
-              <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-0.5 rounded-full border border-indigo-200/80 dark:border-indigo-800/60">
-                <span>💡</span> <strong>1 clique:</strong> Menu de Ações • <strong>2 cliques:</strong> Detalhes Completos
+          {/* Rodapé da Tabela com Paginação (25 itens por página) */}
+          <div className="p-3.5 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span>
+                Exibindo <strong>{displayedActions.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}</strong>–<strong>{Math.min(currentPage * pageSize, displayedActions.length)}</strong> de <strong>{displayedActions.length}</strong> ações
               </span>
+              {displayedActions.length > pageSize && (
+                <span className="text-[11px] text-slate-400 font-medium">
+                  • Página {currentPage} de {totalPages}
+                </span>
+              )}
             </div>
+
+            {/* Controles de Paginação (25 itens por página) */}
+            {totalPages > 1 && (
+              <div className="flex items-center gap-1.5 self-center sm:self-auto">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1}
+                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  title="Página anterior"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+
+                <span className="px-2.5 py-1 text-xs font-bold text-slate-800 dark:text-slate-200">
+                  {currentPage} / {totalPages}
+                </span>
+
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  title="Próxima página"
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            )}
+
             <div className="flex items-center gap-3 text-[11px]">
               <span className="text-emerald-600 dark:text-emerald-400 font-bold">
                 ✓ {displayedActions.filter(a => a.status === 'Concluído').length} Concluídas
@@ -1169,11 +1349,7 @@ export const Plano5W2HTab: React.FC<Plano5W2HTabProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        if (window.confirm(`Excluir ação #${item.id} - "${item.pendencia}"?`)) {
-                          onDeleteAction(item.id);
-                        }
-                      }}
+                      onClick={() => handleRequestDelete(item)}
                       className="px-3 py-1.5 text-xs font-bold text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
                       title="Excluir ação"
                     >
