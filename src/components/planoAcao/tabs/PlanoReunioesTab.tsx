@@ -387,21 +387,21 @@ export const PlanoReunioesTab: React.FC<Props> = ({
         </div>
       ) : viewMode === 'tabela' ? (
         /* Visualização em Tabela (Início Padrão) */
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+        <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold uppercase tracking-wider text-[10px] border-b border-slate-200 dark:border-slate-700">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead className="bg-slate-900 dark:bg-slate-950 text-white font-bold uppercase tracking-wider text-[11px] select-none border-b border-slate-800">
                 <tr>
-                  <th className="py-3 px-4 text-center whitespace-nowrap">Data e Horário</th>
-                  <th className="py-3 px-4 text-center">Assunto da Reunião</th>
-                  <th className="py-3 px-4 text-center">Local</th>
-                  <th className="py-3 px-4 text-center">Itens 5W2H</th>
-                  <th className="py-3 px-4 text-center">Participantes</th>
-                  <th className="py-3 px-4 text-center">Status</th>
-                  <th className="py-3 px-4 text-center">Ata / Decisões</th>
+                  <th className="py-3.5 px-4 text-center whitespace-nowrap border-r border-slate-800">Data e Horário</th>
+                  <th className="py-3.5 px-4 text-center border-r border-slate-800">Assunto da Reunião</th>
+                  <th className="py-3.5 px-4 text-center whitespace-nowrap border-r border-slate-800">Local</th>
+                  <th className="py-3.5 px-4 text-center border-r border-slate-800">Itens 5W2H</th>
+                  <th className="py-3.5 px-4 text-center border-r border-slate-800">Participantes</th>
+                  <th className="py-3.5 px-4 text-center whitespace-nowrap border-r border-slate-800">Status</th>
+                  <th className="py-3.5 px-4 text-center whitespace-nowrap">Ata / Decisões</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300 font-normal">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60 text-slate-700 dark:text-slate-300 font-medium">
                 {filteredReunioes.map(r => {
                   const isDone = r.status === 'Realizada';
                   const isCanc = r.status === 'Cancelada';
@@ -415,12 +415,12 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                         className={`transition-colors cursor-pointer select-none ${
                           isSelected
                             ? 'bg-indigo-50/90 dark:bg-indigo-950/60 ring-2 ring-indigo-500/70'
-                            : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/40'
+                            : 'hover:bg-slate-50/70 dark:hover:bg-slate-750'
                         }`}
                         title="Clique para selecionar e exibir as ações rápidas"
                       >
                         {/* Data e Horário em uma única linha */}
-                        <td className="py-3 px-4 text-center whitespace-nowrap">
+                        <td className="py-3 px-4 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-700/60">
                           <div className="inline-flex items-center justify-center gap-1.5 font-mono text-xs">
                             <span className="font-semibold text-slate-900 dark:text-white">{formatDateBR(r.data)}</span>
                             <span className="text-slate-400">—</span>
@@ -429,22 +429,22 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                         </td>
 
                         {/* Assunto (Expandido com mais espaço) */}
-                        <td className="py-3 px-4 text-center">
+                        <td className="py-3 px-4 text-center border-r border-slate-100 dark:border-slate-700/60">
                           <div className="font-semibold text-slate-900 dark:text-white max-w-md mx-auto truncate" title={r.titulo}>
                             {r.titulo}
                           </div>
                         </td>
 
                         {/* Local */}
-                        <td className="py-3 px-4 text-center whitespace-nowrap text-slate-600 dark:text-slate-300">
+                        <td className="py-3 px-4 text-center whitespace-nowrap text-slate-600 dark:text-slate-300 border-r border-slate-100 dark:border-slate-700/60">
                           <div className="flex items-center justify-center gap-1.5">
                             <MapPin size={12} className="text-slate-400 shrink-0" />
                             <span>{r.local || '—'}</span>
                           </div>
                         </td>
 
-                        {/* Itens 5W2H com Badge Clicável para Ver Detalhes */}
-                        <td className="py-3 px-4 text-center">
+                        {/* Itens 5W2H com Badge Clicável para Ver Detalhes (Destaque Sutil) */}
+                        <td className="py-3 px-4 text-center border-r border-slate-100 dark:border-slate-700/60">
                           {r.itensPauta && r.itensPauta.length > 0 ? (
                             <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-xs mx-auto">
                               {r.itensPauta.map(itemId => {
@@ -486,31 +486,19 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                           )}
                         </td>
 
-                        {/* Participantes */}
-                        <td className="py-3 px-4 text-center">
+                        {/* Participantes (Sem destaque excessivo - Texto Simples e Legível) */}
+                        <td className="py-3 px-4 text-center border-r border-slate-100 dark:border-slate-700/60 text-xs text-slate-600 dark:text-slate-300 font-normal">
                           {r.participantes && r.participantes.length > 0 ? (
-                            <div className="flex flex-wrap items-center justify-center gap-1 max-w-xs mx-auto">
-                              {r.participantes.slice(0, 3).map(p => (
-                                <span
-                                  key={p}
-                                  className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
-                                >
-                                  {p}
-                                </span>
-                              ))}
-                              {r.participantes.length > 3 && (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 font-bold">
-                                  +{r.participantes.length - 3}
-                                </span>
-                              )}
-                            </div>
+                            <span title={r.participantes.join(', ')} className="line-clamp-2 max-w-xs mx-auto">
+                              {r.participantes.join(', ')}
+                            </span>
                           ) : (
                             <span className="text-slate-400 text-[11px]">—</span>
                           )}
                         </td>
 
                         {/* Status */}
-                        <td className="py-3 px-4 text-center whitespace-nowrap">
+                        <td className="py-3 px-4 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-700/60">
                           <span
                             className={`text-[10px] uppercase px-2.5 py-0.5 rounded-full border ${
                               isDone
@@ -526,7 +514,7 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                           </span>
                         </td>
 
-                        {/* Ata / Decisões (Mais Amplo) */}
+                        {/* Ata / Decisões (Mais Amplo com Destaque Bacana) */}
                         <td className="py-3 px-4 text-center whitespace-nowrap">
                           {r.ataDecisoes ? (
                             <div className="inline-flex items-center gap-1.5">
@@ -601,6 +589,35 @@ export const PlanoReunioesTab: React.FC<Props> = ({
                 })}
               </tbody>
             </table>
+          </div>
+
+          {/* Rodapé Informativo da Tabela de Reuniões */}
+          <div className="p-3.5 bg-slate-50 dark:bg-slate-900/60 border-t border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Users size={16} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <span>Total de <strong>{filteredReunioes.length}</strong> {filteredReunioes.length === 1 ? 'reunião listada' : 'reuniões listadas'}</span>
+            </div>
+            <div className="flex items-center gap-3 text-[11px]">
+              <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                ✓ {filteredReunioes.filter(r => r.status === 'Realizada').length} Realizadas
+              </span>
+              <span>•</span>
+              <span className="text-blue-600 dark:text-blue-400 font-bold">
+                📅 {filteredReunioes.filter(r => r.status === 'Agendada').length} Agendadas
+              </span>
+              <span>•</span>
+              <span className="text-slate-500 font-bold">
+                ✕ {filteredReunioes.filter(r => r.status === 'Cancelada').length} Canceladas
+              </span>
+            </div>
+          </div>
+
+          {/* Bottom Banner Informativo Temático */}
+          <div className="p-3 bg-indigo-50/80 dark:bg-indigo-950/40 border-t border-indigo-100 dark:border-indigo-900/50 flex items-center gap-2 text-xs text-indigo-950 dark:text-indigo-200 font-bold">
+            <CheckCircle2 size={16} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <span>
+              Clique em uma linha para selecionar e acionar a barra de ações rápidas (Editar, Registrar Ata ou Concluir).
+            </span>
           </div>
 
           {/* Barra Flutuante de Ações Rápidas (Aparece ao clicar na linha da reunião) */}

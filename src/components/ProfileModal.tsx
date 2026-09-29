@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { UserRole, AppUser } from '../types';
 import { Button, Spinner, Card } from './ui';
-import { X, Eye, EyeOff, Wrench, Calendar, Check, Camera, Mail, Shield, Building2 } from 'lucide-react';
+import { X, Eye, EyeOff, Wrench, Calendar, Check, Camera, Mail, Shield, Building2, Key, Lock, User } from 'lucide-react';
 import * as firebaseService from '../services/firebaseService';
 import { db } from '../services/firebaseConfig';
 import { useUI } from '../context/UIContext';
@@ -16,6 +16,7 @@ interface ProfileModalProps {
     userRole: UserRole;
     user?: AppUser;
     onLogout?: () => void;
+    initialTab?: 'general' | 'password';
 }
 
 const ProfileModal: React.FC<ProfileModalProps> = ({ 
@@ -25,10 +26,11 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
     username: initialUsername, 
     userRole,
     user,
-    onLogout
+    onLogout,
+    initialTab = 'general'
 }) => {
     const { addNotification } = useUI();
-    const [activeTab, setActiveTab] = useState<'general' | 'password'>('general');
+    const [activeTab, setActiveTab] = useState<'general' | 'password'>(initialTab);
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -45,8 +47,11 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
             setShowPassword(false);
             setIsPhotoModalOpen(false);
             setSelectedAvatarStyle(getUserCoffeeAvatar(userIdentifier));
+            if (initialTab) {
+                setActiveTab(initialTab);
+            }
         }
-    }, [isOpen, initialUsername, userIdentifier]);
+    }, [isOpen, initialUsername, userIdentifier, initialTab]);
 
     // Data de ativação / criação (dia, mês e ano)
     const activeSinceDate = React.useMemo(() => {
@@ -209,73 +214,158 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
                         <X size={20}/>
                     </button>
                 </div>
+
+                {/* Seletor de Abas: Meu Perfil vs Alterar Senha */}
+                <div className="flex border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850 px-5 pt-2 gap-2 shrink-0">
+                    <button
+                        type="button"
+                        onClick={() => setActiveTab('general')}
+                        className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-2 transition-all cursor-pointer ${
+                            activeTab === 'general'
+                                ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400 bg-white dark:bg-slate-900 rounded-t-xl shadow-xs'
+                                : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                        }`}
+                    >
+                        <User size={14} />
+                        <span>Meu Perfil</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setActiveTab('password')}
+                        className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-2 transition-all cursor-pointer ${
+                            activeTab === 'password'
+                                ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400 bg-white dark:bg-slate-900 rounded-t-xl shadow-xs'
+                                : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                        }`}
+                    >
+                        <Key size={14} />
+                        <span>Alterar Senha</span>
+                    </button>
+                </div>
                 
                 {/* Conteúdo do Formulário */}
                 <div className="overflow-y-auto p-5 custom-scroll flex-1">
                     <form onSubmit={handleSave} className="space-y-5">
-                        {/* Seção do Avatar e Identificação */}
-                        <div className="flex flex-col items-center text-center p-4 bg-slate-50/60 dark:bg-slate-800/40 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
-                            <div className="relative mb-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setIsPhotoModalOpen(true)}
-                                    className="relative group cursor-pointer rounded-full focus:outline-none focus:ring-2 focus:ring-indigo-500/50 block transition-transform active:scale-95"
-                                    title="Clique para alterar a foto de perfil"
-                                >
-                                    <RoleAvatar 
-                                        role={userRole} 
-                                        username={displayUsername} 
-                                        avatarStyleId={selectedAvatarStyle} 
-                                        size="w-20 h-20" 
+                        {activeTab === 'general' ? (
+                            <>
+                                {/* Seção do Avatar e Identificação */}
+                                <div className="flex flex-col items-center text-center p-4 bg-slate-50/60 dark:bg-slate-800/40 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
+                                    <div className="relative mb-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsPhotoModalOpen(true)}
+                                            className="relative group cursor-pointer rounded-full focus:outline-none focus:ring-2 focus:ring-indigo-500/50 block transition-transform active:scale-95"
+                                            title="Clique para alterar a foto de perfil"
+                                        >
+                                            <RoleAvatar 
+                                                role={userRole} 
+                                                username={displayUsername} 
+                                                avatarStyleId={selectedAvatarStyle} 
+                                                size="w-20 h-20" 
+                                            />
+                                            {/* Overlay hover suave com ícone de câmera */}
+                                            <div className="absolute inset-0 rounded-full bg-slate-950/45 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center transition-opacity text-white backdrop-blur-[0.5px]">
+                                                <Camera size={18} className="drop-shadow-sm mb-0.5" />
+                                                <span className="text-[9px] font-bold tracking-tight">Alterar</span>
+                                            </div>
+                                            {/* Badge inferior de câmera */}
+                                            <div className="absolute bottom-0 right-0 p-1.5 rounded-full bg-indigo-600 text-white shadow-md border-2 border-white dark:border-slate-900 group-hover:scale-110 transition-transform">
+                                                <Camera size={12} />
+                                            </div>
+                                        </button>
+                                    </div>
+                                    
+                                    <h3 className="text-base font-black text-slate-900 dark:text-slate-100">
+                                        {displayUsername}
+                                    </h3>
+
+                                    {/* Botão sutil para abrir o seletor */}
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsPhotoModalOpen(true)}
+                                        className="mt-0.5 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:underline cursor-pointer"
+                                    >
+                                        Alterar foto
+                                    </button>
+                                </div>
+
+                                {/* Dados da Conta (sem E-mail) */}
+                                <div className="space-y-3">
+                                    <div className="p-3 bg-slate-50/80 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between">
+                                        <div className="flex items-center gap-2.5">
+                                            <Shield size={15} className="text-slate-400 shrink-0" />
+                                            <span className="text-xs text-slate-500 dark:text-slate-400">Nível de Acesso:</span>
+                                        </div>
+                                        <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 uppercase tracking-wide">
+                                            {userRole}
+                                        </span>
+                                    </div>
+
+                                    <div className="p-3 bg-slate-50/80 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between">
+                                        <div className="flex items-center gap-2.5">
+                                            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                                            <span className="text-xs text-slate-500 dark:text-slate-400">Status da Conta:</span>
+                                        </div>
+                                        <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                                            Ativa e Conectada
+                                        </span>
+                                    </div>
+                                </div>
+                            </>
+                        ) : (
+                            /* Aba Alterar Senha */
+                            <div className="space-y-4">
+                                <div className="p-3.5 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2.5">
+                                    <Lock size={16} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                                    <div>
+                                        <p className="font-bold">Segurança da Conta</p>
+                                        <p className="text-[11px] text-amber-700 dark:text-amber-400/90 mt-0.5">
+                                            A nova senha deve ter no mínimo 6 caracteres. Após a alteração, faça novo login para revalidar sua sessão.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                        Nova Senha *
+                                    </label>
+                                    <div className="relative">
+                                        <input
+                                            type={showPassword ? 'text' : 'password'}
+                                            value={password}
+                                            onChange={e => setPassword(e.target.value)}
+                                            placeholder="Digite sua nova senha"
+                                            required
+                                            minLength={6}
+                                            className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 pr-10 text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowPassword(p => !p)}
+                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                                            title={showPassword ? 'Ocultar senha' : 'Exibir senha'}
+                                        >
+                                            {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                        Confirmar Nova Senha *
+                                    </label>
+                                    <input
+                                        type={showPassword ? 'text' : 'password'}
+                                        value={confirmPassword}
+                                        onChange={e => setConfirmPassword(e.target.value)}
+                                        placeholder="Repita sua nova senha"
+                                        required
+                                        minLength={6}
+                                        className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none"
                                     />
-                                    {/* Overlay hover suave com ícone de câmera */}
-                                    <div className="absolute inset-0 rounded-full bg-slate-950/45 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center transition-opacity text-white backdrop-blur-[0.5px]">
-                                        <Camera size={18} className="drop-shadow-sm mb-0.5" />
-                                        <span className="text-[9px] font-bold tracking-tight">Alterar</span>
-                                    </div>
-                                    {/* Badge inferior de câmera */}
-                                    <div className="absolute bottom-0 right-0 p-1.5 rounded-full bg-indigo-600 text-white shadow-md border-2 border-white dark:border-slate-900 group-hover:scale-110 transition-transform">
-                                        <Camera size={12} />
-                                    </div>
-                                </button>
-                            </div>
-                            
-                            <h3 className="text-base font-black text-slate-900 dark:text-slate-100">
-                                {displayUsername}
-                            </h3>
-
-                            {/* Botão sutil para abrir o seletor */}
-                            <button
-                                type="button"
-                                onClick={() => setIsPhotoModalOpen(true)}
-                                className="mt-0.5 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:underline cursor-pointer"
-                            >
-                                Alterar foto
-                            </button>
-                        </div>
-
-                        {/* Dados da Conta (sem E-mail) */}
-                        <div className="space-y-3">
-                            <div className="p-3 bg-slate-50/80 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between">
-                                <div className="flex items-center gap-2.5">
-                                    <Shield size={15} className="text-slate-400 shrink-0" />
-                                    <span className="text-xs text-slate-500 dark:text-slate-400">Nível de Acesso:</span>
                                 </div>
-                                <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 uppercase tracking-wide">
-                                    {userRole}
-                                </span>
                             </div>
-
-                            <div className="p-3 bg-slate-50/80 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between">
-                                <div className="flex items-center gap-2.5">
-                                    <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                                    <span className="text-xs text-slate-500 dark:text-slate-400">Status da Conta:</span>
-                                </div>
-                                <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                                    Ativa e Conectada
-                                </span>
-                            </div>
-                        </div>
+                        )}
 
                         {/* Botões do Rodapé */}
                         <div className="flex gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
@@ -292,8 +382,14 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
                                 disabled={isLoading} 
                                 className="flex-1 text-xs font-bold rounded-xl cursor-pointer"
                             >
-                                {isLoading ? <Spinner className="mr-2"/> : <Wrench size={14} className="mr-2" />}
-                                Salvar Alterações
+                                {isLoading ? (
+                                    <Spinner className="mr-2"/>
+                                ) : activeTab === 'password' ? (
+                                    <Key size={14} className="mr-2" />
+                                ) : (
+                                    <Wrench size={14} className="mr-2" />
+                                )}
+                                {activeTab === 'password' ? 'Atualizar Senha' : 'Salvar Alterações'}
                             </Button>
                         </div>
                     </form>

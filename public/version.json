@@ -1,6 +1,6 @@
 {
   "version": "2026.09.29",
-  "buildId": "BUILD-1790710730000",
-  "buildTime": "2026-09-29T19:39:00.000Z",
-  "description": "Fila de Maquinação: dados 100% reais sem mocks, conversão de datas seriais do Excel, certificado limpo sem inventar dados, duas setas para alterar ordem e sincronização com sobrescrita inteligente."
+  "buildId": "BUILD-1790714000000",
+  "buildTime": "2026-09-29T20:14:00.000Z",
+  "description": "Restaurados Temas e Alteração de Senha no Header; Estilização de Tabelas 5W2H e Reuniões com cabeçalho escuro e linhas verticais; Nova Ação com campos limpos, categorias dinâmicas e status automático de atraso; Participantes em texto simples."
 }
