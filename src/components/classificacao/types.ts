@@ -1,4 +1,4 @@
-export type GuiaStatus = 'Pendente' | 'Em execução' | 'Concluído';
+export type GuiaStatus = 'Pendente' | 'Em execução' | 'Pausado' | 'Concluído' | 'Cancelado';
 
 export type ClassificacaoTab = 'registro_operacional' | 'fila_maquinacao' | 'rebeneficio_fila' | 'dashboard_pcp';
 
@@ -11,7 +11,8 @@ export interface GuiaRebeneficio {
   dataEnvio: string;            // Col. F (YYYY-MM-DD)
   dataInicioProcessamento?: string; // Col. G (YYYY-MM-DD)
   previsaoTermino?: string;     // Col. H (YYYY-MM-DD)
-  status: GuiaStatus;           // Col. I ('Pendente' | 'Em execução' | 'Concluído')
+  dataTermino?: string;         // Data Real de Término / Conclusão (YYYY-MM-DD)
+  status: GuiaStatus;           // Col. I ('Pendente' | 'Em execução' | 'Pausado' | 'Concluído' | 'Cancelado')
   producaoDia?: number;         // Col. L (sacas produzidas no dia)
   dataProducao?: string;        // Col. M (data do apontamento de produção)
   observacoes?: string;

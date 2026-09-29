@@ -115,7 +115,9 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
   const stats = useMemo(() => {
     const pendentes = guias.filter(g => g.status === 'Pendente');
     const emExecucao = guias.filter(g => g.status === 'Em execução');
+    const pausadas = guias.filter(g => g.status === 'Pausado');
     const concluidas = guias.filter(g => g.status === 'Concluído');
+    const canceladas = guias.filter(g => g.status === 'Cancelado');
 
     const sacasPendentes = pendentes.reduce((acc, g) => acc + (Number(g.quantidadeSacas) || 0), 0);
     const sacasEmExecucao = emExecucao.reduce((acc, g) => acc + (Number(g.quantidadeSacas) || 0), 0);
@@ -126,7 +128,9 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       total: guias.length,
       pendentesCount: pendentes.length,
       emExecucaoCount: emExecucao.length,
+      pausadasCount: pausadas.length,
       concluidasCount: concluidas.length,
+      canceladasCount: canceladas.length,
       sacasFilaAtiva,
       sacasConcluidas
     };
@@ -195,6 +199,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         'Data de Envio': g.dataEnvio,
         'Data Início Processamento': g.dataInicioProcessamento || '',
         'Previsão de Término': g.previsaoTermino || '',
+        'Data de Término': g.dataTermino || '',
         'Status': g.status,
         'Observações': g.observacoes || ''
       }));
@@ -208,6 +213,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         { wch: 16 }, // Data de Envio
         { wch: 22 }, // Data Início
         { wch: 18 }, // Previsão Término
+        { wch: 18 }, // Data Término
         { wch: 16 }, // Status
         { wch: 30 }  // Observações
       ];
@@ -296,6 +302,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         const rawDataEnvio = row['Data de Envio'] || row['Data Envio'] || row['Envio'] || '';
         const rawDataInicio = row['Data Início processamento'] || row['Data Início'] || row['Data Inicio'] || row['Data Início Processamento'] || '';
         const rawPrevisao = row['Previsão de Término'] || row['Previsão Término'] || row['Previsao'] || row['Previsão'] || '';
+        const rawDataTermino = row['Data de Término'] || row['Data Término'] || row['Data Termino'] || row['Término'] || row['Termino'] || '';
         const rawStatus = row['Status'] || row['STATUS'] || 'Pendente';
         const rawProducao = row['Produção do dia'] || row['Producao do dia'] || row['Produção'] || 0;
         const rawDataProd = row['Data'] || row['DATA'] || '';
@@ -307,8 +314,12 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         const statusUpper = String(rawStatus).trim().toUpperCase();
         if (statusUpper.includes('EXEC') || statusUpper.includes('ANDAMENTO')) {
           statusFinal = 'Em execução';
+        } else if (statusUpper.includes('PAUS')) {
+          statusFinal = 'Pausado';
         } else if (statusUpper.includes('CONCLU') || statusUpper.includes('FINAL')) {
           statusFinal = 'Concluído';
+        } else if (statusUpper.includes('CANCEL')) {
+          statusFinal = 'Cancelado';
         }
 
         // Certificado: estritamente o informado na planilha; se vazio ou convencional, não inventa dados
@@ -324,6 +335,10 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         const parsedDataEnvio = parseExcelDate(rawDataEnvio) || getHojeStr();
         const parsedDataInicio = rawDataInicio ? parseExcelDate(rawDataInicio) : undefined;
         const parsedPrevisao = rawPrevisao ? parseExcelDate(rawPrevisao) : undefined;
+        let parsedDataTermino = rawDataTermino ? parseExcelDate(rawDataTermino) : undefined;
+        if (statusFinal === 'Concluído' && !parsedDataTermino) {
+          parsedDataTermino = parsedPrevisao || getHojeStr();
+        }
         const parsedDataProd = rawDataProd ? parseExcelDate(rawDataProd) : undefined;
 
         parsedGuias.push({
@@ -334,6 +349,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
           dataEnvio: parsedDataEnvio,
           dataInicioProcessamento: parsedDataInicio,
           previsaoTermino: parsedPrevisao,
+          dataTermino: parsedDataTermino,
           status: statusFinal,
           producaoDia: rawProducao ? Number(rawProducao) : undefined,
           dataProducao: parsedDataProd,
@@ -481,21 +497,38 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
             />
           </div>
 
-          <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
-            {(['Todos', 'Pendente', 'Em execução', 'Concluído'] as const).map(st => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setStatusFilter(st)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  statusFilter === st
-                    ? 'bg-amber-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                {st}
-              </button>
-            ))}
+          <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200 dark:border-slate-700 flex-wrap">
+            {(['Todos', 'Pendente', 'Em execução', 'Pausado', 'Concluído', 'Cancelado'] as const).map(st => {
+              const count = 
+                st === 'Todos' ? stats.total :
+                st === 'Pendente' ? stats.pendentesCount :
+                st === 'Em execução' ? stats.emExecucaoCount :
+                st === 'Pausado' ? stats.pausadasCount :
+                st === 'Concluído' ? stats.concluidasCount :
+                stats.canceladasCount;
+
+              return (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setStatusFilter(st)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                    statusFilter === st
+                      ? 'bg-amber-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <span>{st}</span>
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono ${
+                    statusFilter === st
+                      ? 'bg-white/20 text-white'
+                      : 'bg-slate-200/70 dark:bg-slate-700/60 text-slate-600 dark:text-slate-400'
+                  }`}>
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -583,24 +616,25 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse min-w-[1050px]">
             <thead>
-              <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold uppercase text-[10px]">
-                <th className="py-3 px-3 w-16 text-center">Fila</th>
-                <th className="py-3 px-4">Depositante</th>
-                <th className="py-3 px-3 text-center">Nº Guia</th>
-                <th className="py-3 px-3 text-center">Certificado</th>
-                <th className="py-3 px-3 text-right">Qtd Sacas</th>
-                <th className="py-3 px-3 text-center">Data Envio</th>
-                <th className="py-3 px-3 text-center">Data Início</th>
-                <th className="py-3 px-3 text-center">Prev. Término</th>
-                <th className="py-3 px-3 text-center">Status</th>
-                <th className="py-3 px-4">Observações</th>
+              <tr className="bg-slate-900 dark:bg-slate-950 border-b border-slate-800 text-white font-bold uppercase text-[10px] tracking-wider select-none">
+                <th className="py-3 px-3 w-16 text-center border-r border-slate-800">Fila</th>
+                <th className="py-3 px-4 border-r border-slate-800">Depositante</th>
+                <th className="py-3 px-3 text-center border-r border-slate-800">Nº Guia</th>
+                <th className="py-3 px-3 text-center border-r border-slate-800">Certificado</th>
+                <th className="py-3 px-3 text-right border-r border-slate-800">Qtd Sacas</th>
+                <th className="py-3 px-3 text-center border-r border-slate-800">Data Envio</th>
+                <th className="py-3 px-3 text-center border-r border-slate-800">Data Início</th>
+                <th className="py-3 px-3 text-center border-r border-slate-800">Prev. Término</th>
+                <th className="py-3 px-3 text-center border-r border-slate-800">Data Término</th>
+                <th className="py-3 px-3 text-center border-r border-slate-800">Status</th>
+                <th className="py-3 px-4 border-r border-slate-800">Observações</th>
                 <th className="py-3 px-3 text-center w-24">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {filteredGuias.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="py-12 text-center text-slate-400">
+                  <td colSpan={12} className="py-12 text-center text-slate-400">
                     <Layers size={36} className="mx-auto mb-2 text-slate-400 dark:text-slate-600" />
                     <p className="font-semibold text-xs text-slate-600 dark:text-slate-400">
                       Nenhuma guia de rebenefício encontrada.
@@ -614,7 +648,9 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                 paginatedGuias.map((guia, pageIdx) => {
                   const globalIdx = (currentPage - 1) * pageSize + pageIdx;
                   const isEmExecucao = guia.status === 'Em execução';
+                  const isPausado = guia.status === 'Pausado';
                   const isConcluido = guia.status === 'Concluído';
+                  const isCancelado = guia.status === 'Cancelado';
                   const isDragged = draggedIndex === globalIdx;
                   const isDragOver = dragOverIndex === globalIdx;
 
@@ -656,13 +692,17 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                       } ${
                         isEmExecucao
                           ? 'bg-amber-50/50 dark:bg-amber-950/20 hover:bg-amber-50/80 dark:hover:bg-amber-950/30'
+                          : isPausado
+                          ? 'bg-sky-50/30 dark:bg-sky-950/20 hover:bg-sky-50/50 dark:hover:bg-sky-950/30'
                           : isConcluido
-                          ? 'bg-slate-50/40 dark:bg-slate-900/30 text-slate-400 hover:bg-slate-50/70'
+                          ? 'bg-emerald-50/20 dark:bg-emerald-950/10 text-slate-500 hover:bg-emerald-50/40'
+                          : isCancelado
+                          ? 'bg-rose-50/30 dark:bg-rose-950/20 text-slate-400 hover:bg-rose-50/50'
                           : 'hover:bg-slate-50 dark:hover:bg-slate-800/40 text-slate-800 dark:text-slate-200'
                       }`}
                     >
                       {/* 1. Fila / Ordem (Drag Handle + Posição + Duas Setas para Alterar Ordem) */}
-                      <td className="py-2.5 px-2 text-center whitespace-nowrap">
+                      <td className="py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
                         <div className="flex items-center justify-center gap-1.5 text-slate-400">
                           <span 
                             className="cursor-grab active:cursor-grabbing p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
@@ -686,7 +726,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                             </button>
 
                             <span className="font-mono font-bold text-xs text-slate-700 dark:text-slate-200 min-w-[28px] text-center select-none">
-                              {isConcluido ? '-' : `#${globalIdx + 1}`}
+                              {isConcluido || isCancelado ? '-' : `#${globalIdx + 1}`}
                             </span>
 
                             <button
@@ -706,44 +746,56 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                       </td>
 
                       {/* 2. Depositante */}
-                      <td className="py-3 px-4 font-semibold">
-                        <span className={isConcluido ? 'line-through text-slate-400' : 'text-slate-900 dark:text-slate-100'}>
+                      <td className="py-3 px-4 font-semibold border-r border-slate-100 dark:border-slate-800/60">
+                        <span className={isCancelado ? 'line-through text-slate-400' : isConcluido ? 'text-slate-600 dark:text-slate-400 font-semibold' : 'text-slate-900 dark:text-slate-100'}>
                           {guia.depositante}
                         </span>
                       </td>
 
                       {/* 3. Nº Guia */}
-                      <td className="py-3 px-3 text-center font-mono font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                      <td className="py-3 px-3 text-center font-mono font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
                         {guia.numeroGuia}
                       </td>
 
                       {/* 4. Certificado */}
-                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                      <td className="py-3 px-3 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
                         {renderCertificadoBadge(guia.certificado)}
                       </td>
 
                       {/* 5. Quantidade de Sacas */}
-                      <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                      <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
                         {Number(guia.quantidadeSacas).toLocaleString('pt-BR')}
                       </td>
 
                       {/* 6. Data Envio */}
-                      <td className="py-3 px-3 text-center whitespace-nowrap font-mono text-slate-600 dark:text-slate-400">
+                      <td className="py-3 px-3 text-center whitespace-nowrap font-mono text-slate-600 dark:text-slate-400 border-r border-slate-100 dark:border-slate-800/60">
                         {formatarDataBr(guia.dataEnvio)}
                       </td>
 
                       {/* 7. Data Início */}
-                      <td className="py-3 px-3 text-center whitespace-nowrap font-mono text-slate-600 dark:text-slate-400">
+                      <td className="py-3 px-3 text-center whitespace-nowrap font-mono text-slate-600 dark:text-slate-400 border-r border-slate-100 dark:border-slate-800/60">
                         {formatarDataBr(guia.dataInicioProcessamento)}
                       </td>
 
                       {/* 8. Previsão Término */}
-                      <td className="py-3 px-3 text-center whitespace-nowrap font-mono text-slate-600 dark:text-slate-400">
+                      <td className="py-3 px-3 text-center whitespace-nowrap font-mono text-slate-600 dark:text-slate-400 border-r border-slate-100 dark:border-slate-800/60">
                         {formatarDataBr(guia.previsaoTermino)}
                       </td>
 
-                      {/* 9. Status com Dropdown Rápido */}
-                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                      {/* 9. Data Real de Término */}
+                      <td className="py-3 px-3 text-center whitespace-nowrap font-mono border-r border-slate-100 dark:border-slate-800/60">
+                        {guia.dataTermino ? (
+                          <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-200/60 dark:border-emerald-800/40">
+                            <CheckCircle2 size={12} className="shrink-0" />
+                            {formatarDataBr(guia.dataTermino)}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400 dark:text-slate-600 font-medium">-</span>
+                        )}
+                      </td>
+
+                      {/* 10. Status com Dropdown Rápido */}
+                      <td className="py-3 px-3 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
                         <div className="inline-block relative">
                           <select
                             value={guia.status}
@@ -751,30 +803,36 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                             className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer outline-none transition-all ${
                               guia.status === 'Em execução'
                                 ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700'
+                                : guia.status === 'Pausado'
+                                ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-700'
                                 : guia.status === 'Concluído'
                                 ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+                                : guia.status === 'Cancelado'
+                                ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400 border-rose-300 dark:border-rose-800'
                                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                             }`}
                           >
                             <option value="Pendente">Pendente</option>
                             <option value="Em execução">Em execução</option>
+                            <option value="Pausado">Pausado</option>
                             <option value="Concluído">Concluído</option>
+                            <option value="Cancelado">Cancelado</option>
                           </select>
                         </div>
                       </td>
 
-                      {/* 10. Observações */}
-                      <td className="py-3 px-4 max-w-[220px]">
+                      {/* 11. Observações */}
+                      <td className="py-3 px-4 max-w-[220px] border-r border-slate-100 dark:border-slate-800/60">
                         {guia.observacoes ? (
                           <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate block" title={guia.observacoes}>
                             {guia.observacoes}
                           </span>
                         ) : (
-                          <span className="text-slate-300 dark:text-slate-600">-</span>
+                          <span className="text-slate-400 dark:text-slate-600 select-none">-</span>
                         )}
                       </td>
 
-                      {/* 11. Ações (Editar e Exclusão Segura) */}
+                      {/* 12. Ações (Editar e Exclusão Segura) */}
                       <td className="py-3 px-3 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1">
                           <button

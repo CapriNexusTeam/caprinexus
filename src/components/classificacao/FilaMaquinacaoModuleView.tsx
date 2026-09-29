@@ -237,6 +237,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
           dataEnvio: gNova.dataEnvio || guiaExistente.dataEnvio,
           dataInicioProcessamento: gNova.dataInicioProcessamento !== undefined ? gNova.dataInicioProcessamento : guiaExistente.dataInicioProcessamento,
           previsaoTermino: gNova.previsaoTermino !== undefined ? gNova.previsaoTermino : guiaExistente.previsaoTermino,
+          dataTermino: gNova.dataTermino !== undefined ? gNova.dataTermino : guiaExistente.dataTermino,
           status: gNova.status || guiaExistente.status,
           observacoes: gNova.observacoes !== undefined ? gNova.observacoes : guiaExistente.observacoes,
           atualizadoEm: new Date().toISOString()
@@ -332,21 +333,31 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     const guiaAlvo = guias.find(g => g.id === id);
     if (!guiaAlvo) return;
 
+    let updatedDataTermino = guiaAlvo.dataTermino;
+    if (newStatus === 'Concluído' && !updatedDataTermino) {
+      updatedDataTermino = new Date().toISOString().split('T')[0];
+    }
+
     const updated: GuiaRebeneficio = {
       ...guiaAlvo,
       status: newStatus,
+      dataTermino: updatedDataTermino,
       atualizadoEm: new Date().toISOString()
     };
 
     setLocalGuias(prev => prev.map(g => g.id === id ? updated : g));
     try {
-      await firestoreUpdateDoc(id, { status: newStatus, atualizadoEm: updated.atualizadoEm });
+      await firestoreUpdateDoc(id, { 
+        status: newStatus, 
+        dataTermino: updatedDataTermino || null, 
+        atualizadoEm: updated.atualizadoEm 
+      });
     } catch (_) {}
 
     registrarLog(
       'STATUS',
       `Status da guia ${guiaAlvo.numeroGuia} alterado para "${newStatus}"`,
-      `Depositante: ${guiaAlvo.depositante}`
+      `Depositante: ${guiaAlvo.depositante}${newStatus === 'Concluído' && updatedDataTermino ? ` (Término: ${updatedDataTermino})` : ''}`
     );
 
     notify.success({

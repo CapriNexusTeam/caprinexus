@@ -1,6 +1,6 @@
 {
   "version": "2026.09.29",
-  "buildId": "BUILD-1790720000000",
-  "buildTime": "2026-09-29T21:00:00.000Z",
-  "description": "Fila de Maquinação: Média de produção diária dinâmica baseada nos apontamentos dos últimos 30 dias, refinamento executivo dos Simuladores 1 e 2 com input limpo, remoção de rodapé de fórmulas e frase de status, contagem precisa de guias aguardando maquinação, estilização das tabelas de Produtividade e Logs no padrão TALOS com paginação de 20 registros e exclusão segura."
+  "buildId": "BUILD-1790721000000",
+  "buildTime": "2026-09-29T21:18:00.000Z",
+  "description": "Fila de Maquinação: Adicionados status Pausado e Cancelado, filtros rápidos com contadores na sequência de rebenefício, preenchimento automático da Data Real de Término ao concluir guias, exibição da Data de Término na tabela e formulário, e suporte total na importação/exportação Excel."
 }

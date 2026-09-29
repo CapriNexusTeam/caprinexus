@@ -24,6 +24,7 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
     dataEnvio: getHojeStr(),
     dataInicioProcessamento: '',
     previsaoTermino: '',
+    dataTermino: '',
     status: 'Pendente',
     observacoes: ''
   });
@@ -38,6 +39,7 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
         dataEnvio: editingGuia.dataEnvio || getHojeStr(),
         dataInicioProcessamento: editingGuia.dataInicioProcessamento || '',
         previsaoTermino: editingGuia.previsaoTermino || '',
+        dataTermino: editingGuia.dataTermino || '',
         status: editingGuia.status || 'Pendente',
         observacoes: editingGuia.observacoes || ''
       });
@@ -50,6 +52,7 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
         dataEnvio: getHojeStr(),
         dataInicioProcessamento: '',
         previsaoTermino: '',
+        dataTermino: '',
         status: 'Pendente',
         observacoes: ''
       });
@@ -202,12 +205,25 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
               </label>
               <select
                 value={formData.status}
-                onChange={e => setFormData({ ...formData, status: e.target.value as GuiaStatus })}
+                onChange={e => {
+                  const newStatus = e.target.value as GuiaStatus;
+                  let updatedDataTermino = formData.dataTermino;
+                  if (newStatus === 'Concluído' && !updatedDataTermino) {
+                    updatedDataTermino = getHojeStr();
+                  }
+                  setFormData({
+                    ...formData,
+                    status: newStatus,
+                    dataTermino: updatedDataTermino
+                  });
+                }}
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none font-semibold"
               >
                 <option value="Pendente">Pendente (Na Fila)</option>
                 <option value="Em execução">Em execução (Maquinação Ativa)</option>
+                <option value="Pausado">Pausado (Interrompido)</option>
                 <option value="Concluído">Concluído (Finalizado)</option>
+                <option value="Cancelado">Cancelado</option>
               </select>
             </div>
 
@@ -234,6 +250,23 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
                 value={formData.previsaoTermino || ''}
                 onChange={e => setFormData({ ...formData, previsaoTermino: e.target.value })}
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none"
+              />
+            </div>
+
+            {/* Data Real de Término */}
+            <div className={formData.status === 'Concluído' ? 'p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30' : ''}>
+              <label className={`block text-xs font-semibold mb-1 ${formData.status === 'Concluído' ? 'text-emerald-700 dark:text-emerald-400 font-bold' : 'text-slate-700 dark:text-slate-300'}`}>
+                Data Real de Término {formData.status === 'Concluído' && '(Concluído)'}
+              </label>
+              <input
+                type="date"
+                value={formData.dataTermino || ''}
+                onChange={e => setFormData({ ...formData, dataTermino: e.target.value })}
+                className={`w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border rounded-lg text-xs outline-none focus:ring-2 ${
+                  formData.status === 'Concluído'
+                    ? 'border-emerald-500 text-emerald-800 dark:text-emerald-200 font-bold focus:ring-emerald-500'
+                    : 'border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:ring-amber-500'
+                }`}
               />
             </div>
 
