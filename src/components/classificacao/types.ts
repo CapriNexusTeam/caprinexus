@@ -20,12 +20,28 @@ export interface GuiaRebeneficio {
   atualizadoEm?: string;
 }
 
+export type FilaSubTab = 'pcp_dashboard' | 'sequencia_fila' | 'produtividade' | 'logs';
+
+export type FilaLogAcao = 'CRIACAO' | 'EDICAO' | 'STATUS' | 'ORDEM' | 'EXCLUSAO' | 'PRODUCAO' | 'IMPORTACAO';
+
+export interface FilaLog {
+  id: string;
+  dataHora: string;
+  usuario: string;
+  acao: FilaLogAcao;
+  titulo: string;
+  detalhes?: string;
+}
+
 export interface ProducaoApontamento {
   id: string;
   data: string; // YYYY-MM-DD
   sacasProduzidas: number;
   guiaRef?: string;
+  depositante?: string;
   observacoes?: string;
+  criadoEm?: string;
+  criadoPor?: string;
 }
 
 export interface PcpIndicadores {

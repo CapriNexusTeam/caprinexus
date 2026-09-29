@@ -1,17 +1,32 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
-import { GuiaRebeneficio, GuiaStatus } from './types';
+import { GuiaRebeneficio, GuiaStatus, ProducaoApontamento, FilaLog, FilaLogAcao } from './types';
 import { loadStoredGuias, saveStoredGuias } from './mockData';
 import { FilaMaquinacaoTab } from './tabs/FilaMaquinacaoTab';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useNotify } from '../../context/NotificationContext';
 import { Layers } from 'lucide-react';
 
+const STORAGE_KEY_PRODUCAO = 'talos_rebeneficio_producao_v1';
+const STORAGE_KEY_LOGS = 'talos_rebeneficio_logs_v1';
+
 export const FilaMaquinacaoModuleView: React.FC = () => {
   const { notify } = useNotify();
 
-  // Conexão em tempo real com o Cloud Firestore
+  // Usuário ativo no sistema
+  const currentUserName = useMemo(() => {
+    try {
+      const savedUser = localStorage.getItem('talos_current_user') || localStorage.getItem('talos_user');
+      if (savedUser) {
+        const parsed = JSON.parse(savedUser);
+        return parsed.username || parsed.name || parsed.email?.split('@')[0] || 'Willianjcr';
+      }
+    } catch (_) {}
+    return 'Operador';
+  }, []);
+
+  // 1. Conexão Firestore: Guias
   const {
     data: firestoreGuias,
     addDoc: firestoreAddDoc,
@@ -23,9 +38,50 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     orderDirection: 'asc'
   });
 
-  // Base de guias efetivas (prioriza Firestore se disponível; caso vazio, utiliza fallback local)
+  // 2. Conexão Firestore: Apontamentos de Produção
+  const {
+    data: firestoreApontamentos,
+    addDoc: firestoreAddApontamento,
+    updateDoc: firestoreUpdateApontamento,
+    deleteDoc: firestoreDeleteApontamento
+  } = useFirestoreCollection<ProducaoApontamento>('rebeneficio_producao', {
+    orderByField: 'data',
+    orderDirection: 'desc'
+  });
+
+  // 3. Conexão Firestore: Logs de Auditoria
+  const {
+    data: firestoreLogs,
+    addDoc: firestoreAddLog
+  } = useFirestoreCollection<FilaLog>('rebeneficio_logs', {
+    orderByField: 'dataHora',
+    orderDirection: 'desc'
+  });
+
+  // Base local de guias
   const [localGuias, setLocalGuias] = useState<GuiaRebeneficio[]>(() => loadStoredGuias());
 
+  // Base local de apontamentos
+  const [localApontamentos, setLocalApontamentos] = useState<ProducaoApontamento[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_PRODUCAO);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Base local de logs
+  const [localLogs, setLocalLogs] = useState<FilaLog[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_LOGS);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Guias consolidadas
   const guias = useMemo<GuiaRebeneficio[]>(() => {
     const list = (firestoreGuias && firestoreGuias.length > 0) ? firestoreGuias : localGuias;
     return [...list].sort((a, b) => {
@@ -36,14 +92,42 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     });
   }, [firestoreGuias, localGuias]);
 
-  // Sincroniza fallback local
+  // Apontamentos consolidados
+  const apontamentos = useMemo<ProducaoApontamento[]>(() => {
+    return (firestoreApontamentos && firestoreApontamentos.length > 0) ? firestoreApontamentos : localApontamentos;
+  }, [firestoreApontamentos, localApontamentos]);
+
+  // Logs consolidados
+  const logs = useMemo<FilaLog[]>(() => {
+    return (firestoreLogs && firestoreLogs.length > 0) ? firestoreLogs : localLogs;
+  }, [firestoreLogs, localLogs]);
+
+  // Persistência local de guias
   useEffect(() => {
     if (guias.length > 0) {
       saveStoredGuias(guias);
     }
   }, [guias]);
 
-  // Auto-recuperação/persistência: se o Firestore estiver vazio mas existirem guias locais salvas, faz upload para o Firestore
+  // Persistência local de apontamentos
+  useEffect(() => {
+    if (apontamentos.length > 0) {
+      try {
+        localStorage.setItem(STORAGE_KEY_PRODUCAO, JSON.stringify(apontamentos));
+      } catch (_) {}
+    }
+  }, [apontamentos]);
+
+  // Persistência local de logs
+  useEffect(() => {
+    if (logs.length > 0) {
+      try {
+        localStorage.setItem(STORAGE_KEY_LOGS, JSON.stringify(logs));
+      } catch (_) {}
+    }
+  }, [logs]);
+
+  // Auto-recuperação Firestore de guias
   useEffect(() => {
     if ((!firestoreGuias || firestoreGuias.length === 0) && localGuias.length > 0) {
       if (firestoreBatchAdd) {
@@ -51,6 +135,53 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       }
     }
   }, [firestoreGuias, localGuias, firestoreBatchAdd]);
+
+  // Migração automática de apontamentos pré-existentes nas guias (producaoDia e dataProducao)
+  useEffect(() => {
+    if (apontamentos.length === 0 && guias.length > 0) {
+      const guiasComProducao = guias.filter(g => (Number(g.producaoDia) || 0) > 0 && g.dataProducao);
+      if (guiasComProducao.length > 0) {
+        const migrados: ProducaoApontamento[] = guiasComProducao.map((g, idx) => ({
+          id: `migrado-${g.id}-${idx}`,
+          data: g.dataProducao || g.dataEnvio,
+          sacasProduzidas: Number(g.producaoDia) || 0,
+          guiaRef: g.numeroGuia,
+          depositante: g.depositante,
+          observacoes: 'Apontamento migrado da fila anterior',
+          criadoEm: new Date().toISOString(),
+          criadoPor: 'Sistema'
+        }));
+
+        setLocalApontamentos(migrados);
+        try {
+          localStorage.setItem(STORAGE_KEY_PRODUCAO, JSON.stringify(migrados));
+        } catch (_) {}
+
+        migrados.forEach(item => {
+          try {
+            firestoreAddApontamento(item, item.id);
+          } catch (_) {}
+        });
+      }
+    }
+  }, [guias, apontamentos.length, firestoreAddApontamento]);
+
+  // Função Oficial para Registrar Log de Auditoria
+  const registrarLog = (acao: FilaLogAcao, titulo: string, detalhes?: string) => {
+    const newLog: FilaLog = {
+      id: `log-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+      dataHora: new Date().toISOString(),
+      usuario: currentUserName,
+      acao,
+      titulo,
+      detalhes
+    };
+
+    setLocalLogs(prev => [newLog, ...prev]);
+    try {
+      firestoreAddLog(newLog, newLog.id);
+    } catch (_) {}
+  };
 
   // Handler Adicionar Guia
   const handleAddGuia = async (guiaData: Omit<GuiaRebeneficio, 'id'>) => {
@@ -66,6 +197,12 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     try {
       await firestoreAddDoc(newGuia, id);
     } catch (_) {}
+
+    registrarLog(
+      'CRIACAO',
+      `Nova guia ${newGuia.numeroGuia} cadastrada na fila`,
+      `${newGuia.depositante} - ${newGuia.quantidadeSacas.toLocaleString('pt-BR')} sacas (${newGuia.certificado || 'Convencional'})`
+    );
 
     notify.success({
       title: 'Guia Cadastrada',
@@ -94,6 +231,12 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       }
     } catch (_) {}
 
+    registrarLog(
+      'IMPORTACAO',
+      `Importação em lote de ${comId.length} guias via planilha Excel`,
+      `Sequenciadas a partir da posição #${currentMaxOrdem + 1}`
+    );
+
     notify.success({
       title: 'Importação Concluída',
       message: `${comId.length} guias importadas para a Fila de Maquinação!`
@@ -107,22 +250,35 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       await firestoreUpdateDoc(updatedGuia.id, updatedGuia);
     } catch (_) {}
 
+    registrarLog(
+      'EDICAO',
+      `Guia ${updatedGuia.numeroGuia} atualizada`,
+      `Depositante: ${updatedGuia.depositante}, Sacas: ${updatedGuia.quantidadeSacas}, Status: ${updatedGuia.status}`
+    );
+
     notify.success({
       title: 'Guia Atualizada',
       message: `Guia ${updatedGuia.numeroGuia} atualizada com sucesso!`
     });
   };
 
-  // Handler Deletar Guia
+  // Handler Deletar Guia (com confirmação segura prévia)
   const handleDeleteGuia = async (id: string) => {
+    const guiaAlvo = guias.find(g => g.id === id);
     setLocalGuias(prev => prev.filter(g => g.id !== id));
     try {
       await firestoreDeleteDoc(id);
     } catch (_) {}
 
+    registrarLog(
+      'EXCLUSAO',
+      `Guia ${guiaAlvo?.numeroGuia || id} excluída definitivamente da fila`,
+      `${guiaAlvo?.depositante || 'Cliente não identificado'} - ${guiaAlvo?.quantidadeSacas || 0} sacas`
+    );
+
     notify.info({
       title: 'Guia Removida',
-      message: 'A guia foi removida da sequência de rebenefício.'
+      message: `A guia ${guiaAlvo?.numeroGuia || ''} foi removida da sequência de rebenefício.`
     });
   };
 
@@ -137,10 +293,24 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       atualizadoEm: new Date().toISOString()
     };
 
-    handleUpdateGuia(updated);
+    setLocalGuias(prev => prev.map(g => g.id === id ? updated : g));
+    try {
+      await firestoreUpdateDoc(id, { status: newStatus, atualizadoEm: updated.atualizadoEm });
+    } catch (_) {}
+
+    registrarLog(
+      'STATUS',
+      `Status da guia ${guiaAlvo.numeroGuia} alterado para "${newStatus}"`,
+      `Depositante: ${guiaAlvo.depositante}`
+    );
+
+    notify.success({
+      title: 'Status Atualizado',
+      message: `Guia ${guiaAlvo.numeroGuia} agora está com status "${newStatus}".`
+    });
   };
 
-  // Handler Reordenar Fila (Drag & Drop e Botões de Subir/Descer)
+  // Handler Reordenar Fila com confirmação
   const handleReorderGuias = async (reordered: GuiaRebeneficio[]) => {
     const updated = reordered.map((g, idx) => ({
       ...g,
@@ -155,9 +325,79 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       }
     } catch (_) {}
 
+    registrarLog(
+      'ORDEM',
+      'Ordem da fila de maquinação reordenada',
+      `${updated.length} guias na sequência programada de rebenefício`
+    );
+
     notify.success({
       title: 'Sequência Reordenada',
       message: 'A sequência da fila de maquinação foi atualizada com sucesso.'
+    });
+  };
+
+  // Handlers de Apontamentos de Produtividade
+  const handleAddApontamento = async (apontamentoData: Omit<ProducaoApontamento, 'id'>) => {
+    const id = `prod-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
+    const newApontamento: ProducaoApontamento = {
+      ...apontamentoData,
+      id,
+      criadoEm: new Date().toISOString(),
+      criadoPor: currentUserName
+    };
+
+    setLocalApontamentos(prev => [newApontamento, ...prev]);
+    try {
+      await firestoreAddApontamento(newApontamento, id);
+    } catch (_) {}
+
+    registrarLog(
+      'PRODUCAO',
+      `Apontamento de produção: ${newApontamento.sacasProduzidas} sacas no dia ${newApontamento.data}`,
+      `Guia: ${newApontamento.guiaRef || 'Geral'} | Cliente: ${newApontamento.depositante || '-'}`
+    );
+
+    notify.success({
+      title: 'Apontamento Registrado',
+      message: `${newApontamento.sacasProduzidas} sacas registradas para o dia ${newApontamento.data}.`
+    });
+  };
+
+  const handleUpdateApontamento = async (updated: ProducaoApontamento) => {
+    setLocalApontamentos(prev => prev.map(item => item.id === updated.id ? updated : item));
+    try {
+      await firestoreUpdateApontamento(updated.id, updated);
+    } catch (_) {}
+
+    registrarLog(
+      'PRODUCAO',
+      `Apontamento de produção atualizado: ${updated.sacasProduzidas} sacas (${updated.data})`,
+      `Guia: ${updated.guiaRef || '-'}`
+    );
+
+    notify.success({
+      title: 'Apontamento Atualizado',
+      message: 'Apontamento de produção atualizado com sucesso.'
+    });
+  };
+
+  const handleDeleteApontamento = async (id: string) => {
+    const itemAlvo = apontamentos.find(item => item.id === id);
+    setLocalApontamentos(prev => prev.filter(item => item.id !== id));
+    try {
+      await firestoreDeleteApontamento(id);
+    } catch (_) {}
+
+    registrarLog(
+      'EXCLUSAO',
+      `Apontamento de ${itemAlvo?.sacasProduzidas || 0} sacas do dia ${itemAlvo?.data || ''} removido`,
+      `Guia: ${itemAlvo?.guiaRef || '-'}`
+    );
+
+    notify.info({
+      title: 'Apontamento Removido',
+      message: 'O registro de produção diária foi excluído.'
     });
   };
 
@@ -184,16 +424,22 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
           backgroundImage="/roasted_coffee_beans.jpg?v=1"
         />
 
-        {/* Visualização da Fila de Maquinação (PCP e Simuladores + Sequência de Rebenefício) */}
+        {/* Visualização da Fila de Maquinação (PCP, Sequência, Produtividade Diária e Logs) */}
         <div className="w-full">
           <FilaMaquinacaoTab
             guias={guias}
+            apontamentos={apontamentos}
+            logs={logs}
             onAddGuia={handleAddGuia}
             onBatchAddGuias={handleBatchAddGuias}
             onUpdateGuia={handleUpdateGuia}
             onDeleteGuia={handleDeleteGuia}
             onStatusChange={handleStatusChange}
             onReorderGuias={handleReorderGuias}
+            onAddApontamento={handleAddApontamento}
+            onUpdateApontamento={handleUpdateApontamento}
+            onDeleteApontamento={handleDeleteApontamento}
+            currentUser={currentUserName}
           />
         </div>
       </ModuleContainer>

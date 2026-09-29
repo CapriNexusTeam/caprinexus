@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { GuiaRebeneficio, GuiaStatus } from '../types';
 import { getHojeStr } from '../calculations';
-import { X, Save, CheckCircle2, Clock, PlayCircle } from 'lucide-react';
+import { X, Save, CheckCircle2, PlayCircle } from 'lucide-react';
 
 interface GuiaModalProps {
   isOpen: boolean;
@@ -25,8 +25,6 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
     dataInicioProcessamento: '',
     previsaoTermino: '',
     status: 'Pendente',
-    producaoDia: 0,
-    dataProducao: '',
     observacoes: ''
   });
 
@@ -41,8 +39,6 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
         dataInicioProcessamento: editingGuia.dataInicioProcessamento || '',
         previsaoTermino: editingGuia.previsaoTermino || '',
         status: editingGuia.status || 'Pendente',
-        producaoDia: editingGuia.producaoDia || 0,
-        dataProducao: editingGuia.dataProducao || '',
         observacoes: editingGuia.observacoes || ''
       });
     } else {
@@ -55,8 +51,6 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
         dataInicioProcessamento: '',
         previsaoTermino: '',
         status: 'Pendente',
-        producaoDia: 0,
-        dataProducao: '',
         observacoes: ''
       });
     }
@@ -241,42 +235,6 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
                 onChange={e => setFormData({ ...formData, previsaoTermino: e.target.value })}
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none"
               />
-            </div>
-
-            {/* Bloco de Apontamento de Produção Diária (Col. L e M) */}
-            <div className="sm:col-span-2 p-3 bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 rounded-xl space-y-3">
-              <div className="flex items-center gap-2">
-                <Clock size={16} className="text-amber-600 dark:text-amber-400" />
-                <span className="text-xs font-bold text-amber-900 dark:text-amber-300">
-                  Apontamento de Produção do Dia (Para Cálculo da Média Diária)
-                </span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
-                    Produção do Dia (Sacas maquinadas)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={formData.producaoDia || ''}
-                    onChange={e => setFormData({ ...formData, producaoDia: Number(e.target.value) || 0 })}
-                    placeholder="Ex: 850"
-                    className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-mono font-bold text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
-                    Data do Apontamento
-                  </label>
-                  <input
-                    type="date"
-                    value={formData.dataProducao || ''}
-                    onChange={e => setFormData({ ...formData, dataProducao: e.target.value })}
-                    className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none"
-                  />
-                </div>
-              </div>
             </div>
 
             {/* Observações */}

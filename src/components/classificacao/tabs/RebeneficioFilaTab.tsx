@@ -17,7 +17,12 @@ import {
   Layers,
   ChevronDown,
   ChevronUp,
-  GripVertical
+  ChevronLeft,
+  ChevronRight,
+  GripVertical,
+  AlertTriangle,
+  ArrowUpDown,
+  X
 } from 'lucide-react';
 
 interface RebeneficioFilaTabProps {
@@ -46,6 +51,24 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
   const [isExcelMenuOpen, setIsExcelMenuOpen] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+
+  // Paginação da tabela (30 registros por página)
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 30;
+
+  // Estado para Confirmação de Alteração da Ordem na Fila
+  const [pendingReorder, setPendingReorder] = useState<{
+    fromIdx: number;
+    toIdx: number;
+    guiaNumero: string;
+    depositante: string;
+    fromPos: number;
+    toPos: number;
+  } | null>(null);
+
+  // Estado para Confirmação de Exclusão Segura (Digitando "EXCLUIR")
+  const [guiaToDelete, setGuiaToDelete] = useState<GuiaRebeneficio | null>(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const excelMenuRef = useRef<HTMLDivElement>(null);
@@ -76,6 +99,18 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     });
   }, [guias, searchTerm, statusFilter]);
 
+  // Reseta para a página 1 ao alterar busca ou filtro de status
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, statusFilter]);
+
+  // Paginação calculada
+  const totalPages = Math.ceil(filteredGuias.length / pageSize) || 1;
+  const paginatedGuias = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredGuias.slice(start, start + pageSize);
+  }, [filteredGuias, currentPage]);
+
   // Estatísticas da Fila
   const stats = useMemo(() => {
     const pendentes = guias.filter(g => g.status === 'Pendente');
@@ -97,7 +132,24 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     };
   }, [guias]);
 
-  // Reordenação na fila (subir / descer / arrastar)
+  // Solicitação de reordenação com confirmação prévia
+  const requestMoveGuia = (fromIdx: number, toIdx: number) => {
+    if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= filteredGuias.length || toIdx >= filteredGuias.length) return;
+    const fromItem = filteredGuias[fromIdx];
+    const toItem = filteredGuias[toIdx];
+    if (!fromItem || !toItem) return;
+
+    setPendingReorder({
+      fromIdx,
+      toIdx,
+      guiaNumero: fromItem.numeroGuia,
+      depositante: fromItem.depositante,
+      fromPos: fromIdx + 1,
+      toPos: toIdx + 1
+    });
+  };
+
+  // Reordenação efetiva na fila após confirmação do operador
   const handleMoveGuia = (fromIdx: number, toIdx: number) => {
     if (fromIdx === toIdx) return;
     const fromItem = filteredGuias[fromIdx];
@@ -117,6 +169,21 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     }
   };
 
+  const confirmPendingReorder = () => {
+    if (!pendingReorder) return;
+    handleMoveGuia(pendingReorder.fromIdx, pendingReorder.toIdx);
+    setPendingReorder(null);
+  };
+
+  // Confirmação segura de exclusão
+  const confirmDeleteGuia = () => {
+    if (!guiaToDelete) return;
+    if (deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR') return;
+    onDeleteGuia(guiaToDelete.id);
+    setGuiaToDelete(null);
+    setDeleteConfirmText('');
+  };
+
   // Exportar para Excel (.xlsx)
   const handleExportExcel = () => {
     try {
@@ -129,8 +196,6 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         'Data Início Processamento': g.dataInicioProcessamento || '',
         'Previsão de Término': g.previsaoTermino || '',
         'Status': g.status,
-        'Produção do Dia': g.producaoDia || '',
-        'Data Produção': g.dataProducao || '',
         'Observações': g.observacoes || ''
       }));
 
@@ -144,8 +209,6 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         { wch: 22 }, // Data Início
         { wch: 18 }, // Previsão Término
         { wch: 16 }, // Status
-        { wch: 18 }, // Produção do Dia
-        { wch: 16 }, // Data Produção
         { wch: 30 }  // Observações
       ];
 
@@ -533,35 +596,36 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredGuias.map((guia, idx) => {
+                paginatedGuias.map((guia, pageIdx) => {
+                  const globalIdx = (currentPage - 1) * pageSize + pageIdx;
                   const isEmExecucao = guia.status === 'Em execução';
                   const isConcluido = guia.status === 'Concluído';
-                  const isDragged = draggedIndex === idx;
-                  const isDragOver = dragOverIndex === idx;
+                  const isDragged = draggedIndex === globalIdx;
+                  const isDragOver = dragOverIndex === globalIdx;
 
                   return (
                     <tr
                       key={guia.id}
                       draggable={true}
                       onDragStart={(e) => {
-                        setDraggedIndex(idx);
+                        setDraggedIndex(globalIdx);
                         e.dataTransfer.effectAllowed = 'move';
-                        e.dataTransfer.setData('text/plain', String(idx));
+                        e.dataTransfer.setData('text/plain', String(globalIdx));
                       }}
                       onDragOver={(e) => {
                         e.preventDefault();
                         e.dataTransfer.dropEffect = 'move';
-                        if (dragOverIndex !== idx) {
-                          setDragOverIndex(idx);
+                        if (dragOverIndex !== globalIdx) {
+                          setDragOverIndex(globalIdx);
                         }
                       }}
                       onDragLeave={() => {
-                        if (dragOverIndex === idx) setDragOverIndex(null);
+                        if (dragOverIndex === globalIdx) setDragOverIndex(null);
                       }}
                       onDrop={(e) => {
                         e.preventDefault();
-                        if (draggedIndex !== null && draggedIndex !== idx) {
-                          handleMoveGuia(draggedIndex, idx);
+                        if (draggedIndex !== null && draggedIndex !== globalIdx) {
+                          requestMoveGuia(draggedIndex, globalIdx);
                         }
                         setDraggedIndex(null);
                         setDragOverIndex(null);
@@ -582,7 +646,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                           : 'hover:bg-slate-50 dark:hover:bg-slate-800/40 text-slate-800 dark:text-slate-200'
                       }`}
                     >
-                      {/* 1. Fila / Ordem (Drag Handle + Posição + Setas) */}
+                      {/* 1. Fila / Ordem (Drag Handle + Posição + Setas com Confirmação) */}
                       <td className="py-2.5 px-2 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1 text-slate-400">
                           <span 
@@ -594,27 +658,27 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                           <div className="flex flex-col items-center">
                             <button
                               type="button"
-                              disabled={idx === 0}
+                              disabled={globalIdx === 0}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleMoveGuia(idx, idx - 1);
+                                requestMoveGuia(globalIdx, globalIdx - 1);
                               }}
-                              title="Subir posição na fila"
+                              title="Subir posição na fila (com confirmação)"
                               className="text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 disabled:opacity-20 cursor-pointer disabled:cursor-not-allowed leading-none p-0.5"
                             >
                               <ChevronUp size={11} />
                             </button>
                             <span className="font-mono font-bold text-[11px] text-slate-600 dark:text-slate-300 leading-none">
-                              {isConcluido ? '-' : `#${idx + 1}`}
+                              {isConcluido ? '-' : `#${globalIdx + 1}`}
                             </span>
                             <button
                               type="button"
-                              disabled={idx === filteredGuias.length - 1}
+                              disabled={globalIdx === filteredGuias.length - 1}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleMoveGuia(idx, idx + 1);
+                                requestMoveGuia(globalIdx, globalIdx + 1);
                               }}
-                              title="Descer posição na fila"
+                              title="Descer posição na fila (com confirmação)"
                               className="text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 disabled:opacity-20 cursor-pointer disabled:cursor-not-allowed leading-none p-0.5"
                             >
                               <ChevronDown size={11} />
@@ -692,7 +756,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                         )}
                       </td>
 
-                      {/* 11. Ações */}
+                      {/* 11. Ações (Editar e Exclusão Segura) */}
                       <td className="py-3 px-3 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1">
                           <button
@@ -706,12 +770,11 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              if (window.confirm(`Excluir a guia ${guia.numeroGuia} de ${guia.depositante}?`)) {
-                                onDeleteGuia(guia.id);
-                              }
+                              setGuiaToDelete(guia);
+                              setDeleteConfirmText('');
                             }}
                             className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors cursor-pointer"
-                            title="Excluir Guia"
+                            title="Excluir Guia (com confirmação segura)"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -725,11 +788,43 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
           </table>
         </div>
 
-        {/* Rodapé da Tabela */}
+        {/* Rodapé da Tabela com Paginação de 30 itens */}
         <div className="bg-slate-50 dark:bg-slate-800/60 px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between text-xs text-slate-500 dark:text-slate-400 gap-3">
-          <span>
-            Exibindo <strong>{filteredGuias.length}</strong> de <strong>{guias.length}</strong> guias cadastradas
-          </span>
+          <div className="flex items-center gap-2">
+            <span>
+              Exibindo <strong>{paginatedGuias.length > 0 ? (currentPage - 1) * pageSize + 1 : 0}</strong> a <strong>{Math.min(currentPage * pageSize, filteredGuias.length)}</strong> de <strong>{filteredGuias.length}</strong> guias {filteredGuias.length !== guias.length && `(Total: ${guias.length})`}
+            </span>
+          </div>
+
+          {/* Controles de Paginação */}
+          {totalPages > 1 && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center gap-1 font-medium"
+              >
+                <ChevronLeft size={13} />
+                <span>Anterior</span>
+              </button>
+
+              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                Página {currentPage} de {totalPages}
+              </span>
+
+              <button
+                type="button"
+                disabled={currentPage === totalPages}
+                onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center gap-1 font-medium"
+              >
+                <span>Próxima</span>
+                <ChevronRight size={13} />
+              </button>
+            </div>
+          )}
+
           <div className="flex items-center gap-4 flex-wrap">
             <span>
               Fila Ativa: <strong className="text-amber-600 dark:text-amber-400 font-mono text-xs">{stats.sacasFilaAtiva.toLocaleString('pt-BR')} sacas</strong>
@@ -743,6 +838,120 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Modal de Confirmação para Alteração de Ordem na Fila */}
+      {pendingReorder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl p-6 space-y-4">
+            <div className="flex items-center gap-3 text-amber-600 dark:text-amber-400">
+              <div className="p-2 rounded-xl bg-amber-100 dark:bg-amber-950/60">
+                <ArrowUpDown size={22} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  Alterar Ordem na Fila
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Confirmação de sequência de rebenefício
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 text-xs space-y-2">
+              <p className="text-slate-700 dark:text-slate-300">
+                Deseja alterar a posição da guia <strong className="text-amber-600 dark:text-amber-400 font-mono">{pendingReorder.guiaNumero}</strong> ({pendingReorder.depositante})?
+              </p>
+              <div className="flex items-center justify-between font-mono font-bold text-xs pt-1 border-t border-slate-200 dark:border-slate-700">
+                <span className="text-slate-500">Posição Atual: #{pendingReorder.fromPos}</span>
+                <span className="text-amber-600 dark:text-amber-400">Nova Posição: #{pendingReorder.toPos}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setPendingReorder(null)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmPendingReorder}
+                className="px-5 py-2 bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer"
+              >
+                Confirmar Alteração
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Confirmação Segura de Exclusão (Digitação da palavra EXCLUIR) */}
+      {guiaToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/60 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl p-6 space-y-4">
+            <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
+              <div className="p-2 rounded-xl bg-rose-100 dark:bg-rose-950/60">
+                <AlertTriangle size={22} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  Confirmar Exclusão de Guia
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Esta ação não poderá ser desfeita
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3 bg-rose-50/50 dark:bg-rose-950/20 rounded-xl border border-rose-200 dark:border-rose-900/40 text-xs space-y-1.5 text-slate-700 dark:text-slate-300">
+              <p>
+                Guia: <strong className="font-mono text-rose-600 dark:text-rose-400">{guiaToDelete.numeroGuia}</strong>
+              </p>
+              <p>
+                Depositante: <strong>{guiaToDelete.depositante}</strong>
+              </p>
+              <p>
+                Volume: <strong>{Number(guiaToDelete.quantidadeSacas).toLocaleString('pt-BR')} sacas</strong>
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Para confirmar a exclusão, digite a palavra <span className="text-rose-600 dark:text-rose-400 font-mono font-bold">EXCLUIR</span> abaixo:
+              </label>
+              <input
+                type="text"
+                autoFocus
+                value={deleteConfirmText}
+                onChange={e => setDeleteConfirmText(e.target.value)}
+                placeholder="Digite EXCLUIR para confirmar"
+                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-rose-500 outline-none uppercase font-mono"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => { setGuiaToDelete(null); setDeleteConfirmText(''); }}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR'}
+                onClick={confirmDeleteGuia}
+                className="px-5 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:hover:bg-rose-600 text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer disabled:cursor-not-allowed flex items-center gap-1.5"
+              >
+                <Trash2 size={14} />
+                <span>Excluir Definitivamente</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal de Criação / Edição */}
       <GuiaModal
