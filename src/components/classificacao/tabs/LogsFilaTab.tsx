@@ -26,7 +26,7 @@ export const LogsFilaTab: React.FC<LogsFilaTabProps> = ({ logs, onClearLogs }) =
   const [searchTerm, setSearchTerm] = useState('');
   const [actionFilter, setActionFilter] = useState<'TODAS' | FilaLogAcao>('TODAS');
   const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 30;
+  const pageSize = 20;
 
   // Formatação de data/hora amigável
   const formatarDataHora = (isoStr: string) => {
@@ -163,12 +163,12 @@ export const LogsFilaTab: React.FC<LogsFilaTabProps> = ({ logs, onClearLogs }) =
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse min-w-[850px]">
-            <thead>
-              <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold uppercase text-[10px]">
-                <th className="py-3 px-4 w-44">Data e Hora</th>
-                <th className="py-3 px-4 text-center w-36">Tipo de Ação</th>
-                <th className="py-3 px-4 w-40">Usuário</th>
-                <th className="py-3 px-4">Descrição da Atividade</th>
+            <thead className="bg-slate-900 dark:bg-slate-950 text-white font-bold uppercase text-[10px] tracking-wider select-none">
+              <tr>
+                <th className="py-3 px-4 border-r border-slate-800 w-44">Data e Hora</th>
+                <th className="py-3 px-4 text-center border-r border-slate-800 w-36">Tipo de Ação</th>
+                <th className="py-3 px-4 border-r border-slate-800 w-40">Usuário</th>
+                <th className="py-3 px-4 border-r border-slate-800">Descrição da Atividade</th>
                 <th className="py-3 px-4">Detalhes</th>
               </tr>
             </thead>
@@ -191,12 +191,12 @@ export const LogsFilaTab: React.FC<LogsFilaTabProps> = ({ logs, onClearLogs }) =
                   return (
                     <tr key={log.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
                       {/* Data e Hora */}
-                      <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                      <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
                         {formatarDataHora(log.dataHora)}
                       </td>
 
                       {/* Tipo de Ação com Badge */}
-                      <td className="py-3 px-4 text-center whitespace-nowrap">
+                      <td className="py-3 px-4 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
                         <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${badge.color}`}>
                           {badge.icon}
                           <span>{badge.label}</span>
@@ -204,7 +204,7 @@ export const LogsFilaTab: React.FC<LogsFilaTabProps> = ({ logs, onClearLogs }) =
                       </td>
 
                       {/* Usuário Responsável */}
-                      <td className="py-3 px-4 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                      <td className="py-3 px-4 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
                         <div className="flex items-center gap-1.5">
                           <User size={13} className="text-slate-400" />
                           <span>{log.usuario}</span>
@@ -212,7 +212,7 @@ export const LogsFilaTab: React.FC<LogsFilaTabProps> = ({ logs, onClearLogs }) =
                       </td>
 
                       {/* Descrição */}
-                      <td className="py-3 px-4 font-medium text-slate-800 dark:text-slate-200">
+                      <td className="py-3 px-4 font-medium text-slate-800 dark:text-slate-200 border-r border-slate-100 dark:border-slate-800/60">
                         {log.titulo}
                       </td>
 

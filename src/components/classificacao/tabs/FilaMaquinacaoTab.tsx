@@ -128,13 +128,6 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
             )}
           </button>
         </div>
-
-        {/* Indicador de Status */}
-        <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 text-xs text-slate-600 dark:text-slate-400">
-          <Layers size={13} className="text-amber-600" />
-          <span>Controle de Maquinação, PCP & Produtividade</span>
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-        </div>
       </div>
 
       {/* Renderização da Sub-Aba Selecionada */}
@@ -142,6 +135,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
         {subTab === 'pcp_dashboard' && (
           <PcpDashboardTab
             guias={guias}
+            apontamentos={apontamentos}
             onNavigateToFila={() => setSubTab('sequencia_fila')}
           />
         )}

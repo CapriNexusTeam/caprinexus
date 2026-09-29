@@ -1,6 +1,6 @@
 {
   "version": "2026.09.29",
-  "buildId": "BUILD-1790714700000",
-  "buildTime": "2026-09-29T20:25:00.000Z",
-  "description": "Reuniões: Paginação de 20 registros por página, ordenação por Data e Horário com setas no cabeçalho, barra flutuante com ações essenciais e modal de confirmação segura para exclusão."
+  "buildId": "BUILD-1790720000000",
+  "buildTime": "2026-09-29T21:00:00.000Z",
+  "description": "Fila de Maquinação: Média de produção diária dinâmica baseada nos apontamentos dos últimos 30 dias, refinamento executivo dos Simuladores 1 e 2 com input limpo, remoção de rodapé de fórmulas e frase de status, contagem precisa de guias aguardando maquinação, estilização das tabelas de Produtividade e Logs no padrão TALOS com paginação de 20 registros e exclusão segura."
 }

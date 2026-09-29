@@ -1,7 +1,8 @@
 import React, { useState, useMemo } from 'react';
-import { GuiaRebeneficio } from '../types';
+import { GuiaRebeneficio, ProducaoApontamento } from '../types';
 import { 
   calcularMediaProducaoDiaria, 
+  calcularMetricasApontamentos,
   calcularFilaAtualSacas, 
   calcularSimuladorNovoCliente, 
   calcularSimuladorConsultaGuia,
@@ -29,25 +30,30 @@ import {
 
 interface PcpDashboardTabProps {
   guias: GuiaRebeneficio[];
+  apontamentos?: ProducaoApontamento[];
   onNavigateToFila?: () => void;
 }
 
-export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, onNavigateToFila }) => {
-  // Média Oficial Calculada dos últimos 30 dias
-  const mediaOficial = useMemo(() => calcularMediaProducaoDiaria(guias), [guias]);
+export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontamentos = [], onNavigateToFila }) => {
+  // Métricas de Produtividade dos Apontamentos (Últimos 30 Dias)
+  const metricasProd = useMemo(() => calcularMetricasApontamentos(apontamentos), [apontamentos]);
 
-  // Permitir ao usuário testar com uma média personalizada/nominal se desejar
-  const [producaoMediaCustom, setProducaoMediaCustom] = useState<number>(mediaOficial);
+  // Média Oficial Calculada dos últimos 30 dias com base nos apontamentos diários registrados
+  const producaoMediaOficial = useMemo(() => {
+    return calcularMediaProducaoDiaria(guias, apontamentos);
+  }, [guias, apontamentos]);
 
   // Fila Atual em Sacas
   const filaAtualSacas = useMemo(() => calcularFilaAtualSacas(guias), [guias]);
   const guiasAtivas = useMemo(() => obterGuiasOrdenadasNaFila(guias), [guias]);
+  const guiasPendentes = useMemo(() => guias.filter(g => g.status === 'Pendente'), [guias]);
+  const guiasEmExecucao = useMemo(() => guias.filter(g => g.status === 'Em execução'), [guias]);
 
   // Dias para zerar fila atual
   const diasParaZerarFila = useMemo(() => {
-    if (producaoMediaCustom <= 0) return 0;
-    return Math.round((filaAtualSacas / producaoMediaCustom) * 10) / 10;
-  }, [filaAtualSacas, producaoMediaCustom]);
+    if (producaoMediaOficial <= 0) return 0;
+    return Math.round((filaAtualSacas / producaoMediaOficial) * 10) / 10;
+  }, [filaAtualSacas, producaoMediaOficial]);
 
   const dataFilaLivre = useMemo(() => {
     return somarDias(getHojeStr(), diasParaZerarFila);
@@ -55,12 +61,14 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, onNavig
 
   // ----------------------------------------------------
   // SIMULADOR 1: NOVO CLIENTE / NOVO VOLUME
+  // Inicia vazio / em branco conforme solicitação do usuário
   // ----------------------------------------------------
-  const [sim1Sacas, setSim1Sacas] = useState<number>(1000);
+  const [sim1Sacas, setSim1Sacas] = useState<number | ''>('');
 
   const sim1Resultado = useMemo(() => {
-    return calcularSimuladorNovoCliente(sim1Sacas, guias, producaoMediaCustom);
-  }, [sim1Sacas, guias, producaoMediaCustom]);
+    const sacasNum = typeof sim1Sacas === 'number' ? sim1Sacas : 0;
+    return calcularSimuladorNovoCliente(sacasNum, guias, producaoMediaOficial);
+  }, [sim1Sacas, guias, producaoMediaOficial]);
 
   // ----------------------------------------------------
   // SIMULADOR 2: CONSULTA DE GUIA NA FILA
@@ -76,8 +84,8 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, onNavig
   const guiaAtivaBusca = sim2GuiaTerm || guiaSelecionadaPadrao;
 
   const sim2Resultado = useMemo(() => {
-    return calcularSimuladorConsultaGuia(guiaAtivaBusca, guias, producaoMediaCustom);
-  }, [guiaAtivaBusca, guias, producaoMediaCustom]);
+    return calcularSimuladorConsultaGuia(guiaAtivaBusca, guias, producaoMediaOficial);
+  }, [guiaAtivaBusca, guias, producaoMediaOficial]);
 
   return (
     <div className="space-y-6">
@@ -95,21 +103,20 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, onNavig
           </div>
           <div className="flex items-baseline gap-2">
             <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100 font-mono">
-              {producaoMediaCustom.toLocaleString('pt-BR')}
+              {producaoMediaOficial.toLocaleString('pt-BR')}
             </div>
             <span className="text-xs font-semibold text-slate-500">sacas / dia</span>
           </div>
           <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-            <span>Base últimos 30 dias</span>
-            <input
-              type="number"
-              min={100}
-              step={50}
-              value={producaoMediaCustom}
-              onChange={e => setProducaoMediaCustom(Math.max(1, Number(e.target.value) || 0))}
-              title="Ajustar capacidade média para simulação"
-              className="w-20 px-1.5 py-0.5 text-right font-mono bg-slate-100 dark:bg-slate-800 rounded border border-slate-300 dark:border-slate-700 text-xs font-bold text-amber-600"
-            />
+            <span>
+              {metricasProd.diasApontados30Dias > 0
+                ? `Base: últimos 30 dias (${metricasProd.diasApontados30Dias} dias apontados)`
+                : 'Base: últimos 30 dias'}
+            </span>
+            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold text-[10px] bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+              <CheckCircle2 size={11} />
+              Cálculo Real
+            </span>
           </div>
         </div>
 
@@ -169,7 +176,12 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, onNavig
             {formatarDataBr(getHojeStr())}
           </div>
           <div className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
-            <strong>{guiasAtivas.length}</strong> guias aguardando maquinação
+            <strong>{guiasPendentes.length}</strong> {guiasPendentes.length === 1 ? 'guia aguardando' : 'guias aguardando'} maquinação
+            {guiasEmExecucao.length > 0 && (
+              <span className="text-amber-600 dark:text-amber-400 font-semibold ml-1">
+                ({guiasEmExecucao.length} em execução)
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -181,19 +193,21 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, onNavig
         {/* ============================================================ */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs flex flex-col justify-between space-y-6">
           <div className="space-y-4">
-            <div className="flex items-start justify-between">
-              <div>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 mb-1">
-                  <Calculator size={13} />
-                  <span>Simulador 1</span>
-                </div>
-                <h3 className="text-lg font-black text-slate-900 dark:text-slate-100">
-                  Novo Cliente / Previsão de Entrada
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Calcule a data de início e término estimada com base na fila atual e na produção média.
-                </p>
+            <div>
+              <div className="flex items-center gap-2 mb-1.5">
+                <span className="p-1 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                  <Calculator size={15} />
+                </span>
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                  Simulador 1 • Novo Cliente / Entrada
+                </span>
               </div>
+              <h3 className="text-lg font-black text-slate-900 dark:text-slate-100">
+                Previsão de Entrada de Lote
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Calcule a data de início e término estimada com base na fila atual e na produção média.
+              </p>
             </div>
 
             {/* Input Volume */}
@@ -204,12 +218,15 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, onNavig
               <div className="relative">
                 <input
                   type="number"
-                  min={1}
+                  min={0}
                   step={50}
-                  value={sim1Sacas || ''}
-                  onChange={e => setSim1Sacas(Number(e.target.value) || 0)}
-                  placeholder="Ex: 1000"
-                  className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border-2 border-amber-500/40 focus:border-amber-500 rounded-xl text-lg font-mono font-black text-slate-900 dark:text-slate-100 outline-none"
+                  value={sim1Sacas === '' ? '' : sim1Sacas}
+                  onChange={e => {
+                    const val = e.target.value;
+                    setSim1Sacas(val === '' ? '' : Math.max(0, Number(val)));
+                  }}
+                  placeholder="0"
+                  className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800/80 border-2 border-slate-300 dark:border-slate-700 focus:border-amber-500 dark:focus:border-amber-500 rounded-xl text-lg font-mono font-black text-slate-900 dark:text-slate-100 outline-none transition-all"
                 />
                 <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
                   SACAS
@@ -224,15 +241,24 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, onNavig
                     key={val}
                     type="button"
                     onClick={() => setSim1Sacas(val)}
-                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold font-mono transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold font-mono transition-colors cursor-pointer ${
                       sim1Sacas === val
-                        ? 'bg-amber-600 text-white'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                        ? 'bg-amber-600 text-white shadow-xs'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                     }`}
                   >
                     +{val.toLocaleString('pt-BR')}
                   </button>
                 ))}
+                {sim1Sacas !== '' && sim1Sacas > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSim1Sacas('')}
+                    className="px-2 py-1 rounded-lg text-[10px] font-bold text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                  >
+                    Limpar
+                  </button>
+                )}
               </div>
             </div>
 
@@ -258,10 +284,12 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, onNavig
                     Tempo de Maquinação
                   </span>
                   <div className="text-base font-black text-slate-900 dark:text-slate-100 font-mono">
-                    {sim1Resultado.diasProcessamento} dias
+                    {typeof sim1Sacas === 'number' && sim1Sacas > 0 ? `${sim1Resultado.diasProcessamento} dias` : '-'}
                   </div>
                   <span className="text-[11px] text-slate-500 font-medium">
-                    ({sim1Sacas.toLocaleString('pt-BR')} sc ÷ {producaoMediaCustom} sc/dia)
+                    {typeof sim1Sacas === 'number' && sim1Sacas > 0
+                      ? `(${sim1Sacas.toLocaleString('pt-BR')} sc ÷ ${producaoMediaOficial} sc/dia)`
+                      : 'Aguardando volume'}
                   </span>
                 </div>
               </div>
@@ -273,21 +301,21 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, onNavig
                     Data Estimada de Término
                   </span>
                   <div className="text-xl sm:text-2xl font-black font-mono mt-0.5">
-                    {formatarDataBr(sim1Resultado.dataEstimadaTermino)}
+                    {typeof sim1Sacas === 'number' && sim1Sacas > 0 
+                      ? formatarDataBr(sim1Resultado.dataEstimadaTermino)
+                      : '-'}
                   </div>
                 </div>
                 <div className="text-right text-xs opacity-90">
                   <div className="font-bold">Prazo Total:</div>
                   <div className="font-mono text-sm font-black">
-                    {(sim1Resultado.diasAguardandoInicio + sim1Resultado.diasProcessamento).toFixed(1)} dias
+                    {typeof sim1Sacas === 'number' && sim1Sacas > 0
+                      ? `${(sim1Resultado.diasAguardandoInicio + sim1Resultado.diasProcessamento).toFixed(1)} dias`
+                      : '-'}
                   </div>
                 </div>
               </div>
             </div>
-          </div>
-
-          <div className="text-[11px] text-slate-400 text-center">
-            Fórmula: hoje + ((fila atual {filaAtualSacas} sc + novo lote {sim1Sacas} sc) ÷ média {producaoMediaCustom} sc/dia)
           </div>
         </div>
 
@@ -296,19 +324,21 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, onNavig
         {/* ============================================================ */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs flex flex-col justify-between space-y-6">
           <div className="space-y-4">
-            <div className="flex items-start justify-between">
-              <div>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 mb-1">
-                  <Search size={13} />
-                  <span>Simulador 2</span>
-                </div>
-                <h3 className="text-lg font-black text-slate-900 dark:text-slate-100">
-                  Consulta de Guia na Fila
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Localize uma guia e descubra o volume à frente e a data prevista de entrega.
-                </p>
+            <div>
+              <div className="flex items-center gap-2 mb-1.5">
+                <span className="p-1 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                  <Search size={15} />
+                </span>
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                  Simulador 2 • Consulta na Fila
+                </span>
               </div>
+              <h3 className="text-lg font-black text-slate-900 dark:text-slate-100">
+                Consulta de Guia na Fila
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Localize uma guia e acompanhe o volume à frente e a previsão de entrega.
+              </p>
             </div>
 
             {/* Input Número da Guia com Seleção Rápida */}
@@ -430,10 +460,6 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, onNavig
               </div>
             )}
           </div>
-
-          <div className="text-[11px] text-slate-400 text-center">
-            Fórmula: hoje + ((sacas na frente + sacas da guia) ÷ média diária)
-          </div>
         </div>
       </div>
 
@@ -452,7 +478,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, onNavig
               onClick={onNavigateToFila}
               className="text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1 cursor-pointer"
             >
-              <span>Ver Fila Completa</span>
+              <span>Ver Fila</span>
               <ArrowRight size={14} />
             </button>
           )}
@@ -470,7 +496,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, onNavig
               for (let k = 0; k <= i; k++) {
                 sacasAteAqui += Number(guiasAtivas[k].quantidadeSacas) || 0;
               }
-              const diasTermino = producaoMediaCustom > 0 ? (sacasAteAqui / producaoMediaCustom) : 0;
+              const diasTermino = producaoMediaOficial > 0 ? (sacasAteAqui / producaoMediaOficial) : 0;
               const dataTermino = somarDias(getHojeStr(), diasTermino);
 
               return (
