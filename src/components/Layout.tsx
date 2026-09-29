@@ -53,6 +53,26 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
     const displayName = props.user?.username || username;
     const canCreateOs = hasPermission(props.user || ({ role: props.userRole } as any), 'ordens_servico', 'create');
 
+    const [isPinned, setIsPinned] = useState<boolean>(() => {
+        try {
+            return localStorage.getItem('talos_sidebar_pinned') === 'true';
+        } catch {
+            return false;
+        }
+    });
+
+    const togglePin = () => {
+        setIsPinned(prev => {
+            const next = !prev;
+            try {
+                localStorage.setItem('talos_sidebar_pinned', String(next));
+            } catch {
+                // ignore
+            }
+            return next;
+        });
+    };
+
     const mainRef = React.useRef<HTMLElement>(null);
 
     const resetScrollToTop = () => {
@@ -95,7 +115,9 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
 
     const handleNavigation = (view: View) => {
         props.setView(view);
-        setSidebarOpen(false);
+        if (!isPinned) {
+            setSidebarOpen(false);
+        }
         resetScrollToTop();
     };
 
@@ -105,67 +127,98 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
     <div className="relative h-screen w-full max-w-full font-sans text-slate-800 dark:text-slate-200 flex flex-col overflow-hidden">
         
         {/* Main Content wrapper */}
-        <div className="relative z-10 flex flex-col h-full w-full overflow-hidden min-h-0">
-        <ProfileModal isOpen={profileModalOpen} onClose={() => setProfileModalOpen(false)} userEmail={props.userEmail} username={username || displayName} userRole={props.userRole} />
+        <div className="relative z-10 flex flex-row h-full w-full overflow-hidden min-h-0">
+            <ProfileModal 
+                isOpen={profileModalOpen} 
+                onClose={() => setProfileModalOpen(false)} 
+                userEmail={props.userEmail} 
+                username={username || displayName} 
+                userRole={props.userRole} 
+            />
 
-        {/* Unified Overlay Sidebar (Mobile & Desktop) */}
-        <div className={`fixed inset-0 z-[60] flex transition-transform duration-300 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-            <aside className="w-80 max-w-[85vw] bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 h-full shadow-2xl relative z-50">
-                <Sidebar {...props} setView={handleNavigation} />
-            </aside>
-            {/* Backdrop */}
-            <div 
-                className={`fixed inset-0 bg-black/40 z-40 transition-opacity duration-300 ${sidebarOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`} 
-                onClick={() => setSidebarOpen(false)}
-            ></div>
+            {/* Pinned Desktop Sidebar */}
+            {isPinned && (
+                <aside className="hidden md:flex w-72 lg:w-80 shrink-0 h-full border-r border-slate-200 dark:border-slate-800 flex-col bg-white dark:bg-slate-900 z-30 shadow-md">
+                    <Sidebar 
+                        {...props} 
+                        username={username || displayName}
+                        setView={handleNavigation} 
+                        isPinned={isPinned}
+                        onTogglePin={togglePin}
+                        onOpenProfile={() => setProfileModalOpen(true)}
+                    />
+                </aside>
+            )}
+
+            {/* Unified Overlay Sidebar (Mobile & Desktop when unpinned) */}
+            <div className={`fixed inset-0 z-[60] flex transition-transform duration-300 ${
+                isPinned ? 'md:hidden' : ''
+            } ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+                <aside className="w-80 max-w-[85vw] bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 h-full shadow-2xl relative z-50">
+                    <Sidebar 
+                        {...props} 
+                        username={username || displayName}
+                        setView={handleNavigation} 
+                        isPinned={isPinned}
+                        onTogglePin={togglePin}
+                        onOpenProfile={() => setProfileModalOpen(true)}
+                    />
+                </aside>
+                {/* Backdrop */}
+                <div 
+                    className={`fixed inset-0 bg-black/40 z-40 transition-opacity duration-300 ${sidebarOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`} 
+                    onClick={() => setSidebarOpen(false)}
+                ></div>
+            </div>
+
+            {/* Right Column (Header + Main Content) */}
+            <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden relative">
+                {isNotificationPanelOpen && <NotificationPanel />}
+
+                <Header 
+                    isWelcome={isWelcome}
+                    setSidebarOpen={setSidebarOpen}
+                    setView={handleNavigation}
+                    toggleNotificationPanel={toggleNotificationPanel}
+                    unreadNotificationCount={props.unreadNotificationCount}
+                    userRole={props.userRole}
+                    userEmail={props.userEmail}
+                    username={username || displayName}
+                    theme={props.theme}
+                    setTheme={props.setTheme}
+                    onLogout={props.onLogout}
+                    setProfileModalOpen={setProfileModalOpen}
+                />
+
+                {/* Main Content Area */}
+                <main ref={mainRef} className={mainClass}>
+                    {children}
+                </main>
+
+                {/* Mobile Touch Bottom Navigation Bar (hidden on md and above) */}
+                <MobileBottomNav
+                    currentView={props.view}
+                    onNavigate={handleNavigation}
+                    onOpenQuickOs={() => manutencaoService.openNovaOsModal()}
+                    onOpenNotifications={toggleNotificationPanel}
+                    onOpenMenu={() => setSidebarOpen(true)}
+                    unreadCount={props.unreadNotificationCount}
+                    canCreateOs={canCreateOs}
+                />
+
+                {/* Pop-up / Modal Global Flutuante de Abertura de O.S (Acessível em todas as telas) */}
+                <OsAberturaGlobalModal />
+
+                {/* PWA Smart Install Banner */}
+                <PwaInstallPrompt />
+
+                {/* Web Push Notification Opt-In Prompt */}
+                <NotificationPromptModal />
+
+                {/* Discreet Essential Cookies Banner */}
+                <CookieConsentBanner />
+            </div>
         </div>
-
-        {isNotificationPanelOpen && <NotificationPanel />}
-
-        <Header 
-            isWelcome={isWelcome}
-            setSidebarOpen={setSidebarOpen}
-            setView={handleNavigation}
-            toggleNotificationPanel={toggleNotificationPanel}
-            unreadNotificationCount={props.unreadNotificationCount}
-            userRole={props.userRole}
-            userEmail={props.userEmail}
-            username={username || displayName}
-            theme={props.theme}
-            setTheme={props.setTheme}
-            onLogout={props.onLogout}
-            setProfileModalOpen={setProfileModalOpen}
-        />
-
-
-      {/* Main Content Area */}
-      <main ref={mainRef} className={mainClass}>
-        {children}
-      </main>
-
-      {/* Mobile Touch Bottom Navigation Bar (hidden on md and above) */}
-      <MobileBottomNav
-        currentView={props.view}
-        onNavigate={handleNavigation}
-        onOpenQuickOs={() => manutencaoService.openNovaOsModal()}
-        onOpenNotifications={toggleNotificationPanel}
-        onOpenMenu={() => setSidebarOpen(true)}
-        unreadCount={props.unreadNotificationCount}
-        canCreateOs={canCreateOs}
-      />
-
-      {/* Pop-up / Modal Global Flutuante de Abertura de O.S (Acessível em todas as telas) */}
-      <OsAberturaGlobalModal />
-
-      {/* PWA Smart Install Banner */}
-      <PwaInstallPrompt />
-
-      {/* Web Push Notification Opt-In Prompt */}
-      <NotificationPromptModal />
-
-      {/* Discreet Essential Cookies Banner */}
-      <CookieConsentBanner />
-      </div>
     </div>
   );
 };

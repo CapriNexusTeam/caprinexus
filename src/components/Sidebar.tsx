@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
-import { LayoutDashboard, Users, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Wrench, Bug, Building2, ShieldAlert, Target, Shield, Database, Trash2, Cpu, Info, Star, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Coffee, Briefcase } from 'lucide-react';
-import { TALOS_VERSION, TALOS_BUILD_ID } from '../version';
-import { SystemDiagnosticsModal } from './SystemDiagnosticsModal';
+import { LayoutDashboard, Users, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Wrench, Bug, Building2, ShieldAlert, Target, Shield, Database, Trash2, Cpu, Info, Star, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Coffee, Briefcase, Pin, Settings } from 'lucide-react';
 import { UserRole, View, AppUser } from '../types';
-import { hasPermission } from '../rbac';
+import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
 import { TalosBrainLogo } from './TalosBrainLogo';
+import RoleAvatar from './RoleAvatar';
 import { fetchUserFavoritesFromTurso, saveUserFavoritesToTurso } from '../services/tursoService';
 
 interface NavItemProps {
@@ -275,6 +274,7 @@ export interface SidebarProps {
   userEmail: string;
   userRole: UserRole;
   user?: AppUser;
+  username?: string;
   view: View;
   setView: (view: View) => void;
   onLogout: () => void;
@@ -284,6 +284,9 @@ export interface SidebarProps {
   plansCount?: number;
   projectsCount?: number;
   guiasCount?: number;
+  isPinned?: boolean;
+  onTogglePin?: () => void;
+  onOpenProfile?: () => void;
 }
 
 interface MenuItemConfig {
@@ -333,6 +336,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     userEmail, 
     userRole, 
     user,
+    username,
     view, 
     setView, 
     ticketCount, 
@@ -340,10 +344,12 @@ const Sidebar: React.FC<SidebarProps> = ({
     inventoryCount, 
     plansCount,
     projectsCount,
-    guiasCount
+    guiasCount,
+    isPinned,
+    onTogglePin,
+    onOpenProfile
 }) => {
     const userOrRole = user || userRole;
-    const [isDiagnosticsOpen, setIsDiagnosticsOpen] = useState<boolean>(false);
     const containerRef = React.useRef<HTMLDivElement>(null);
 
     // Chave de persistência de favoritos por usuário
@@ -639,11 +645,11 @@ const Sidebar: React.FC<SidebarProps> = ({
 
     return (
     <div ref={containerRef} className="flex flex-col h-full bg-white dark:bg-slate-900 min-h-0 overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
+        <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 shrink-0 flex items-center justify-between gap-2">
           <button 
             type="button"
             onClick={handleLogoClick}
-            className="flex items-center gap-2.5 text-slate-900 dark:text-slate-100 font-bold w-full hover:opacity-80 transition-opacity text-left outline-none rounded-lg p-1 -m-1 cursor-pointer"
+            className="flex items-center gap-2.5 text-slate-900 dark:text-slate-100 font-bold hover:opacity-80 transition-opacity text-left outline-none rounded-lg p-1 -m-1 cursor-pointer min-w-0"
             title="Ir para a Tela Inicial (CAPRI NEXUS)"
           >
             <TalosBrainLogo className="h-8 w-8 shrink-0" />
@@ -651,6 +657,26 @@ const Sidebar: React.FC<SidebarProps> = ({
               CAPRI NEXUS
             </span>
           </button>
+
+          {onTogglePin && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onTogglePin();
+              }}
+              title={isPinned ? "Desafixar barra lateral" : "Fixar barra lateral no sistema"}
+              aria-label={isPinned ? "Desafixar barra lateral" : "Fixar barra lateral no sistema"}
+              className={`p-1.5 rounded-lg transition-all cursor-pointer shrink-0 ${
+                isPinned
+                  ? 'bg-indigo-600 text-white shadow-xs hover:bg-indigo-700 ring-2 ring-indigo-400/40'
+                  : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Pin size={16} className={isPinned ? 'fill-current rotate-45' : ''} />
+            </button>
+          )}
         </div>
         
         <nav 
@@ -835,38 +861,41 @@ const Sidebar: React.FC<SidebarProps> = ({
           </AccordionGroup>
         </nav>
 
-        {/* Rodapé Oficial de Versão e Diagnóstico do Sistema */}
+        {/* Rodapé Oficial: Perfil do Usuário com Café, Nome e Acesso Rápido */}
         <div className="p-3 border-t border-slate-200 dark:border-slate-800 shrink-0 bg-slate-50/80 dark:bg-slate-900/80">
           <button
             type="button"
-            onClick={() => setIsDiagnosticsOpen(true)}
-            className="w-full text-left group p-2 rounded-xl hover:bg-white dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition-all cursor-pointer shadow-none hover:shadow-xs"
-            title="Verificar integridade do sistema, versão de build e atualizações"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (onOpenProfile) onOpenProfile();
+            }}
+            className="w-full text-left group flex items-center gap-3 p-2 rounded-xl hover:bg-white dark:hover:bg-slate-800/90 border border-slate-200/60 dark:border-slate-700/60 hover:border-indigo-400/40 dark:hover:border-indigo-500/40 transition-all cursor-pointer shadow-xs hover:shadow-md"
+            title="Abrir configurações de perfil"
           >
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-slate-300 font-mono">
-              <span className="group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors flex items-center gap-1">
-                <Info size={12} className="text-slate-400 group-hover:text-indigo-500" />
-                v{TALOS_VERSION}
-              </span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 font-black">
-                {TALOS_BUILD_ID}
-              </span>
+            <div className="shrink-0 relative">
+              <RoleAvatar 
+                role={userRole} 
+                email={userEmail} 
+                username={user?.username || username} 
+              />
             </div>
-            <div className="flex items-center justify-between text-[10px] text-slate-400 mt-1">
-              <span className="truncate">Cloud Firestore</span>
-              <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                {user?.username || username || userEmail.split('@')[0]}
+              </p>
+              <div className="flex items-center gap-1.5 mt-0.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                Oficial
-              </span>
+                <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 capitalize truncate">
+                  {ROLE_DISPLAY_NAMES[userRole] || 'Operador'}
+                </span>
+              </div>
+            </div>
+            <div className="p-1.5 rounded-lg text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 group-hover:bg-indigo-50 dark:group-hover:bg-indigo-950/50 transition-all shrink-0">
+              <Settings size={15} />
             </div>
           </button>
         </div>
-
-        {/* Modal de Diagnóstico Técnico */}
-        <SystemDiagnosticsModal
-          isOpen={isDiagnosticsOpen}
-          onClose={() => setIsDiagnosticsOpen(false)}
-        />
     </div>
     );
 };

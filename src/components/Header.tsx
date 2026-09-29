@@ -56,7 +56,7 @@ const Header: React.FC<HeaderProps> = ({
 
     let headerClass = "";
     if (isWelcome) {
-        headerClass = "fixed top-0 left-0 right-0 z-50 bg-slate-900/30 backdrop-blur-md border-b border-white/10 h-16";
+        headerClass = "absolute top-0 left-0 right-0 z-50 bg-slate-900/30 backdrop-blur-md border-b border-white/10 h-16";
     } else {
         headerClass = "relative z-50 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md shadow-xs h-16 border-b border-slate-200 dark:border-slate-800 opacity-100";
     }
