@@ -668,13 +668,21 @@ const Sidebar: React.FC<SidebarProps> = ({
               }}
               title={isPinned ? "Desafixar barra lateral" : "Fixar barra lateral no sistema"}
               aria-label={isPinned ? "Desafixar barra lateral" : "Fixar barra lateral no sistema"}
-              className={`p-1.5 rounded-lg transition-all cursor-pointer shrink-0 ${
+              className={`group flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all duration-200 cursor-pointer shrink-0 border ${
                 isPinned
-                  ? 'bg-indigo-600 text-white shadow-xs hover:bg-indigo-700 ring-2 ring-indigo-400/40'
-                  : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-500 shadow-sm shadow-indigo-500/25 ring-2 ring-indigo-400/30'
+                  : 'bg-slate-100/90 hover:bg-indigo-50 dark:bg-slate-800/80 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 border-slate-200 dark:border-slate-700/80 hover:border-indigo-300 dark:hover:border-indigo-500/40 shadow-2xs'
               }`}
             >
-              <Pin size={16} className={isPinned ? 'fill-current rotate-45' : ''} />
+              <Pin 
+                size={13} 
+                className={`transition-transform duration-200 ${
+                  isPinned ? 'rotate-45 fill-white text-white' : 'text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400'
+                }`} 
+              />
+              <span className="text-[11px] font-bold tracking-tight">
+                {isPinned ? 'Fixado' : 'Fixar'}
+              </span>
             </button>
           )}
         </div>

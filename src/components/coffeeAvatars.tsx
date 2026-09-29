@@ -18,13 +18,13 @@ export interface CoffeeAvatarStyle {
 export const COFFEE_AVATAR_STYLES: CoffeeAvatarStyle[] = [
   {
     id: 'ouro',
-    name: 'Ouro Imperial',
+    name: 'Bourbon Amarelo',
     tag: 'Especial',
-    description: 'Grão de café nobre com anel dourado e acabamento âmbar luminoso.',
+    description: 'Arábica nobre de colheita seletiva com tons âmbar e torra equilibrada.',
     ringBorder: 'border-amber-400',
-    ringGlow: 'ring-amber-400/50 shadow-amber-500/20',
-    badge: 'crown',
-    beanBase: '#602808',
+    ringGlow: 'ring-amber-400/40 shadow-amber-500/15',
+    badge: null,
+    beanBase: '#5c2b0c',
     beanHighlight: '#d97706',
     cleftColor: '#1c0a02',
     bgRadial: 'from-amber-950/70 via-slate-950 to-slate-950'
@@ -33,10 +33,10 @@ export const COFFEE_AVATAR_STYLES: CoffeeAvatarStyle[] = [
     id: 'rubi',
     name: 'Bourbon Vermelho',
     tag: 'Cereja',
-    description: 'Café cereja maduro com anel rubi e tons vinho aveludados.',
+    description: 'Café cereja maduro com torra tradicional e perfil encorpado.',
     ringBorder: 'border-rose-500',
-    ringGlow: 'ring-rose-500/50 shadow-rose-500/20',
-    badge: 'sparkle',
+    ringGlow: 'ring-rose-500/40 shadow-rose-500/15',
+    badge: null,
     beanBase: '#581020',
     beanHighlight: '#f43f5e',
     cleftColor: '#1e0409',
@@ -46,11 +46,11 @@ export const COFFEE_AVATAR_STYLES: CoffeeAvatarStyle[] = [
     id: 'caramelo',
     name: 'Caramelo Honey',
     tag: 'Torra Média',
-    description: 'Torra média suave com anel bronze caramelo e doçura natural.',
+    description: 'Processamento honey suave com notas adocicadas de caramelo.',
     ringBorder: 'border-amber-600',
-    ringGlow: 'ring-amber-600/50 shadow-amber-600/20',
+    ringGlow: 'ring-amber-600/40 shadow-amber-600/15',
     badge: null,
-    beanBase: '#78350f',
+    beanBase: '#6d310e',
     beanHighlight: '#f59e0b',
     cleftColor: '#290f03',
     bgRadial: 'from-amber-900/60 via-slate-950 to-slate-950'
@@ -59,65 +59,65 @@ export const COFFEE_AVATAR_STYLES: CoffeeAvatarStyle[] = [
     id: 'espresso',
     name: 'Dark Espresso',
     tag: 'Torra Escura',
-    description: 'Espresso intenso com anel índigo moderno e reflexos profundos.',
+    description: 'Torra intensa e aromática para extração de espresso consistente.',
     ringBorder: 'border-indigo-400',
-    ringGlow: 'ring-indigo-400/50 shadow-indigo-500/20',
+    ringGlow: 'ring-indigo-400/40 shadow-indigo-500/15',
     badge: null,
-    beanBase: '#2e1065',
+    beanBase: '#251642',
     beanHighlight: '#818cf8',
-    cleftColor: '#0f051d',
+    cleftColor: '#0c0717',
     bgRadial: 'from-indigo-950/80 via-slate-950 to-slate-950'
   },
   {
     id: 'organico',
     name: 'Arábica Orgânico',
     tag: 'Sustentável',
-    description: 'Café de altitude cultivado com anel esmeralda e folha botânica.',
+    description: 'Grãos cultivados em altitude com práticas sustentáveis e torra artesanal.',
     ringBorder: 'border-emerald-400',
-    ringGlow: 'ring-emerald-400/50 shadow-emerald-500/20',
-    badge: 'leaf',
-    beanBase: '#064e3b',
+    ringGlow: 'ring-emerald-400/40 shadow-emerald-500/15',
+    badge: null,
+    beanBase: '#133e2b',
     beanHighlight: '#34d399',
-    cleftColor: '#022c22',
+    cleftColor: '#051f15',
     bgRadial: 'from-emerald-950/70 via-slate-950 to-slate-950'
   },
   {
     id: 'safira',
-    name: 'Gourmet Safira',
+    name: 'Microlote Safira',
     tag: 'Microlote',
-    description: 'Microlote premiado com anel azul safira reluzente e cristalino.',
+    description: 'Lote selecionado de alta pontuação SCA com torra clara de precisão.',
     ringBorder: 'border-sky-400',
-    ringGlow: 'ring-sky-400/50 shadow-sky-500/20',
-    badge: 'sparkle',
-    beanBase: '#0c4a6e',
+    ringGlow: 'ring-sky-400/40 shadow-sky-500/15',
+    badge: null,
+    beanBase: '#123e59',
     beanHighlight: '#38bdf8',
-    cleftColor: '#041d2d',
+    cleftColor: '#051926',
     bgRadial: 'from-sky-950/70 via-slate-950 to-slate-950'
   },
   {
     id: 'vulcanico',
     name: 'Solo Vulcânico',
-    tag: 'Fogo',
-    description: 'Grãos de terroir vulcânico com anel laranja magma e notas quentes.',
+    tag: 'Minerais',
+    description: 'Grãos com acidez viva e terroir vulcânico marcante.',
     ringBorder: 'border-orange-500',
-    ringGlow: 'ring-orange-500/50 shadow-orange-500/20',
-    badge: 'flame',
-    beanBase: '#7c2d12',
+    ringGlow: 'ring-orange-500/40 shadow-orange-500/15',
+    badge: null,
+    beanBase: '#6c2b12',
     beanHighlight: '#fb923c',
-    cleftColor: '#2b0c03',
+    cleftColor: '#250c04',
     bgRadial: 'from-orange-950/70 via-slate-950 to-slate-950'
   },
   {
     id: 'ametista',
-    name: 'Reserva Imperial',
-    tag: 'Púrpura',
-    description: 'Edição limitada com anel violeta ametista e notas florais nobres.',
+    name: 'Reserva Especial',
+    tag: 'Edição Única',
+    description: 'Colheita especial de grãos densos com notas florais e corpo licoroso.',
     ringBorder: 'border-purple-400',
-    ringGlow: 'ring-purple-400/50 shadow-purple-500/20',
-    badge: 'crown',
-    beanBase: '#581c87',
+    ringGlow: 'ring-purple-400/40 shadow-purple-500/15',
+    badge: null,
+    beanBase: '#431963',
     beanHighlight: '#c084fc',
-    cleftColor: '#1d0533',
+    cleftColor: '#160721',
     bgRadial: 'from-purple-950/70 via-slate-950 to-slate-950'
   }
 ];
@@ -153,52 +153,77 @@ interface CoffeeBeanVectorProps {
 export const CoffeeBeanVector: React.FC<CoffeeBeanVectorProps> = ({ style, className = 'w-full h-full' }) => {
   const gradientId = `bean-grad-${style.id}`;
   const highlightId = `bean-high-${style.id}`;
+  const rimLightId = `bean-rim-${style.id}`;
 
   return (
     <svg viewBox="0 0 48 48" className={className} fill="none" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <radialGradient id={gradientId} cx="40%" cy="35%" r="65%">
+        {/* Iluminação volumétrica 3D do corpo do grão torrado */}
+        <radialGradient id={gradientId} cx="35%" cy="30%" r="70%">
           <stop offset="0%" stopColor={style.beanHighlight} />
-          <stop offset="60%" stopColor={style.beanBase} />
+          <stop offset="45%" stopColor={style.beanBase} />
           <stop offset="100%" stopColor={style.cleftColor} />
         </radialGradient>
-        <linearGradient id={highlightId} x1="10%" y1="10%" x2="50%" y2="80%">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.45" />
+
+        {/* Brilho especular sutil no ombro superior do grão */}
+        <linearGradient id={highlightId} x1="20%" y1="10%" x2="50%" y2="60%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.4" />
+          <stop offset="60%" stopColor="#ffffff" stopOpacity="0.08" />
           <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+        </linearGradient>
+
+        {/* Luz ambiente na curvatura externa */}
+        <linearGradient id={rimLightId} x1="80%" y1="20%" x2="20%" y2="90%">
+          <stop offset="0%" stopColor={style.beanHighlight} stopOpacity="0.3" />
+          <stop offset="100%" stopColor={style.cleftColor} stopOpacity="0.8" />
         </linearGradient>
       </defs>
 
-      {/* Sombra suave interna */}
-      <ellipse cx="24" cy="24" rx="17" ry="14" transform="rotate(-30 24 24)" fill={style.cleftColor} opacity="0.3" />
+      {/* Sombra de projeção do grão */}
+      <g transform="rotate(-24 24 24)">
+        <ellipse cx="24" cy="25" rx="13" ry="18" fill="#000000" opacity="0.35" />
 
-      {/* Corpo oval do Grão de Café */}
-      <path
-        d="M13 10 C27 4, 43 14, 40 29 C38 41, 23 44, 11 37 C1 30, 2 15, 13 10 Z"
-        fill={`url(#${gradientId})`}
-        stroke={style.cleftColor}
-        strokeWidth="1"
-      />
+        {/* Corpo anatômico e realista do Grão de Café Arábica */}
+        <path
+          d="M 24 6.5 C 31.2 7.2, 36.5 14.2, 36.5 24 C 36.5 33.2, 31.2 40.8, 24 41.5 C 16.8 40.8, 11.5 33.2, 11.5 24 C 11.5 14.2, 16.8 7.2, 24 6.5 Z"
+          fill={`url(#${gradientId})`}
+          stroke={`url(#${rimLightId})`}
+          strokeWidth="1.2"
+        />
 
-      {/* Brilho superior suave do grão */}
-      <path
-        d="M15 12 C24 8, 36 15, 34 25 C31 20, 22 14, 15 12 Z"
-        fill={`url(#${highlightId})`}
-      />
+        {/* Brilho especular na curvatura do lóbulo superior */}
+        <path
+          d="M 23 9 C 18 10.5, 14 16, 14 23 C 14 20, 16 13, 21 10 C 22 9.5, 22.5 9.2, 23 9 Z"
+          fill={`url(#${highlightId})`}
+        />
 
-      {/* Fenda central característica (S-curve natural do café) */}
-      <path
-        d="M26 8 C23 15, 27 22, 23 30 C20 35, 17 38, 16 40"
-        stroke={style.cleftColor}
-        strokeWidth="3.2"
-        strokeLinecap="round"
-      />
-      <path
-        d="M26 8 C23 15, 27 22, 23 30 C20 35, 17 38, 16 40"
-        stroke={style.beanHighlight}
-        strokeWidth="1"
-        strokeLinecap="round"
-        opacity="0.6"
-      />
+        {/* Fenda Central Natural e Orgânica (S-Curve autêntica do Grão de Café) */}
+        {/* Sulco profundo da fissura central */}
+        <path
+          d="M 24 7 C 22.2 13, 21.2 17.5, 24.5 23.5 C 27.2 28.2, 25.8 34, 24 41"
+          stroke={style.cleftColor}
+          strokeWidth="3.2"
+          strokeLinecap="round"
+        />
+
+        {/* Detalhe de vinco interno suave (pergaminho/silverskin) */}
+        <path
+          d="M 24.6 8 C 22.8 13.8, 22 17.8, 25.1 23.5 C 27.6 28.2, 26.2 34, 24.6 40"
+          stroke={style.beanHighlight}
+          strokeWidth="0.8"
+          strokeLinecap="round"
+          opacity="0.65"
+        />
+
+        {/* Micro-sulco interno para profundidade tátil */}
+        <path
+          d="M 23.4 9.5 C 21.8 14.5, 21.2 18, 23.8 23 C 25.6 27, 24.5 32, 23.4 38"
+          stroke="#000000"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+          opacity="0.8"
+        />
+      </g>
     </svg>
   );
 };

@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { UserRole } from '../types';
-import { Crown, Sparkles, Leaf, Flame } from 'lucide-react';
 import { getUserCoffeeAvatar, COFFEE_AVATAR_STYLES, CoffeeBeanVector } from './coffeeAvatars';
 
 interface RoleAvatarProps {
@@ -11,7 +10,7 @@ interface RoleAvatarProps {
   avatarStyleId?: string;
 }
 
-const RoleAvatar: React.FC<RoleAvatarProps> = ({ role, email, username, size = "w-9 h-9", avatarStyleId }) => {
+const RoleAvatar: React.FC<RoleAvatarProps> = ({ email, username, size = "w-9 h-9", avatarStyleId }) => {
   const [currentStyleId, setCurrentStyleId] = useState<string>(() => {
     if (avatarStyleId) return avatarStyleId;
     return getUserCoffeeAvatar(username || email);
@@ -40,44 +39,14 @@ const RoleAvatar: React.FC<RoleAvatarProps> = ({ role, email, username, size = "
   }
 
   const selectedStyle = COFFEE_AVATAR_STYLES.find(s => s.id === currentStyleId) || COFFEE_AVATAR_STYLES[0];
-  const isAdmin = role === 'admin';
-  const showCrown = isAdmin || selectedStyle.badge === 'crown';
 
   return (
     <div
       className={`${size} rounded-full bg-gradient-to-br ${selectedStyle.bgRadial} border-2 ${selectedStyle.ringBorder} ring-2 ${selectedStyle.ringGlow} flex items-center justify-center relative shrink-0 transition-transform select-none shadow-sm`}
     >
-      <div className="w-3/4 h-3/4 flex items-center justify-center">
+      <div className="w-[78%] h-[78%] flex items-center justify-center">
         <CoffeeBeanVector style={selectedStyle} />
       </div>
-
-      {showCrown && (
-        <Crown
-          size={14}
-          className="absolute -top-3 text-amber-400 fill-amber-400 drop-shadow-md z-10 animate-in fade-in zoom-in-75 duration-200"
-        />
-      )}
-
-      {selectedStyle.badge === 'leaf' && !showCrown && (
-        <Leaf
-          size={11}
-          className="absolute -bottom-1 -right-1 text-emerald-400 fill-emerald-500/80 drop-shadow-sm z-10"
-        />
-      )}
-
-      {selectedStyle.badge === 'sparkle' && !showCrown && (
-        <Sparkles
-          size={11}
-          className="absolute -top-1 -right-1 text-amber-300 drop-shadow-sm z-10"
-        />
-      )}
-
-      {selectedStyle.badge === 'flame' && !showCrown && (
-        <Flame
-          size={11}
-          className="absolute -bottom-1 -right-1 text-orange-400 fill-orange-500/80 drop-shadow-sm z-10"
-        />
-      )}
     </div>
   );
 };

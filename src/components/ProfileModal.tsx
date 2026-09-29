@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { UserRole, AppUser } from '../types';
 import { Button, Spinner, Card } from './ui';
-import { X, Eye, EyeOff, Wrench, Calendar, Sparkles, Check } from 'lucide-react';
+import { X, Eye, EyeOff, Wrench, Calendar, Check } from 'lucide-react';
 import * as firebaseService from '../services/firebaseService';
 import { db } from '../services/firebaseConfig';
 import { useUI } from '../context/UIContext';
@@ -29,7 +29,6 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
 }) => {
     const { addNotification } = useUI();
     const [activeTab, setActiveTab] = useState<'general' | 'password'>('general');
-    const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -40,7 +39,6 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
 
     useEffect(() => {
         if (isOpen) {
-            setUsername(initialUsername || '');
             setPassword('');
             setConfirmPassword('');
             setShowPassword(false);
@@ -68,10 +66,10 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
         e.preventDefault();
         setIsLoading(true);
 
+        const cleanName = initialUsername || user?.username || userEmail.split('@')[0] || 'Usuário';
+
         try {
             if (activeTab === 'general') {
-                const cleanName = username.trim() || initialUsername || 'Usuário';
-
                 // Salva o avatar de café selecionado
                 setUserCoffeeAvatar(userIdentifier, selectedAvatarStyle);
                 if (cleanName !== userIdentifier) {
@@ -128,8 +126,6 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
                     setIsLoading(false);
                     return;
                 }
-                
-                const cleanName = username.trim() || initialUsername || 'Usuário';
 
                 // Tenta atualizar no Firebase Auth e Firestore
                 try {
@@ -188,9 +184,11 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
     
     if (!isOpen) return null;
 
+    const displayUsername = initialUsername || user?.username || userEmail.split('@')[0] || 'Usuário';
+
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
-             <Card className="w-full max-w-lg bg-white dark:bg-slate-900 shadow-2xl animate-scale-in overflow-hidden max-h-[92vh] flex flex-col border border-slate-200 dark:border-slate-800 rounded-2xl">
+        <div className="fixed inset-0 z-[100] flex items-start justify-center pt-8 sm:pt-14 p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-fade-in overflow-y-auto">
+             <Card className="w-full max-w-lg bg-white dark:bg-slate-900 shadow-2xl origin-top overflow-hidden max-h-[88vh] flex flex-col border border-slate-200 dark:border-slate-800 rounded-2xl transition-[height] duration-200">
                 {/* Header do Modal */}
                 <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center shrink-0 bg-slate-50/70 dark:bg-slate-800/40">
                     <div>
@@ -198,7 +196,7 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
                             <span>Configurações de Perfil</span>
                         </h2>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Personalize sua identificação e estilo de café no sistema
+                            Personalize seu estilo de perfil e credenciais no sistema
                         </p>
                     </div>
                     <button 
@@ -239,19 +237,19 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
                 {/* Conteúdo do Formulário */}
                 <div className="overflow-y-auto p-5 custom-scroll flex-1">
                     <form onSubmit={handleSave} className="space-y-5">
-                        {/* Seção do Avatar e Identificação (Sem exibição de e-mail) */}
+                        {/* Seção do Avatar e Identificação */}
                         <div className="flex flex-col items-center text-center p-4 bg-slate-50/60 dark:bg-slate-800/40 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
                             <div className="mb-2">
                                 <RoleAvatar 
                                     role={userRole} 
-                                    username={username || initialUsername} 
+                                    username={displayUsername} 
                                     avatarStyleId={selectedAvatarStyle} 
                                     size="w-20 h-20" 
                                 />
                             </div>
                             
                             <h3 className="text-base font-black text-slate-900 dark:text-slate-100">
-                                {username || initialUsername || 'Usuário'}
+                                {displayUsername}
                             </h3>
 
                             {/* Data de Ativação do Perfil (dia, mês e ano) */}
@@ -263,34 +261,18 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
 
                         {activeTab === 'general' ? (
                             <div className="space-y-4">
-                                {/* Nome de exibição */}
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                                        Nome de Exibição
-                                    </label>
-                                    <input 
-                                        type="text" 
-                                        value={username} 
-                                        onChange={e => setUsername(e.target.value)}
-                                        className="w-full text-xs p-2.5 border rounded-xl bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-semibold focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none" 
-                                        placeholder="Seu nome"
-                                        required
-                                    />
-                                </div>
-
-                                {/* Seletor de Estilos de Grão de Café */}
+                                {/* Seletor de Perfil */}
                                 <div>
                                     <div className="flex items-center justify-between mb-2">
-                                        <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                                            <Sparkles size={14} className="text-amber-500" />
-                                            <span>Estilo e Cor do Grão de Café</span>
+                                        <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                            Selecione o seu perfil
                                         </label>
                                         <span className="text-[10px] text-slate-400">
                                             {COFFEE_AVATAR_STYLES.length} opções disponíveis
                                         </span>
                                     </div>
 
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto custom-scroll p-1 border border-slate-200/80 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-900/50">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto custom-scroll p-1 border border-slate-200/80 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-900/50">
                                         {COFFEE_AVATAR_STYLES.map(style => {
                                             const isSelected = selectedAvatarStyle === style.id;
                                             return (
