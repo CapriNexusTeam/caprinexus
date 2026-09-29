@@ -1,6 +1,6 @@
 {
-  "version": "2026.09.28",
-  "buildId": "BUILD-1790684160294",
-  "buildTime": "2026-09-29T12:16:00.294Z",
-  "description": "Nova versão oficial do sistema TALOS publicada no servidor."
+  "version": "2026.09.29",
+  "buildId": "BUILD-1790705250000",
+  "buildTime": "2026-09-29T18:25:00.000Z",
+  "description": "Atualização do Header e Sidebar: Perfil no topo da barra lateral e CAPRI NEXUS no Header oficial."
 }

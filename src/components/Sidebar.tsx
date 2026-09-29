@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { LayoutDashboard, Users, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Wrench, Building2, ShieldAlert, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind } from 'lucide-react';
 import { UserRole, View, AppUser } from '../types';
 import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
-import { TalosBrainLogo } from './TalosBrainLogo';
 import RoleAvatar from './RoleAvatar';
 import { fetchUserFavoritesFromTurso, saveUserFavoritesToTurso } from '../services/tursoService';
 
@@ -647,28 +646,42 @@ const Sidebar: React.FC<SidebarProps> = ({
       return permittedItems[highlightedIndex]?.view === targetView;
     };
 
-    const handleLogoClick = (e?: React.MouseEvent) => {
-        if (e) {
-            e.preventDefault();
-            e.stopPropagation();
-        }
-        setOpenGroups({});
-        setView('welcome');
-    };
-
     return (
     <div ref={containerRef} className="flex flex-col h-full bg-white dark:bg-slate-900 min-h-0 overflow-hidden">
-        <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 shrink-0 flex items-center justify-between gap-2">
-          <button 
+        {/* Topo da Sidebar: Perfil do Usuário com avatar, nome, cargo e botão de perfil + Botão Fixar */}
+        <div className="px-3 py-2.5 border-b border-slate-200 dark:border-slate-800 shrink-0 flex items-center justify-between gap-2 bg-slate-50/80 dark:bg-slate-900/80">
+          <button
             type="button"
-            onClick={handleLogoClick}
-            className="flex items-center gap-2.5 text-slate-900 dark:text-slate-100 font-bold hover:opacity-80 transition-opacity text-left outline-none rounded-lg p-1 -m-1 cursor-pointer min-w-0"
-            title="Ir para a Tela Inicial (CAPRI NEXUS)"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (onOpenProfile) onOpenProfile();
+            }}
+            className="flex-1 min-w-0 text-left group flex items-center gap-2.5 p-1.5 rounded-xl hover:bg-white dark:hover:bg-slate-800/90 border border-transparent hover:border-slate-200/80 dark:hover:border-slate-700/80 transition-all cursor-pointer shadow-2xs hover:shadow-xs"
+            title="Abrir configurações de perfil"
+            aria-label="Abrir configurações de perfil"
           >
-            <TalosBrainLogo className="h-8 w-8 shrink-0" />
-            <span className="talos-brand-gradient text-xl font-black tracking-wider uppercase whitespace-nowrap leading-none">
-              CAPRI NEXUS
-            </span>
+            <div className="shrink-0 relative">
+              <RoleAvatar 
+                role={userRole} 
+                email={userEmail} 
+                username={user?.username || username} 
+              />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                {user?.username || username || userEmail.split('@')[0]}
+              </p>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 capitalize truncate">
+                  {ROLE_DISPLAY_NAMES[userRole] || 'Operador'}
+                </span>
+              </div>
+            </div>
+            <div className="p-1 rounded-lg text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 group-hover:bg-indigo-50 dark:group-hover:bg-indigo-950/50 transition-all shrink-0">
+              <Settings size={14} />
+            </div>
           </button>
 
           {onTogglePin && (
@@ -681,7 +694,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               }}
               title={isPinned ? "Desafixar barra lateral" : "Fixar barra lateral no sistema"}
               aria-label={isPinned ? "Desafixar barra lateral" : "Fixar barra lateral no sistema"}
-              className={`group flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all duration-200 cursor-pointer shrink-0 border ${
+              className={`group flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-semibold transition-all duration-200 cursor-pointer shrink-0 border ${
                 isPinned
                   ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-500 shadow-sm shadow-indigo-500/25 ring-2 ring-indigo-400/30'
                   : 'bg-slate-100/90 hover:bg-indigo-50 dark:bg-slate-800/80 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 border-slate-200 dark:border-slate-700/80 hover:border-indigo-300 dark:hover:border-indigo-500/40 shadow-2xs'
@@ -887,42 +900,6 @@ const Sidebar: React.FC<SidebarProps> = ({
             ))}
           </AccordionGroup>
         </nav>
-
-        {/* Rodapé Oficial: Perfil do Usuário com Café, Nome e Acesso Rápido */}
-        <div className="p-3 border-t border-slate-200 dark:border-slate-800 shrink-0 bg-slate-50/80 dark:bg-slate-900/80">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              if (onOpenProfile) onOpenProfile();
-            }}
-            className="w-full text-left group flex items-center gap-3 p-2 rounded-xl hover:bg-white dark:hover:bg-slate-800/90 border border-slate-200/60 dark:border-slate-700/60 hover:border-indigo-400/40 dark:hover:border-indigo-500/40 transition-all cursor-pointer shadow-xs hover:shadow-md"
-            title="Abrir configurações de perfil"
-          >
-            <div className="shrink-0 relative">
-              <RoleAvatar 
-                role={userRole} 
-                email={userEmail} 
-                username={user?.username || username} 
-              />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                {user?.username || username || userEmail.split('@')[0]}
-              </p>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 capitalize truncate">
-                  {ROLE_DISPLAY_NAMES[userRole] || 'Operador'}
-                </span>
-              </div>
-            </div>
-            <div className="p-1.5 rounded-lg text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 group-hover:bg-indigo-50 dark:group-hover:bg-indigo-950/50 transition-all shrink-0">
-              <Settings size={15} />
-            </div>
-          </button>
-        </div>
     </div>
     );
 };

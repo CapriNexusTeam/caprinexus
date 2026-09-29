@@ -1,6 +1,7 @@
 import React from 'react';
 import { Menu, Bell } from 'lucide-react';
 import { UserRole, View } from '../types';
+import { TalosBrainLogo } from './TalosBrainLogo';
 
 interface HeaderProps {
     isWelcome: boolean;
@@ -20,6 +21,7 @@ interface HeaderProps {
 const Header: React.FC<HeaderProps> = ({
     isWelcome,
     setSidebarOpen,
+    setView,
     toggleNotificationPanel,
     unreadNotificationCount = 0
 }) => {
@@ -32,8 +34,8 @@ const Header: React.FC<HeaderProps> = ({
 
     return (
         <header className={`flex items-center justify-between px-6 ${headerClass}`}>
-            {/* Left Side: Apenas o Botão de Menu de Navegação */}
-            <div className="flex items-center gap-4 pointer-events-auto">
+            {/* Left Side: Botão de Menu de Navegação + Logo CAPRI NEXUS */}
+            <div className="flex items-center gap-3.5 pointer-events-auto">
                 <div 
                     className={`talos-menu-btn-container ${isWelcome ? 'is-welcome' : ''}`}
                 >
@@ -48,6 +50,23 @@ const Header: React.FC<HeaderProps> = ({
                         <Menu size={24} />
                     </button>
                 </div>
+
+                {/* Logo CAPRI NEXUS Oficial com Ícone do Cérebro */}
+                <button
+                    type="button"
+                    onClick={(e) => {
+                        e.preventDefault();
+                        if (setView) setView('welcome');
+                    }}
+                    className="flex items-center gap-2.5 text-left outline-none rounded-lg p-1 -m-1 cursor-pointer transition-opacity hover:opacity-85 group"
+                    title="Ir para a Tela Inicial (CAPRI NEXUS)"
+                    aria-label="CAPRI NEXUS - Ir para a Tela Inicial"
+                >
+                    <TalosBrainLogo className="h-8 w-8 shrink-0 transition-transform duration-200 group-hover:scale-105" />
+                    <span className="talos-brand-gradient text-xl font-black tracking-wider uppercase whitespace-nowrap leading-none">
+                        CAPRI NEXUS
+                    </span>
+                </button>
             </div>
 
             {/* Right Side: Apenas o Botão de Notificações com Sininho e Quantidade */}
