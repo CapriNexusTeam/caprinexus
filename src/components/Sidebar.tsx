@@ -225,11 +225,11 @@ const AccordionGroup: React.FC<AccordionGroupProps> = ({
   const style = ACCENT_STYLES[accentColor] || ACCENT_STYLES.amber;
 
   return (
-    <div className={`transition-all rounded-xl border border-slate-200/70 dark:border-slate-800/80 p-1 mb-2 bg-slate-50/50 dark:bg-slate-900/60 shadow-2xs ${style.containerBorder}`}>
+    <div className={`rounded-xl border border-slate-200/70 dark:border-slate-800/80 p-1 mb-2 bg-slate-50/50 dark:bg-slate-900/60 shadow-2xs ${style.containerBorder}`}>
       <button
         type="button"
         onClick={onToggle}
-        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[11px] font-bold uppercase tracking-wide transition-all cursor-pointer select-none group ${
+        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[11px] font-bold uppercase tracking-wide cursor-pointer select-none group ${
           isOpen
             ? `${style.activeBg} ${style.activeText} border-l-4 ${style.activeBorder} shadow-2xs`
             : hasActiveChild
@@ -238,13 +238,13 @@ const AccordionGroup: React.FC<AccordionGroupProps> = ({
         }`}
       >
         <div className="flex items-center gap-2 min-w-0">
-          <span className={`transition-transform duration-200 shrink-0 ${
+          <span className={`shrink-0 ${
             isOpen ? style.activeText : `text-slate-400 ${style.hoverText}`
           }`}>
             {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
           </span>
           {icon && (
-            <span className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${style.iconBox}`}>
+            <span className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${style.iconBox}`}>
               {icon}
             </span>
           )}
@@ -468,8 +468,8 @@ const Sidebar: React.FC<SidebarProps> = ({
         return next;
       });
 
-      // Abre exclusivamente a categoria de favoritos para feedback visual imediato
-      setOpenGroups({ favoritos: true });
+      // Mantém a categoria atual aberta e garante que Favoritos também fique aberto
+      setOpenGroups(prev => ({ ...prev, favoritos: true }));
     };
 
     // Reordenar itens favoritados (subir na lista)
@@ -691,23 +691,25 @@ const Sidebar: React.FC<SidebarProps> = ({
             className="flex-1 min-h-0 p-2 space-y-1 sidebar-scroll overflow-y-auto overscroll-contain"
             style={{ overscrollBehavior: 'contain' }}
         >
-          {/* SEÇÃO FAVORITOS (Fixada no topo quando houver itens favoritados pelo usuário) */}
-          {favoriteItems.length > 0 && (
-            <AccordionGroup 
-              title="Favoritos" 
-              accentColor="amber"
-              icon={<Star size={15} className="fill-amber-400 text-amber-500" />}
-              isOpen={isGroupOpen('favoritos')}
-              onToggle={() => toggleGroup('favoritos')}
-              hasActiveChild={favoriteItems.some(item => item.view === view)}
-              badge={
+          {/* SEÇÃO FAVORITOS (Fixada no topo - atalho permanente) */}
+          <AccordionGroup 
+            title="Favoritos" 
+            accentColor="amber"
+            icon={<Star size={15} className="fill-amber-400 text-amber-500" />}
+            isOpen={isGroupOpen('favoritos')}
+            onToggle={() => toggleGroup('favoritos')}
+            hasActiveChild={favoriteItems.some(item => item.view === view)}
+            badge={
+              favoriteItems.length > 0 ? (
                 <span className="inline-flex items-center gap-1 text-[9px] font-black text-amber-700 dark:text-amber-300 bg-amber-200/60 dark:bg-amber-900/50 px-2 py-0.5 rounded-full border border-amber-400/40 dark:border-amber-600/40">
                   <Star size={10} className="fill-amber-500 text-amber-500" />
                   {favoriteItems.length}
                 </span>
-              }
-            >
-              {favoriteItems.map((item, index) => (
+              ) : null
+            }
+          >
+            {favoriteItems.length > 0 ? (
+              favoriteItems.map((item, index) => (
                 <NavItem
                   key={`fav-${item.view}`}
                   icon={item.icon}
@@ -726,9 +728,13 @@ const Sidebar: React.FC<SidebarProps> = ({
                     setView(item.view); 
                   }}
                 />
-              ))}
-            </AccordionGroup>
-          )}
+              ))
+            ) : (
+              <div className="py-2.5 px-3 text-[11px] text-slate-400 dark:text-slate-500 italic text-center rounded-lg bg-slate-100/50 dark:bg-slate-800/40">
+                Nenhum favorito selecionado.
+              </div>
+            )}
+          </AccordionGroup>
 
           <AccordionGroup 
             title="Gestão" 
@@ -736,9 +742,9 @@ const Sidebar: React.FC<SidebarProps> = ({
             icon={<Briefcase size={15} />}
             isOpen={isGroupOpen('gestao')}
             onToggle={() => toggleGroup('gestao')}
-            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'gestao' && i.view === view && !favorites.includes(i.view))}
+            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'gestao' && i.view === view)}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'gestao' && hasPermission(userOrRole, i.view) && !favorites.includes(i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'gestao' && hasPermission(userOrRole, i.view)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -759,9 +765,9 @@ const Sidebar: React.FC<SidebarProps> = ({
             icon={<Warehouse size={15} />}
             isOpen={isGroupOpen('operacoes_armazem')}
             onToggle={() => toggleGroup('operacoes_armazem')}
-            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_armazem' && i.view === view && !favorites.includes(i.view))}
+            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_armazem' && i.view === view)}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_armazem' && hasPermission(userOrRole, i.view) && !favorites.includes(i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_armazem' && hasPermission(userOrRole, i.view)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -782,9 +788,9 @@ const Sidebar: React.FC<SidebarProps> = ({
             icon={<Coffee size={15} />}
             isOpen={isGroupOpen('operacoes_classificacao')}
             onToggle={() => toggleGroup('operacoes_classificacao')}
-            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_classificacao' && i.view === view && !favorites.includes(i.view))}
+            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_classificacao' && i.view === view)}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_classificacao' && hasPermission(userOrRole, i.view) && !favorites.includes(i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_classificacao' && hasPermission(userOrRole, i.view)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -805,9 +811,9 @@ const Sidebar: React.FC<SidebarProps> = ({
             icon={<Scale size={15} />}
             isOpen={isGroupOpen('operacoes_balanca')}
             onToggle={() => toggleGroup('operacoes_balanca')}
-            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_balanca' && i.view === view && !favorites.includes(i.view))}
+            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_balanca' && i.view === view)}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_balanca' && hasPermission(userOrRole, i.view) && !favorites.includes(i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_balanca' && hasPermission(userOrRole, i.view)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -828,9 +834,9 @@ const Sidebar: React.FC<SidebarProps> = ({
             icon={<Wrench size={15} />}
             isOpen={isGroupOpen('manutencao')}
             onToggle={() => toggleGroup('manutencao')}
-            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'manutencao' && i.view === view && !favorites.includes(i.view))}
+            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'manutencao' && i.view === view)}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'manutencao' && hasPermission(userOrRole, i.view) && !favorites.includes(i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'manutencao' && hasPermission(userOrRole, i.view)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -851,9 +857,9 @@ const Sidebar: React.FC<SidebarProps> = ({
             icon={<Shield size={15} />}
             isOpen={isGroupOpen('admin')}
             onToggle={() => toggleGroup('admin')}
-            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'admin' && i.view === view && !favorites.includes(i.view))}
+            hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'admin' && i.view === view)}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'admin' && hasPermission(userOrRole, i.view) && !favorites.includes(i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'admin' && hasPermission(userOrRole, i.view)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
