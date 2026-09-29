@@ -1,8 +1,10 @@
 export type ServiceCategory = 
   | 'DESCARGA'
   | 'CARGA'
+  | 'REMOCAO'
   | 'ENSAQUE'
   | 'GRANEL'
+  | 'CAIXAS'
   | 'DIARIA_AJUDANTE'
   | 'HORA_EXTRA'
   | 'OUTROS';
@@ -10,25 +12,39 @@ export type ServiceCategory =
 export interface ServicePriceItem {
   code: string;
   name: string;
-  category: ServiceCategory;
-  unit: string; // 'SC' (saca), 'TON' (tonelada), 'DIA' (diária), 'HORA' (hora), 'UNID' (unidade), etc.
-  prices: {
-    2021: number;
-    2022: number;
-    2023: number;
-    2024: number;
-    2025: number;
-    2026: number;
-  };
+  category?: ServiceCategory;
+  unit: string; // 'SC' (saca), 'CX' (caixa), 'DIA' (diária), 'HORA' (hora), 'UNID' (unidade), etc.
+  operationalNumber?: number; // 1-14 para a visualização simplificada em Lançamentos/Resultado
+  isOperationalActive?: boolean; // Itens com uso ativo no dia a dia
+  is50Percent?: boolean; // Tarifa adicional de 50%
+  isDiarista?: boolean; // Serviços de diaristas/movimentadores
+  isEligibleBase?: boolean; // Serviços 'cheios' elegíveis para o custo_base do complemento
+  prices: Record<number, number>; // Ano -> Preço unitário (ex: 2021: 0.6500, 2026: 0.8820)
   description?: string;
   isAfter17hRate?: boolean;
 }
 
 export interface GuaranteedDailyRateConfig {
   year: number;
-  dailyRate: number; // R$ 213,25 em 2026
+  dailyRate: number; // R$ 213,2475 em 2026 (Serviço 15)
   inpcAdjustmentPercent: number; // Ex: 7.0% em 2026
+  cestaBasicaPercent?: number; // Ex: 0.0%
   notes?: string;
+}
+
+export interface YearAdjustmentConfig {
+  year: number;
+  cestaBasicaPct: number; // Cesta básica (%)
+  inpcPct: number; // INPC / Ajuste real (%)
+  notes?: string;
+}
+
+export interface MotorReajusteState {
+  years: number[]; // [2021, 2022, 2023, 2024, 2025, 2026]
+  activeYear: number; // Ano vigente padrão (ex: 2026)
+  yearConfigs: Record<number, YearAdjustmentConfig>; // Ano -> { cestaBasicaPct, inpcPct }
+  serviceOverrides: Record<number, Record<string, number>>; // Ano -> serviceName -> % de ajuste aplicado
+  basePrices: Record<string, number>; // serviceName -> Preço base de 2021
 }
 
 export interface CargoMovementRecord {
@@ -42,6 +58,7 @@ export interface CargoMovementRecord {
   unit: string;
   unitPrice: number;
   totalPrice: number;
+  sectorObservacao?: string; // Mapeamento automático (ex: "DESCARGA SAC.", "REMOÇÃO", "JOEL / RUSSO")
   isAfter17h?: boolean; // Operação realizada após as 17h (tarifa especial)
   workerNames?: string; // Nomes dos diaristas / ajudantes
   ticketOriginNumber?: string; // Número da etiqueta de campo F_060
@@ -62,24 +79,29 @@ export interface DayWeeklySummary {
     unitPrice: number;
     quantity: number;
     total: number;
+    isEligibleBase?: boolean;
+    isDiarista?: boolean;
   }[];
-  totalProduction: number; // Soma de quantidade × preço
-  totalWorkersOnDay: number; // Contagem de movimentadores alocados no dia
-  guaranteedDailyFloor: number; // totalWorkersOnDay × dailyRate
-  dailyComplement: number; // Max(0, guaranteedDailyFloor - totalProduction)
+  // Fórmulas Oficiais da Planilha:
+  totalProduction: number; // SOMA(custo_dia) de todos os serviços do dia
+  nColaboradoresForaDiaria: number; // MAIOR n_colaboradores entre registros com serviço não-diarista
+  custoBaseElegivel: number; // SOMA custo_dia dos serviços cheios elegíveis
+  valorDiariaMovimentador: number; // Valor unitário vigente do serviço 'diarista movimentador'
+  dailyComplement: number; // MAX(0, n_colab_fora_diaria * valor_diaria_movimentador - custo_base_elegivel)
   totalDayAmount: number; // totalProduction + dailyComplement
+  totalWorkersOnDay: number; // Contagem de colaboradores do dia
 }
 
 export interface WeeklyCalculationResult {
-  weekIdentifier: string; // Ex: "2026-W35" ou "25/08/2026 a 29/08/2026"
+  weekIdentifier: string; // Ex: "25/08/2026 a 29/08/2026"
   startDate: string;
   endDate: string;
   days: DayWeeklySummary[];
-  totalProductionWeekly: number;
-  totalComplementWeekly: number;
-  totalGeneralWeekly: number;
+  totalProductionWeekly: number; // Soma de produção da semana
+  totalComplementWeekly: number; // Soma de complementos da semana
+  totalGeneralWeekly: number; // Valor final da semana (Seg a Sex / Sáb)
   totalWorkersDaysWeekly: number;
-  totalVolumeMovementWeekly: number; // Soma de sacas / toneladas
+  totalVolumeMovementWeekly: number; // Soma de quantidades movimentadas
 }
 
 export interface FieldCargoTicket {
@@ -119,3 +141,4 @@ export interface CostSimulationItem {
   unit: string;
   unitPrice: number;
 }
+

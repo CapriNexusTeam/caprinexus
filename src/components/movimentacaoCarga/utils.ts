@@ -1,10 +1,23 @@
-﻿import {
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import {
   CargoMovementRecord,
   ServicePriceItem,
   DayWeeklySummary,
   WeeklyCalculationResult
 } from './types';
-import { MASTER_PRICE_TABLE, CURRENT_GUARANTEED_DAILY_RATE } from './mockData';
+import { MASTER_PRICE_TABLE, roundUp4 } from './mockData';
+
+export { roundUp4 };
+
+export const formatCurrency4 = (val: number): string => {
+  return new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+    minimumFractionDigits: 4,
+    maximumFractionDigits: 4
+  }).format(val || 0);
+};
 
 export const formatCurrency = (val: number): string => {
   return new Intl.NumberFormat('pt-BR', {
@@ -15,9 +28,9 @@ export const formatCurrency = (val: number): string => {
   }).format(val || 0);
 };
 
-export const formatNumber = (val: number): string => {
+export const formatNumber = (val: number, maxDecimals: number = 2): string => {
   return new Intl.NumberFormat('pt-BR', {
-    maximumFractionDigits: 2
+    maximumFractionDigits: maxDecimals
   }).format(val || 0);
 };
 
@@ -47,6 +60,73 @@ export const formatDateBr = (dateStr: string): string => {
   return dateStr;
 };
 
+// ============================================================================
+// REGRAS DE NEGÓCIO E CLASSIFICAÇÃO DE SERVIÇOS
+// ============================================================================
+
+// 1. Mapeamento Automático de Setor/Observação por serviço conforme especificação:
+// Remoção → "REMOÇÃO" / 50% → "REMOÇÃO 50% +"
+// Descarga sacaria → "DESCARGA SAC."
+// Emalar → "EMALAR"
+// Ensaque → "ENSAQUE" / 50% → "ENSAQUE 50% +"
+// Carga sacaria → "EMBARQUE" / 50% → "EMBARQUE 50% +"
+// Descarga a granel → "RECEBIMENTO" / 50% → "RECEBIMENTO 50% +"
+// Diaristas → "JOEL / RUSSO" / 50% → "JOEL / RUSSO 50% +"
+export const getServiceDefaultSectorObs = (serviceName: string): string => {
+  const lower = (serviceName || '').toLowerCase();
+  const is50 = lower.includes('50%') || lower.includes('extra 50%');
+
+  if (lower.includes('remoção')) {
+    return is50 ? 'REMOÇÃO 50% +' : 'REMOÇÃO';
+  }
+  if (lower.includes('descarga') && lower.includes('sacaria')) {
+    return is50 ? 'DESCARGA SAC. 50% +' : 'DESCARGA SAC.';
+  }
+  if (lower.includes('emalar')) {
+    return 'EMALAR';
+  }
+  if (lower.includes('ensaque')) {
+    return is50 ? 'ENSAQUE 50% +' : 'ENSAQUE';
+  }
+  if (lower.includes('carga') && (lower.includes('sacaria') || lower.includes('container') || lower.includes('bloco'))) {
+    return is50 ? 'EMBARQUE 50% +' : 'EMBARQUE';
+  }
+  if (lower.includes('granel')) {
+    return is50 ? 'RECEBIMENTO 50% +' : 'RECEBIMENTO';
+  }
+  if (lower.includes('diarista') || lower.includes('movimentador')) {
+    return is50 ? 'JOEL / RUSSO 50% +' : 'JOEL / RUSSO';
+  }
+  if (lower.includes('caixa')) {
+    return is50 ? 'CAIXAS 50% +' : 'CAIXAS';
+  }
+  return 'OPERACIONAL';
+};
+
+// Verifica se o serviço é de categoria Diarista / Ajudante / Movimentador
+export const isServiceDiarista = (serviceName: string): boolean => {
+  const lower = (serviceName || '').toLowerCase();
+  return lower.includes('diarista') || lower.includes('movimentador') || lower.includes('ganho mínimo');
+};
+
+// Verifica se o serviço é "cheio" elegível para compor o custo_base do complemento:
+// Serviços "cheios" (não-50%, não-diarista): remoção, descarga sacaria, emalar, ensaque, carga sacaria, descarga a granel.
+export const isServiceEligibleBase = (serviceName: string): boolean => {
+  const lower = (serviceName || '').toLowerCase();
+  const is50 = lower.includes('50%') || lower.includes('extra 50%');
+  if (is50) return false;
+  if (isServiceDiarista(serviceName)) return false;
+
+  return (
+    lower.includes('remoção') ||
+    (lower.includes('descarga') && lower.includes('sacaria')) ||
+    lower.includes('emalar') ||
+    lower.includes('ensaque') ||
+    (lower.includes('carga') && lower.includes('sacaria')) ||
+    lower.includes('granel')
+  );
+};
+
 // Obter os dias de uma semana de Segunda a Sexta (ou Sábado) baseando-se em uma data de referência
 export const getWeekDaysRange = (referenceDateStr: string, includeSaturday: boolean = false): string[] => {
   const [year, month, day] = referenceDateStr.split('-').map(Number);
@@ -73,19 +153,29 @@ export const getWeekDaysRange = (referenceDateStr: string, includeSaturday: bool
   return result;
 };
 
-// Calcula a Apuração Semanal (Grade RESULTADO)
+// ============================================================================
+// MOTOR DE APURAÇÃO SEMANAL (SEÇÃO 3 DA PLANILHA)
+// ============================================================================
 export const calculateWeeklyResult = (
   records: CargoMovementRecord[],
   weekDays: string[],
-  guaranteedDailyRate: number = CURRENT_GUARANTEED_DAILY_RATE,
   priceTable: ServicePriceItem[] = MASTER_PRICE_TABLE,
-  selectedYear: 2021 | 2022 | 2023 | 2024 | 2025 | 2026 = 2026
+  selectedYear: number = 2026,
+  customDiaristaRate?: number
 ): WeeklyCalculationResult => {
   let totalProductionWeekly = 0;
   let totalComplementWeekly = 0;
   let totalGeneralWeekly = 0;
   let totalWorkersDaysWeekly = 0;
   let totalVolumeMovementWeekly = 0;
+
+  // Valor unitário vigente do serviço "diarista movimentador" (serviço 15) no ano selecionado
+  const diaristaMovimentadorSrv = priceTable.find(s => 
+    s.name.toLowerCase().includes('diarista movimentador') && !s.name.toLowerCase().includes('hora extra') && !s.name.toLowerCase().includes('mínimo')
+  );
+  const valorDiariaMovimentador = customDiaristaRate !== undefined 
+    ? customDiaristaRate 
+    : (diaristaMovimentadorSrv ? (diaristaMovimentadorSrv.prices[selectedYear] || 213.2475) : 213.2475);
 
   const daysSummary: DayWeeklySummary[] = weekDays.map(dateStr => {
     const dayOfWeek = getDayOfWeekLabel(dateStr);
@@ -94,22 +184,41 @@ export const calculateWeeklyResult = (
     // Registros deste dia
     const dayRecords = records.filter(r => r.date === dateStr);
 
-    // Contagem de colaboradores do dia (máximo informado nos apontamentos do dia ou soma dos postos distintos)
-    // Na planilha, a regra de piso calcula a quantidade de colaboradores que trabalharam no dia
+    // Contagem de colaboradores do dia
     const totalWorkersOnDay = dayRecords.reduce((max, r) => Math.max(max, r.collaboratorsCount || 0), 0);
     totalWorkersDaysWeekly += totalWorkersOnDay;
 
     let dayProduction = 0;
+    let dayCustoBaseElegivel = 0;
 
-    // Calcular por cada tipo de serviço cadastrado
+    // Calcular por serviço pelo NOME (não por índice)
     const items = priceTable.map(srv => {
-      const srvRecords = dayRecords.filter(r => r.serviceCode === srv.code);
-      const qtySum = srvRecords.reduce((acc, curr) => acc + (Number(curr.quantity) || 0), 0);
-      const unitPrice = srv.prices[selectedYear] || 0;
+      const srvRecords = dayRecords.filter(r => 
+        (r.serviceName && r.serviceName.trim().toLowerCase() === srv.name.trim().toLowerCase()) ||
+        r.serviceCode === srv.code
+      );
+
+      const isDiarista = isServiceDiarista(srv.name);
+      const isEligible = isServiceEligibleBase(srv.name);
+
+      // qtd_dia(servico, dia) = SOMA(qtd_movimentada) dos registros do dia (ou n_colaboradores, para diaristas)
+      const qtySum = srvRecords.reduce((acc, curr) => {
+        const q = Number(curr.quantity) || 0;
+        if (isDiarista && q === 0 && (curr.collaboratorsCount || 0) > 0) {
+          return acc + curr.collaboratorsCount;
+        }
+        return acc + q;
+      }, 0);
+
+      const unitPrice = srv.prices[selectedYear] !== undefined ? srv.prices[selectedYear] : 0;
       const totalSrv = qtySum * unitPrice;
 
       dayProduction += totalSrv;
       totalVolumeMovementWeekly += qtySum;
+
+      if (isEligible) {
+        dayCustoBaseElegivel += totalSrv;
+      }
 
       return {
         serviceCode: srv.code,
@@ -117,21 +226,30 @@ export const calculateWeeklyResult = (
         unit: srv.unit,
         unitPrice,
         quantity: qtySum,
-        total: totalSrv
+        total: totalSrv,
+        isEligibleBase: isEligible,
+        isDiarista
       };
     });
 
-    const guaranteedDailyFloor = totalWorkersOnDay * guaranteedDailyRate;
-    // Se a produção for menor que o piso garantido do número de trabalhadores, gera complemento
-    const dailyComplement = dayProduction > 0 && totalWorkersOnDay > 0
-      ? Math.max(0, guaranteedDailyFloor - dayProduction)
-      : (totalWorkersOnDay > 0 && dayProduction === 0 ? guaranteedDailyFloor : 0);
+    // n_colaboradores_fora_diaria(dia) = MAIOR n_colaboradores entre registros do dia com serviço não-diarista
+    const nonDiaristaRecords = dayRecords.filter(r => !isServiceDiarista(r.serviceName));
+    const nColaboradoresForaDiaria = nonDiaristaRecords.length > 0
+      ? nonDiaristaRecords.reduce((max, r) => Math.max(max, r.collaboratorsCount || 0), 0)
+      : 0;
 
-    const totalDayAmount = dayProduction + dailyComplement;
+    // complemento_diaria(dia) = MAX(0; n_colaboradores_fora_diaria(dia) * valor_diária_movimentador - custo_base_elegivel(dia))
+    const complementoDiaria = nColaboradoresForaDiaria > 0
+      ? Math.max(0, nColaboradoresForaDiaria * valorDiariaMovimentador - dayCustoBaseElegivel)
+      : 0;
+
+    // total_dia_sem_complemento(dia) = soma de custo_dia de todos os serviços do dia
+    // valor_final_dia(dia) = total_dia_sem_complemento(dia) + complemento_diaria(dia)
+    const valorFinalDia = dayProduction + complementoDiaria;
 
     totalProductionWeekly += dayProduction;
-    totalComplementWeekly += dailyComplement;
-    totalGeneralWeekly += totalDayAmount;
+    totalComplementWeekly += complementoDiaria;
+    totalGeneralWeekly += valorFinalDia;
 
     return {
       date: dateStr,
@@ -139,10 +257,12 @@ export const calculateWeeklyResult = (
       formattedDate,
       items,
       totalProduction: dayProduction,
-      totalWorkersOnDay,
-      guaranteedDailyFloor,
-      dailyComplement,
-      totalDayAmount
+      nColaboradoresForaDiaria,
+      custoBaseElegivel: dayCustoBaseElegivel,
+      valorDiariaMovimentador,
+      dailyComplement: complementoDiaria,
+      totalDayAmount: valorFinalDia,
+      totalWorkersOnDay
     };
   });
 
@@ -163,6 +283,199 @@ export const calculateWeeklyResult = (
     totalWorkersDaysWeekly,
     totalVolumeMovementWeekly
   };
+};
+
+// ============================================================================
+// EXPORTAÇÃO DE RELATÓRIO PDF FORMATADO (SEÇÃO 3)
+// ============================================================================
+export const exportWeeklyResultToPdf = (
+  weeklyResult: WeeklyCalculationResult,
+  selectedYear: number = 2026,
+  supervisorName: string = 'Supervisão de Armazém & Logística'
+) => {
+  const doc = new jsPDF({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: 'a4'
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  
+  // Cabeçalho Oficial F_060
+  doc.setFillColor(15, 23, 42); // slate-900
+  doc.rect(0, 0, pageWidth, 24, 'F');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.setTextColor(255, 255, 255);
+  doc.text('CAPRICORNIO COFFEES • SISTEMA TALOS', 14, 10);
+
+  doc.setFontSize(9);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(203, 213, 225); // slate-300
+  doc.text(`F_060 • Apuração Semanal de Mão de Obra de Movimentação de Carga (${selectedYear})`, 14, 17);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(245, 158, 11); // amber-500
+  doc.text(`Período: ${weeklyResult.weekIdentifier}`, pageWidth - 14, 17, { align: 'right' });
+
+  // Tabela Serviços × Dias
+  const tableHeaders = [
+    'Nº',
+    'Serviço / Atividade',
+    'Unid.',
+    'Unit. (R$)',
+    ...weeklyResult.days.map(d => `${d.dayOfWeek.split('-')[0]}\n${d.formattedDate}`),
+    'Total Geral'
+  ];
+
+  // Serviços a exibir (ordenados, filtrando apenas ativos ou com dados)
+  const displayServices = MASTER_PRICE_TABLE;
+
+  const tableBody = displayServices.map(srv => {
+    const unitPrice = srv.prices[selectedYear] || 0;
+    let srvTotalQty = 0;
+    let srvTotalAmount = 0;
+
+    const dayCells = weeklyResult.days.map(day => {
+      const item = day.items.find(i => i.serviceName.trim().toLowerCase() === srv.name.trim().toLowerCase());
+      const qty = item ? item.quantity : 0;
+      const total = item ? item.total : 0;
+      srvTotalQty += qty;
+      srvTotalAmount += total;
+
+      if (qty === 0) return '—';
+      return `${formatNumber(qty)}\n${formatCurrency(total)}`;
+    });
+
+    const totalCell = srvTotalQty > 0
+      ? `${formatNumber(srvTotalQty)} ${srv.unit}\n${formatCurrency(srvTotalAmount)}`
+      : '—';
+
+    return [
+      srv.operationalNumber ? String(srv.operationalNumber) : srv.code,
+      srv.name,
+      srv.unit,
+      formatCurrency4(unitPrice),
+      ...dayCells,
+      totalCell
+    ];
+  });
+
+  // Linhas de Rodapé / Totais Oficiais
+  const rowProdSemComplemento = [
+    '',
+    'TOTAL PRODUÇÃO DIÁRIA (SEM COMPLEMENTO)',
+    '',
+    '',
+    ...weeklyResult.days.map(d => formatCurrency(d.totalProduction)),
+    formatCurrency(weeklyResult.totalProductionWeekly)
+  ];
+
+  const rowColabForaDiaria = [
+    '',
+    'Nº Colaboradores Não-Diarista (Maior da Equipe)',
+    '',
+    '',
+    ...weeklyResult.days.map(d => `${d.nColaboradoresForaDiaria} homem(ns)`),
+    '—'
+  ];
+
+  const rowCustoBase = [
+    '',
+    'Custo Base Elegível (Serviços Cheios)',
+    '',
+    '',
+    ...weeklyResult.days.map(d => formatCurrency(d.custoBaseElegivel)),
+    '—'
+  ];
+
+  const rowComplemento = [
+    '',
+    'COMPLEMENTO DE DIÁRIA (PISO GARANTIDO)',
+    '',
+    '',
+    ...weeklyResult.days.map(d => formatCurrency(d.dailyComplement)),
+    formatCurrency(weeklyResult.totalComplementWeekly)
+  ];
+
+  const rowValorFinalDia = [
+    '',
+    'VALOR FINAL DO DIA A PAGAR',
+    '',
+    '',
+    ...weeklyResult.days.map(d => formatCurrency(d.totalDayAmount)),
+    formatCurrency(weeklyResult.totalGeneralWeekly)
+  ];
+
+  autoTable(doc, {
+    startY: 28,
+    head: [tableHeaders],
+    body: [
+      ...tableBody,
+      rowProdSemComplemento,
+      rowColabForaDiaria,
+      rowCustoBase,
+      rowComplemento,
+      rowValorFinalDia
+    ],
+    theme: 'grid',
+    styles: {
+      fontSize: 6.5,
+      cellPadding: 1.5,
+      valign: 'middle'
+    },
+    headStyles: {
+      fillColor: [30, 41, 59],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+      halign: 'center'
+    },
+    columnStyles: {
+      0: { halign: 'center', cellWidth: 8 },
+      1: { cellWidth: 62 },
+      2: { halign: 'center', cellWidth: 10 },
+      3: { halign: 'right', cellWidth: 18 }
+    },
+    didParseCell: (data) => {
+      const rowIndex = data.row.index;
+      const totalRowsCount = tableBody.length + 5;
+      
+      // Destacar as últimas 5 linhas de totais
+      if (rowIndex === totalRowsCount - 5) {
+        data.cell.styles.fillColor = [241, 245, 249];
+        data.cell.styles.fontStyle = 'bold';
+      }
+      if (rowIndex === totalRowsCount - 2) {
+        // Complemento
+        data.cell.styles.fillColor = [238, 242, 255];
+        data.cell.styles.textColor = [67, 56, 202];
+        data.cell.styles.fontStyle = 'bold';
+      }
+      if (rowIndex === totalRowsCount - 1) {
+        // Valor Final
+        data.cell.styles.fillColor = [254, 243, 199];
+        data.cell.styles.textColor = [120, 53, 15];
+        data.cell.styles.fontStyle = 'bold';
+      }
+    }
+  });
+
+  // Assinaturas no rodapé
+  const finalY = (doc as any).lastAutoTable.finalY + 12;
+  if (finalY < 190) {
+    doc.setFontSize(8);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(100, 116, 139);
+
+    doc.line(20, finalY + 10, 90, finalY + 10);
+    doc.text('Encarregado / Conferente Doca', 30, finalY + 14);
+
+    doc.line(pageWidth - 90, finalY + 10, pageWidth - 20, finalY + 10);
+    doc.text(supervisorName, pageWidth - 80, finalY + 14);
+  }
+
+  doc.save(`apuracao_semanal_movimentacao_${weeklyResult.startDate}_${weeklyResult.endDate}.pdf`);
 };
 
 // Gerador de Texto Formatado de E-mail
@@ -209,7 +522,7 @@ export const exportCargoRecordsToCsv = (records: CargoMovementRecord[]) => {
     'ID',
     'Data',
     'Dia da Semana',
-    'Setor',
+    'Setor/Observação',
     'Código Serviço',
     'Descrição do Serviço',
     'Quantidade',
@@ -228,12 +541,12 @@ export const exportCargoRecordsToCsv = (records: CargoMovementRecord[]) => {
     r.id,
     r.date,
     r.dayOfWeek || '',
-    r.sector || '',
+    r.sectorObservacao || r.sector || '',
     r.serviceCode,
     `"${(r.serviceName || '').replace(/"/g, '""')}"`,
     r.quantity,
     r.unit,
-    r.unitPrice.toFixed(2),
+    r.unitPrice.toFixed(4),
     r.totalPrice.toFixed(2),
     r.collaboratorsCount,
     r.isAfter17h ? 'SIM' : 'NÃO',

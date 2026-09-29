@@ -1,7 +1,7 @@
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import { ModuleTabs } from '../ModuleTabs';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Calculator,
   FileSpreadsheet,
@@ -20,15 +20,16 @@ import {
 import {
   CargoMovementRecord,
   ServicePriceItem,
-  FieldCargoTicket
+  FieldCargoTicket,
+  MotorReajusteState
 } from './types';
 import {
-  MASTER_PRICE_TABLE,
-  GUARANTEED_DAILY_RATES,
   INITIAL_CARGO_RECORDS,
   INITIAL_FIELD_TICKETS,
-  CURRENT_GUARANTEED_DAILY_RATE
+  INITIAL_MOTOR_REAJUSTE_STATE,
+  buildServicePriceTable
 } from './mockData';
+import { getServiceDefaultSectorObs } from './utils';
 import { MovimentacaoResultadoTab } from './tabs/MovimentacaoResultadoTab';
 import { MovimentacaoRegistrosTab } from './tabs/MovimentacaoRegistrosTab';
 import { MovimentacaoTabelaPrecosTab } from './tabs/MovimentacaoTabelaPrecosTab';
@@ -38,11 +39,50 @@ import { MovimentacaoSimuladorTab } from './tabs/MovimentacaoSimuladorTab';
 import { NovoLancamentoModal } from './components/NovoLancamentoModal';
 import { NovaEtiquetaModal } from './components/NovaEtiquetaModal';
 
-
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 
 export const MovimentacaoCargaModuleView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('resultado');
+
+  // Estado do Motor de Reajuste (Histórico Anual e Índices com persistência local)
+  const [motorState, setMotorState] = useState<MotorReajusteState>(() => {
+    try {
+      const saved = localStorage.getItem('talos_motor_reajuste_state_v2');
+      if (saved) {
+        return JSON.parse(saved);
+      }
+    } catch (e) {
+      console.error('Erro ao ler estado do motor de reajuste:', e);
+    }
+    return INITIAL_MOTOR_REAJUSTE_STATE;
+  });
+
+  // Salva no localStorage sempre que o motor for alterado
+  const handleUpdateMotorState = (newState: MotorReajusteState) => {
+    setMotorState(newState);
+    try {
+      localStorage.setItem('talos_motor_reajuste_state_v2', JSON.stringify(newState));
+    } catch (e) {
+      console.error('Erro ao salvar estado do motor de reajuste:', e);
+    }
+  };
+
+  const handleResetMotorState = () => {
+    if (window.confirm('Deseja restaurar as taxas e índices oficiais do Motor de Reajuste?')) {
+      handleUpdateMotorState(INITIAL_MOTOR_REAJUSTE_STATE);
+    }
+  };
+
+  // Tabela Mestra de Serviços e Preços calculada dinamicamente a partir do Motor de Reajuste
+  const priceTable = useMemo(() => {
+    return buildServicePriceTable(motorState);
+  }, [motorState]);
+
+  // Diária do movimentador vigente (Item 15) no ano ativo
+  const diaristaMovimentadorSrv = priceTable.find(s =>
+    s.name.toLowerCase().includes('diarista movimentador') && !s.name.toLowerCase().includes('hora extra') && !s.name.toLowerCase().includes('mínimo')
+  );
+  const currentGuaranteedRate = diaristaMovimentadorSrv?.prices[motorState.activeYear] || 213.2475;
 
   // Registros sincronizados em tempo real no Cloud Firestore com carga instantânea (0ms)
   const {
@@ -71,15 +111,12 @@ export const MovimentacaoCargaModuleView: React.FC = () => {
     initialData: INITIAL_FIELD_TICKETS,
   });
 
-  // Tabela Mestra de Preços
-  const [priceTable, setPriceTable] = useState<ServicePriceItem[]>(MASTER_PRICE_TABLE);
-
   // Modais
   const [isRecordModalOpen, setIsRecordModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<CargoMovementRecord | null>(null);
   const [isTicketModalOpen, setIsTicketModalOpen] = useState(false);
 
-  // Handlers
+  // Handlers de registros
   const handleSaveRecord = async (newRec: CargoMovementRecord) => {
     const exists = records.some(r => r.id === newRec.id);
     if (exists) {
@@ -110,21 +147,28 @@ export const MovimentacaoCargaModuleView: React.FC = () => {
   };
 
   const handleConvertTicketToRecord = (ticket: FieldCargoTicket) => {
-    const srv = priceTable.find(s => s.code === ticket.serviceCode) || priceTable[0];
-    const unitPrice = srv.prices[2026] || 0;
+    // Vínculo obrigatório pelo nome do serviço
+    const srv = priceTable.find(s => 
+      (ticket.serviceName && s.name.trim().toLowerCase() === ticket.serviceName.trim().toLowerCase()) ||
+      s.code === ticket.serviceCode
+    ) || priceTable[0];
+
+    const unitPrice = srv.prices[motorState.activeYear] || 0;
     const totalPrice = (ticket.quantity || 0) * unitPrice;
+    const autoSector = getServiceDefaultSectorObs(srv.name);
 
     const newRecord: CargoMovementRecord = {
       id: `REG-${ticket.date}-${Date.now().toString().slice(-4)}`,
       date: ticket.date,
       dayOfWeek: '', // calculado no salvamento
-      serviceCode: ticket.serviceCode,
-      serviceName: ticket.serviceName,
+      serviceCode: srv.code,
+      serviceName: srv.name,
       quantity: ticket.quantity,
       collaboratorsCount: ticket.collaboratorsCount,
-      unit: ticket.unit,
+      unit: ticket.unit || srv.unit,
       unitPrice,
       totalPrice,
+      sectorObservacao: autoSector,
       sector: ticket.sector as any,
       isAfter17h: ticket.isAfter17h,
       ticketOriginNumber: `ETQ-${ticket.ticketNumber}`,
@@ -143,7 +187,7 @@ export const MovimentacaoCargaModuleView: React.FC = () => {
       await batchAddRecords(INITIAL_CARGO_RECORDS);
       await batchDeleteTickets(tickets.map(t => t.id));
       await batchAddTickets(INITIAL_FIELD_TICKETS);
-      setPriceTable(MASTER_PRICE_TABLE);
+      handleUpdateMotorState(INITIAL_MOTOR_REAJUSTE_STATE);
     }
   };
 
@@ -164,129 +208,131 @@ export const MovimentacaoCargaModuleView: React.FC = () => {
         {/* Top Banner Controlado SGQ F_060 */}
         <ModuleBanner
           title="Movimentação de Carga"
-          subtitle="Apuração e cálculo de remuneração da mão de obra terceirizada com garantia contratual de piso mínimo."
-          badgeText="F_060 • Ver.02"
+          subtitle="Motor de reajuste ano a ano, apuração semanal e garantia contratual de piso mínimo diário."
+          badgeText="F_060 • Ver.03"
           icon={<Calculator size={24} />}
           themeColor="cyan"
           backgroundImage="/movimentacao_carga_bg.jpg?v=2"
           actions={
-          <>
-            <button
-              onClick={handleResetToDefault}
-              className="p-2.5 text-slate-300 hover:text-white bg-slate-800/90 hover:bg-slate-700 rounded-xl transition-colors border border-slate-700 cursor-pointer shadow-sm"
-              title="Redefinir Dados F_060"
-            >
-              <RefreshCw size={16} />
-            </button>
-            <button
-              onClick={() => {
+            <>
+              <button
+                onClick={handleResetToDefault}
+                className="p-2.5 text-slate-300 hover:text-white bg-slate-800/90 hover:bg-slate-700 rounded-xl transition-colors border border-slate-700 cursor-pointer shadow-sm"
+                title="Redefinir Dados F_060"
+              >
+                <RefreshCw size={16} />
+              </button>
+              <button
+                onClick={() => {
+                  setEditingRecord(null);
+                  setIsRecordModalOpen(true);
+                }}
+                className="px-4 py-2 text-xs font-bold rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition-colors flex items-center gap-1.5 shadow-md shadow-cyan-500/20 cursor-pointer"
+              >
+                <Plus size={16} />
+                Novo Lançamento
+              </button>
+            </>
+          }
+        />
+
+        {/* Navigation Sub-Tabs Bar */}
+        <ModuleTabs
+          tabs={[
+            { id: 'resultado', label: 'RESULTADO (Apuração Semanal)', icon: Calculator },
+            { id: 'registros', label: 'REGISTROS (Lançamentos Diários)', icon: FileSpreadsheet, badge: records.length },
+            { id: 'tabela_precos', label: 'REAJUSTE DE VALORES (Motor Anual)', icon: DollarSign },
+            { id: 'simulador', label: 'SIMULADOR DE CUSTO', icon: Sparkles },
+            { id: 'etiqueta', label: 'ETIQUETA (Ficha de Doca)', icon: Tag, badge: tickets.length }
+          ]}
+          activeTab={activeTab}
+          onChange={(tabId) => setActiveTab(tabId)}
+          themeColor="cyan"
+        />
+
+        {/* Sub-Tabs Content Router */}
+        <div>
+          {activeTab === 'resultado' && (
+            <MovimentacaoResultadoTab
+              records={records}
+              priceTable={priceTable}
+              activeYear={motorState.activeYear}
+              onNavigateToTab={tabKey => setActiveTab(tabKey)}
+              onOpenNewRecordModal={() => {
                 setEditingRecord(null);
                 setIsRecordModalOpen(true);
               }}
-              className="px-4 py-2 text-xs font-bold rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition-colors flex items-center gap-1.5 shadow-md shadow-cyan-500/20 cursor-pointer"
-            >
-              <Plus size={16} />
-              Novo Lançamento
-            </button>
-          </>
-        }
-      />
+            />
+          )}
 
-      {/* Navigation Sub-Tabs Bar */}
-      <ModuleTabs
-        tabs={[
-          { id: 'resultado', label: 'RESULTADO (Apuração Semanal)', icon: Calculator },
-          { id: 'registros', label: 'REGISTROS (Lançamentos Diários)', icon: FileSpreadsheet, badge: records.length },
-          { id: 'tabela_precos', label: 'Plan1 (Tabela Mestra e INPC)', icon: DollarSign },
-          { id: 'etiqueta', label: 'ETIQUETA (Ficha de Doca)', icon: Tag, badge: tickets.length },
-          { id: 'simulador', label: 'SIMULADOR DE CUSTO', icon: Sparkles }
-        ]}
-        activeTab={activeTab}
-        onChange={(tabId) => setActiveTab(tabId)}
-        themeColor="cyan"
-      />
+          {activeTab === 'registros' && (
+            <MovimentacaoRegistrosTab
+              records={records}
+              priceTable={priceTable}
+              onOpenNewRecordModal={() => {
+                setEditingRecord(null);
+                setIsRecordModalOpen(true);
+              }}
+              onEditRecord={handleEditRecord}
+              onDeleteRecord={handleDeleteRecord}
+              onBatchDeleteRecords={handleBatchDeleteRecords}
+            />
+          )}
 
-      {/* Sub-Tabs Content Router */}
-      <div>
-        {activeTab === 'resultado' && (
-          <MovimentacaoResultadoTab
-            records={records}
-            priceTable={priceTable}
-            guaranteedDailyRate={CURRENT_GUARANTEED_DAILY_RATE}
-            onNavigateToTab={tabKey => setActiveTab(tabKey)}
-            onOpenNewRecordModal={d => {
-              setEditingRecord(null);
-              setIsRecordModalOpen(true);
-            }}
-          />
-        )}
+          {activeTab === 'tabela_precos' && (
+            <MovimentacaoTabelaPrecosTab
+              priceTable={priceTable}
+              motorState={motorState}
+              onUpdateMotorState={handleUpdateMotorState}
+              onResetMotorState={handleResetMotorState}
+            />
+          )}
 
-        {activeTab === 'registros' && (
-          <MovimentacaoRegistrosTab
-            records={records}
-            priceTable={priceTable}
-            onOpenNewRecordModal={() => {
-              setEditingRecord(null);
-              setIsRecordModalOpen(true);
-            }}
-            onEditRecord={handleEditRecord}
-            onDeleteRecord={handleDeleteRecord}
-            onBatchDeleteRecords={handleBatchDeleteRecords}
-          />
-        )}
+          {activeTab === 'simulador' && (
+            <MovimentacaoSimuladorTab
+              priceTable={priceTable}
+              activeYear={motorState.activeYear}
+            />
+          )}
 
-        {activeTab === 'tabela_precos' && (
-          <MovimentacaoTabelaPrecosTab
-            priceTable={priceTable}
-            guaranteedRates={GUARANTEED_DAILY_RATES}
-            onUpdatePriceTable={setPriceTable}
-          />
-        )}
+          {activeTab === 'email' && (
+            <MovimentacaoEmailTab
+              records={records}
+              priceTable={priceTable}
+              guaranteedDailyRate={currentGuaranteedRate}
+            />
+          )}
 
-        {activeTab === 'email' && (
-          <MovimentacaoEmailTab
-            records={records}
-            priceTable={priceTable}
-            guaranteedDailyRate={CURRENT_GUARANTEED_DAILY_RATE}
-          />
-        )}
+          {activeTab === 'etiqueta' && (
+            <MovimentacaoEtiquetaTab
+              tickets={tickets}
+              priceTable={priceTable}
+              onOpenNewTicketModal={() => setIsTicketModalOpen(true)}
+              onConvertTicketToRecord={handleConvertTicketToRecord}
+            />
+          )}
+        </div>
 
-        {activeTab === 'etiqueta' && (
-          <MovimentacaoEtiquetaTab
-            tickets={tickets}
-            priceTable={priceTable}
-            onOpenNewTicketModal={() => setIsTicketModalOpen(true)}
-            onConvertTicketToRecord={handleConvertTicketToRecord}
-          />
-        )}
+        {/* Modal Lançamento */}
+        <NovoLancamentoModal
+          isOpen={isRecordModalOpen}
+          onClose={() => {
+            setIsRecordModalOpen(false);
+            setEditingRecord(null);
+          }}
+          onSave={handleSaveRecord}
+          priceTable={priceTable}
+          activeYear={motorState.activeYear}
+          editingRecord={editingRecord}
+        />
 
-        {activeTab === 'simulador' && (
-          <MovimentacaoSimuladorTab
-            priceTable={priceTable}
-            guaranteedDailyRate={CURRENT_GUARANTEED_DAILY_RATE}
-          />
-        )}
-      </div>
-
-      {/* Modal Lançamento */}
-      <NovoLancamentoModal
-        isOpen={isRecordModalOpen}
-        onClose={() => {
-          setIsRecordModalOpen(false);
-          setEditingRecord(null);
-        }}
-        onSave={handleSaveRecord}
-        priceTable={priceTable}
-        editingRecord={editingRecord}
-      />
-
-      {/* Modal Etiqueta */}
-      <NovaEtiquetaModal
-        isOpen={isTicketModalOpen}
-        onClose={() => setIsTicketModalOpen(false)}
-        onSave={handleSaveTicket}
-        priceTable={priceTable}
-      />
+        {/* Modal Etiqueta */}
+        <NovaEtiquetaModal
+          isOpen={isTicketModalOpen}
+          onClose={() => setIsTicketModalOpen(false)}
+          onSave={handleSaveTicket}
+          priceTable={priceTable}
+        />
       </ModuleContainer>
     </div>
   );

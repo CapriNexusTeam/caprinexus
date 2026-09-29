@@ -17,7 +17,7 @@ import {
   ChevronDown
 } from 'lucide-react';
 import { CargoMovementRecord, ServicePriceItem } from '../types';
-import { formatCurrency, formatNumber, formatDateBr, exportCargoRecordsToCsv } from '../utils';
+import { formatCurrency, formatCurrency4, formatNumber, formatDateBr, exportCargoRecordsToCsv } from '../utils';
 
 interface MovimentacaoRegistrosTabProps {
   records: CargoMovementRecord[];
@@ -349,7 +349,7 @@ export const MovimentacaoRegistrosTab: React.FC<MovimentacaoRegistrosTabProps> =
 
                       <td className="py-3 px-3 whitespace-nowrap">
                         <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                          {rec.sector || 'OPERACIONAL'}
+                          {rec.sectorObservacao || rec.sector || 'OPERACIONAL'}
                         </span>
                       </td>
 
@@ -378,7 +378,7 @@ export const MovimentacaoRegistrosTab: React.FC<MovimentacaoRegistrosTabProps> =
                       </td>
 
                       <td className="py-3 px-3 text-right font-mono whitespace-nowrap text-slate-600 dark:text-slate-400">
-                        {formatCurrency(rec.unitPrice)}
+                        {formatCurrency4(rec.unitPrice)}
                       </td>
 
                       <td className="py-3 px-3 text-right font-mono whitespace-nowrap font-bold text-emerald-600 dark:text-emerald-400">

@@ -42,9 +42,9 @@ export const MovimentacaoEmailTab: React.FC<MovimentacaoEmailTabProps> = ({
   const weeklyResult: WeeklyCalculationResult = calculateWeeklyResult(
     records,
     weekDays,
-    guaranteedDailyRate,
     priceTable,
-    CURRENT_YEAR as any
+    CURRENT_YEAR,
+    guaranteedDailyRate
   );
 
   const emailBodyText = generateWeeklyEmailText(weeklyResult, senderName);
