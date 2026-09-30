@@ -1,6 +1,6 @@
 {
   "version": "2026.09.30",
-  "buildId": "BUILD-1790781700000",
-  "buildTime": "2026-09-30T15:02:00.000Z",
-  "description": "Fila de Maquinação: Ajustes no Cabeçalho (marca à esquerda, data centralizada e relógio à direita), título do painel centralizado, Card Principal com posição no topo e status abaixo + Guia/Cliente à frente, e Cards da Sequência com Guia destacada, Cliente no rodapé, Sacas à frente e Status simples sem badge abaixo das sacas com pulso em execução."
+  "buildId": "BUILD-1790782400000",
+  "buildTime": "2026-09-30T15:14:00.000Z",
+  "description": "Fila de Maquinação: Card Principal com blocos Posição/Status equalizados e rótulo GUIA: com cliente em fonte ampliada; Seção com contador integrado no título (SEQUÊNCIA PROGRAMADA DA FILA — X GUIAS); Cards da Fila com divisão superior meio a meio (#Posição + Guia | Sacas + Status) e rodapé centralizado com CLIENTE: [Nome]."
 }
