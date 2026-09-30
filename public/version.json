@@ -1,6 +1,6 @@
 {
   "version": "2026.09.30",
-  "buildId": "BUILD-1790777500000",
-  "buildTime": "2026-09-30T14:10:00.000Z",
-  "description": "Fila de Maquinação: Ajustes finais na Dashboard de Apresentação TV (ordenação estrita crescente #973 a #991 da esquerda para a direita, cabeçalho alinhado com cérebro + marca + tempo real e subtítulo abaixo, destaque aumentado nos indicadores superiores, guia em execução com status verde pulsante sem borda e identificação horizontal GUIA RC051826 · CAPRICORNIO, preenchimento total do espaço vertical sem scroll)."
+  "buildId": "BUILD-1790778000000",
+  "buildTime": "2026-09-30T14:37:00.000Z",
+  "description": "Fila de Maquinação: Novo layout industrial da Dashboard de Apresentação TV (100% da tela sem restrição de largura, subtítulo independente em linha própria, novo layout em 3 linhas nos cards da sequência: #Posição Guia / Cliente / Sacas + Status, sincronização em espelho com a fila real e aproveitamento vertical harmônico sem scroll)."
 }
