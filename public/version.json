@@ -1,6 +1,6 @@
 {
   "version": "2026.09.30",
-  "buildId": "BUILD-1790781300000",
-  "buildTime": "2026-09-30T14:56:00.000Z",
-  "description": "Fila de Maquinação: Remoção de contornos dos números (badges limpos e elegantes), remoção de (Fila) na aba Sequência de Rebenefício, padronização visual e cronológica de datas (DD/MM/AAAA) sem alterar banco, e consistência total dos filtros e ordenação na opção Todos."
+  "buildId": "BUILD-1790781700000",
+  "buildTime": "2026-09-30T15:02:00.000Z",
+  "description": "Fila de Maquinação: Ajustes no Cabeçalho (marca à esquerda, data centralizada e relógio à direita), título do painel centralizado, Card Principal com posição no topo e status abaixo + Guia/Cliente à frente, e Cards da Sequência com Guia destacada, Cliente no rodapé, Sacas à frente e Status simples sem badge abaixo das sacas com pulso em execução."
 }
