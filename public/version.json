@@ -1,6 +1,6 @@
 {
   "version": "2026.09.30",
-  "buildId": "BUILD-1790773000000",
-  "buildTime": "2026-09-30T12:57:00.000Z",
-  "description": "Fila de Maquinação: Redesign completo do Dashboard de Apresentação em Tela Cheia para TV (sem rolagem/scroll), identidade oficial CAPRI NEXUS com o cérebro animado e onda dourada/cinza, 5 indicadores principais (média 30 dias oficial, fila, capacidade, guias), destaque centralizado Volume -> Início -> Previsão de término, e sequência programada compacta de alta legibilidade."
+  "buildId": "BUILD-1790776200000",
+  "buildTime": "2026-09-30T13:49:00.000Z",
+  "description": "Fila de Maquinação: Ajustes no Modo Apresentação TV (createPortal sem sobreposição do cabeçalho global, data e hora aumentadas lado a lado, remoção de botões e textos desnecessários, CAPRICORNIO sem acento, bloco centralizado de execução, preenchimento total do espaço pela sequência sem scroll)."
 }
