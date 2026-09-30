@@ -627,7 +627,7 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
               }`}
             >
               <Droplets size={14} />
-              <span>1. Medições (mm)</span>
+              <span>Medições (mm)</span>
               {registrosPluv.length > 0 && (
                 <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${subVisao === 'registros' ? 'bg-white/20' : 'bg-slate-300 dark:bg-slate-600'}`}>
                   {registrosPluv.length}
@@ -645,7 +645,7 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
               }`}
             >
               <Sun size={14} />
-              <span>2. Calendário Meteorológico</span>
+              <span>Calendário Meteorológico</span>
             </button>
 
             <button
@@ -658,7 +658,7 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
               }`}
             >
               <TrendingUp size={14} />
-              <span>3. Cruzamento Chuva x Goteiras</span>
+              <span>Cruzamento Chuva x Goteiras</span>
             </button>
           </div>
 
