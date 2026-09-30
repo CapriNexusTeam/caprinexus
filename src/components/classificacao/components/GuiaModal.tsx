@@ -28,7 +28,8 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
     previsaoTermino: '',
     dataTermino: '',
     status: 'Pendente',
-    observacoes: ''
+    observacoes: '',
+    necessarioLimparLinha: false
   });
 
   useEffect(() => {
@@ -43,7 +44,8 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
         previsaoTermino: normalizarDataParaIso(editingGuia.previsaoTermino, editingGuia.numeroGuia) || editingGuia.previsaoTermino || '',
         dataTermino: normalizarDataParaIso(editingGuia.dataTermino, editingGuia.numeroGuia) || editingGuia.dataTermino || '',
         status: editingGuia.status || 'Pendente',
-        observacoes: editingGuia.observacoes || ''
+        observacoes: editingGuia.observacoes || '',
+        necessarioLimparLinha: Boolean(editingGuia.necessarioLimparLinha)
       });
     } else {
       setFormData({
@@ -56,7 +58,8 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
         previsaoTermino: '',
         dataTermino: '',
         status: 'Pendente',
-        observacoes: ''
+        observacoes: '',
+        necessarioLimparLinha: false
       });
     }
   }, [editingGuia, isOpen]);
@@ -289,11 +292,28 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
               />
             </div>
 
-            {/* Observações */}
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Observações / Detalhes do Lote
-              </label>
+            {/* Observações e Flag de Limpeza de Linha */}
+            <div className="sm:col-span-2 space-y-1.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Observações / Detalhes do Lote
+                </label>
+                <label className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border cursor-pointer transition-all select-none ${
+                  formData.necessarioLimparLinha
+                    ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-400 dark:border-rose-600 text-rose-700 dark:text-rose-300 shadow-xs'
+                    : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
+                }`}>
+                  <input
+                    type="checkbox"
+                    checked={!!formData.necessarioLimparLinha}
+                    onChange={e => setFormData({ ...formData, necessarioLimparLinha: e.target.checked })}
+                    className="w-4 h-4 rounded text-rose-600 focus:ring-rose-500 border-slate-300 dark:border-slate-600 cursor-pointer accent-rose-600"
+                  />
+                  <span className="text-xs font-bold">
+                    Necessário limpar a linha para receber este lote
+                  </span>
+                </label>
+              </div>
               <textarea
                 rows={2}
                 value={formData.observacoes || ''}

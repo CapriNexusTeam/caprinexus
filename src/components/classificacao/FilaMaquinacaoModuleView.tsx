@@ -280,6 +280,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
           dataTermino: gNova.dataTermino !== undefined ? gNova.dataTermino : guiaExistente.dataTermino,
           status: gNova.status || guiaExistente.status,
           observacoes: gNova.observacoes !== undefined ? gNova.observacoes : guiaExistente.observacoes,
+          necessarioLimparLinha: gNova.necessarioLimparLinha !== undefined ? gNova.necessarioLimparLinha : guiaExistente.necessarioLimparLinha,
           atualizadoEm: new Date().toISOString()
         };
         mapaGuias.set(numLimpo, mesclada);

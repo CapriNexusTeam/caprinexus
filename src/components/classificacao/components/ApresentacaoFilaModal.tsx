@@ -454,6 +454,16 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                         {guiaPrincipalExecucao.certificado}
                       </span>
                     )}
+
+                    {guiaPrincipalExecucao.necessarioLimparLinha && (
+                      <span className="inline-flex items-center gap-1.5 mt-2 px-3 py-1 rounded-full bg-rose-500/20 text-rose-400 text-xs sm:text-sm font-black border border-rose-500/60 uppercase tracking-wider animate-pulse shadow-[0_0_12px_rgba(244,63,94,0.4)] mx-auto">
+                        <span className="relative flex h-2 w-2 shrink-0">
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                          <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
+                        </span>
+                        <span>NECESSÁRIO LIMPAR A LINHA</span>
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -536,6 +546,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
               guiasAtivas.map((g, idx) => {
                 const isExec = g.status === 'Em execução';
                 const posicao = g.ordem || idx + 1;
+                const isLimparLinha = Boolean(g.necessarioLimparLinha);
 
                 return (
                   <div
@@ -543,6 +554,8 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                     className={`flex flex-col justify-between p-2.5 sm:p-3 rounded-xl sm:rounded-2xl transition-all w-full shrink-0 md:shrink md:h-full min-h-0 ${
                       isExec
                         ? 'bg-gradient-to-br from-emerald-950/80 via-slate-900 to-emerald-950/60 border-2 border-emerald-500 text-white shadow-xl shadow-emerald-500/25 ring-2 ring-emerald-500/50'
+                        : isLimparLinha
+                        ? 'bg-gradient-to-br from-purple-950/40 via-slate-950 to-slate-950 border-2 border-purple-500 text-slate-200 shadow-xl shadow-purple-500/25 ring-2 ring-purple-500/50 animate-pulse'
                         : 'bg-slate-950/90 border-2 border-amber-500/80 hover:border-amber-400 text-slate-200 shadow-md shadow-amber-500/10'
                     }`}
                   >
@@ -608,16 +621,34 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                       </div>
                     </div>
 
-                    {/* Rodapé (Cliente): Ajustado para não estourar no celular */}
+                    {/* Rodapé (Cliente à esquerda + Aviso em vermelho pulsante se necessário limpar a linha) */}
                     <div
-                      className={`pt-1 sm:pt-1.5 mt-1 border-t text-center flex items-center justify-center min-w-0 ${
-                        isExec ? 'border-emerald-500/30' : 'border-amber-500/20'
+                      className={`pt-1 sm:pt-1.5 mt-1 border-t flex items-center justify-between gap-2 min-w-0 ${
+                        isExec 
+                          ? 'border-emerald-500/30' 
+                          : isLimparLinha 
+                          ? 'border-purple-500/40' 
+                          : 'border-amber-500/20'
                       }`}
                     >
-                      <span className="text-xs sm:text-sm lg:text-base font-mono uppercase tracking-wider truncate w-full text-center leading-tight">
-                        <span className="text-slate-400 font-bold mr-1.5 text-[10px] sm:text-xs">CLIENTE:</span>
-                        <span className="text-white font-black">{normalizarCliente(g.depositante)}</span>
-                      </span>
+                      <div className="flex items-center gap-1.5 min-w-0 truncate text-left">
+                        <span className="text-slate-400 font-bold mr-0.5 text-[10px] sm:text-xs shrink-0 font-mono">CLIENTE:</span>
+                        <span className="text-white font-black text-xs sm:text-sm lg:text-base font-mono uppercase tracking-wider truncate">
+                          {normalizarCliente(g.depositante)}
+                        </span>
+                      </div>
+
+                      {isLimparLinha && (
+                        <div className="shrink-0 flex items-center gap-1 sm:gap-1.5 px-2 py-0.5 rounded-md bg-rose-500/20 border border-rose-500/50 animate-pulse shadow-[0_0_10px_rgba(244,63,94,0.35)]">
+                          <span className="relative flex h-2 w-2 shrink-0">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                            <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
+                          </span>
+                          <span className="text-[9px] xs:text-[10px] sm:text-xs font-black font-mono tracking-wider text-rose-400 uppercase whitespace-nowrap drop-shadow-[0_0_8px_rgba(244,63,94,0.4)]">
+                            NECESSÁRIO LIMPAR A LINHA
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 );

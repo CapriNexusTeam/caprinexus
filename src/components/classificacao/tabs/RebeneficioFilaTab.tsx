@@ -351,6 +351,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         'Previsão de Término': g.previsaoTermino || '',
         'Data de Término': g.dataTermino || '',
         'Status': g.status,
+        'Limpar Linha': g.necessarioLimparLinha ? 'SIM' : 'NÃO',
         'Observações': g.observacoes || ''
       }));
 
@@ -365,6 +366,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         { wch: 18 }, // Previsão Término
         { wch: 18 }, // Data Término
         { wch: 16 }, // Status
+        { wch: 16 }, // Limpar Linha
         { wch: 30 }  // Observações
       ];
 
@@ -456,6 +458,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         const rawStatus = row['Status'] || row['STATUS'] || 'Pendente';
         const rawProducao = row['Produção do dia'] || row['Producao do dia'] || row['Produção'] || 0;
         const rawDataProd = row['Data'] || row['DATA'] || '';
+        const rawLimparLinha = row['Limpar Linha'] || row['Limpar linha'] || row['Necessário Limpar Linha'] || row['LimparLinha'] || '';
         const rawObs = row['Observações'] || row['Observacoes'] || row['Obs'] || '';
 
         if (!numeroGuia || !String(numeroGuia).trim()) continue;
@@ -490,6 +493,10 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
           parsedDataTermino = parsedPrevisao || getHojeStr();
         }
         const parsedDataProd = rawDataProd ? parseExcelDate(rawDataProd) : undefined;
+        const limparLinhaBool = String(rawLimparLinha).trim().toUpperCase() === 'SIM' || 
+          String(rawLimparLinha).trim().toUpperCase() === 'S' || 
+          String(rawLimparLinha).trim().toUpperCase() === 'TRUE' || 
+          rawLimparLinha === true;
 
         parsedGuias.push({
           depositante: String(depositante).trim() || 'Depositante não informado',
@@ -503,6 +510,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
           status: statusFinal,
           producaoDia: rawProducao ? Number(rawProducao) : undefined,
           dataProducao: parsedDataProd,
+          necessarioLimparLinha: limparLinhaBool || undefined,
           observacoes: rawObs ? String(rawObs).trim() : undefined,
           criadoEm: new Date().toISOString()
         });
@@ -1007,15 +1015,31 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                         </div>
                       </td>
 
-                      {/* 11. Observações */}
-                      <td className="py-3 px-4 max-w-[220px] border-r border-slate-100 dark:border-slate-800/60">
-                        {guia.observacoes ? (
-                          <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate block" title={guia.observacoes}>
-                            {guia.observacoes}
-                          </span>
-                        ) : (
-                          <span className="text-slate-400 dark:text-slate-600 select-none">-</span>
-                        )}
+                      {/* 11. Observações com Alerta Visual em Vermelho Pulsante para Limpeza de Linha */}
+                      <td className="py-3 px-4 max-w-[280px] border-r border-slate-100 dark:border-slate-800/60">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {guia.necessarioLimparLinha && (
+                            <span
+                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-500/15 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-500/50 text-[10px] font-black uppercase tracking-wider shrink-0 animate-pulse shadow-[0_0_8px_rgba(244,63,94,0.3)] select-none"
+                              title="Atenção Operacional: Necessário limpar a linha para receber este lote!"
+                            >
+                              <span className="relative flex h-2 w-2 shrink-0">
+                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                                <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
+                              </span>
+                              <span>Limpar Linha</span>
+                            </span>
+                          )}
+                          {guia.observacoes ? (
+                            <span className="text-[11px] text-slate-600 dark:text-slate-300 truncate block flex-1 font-medium" title={guia.observacoes}>
+                              {guia.observacoes}
+                            </span>
+                          ) : (
+                            !guia.necessarioLimparLinha && (
+                              <span className="text-slate-400 dark:text-slate-600 select-none">-</span>
+                            )
+                          )}
+                        </div>
                       </td>
 
                       {/* 12. Ações (Editar e Exclusão Segura) */}

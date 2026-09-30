@@ -16,6 +16,7 @@ export interface GuiaRebeneficio {
   producaoDia?: number;         // Col. L (sacas produzidas no dia)
   dataProducao?: string;        // Col. M (data do apontamento de produção)
   observacoes?: string;
+  necessarioLimparLinha?: boolean; // Flag de segurança operacional: Necessário limpar a linha para receber este lote
   ordem?: number;               // Sequência ordenada na fila de maquinação
   criadoEm?: string;
   atualizadoEm?: string;
