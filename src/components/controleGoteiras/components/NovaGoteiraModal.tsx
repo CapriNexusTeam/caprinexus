@@ -123,10 +123,10 @@ export const NovaGoteiraModal: React.FC<NovaGoteiraModalProps> = ({
         quadradoPosicao: composedPosicao,
         status: editingRecord ? status : 'Pendente',
         prioridade,
-        dataVerificacao: dataVerificacao || today,
-        dataSolicitacao: dataSolicitacao.trim() || today,
-        dataManutencao: status === 'Concluído' ? (dataManutencao.trim() || today) : (dataManutencao.trim() || ''),
-        tecnicos: tecnicosList,
+        dataVerificacao: editingRecord ? (editingRecord.dataVerificacao || today) : today,
+        dataSolicitacao: editingRecord ? (editingRecord.dataSolicitacao || today) : today,
+        dataManutencao: editingRecord ? (status === 'Concluído' ? (dataManutencao.trim() || today) : dataManutencao.trim()) : '',
+        tecnicos: editingRecord ? tecnicosList : [],
         observacoes: observacoes.trim(),
         atualizadoEm: new Date().toISOString()
       };

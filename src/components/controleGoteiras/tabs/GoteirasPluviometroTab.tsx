@@ -1901,6 +1901,27 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
         localizacao={localizacaoAtual}
       />
 
+      {/* ========================================================================= */}
+      {/* MODAL DE APONTAMENTO DE CHUVA (NOVO / EDITAR) */}
+      {/* ========================================================================= */}
+      <NovoRegistroChuvaModal
+        isOpen={isModalOpen}
+        onClose={() => {
+          setIsModalOpen(false);
+          setEditingRecord(null);
+        }}
+        onSave={async (registro) => {
+          if (editingRecord) {
+            await onUpdatePluv(editingRecord.id, registro);
+          } else {
+            await onAddPluv(registro);
+          }
+          setIsModalOpen(false);
+          setEditingRecord(null);
+        }}
+        editingRecord={editingRecord}
+        proximoNumero={registrosPluv.length + 1}
+      />
     </div>
   );
 };
