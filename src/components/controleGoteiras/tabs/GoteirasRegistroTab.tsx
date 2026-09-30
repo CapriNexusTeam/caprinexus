@@ -24,7 +24,11 @@ import {
   RefreshCw,
   ArrowDown,
   ArrowUp,
+  FileSpreadsheet,
+  UploadCloud,
+  Download
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { GoteiraRecord, GoteiraStatus, GoteiraPrioridade } from '../types';
 import { useNotify } from '../../../context/NotificationContext';
 
@@ -65,6 +69,62 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
   const [localFilter, setLocalFilter] = useState<string>(initialLocalFilter || 'TODOS');
   const [prioridadeFilter, setPrioridadeFilter] = useState<'TODAS' | GoteiraPrioridade>('TODAS');
   const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
+  const [isPlanilhaMenuOpen, setIsPlanilhaMenuOpen] = useState(false);
+
+  // Exportação oficial para Excel (.xlsx) da base de dados de goteiras
+  const handleExportExcel = () => {
+    try {
+      if (records.length === 0) {
+        notify.warning('Nenhum registro de goteira disponível para exportação.');
+        return;
+      }
+
+      const formatId = (id: string) => {
+        const num = id.replace(/\D/g, '');
+        return num ? `GOT-${num.padStart(3, '0')}` : id;
+      };
+
+      const dataToExport = records.map(r => ({
+        'ID': formatId(r.id),
+        'Local / Rua': r.localRua || '-',
+        'Nº Terça': r.numeroTerca || '-',
+        'Quadrado / Posição': r.quadradoPosicao || '-',
+        'Status': r.status,
+        'Prioridade': r.prioridade,
+        'Data Verificação': r.dataVerificacao || '',
+        'Data Solicitação': r.dataSolicitacao || '',
+        'Data Manutenção': r.dataManutencao || '',
+        'Técnicos Responsáveis': (r.tecnicos || []).join(', '),
+        'Observações': r.observacoes || '',
+        'Criado Por': r.criadoPor || 'Sistema'
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(dataToExport);
+      ws['!cols'] = [
+        { wch: 10 }, // ID
+        { wch: 22 }, // Local / Rua
+        { wch: 12 }, // Terça
+        { wch: 18 }, // Posição
+        { wch: 14 }, // Status
+        { wch: 12 }, // Prioridade
+        { wch: 16 }, // Verificação
+        { wch: 16 }, // Solicitação
+        { wch: 16 }, // Manutenção
+        { wch: 28 }, // Técnicos
+        { wch: 35 }, // Observações
+        { wch: 18 }  // Criado Por
+      ];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Goteiras');
+      const filename = `Controle_Goteiras_BaseDados_${new Date().toISOString().split('T')[0]}.xlsx`;
+      XLSX.writeFile(wb, filename);
+      notify.success(`Exportação concluída: ${records.length} registros exportados com sucesso!`);
+    } catch (err: any) {
+      console.error('Erro na exportação da base de dados:', err);
+      notify.error(`Falha ao exportar planilha: ${err.message || 'Erro desconhecido'}`);
+    }
+  };
 
   // Ordenação por ID (Padrão: Decrescente)
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
@@ -385,6 +445,58 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
           </select>
 
           <div className="hidden sm:block h-5 w-px bg-slate-200 dark:bg-slate-700 mx-0.5" />
+
+          {/* Menu Dropdown de Ações de Planilha Integradas */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setIsPlanilhaMenuOpen(prev => !prev)}
+              className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 active:scale-95 text-xs font-bold text-slate-700 dark:text-slate-200 transition flex items-center gap-1.5 border border-slate-200 dark:border-slate-700 shadow-xs cursor-pointer select-none whitespace-nowrap"
+              title="Ações de Planilha e Base de Dados"
+            >
+              <FileSpreadsheet size={15} className="text-emerald-600 dark:text-emerald-400" />
+              <span>Planilha</span>
+              <ChevronDown size={13} className={`opacity-70 transition-transform ${isPlanilhaMenuOpen ? 'rotate-180' : ''}`} />
+            </button>
+
+            {isPlanilhaMenuOpen && (
+              <>
+                <div 
+                  className="fixed inset-0 z-30" 
+                  onClick={() => setIsPlanilhaMenuOpen(false)} 
+                />
+                <div className="absolute right-0 mt-1.5 w-52 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl z-40 py-1.5 animate-scale-in">
+                  <div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-slate-700/60 mb-1">
+                    Ações de Planilha
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsPlanilhaMenuOpen(false);
+                      if (onOpenImportarModal) onOpenImportarModal();
+                    }}
+                    className="w-full px-3 py-2 text-left text-xs font-bold flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 transition cursor-pointer"
+                  >
+                    <UploadCloud size={15} className="text-cyan-600 dark:text-cyan-400" />
+                    <span>Importar Planilha</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsPlanilhaMenuOpen(false);
+                      handleExportExcel();
+                    }}
+                    className="w-full px-3 py-2 text-left text-xs font-bold flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 transition cursor-pointer"
+                  >
+                    <Download size={15} className="text-emerald-600 dark:text-emerald-400" />
+                    <span>Exportar Base de Dados</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
 
           {/* Botão Principal: Nova Goteira */}
           <button

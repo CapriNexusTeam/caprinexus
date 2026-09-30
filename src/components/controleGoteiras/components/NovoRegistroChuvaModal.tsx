@@ -39,39 +39,33 @@ export const NovoRegistroChuvaModal: React.FC<NovoRegistroChuvaModalProps> = ({
   const { notify } = useNotify();
 
   const [volumeMm, setVolumeMm] = useState<number | ''>('');
-  const [data, setData] = useState<string>('');
-  const [hora, setHora] = useState<string>('');
   const [duracaoHoras, setDuracaoHoras] = useState<number | ''>('');
-  const [intensidade, setIntensidade] = useState<IntensidadeChuva>('MODERADA');
+  const [duracaoMinutos, setDuracaoMinutos] = useState<number | ''>('');
   const [observacoes, setObservacoes] = useState<string>('');
-  const [responsavel, setResponsavel] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   useEffect(() => {
     if (isOpen) {
-      const now = new Date();
-      const todayYmd = now.toISOString().split('T')[0];
-      const nowHhMm = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-
       if (editingRecord) {
         setVolumeMm(editingRecord.volumeMm);
-        setData(editingRecord.data || todayYmd);
-        setHora(editingRecord.hora || nowHhMm);
-        setDuracaoHoras(editingRecord.duracaoHoras ?? '');
-        setIntensidade(editingRecord.intensidade || 'MODERADA');
+        if (typeof editingRecord.duracaoHoras === 'number') {
+          const h = Math.floor(editingRecord.duracaoHoras);
+          const m = Math.round((editingRecord.duracaoHoras - h) * 60);
+          setDuracaoHoras(h > 0 ? h : '');
+          setDuracaoMinutos(m > 0 ? m : '');
+        } else {
+          setDuracaoHoras('');
+          setDuracaoMinutos('');
+        }
         setObservacoes(editingRecord.observacoes || '');
-        setResponsavel(editingRecord.responsavel || user?.username || user?.email || 'Operador');
       } else {
         setVolumeMm('');
-        setData(todayYmd);
-        setHora(nowHhMm);
-        setDuracaoHoras(1);
-        setIntensidade('MODERADA');
+        setDuracaoHoras('');
+        setDuracaoMinutos('');
         setObservacoes('');
-        setResponsavel(user?.username || user?.email?.split('@')[0] || 'Operador');
       }
     }
-  }, [isOpen, editingRecord, user]);
+  }, [isOpen, editingRecord]);
 
   if (!isOpen) return null;
 
@@ -83,27 +77,29 @@ export const NovoRegistroChuvaModal: React.FC<NovoRegistroChuvaModalProps> = ({
       return;
     }
 
-    if (!data) {
-      notify.warning('Selecione a data da medição pluviométrica.', 'Data Obrigatória');
-      return;
-    }
-
     setIsSubmitting(true);
     try {
+      const now = new Date();
+      const currentData = editingRecord?.data || now.toISOString().split('T')[0];
+      const currentHora = editingRecord?.hora || now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      const currentResponsavel = user?.username || user?.email || editingRecord?.responsavel || 'Operador';
+      
+      const totalDuracao = (Number(duracaoHoras) || 0) + (Number(duracaoMinutos) || 0) / 60;
+
       await onSave({
-        id: editingRecord ? editingRecord.id : `PLUV-${new Date().getFullYear()}-${String(proximoNumero).padStart(3, '0')}`,
-        data,
-        hora: hora || undefined,
+        id: editingRecord ? editingRecord.id : `PLUV-${now.getFullYear()}-${String(proximoNumero).padStart(3, '0')}`,
+        data: currentData,
+        hora: currentHora,
         volumeMm: Number(volumeMm),
-        duracaoHoras: duracaoHoras !== '' ? Number(duracaoHoras) : undefined,
-        intensidade,
+        duracaoHoras: totalDuracao > 0 ? Math.round(totalDuracao * 100) / 100 : undefined,
+        intensidade: editingRecord?.intensidade || 'MODERADA',
         observacoes: observacoes.trim(),
-        responsavel: responsavel.trim() || 'Operador',
-        unidade: 'Matriz Capricornio',
+        responsavel: currentResponsavel,
+        unidade: 'Ourinhos',
         goteirasNotadas: undefined,
-        criadoEm: editingRecord?.criadoEm || new Date().toISOString(),
-        atualizadoEm: new Date().toISOString(),
-        criadoPor: editingRecord?.criadoPor || user?.username || user?.email || 'Operador'
+        criadoEm: editingRecord?.criadoEm || now.toISOString(),
+        atualizadoEm: now.toISOString(),
+        criadoPor: currentResponsavel
       });
       onClose();
     } catch (err: any) {
@@ -132,10 +128,10 @@ export const NovoRegistroChuvaModal: React.FC<NovoRegistroChuvaModalProps> = ({
             </div>
             <div>
               <h3 className="text-base sm:text-lg font-black tracking-tight text-white">
-                {editingRecord ? 'Editar Apontamento Pluviométrico' : 'Novo Registro de Chuva (Pluviômetro)'}
+                {editingRecord ? 'Editar Apontamento Pluviométrico' : 'Novo Apontamento de Chuva'}
               </h3>
               <p className="text-xs text-blue-100">
-                Lançamento oficial de precipitação para controle de telhado e goteiras
+                Lançamento rápido de precipitação (Estação Pluviométrica)
               </p>
             </div>
           </div>
@@ -151,11 +147,11 @@ export const NovoRegistroChuvaModal: React.FC<NovoRegistroChuvaModalProps> = ({
         {/* Formulário */}
         <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4">
           
-          {/* Linha 1: Volume de Chuva (Destaque Principal) */}
+          {/* Linha 1: Volume de Chuva Médio (Destaque Principal) */}
           <div className="bg-blue-50/70 dark:bg-blue-950/30 p-4 rounded-2xl border border-blue-200/80 dark:border-blue-900/50">
             <label className="block text-xs font-black uppercase tracking-wider text-blue-900 dark:text-blue-300 mb-1.5 flex items-center gap-1.5">
               <Droplets size={16} className="text-blue-600 dark:text-blue-400" />
-              <span>Volume de Chuva Medido (mm) *</span>
+              <span>Volume de Chuva Médio (mm) *</span>
             </label>
             <div className="relative flex items-center">
               <input
@@ -174,122 +170,63 @@ export const NovoRegistroChuvaModal: React.FC<NovoRegistroChuvaModalProps> = ({
               </span>
             </div>
             <p className="text-[11px] text-blue-700/80 dark:text-blue-300/80 mt-1.5">
-              1 mm de chuva no pluviômetro equivale a 1 litro de água por m² de telhado.
+              1 mm medido equivale a 1 litro de água acumulado por m² de cobertura.
             </p>
           </div>
 
-          {/* Linha 2: Data, Hora e Duração */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Data do Evento *
-              </label>
-              <div className="relative">
-                <Calendar size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                <input
-                  type="date"
-                  value={data}
-                  onChange={(e) => setData(e.target.value)}
-                  required
-                  className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Hora de Início
-              </label>
-              <div className="relative">
-                <Clock size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                <input
-                  type="time"
-                  value={hora}
-                  onChange={(e) => setHora(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Duração (horas)
-              </label>
-              <input
-                type="number"
-                step="0.5"
-                min="0.1"
-                value={duracaoHoras}
-                onChange={(e) => setDuracaoHoras(e.target.value === '' ? '' : parseFloat(e.target.value))}
-                placeholder="Ex: 2"
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
-              />
-            </div>
-          </div>
-
-          {/* Linha 3: Intensidade da Chuva */}
+          {/* Linha 2: Duração da Chuva (Horas e Minutos) */}
           <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-              Intensidade da Chuva
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
+              <Clock size={14} className="text-cyan-600 dark:text-cyan-400" />
+              <span>Duração da Chuva (Horas / Minutos)</span>
             </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {(['FRACA', 'MODERADA', 'FORTE', 'TEMPESTADE'] as IntensidadeChuva[]).map((intens) => {
-                const isSelected = intensidade === intens;
-                const labels: Record<IntensidadeChuva, string> = {
-                  FRACA: 'Garoa / Fraca',
-                  MODERADA: 'Moderada',
-                  FORTE: 'Chuva Forte',
-                  TEMPESTADE: 'Tempestade'
-                };
-                const colors: Record<IntensidadeChuva, string> = {
-                  FRACA: 'bg-emerald-600 text-white border-emerald-600',
-                  MODERADA: 'bg-blue-600 text-white border-blue-600',
-                  FORTE: 'bg-amber-600 text-white border-amber-600',
-                  TEMPESTADE: 'bg-rose-600 text-white border-rose-600'
-                };
+            <div className="grid grid-cols-2 gap-3">
+              <div className="relative">
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={duracaoHoras}
+                  onChange={(e) => setDuracaoHoras(e.target.value === '' ? '' : parseInt(e.target.value, 10))}
+                  placeholder="0"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm font-bold font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none pr-14"
+                />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">
+                  horas
+                </span>
+              </div>
 
-                return (
-                  <button
-                    key={intens}
-                    type="button"
-                    onClick={() => setIntensidade(intens)}
-                    className={`py-2 px-2 rounded-xl text-xs font-bold border transition cursor-pointer text-center ${
-                      isSelected 
-                        ? `${colors[intens]} shadow-md`
-                        : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100'
-                    }`}
-                  >
-                    {labels[intens]}
-                  </button>
-                );
-              })}
+              <div className="relative">
+                <input
+                  type="number"
+                  min="0"
+                  max="59"
+                  step="1"
+                  value={duracaoMinutos}
+                  onChange={(e) => setDuracaoMinutos(e.target.value === '' ? '' : parseInt(e.target.value, 10))}
+                  placeholder="0"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm font-bold font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none pr-14"
+                />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">
+                  min
+                </span>
+              </div>
             </div>
           </div>
 
-          {/* Linha 4: Observações de Campo */}
+          {/* Linha 3: Observações de Campo */}
           <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Observações Operacionais
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
+              <FileText size={14} className="text-cyan-600 dark:text-cyan-400" />
+              <span>Observações</span>
             </label>
             <textarea
-              rows={2}
+              rows={3}
               value={observacoes}
               onChange={(e) => setObservacoes(e.target.value)}
-              placeholder="Ex: Vento forte no sentido sul-norte, calhas da Moega transbordaram levemente, etc..."
-              className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              placeholder="Ex: Chuva acompanhada de vento moderado, sem transbordo de calhas..."
+              className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
             />
-          </div>
-
-          {/* Linha 6: Responsável */}
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <span className="flex items-center gap-1.5 font-medium">
-              <User size={13} className="text-blue-500" />
-              Responsável: <strong className="text-slate-700 dark:text-slate-300">{responsavel}</strong>
-            </span>
-            <span className="flex items-center gap-1.5 font-medium">
-              <Building2 size={13} className="text-blue-500" />
-              Unidade: <strong className="text-slate-700 dark:text-slate-300">Matriz Capricornio</strong>
-            </span>
           </div>
 
           {/* Botões do Rodapé */}
@@ -307,10 +244,9 @@ export const NovoRegistroChuvaModal: React.FC<NovoRegistroChuvaModalProps> = ({
               className="px-5 py-2 text-xs font-black rounded-xl bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700 text-white shadow-md shadow-blue-500/20 active:scale-95 transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Check size={16} />
-              <span>{isSubmitting ? 'Gravando...' : 'Salvar Registro Pluviométrico'}</span>
+              <span>{isSubmitting ? 'Gravando...' : 'Lançar Registro'}</span>
             </button>
           </div>
-
         </form>
       </div>
     </div>

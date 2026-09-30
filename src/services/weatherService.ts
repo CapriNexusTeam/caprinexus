@@ -19,13 +19,13 @@ const FORECAST_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutos
 // Cache global em memória para trocas de abas instantâneas (0ms)
 const memoryForecastCache = new Map<string, { data: PrevisaoClimaAtual; timestamp: number }>();
 
-// Localização padrão de referência (Matriz Capricornio / Região Centro-Oeste Paulista)
+// Localização padrão de referência oficial (Ourinhos Airport, São Paulo, Brasil)
 export const DEFAULT_LOCALIZACAO: LocalizacaoUnidade = {
-  nome: 'Matriz Capricornio - Armazém Central',
-  cidade: 'Pirajuí',
+  nome: 'Ourinhos Airport, São Paulo, Brasil',
+  cidade: 'Ourinhos',
   estado: 'SP',
-  latitude: -21.9994,
-  longitude: -49.4589,
+  latitude: -22.9772,
+  longitude: -49.9056,
 };
 
 /**
@@ -118,7 +118,12 @@ class WeatherService {
     try {
       const stored = localStorage.getItem(STORAGE_KEY_LOCATION);
       if (stored) {
-        return JSON.parse(stored);
+        const parsed = JSON.parse(stored);
+        if (parsed?.cidade === 'Pirajuí' || parsed?.nome?.includes('Pirajuí') || parsed?.nome === 'Matriz Capricornio - Armazém Central') {
+          this.setLocalizacao(DEFAULT_LOCALIZACAO);
+          return DEFAULT_LOCALIZACAO;
+        }
+        return parsed;
       }
     } catch (e) {
       console.warn('Erro ao carregar localização do storage:', e);

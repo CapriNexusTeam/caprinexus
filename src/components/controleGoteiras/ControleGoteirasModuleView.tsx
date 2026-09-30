@@ -7,8 +7,9 @@ import {
   BarChart3, 
   Layers, 
   Droplets,
-  FileSpreadsheet,
-  History
+  History,
+  Plus,
+  X
 } from 'lucide-react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
@@ -23,15 +24,14 @@ import { DEFAULT_GOTEIRAS_RECORDS, DEFAULT_PLUVIOMETRO_REGISTROS } from './mockD
 import { GoteirasDashboardTab } from './tabs/GoteirasDashboardTab';
 import { GoteirasRegistroTab } from './tabs/GoteirasRegistroTab';
 import { GoteirasPluviometroTab } from './tabs/GoteirasPluviometroTab';
-import { GoteirasPlanilhaTab } from './tabs/GoteirasPlanilhaTab';
 import { GoteirasLogsTab } from './tabs/GoteirasLogsTab';
 
 // Modais
 import { NovaGoteiraModal } from './components/NovaGoteiraModal';
+import { NovoRegistroChuvaModal } from './components/NovoRegistroChuvaModal';
 import { ImportarGoteirasExcelModal } from './components/ImportarGoteirasExcelModal';
-import { GoteirasRelatorioModal } from './components/GoteirasRelatorioModal';
 
-export type GoteirasTabKey = 'painel_analise' | 'registro_goteiras' | 'pluviometro' | 'planilha' | 'logs';
+export type GoteirasTabKey = 'painel_analise' | 'registro_goteiras' | 'pluviometro' | 'logs';
 
 export const ControleGoteirasModuleView: React.FC = () => {
   const { notify } = useNotify();
@@ -42,7 +42,8 @@ export const ControleGoteirasModuleView: React.FC = () => {
   const [isNovoModalOpen, setIsNovoModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<GoteiraRecord | null>(null);
   const [isImportarModalOpen, setIsImportarModalOpen] = useState(false);
-  const [isRelatorioModalOpen, setIsRelatorioModalOpen] = useState(false);
+  const [isNovoChuvaModalOpen, setIsNovoChuvaModalOpen] = useState(false);
+  const [isFabOpen, setIsFabOpen] = useState(false);
 
   // Filtros aplicados quando navega do Dashboard para o Registro
   const [dashboardPreFilterLocal, setDashboardPreFilterLocal] = useState<string | undefined>();
@@ -62,9 +63,11 @@ export const ControleGoteirasModuleView: React.FC = () => {
     } catch {}
   }, []);
 
+  const currentUserName = user?.username || user?.email || 'Operador';
+
   // Sincronização em tempo real das Goteiras no Firestore com carga instantânea (0ms)
   const {
-    data: records,
+    data: rawRecords,
     loading: isLoading,
     addDoc,
     updateDoc,
@@ -79,7 +82,7 @@ export const ControleGoteirasModuleView: React.FC = () => {
 
   // Sincronização em tempo real das Medições Pluviométricas no Firestore com carga instantânea (0ms)
   const {
-    data: registrosPluv,
+    data: rawRegistrosPluv,
     loading: isLoadingPluv,
     addDoc: addPluvDoc,
     updateDoc: updatePluvDoc,
@@ -92,7 +95,7 @@ export const ControleGoteirasModuleView: React.FC = () => {
 
   // Sincronização em tempo real dos Logs de Auditoria do Sistema
   const {
-    data: logsData,
+    data: rawLogsData,
     loading: isLoadingLogs,
     addDoc: addLogDoc,
     deleteDoc: deleteLogDoc,
@@ -103,6 +106,51 @@ export const ControleGoteirasModuleView: React.FC = () => {
     initialData: []
   });
 
+  // Sanitização retroativa: substituição de 'usuário do sistema Telos' / 'Sistema TALOS' pelo usuário logado atual
+  const records = useMemo(() => {
+    return rawRecords.map(r => {
+      const a = r.criadoPor;
+      if (!a || a.toLowerCase().includes('telos') || a.toLowerCase().includes('talos') || a.toLowerCase().includes('sistema')) {
+        return { ...r, criadoPor: currentUserName };
+      }
+      return r;
+    });
+  }, [rawRecords, currentUserName]);
+
+  const registrosPluv = useMemo(() => {
+    return rawRegistrosPluv.map(r => {
+      const resp = r.responsavel;
+      if (!resp || resp.toLowerCase().includes('telos') || resp.toLowerCase().includes('talos') || resp.toLowerCase().includes('sistema')) {
+        return { ...r, responsavel: currentUserName };
+      }
+      return r;
+    });
+  }, [rawRegistrosPluv, currentUserName]);
+
+  const logsData = useMemo(() => {
+    return rawLogsData.map(l => {
+      const u = l.usuario;
+      if (!u || u.toLowerCase().includes('telos') || u.toLowerCase().includes('talos') || u.toLowerCase().includes('sistema')) {
+        return { ...l, usuario: currentUserName };
+      }
+      return l;
+    });
+  }, [rawLogsData, currentUserName]);
+
+  // Atualização retroativa assíncrona no Firestore para registros legados com autoria 'Telos'/'TALOS'
+  React.useEffect(() => {
+    if (!rawRecords || rawRecords.length === 0 || !user) return;
+    const oldRecords = rawRecords.filter(r => {
+      const a = r.criadoPor;
+      return a && (a.toLowerCase().includes('telos') || a.toLowerCase().includes('talos') || a.toLowerCase().includes('sistema'));
+    });
+    if (oldRecords.length > 0) {
+      oldRecords.forEach(r => {
+        updateDoc(r.id, { criadoPor: currentUserName }).catch(() => {});
+      });
+    }
+  }, [rawRecords, currentUserName, user]);
+
   // Helper para registrar log de auditoria
   const registrarLog = async (
     acao: GoteiraLogAcao,
@@ -112,12 +160,11 @@ export const ControleGoteirasModuleView: React.FC = () => {
   ) => {
     try {
       const id = `LOG-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-      const usuarioNome = user?.username || user?.email || 'Operador';
       const logEntry: GoteiraLog = {
         id,
         acao,
         titulo,
-        usuario: usuarioNome,
+        usuario: currentUserName,
         dataHora: new Date().toISOString(),
         detalhes: detalhes 
           ? (typeof detalhes === 'string' ? detalhes : JSON.stringify(detalhes)) 
@@ -371,11 +418,10 @@ export const ControleGoteirasModuleView: React.FC = () => {
   const totalLogsCount = Math.max(logsData.length, records.length);
 
   const tabs: TabItem[] = [
-    { id: 'painel_analise', label: '1. Painel de Análise', icon: BarChart3 },
-    { id: 'registro_goteiras', label: '2. Registro de Goteiras', icon: Layers, badge: records.length },
-    { id: 'pluviometro', label: '3. Pluviômetro e Clima', icon: Droplets, badge: registrosPluv.length },
-    { id: 'planilha', label: '4. Planilha', icon: FileSpreadsheet, badge: records.length },
-    { id: 'logs', label: '5. Logs do Sistema', icon: History, badge: totalLogsCount },
+    { id: 'painel_analise', label: 'Painel de Análise', icon: BarChart3 },
+    { id: 'registro_goteiras', label: 'Registro de Goteiras', icon: Layers, badge: records.length },
+    { id: 'pluviometro', label: 'Pluviometria e Clima', icon: Droplets, badge: registrosPluv.length },
+    { id: 'logs', label: 'Log', icon: History, badge: totalLogsCount },
   ];
 
   return (
@@ -402,7 +448,7 @@ export const ControleGoteirasModuleView: React.FC = () => {
           backgroundImage="/controle_goteiras_bg.jpg?v=1"
         />
 
-        {/* Barra de Navegação de Abas */}
+        {/* Barra de Navegação de Abas - Fluida para Mobile */}
         <ModuleTabNav
           tabs={tabs}
           activeTab={activeTab}
@@ -415,6 +461,7 @@ export const ControleGoteirasModuleView: React.FC = () => {
             }
           }}
           themeColor="cyan"
+          className="touch-pan-x"
         />
 
         {/* Conteúdo das Abas */}
@@ -444,6 +491,7 @@ export const ControleGoteirasModuleView: React.FC = () => {
                 setEditingRecord(rec);
                 setIsNovoModalOpen(true);
               }}
+              onOpenImportarModal={() => setIsImportarModalOpen(true)}
               onDeleteRecord={handleDeleteRecord}
               onBatchDelete={handleBatchDelete}
               onToggleStatus={handleToggleStatus}
@@ -465,18 +513,6 @@ export const ControleGoteirasModuleView: React.FC = () => {
             />
           )}
 
-          {activeTab === 'planilha' && (
-            <GoteirasPlanilhaTab
-              records={records}
-              onOpenImportarModal={() => setIsImportarModalOpen(true)}
-              onOpenRelatorioModal={() => setIsRelatorioModalOpen(true)}
-              onRegistrarLog={(acao, titulo, detalhes) => {
-                registrarLog(acao, titulo, undefined, detalhes);
-              }}
-              isLoading={isLoading}
-            />
-          )}
-
           {activeTab === 'logs' && (
             <GoteirasLogsTab
               logs={logsData}
@@ -488,6 +524,65 @@ export const ControleGoteirasModuleView: React.FC = () => {
           )}
         </div>
       </ModuleContainer>
+
+      {/* Botão de Ação Rápida Flutuante (FAB) fixado no canto inferior direito */}
+      <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3 print:hidden">
+        {/* Menu Suspenso com 2 Ações Rápidas */}
+        {isFabOpen && (
+          <>
+            <div 
+              className="fixed inset-0 z-40 bg-slate-950/20 backdrop-blur-[2px] transition-opacity" 
+              onClick={() => setIsFabOpen(false)}
+            />
+            <div className="relative z-50 flex flex-col items-end gap-2.5 animate-in fade-in slide-in-from-bottom-3 duration-200">
+              {/* Opção 1: Nova Goteira */}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsFabOpen(false);
+                  setEditingRecord(null);
+                  setIsNovoModalOpen(true);
+                }}
+                className="flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-bold text-xs shadow-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition-all group cursor-pointer"
+              >
+                <span className="font-extrabold text-slate-900 dark:text-white">Nova Goteira</span>
+                <div className="w-8 h-8 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <Droplets size={16} />
+                </div>
+              </button>
+
+              {/* Opção 2: Novo Apontamento de Chuva */}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsFabOpen(false);
+                  setIsNovoChuvaModalOpen(true);
+                }}
+                className="flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-bold text-xs shadow-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition-all group cursor-pointer"
+              >
+                <span className="font-extrabold text-slate-900 dark:text-white">Novo Apontamento de Chuva</span>
+                <div className="w-8 h-8 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <CloudRain size={16} />
+                </div>
+              </button>
+            </div>
+          </>
+        )}
+
+        {/* Botão Principal Circular FAB (+) */}
+        <button
+          type="button"
+          onClick={() => setIsFabOpen(prev => !prev)}
+          aria-label="Ações Rápidas"
+          className={`w-14 h-14 rounded-full flex items-center justify-center shadow-2xl transition-all duration-300 active:scale-90 cursor-pointer ${
+            isFabOpen
+              ? 'bg-slate-800 text-white rotate-45 shadow-slate-900/40 ring-4 ring-slate-700/50'
+              : 'bg-gradient-to-tr from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white shadow-cyan-500/30 hover:shadow-cyan-500/50 ring-4 ring-cyan-500/20 hover:scale-105'
+          }`}
+        >
+          <Plus size={28} className="transition-transform duration-300" />
+        </button>
+      </div>
 
       {/* Modais Globais do Módulo */}
       <NovaGoteiraModal
@@ -503,18 +598,19 @@ export const ControleGoteirasModuleView: React.FC = () => {
         proximoNumero={records.length + 1}
       />
 
+      <NovoRegistroChuvaModal
+        isOpen={isNovoChuvaModalOpen}
+        onClose={() => setIsNovoChuvaModalOpen(false)}
+        onSave={handleAddPluv}
+        proximoNumero={registrosPluv.length + 1}
+      />
+
       <ImportarGoteirasExcelModal
         isOpen={isImportarModalOpen}
         onClose={() => setIsImportarModalOpen(false)}
         onImportSuccess={handleImportRecords}
         currentCount={records.length}
         existingIds={records.map(r => r.id)}
-      />
-
-      <GoteirasRelatorioModal
-        isOpen={isRelatorioModalOpen}
-        onClose={() => setIsRelatorioModalOpen(false)}
-        records={records}
       />
     </div>
   );

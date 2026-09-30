@@ -38,7 +38,8 @@ export const NovaGoteiraModal: React.FC<NovaGoteiraModalProps> = ({
 }) => {
   const [localRua, setLocalRua] = useState('');
   const [numeroTerca, setNumeroTerca] = useState('');
-  const [quadradoPosicao, setQuadradoPosicao] = useState('');
+  const [quadrado, setQuadrado] = useState('');
+  const [posicao, setPosicao] = useState('');
   const [status, setStatus] = useState<GoteiraStatus>('Pendente');
   const [prioridade, setPrioridade] = useState<GoteiraPrioridade>('Média');
   const [dataVerificacao, setDataVerificacao] = useState('');
@@ -53,7 +54,17 @@ export const NovaGoteiraModal: React.FC<NovaGoteiraModalProps> = ({
     if (editingRecord) {
       setLocalRua(editingRecord.localRua || '');
       setNumeroTerca(editingRecord.numeroTerca || '');
-      setQuadradoPosicao(editingRecord.quadradoPosicao || '');
+      
+      const qp = editingRecord.quadradoPosicao || '';
+      if (qp.includes(' - ')) {
+        const parts = qp.split(' - ');
+        setQuadrado(parts[0] || '');
+        setPosicao(parts.slice(1).join(' - ') || '');
+      } else {
+        setQuadrado(qp);
+        setPosicao('');
+      }
+
       setStatus(editingRecord.status || 'Pendente');
       setPrioridade(editingRecord.prioridade || 'Média');
       setDataVerificacao(editingRecord.dataVerificacao || '');
@@ -65,7 +76,8 @@ export const NovaGoteiraModal: React.FC<NovaGoteiraModalProps> = ({
       const today = new Date().toISOString().split('T')[0];
       setLocalRua('');
       setNumeroTerca('');
-      setQuadradoPosicao('');
+      setQuadrado('');
+      setPosicao('');
       setStatus('Pendente');
       setPrioridade('Média');
       setDataVerificacao(today);
@@ -99,16 +111,21 @@ export const NovaGoteiraModal: React.FC<NovaGoteiraModalProps> = ({
         .map(t => t.trim())
         .filter(Boolean);
 
+      const today = new Date().toISOString().split('T')[0];
+      const composedPosicao = quadrado.trim() && posicao.trim()
+        ? `${quadrado.trim()} - ${posicao.trim()}`
+        : quadrado.trim() || posicao.trim() || 'N/A';
+
       const payload: Omit<GoteiraRecord, 'id'> & { id?: string } = {
         id: editingRecord?.id,
         localRua: localRua.trim(),
         numeroTerca: numeroTerca.trim(),
-        quadradoPosicao: quadradoPosicao.trim() || 'N/A',
-        status,
+        quadradoPosicao: composedPosicao,
+        status: editingRecord ? status : 'Pendente',
         prioridade,
-        dataVerificacao: dataVerificacao || new Date().toISOString().split('T')[0],
-        dataSolicitacao: dataSolicitacao.trim() || '',
-        dataManutencao: status === 'Concluído' ? (dataManutencao.trim() || new Date().toISOString().split('T')[0]) : (dataManutencao.trim() || ''),
+        dataVerificacao: dataVerificacao || today,
+        dataSolicitacao: dataSolicitacao.trim() || today,
+        dataManutencao: status === 'Concluído' ? (dataManutencao.trim() || today) : (dataManutencao.trim() || ''),
         tecnicos: tecnicosList,
         observacoes: observacoes.trim(),
         atualizadoEm: new Date().toISOString()
@@ -225,49 +242,67 @@ export const NovaGoteiraModal: React.FC<NovaGoteiraModalProps> = ({
             </div>
           </div>
 
-          {/* Quadrado / Posição */}
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
-              <Grid size={13} className="text-cyan-500" />
-              <span>Quadrado / Posição no Telhado</span>
-            </label>
-            <input
-              type="text"
-              value={quadradoPosicao}
-              onChange={(e) => setQuadradoPosicao(e.target.value)}
-              placeholder="Ex: Q-02, Eixo Norte, Entre colunas 4 e 5..."
-              className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:ring-2 focus:ring-cyan-500 focus:outline-none"
-            />
+          {/* Quadrado e Posição */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
+                <Grid size={13} className="text-cyan-500" />
+                <span>Quadrado</span>
+              </label>
+              <input
+                type="text"
+                value={quadrado}
+                onChange={(e) => setQuadrado(e.target.value)}
+                placeholder="Ex: Q-02, M-01, A-03..."
+                className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:ring-2 focus:ring-cyan-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
+                <MapPin size={13} className="text-cyan-500" />
+                <span>Posição</span>
+              </label>
+              <input
+                type="text"
+                value={posicao}
+                onChange={(e) => setPosicao(e.target.value)}
+                placeholder="Ex: Eixo Norte, Entre colunas 4 e 5..."
+                className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:ring-2 focus:ring-cyan-500 focus:outline-none"
+              />
+            </div>
           </div>
 
-          {/* Status & Prioridade */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-            {/* Seletor de Status */}
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                Status do Reparo <span className="text-rose-500">*</span>
-              </label>
-              <div className="grid grid-cols-3 gap-1.5">
-                {(['Pendente', 'Em Andamento', 'Concluído'] as GoteiraStatus[]).map((st) => {
-                  const isSelected = status === st;
-                  const colorMap = {
-                    'Pendente': isSelected ? 'bg-amber-500 text-white border-amber-500 shadow-sm' : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700',
-                    'Em Andamento': isSelected ? 'bg-blue-600 text-white border-blue-600 shadow-sm' : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700',
-                    'Concluído': isSelected ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700',
-                  };
-                  return (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setStatus(st)}
-                      className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all text-center cursor-pointer ${colorMap[st]}`}
-                    >
-                      {st}
-                    </button>
-                  );
-                })}
+          {/* Nível de Prioridade (Status padrão Pendente no cadastro inicial) */}
+          <div className={`grid ${editingRecord ? 'grid-cols-1 sm:grid-cols-2 gap-4' : 'grid-cols-1'} pt-1`}>
+            {/* Seletor de Status (visível somente ao editar/concluir goteira existente) */}
+            {editingRecord && (
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+                  Status do Reparo <span className="text-rose-500">*</span>
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(['Pendente', 'Em Andamento', 'Concluído'] as GoteiraStatus[]).map((st) => {
+                    const isSelected = status === st;
+                    const colorMap = {
+                      'Pendente': isSelected ? 'bg-amber-500 text-white border-amber-500 shadow-sm' : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700',
+                      'Em Andamento': isSelected ? 'bg-blue-600 text-white border-blue-600 shadow-sm' : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700',
+                      'Concluído': isSelected ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700',
+                    };
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setStatus(st)}
+                        className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all text-center cursor-pointer ${colorMap[st]}`}
+                      >
+                        {st}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Seletor de Prioridade */}
             <div>
@@ -298,70 +333,46 @@ export const NovaGoteiraModal: React.FC<NovaGoteiraModalProps> = ({
             </div>
           </div>
 
-          {/* Datas: Verificação, Solicitação e Manutenção */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-1">
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
-                <Calendar size={13} className="text-cyan-500" />
-                <span>Data Verificação</span> <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="date"
-                value={dataVerificacao}
-                onChange={(e) => setDataVerificacao(e.target.value)}
-                className="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:ring-2 focus:ring-cyan-500"
-                required
-              />
-            </div>
+          {/* Seção de Manutenção e Técnicos (visível apenas em etapa posterior de edição do reparo) */}
+          {editingRecord && (
+            <div className="space-y-3.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
+                    <Calendar size={13} className="text-emerald-500" />
+                    <span>Data Manutenção</span>
+                  </label>
+                  <input
+                    type="date"
+                    value={dataManutencao}
+                    onChange={(e) => setDataManutencao(e.target.value)}
+                    placeholder="Data do reparo"
+                    className="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:ring-2 focus:ring-cyan-500"
+                  />
+                </div>
 
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
-                <Calendar size={13} className="text-blue-500" />
-                <span>Data Solicitação</span>
-              </label>
-              <input
-                type="date"
-                value={dataSolicitacao}
-                onChange={(e) => setDataSolicitacao(e.target.value)}
-                className="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:ring-2 focus:ring-cyan-500"
-              />
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
+                    <User size={13} className="text-cyan-500" />
+                    <span>Técnico Responsável</span>
+                  </label>
+                  <input
+                    type="text"
+                    list="tecnicos-sugeridos"
+                    value={tecnicosInput}
+                    onChange={(e) => setTecnicosInput(e.target.value)}
+                    placeholder="Ex: Gustavo, Wilian, Terceiro..."
+                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:ring-2 focus:ring-cyan-500"
+                  />
+                  <datalist id="tecnicos-sugeridos">
+                    {tecnicosSugeridos.map(t => (
+                      <option key={t} value={t} />
+                    ))}
+                  </datalist>
+                </div>
+              </div>
             </div>
-
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
-                <Calendar size={13} className="text-emerald-500" />
-                <span>Data Manutenção</span>
-              </label>
-              <input
-                type="date"
-                value={dataManutencao}
-                onChange={(e) => setDataManutencao(e.target.value)}
-                placeholder="Data do reparo"
-                className="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:ring-2 focus:ring-cyan-500"
-              />
-            </div>
-          </div>
-
-          {/* Técnicos Responsáveis */}
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
-              <User size={13} className="text-cyan-500" />
-              <span>Técnicos Responsáveis (separados por vírgula)</span>
-            </label>
-            <input
-              type="text"
-              list="tecnicos-sugeridos"
-              value={tecnicosInput}
-              onChange={(e) => setTecnicosInput(e.target.value)}
-              placeholder="Ex: Gustavo, Wilian, Terceiro..."
-              className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:ring-2 focus:ring-cyan-500"
-            />
-            <datalist id="tecnicos-sugeridos">
-              {tecnicosSugeridos.map(t => (
-                <option key={t} value={t} />
-              ))}
-            </datalist>
-          </div>
+          )}
 
           {/* Observações */}
           <div>

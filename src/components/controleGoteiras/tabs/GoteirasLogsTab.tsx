@@ -24,6 +24,7 @@ import {
   Plus
 } from 'lucide-react';
 import { GoteiraLog, GoteiraLogAcao, GoteiraRecord } from '../types';
+import { useAuth } from '../../../context/AuthContext';
 
 const LOGS_SECURITY_PASSWORD = '3Amcfrenadacg';
 
@@ -42,6 +43,9 @@ export const GoteirasLogsTab: React.FC<GoteirasLogsTabProps> = ({
   onDeleteLog,
   onClearLogs 
 }) => {
+  const { user } = useAuth();
+  const currentUserName = user?.username || user?.email || 'Operador';
+
   const [searchTerm, setSearchTerm] = useState('');
   const [actionFilter, setActionFilter] = useState<'TODAS' | GoteiraLogAcao>('TODAS');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
@@ -52,18 +56,30 @@ export const GoteirasLogsTab: React.FC<GoteirasLogsTabProps> = ({
 
   // Lista efetiva de logs: usa os logs reais do Firestore ou sintetiza a partir da base existente
   const effectiveLogs = useMemo<GoteiraLog[]>(() => {
-    if (logs && logs.length > 0) return logs;
+    const sanitizeUser = (u?: string) => {
+      if (!u || u.toLowerCase().includes('telos') || u.toLowerCase().includes('talos') || u.toLowerCase().includes('sistema')) {
+        return currentUserName;
+      }
+      return u;
+    };
+
+    if (logs && logs.length > 0) {
+      return logs.map(l => ({
+        ...l,
+        usuario: sanitizeUser(l.usuario)
+      }));
+    }
     if (!records || records.length === 0) return [];
 
     return records.map((r, idx) => ({
       id: `LOG-INIT-${r.id || idx}`,
       dataHora: r.dataVerificacao ? `${r.dataVerificacao}T08:00:00.000Z` : '2026-09-20T08:00:00.000Z',
-      usuario: r.criadoPor || 'Sistema TALOS',
+      usuario: sanitizeUser(r.criadoPor),
       acao: (r.status === 'Concluído' ? 'STATUS' : 'CRIACAO') as GoteiraLogAcao,
       titulo: `Registro da goteira #${r.id} no local ${r.localRua || 'Industrial'}`,
       detalhes: `Status: ${r.status} | Terça: ${r.numeroTerca || '-'} | Prioridade: ${r.prioridade || 'Média'}`
     }));
-  }, [logs, records]);
+  }, [logs, records, currentUserName]);
 
   const pageSize = 10;
 

@@ -610,7 +610,7 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Monitoramento de precipitação (mm), previsão meteorológica e correlação com avarias de telhado
+                Monitoramento preciso de precipitação (mm), previsão meteorológica e correlação com avarias de telhado
               </p>
             </div>
           </div>
@@ -705,7 +705,7 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
               </span>
             </div>
             <span className="text-[10px] text-slate-400 block mt-0.5">
-              {kpis.diasComChuvaTotal} {kpis.diasComChuvaTotal === 1 ? 'dia com chuva' : 'dias com chuva'} no histórico
+              Tempo total: {kpis.diasComChuvaTotal} {kpis.diasComChuvaTotal === 1 ? 'dia com chuva' : 'dias com chuva'} no histórico
             </span>
           </div>
 
