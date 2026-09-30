@@ -67,10 +67,9 @@ Este documento estabelece as **regras obrigatórias e inegociáveis** para qualq
 
 ---
 
-## 6. Ambiente Local Obrigatório e Deploy Sob Demanda (Regra Oficial)
-- **Proibido Deploy Automático:** Não realize build ou deploy no Firebase Hosting automaticamente. O deploy em produção só deve ser executado quando o usuário solicitar expressamente.
-- **Validação Local Obrigatória:** Todo o desenvolvimento e validação devem ser feitos em ambiente local.
-- **Link Local em Cada Entrega:** A cada modificação realizada, forneça sempre o link do servidor local (ex.: `http://localhost:5173` ou a porta ativa) para que o usuário possa testar e validar o funcionamento diretamente.
+## 6. Deploy ao Final de Toda Atualização (Regra Oficial)
+- **Deploy Obrigatório ao Final de Toda Atualização:** A cada atualização concluída e validada (zero erros com `npx tsc --noEmit`), execute a compilação de produção (`npm run build`), comite as alterações com mensagem semântica e realize o `git push origin main` para acionar o deploy em produção.
+- **Link Local em Cada Entrega:** Forneça sempre o link do servidor local ativo (`http://localhost:3000`) para conferência imediata, além da confirmação do deploy realizado.
 
 ---
 
