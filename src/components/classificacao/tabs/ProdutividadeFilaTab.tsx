@@ -17,8 +17,7 @@ import {
   ChevronRight, 
   AlertTriangle, 
   CheckCircle2,
-  ArrowUpDown,
-  RotateCcw
+  ArrowUpDown
 } from 'lucide-react';
 
 const NOMES_MESES = [
@@ -45,7 +44,6 @@ interface ProdutividadeFilaTabProps {
   onAddApontamento: (apontamento: Omit<ProducaoApontamento, 'id'>) => void;
   onUpdateApontamento: (apontamento: ProducaoApontamento) => void;
   onDeleteApontamento: (id: string) => void;
-  onResetBaseProdutividade?: () => void;
   currentUser?: string;
 }
 
@@ -55,7 +53,6 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
   onAddApontamento,
   onUpdateApontamento,
   onDeleteApontamento,
-  onResetBaseProdutividade,
   currentUser = 'Operador'
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -488,18 +485,6 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          {onResetBaseProdutividade && (
-            <button
-              type="button"
-              onClick={onResetBaseProdutividade}
-              className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border border-slate-200 dark:border-slate-700"
-              title="Restaurar os 101 lançamentos oficiais fornecidos da base de produtividade"
-            >
-              <RotateCcw size={14} className="text-amber-600 dark:text-amber-400" />
-              <span>Restaurar Base Oficial (101 dias)</span>
-            </button>
-          )}
-
           {/* Botão Novo Apontamento */}
           <button
             type="button"

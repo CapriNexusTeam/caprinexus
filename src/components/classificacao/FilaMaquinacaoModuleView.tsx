@@ -3,13 +3,6 @@ import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import { GuiaRebeneficio, GuiaStatus, ProducaoApontamento, FilaLog, FilaLogAcao, ReorderDetalhe } from './types';
 import { loadStoredGuias, saveStoredGuias, isMockGuia } from './mockData';
-import { 
-  loadStoredApontamentos, 
-  saveStoredApontamentos, 
-  BASE_PRODUTIVIDADE_OFICIAL,
-  STORAGE_KEY_PRODUCAO_V2,
-  BANCO_PRODUCAO_RESET_ID
-} from './dadosProdutividadeOficial';
 import { FilaMaquinacaoTab } from './tabs/FilaMaquinacaoTab';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useNotify } from '../../context/NotificationContext';
@@ -18,8 +11,27 @@ import { db } from '../../services/firebaseConfig';
 import { getHojeStr, calcularPrevisaoTerminoAutomatica, calcularMetricasApontamentos, calcularMediaProducao30DiasOficial } from './calculations';
 import { Layers } from 'lucide-react';
 
-const STORAGE_KEY_RESET_FLAG = 'talos_rebeneficio_reset_2026_09_30_done';
+const STORAGE_KEY_PRODUCAO = 'talos_rebeneficio_producao_v2';
 const STORAGE_KEY_LOGS = 'talos_rebeneficio_logs_v1';
+
+function loadStoredApontamentos(): ProducaoApontamento[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_PRODUCAO);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed;
+      }
+    }
+  } catch (_) {}
+  return [];
+}
+
+function saveStoredApontamentos(apontamentos: ProducaoApontamento[]) {
+  try {
+    localStorage.setItem(STORAGE_KEY_PRODUCAO, JSON.stringify(apontamentos));
+  } catch (_) {}
+}
 
 export const FilaMaquinacaoModuleView: React.FC = () => {
   const { notify } = useNotify();
@@ -99,49 +111,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     });
   }, [firestoreGuias, firestoreDeleteDoc]);
 
-  // Limpeza e migração mandatória para a Nova Base Oficial de Produtividade Diária (101 registros > 0)
-  useEffect(() => {
-    const hasReset = localStorage.getItem(STORAGE_KEY_RESET_FLAG);
-    if (hasReset !== BANCO_PRODUCAO_RESET_ID) {
-      // 1. Apaga storage antigo e registros obsoletos
-      try {
-        localStorage.removeItem('talos_rebeneficio_producao_v1');
-      } catch (_) {}
 
-      // 2. Define e salva os 101 registros oficiais com produção > 0
-      saveStoredApontamentos(BASE_PRODUTIVIDADE_OFICIAL);
-      setLocalApontamentos(BASE_PRODUTIVIDADE_OFICIAL);
-      localStorage.setItem(STORAGE_KEY_RESET_FLAG, BANCO_PRODUCAO_RESET_ID);
-
-      // 3. Sincroniza atômica com o Firestore: limpa coleção anterior e recria com a base oficial
-      (async () => {
-        try {
-          const colRef = db.collection('rebeneficio_producao');
-          const snapshot = await colRef.get();
-          if (!snapshot.empty) {
-            const batchDelete = db.batch();
-            snapshot.docs.forEach(doc => {
-              batchDelete.delete(doc.ref);
-            });
-            await batchDelete.commit();
-          }
-
-          const chunkSize = 400;
-          for (let i = 0; i < BASE_PRODUTIVIDADE_OFICIAL.length; i += chunkSize) {
-            const chunk = BASE_PRODUTIVIDADE_OFICIAL.slice(i, i + chunkSize);
-            const batch = db.batch();
-            for (const item of chunk) {
-              batch.set(colRef.doc(item.id), item);
-            }
-            await batch.commit();
-          }
-          console.log('[TALOS] Base Oficial de Produtividade sincronizada no Firestore (101 registros).');
-        } catch (err) {
-          console.warn('[TALOS] Aviso na sincronização da base de produtividade no Firestore:', err);
-        }
-      })();
-    }
-  }, []);
 
   // Sincronização do Firestore para o estado local quando há novos dados remotos
   useEffect(() => {
@@ -655,52 +625,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     });
   };
 
-  // Handler para Restaurar a Base Oficial de Produtividade Diária (101 registros > 0)
-  const handleResetBaseProdutividade = async () => {
-    const confirmou = window.confirm(
-      'Deseja restaurar a base oficial da aba Produtividade do Dia?\n\n' +
-      '• Apagará registros anteriores e duplicados\n' +
-      '• Cadastrará os 101 dias oficiais com produção > 0 (66.160 sacas no total)\n' +
-      '• Manterá todos os registros 100% editáveis no sistema'
-    );
-    if (!confirmou) return;
 
-    setLocalApontamentos(BASE_PRODUTIVIDADE_OFICIAL);
-    saveStoredApontamentos(BASE_PRODUTIVIDADE_OFICIAL);
-
-    try {
-      const colRef = db.collection('rebeneficio_producao');
-      const snapshot = await colRef.get();
-      if (!snapshot.empty) {
-        const batchDel = db.batch();
-        snapshot.docs.forEach(doc => batchDel.delete(doc.ref));
-        await batchDel.commit();
-      }
-
-      const chunkSize = 400;
-      for (let i = 0; i < BASE_PRODUTIVIDADE_OFICIAL.length; i += chunkSize) {
-        const chunk = BASE_PRODUTIVIDADE_OFICIAL.slice(i, i + chunkSize);
-        const batch = db.batch();
-        for (const item of chunk) {
-          batch.set(colRef.doc(item.id), item);
-        }
-        await batch.commit();
-      }
-    } catch (err) {
-      console.warn('Erro ao restaurar base oficial no Firestore:', err);
-    }
-
-    registrarLog(
-      'PRODUCAO',
-      'Base oficial de Produtividade Diária restaurada (101 registros)',
-      `Total de 66.160 sacas • Operador: ${currentUserName}`
-    );
-
-    notify.success({
-      title: 'Base de Produtividade Restaurada',
-      message: 'Os 101 dias oficiais com produção > 0 foram recarregados com sucesso!'
-    });
-  };
 
   return (
     <div className="relative min-h-screen">
@@ -740,7 +665,6 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
             onAddApontamento={handleAddApontamento}
             onUpdateApontamento={handleUpdateApontamento}
             onDeleteApontamento={handleDeleteApontamento}
-            onResetBaseProdutividade={handleResetBaseProdutividade}
             onClearLogs={handleClearLogs}
             currentUser={currentUserName}
           />

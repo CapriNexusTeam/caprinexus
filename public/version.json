@@ -1,6 +1,6 @@
 {
   "version": "2026.09.30",
-  "buildId": "BUILD-1790776200000",
-  "buildTime": "2026-09-30T13:49:00.000Z",
-  "description": "Fila de Maquinação: Ajustes no Modo Apresentação TV (createPortal sem sobreposição do cabeçalho global, data e hora aumentadas lado a lado, remoção de botões e textos desnecessários, CAPRICORNIO sem acento, bloco centralizado de execução, preenchimento total do espaço pela sequência sem scroll)."
+  "buildId": "BUILD-1790777000000",
+  "buildTime": "2026-09-30T14:02:00.000Z",
+  "description": "Fila de Maquinação: Remoção definitiva do botão 'Restaurar Base Oficial (101 dias)' e exclusão física da base antiga de 101 registros do sistema. Preservação integral dos dados reais já lançados na Produtividade Diária como fonte única."
 }
