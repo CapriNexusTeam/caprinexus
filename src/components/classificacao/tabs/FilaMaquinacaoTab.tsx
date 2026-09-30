@@ -135,7 +135,16 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
         <div className="flex items-center shrink-0">
           <button
             type="button"
-            onClick={() => setIsApresentacaoOpen(true)}
+            onClick={() => {
+              setIsApresentacaoOpen(true);
+              try {
+                if (!document.fullscreenElement) {
+                  document.documentElement.requestFullscreen().catch(() => {});
+                }
+              } catch {
+                // Silently handle if browser blocks
+              }
+            }}
             className="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer bg-slate-900 hover:bg-slate-800 text-white dark:bg-amber-600 dark:hover:bg-amber-500 shadow-md shadow-slate-900/20 dark:shadow-amber-600/20"
             title="Abrir Dashboard de Apresentação em Tela Cheia para TV (ESC para fechar)"
           >

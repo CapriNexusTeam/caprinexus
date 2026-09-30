@@ -1,6 +1,6 @@
 {
-  "version": "2026.09.30",
-  "buildId": "BUILD-1790784100000",
-  "buildTime": "2026-09-30T15:42:00.000Z",
-  "description": "Fila de Maquinação: Card Principal com POSIÇÃO em caixa alta no mesmo tamanho de status, GUIA: ampliado ao tamanho do número, blocos Volume/Início/Término centralizados e ampliados; Cards da Fila com sequência/guia aumentados, volume/status ampliados e CLIENTE: em amarelo/dourado uniforme no rodapé."
+  "version": "2026.09.28",
+  "buildId": "BUILD-1790784960000",
+  "buildTime": "2026-09-30T15:56:00.000Z",
+  "description": "Nova versão oficial do sistema TALOS publicada no servidor."
 }

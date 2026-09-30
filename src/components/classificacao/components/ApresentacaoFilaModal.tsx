@@ -17,7 +17,8 @@ import {
   PlayCircle, 
   Maximize2, 
   Minimize2, 
-  ArrowRight
+  ArrowRight,
+  X
 } from 'lucide-react';
 
 interface ApresentacaoFilaModalProps {
@@ -48,6 +49,21 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
   const [currentTime, setCurrentTime] = useState(new Date());
   const [isFullscreen, setIsFullscreen] = useState(false);
 
+  // Função centralizada para fechar com saída suave de tela cheia
+  const handleClose = () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+    onClose();
+  };
+
+  // Ao abrir o modo apresentação, entrar diretamente em Fullscreen na TV/Monitor
+  useEffect(() => {
+    if (isOpen && !document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
+  }, [isOpen]);
+
   // Relógio em tempo real a cada segundo
   useEffect(() => {
     if (!isOpen) return;
@@ -62,15 +78,12 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (document.fullscreenElement) {
-          document.exitFullscreen().catch(() => {});
-        }
-        onClose();
+        handleClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   // Sincronização do estado de Fullscreen nativo
   useEffect(() => {
@@ -216,20 +229,32 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
               {horaFormatada}
             </span>
 
-            {/* Controle: Alternar Tela Cheia */}
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              className="p-2.5 sm:p-3 lg:p-3.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 hover:border-amber-500/40 transition-all cursor-pointer shadow-md shrink-0"
-              title={isFullscreen ? 'Recolher Tela Cheia' : 'Expandir Tela Cheia'}
-              aria-label="Alternar Tela Cheia"
-            >
-              {isFullscreen ? (
-                <Minimize2 size={22} className="text-amber-400" />
-              ) : (
-                <Maximize2 size={22} className="text-amber-400" />
-              )}
-            </button>
+            {/* Ações: Alternar Tela Cheia e Fechar */}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                className="p-2.5 sm:p-3 lg:p-3.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 hover:border-amber-500/40 transition-all cursor-pointer shadow-md shrink-0"
+                title={isFullscreen ? 'Recolher Tela Cheia' : 'Expandir Tela Cheia'}
+                aria-label="Alternar Tela Cheia"
+              >
+                {isFullscreen ? (
+                  <Minimize2 size={22} className="text-amber-400" />
+                ) : (
+                  <Maximize2 size={22} className="text-amber-400" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleClose}
+                className="p-2.5 sm:p-3 lg:p-3.5 rounded-xl bg-slate-900/90 hover:bg-rose-950/80 text-slate-400 hover:text-rose-400 border border-slate-800 hover:border-rose-500/40 transition-all cursor-pointer shadow-md shrink-0"
+                title="Fechar Modo Apresentação (ESC)"
+                aria-label="Fechar Modo Apresentação"
+              >
+                <X size={22} />
+              </button>
+            </div>
           </div>
         </header>
 
@@ -363,7 +388,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
            ========================================================================= */}
         <section className="shrink-0">
           {guiaPrincipalExecucao ? (
-            <div className="bg-gradient-to-r from-slate-900 via-amber-950/30 to-slate-900 border-2 border-amber-500/60 rounded-2xl p-3.5 sm:p-4 lg:p-5 shadow-2xl relative overflow-hidden">
+            <div className="bg-gradient-to-r from-slate-900 via-emerald-950/25 to-slate-900 border-2 border-emerald-500/80 rounded-2xl p-3.5 sm:p-4 lg:p-5 shadow-2xl relative overflow-hidden ring-2 ring-emerald-500/30">
               <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-4 lg:gap-6">
                 {/* Lado Esquerdo: Bloco Equalizado [POSIÇÃO / Status] + À frente: GUIA e CLIENTE ampliados */}
                 <div className="lg:col-span-6 flex items-center gap-4 sm:gap-6 border-b lg:border-b-0 lg:border-r border-slate-800/80 pb-2.5 lg:pb-0 lg:pr-6 min-w-0">
@@ -392,7 +417,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                         <span className="text-white">{guiaPrincipalExecucao.numeroGuia}</span>
                       </span>
                       <span className="text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-bold text-amber-500/60 select-none">·</span>
-                      <span className="text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-black text-amber-400 uppercase tracking-tight truncate">
+                      <span className="text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-black text-white uppercase tracking-tight truncate">
                         {normalizarCliente(guiaPrincipalExecucao.depositante)}
                       </span>
                     </div>
@@ -488,9 +513,9 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                 return (
                   <div
                     key={g.id}
-                    className={`flex flex-col justify-between p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border transition-all h-full min-h-0 ${
+                    className={`flex flex-col justify-between p-2.5 sm:p-3 rounded-xl sm:rounded-2xl border transition-all h-full min-h-0 ${
                       isExec
-                        ? 'bg-gradient-to-br from-amber-950/80 via-slate-900 to-amber-950/60 border-2 border-amber-500 text-white shadow-xl shadow-amber-500/25 ring-2 ring-amber-500/40'
+                        ? 'bg-gradient-to-br from-emerald-950/70 via-slate-900 to-emerald-950/50 border-2 border-emerald-500 text-white shadow-xl shadow-emerald-500/25 ring-2 ring-emerald-500/50'
                         : 'bg-slate-950/80 border-slate-800/90 text-slate-300 hover:border-slate-700'
                     }`}
                   >
@@ -501,13 +526,15 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                         <span
                           className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg font-mono font-black text-sm sm:text-base lg:text-lg xl:text-xl shrink-0 ${
                             isExec
-                              ? 'bg-amber-500 text-slate-950 shadow-sm'
+                              ? 'bg-emerald-500 text-slate-950 shadow-md'
                               : 'bg-slate-800 text-slate-200 border border-slate-700'
                           }`}
                         >
                           #{posicao}
                         </span>
-                        <span className="font-mono font-black text-amber-400 text-lg sm:text-xl lg:text-2xl xl:text-3xl truncate tracking-tight leading-none">
+                        <span className={`font-mono font-black text-lg sm:text-xl lg:text-2xl xl:text-3xl truncate tracking-tight leading-none ${
+                          isExec ? 'text-emerald-400' : 'text-amber-400'
+                        }`}>
                           {g.numeroGuia}
                         </span>
                       </div>
@@ -521,7 +548,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
 
                         {/* Status (EM EXECUÇÃO / PENDENTE) ampliado no mesmo padrão de escala visual sem badge */}
                         {isExec ? (
-                          <span className="text-xs sm:text-sm lg:text-base font-black text-white uppercase tracking-wider animate-pulse flex items-center justify-end gap-1.5 mt-1.5 whitespace-nowrap">
+                          <span className="text-xs sm:text-sm lg:text-base font-black text-emerald-300 uppercase tracking-wider animate-pulse flex items-center justify-end gap-1.5 mt-1 whitespace-nowrap">
                             <span className="relative flex h-2.5 w-2.5">
                               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                               <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
@@ -529,17 +556,18 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                             EM EXECUÇÃO
                           </span>
                         ) : (
-                          <span className="text-xs sm:text-sm lg:text-base font-black text-slate-400 uppercase tracking-wider text-right mt-1.5 whitespace-nowrap">
+                          <span className="text-xs sm:text-sm lg:text-base font-black text-slate-400 uppercase tracking-wider text-right mt-1 whitespace-nowrap">
                             PENDENTE
                           </span>
                         )}
                       </div>
                     </div>
 
-                    {/* Rodapé (Cliente): Mesma fonte, mesmo tamanho, em amarelo/dourado predominante ocupando o rodapé */}
-                    <div className="pt-2 sm:pt-2.5 mt-1.5 sm:mt-2 border-t border-slate-800/80 text-center flex items-center justify-center min-w-0">
-                      <span className="text-xs sm:text-sm lg:text-base xl:text-lg font-black font-mono text-amber-400 uppercase tracking-wider truncate w-full text-center leading-normal">
-                        CLIENTE: {normalizarCliente(g.depositante)}
+                    {/* Rodapé (Cliente): Diminuído o espaço entre o texto cliente e as informações de cima, posicionado mais para baixo sem invadir, com rótulo cinza e nome do cliente em BRANCO */}
+                    <div className="pt-1 sm:pt-1.5 mt-1 border-t border-slate-800/60 text-center flex items-center justify-center min-w-0">
+                      <span className="text-xs sm:text-sm lg:text-base font-mono uppercase tracking-wider truncate w-full text-center leading-tight">
+                        <span className="text-slate-400 font-bold mr-1.5 text-[11px] sm:text-xs">CLIENTE:</span>
+                        <span className="text-white font-black">{normalizarCliente(g.depositante)}</span>
                       </span>
                     </div>
                   </div>
