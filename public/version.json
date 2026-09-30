@@ -1,6 +1,6 @@
 {
   "version": "2026.09.30",
-  "buildId": "BUILD-1790760000000",
-  "buildTime": "2026-09-30T11:16:00.000Z",
-  "description": "Fila de Maquinação: Reordenação atômica por clique na mãozinha/posição e drag & drop com registro detalhado no log de auditoria, proteção por senha autorizada no botão Planilha Excel (.xlsx) e funcionalidade de limpeza manual geral de logs no Firestore com validação por senha."
+  "buildId": "BUILD-1790764000000",
+  "buildTime": "2026-09-30T12:12:00.000Z",
+  "description": "Fila de Maquinação: Otimização crítica de reordenação instantânea (0ms) atualizando apenas documentos modificados em background, paginação mensal (cada página = 1 mês completo) em Produtividade Diária com navegação de meses, detalhamento transparente da Média Diária Real e base 30 dias no PCP e na Produtividade."
 }

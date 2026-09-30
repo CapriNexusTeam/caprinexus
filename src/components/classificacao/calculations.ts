@@ -90,7 +90,8 @@ export function getHojeStr(): string {
 }
 
 export interface MetricasProdutividadeResultado {
-  media30Dias: number;
+  media30Dias: number; // Média por dia trabalhado/apontado nos últimos 30 dias
+  media30DiasCorridos: number; // Total de sacas dividido por 30 dias corridos
   diasApontados30Dias: number;
   totalSacas30Dias: number;
   mediaGeral: number;
@@ -111,6 +112,7 @@ export function calcularMetricasApontamentos(
   if (!apontamentos || apontamentos.length === 0) {
     return {
       media30Dias: fallbackNominal,
+      media30DiasCorridos: Math.round(fallbackNominal * 22 / 30),
       diasApontados30Dias: 0,
       totalSacas30Dias: 0,
       mediaGeral: fallbackNominal,
@@ -138,6 +140,7 @@ export function calcularMetricasApontamentos(
   if (diasApontadosGeral === 0) {
     return {
       media30Dias: fallbackNominal,
+      media30DiasCorridos: Math.round(fallbackNominal * 22 / 30),
       diasApontados30Dias: 0,
       totalSacas30Dias: 0,
       mediaGeral: fallbackNominal,
@@ -180,8 +183,10 @@ export function calcularMetricasApontamentos(
   // Se houver apontamentos nos últimos 30 dias civis:
   if (diasApontados30Dias > 0) {
     const media30Dias = Math.round(totalSacas30Dias / diasApontados30Dias);
+    const media30DiasCorridos = Math.round(totalSacas30Dias / 30);
     return {
       media30Dias,
+      media30DiasCorridos,
       diasApontados30Dias,
       totalSacas30Dias,
       mediaGeral,
@@ -211,11 +216,14 @@ export function calcularMetricasApontamentos(
   });
 
   const media30Dias = diasRecentes > 0 ? Math.round(totalRecente / diasRecentes) : mediaGeral;
+  const totalConsiderado = totalRecente > 0 ? totalRecente : totalSacasGeral;
+  const media30DiasCorridos = Math.round(totalConsiderado / 30);
 
   return {
     media30Dias,
+    media30DiasCorridos,
     diasApontados30Dias: diasRecentes > 0 ? diasRecentes : diasApontadosGeral,
-    totalSacas30Dias: totalRecente > 0 ? totalRecente : totalSacasGeral,
+    totalSacas30Dias: totalConsiderado,
     mediaGeral,
     totalSacasGeral,
     diasApontadosGeral,

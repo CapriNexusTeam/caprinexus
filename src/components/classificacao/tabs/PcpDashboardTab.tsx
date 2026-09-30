@@ -91,11 +91,11 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
     <div className="space-y-6">
       {/* 1. INDICADORES GERAIS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Média de Produção Diária (Últimos 30 dias) */}
+        {/* Média de Produção Diária (Últimos 30 dias) com Detalhamento de Cálculo */}
         <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs relative overflow-hidden">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-              Produção Média Diária
+              Produção Média Diária Real
             </span>
             <span className="p-1.5 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
               <TrendingUp size={16} />
@@ -105,18 +105,22 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
             <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100 font-mono">
               {producaoMediaOficial.toLocaleString('pt-BR')}
             </div>
-            <span className="text-xs font-semibold text-slate-500">sacas / dia</span>
+            <span className="text-xs font-semibold text-amber-600 dark:text-amber-400">sc / dia produtivo</span>
           </div>
-          <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-            <span>
-              {metricasProd.diasApontados30Dias > 0
-                ? `Base: últimos 30 dias (${metricasProd.diasApontados30Dias} dias apontados)`
-                : 'Base: últimos 30 dias'}
-            </span>
-            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold text-[10px] bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
-              <CheckCircle2 size={11} />
-              Cálculo Real
-            </span>
+
+          <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] space-y-1">
+            <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
+              <span>Últimos 30 dias:</span>
+              <strong className="font-mono text-slate-900 dark:text-slate-200">
+                {metricasProd.totalSacas30Dias.toLocaleString('pt-BR')} sc ({metricasProd.diasApontados30Dias} dias apontados)
+              </strong>
+            </div>
+            <div className="flex items-center justify-between text-slate-500">
+              <span>Base 30 dias corridos:</span>
+              <span className="font-mono font-semibold text-slate-700 dark:text-slate-300">
+                {metricasProd.media30DiasCorridos.toLocaleString('pt-BR')} sc/dia
+              </span>
+            </div>
           </div>
         </div>
 

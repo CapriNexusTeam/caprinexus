@@ -20,6 +20,24 @@ import {
   ArrowUpDown
 } from 'lucide-react';
 
+const NOMES_MESES = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+];
+
+function getMesAnoFormatado(ym: string) {
+  const [ano, mes] = ym.split('-');
+  const mIndex = parseInt(mes, 10) - 1;
+  const nomeMes = NOMES_MESES[mIndex] || mes;
+  const ultimoDia = new Date(parseInt(ano, 10), parseInt(mes, 10), 0).getDate();
+  return {
+    nomeMes,
+    ano,
+    labelCompleto: `${nomeMes} de ${ano}`,
+    rangeDias: `01/${mes}/${ano} a ${String(ultimoDia).padStart(2, '0')}/${mes}/${ano}`
+  };
+}
+
 interface ProdutividadeFilaTabProps {
   guias: GuiaRebeneficio[];
   apontamentos: ProducaoApontamento[];
@@ -118,30 +136,68 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
     setEditingItem(null);
   };
 
-  // Filtro e Ordenação de apontamentos
-  const filteredApontamentos = useMemo(() => {
-    return apontamentos.filter(item => {
-      const matchSearch =
-        (item.guiaRef && item.guiaRef.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (item.depositante && item.depositante.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (item.observacoes && item.observacoes.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (item.data && item.data.toLowerCase().includes(searchTerm.toLowerCase()));
+  // 1. Identificar meses disponíveis para paginação mensal (cada página = 1 mês completo)
+  const mesesDisponiveis = useMemo(() => {
+    const setMeses = new Set<string>();
+    const hoje = getHojeStr();
+    setMeses.add(hoje.substring(0, 7)); // 'YYYY-MM'
 
-      return matchSearch;
+    apontamentos.forEach(item => {
+      if (item.data && /^\d{4}-\d{2}/.test(item.data)) {
+        setMeses.add(item.data.substring(0, 7));
+      }
+    });
+
+    // Ordenados do mais recente para o mais antigo: ex: ['2026-09', '2026-08', '2026-07']
+    return Array.from(setMeses).sort().reverse();
+  }, [apontamentos]);
+
+  const totalPages = mesesDisponiveis.length || 1;
+  const currentMonthKey = mesesDisponiveis[currentPage - 1] || mesesDisponiveis[0] || getHojeStr().substring(0, 7);
+  const infoMes = useMemo(() => getMesAnoFormatado(currentMonthKey), [currentMonthKey]);
+
+  // 2. Apontamentos do mês da página atual
+  const apontamentosDoMes = useMemo(() => {
+    return apontamentos.filter(item => {
+      if (!item.data) return false;
+      return item.data.startsWith(currentMonthKey);
+    });
+  }, [apontamentos, currentMonthKey]);
+
+  // 3. Resumo estatístico do mês da página
+  const resumoMes = useMemo(() => {
+    const totalSacas = apontamentosDoMes.reduce((acc, item) => acc + (Number(item.sacasProduzidas) || 0), 0);
+    const diasComApontamento = new Set(apontamentosDoMes.map(item => item.data.substring(0, 10))).size;
+    const mediaPorDiaTrabalhado = diasComApontamento > 0 ? Math.round(totalSacas / diasComApontamento) : 0;
+    const diasNoMes = parseInt(infoMes.rangeDias.split(' a ')[1]?.substring(0, 2) || '30', 10);
+    const mediaPorDiaCivil = diasNoMes > 0 ? Math.round(totalSacas / diasNoMes) : 0;
+    return {
+      totalSacas,
+      diasComApontamento,
+      mediaPorDiaTrabalhado,
+      mediaPorDiaCivil,
+      diasNoMes
+    };
+  }, [apontamentosDoMes, infoMes]);
+
+  // 4. Apontamentos da página do mês filtrados por busca e ordenados
+  const paginatedApontamentos = useMemo(() => {
+    return apontamentosDoMes.filter(item => {
+      if (!searchTerm) return true;
+      const term = searchTerm.toLowerCase();
+      return (
+        (item.guiaRef && item.guiaRef.toLowerCase().includes(term)) ||
+        (item.depositante && item.depositante.toLowerCase().includes(term)) ||
+        (item.observacoes && item.observacoes.toLowerCase().includes(term)) ||
+        (item.data && item.data.includes(term))
+      );
     }).sort((a, b) => {
       const cmp = (a.data || '').localeCompare(b.data || '');
       return sortDirection === 'asc' ? cmp : -cmp;
     });
-  }, [apontamentos, searchTerm, sortDirection]);
+  }, [apontamentosDoMes, searchTerm, sortDirection]);
 
-  // Paginação dos apontamentos (20 itens por página)
-  const totalPages = Math.ceil(filteredApontamentos.length / pageSize) || 1;
-  const paginatedApontamentos = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filteredApontamentos.slice(start, start + pageSize);
-  }, [filteredApontamentos, currentPage]);
-
-  // Cálculos de Indicadores de Produtividade Diária (Últimos 30 Dias + Totais Gerais)
+  // 5. Cálculos de Indicadores de Produtividade Diária (Últimos 30 Dias + Totais Gerais)
   const metricas = useMemo(() => {
     return calcularMetricasApontamentos(apontamentos);
   }, [apontamentos]);
@@ -165,14 +221,17 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
               {metricas.media30Dias.toLocaleString('pt-BR')}
             </span>
             <span className="text-xs font-bold text-amber-600 dark:text-amber-400">
-              sacas / dia
+              sc / dia produtivo
             </span>
           </div>
-          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
-            {metricas.diasApontados30Dias > 0 
-              ? `Base: ${metricas.diasApontados30Dias} dias apontados nos últimos 30 dias`
-              : 'Base: apontamentos dos últimos 30 dias'}
-          </p>
+          <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] space-y-0.5 text-slate-500 dark:text-slate-400">
+            <p>
+              Base: <strong className="text-slate-700 dark:text-slate-300 font-mono">{metricas.totalSacas30Dias.toLocaleString('pt-BR')} sc</strong> em {metricas.diasApontados30Dias} dias nos últimos 30 dias
+            </p>
+            <p className="text-[10px]">
+              Base 30 dias corridos: <strong className="font-mono text-slate-600 dark:text-slate-400">{metricas.media30DiasCorridos.toLocaleString('pt-BR')} sc/dia</strong>
+            </p>
+          </div>
         </div>
 
         {/* Card 2: Total Produzido */}
@@ -255,6 +314,86 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
               ? `Recorde em ${formatarDataBr(metricas.dataMaiorProducaoDia)} (Clique p/ filtrar)`
               : 'Maior volume registrado em um único dia'}
           </p>
+        </div>
+      </div>
+
+      {/* Banner de Navegação Mensal da Produção (Cada página = 1 mês completo de apontamentos) */}
+      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-4">
+        {/* Controle e Seletor do Mês da Página */}
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+            <button
+              type="button"
+              disabled={currentPage >= totalPages}
+              onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+              className="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              title="Mês Anterior (próxima página)"
+            >
+              <ChevronLeft size={16} />
+            </button>
+
+            <select
+              value={currentMonthKey}
+              onChange={(e) => {
+                const idx = mesesDisponiveis.indexOf(e.target.value);
+                if (idx !== -1) setCurrentPage(idx + 1);
+              }}
+              className="bg-transparent font-bold text-xs text-slate-900 dark:text-slate-100 px-2 py-1 outline-none cursor-pointer"
+            >
+              {mesesDisponiveis.map((ym, index) => {
+                const f = getMesAnoFormatado(ym);
+                return (
+                  <option key={ym} value={ym} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+                    Página {index + 1}: {f.labelCompleto}
+                  </option>
+                );
+              })}
+            </select>
+
+            <button
+              type="button"
+              disabled={currentPage <= 1}
+              onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+              className="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              title="Próximo Mês (página anterior)"
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+
+          <div className="text-xs">
+            <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+              <Calendar size={14} className="text-amber-500" />
+              <span>{infoMes.labelCompleto}</span>
+              <span className="text-[10px] text-slate-400 font-mono font-normal">
+                ({infoMes.rangeDias})
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Resumo do Mês em Destaque */}
+        <div className="flex items-center gap-3 text-xs flex-wrap">
+          <div className="bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1.5 rounded-xl border border-emerald-200/60 dark:border-emerald-800/60">
+            <span className="text-[10px] uppercase font-bold text-emerald-700 dark:text-emerald-400 block">Total no Mês</span>
+            <strong className="font-mono text-emerald-800 dark:text-emerald-300 font-black">
+              {resumoMes.totalSacas.toLocaleString('pt-BR')} sacas
+            </strong>
+          </div>
+
+          <div className="bg-slate-100 dark:bg-slate-800/70 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
+            <span className="text-[10px] uppercase font-bold text-slate-500 block">Dias Apontados</span>
+            <strong className="font-mono text-slate-800 dark:text-slate-200 font-black">
+              {resumoMes.diasComApontamento} de {resumoMes.diasNoMes} dias
+            </strong>
+          </div>
+
+          <div className="bg-amber-50 dark:bg-amber-950/40 px-3 py-1.5 rounded-xl border border-amber-200/60 dark:border-amber-800/60">
+            <span className="text-[10px] uppercase font-bold text-amber-700 dark:text-amber-400 block">Média do Mês</span>
+            <strong className="font-mono text-amber-800 dark:text-amber-300 font-black">
+              {resumoMes.mediaPorDiaTrabalhado.toLocaleString('pt-BR')} sc/dia
+            </strong>
+          </div>
         </div>
       </div>
 
@@ -384,37 +523,35 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
           </table>
         </div>
 
-        {/* Rodapé e Paginação da Tabela de Produtividade */}
+        {/* Rodapé e Paginação Mensal da Tabela de Produtividade */}
         <div className="bg-slate-50 dark:bg-slate-800/60 px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between text-xs text-slate-500 dark:text-slate-400 gap-3">
           <span>
-            Exibindo <strong>{paginatedApontamentos.length}</strong> de <strong>{filteredApontamentos.length}</strong> apontamentos
+            Exibindo <strong>{paginatedApontamentos.length}</strong> apontamento(s) de <strong>{infoMes.labelCompleto}</strong> (Total histórico cadastrado: {apontamentos.length})
           </span>
 
-          {totalPages > 1 && (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={currentPage === 1}
-                onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center gap-1"
-              >
-                <ChevronLeft size={13} />
-                <span>Anterior</span>
-              </button>
-              <span className="font-semibold text-slate-700 dark:text-slate-300">
-                Página {currentPage} de {totalPages}
-              </span>
-              <button
-                type="button"
-                disabled={currentPage === totalPages}
-                onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center gap-1"
-              >
-                <span>Próxima</span>
-                <ChevronRight size={13} />
-              </button>
-            </div>
-          )}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={currentPage >= totalPages}
+              onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center gap-1.5 font-medium"
+            >
+              <ChevronLeft size={13} />
+              <span>Mês Anterior</span>
+            </button>
+            <span className="font-semibold text-slate-700 dark:text-slate-300 px-2 font-mono">
+              Página {currentPage} de {totalPages} ({infoMes.nomeMes}/{infoMes.ano})
+            </span>
+            <button
+              type="button"
+              disabled={currentPage <= 1}
+              onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center gap-1.5 font-medium"
+            >
+              <span>Próximo Mês</span>
+              <ChevronRight size={13} />
+            </button>
+          </div>
         </div>
       </div>
 

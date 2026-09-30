@@ -416,38 +416,19 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     });
   };
 
-  // Handler Reordenar Fila com persistência atômica no Firestore e log detalhado
-  const handleReorderGuias = async (reordered: GuiaRebeneficio[], detalheMovimento?: ReorderDetalhe) => {
+  // Handler Reordenar Fila com persistência atômica ultra-rápida (Reação 0ms instantânea)
+  const handleReorderGuias = (reordered: GuiaRebeneficio[], detalheMovimento?: ReorderDetalhe) => {
     isReorderingRef.current = true;
     const updated = reordered.map((g, idx) => ({
       ...g,
       ordem: idx + 1
     }));
+
+    // 1. Atualização instantânea em memória e cache local (0ms - zero delay)
     setLocalGuias(updated);
     saveStoredGuias(updated);
 
-    try {
-      const chunkSize = 400;
-      const colRef = db.collection('rebeneficio_guias');
-      for (let i = 0; i < updated.length; i += chunkSize) {
-        const chunk = updated.slice(i, i + chunkSize);
-        const batch = db.batch();
-        for (const g of chunk) {
-          batch.update(colRef.doc(String(g.id)), { 
-            ordem: g.ordem,
-            atualizadoEm: new Date().toISOString()
-          });
-        }
-        await batch.commit();
-      }
-    } catch (err) {
-      console.error('Erro ao persistir ordem no Firestore:', err);
-    } finally {
-      setTimeout(() => {
-        isReorderingRef.current = false;
-      }, 600);
-    }
-
+    // 2. Registro imediato de auditoria e notificação visual sem travar a interface
     registrarLog(
       'ORDEM',
       detalheMovimento
@@ -464,6 +445,44 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
         ? `Guia ${detalheMovimento.guiaNumero} agora está na posição #${detalheMovimento.toPos}.`
         : 'A sequência da fila de maquinação foi atualizada com sucesso.'
     });
+
+    // 3. Persistência assíncrona em background: atualiza CIRURGICAMENTE apenas os documentos
+    // cuja ordem efetivamente mudou (ao invés de atualizar 989 documentos a cada clique)
+    (async () => {
+      try {
+        const ordemAntigaMap = new Map<string, number>();
+        localGuias.forEach(g => {
+          if (g.id) ordemAntigaMap.set(String(g.id), g.ordem || 0);
+        });
+
+        const docsModificados = updated.filter(g => {
+          const ordAntiga = ordemAntigaMap.get(String(g.id));
+          return ordAntiga !== g.ordem;
+        });
+
+        if (docsModificados.length > 0) {
+          const colRef = db.collection('rebeneficio_guias');
+          const chunkSize = 400;
+          for (let i = 0; i < docsModificados.length; i += chunkSize) {
+            const chunk = docsModificados.slice(i, i + chunkSize);
+            const batch = db.batch();
+            for (const g of chunk) {
+              batch.update(colRef.doc(String(g.id)), { 
+                ordem: g.ordem,
+                atualizadoEm: new Date().toISOString()
+              });
+            }
+            await batch.commit();
+          }
+        }
+      } catch (err) {
+        console.error('Erro ao persistir ordem no Firestore:', err);
+      } finally {
+        setTimeout(() => {
+          isReorderingRef.current = false;
+        }, 1200);
+      }
+    })();
   };
 
   // Handler Limpeza Manual e Definitiva dos Logs de Auditoria
