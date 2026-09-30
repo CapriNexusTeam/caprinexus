@@ -182,7 +182,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
     : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5';
 
   const modalContent = (
-    <div className="fixed inset-0 z-[999999] bg-slate-950 text-slate-100 w-screen h-screen max-w-none max-h-none overflow-y-auto lg:overflow-hidden flex flex-col justify-between p-2.5 sm:p-4 lg:p-5 xl:p-6 select-none font-sans">
+    <div className="fixed inset-0 z-[999999] bg-slate-950 text-slate-100 w-screen h-screen max-w-none max-h-none overflow-y-auto lg:overflow-hidden flex flex-col justify-between p-2.5 sm:p-4 lg:p-5 xl:p-6 pb-8 sm:pb-6 lg:pb-6 select-none font-sans">
       {/* Background de Iluminação Profissional para TV (Ambient Glow) */}
       <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden" aria-hidden="true">
         <div className="absolute -top-32 -left-32 w-96 h-96 bg-amber-500/10 rounded-full blur-[140px]" />
@@ -191,102 +191,109 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
       </div>
 
       {/* Container 100% Fullscreen sem largura máxima fixa para ocupar 100% da tela de qualquer TV */}
-      <div className="relative z-10 w-full h-full flex flex-col justify-between gap-2 sm:gap-3">
+      <div className="relative z-10 w-full min-h-full lg:h-full flex flex-col lg:justify-between gap-2.5 sm:gap-3">
         {/* =========================================================================
-            1. CABEÇALHO COM DISTRIBUIÇÃO BALANCEADA:
-               - Mobile/Reduzido: Flexível com botões acessíveis e sem encavalar textos
-               - Desktop/TV: Grid de 3 blocos proporcionais
+            BARRA SUPERIOR FIXA NO TOPO (Até a identificação do painel operacional):
+            No mobile, fica travada no topo da visualização (sticky top-0) com fundo sólido e desfoque,
+            mantendo o topo sempre visível enquanto todo o conteúdo inferior rola continuamente.
             ========================================================================= */}
-        <header className="flex flex-col md:grid md:grid-cols-12 items-center justify-between gap-2.5 sm:gap-3 pb-2 border-b border-slate-800/80 shrink-0">
-          {/* Canto Esquerdo: Identidade Visual CAPRI NEXUS + TEMPO REAL */}
-          <div className="w-full md:col-span-4 flex items-center justify-between md:justify-start gap-2 sm:gap-4 min-w-0">
-            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-              <TalosBrainLogo className="h-8 w-8 sm:h-10 sm:w-10 lg:h-12 lg:w-12 shrink-0 select-none talos-brain-living drop-shadow-[0_0_16px_rgba(245,158,11,0.35)]" />
-              <span className="talos-brand-gradient text-xl sm:text-2xl lg:text-4xl xl:text-5xl font-black tracking-wider uppercase whitespace-nowrap leading-none">
-                CAPRI NEXUS
-              </span>
-              <div className="hidden sm:inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950/60 border border-emerald-500/40 text-emerald-400 text-xs font-bold tracking-wider uppercase shrink-0 select-none">
-                <span className="relative flex items-center justify-center w-2.5 h-2.5 shrink-0 overflow-visible">
-                  <span className="animate-ping absolute inline-flex h-3.5 w-3.5 rounded-full bg-emerald-400/60 pointer-events-none" style={{ borderRadius: '9999px' }}></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" style={{ borderRadius: '9999px' }}></span>
+        <div className="sticky top-0 z-30 -mx-2.5 sm:-mx-4 lg:mx-0 px-2.5 sm:px-4 lg:px-0 -mt-2.5 sm:-mt-4 lg:mt-0 pt-2.5 sm:pt-4 lg:pt-0 pb-2 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/80 lg:border-b-0 shrink-0 flex flex-col gap-1.5 sm:gap-2">
+          {/* =========================================================================
+              1. CABEÇALHO COM DISTRIBUIÇÃO BALANCEADA:
+                 - Mobile/Reduzido: Flexível com botões acessíveis e sem encavalar textos
+                 - Desktop/TV: Grid de 3 blocos proporcionais
+              ========================================================================= */}
+          <header className="flex flex-col md:grid md:grid-cols-12 items-center justify-between gap-1.5 sm:gap-2 md:gap-3 pb-1.5 lg:pb-2 lg:border-b lg:border-slate-800/80 shrink-0">
+            {/* Canto Esquerdo: Identidade Visual CAPRI NEXUS + TEMPO REAL */}
+            <div className="w-full md:col-span-4 flex items-center justify-between md:justify-start gap-2 sm:gap-4 min-w-0">
+              <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                <TalosBrainLogo className="h-8 w-8 sm:h-10 sm:w-10 lg:h-12 lg:w-12 shrink-0 select-none talos-brain-living drop-shadow-[0_0_16px_rgba(245,158,11,0.35)]" />
+                <span className="talos-brand-gradient text-xl sm:text-2xl lg:text-4xl xl:text-5xl font-black tracking-wider uppercase whitespace-nowrap leading-none">
+                  CAPRI NEXUS
                 </span>
-                <span className="leading-none">Tempo Real</span>
+                <div className="hidden sm:inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950/60 border border-emerald-500/40 text-emerald-400 text-xs font-bold tracking-wider uppercase shrink-0 select-none">
+                  <span className="relative flex items-center justify-center w-2.5 h-2.5 shrink-0 overflow-visible">
+                    <span className="animate-ping absolute inline-flex h-3.5 w-3.5 rounded-full bg-emerald-400/60 pointer-events-none" style={{ borderRadius: '9999px' }}></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" style={{ borderRadius: '9999px' }}></span>
+                  </span>
+                  <span className="leading-none">Tempo Real</span>
+                </div>
+              </div>
+
+              {/* Ações em Telas Reduzidas (Mobile) no canto superior direito */}
+              <div className="flex md:hidden items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={toggleFullscreen}
+                  className="p-2 rounded-xl bg-slate-900/90 text-slate-300 hover:text-white border border-slate-800"
+                  title={isFullscreen ? 'Recolher Tela Cheia' : 'Expandir Tela Cheia'}
+                  aria-label="Alternar Tela Cheia"
+                >
+                  {isFullscreen ? <Minimize2 size={18} className="text-amber-400" /> : <Maximize2 size={18} className="text-amber-400" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  className="p-2 rounded-xl bg-slate-900/90 text-slate-400 hover:text-rose-400 border border-slate-800"
+                  title="Fechar Modo Apresentação (ESC)"
+                  aria-label="Fechar Modo Apresentação"
+                >
+                  <X size={18} />
+                </button>
               </div>
             </div>
 
-            {/* Ações em Telas Reduzidas (Mobile) no canto superior direito */}
-            <div className="flex md:hidden items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={toggleFullscreen}
-                className="p-2 rounded-xl bg-slate-900/90 text-slate-300 hover:text-white border border-slate-800"
-                title={isFullscreen ? 'Recolher Tela Cheia' : 'Expandir Tela Cheia'}
-                aria-label="Alternar Tela Cheia"
-              >
-                {isFullscreen ? <Minimize2 size={18} className="text-amber-400" /> : <Maximize2 size={18} className="text-amber-400" />}
-              </button>
-              <button
-                type="button"
-                onClick={handleClose}
-                className="p-2 rounded-xl bg-slate-900/90 text-slate-400 hover:text-rose-400 border border-slate-800"
-                title="Fechar Modo Apresentação (ESC)"
-                aria-label="Fechar Modo Apresentação"
-              >
-                <X size={18} />
-              </button>
+            {/* Centro: Data Centralizada na Barra Superior */}
+            <div className="w-full md:col-span-4 text-center flex items-center justify-center">
+              <span className="text-xs sm:text-base lg:text-xl xl:text-2xl font-bold text-slate-200 capitalize tracking-wide whitespace-nowrap">
+                {diaSemanaCap}, {dataExtenso}
+              </span>
             </div>
-          </div>
 
-          {/* Centro: Data Centralizada na Barra Superior */}
-          <div className="w-full md:col-span-4 text-center flex items-center justify-center">
-            <span className="text-xs sm:text-base lg:text-xl xl:text-2xl font-bold text-slate-200 capitalize tracking-wide whitespace-nowrap">
-              {diaSemanaCap}, {dataExtenso}
-            </span>
-          </div>
+            {/* Canto Direito: Horário em Destaque + Botões Desktop */}
+            <div className="w-full md:col-span-4 flex items-center justify-center md:justify-end gap-4 sm:gap-6 lg:gap-8">
+              <span className="text-xl sm:text-4xl lg:text-5xl xl:text-6xl font-black font-mono text-amber-400 tracking-tight leading-none drop-shadow-[0_0_14px_rgba(245,158,11,0.4)] whitespace-nowrap">
+                {horaFormatada}
+              </span>
 
-          {/* Canto Direito: Horário em Destaque + Botões Desktop */}
-          <div className="w-full md:col-span-4 flex items-center justify-center md:justify-end gap-4 sm:gap-6 lg:gap-8">
-            <span className="text-2xl sm:text-4xl lg:text-5xl xl:text-6xl font-black font-mono text-amber-400 tracking-tight leading-none drop-shadow-[0_0_14px_rgba(245,158,11,0.4)] whitespace-nowrap">
-              {horaFormatada}
-            </span>
+              {/* Ações Desktop: Alternar Tela Cheia e Fechar */}
+              <div className="hidden md:flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={toggleFullscreen}
+                  className="p-2.5 sm:p-3 lg:p-3.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 hover:border-amber-500/40 transition-all cursor-pointer shadow-md shrink-0"
+                  title={isFullscreen ? 'Recolher Tela Cheia' : 'Expandir Tela Cheia'}
+                  aria-label="Alternar Tela Cheia"
+                >
+                  {isFullscreen ? (
+                    <Minimize2 size={22} className="text-amber-400" />
+                  ) : (
+                    <Maximize2 size={22} className="text-amber-400" />
+                  )}
+                </button>
 
-            {/* Ações Desktop: Alternar Tela Cheia e Fechar */}
-            <div className="hidden md:flex items-center gap-2">
-              <button
-                type="button"
-                onClick={toggleFullscreen}
-                className="p-2.5 sm:p-3 lg:p-3.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 hover:border-amber-500/40 transition-all cursor-pointer shadow-md shrink-0"
-                title={isFullscreen ? 'Recolher Tela Cheia' : 'Expandir Tela Cheia'}
-                aria-label="Alternar Tela Cheia"
-              >
-                {isFullscreen ? (
-                  <Minimize2 size={22} className="text-amber-400" />
-                ) : (
-                  <Maximize2 size={22} className="text-amber-400" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleClose}
-                className="p-2.5 sm:p-3 lg:p-3.5 rounded-xl bg-slate-900/90 hover:bg-rose-950/80 text-slate-400 hover:text-rose-400 border border-slate-800 hover:border-rose-500/40 transition-all cursor-pointer shadow-md shrink-0"
-                title="Fechar Modo Apresentação (ESC)"
-                aria-label="Fechar Modo Apresentação"
-              >
-                <X size={22} />
-              </button>
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  className="p-2.5 sm:p-3 lg:p-3.5 rounded-xl bg-slate-900/90 hover:bg-rose-950/80 text-slate-400 hover:text-rose-400 border border-slate-800 hover:border-rose-500/40 transition-all cursor-pointer shadow-md shrink-0"
+                  title="Fechar Modo Apresentação (ESC)"
+                  aria-label="Fechar Modo Apresentação"
+                >
+                  <X size={22} />
+                </button>
+              </div>
             </div>
-          </div>
-        </header>
+          </header>
 
-        {/* =========================================================================
-            2. IDENTIFICAÇÃO DO PAINEL CENTRALIZADA:
-               PAINEL OPERACIONAL DE MAQUINAÇÃO E CONTROLE DE FILA
-           ========================================================================= */}
-        <div className="shrink-0 -mt-1 text-center flex items-center justify-center">
-          <p className="text-xs sm:text-sm lg:text-base font-extrabold text-amber-400/90 tracking-[0.18em] sm:tracking-[0.25em] uppercase text-center">
-            PAINEL OPERACIONAL DE MAQUINAÇÃO E CONTROLE DE FILA
-          </p>
+          {/* =========================================================================
+              2. IDENTIFICAÇÃO DO PAINEL CENTRALIZADA:
+                 PAINEL OPERACIONAL DE MAQUINAÇÃO E CONTROLE DE FILA (Em uma única linha)
+              ========================================================================= */}
+          <div className="shrink-0 text-center flex items-center justify-center px-1">
+            <p className="text-[10px] xs:text-[11px] sm:text-xs md:text-sm lg:text-base font-extrabold text-amber-400/90 tracking-[0.05em] sm:tracking-[0.15em] lg:tracking-[0.25em] uppercase text-center whitespace-nowrap">
+              PAINEL OPERACIONAL DE MAQUINAÇÃO E CONTROLE DE FILA
+            </p>
+          </div>
         </div>
 
         {/* =========================================================================
@@ -504,7 +511,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                - Divisão Superior Meio a Meio: [#POSIÇÃO] GUIA (Esq) | VOLUME (SC) + STATUS (Dir) com fontes ampliadas
                - Rodapé: CLIENTE: [Nome] com mesma fonte, mesmo tamanho e cor amarela/dourada
             ========================================================================= */}
-        <section className="bg-slate-900/90 rounded-2xl border border-slate-800/90 shadow-xl overflow-hidden flex-1 flex flex-col min-h-0">
+        <section className="bg-slate-900/90 rounded-2xl border border-slate-800/90 shadow-xl overflow-hidden lg:flex-1 flex flex-col lg:min-h-0 shrink-0 lg:shrink">
           {/* Cabeçalho da Seção com Contador Integrado */}
           <div className="px-4 py-2 sm:py-2.5 border-b border-slate-800 flex items-center bg-slate-950/70 shrink-0">
             <div className="flex items-center gap-2.5">
@@ -519,8 +526,8 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
             </div>
           </div>
 
-          {/* Grade/Lista: Lista vertical simples no mobile (um card abaixo do outro) e Grade proporcional em Desktop/TV */}
-          <div className={`p-2 sm:p-3 flex-1 flex flex-col md:grid md:${gridColsClass} md:auto-rows-fr gap-2 sm:gap-2.5 lg:gap-3 overflow-y-auto lg:overflow-hidden h-full content-stretch`}>
+          {/* Grade/Lista: Lista vertical contínua no mobile (sem scroll interno) e Grade proporcional em Desktop/TV */}
+          <div className={`p-2 sm:p-3 lg:flex-1 flex flex-col md:grid md:${gridColsClass} md:auto-rows-fr gap-2 sm:gap-2.5 lg:gap-3 overflow-visible lg:overflow-hidden lg:h-full content-stretch`}>
             {guiasAtivas.length === 0 ? (
               <div className="col-span-full py-12 text-center text-slate-500 text-sm font-semibold">
                 Nenhuma guia aguardando na fila de maquinação.
