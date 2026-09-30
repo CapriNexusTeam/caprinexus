@@ -205,13 +205,13 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
               <span className="talos-brand-gradient text-xl sm:text-2xl lg:text-4xl xl:text-5xl font-black tracking-wider uppercase whitespace-nowrap leading-none">
                 CAPRI NEXUS
               </span>
-              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] sm:text-xs font-bold tracking-wider uppercase shrink-0">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+              <div className="hidden sm:inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950/60 border border-emerald-500/40 text-emerald-400 text-xs font-bold tracking-wider uppercase shrink-0 select-none">
+                <span className="relative flex items-center justify-center w-2.5 h-2.5 shrink-0 overflow-visible">
+                  <span className="animate-ping absolute inline-flex h-3.5 w-3.5 rounded-full bg-emerald-400/60 pointer-events-none" style={{ borderRadius: '9999px' }}></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" style={{ borderRadius: '9999px' }}></span>
                 </span>
-                Tempo Real
-              </span>
+                <span className="leading-none">Tempo Real</span>
+              </div>
             </div>
 
             {/* Ações em Telas Reduzidas (Mobile) no canto superior direito */}
@@ -430,9 +430,9 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Alinhados à frente desse bloco: GUIA: com mesmo tamanho do número seguido do Cliente com fonte ampliada */}
-                  <div className="flex flex-col justify-center min-w-0 flex-1 w-full">
-                    <div className="flex flex-wrap items-baseline gap-2 sm:gap-3 lg:gap-4">
+                  {/* Centralizado horizontalmente no vão livre entre o bloco de posição/status à esquerda e a divisória à direita */}
+                  <div className="flex-1 flex flex-col items-center justify-center text-center min-w-0 px-2 lg:px-4 w-full">
+                    <div className="flex flex-wrap items-baseline justify-center gap-2 sm:gap-3 lg:gap-4 text-center w-full">
                       <span className="text-xl sm:text-3xl lg:text-4xl xl:text-5xl font-black font-mono tracking-tight whitespace-nowrap">
                         <span className="text-slate-400 font-black mr-1.5 sm:mr-2">GUIA:</span>
                         <span className="text-white">{guiaPrincipalExecucao.numeroGuia}</span>
@@ -444,7 +444,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                     </div>
 
                     {guiaPrincipalExecucao.certificado && (
-                      <span className="inline-block mt-1 px-2.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 text-xs sm:text-sm font-bold border border-indigo-500/40 w-fit truncate">
+                      <span className="inline-block mt-1 px-2.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 text-xs sm:text-sm font-bold border border-indigo-500/40 w-fit truncate mx-auto">
                         {guiaPrincipalExecucao.certificado}
                       </span>
                     )}
@@ -534,13 +534,13 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                 return (
                   <div
                     key={g.id}
-                    className={`flex flex-col justify-between p-2.5 sm:p-3 rounded-xl sm:rounded-2xl border transition-all h-full min-h-0 ${
+                    className={`flex flex-col justify-between p-2.5 sm:p-3 rounded-xl sm:rounded-2xl transition-all h-full min-h-0 ${
                       isExec
-                        ? 'bg-gradient-to-br from-emerald-950/70 via-slate-900 to-emerald-950/50 border-2 border-emerald-500 text-white shadow-xl shadow-emerald-500/25 ring-2 ring-emerald-500/50'
-                        : 'bg-slate-950/80 border-slate-800/90 text-slate-300 hover:border-slate-700'
+                        ? 'bg-gradient-to-br from-emerald-950/80 via-slate-900 to-emerald-950/60 border-2 border-emerald-500 text-white shadow-xl shadow-emerald-500/25 ring-2 ring-emerald-500/50'
+                        : 'bg-slate-950/90 border-2 border-amber-500/80 hover:border-amber-400 text-slate-200 shadow-md shadow-amber-500/10'
                     }`}
                   >
-                    {/* Divisão Superior: Meio a Meio (Grid 2 colunas 50% / 50%) com Fontes Ampliadas */}
+                    {/* Divisão Superior: Meio a Meio (Grid 2 colunas 50% / 50%) com Tipografia Ampliada Suavemente */}
                     <div className="grid grid-cols-2 items-center gap-2">
                       {/* Lado Esquerdo (50%): Sequência (#973) + Número da Guia (RC051826) em Grande Destaque */}
                       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -553,18 +553,36 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                         >
                           #{posicao}
                         </span>
-                        <span className={`font-mono font-black text-lg sm:text-xl lg:text-2xl xl:text-3xl truncate tracking-tight leading-none ${
-                          isExec ? 'text-emerald-400' : 'text-amber-400'
-                        }`}>
+                        <span
+                          className={`font-mono font-black truncate tracking-tight leading-none ${
+                            isExec
+                              ? 'text-xl sm:text-2xl lg:text-3xl xl:text-4xl text-emerald-400 drop-shadow-[0_0_12px_rgba(52,211,153,0.35)]'
+                              : 'text-lg sm:text-xl lg:text-2xl xl:text-[32px] text-amber-400'
+                          }`}
+                        >
                           {g.numeroGuia}
                         </span>
                       </div>
 
                       {/* Lado Direito (50%): Volume de Sacas no topo e Status logo abaixo alinhados à direita com Fontes Ampliadas */}
                       <div className="flex flex-col items-end justify-center min-w-0">
-                        <span className="font-mono font-black text-emerald-400 text-base sm:text-lg lg:text-xl xl:text-2xl leading-none whitespace-nowrap">
+                        <span
+                          className={`font-mono font-black text-emerald-400 leading-none whitespace-nowrap ${
+                            isExec
+                              ? 'text-lg sm:text-xl lg:text-2xl xl:text-3xl drop-shadow-[0_0_10px_rgba(52,211,153,0.3)]'
+                              : 'text-base sm:text-lg lg:text-xl xl:text-[26px]'
+                          }`}
+                        >
                           {Number(g.quantidadeSacas).toLocaleString('pt-BR')}{' '}
-                          <span className="text-xs sm:text-sm lg:text-base font-bold text-slate-400 font-sans">SC</span>
+                          <span
+                            className={`font-bold font-sans ${
+                              isExec
+                                ? 'text-xs sm:text-sm lg:text-base text-emerald-300/90'
+                                : 'text-xs sm:text-sm lg:text-base text-slate-400'
+                            }`}
+                          >
+                            SC
+                          </span>
                         </span>
 
                         {/* Status (EM EXECUÇÃO / PENDENTE) ampliado no mesmo padrão de escala visual sem badge */}
@@ -577,7 +595,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                             EM EXECUÇÃO
                           </span>
                         ) : (
-                          <span className="text-xs sm:text-sm lg:text-base font-black text-slate-400 uppercase tracking-wider text-right mt-1 whitespace-nowrap">
+                          <span className="text-xs sm:text-sm lg:text-base font-black text-amber-400/90 uppercase tracking-wider text-right mt-1 whitespace-nowrap">
                             PENDENTE
                           </span>
                         )}
@@ -585,7 +603,11 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                     </div>
 
                     {/* Rodapé (Cliente): Diminuído o espaço entre o texto cliente e as informações de cima, posicionado mais para baixo sem invadir, com rótulo cinza e nome do cliente em BRANCO */}
-                    <div className="pt-1 sm:pt-1.5 mt-1 border-t border-slate-800/60 text-center flex items-center justify-center min-w-0">
+                    <div
+                      className={`pt-1 sm:pt-1.5 mt-1 border-t text-center flex items-center justify-center min-w-0 ${
+                        isExec ? 'border-emerald-500/30' : 'border-amber-500/20'
+                      }`}
+                    >
                       <span className="text-xs sm:text-sm lg:text-base font-mono uppercase tracking-wider truncate w-full text-center leading-tight">
                         <span className="text-slate-400 font-bold mr-1.5 text-[11px] sm:text-xs">CLIENTE:</span>
                         <span className="text-white font-black">{normalizarCliente(g.depositante)}</span>
