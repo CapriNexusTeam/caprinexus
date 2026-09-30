@@ -3,6 +3,13 @@ import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import { GuiaRebeneficio, GuiaStatus, ProducaoApontamento, FilaLog, FilaLogAcao, ReorderDetalhe } from './types';
 import { loadStoredGuias, saveStoredGuias, isMockGuia } from './mockData';
+import { 
+  loadStoredApontamentos, 
+  saveStoredApontamentos, 
+  BASE_PRODUTIVIDADE_OFICIAL,
+  STORAGE_KEY_PRODUCAO_V2,
+  BANCO_PRODUCAO_RESET_ID
+} from './dadosProdutividadeOficial';
 import { FilaMaquinacaoTab } from './tabs/FilaMaquinacaoTab';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useNotify } from '../../context/NotificationContext';
@@ -11,7 +18,7 @@ import { db } from '../../services/firebaseConfig';
 import { getHojeStr, calcularPrevisaoTerminoAutomatica, calcularMetricasApontamentos, calcularMediaProducao30DiasOficial } from './calculations';
 import { Layers } from 'lucide-react';
 
-const STORAGE_KEY_PRODUCAO = 'talos_rebeneficio_producao_v1';
+const STORAGE_KEY_RESET_FLAG = 'talos_rebeneficio_reset_2026_09_30_done';
 const STORAGE_KEY_LOGS = 'talos_rebeneficio_logs_v1';
 
 export const FilaMaquinacaoModuleView: React.FC = () => {
@@ -59,15 +66,8 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
   // Base local de guias (sem dados de demonstração fictícios)
   const [localGuias, setLocalGuias] = useState<GuiaRebeneficio[]>(() => loadStoredGuias());
 
-  // Base local de apontamentos
-  const [localApontamentos, setLocalApontamentos] = useState<ProducaoApontamento[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_PRODUCAO);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  // Base local oficial de apontamentos da aba Produtividade do Dia
+  const [localApontamentos, setLocalApontamentos] = useState<ProducaoApontamento[]>(() => loadStoredApontamentos());
 
   // Base local de logs
   const [localLogs, setLocalLogs] = useState<FilaLog[]>(() => {
@@ -99,6 +99,50 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     });
   }, [firestoreGuias, firestoreDeleteDoc]);
 
+  // Limpeza e migração mandatória para a Nova Base Oficial de Produtividade Diária (101 registros > 0)
+  useEffect(() => {
+    const hasReset = localStorage.getItem(STORAGE_KEY_RESET_FLAG);
+    if (hasReset !== BANCO_PRODUCAO_RESET_ID) {
+      // 1. Apaga storage antigo e registros obsoletos
+      try {
+        localStorage.removeItem('talos_rebeneficio_producao_v1');
+      } catch (_) {}
+
+      // 2. Define e salva os 101 registros oficiais com produção > 0
+      saveStoredApontamentos(BASE_PRODUTIVIDADE_OFICIAL);
+      setLocalApontamentos(BASE_PRODUTIVIDADE_OFICIAL);
+      localStorage.setItem(STORAGE_KEY_RESET_FLAG, BANCO_PRODUCAO_RESET_ID);
+
+      // 3. Sincroniza atômica com o Firestore: limpa coleção anterior e recria com a base oficial
+      (async () => {
+        try {
+          const colRef = db.collection('rebeneficio_producao');
+          const snapshot = await colRef.get();
+          if (!snapshot.empty) {
+            const batchDelete = db.batch();
+            snapshot.docs.forEach(doc => {
+              batchDelete.delete(doc.ref);
+            });
+            await batchDelete.commit();
+          }
+
+          const chunkSize = 400;
+          for (let i = 0; i < BASE_PRODUTIVIDADE_OFICIAL.length; i += chunkSize) {
+            const chunk = BASE_PRODUTIVIDADE_OFICIAL.slice(i, i + chunkSize);
+            const batch = db.batch();
+            for (const item of chunk) {
+              batch.set(colRef.doc(item.id), item);
+            }
+            await batch.commit();
+          }
+          console.log('[TALOS] Base Oficial de Produtividade sincronizada no Firestore (101 registros).');
+        } catch (err) {
+          console.warn('[TALOS] Aviso na sincronização da base de produtividade no Firestore:', err);
+        }
+      })();
+    }
+  }, []);
+
   // Sincronização do Firestore para o estado local quando há novos dados remotos
   useEffect(() => {
     if (isReorderingRef.current) return;
@@ -111,6 +155,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
   useEffect(() => {
     if (firestoreApontamentos && firestoreApontamentos.length > 0) {
       setLocalApontamentos(firestoreApontamentos);
+      saveStoredApontamentos(firestoreApontamentos);
     }
   }, [firestoreApontamentos]);
 
@@ -155,9 +200,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
   // Persistência local de apontamentos
   useEffect(() => {
     if (apontamentos.length > 0) {
-      try {
-        localStorage.setItem(STORAGE_KEY_PRODUCAO, JSON.stringify(apontamentos));
-      } catch (_) {}
+      saveStoredApontamentos(apontamentos);
     }
   }, [apontamentos]);
 
@@ -528,7 +571,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     });
   };
 
-  // Handlers de Apontamentos de Produtividade
+  // Handlers de Apontamentos de Produtividade Diária
   const handleAddApontamento = async (apontamentoData: Omit<ProducaoApontamento, 'id'>) => {
     const id = `prod-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
     const newApontamento: ProducaoApontamento = {
@@ -538,7 +581,12 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       criadoPor: currentUserName
     };
 
-    setLocalApontamentos(prev => [newApontamento, ...prev]);
+    setLocalApontamentos(prev => {
+      const updated = [newApontamento, ...prev];
+      saveStoredApontamentos(updated);
+      return updated;
+    });
+
     try {
       await firestoreAddApontamento(newApontamento, id);
     } catch (_) {}
@@ -546,7 +594,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     registrarLog(
       'PRODUCAO',
       `Apontamento de produção: ${newApontamento.sacasProduzidas} sacas no dia ${newApontamento.data}`,
-      `Guia: ${newApontamento.guiaRef || 'Geral'} | Cliente: ${newApontamento.depositante || '-'}`
+      `Tipo: ${newApontamento.tipo || 'Própria'} | Guia: ${newApontamento.guiaRef || 'Geral'} | Cliente: ${newApontamento.cliente || newApontamento.depositante || 'CAPRICORNIO'}`
     );
 
     notify.success({
@@ -556,15 +604,25 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
   };
 
   const handleUpdateApontamento = async (updated: ProducaoApontamento) => {
-    setLocalApontamentos(prev => prev.map(item => item.id === updated.id ? updated : item));
+    const comAtualizacao: ProducaoApontamento = {
+      ...updated,
+      atualizadoEm: new Date().toISOString()
+    };
+
+    setLocalApontamentos(prev => {
+      const list = prev.map(item => item.id === updated.id ? comAtualizacao : item);
+      saveStoredApontamentos(list);
+      return list;
+    });
+
     try {
-      await firestoreUpdateApontamento(updated.id, updated);
+      await firestoreUpdateApontamento(updated.id, comAtualizacao);
     } catch (_) {}
 
     registrarLog(
       'PRODUCAO',
-      `Apontamento de produção atualizado: ${updated.sacasProduzidas} sacas (${updated.data})`,
-      `Guia: ${updated.guiaRef || '-'}`
+      `Apontamento de produção atualizado: ${comAtualizacao.sacasProduzidas} sacas (${comAtualizacao.data})`,
+      `Tipo: ${comAtualizacao.tipo || 'Própria'} | Guia: ${comAtualizacao.guiaRef || '-'} | Cliente: ${comAtualizacao.cliente || comAtualizacao.depositante || 'CAPRICORNIO'}`
     );
 
     notify.success({
@@ -575,7 +633,12 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
 
   const handleDeleteApontamento = async (id: string) => {
     const itemAlvo = apontamentos.find(item => item.id === id);
-    setLocalApontamentos(prev => prev.filter(item => item.id !== id));
+    setLocalApontamentos(prev => {
+      const list = prev.filter(item => item.id !== id);
+      saveStoredApontamentos(list);
+      return list;
+    });
+
     try {
       await firestoreDeleteApontamento(id);
     } catch (_) {}
@@ -589,6 +652,53 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     notify.info({
       title: 'Apontamento Removido',
       message: 'O registro de produção diária foi excluído.'
+    });
+  };
+
+  // Handler para Restaurar a Base Oficial de Produtividade Diária (101 registros > 0)
+  const handleResetBaseProdutividade = async () => {
+    const confirmou = window.confirm(
+      'Deseja restaurar a base oficial da aba Produtividade do Dia?\n\n' +
+      '• Apagará registros anteriores e duplicados\n' +
+      '• Cadastrará os 101 dias oficiais com produção > 0 (66.160 sacas no total)\n' +
+      '• Manterá todos os registros 100% editáveis no sistema'
+    );
+    if (!confirmou) return;
+
+    setLocalApontamentos(BASE_PRODUTIVIDADE_OFICIAL);
+    saveStoredApontamentos(BASE_PRODUTIVIDADE_OFICIAL);
+
+    try {
+      const colRef = db.collection('rebeneficio_producao');
+      const snapshot = await colRef.get();
+      if (!snapshot.empty) {
+        const batchDel = db.batch();
+        snapshot.docs.forEach(doc => batchDel.delete(doc.ref));
+        await batchDel.commit();
+      }
+
+      const chunkSize = 400;
+      for (let i = 0; i < BASE_PRODUTIVIDADE_OFICIAL.length; i += chunkSize) {
+        const chunk = BASE_PRODUTIVIDADE_OFICIAL.slice(i, i + chunkSize);
+        const batch = db.batch();
+        for (const item of chunk) {
+          batch.set(colRef.doc(item.id), item);
+        }
+        await batch.commit();
+      }
+    } catch (err) {
+      console.warn('Erro ao restaurar base oficial no Firestore:', err);
+    }
+
+    registrarLog(
+      'PRODUCAO',
+      'Base oficial de Produtividade Diária restaurada (101 registros)',
+      `Total de 66.160 sacas • Operador: ${currentUserName}`
+    );
+
+    notify.success({
+      title: 'Base de Produtividade Restaurada',
+      message: 'Os 101 dias oficiais com produção > 0 foram recarregados com sucesso!'
     });
   };
 
@@ -630,6 +740,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
             onAddApontamento={handleAddApontamento}
             onUpdateApontamento={handleUpdateApontamento}
             onDeleteApontamento={handleDeleteApontamento}
+            onResetBaseProdutividade={handleResetBaseProdutividade}
             onClearLogs={handleClearLogs}
             currentUser={currentUserName}
           />

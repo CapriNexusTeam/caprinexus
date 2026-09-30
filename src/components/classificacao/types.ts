@@ -34,15 +34,20 @@ export interface FilaLog {
   detalhes?: string;
 }
 
+export type TipoProducaoApontamento = 'Própria' | 'Terceiro';
+
 export interface ProducaoApontamento {
   id: string;
   data: string; // YYYY-MM-DD
   sacasProduzidas: number;
   guiaRef?: string;
-  depositante?: string;
+  tipo?: TipoProducaoApontamento; // 'Própria' ou 'Terceiro' (default: 'Própria')
+  cliente?: string;              // Nome do cliente/produtor
+  depositante?: string;          // Mantido para compatibilidade, espelha cliente
   observacoes?: string;
   criadoEm?: string;
   criadoPor?: string;
+  atualizadoEm?: string;
 }
 
 export interface PcpIndicadores {

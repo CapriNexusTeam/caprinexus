@@ -20,6 +20,7 @@ interface FilaMaquinacaoTabProps {
   onAddApontamento?: (apontamento: Omit<ProducaoApontamento, 'id'>) => void;
   onUpdateApontamento?: (apontamento: ProducaoApontamento) => void;
   onDeleteApontamento?: (id: string) => void;
+  onResetBaseProdutividade?: () => void;
   onClearLogs?: () => void;
   currentUser?: string;
 }
@@ -37,6 +38,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
   onAddApontamento = () => {},
   onUpdateApontamento = () => {},
   onDeleteApontamento = () => {},
+  onResetBaseProdutividade,
   onClearLogs,
   currentUser = 'Operador'
 }) => {
@@ -175,6 +177,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
             onAddApontamento={onAddApontamento}
             onUpdateApontamento={onUpdateApontamento}
             onDeleteApontamento={onDeleteApontamento}
+            onResetBaseProdutividade={onResetBaseProdutividade}
             currentUser={currentUser}
           />
         )}

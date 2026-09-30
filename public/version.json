@@ -1,6 +1,6 @@
 {
   "version": "2026.09.30",
-  "buildId": "BUILD-1790772000000",
-  "buildTime": "2026-09-30T12:42:00.000Z",
-  "description": "Fila de Maquinação: Ajustado cálculo da Produção Média Diária para utilizar exclusivamente os lançamentos da aba Produtividade do Dia considerando os últimos 30 dias corridos a partir da data atual, alimentando a Fila, capacidade comprometida, prazos e simuladores."
+  "buildId": "BUILD-1790772700000",
+  "buildTime": "2026-09-30T12:52:00.000Z",
+  "description": "Fila de Maquinação: Correção completa da base da aba Produtividade do Dia com os 101 dias oficiais (> 0 sc, total 66.160 sc). Novos campos Tipo (Própria/Terceiro), Cliente condicional com repasse para Observações, Lançado por automático, editabilidade preservada e integração oficial com a Produção Média Diária dos últimos 30 dias corridos."
 }

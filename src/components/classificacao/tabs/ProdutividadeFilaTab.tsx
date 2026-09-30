@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { GuiaRebeneficio, ProducaoApontamento } from '../types';
+import { GuiaRebeneficio, ProducaoApontamento, TipoProducaoApontamento } from '../types';
 import { formatarDataBr, getHojeStr, calcularMetricasApontamentos } from '../calculations';
 import { 
   TrendingUp, 
@@ -17,7 +17,8 @@ import {
   ChevronRight, 
   AlertTriangle, 
   CheckCircle2,
-  ArrowUpDown
+  ArrowUpDown,
+  RotateCcw
 } from 'lucide-react';
 
 const NOMES_MESES = [
@@ -44,6 +45,7 @@ interface ProdutividadeFilaTabProps {
   onAddApontamento: (apontamento: Omit<ProducaoApontamento, 'id'>) => void;
   onUpdateApontamento: (apontamento: ProducaoApontamento) => void;
   onDeleteApontamento: (id: string) => void;
+  onResetBaseProdutividade?: () => void;
   currentUser?: string;
 }
 
@@ -53,6 +55,7 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
   onAddApontamento,
   onUpdateApontamento,
   onDeleteApontamento,
+  onResetBaseProdutividade,
   currentUser = 'Operador'
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -66,49 +69,105 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
   const [itemToDelete, setItemToDelete] = useState<ProducaoApontamento | null>(null);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
 
-  // Estado do Formulário Modal
-  const [formData, setFormData] = useState({
+  // Estado do Formulário Modal com Tipo (Própria/Terceiro) e Cliente
+  const [formData, setFormData] = useState<{
+    data: string;
+    guiaRef: string;
+    tipo: TipoProducaoApontamento;
+    cliente: string;
+    sacasProduzidas: number;
+    observacoes: string;
+  }>({
     data: getHojeStr(),
     guiaRef: '',
-    depositante: '',
+    tipo: 'Própria',
+    cliente: 'CAPRICORNIO',
     sacasProduzidas: 0,
-    observacoes: ''
+    observacoes: 'CAPRICORNIO'
   });
 
-  // Abre modal para novo apontamento
+  // Abre modal para novo apontamento (inicia automaticamente como Própria e CAPRICORNIO)
   const handleOpenNew = () => {
     setEditingItem(null);
     setFormData({
       data: getHojeStr(),
       guiaRef: '',
-      depositante: '',
+      tipo: 'Própria',
+      cliente: 'CAPRICORNIO',
       sacasProduzidas: 0,
-      observacoes: ''
+      observacoes: 'CAPRICORNIO'
     });
     setIsModalOpen(true);
   };
 
-  // Abre modal para edição
+  // Abre modal para edição preservando todos os campos
   const handleOpenEdit = (item: ProducaoApontamento) => {
     setEditingItem(item);
+    const itemTipo: TipoProducaoApontamento = item.tipo || (item.cliente && item.cliente.toUpperCase() !== 'CAPRICORNIO' ? 'Terceiro' : 'Própria');
+    const itemCliente = item.cliente || item.depositante || (itemTipo === 'Própria' ? 'CAPRICORNIO' : '');
     setFormData({
       data: item.data || getHojeStr(),
       guiaRef: item.guiaRef || '',
-      depositante: item.depositante || '',
+      tipo: itemTipo,
+      cliente: itemCliente,
       sacasProduzidas: item.sacasProduzidas || 0,
-      observacoes: item.observacoes || ''
+      observacoes: item.observacoes || (itemTipo === 'Própria' ? 'CAPRICORNIO' : itemCliente)
     });
     setIsModalOpen(true);
   };
 
-  // Ao selecionar uma guia no dropdown, preenche automaticamente o Depositante
-  const handleGuiaChange = (numeroGuia: string) => {
-    const selected = guias.find(g => g.numeroGuia.trim().toUpperCase() === numeroGuia.trim().toUpperCase());
+  // Alterna Tipo entre Própria e Terceiro
+  const handleTipoChange = (newTipo: TipoProducaoApontamento) => {
+    if (newTipo === 'Própria') {
+      setFormData(prev => ({
+        ...prev,
+        tipo: 'Própria',
+        cliente: 'CAPRICORNIO',
+        observacoes: 'CAPRICORNIO'
+      }));
+    } else {
+      setFormData(prev => {
+        const clienteLimpo = prev.cliente === 'CAPRICORNIO' ? '' : prev.cliente;
+        return {
+          ...prev,
+          tipo: 'Terceiro',
+          cliente: clienteLimpo,
+          observacoes: clienteLimpo
+        };
+      });
+    }
+  };
+
+  // Ao digitar o nome do cliente no Tipo Terceiro, envia automaticamente para Observações
+  const handleClienteChange = (nomeCliente: string) => {
     setFormData(prev => ({
       ...prev,
-      guiaRef: numeroGuia,
-      depositante: selected ? selected.depositante : prev.depositante
+      cliente: nomeCliente,
+      observacoes: nomeCliente
     }));
+  };
+
+  // Ao selecionar uma guia no dropdown, preenche automaticamente o Depositante/Cliente e Tipo
+  const handleGuiaChange = (numeroGuia: string) => {
+    const selected = guias.find(g => g.numeroGuia.trim().toUpperCase() === numeroGuia.trim().toUpperCase());
+    setFormData(prev => {
+      if (selected) {
+        const isCapricornio = selected.depositante.toUpperCase().includes('CAPRICORNIO');
+        const autoTipo: TipoProducaoApontamento = isCapricornio ? 'Própria' : 'Terceiro';
+        const autoCliente = selected.depositante;
+        return {
+          ...prev,
+          guiaRef: numeroGuia,
+          tipo: autoTipo,
+          cliente: autoCliente,
+          observacoes: autoCliente
+        };
+      }
+      return {
+        ...prev,
+        guiaRef: numeroGuia
+      };
+    });
   };
 
   // Submit do formulário
@@ -119,14 +178,31 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
       return;
     }
 
+    if (formData.tipo === 'Terceiro' && !formData.cliente.trim()) {
+      alert('Informe o nome do Cliente para produções de Terceiro.');
+      return;
+    }
+
+    const clienteFinal = formData.tipo === 'Própria' ? 'CAPRICORNIO' : formData.cliente.trim();
+    const payload = {
+      data: formData.data,
+      guiaRef: formData.guiaRef.trim(),
+      tipo: formData.tipo,
+      cliente: clienteFinal,
+      depositante: clienteFinal,
+      sacasProduzidas: Number(formData.sacasProduzidas),
+      observacoes: formData.observacoes.trim() || clienteFinal
+    };
+
     if (editingItem) {
       onUpdateApontamento({
         ...editingItem,
-        ...formData
+        ...payload,
+        atualizadoEm: new Date().toISOString()
       });
     } else {
       onAddApontamento({
-        ...formData,
+        ...payload,
         criadoEm: new Date().toISOString(),
         criadoPor: currentUser
       });
@@ -406,50 +482,65 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
             type="text"
             value={searchTerm}
             onChange={e => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-            placeholder="Buscar por guia, depositante ou observação..."
+            placeholder="Buscar por data, guia, tipo, cliente ou observação..."
             className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none"
           />
         </div>
 
-        {/* Botão Novo Apontamento */}
-        <button
-          type="button"
-          onClick={handleOpenNew}
-          className="px-4 py-2 bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white rounded-xl text-xs font-bold shadow-md shadow-amber-600/25 flex items-center gap-2 transition-all cursor-pointer"
-        >
-          <Plus size={15} />
-          <span>Novo Apontamento de Produção</span>
-        </button>
+        <div className="flex items-center gap-2">
+          {onResetBaseProdutividade && (
+            <button
+              type="button"
+              onClick={onResetBaseProdutividade}
+              className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border border-slate-200 dark:border-slate-700"
+              title="Restaurar os 101 lançamentos oficiais fornecidos da base de produtividade"
+            >
+              <RotateCcw size={14} className="text-amber-600 dark:text-amber-400" />
+              <span>Restaurar Base Oficial (101 dias)</span>
+            </button>
+          )}
+
+          {/* Botão Novo Apontamento */}
+          <button
+            type="button"
+            onClick={handleOpenNew}
+            className="px-4 py-2 bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white rounded-xl text-xs font-bold shadow-md shadow-amber-600/25 flex items-center gap-2 transition-all cursor-pointer"
+          >
+            <Plus size={15} />
+            <span>Novo Apontamento de Produção</span>
+          </button>
+        </div>
       </div>
 
       {/* Tabela de Apontamentos de Produção */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse min-w-[900px]">
+          <table className="w-full text-left text-xs border-collapse min-w-[980px]">
             <thead className="bg-slate-900 dark:bg-slate-950 text-white font-bold uppercase text-[10px] tracking-wider select-none">
               <tr>
                 <th 
                   onClick={() => setSortDirection(prev => prev === 'desc' ? 'asc' : 'desc')}
-                  className="py-3 px-4 text-center border-r border-slate-800 w-32 cursor-pointer hover:bg-slate-800 transition-colors select-none"
+                  className="py-3 px-3 text-center border-r border-slate-800 w-28 cursor-pointer hover:bg-slate-800 transition-colors select-none"
                   title={`Ordenar por data (${sortDirection === 'desc' ? 'Mais recentes primeiro' : 'Mais antigas primeiro'})`}
                 >
-                  <div className="flex items-center justify-center gap-1.5">
+                  <div className="flex items-center justify-center gap-1">
                     <span>Data</span>
-                    <ArrowUpDown size={12} className="opacity-80" />
+                    <ArrowUpDown size={11} className="opacity-80" />
                   </div>
                 </th>
-                <th className="py-3 px-4 text-center border-r border-slate-800 w-32">Nº Guia</th>
-                <th className="py-3 px-4 border-r border-slate-800">Depositante</th>
-                <th className="py-3 px-4 text-right border-r border-slate-800 w-36">Sacas Produzidas</th>
+                <th className="py-3 px-3 text-center border-r border-slate-800 w-28">Nº Guia</th>
+                <th className="py-3 px-3 text-center border-r border-slate-800 w-24">Tipo</th>
+                <th className="py-3 px-4 border-r border-slate-800">Cliente / Produtor</th>
+                <th className="py-3 px-4 text-right border-r border-slate-800 w-36">Sacas Maquinadas</th>
                 <th className="py-3 px-4 border-r border-slate-800">Observações</th>
-                <th className="py-3 px-4 text-center border-r border-slate-800 w-32">Lançado por</th>
+                <th className="py-3 px-3 text-center border-r border-slate-800 w-28">Lançado por</th>
                 <th className="py-3 px-3 text-center w-20">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {paginatedApontamentos.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400">
+                  <td colSpan={8} className="py-12 text-center text-slate-400">
                     <Clock size={36} className="mx-auto mb-2 text-slate-400 dark:text-slate-600" />
                     <p className="font-semibold text-xs text-slate-600 dark:text-slate-400">
                       Nenhum apontamento de produção diária encontrado.
@@ -460,64 +551,80 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
                   </td>
                 </tr>
               ) : (
-                paginatedApontamentos.map(item => (
-                  <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-                    {/* Data */}
-                    <td className="py-3 px-4 text-center font-mono font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
-                      {formatarDataBr(item.data)}
-                    </td>
+                paginatedApontamentos.map(item => {
+                  const itemTipo = item.tipo || (item.cliente && item.cliente.toUpperCase() !== 'CAPRICORNIO' ? 'Terceiro' : 'Própria');
+                  const itemCliente = item.cliente || item.depositante || (itemTipo === 'Própria' ? 'CAPRICORNIO' : '-');
 
-                    {/* Nº Guia */}
-                    <td className="py-3 px-4 text-center font-mono font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
-                      {item.guiaRef || '-'}
-                    </td>
+                  return (
+                    <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                      {/* Data */}
+                      <td className="py-3 px-3 text-center font-mono font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
+                        {formatarDataBr(item.data)}
+                      </td>
 
-                    {/* Depositante */}
-                    <td className="py-3 px-4 font-medium text-slate-800 dark:text-slate-200 border-r border-slate-100 dark:border-slate-800/60">
-                      {item.depositante || '-'}
-                    </td>
+                      {/* Nº Guia */}
+                      <td className="py-3 px-3 text-center font-mono font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
+                        {item.guiaRef || '-'}
+                      </td>
 
-                    {/* Sacas Produzidas */}
-                    <td className="py-3 px-4 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
-                      {Number(item.sacasProduzidas).toLocaleString('pt-BR')} sc
-                    </td>
+                      {/* Tipo: Própria ou Terceiro */}
+                      <td className="py-3 px-3 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
+                        <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          itemTipo === 'Própria'
+                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
+                            : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800'
+                        }`}>
+                          {itemTipo}
+                        </span>
+                      </td>
 
-                    {/* Observações */}
-                    <td className="py-3 px-4 text-slate-600 dark:text-slate-400 max-w-[260px] truncate border-r border-slate-100 dark:border-slate-800/60" title={item.observacoes}>
-                      {item.observacoes || '-'}
-                    </td>
+                      {/* Cliente / Produtor */}
+                      <td className="py-3 px-4 font-semibold text-slate-800 dark:text-slate-200 border-r border-slate-100 dark:border-slate-800/60">
+                        {itemCliente}
+                      </td>
 
-                    {/* Usuário / Lançado por */}
-                    <td className="py-3 px-4 text-center text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
-                      {item.criadoPor || 'Sistema'}
-                    </td>
+                      {/* Sacas Maquinadas */}
+                      <td className="py-3 px-4 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
+                        {Number(item.sacasProduzidas).toLocaleString('pt-BR')} sc
+                      </td>
 
-                    {/* Ações */}
-                    <td className="py-3 px-3 text-center whitespace-nowrap">
-                      <div className="flex items-center justify-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEdit(item)}
-                          className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50 rounded-lg transition-colors cursor-pointer"
-                          title="Editar Apontamento"
-                        >
-                          <Edit3 size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setItemToDelete(item);
-                            setDeleteConfirmText('');
-                          }}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors cursor-pointer"
-                          title="Excluir Apontamento"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                      {/* Observações */}
+                      <td className="py-3 px-4 text-slate-600 dark:text-slate-400 max-w-[260px] truncate border-r border-slate-100 dark:border-slate-800/60" title={item.observacoes}>
+                        {item.observacoes || '-'}
+                      </td>
+
+                      {/* Usuário / Lançado por */}
+                      <td className="py-3 px-3 text-center text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
+                        {item.criadoPor || 'Wilianjcr'}
+                      </td>
+
+                      {/* Ações */}
+                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                        <div className="flex items-center justify-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(item)}
+                            className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50 rounded-lg transition-colors cursor-pointer"
+                            title="Editar Apontamento"
+                          >
+                            <Edit3 size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setItemToDelete(item);
+                              setDeleteConfirmText('');
+                            }}
+                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors cursor-pointer"
+                            title="Excluir Apontamento"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -589,10 +696,10 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
                   />
                 </div>
 
-                {/* Seleção de Guia */}
+                {/* Nº da Guia */}
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Guia Associada (Opcional)
+                    Nº da Guia (Opcional)
                   </label>
                   <input
                     type="text"
@@ -611,24 +718,42 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
                   </datalist>
                 </div>
 
-                {/* Depositante */}
+                {/* Tipo: Própria ou Terceiro (inicia como Própria) */}
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Depositante / Cliente
+                    Tipo de Produção *
                   </label>
-                  <input
-                    type="text"
-                    value={formData.depositante}
-                    onChange={e => setFormData({ ...formData, depositante: e.target.value })}
-                    placeholder="Nome do produtor / depositante..."
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none"
-                  />
+                  <select
+                    value={formData.tipo}
+                    onChange={e => handleTipoChange(e.target.value as TipoProducaoApontamento)}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none cursor-pointer"
+                  >
+                    <option value="Própria">Própria (CAPRICORNIO)</option>
+                    <option value="Terceiro">Terceiro (Cliente Externo)</option>
+                  </select>
                 </div>
 
-                {/* Quantidade de Sacas Produzidas */}
+                {/* Campo Adicional Cliente (exibido apenas quando Tipo === 'Terceiro') */}
+                {formData.tipo === 'Terceiro' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Cliente *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.cliente}
+                      onChange={e => handleClienteChange(e.target.value)}
+                      placeholder="Nome do produtor / cliente terceiro..."
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none font-medium"
+                    />
+                  </div>
+                )}
+
+                {/* Quantidade de Sacas */}
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Sacas Maquinadas no Dia *
+                    Quantidade de Sacas Maquinadas no Dia *
                   </label>
                   <input
                     type="number"
@@ -637,22 +762,30 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
                     value={formData.sacasProduzidas || ''}
                     onChange={e => setFormData({ ...formData, sacasProduzidas: Number(e.target.value) || 0 })}
                     placeholder="Ex: 850"
-                    className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 font-mono font-bold focus:ring-2 focus:ring-amber-500 outline-none"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 font-mono font-bold focus:ring-2 focus:ring-amber-500 outline-none"
                   />
                 </div>
 
                 {/* Observações */}
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Observações do Turno / Lote
+                    Observações
                   </label>
                   <textarea
                     rows={2}
                     value={formData.observacoes}
                     onChange={e => setFormData({ ...formData, observacoes: e.target.value })}
-                    placeholder="Turno, rendimento, padrão de peneira, etc..."
+                    placeholder="Observações do lote, cliente, etc..."
                     className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none resize-none"
                   />
+                </div>
+
+                {/* Lançado por (Preenchido/interpretado automaticamente conforme usuário logado) */}
+                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs text-slate-500">
+                  <span>Lançado por (automático):</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200 font-mono">
+                    {editingItem?.criadoPor || currentUser}
+                  </span>
                 </div>
               </div>
 
