@@ -123,3 +123,23 @@ export interface CruzamentoChuvaGoteiraItem {
   goteirasReparadasNoDia: number; // Quantas foram concluídas no dia
   impactoTelhado: 'NENHUM' | 'LEVE' | 'MODERADO' | 'CRITICO';
 }
+
+// --- TIPAGENS DE AUDITORIA E LOGS DO MÓDULO DE GOTEIRAS & PLUVIOMETRIA ---
+
+export type GoteiraLogAcao = 
+  | 'CRIACAO' 
+  | 'EDICAO' 
+  | 'STATUS' 
+  | 'EXCLUSAO' 
+  | 'IMPORTACAO' 
+  | 'EXPORTACAO' 
+  | 'PLUVIOMETRO';
+
+export interface GoteiraLog {
+  id: string;
+  dataHora: string;
+  usuario: string;
+  acao: GoteiraLogAcao;
+  titulo: string;
+  detalhes?: string;
+}

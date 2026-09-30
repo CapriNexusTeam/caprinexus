@@ -6,7 +6,9 @@ import {
   CloudRain, 
   BarChart3, 
   Layers, 
-  Droplets
+  Droplets,
+  FileSpreadsheet,
+  History
 } from 'lucide-react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
@@ -14,19 +16,22 @@ import { ModuleTabNav, TabItem } from '../ModuleTabNav';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
-import { GoteiraRecord, GoteiraStatus, PluviometroRegistro } from './types';
+import { GoteiraRecord, GoteiraStatus, PluviometroRegistro, GoteiraLog, GoteiraLogAcao } from './types';
 import { DEFAULT_GOTEIRAS_RECORDS, DEFAULT_PLUVIOMETRO_REGISTROS } from './mockData';
 
 // Tabs
 import { GoteirasDashboardTab } from './tabs/GoteirasDashboardTab';
 import { GoteirasRegistroTab } from './tabs/GoteirasRegistroTab';
 import { GoteirasPluviometroTab } from './tabs/GoteirasPluviometroTab';
+import { GoteirasPlanilhaTab } from './tabs/GoteirasPlanilhaTab';
+import { GoteirasLogsTab } from './tabs/GoteirasLogsTab';
 
 // Modais
 import { NovaGoteiraModal } from './components/NovaGoteiraModal';
 import { ImportarGoteirasExcelModal } from './components/ImportarGoteirasExcelModal';
+import { GoteirasRelatorioModal } from './components/GoteirasRelatorioModal';
 
-export type GoteirasTabKey = 'painel_analise' | 'registro_goteiras' | 'pluviometro';
+export type GoteirasTabKey = 'painel_analise' | 'registro_goteiras' | 'pluviometro' | 'planilha' | 'logs';
 
 export const ControleGoteirasModuleView: React.FC = () => {
   const { notify } = useNotify();
@@ -37,6 +42,7 @@ export const ControleGoteirasModuleView: React.FC = () => {
   const [isNovoModalOpen, setIsNovoModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<GoteiraRecord | null>(null);
   const [isImportarModalOpen, setIsImportarModalOpen] = useState(false);
+  const [isRelatorioModalOpen, setIsRelatorioModalOpen] = useState(false);
 
   // Filtros aplicados quando navega do Dashboard para o Registro
   const [dashboardPreFilterLocal, setDashboardPreFilterLocal] = useState<string | undefined>();
@@ -84,6 +90,45 @@ export const ControleGoteirasModuleView: React.FC = () => {
     initialData: []
   });
 
+  // Sincronização em tempo real dos Logs de Auditoria do Sistema
+  const {
+    data: logsData,
+    loading: isLoadingLogs,
+    addDoc: addLogDoc,
+    deleteDoc: deleteLogDoc,
+    batchDelete: batchDeleteLogs
+  } = useFirestoreCollection<GoteiraLog>('controle_goteiras_logs', {
+    orderByField: 'dataHora',
+    orderDirection: 'desc',
+    initialData: []
+  });
+
+  // Helper para registrar log de auditoria
+  const registrarLog = async (
+    acao: GoteiraLogAcao,
+    titulo: string,
+    goteiraId?: string,
+    detalhes?: any
+  ) => {
+    try {
+      const id = `LOG-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+      const usuarioNome = user?.username || user?.email || 'Operador';
+      const logEntry: GoteiraLog = {
+        id,
+        acao,
+        titulo,
+        usuario: usuarioNome,
+        dataHora: new Date().toISOString(),
+        detalhes: detalhes 
+          ? (typeof detalhes === 'string' ? detalhes : JSON.stringify(detalhes)) 
+          : (goteiraId ? `Goteira ID: ${goteiraId}` : undefined)
+      };
+      await addLogDoc(logEntry, id);
+    } catch (e) {
+      console.warn('Não foi possível gravar log de auditoria:', e);
+    }
+  };
+
   // Lista de locais e técnicos sugeridos extraídos dos dados existentes
   const locaisSugeridos = useMemo(() => {
     const set = new Set<string>();
@@ -114,6 +159,12 @@ export const ControleGoteirasModuleView: React.FC = () => {
           ...data,
           atualizadoEm: new Date().toISOString()
         });
+        await registrarLog(
+          'EDICAO',
+          `Goteira #${editingRecord.id} atualizada (Local: ${data.localRua}${data.numeroTerca ? `, Terça ${data.numeroTerca}` : ''})`,
+          editingRecord.id,
+          { anterior: editingRecord, novo: data }
+        );
         notify.success('Registro de goteira atualizado com sucesso!');
       } else {
         // Criar
@@ -129,6 +180,12 @@ export const ControleGoteirasModuleView: React.FC = () => {
           criadoPor: user?.username || user?.email || 'Usuário',
           criadoEm: new Date().toISOString()
         }, newId);
+        await registrarLog(
+          'CRIACAO',
+          `Nova goteira #${newId} cadastrada em ${data.localRua}${data.numeroTerca ? ` (Terça ${data.numeroTerca})` : ''}`,
+          newId,
+          { ...data }
+        );
         notify.success(`Goteira ${newId} cadastrada com sucesso!`);
       }
       setEditingRecord(null);
@@ -142,6 +199,7 @@ export const ControleGoteirasModuleView: React.FC = () => {
   const handleDeleteRecord = async (id: string) => {
     try {
       await deleteDoc(id);
+      await registrarLog('EXCLUSAO', `Goteira #${id} excluída do sistema`, id);
       notify.success(`Registro ${id} excluído com sucesso!`);
     } catch (err: any) {
       console.error('Erro ao deletar registro:', err);
@@ -152,6 +210,7 @@ export const ControleGoteirasModuleView: React.FC = () => {
   const handleBatchDelete = async (ids: string[]) => {
     try {
       await batchDelete(ids);
+      await registrarLog('EXCLUSAO', `Exclusão em lote de ${ids.length} goteiras`);
       notify.success(`${ids.length} ${ids.length === 1 ? 'registro foi excluído' : 'registros foram excluídos'} com sucesso!`);
     } catch (err: any) {
       console.error('Erro ao excluir em lote:', err);
@@ -169,6 +228,12 @@ export const ControleGoteirasModuleView: React.FC = () => {
         updates.dataManutencao = new Date().toISOString().split('T')[0];
       }
       await updateDoc(record.id, updates);
+      await registrarLog(
+        'STATUS',
+        `Status da goteira #${record.id} alterado de "${record.status}" para "${newStatus}"`,
+        record.id,
+        { de: record.status, para: newStatus }
+      );
       notify.success(`Status da goteira ${record.id} alterado para "${newStatus}".`);
     } catch (err: any) {
       console.error('Erro ao atualizar status:', err);
@@ -189,10 +254,39 @@ export const ControleGoteirasModuleView: React.FC = () => {
         }
         await updateDoc(id, updates);
       }
+      await registrarLog(
+        'STATUS',
+        `Alteração de status em lote para "${newStatus}" em ${ids.length} goteiras`
+      );
       notify.success(`${ids.length} goteiras atualizadas para "${newStatus}".`);
     } catch (err: any) {
       console.error('Erro ao atualizar lote:', err);
       notify.error(`Erro ao atualizar lote: ${err.message}`);
+    }
+  };
+
+  // Handlers para Logs de Auditoria
+  const handleDeleteLog = async (id: string) => {
+    try {
+      await deleteLogDoc(id);
+      notify.success('Registro de log removido com sucesso!');
+    } catch (err: any) {
+      notify.error(`Erro ao remover log: ${err.message}`);
+    }
+  };
+
+  const handleClearLogs = async () => {
+    try {
+      if (logsData.length > 0) {
+        const ids = logsData.map(l => l.id);
+        const chunkSize = 400;
+        for (let i = 0; i < ids.length; i += chunkSize) {
+          await batchDeleteLogs(ids.slice(i, i + chunkSize));
+        }
+      }
+      notify.success('Histórico de auditoria limpo com sucesso!');
+    } catch (err: any) {
+      notify.error(`Erro ao limpar logs: ${err.message}`);
     }
   };
 
@@ -204,6 +298,7 @@ export const ControleGoteirasModuleView: React.FC = () => {
         ...registro,
         id: newId
       }, newId);
+      await registrarLog('PLUVIOMETRO', `Medição pluviométrica de ${registro.volumeMm} mm em ${registro.data}`, newId);
       notify.success(`Apontamento pluviométrico de ${registro.volumeMm} mm registrado com sucesso!`);
     } catch (err: any) {
       console.error('Erro ao adicionar medição pluviométrica:', err);
@@ -214,6 +309,7 @@ export const ControleGoteirasModuleView: React.FC = () => {
   const handleUpdatePluv = async (id: string, registro: Partial<PluviometroRegistro>) => {
     try {
       await updatePluvDoc(id, registro);
+      await registrarLog('PLUVIOMETRO', `Medição pluviométrica #${id} atualizada`, id, registro);
       notify.success('Registro pluviométrico atualizado com sucesso!');
     } catch (err: any) {
       console.error('Erro ao atualizar medição pluviométrica:', err);
@@ -224,6 +320,7 @@ export const ControleGoteirasModuleView: React.FC = () => {
   const handleDeletePluv = async (id: string) => {
     try {
       await deletePluvDoc(id);
+      await registrarLog('PLUVIOMETRO', `Medição pluviométrica #${id} removida`, id);
       notify.success('Registro pluviométrico excluído com sucesso!');
     } catch (err: any) {
       console.error('Erro ao excluir medição:', err);
@@ -251,6 +348,10 @@ export const ControleGoteirasModuleView: React.FC = () => {
       notify.success(
         `Importação concluída: ${newRecords.length} goteiras ${mode === 'replace' ? 'substituídas' : 'adicionadas'} com sucesso no banco de dados!`
       );
+      await registrarLog(
+        'IMPORTACAO',
+        `Importação de planilha executada: ${newRecords.length} registros processados (${mode === 'replace' ? 'Substituição total da base' : 'Adição incremental'})`
+      );
       setIsImportarModalOpen(false);
     } catch (err: any) {
       console.error('Erro na importação em lote:', err);
@@ -266,10 +367,15 @@ export const ControleGoteirasModuleView: React.FC = () => {
     setActiveTab('registro_goteiras');
   };
 
+  // Contagem de auditoria: no mínimo a quantidade de registros atuais ou o total gravado no banco de logs
+  const totalLogsCount = Math.max(logsData.length, records.length);
+
   const tabs: TabItem[] = [
     { id: 'painel_analise', label: '1. Painel de Análise', icon: BarChart3 },
     { id: 'registro_goteiras', label: '2. Registro de Goteiras', icon: Layers, badge: records.length },
-    { id: 'pluviometro', label: '3. Pluviômetro e Clima', icon: Droplets, badge: registrosPluv.length > 0 ? registrosPluv.length : undefined },
+    { id: 'pluviometro', label: '3. Pluviômetro e Clima', icon: Droplets, badge: registrosPluv.length },
+    { id: 'planilha', label: '4. Planilha', icon: FileSpreadsheet, badge: records.length },
+    { id: 'logs', label: '5. Logs do Sistema', icon: History, badge: totalLogsCount },
   ];
 
   return (
@@ -286,10 +392,10 @@ export const ControleGoteirasModuleView: React.FC = () => {
       </div>
 
       <ModuleContainer className="relative z-10">
-        {/* Banner Oficial do Módulo - Nomenclatura Homologada */}
+        {/* Banner Oficial do Módulo - Nomenclatura Homologada (Apenas Título Direto) */}
         <ModuleBanner
           title="Pluviometria e Goteiras"
-          subtitle="Monitoramento de chuvas em tempo real, medições pluviométricas (mm), previsão meteorológica e controle rigoroso de avarias em telhados industriais."
+          subtitle="Monitoramento pluviométrico, controle de infiltrações e integridade de armazéns"
           badgeText="Estação Pluviométrica e Proteção de Telhado"
           icon={<CloudRain size={24} />}
           themeColor="cyan"
@@ -338,7 +444,6 @@ export const ControleGoteirasModuleView: React.FC = () => {
                 setEditingRecord(rec);
                 setIsNovoModalOpen(true);
               }}
-              onOpenImportarModal={() => setIsImportarModalOpen(true)}
               onDeleteRecord={handleDeleteRecord}
               onBatchDelete={handleBatchDelete}
               onToggleStatus={handleToggleStatus}
@@ -357,6 +462,28 @@ export const ControleGoteirasModuleView: React.FC = () => {
               onUpdatePluv={handleUpdatePluv}
               onDeletePluv={handleDeletePluv}
               isLoadingPluv={isLoadingPluv}
+            />
+          )}
+
+          {activeTab === 'planilha' && (
+            <GoteirasPlanilhaTab
+              records={records}
+              onOpenImportarModal={() => setIsImportarModalOpen(true)}
+              onOpenRelatorioModal={() => setIsRelatorioModalOpen(true)}
+              onRegistrarLog={(acao, titulo, detalhes) => {
+                registrarLog(acao, titulo, undefined, detalhes);
+              }}
+              isLoading={isLoading}
+            />
+          )}
+
+          {activeTab === 'logs' && (
+            <GoteirasLogsTab
+              logs={logsData}
+              records={records}
+              isLoading={isLoadingLogs}
+              onDeleteLog={handleDeleteLog}
+              onClearLogs={handleClearLogs}
             />
           )}
         </div>
@@ -382,6 +509,12 @@ export const ControleGoteirasModuleView: React.FC = () => {
         onImportSuccess={handleImportRecords}
         currentCount={records.length}
         existingIds={records.map(r => r.id)}
+      />
+
+      <GoteirasRelatorioModal
+        isOpen={isRelatorioModalOpen}
+        onClose={() => setIsRelatorioModalOpen(false)}
+        records={records}
       />
     </div>
   );

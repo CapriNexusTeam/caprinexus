@@ -5,9 +5,6 @@ import React, { useState, useMemo } from 'react';
 import { 
   Search, 
   Plus, 
-  UploadCloud, 
-  Download, 
-  Printer, 
   CheckCircle2, 
   Clock, 
   AlertTriangle, 
@@ -27,18 +24,15 @@ import {
   RefreshCw,
   ArrowDown,
   ArrowUp,
-  FileText
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
 import { GoteiraRecord, GoteiraStatus, GoteiraPrioridade } from '../types';
 import { useNotify } from '../../../context/NotificationContext';
-import { GoteirasRelatorioModal } from '../components/GoteirasRelatorioModal';
 
 interface GoteirasRegistroTabProps {
   records: GoteiraRecord[];
   onOpenNovoModal: () => void;
   onOpenEditarModal: (record: GoteiraRecord) => void;
-  onOpenImportarModal: () => void;
+  onOpenImportarModal?: () => void;
   onDeleteRecord: (id: string) => Promise<void>;
   onBatchDelete: (ids: string[]) => Promise<void>;
   onToggleStatus: (record: GoteiraRecord, newStatus: GoteiraStatus) => Promise<void>;
@@ -74,9 +68,6 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
 
   // Ordenação por ID (Padrão: Decrescente)
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
-
-  // Modal de Relatório Executivo
-  const [isRelatorioModalOpen, setIsRelatorioModalOpen] = useState(false);
 
   // Helper para extrair o valor numérico do ID
   const parseNumericId = (id: string | undefined): number => {
@@ -219,55 +210,6 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
     const singleId = Array.from(selectedIds)[0];
     return records.find(r => r.id === singleId) || null;
   }, [selectedIds, records]);
-
-  // Exportação para Excel (.xlsx)
-  const handleExportExcel = () => {
-    if (records.length === 0) {
-      notify.warning({ title: 'Atenção', message: 'Nenhum registro para exportar.' });
-      return;
-    }
-
-    const dataToExport = filteredRecords.map(r => ({
-      'ID': formatGoteiraId(r.id),
-      'Local / Rua': r.localRua,
-      'Nº Terça': r.numeroTerca || '-',
-      'Quadrado / Posição': r.quadradoPosicao || '-',
-      'Status': r.status,
-      'Prioridade': r.prioridade,
-      'Data Verificação': r.dataVerificacao,
-      'Data Solicitação': r.dataSolicitacao || '',
-      'Data Manutenção': r.dataManutencao || '',
-      'Técnicos': (r.tecnicos || []).join(', '),
-      'Observações': r.observacoes || ''
-    }));
-
-    const ws = XLSX.utils.json_to_sheet(dataToExport);
-    ws['!cols'] = [
-      { wch: 8 },  // ID
-      { wch: 22 }, // Local / Rua
-      { wch: 12 }, // Nº Terça
-      { wch: 20 }, // Quadrado / Posição
-      { wch: 16 }, // Status
-      { wch: 14 }, // Prioridade
-      { wch: 16 }, // Data Verificação
-      { wch: 16 }, // Data Solicitação
-      { wch: 16 }, // Data Manutenção
-      { wch: 25 }, // Técnicos
-      { wch: 35 }  // Observações
-    ];
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'tblGoteiras');
-    XLSX.writeFile(wb, `controle_goteiras_${new Date().toISOString().split('T')[0]}.xlsx`);
-
-    notify.success({
-      title: 'Exportação Concluída',
-      message: `Planilha gerada com ${dataToExport.length} registros.`
-    });
-  };
-
-  const handlePrint = () => {
-    window.print();
-  };
 
   return (
     <div className="space-y-4 animate-fade-in">
@@ -444,40 +386,7 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
 
           <div className="hidden sm:block h-5 w-px bg-slate-200 dark:bg-slate-700 mx-0.5" />
 
-          {/* 1. Importar Planilha (primeiro, como solicitado) */}
-          <button
-            type="button"
-            onClick={onOpenImportarModal}
-            className="px-3 py-1.5 rounded-xl border border-cyan-300 dark:border-cyan-800 bg-cyan-50/80 dark:bg-cyan-950/50 hover:bg-cyan-100 dark:hover:bg-cyan-900/70 text-xs font-black text-cyan-700 dark:text-cyan-300 transition flex items-center gap-1.5 shadow-2xs cursor-pointer"
-            title="Importar dados da planilha oficial existente"
-          >
-            <UploadCloud size={14} />
-            <span className="whitespace-nowrap">Importar Planilha (.xlsx)</span>
-          </button>
-
-          {/* 2. Exportar Excel */}
-          <button
-            type="button"
-            onClick={handleExportExcel}
-            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-xs font-bold text-slate-700 dark:text-slate-200 transition flex items-center gap-1 shadow-2xs cursor-pointer"
-            title="Exportar base para Excel (.xlsx)"
-          >
-            <Download size={14} className="text-emerald-500" />
-            <span className="hidden sm:inline">Exportar Excel</span>
-          </button>
-
-          {/* 3. Relatório Executivo Formato E-mail / PDF */}
-          <button
-            type="button"
-            onClick={() => setIsRelatorioModalOpen(true)}
-            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-xs font-bold text-slate-700 dark:text-slate-200 transition flex items-center gap-1.5 shadow-2xs cursor-pointer"
-            title="Visualizar Relatório Executivo formatado com Dashboard e Indicadores"
-          >
-            <Printer size={14} className="text-cyan-600 dark:text-cyan-400" />
-            <span className="hidden sm:inline">Relatório Executivo</span>
-          </button>
-
-          {/* 4. Nova Goteira (por último) */}
+          {/* Botão Principal: Nova Goteira */}
           <button
             type="button"
             onClick={onOpenNovoModal}
@@ -795,18 +704,6 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
           </div>
         </div>
       )}
-
-      {/* Modal de Relatório Executivo Formatado para E-mail e Impressão */}
-      <GoteirasRelatorioModal
-        isOpen={isRelatorioModalOpen}
-        onClose={() => setIsRelatorioModalOpen(false)}
-        records={filteredRecords}
-        activeFilterSummary={
-          statusFilter !== 'TODOS' || localFilter !== 'TODOS' || prioridadeFilter !== 'TODAS'
-            ? `Filtrado por: ${statusFilter !== 'TODOS' ? `Status: ${statusFilter} | ` : ''}${localFilter !== 'TODOS' ? `Rua: ${localFilter} | ` : ''}${prioridadeFilter !== 'TODAS' ? `Prioridade: ${prioridadeFilter}` : ''}`
-            : 'Todos os Registros da Base Oficial'
-        }
-      />
 
     </div>
   );

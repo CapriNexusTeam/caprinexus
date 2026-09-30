@@ -329,16 +329,16 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
           <div className="p-2 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400">
             <BarChart3 className="w-5 h-5" />
           </div>
-          <div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
               Painel de Análise Consolidada
-              <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-cyan-100 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-400 border border-cyan-300/40 dark:border-cyan-800/40">
-                {filteredRecords.length} de {records.length} goteiras
-              </span>
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Métricas computadas dinamicamente com base nos apontamentos do galpão
-            </p>
+            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-cyan-100 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-400 border border-cyan-300/40 dark:border-cyan-800/40">
+              {filteredRecords.length} de {records.length} goteiras
+            </span>
+            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+              • métricas computadas dinâmicas com base no apontamento do galpão
+            </span>
           </div>
         </div>
 
