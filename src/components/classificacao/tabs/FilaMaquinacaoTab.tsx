@@ -51,13 +51,14 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
   return (
     <div className="space-y-6">
       {/* Sub-Navegação Interna da Fila de Maquinação com 4 Abas Oficiais */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md p-2 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
-        <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md p-2 sm:p-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        {/* Carrossel Deslizante de Abas no Mobile sem quebras de linha desalinhadas */}
+        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5 -mx-0.5 px-0.5 touch-pan-x flex-nowrap w-full sm:w-auto min-w-0">
           {/* Sub-Aba 1: PCP e Simuladores */}
           <button
             type="button"
             onClick={() => setSubTab('pcp_dashboard')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+            className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer shrink-0 select-none ${
               subTab === 'pcp_dashboard'
                 ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -71,7 +72,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
           <button
             type="button"
             onClick={() => setSubTab('sequencia_fila')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+            className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer shrink-0 select-none ${
               subTab === 'sequencia_fila'
                 ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -92,7 +93,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
           <button
             type="button"
             onClick={() => setSubTab('produtividade')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+            className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer shrink-0 select-none ${
               subTab === 'produtividade'
                 ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -113,7 +114,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
           <button
             type="button"
             onClick={() => setSubTab('logs')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+            className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer shrink-0 select-none ${
               subTab === 'logs'
                 ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -131,8 +132,8 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
           </button>
         </div>
 
-        {/* Botão de Modo Apresentação / Painel TV (no local indicado pela marcação vermelha) */}
-        <div className="flex items-center shrink-0">
+        {/* Botão de Modo Apresentação / Painel TV com alinhamento e toque fácil em mobile */}
+        <div className="flex items-center shrink-0 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => {
@@ -145,7 +146,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
                 // Silently handle if browser blocks
               }
             }}
-            className="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer bg-slate-900 hover:bg-slate-800 text-white dark:bg-amber-600 dark:hover:bg-amber-500 shadow-md shadow-slate-900/20 dark:shadow-amber-600/20"
+            className="w-full sm:w-auto justify-center px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer bg-slate-900 hover:bg-slate-800 text-white dark:bg-amber-600 dark:hover:bg-amber-500 shadow-md shadow-slate-900/20 dark:shadow-amber-600/20 shrink-0"
             title="Abrir Dashboard de Apresentação em Tela Cheia para TV (ESC para fechar)"
           >
             <Tv size={15} className="text-amber-400 dark:text-white" />

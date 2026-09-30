@@ -202,12 +202,12 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
       </div>
 
       {/* 2. OS DOIS SIMULADORES EM DESTAQUE */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 w-full min-w-0">
         {/* ============================================================ */}
         {/* SIMULADOR 1 — NOVO CLIENTE / NOVO VOLUME */}
         {/* ============================================================ */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs flex flex-col justify-between space-y-6">
-          <div className="space-y-4">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-xs flex flex-col justify-between space-y-5 sm:space-y-6 w-full min-w-0 max-w-full overflow-hidden">
+          <div className="space-y-4 min-w-0">
             <div>
               <div className="flex items-center gap-2 mb-1.5">
                 <span className="p-1 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400">
@@ -278,8 +278,8 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
             </div>
 
             {/* Resultados do Simulador 1 */}
-            <div className="p-4 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-900/50 space-y-4">
-              <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="p-3.5 sm:p-4 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-900/50 space-y-3.5 sm:space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 text-xs">
                 {/* Data Início */}
                 <div className="p-3 bg-white dark:bg-slate-900 rounded-lg border border-amber-200/60 dark:border-amber-900/40">
                   <span className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
@@ -310,7 +310,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
               </div>
 
               {/* Data Estimada de Término */}
-              <div className="p-4 bg-gradient-to-r from-amber-600 to-amber-700 rounded-xl text-white shadow-sm flex items-center justify-between">
+              <div className="p-3.5 sm:p-4 bg-gradient-to-r from-amber-600 to-amber-700 rounded-xl text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <span className="text-[10px] uppercase font-bold tracking-wider opacity-90 block">
                     Data Estimada de Término
@@ -321,7 +321,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                       : '-'}
                   </div>
                 </div>
-                <div className="text-right text-xs opacity-90">
+                <div className="text-left sm:text-right text-xs opacity-90 pt-1 sm:pt-0 border-t sm:border-t-0 border-white/20">
                   <div className="font-bold">Prazo Total:</div>
                   <div className="font-mono text-sm font-black">
                     {typeof sim1Sacas === 'number' && sim1Sacas > 0
@@ -337,7 +337,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
         {/* ============================================================ */}
         {/* SIMULADOR 2 — CONSULTA DE GUIA NA FILA */}
         {/* ============================================================ */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs flex flex-col justify-between space-y-6">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-xs flex flex-col justify-between space-y-5 sm:space-y-6 w-full min-w-0 max-w-full overflow-hidden">
           <div className="space-y-4">
             <div>
               <div className="flex items-center gap-2 mb-1.5">
@@ -357,24 +357,24 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
             </div>
 
             {/* Input Número da Guia com Seleção Rápida */}
-            <div className="space-y-2">
+            <div className="space-y-2 min-w-0">
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                 Número da Guia a Consultar
               </label>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full min-w-0">
                 <input
                   type="text"
                   value={sim2GuiaTerm}
                   onChange={e => setSim2GuiaTerm(e.target.value)}
                   placeholder={guiaSelecionadaPadrao ? `Ex: ${guiaSelecionadaPadrao}` : 'Digite o número da guia...'}
-                  className="flex-1 px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border-2 border-indigo-500/40 focus:border-indigo-500 rounded-xl text-sm font-mono font-bold text-slate-900 dark:text-slate-100 outline-none"
+                  className="w-full sm:flex-1 min-w-0 px-3.5 sm:px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border-2 border-indigo-500/40 focus:border-indigo-500 rounded-xl text-sm font-mono font-bold text-slate-900 dark:text-slate-100 outline-none truncate"
                 />
 
                 {guias.length > 0 && (
                   <select
                     value={guiaAtivaBusca}
                     onChange={e => setSim2GuiaTerm(e.target.value)}
-                    className="px-3 py-2.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 outline-none cursor-pointer max-w-[160px]"
+                    className="w-full sm:w-auto px-3 py-2.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 outline-none cursor-pointer sm:max-w-[170px] shrink-0"
                   >
                     <option value="" disabled>Selecione Guia</option>
                     {guias.map(g => (
@@ -389,12 +389,12 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
 
             {/* Resultado da Consulta da Guia */}
             {sim2Resultado ? (
-              <div className="p-4 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/80 dark:border-indigo-900/50 space-y-4">
+              <div className="p-3.5 sm:p-4 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/80 dark:border-indigo-900/50 space-y-3.5 sm:space-y-4">
                 {/* Dados da Guia */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                  <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 col-span-2">
+                  <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 col-span-2 min-w-0">
                     <span className="text-[10px] font-bold text-slate-400 uppercase block">Depositante</span>
-                    <span className="font-bold text-slate-900 dark:text-slate-100 line-clamp-1">
+                    <span className="font-bold text-slate-900 dark:text-slate-100 truncate block">
                       {sim2Resultado.guia.depositante}
                     </span>
                   </div>
@@ -421,7 +421,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                 </div>
 
                 {/* Sacas na Frente & Posição */}
-                <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 text-xs">
                   <div className="p-3 bg-white dark:bg-slate-900 rounded-lg border border-indigo-200/60 dark:border-indigo-900/40">
                     <span className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
                       Posição na Fila
@@ -450,7 +450,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                 </div>
 
                 {/* Previsão Término da Guia */}
-                <div className="p-4 bg-gradient-to-r from-indigo-600 to-indigo-700 rounded-xl text-white shadow-sm flex items-center justify-between">
+                <div className="p-3.5 sm:p-4 bg-gradient-to-r from-indigo-600 to-indigo-700 rounded-xl text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <span className="text-[10px] uppercase font-bold tracking-wider opacity-90 block">
                       Data Estimada de Término dessa Guia
@@ -459,7 +459,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                       {formatarDataBr(sim2Resultado.dataEstimadaTermino)}
                     </div>
                   </div>
-                  <div className="text-right text-xs opacity-90">
+                  <div className="text-left sm:text-right text-xs opacity-90 pt-1 sm:pt-0 border-t sm:border-t-0 border-white/20">
                     <div className="font-bold">Tempo Total:</div>
                     <div className="font-mono text-sm font-black">
                       {sim2Resultado.diasTotais} dias
@@ -468,7 +468,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                 </div>
               </div>
             ) : (
-              <div className="p-8 text-center bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-slate-400">
+              <div className="p-6 sm:p-8 text-center bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-slate-400">
                 <Search size={28} className="mx-auto mb-2 opacity-50" />
                 <p className="text-xs font-semibold">Nenhuma guia encontrada com o termo informado.</p>
                 <p className="text-[11px] text-slate-400 mt-1">Selecione uma guia da lista acima ou cadastre uma nova guia na fila.</p>
@@ -479,10 +479,10 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
       </div>
 
       {/* 3. VISÃO RÁPIDA DA SEQUÊNCIA DE MAQUINAÇÃO (ESTEIRA ATIVA) */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs space-y-4">
-        <div className="flex items-center justify-between">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-xs space-y-4 w-full min-w-0 overflow-hidden">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <BarChart3 size={18} className="text-amber-600 dark:text-amber-400" />
+            <BarChart3 size={18} className="text-amber-600 dark:text-amber-400 shrink-0" />
             <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wide">
               Sequência Programada da Fila de Maquinação
             </h3>
@@ -491,7 +491,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
             <button
               type="button"
               onClick={onNavigateToFila}
-              className="text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1 cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer w-fit self-end sm:self-auto shrink-0"
             >
               <span>Ver Fila</span>
               <ArrowRight size={14} />
@@ -517,34 +517,34 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
               return (
                 <div
                   key={guia.id}
-                  className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 flex items-center justify-between gap-3 text-xs"
+                  className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 text-xs"
                 >
-                  <div className="flex items-center gap-3">
-                    <span className="w-6 h-6 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 font-mono font-bold flex items-center justify-center text-[11px]">
+                  <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                    <span className="w-6 h-6 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 font-mono font-bold flex items-center justify-center text-[11px] shrink-0">
                       {i + 1}
                     </span>
-                    <div>
-                      <div className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                        <span>{guia.depositante}</span>
-                        <span className="font-mono text-amber-600 dark:text-amber-400 text-[11px]">
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 flex-wrap">
+                        <span className="truncate">{guia.depositante}</span>
+                        <span className="font-mono text-amber-600 dark:text-amber-400 text-[11px] shrink-0">
                           [{guia.numeroGuia}]
                         </span>
                       </div>
-                      <span className="text-[11px] text-slate-400">
+                      <span className="text-[11px] text-slate-400 block truncate">
                         Envio: {formatarDataBr(guia.dataEnvio)} • Status: {guia.status}
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-6">
-                    <div className="text-right">
+                  <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-200/60 dark:border-slate-700/40 shrink-0">
+                    <div className="text-left sm:text-right">
                       <span className="text-[10px] font-bold text-slate-400 uppercase block">Volume</span>
                       <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
                         {Number(guia.quantidadeSacas).toLocaleString('pt-BR')} sc
                       </span>
                     </div>
 
-                    <div className="text-right min-w-[90px]">
+                    <div className="text-right min-w-[85px]">
                       <span className="text-[10px] font-bold text-slate-400 uppercase block">Prev. Término</span>
                       <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
                         {formatarDataBr(dataTermino)}

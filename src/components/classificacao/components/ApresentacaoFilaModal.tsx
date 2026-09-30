@@ -172,19 +172,17 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
     minute: '2-digit',
     second: '2-digit'
   });
-
-  // Cálculo de colunas na grade para acomodar todas as guias ativas preenchendo a tela
   const totalGuias = guiasAtivas.length;
   const gridColsClass = totalGuias <= 6
     ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
     : totalGuias <= 12
-    ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
+    ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4'
     : totalGuias <= 20
-    ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4'
-    : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5';
+    ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4'
+    : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5';
 
   const modalContent = (
-    <div className="fixed inset-0 z-[999999] bg-slate-950 text-slate-100 w-screen h-screen max-w-none max-h-none overflow-hidden flex flex-col justify-between p-3 sm:p-4 lg:p-5 xl:p-6 select-none font-sans">
+    <div className="fixed inset-0 z-[999999] bg-slate-950 text-slate-100 w-screen h-screen max-w-none max-h-none overflow-y-auto lg:overflow-hidden flex flex-col justify-between p-2.5 sm:p-4 lg:p-5 xl:p-6 select-none font-sans">
       {/* Background de Iluminação Profissional para TV (Ambient Glow) */}
       <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden" aria-hidden="true">
         <div className="absolute -top-32 -left-32 w-96 h-96 bg-amber-500/10 rounded-full blur-[140px]" />
@@ -193,44 +191,67 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
       </div>
 
       {/* Container 100% Fullscreen sem largura máxima fixa para ocupar 100% da tela de qualquer TV */}
-      <div className="relative z-10 w-full h-full flex flex-col justify-between gap-2 sm:gap-3 overflow-hidden">
+      <div className="relative z-10 w-full h-full flex flex-col justify-between gap-2 sm:gap-3">
         {/* =========================================================================
             1. CABEÇALHO COM DISTRIBUIÇÃO BALANCEADA:
-               - Canto Esquerdo: 🧠 CAPRI NEXUS + TEMPO REAL
-               - Centro: DATA POR EXTENSO CENTRALIZADA
-               - Canto Direito: RELÓGIO GIGANTE + BOTÃO TELA CHEIA
-           ========================================================================= */}
-        <header className="grid grid-cols-12 items-center gap-4 pb-2 border-b border-slate-800/80 shrink-0">
+               - Mobile/Reduzido: Flexível com botões acessíveis e sem encavalar textos
+               - Desktop/TV: Grid de 3 blocos proporcionais
+            ========================================================================= */}
+        <header className="flex flex-col md:grid md:grid-cols-12 items-center justify-between gap-2.5 sm:gap-3 pb-2 border-b border-slate-800/80 shrink-0">
           {/* Canto Esquerdo: Identidade Visual CAPRI NEXUS + TEMPO REAL */}
-          <div className="col-span-4 flex items-center gap-3 sm:gap-4 min-w-0">
-            <TalosBrainLogo className="h-9 w-9 sm:h-11 sm:w-11 lg:h-12 lg:w-12 shrink-0 select-none talos-brain-living drop-shadow-[0_0_16px_rgba(245,158,11,0.35)]" />
-            <span className="talos-brand-gradient text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-black tracking-wider uppercase whitespace-nowrap leading-none">
-              CAPRI NEXUS
-            </span>
-            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs sm:text-sm font-bold tracking-wider uppercase shrink-0">
-              <span className="relative flex h-2.5 w-2.5">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+          <div className="w-full md:col-span-4 flex items-center justify-between md:justify-start gap-2 sm:gap-4 min-w-0">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              <TalosBrainLogo className="h-8 w-8 sm:h-10 sm:w-10 lg:h-12 lg:w-12 shrink-0 select-none talos-brain-living drop-shadow-[0_0_16px_rgba(245,158,11,0.35)]" />
+              <span className="talos-brand-gradient text-xl sm:text-2xl lg:text-4xl xl:text-5xl font-black tracking-wider uppercase whitespace-nowrap leading-none">
+                CAPRI NEXUS
               </span>
-              Tempo Real
-            </span>
+              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] sm:text-xs font-bold tracking-wider uppercase shrink-0">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                </span>
+                Tempo Real
+              </span>
+            </div>
+
+            {/* Ações em Telas Reduzidas (Mobile) no canto superior direito */}
+            <div className="flex md:hidden items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                className="p-2 rounded-xl bg-slate-900/90 text-slate-300 hover:text-white border border-slate-800"
+                title={isFullscreen ? 'Recolher Tela Cheia' : 'Expandir Tela Cheia'}
+                aria-label="Alternar Tela Cheia"
+              >
+                {isFullscreen ? <Minimize2 size={18} className="text-amber-400" /> : <Maximize2 size={18} className="text-amber-400" />}
+              </button>
+              <button
+                type="button"
+                onClick={handleClose}
+                className="p-2 rounded-xl bg-slate-900/90 text-slate-400 hover:text-rose-400 border border-slate-800"
+                title="Fechar Modo Apresentação (ESC)"
+                aria-label="Fechar Modo Apresentação"
+              >
+                <X size={18} />
+              </button>
+            </div>
           </div>
 
           {/* Centro: Data Centralizada na Barra Superior */}
-          <div className="col-span-4 text-center flex items-center justify-center">
-            <span className="text-base sm:text-lg lg:text-xl xl:text-2xl font-bold text-slate-200 capitalize tracking-wide whitespace-nowrap">
+          <div className="w-full md:col-span-4 text-center flex items-center justify-center">
+            <span className="text-xs sm:text-base lg:text-xl xl:text-2xl font-bold text-slate-200 capitalize tracking-wide whitespace-nowrap">
               {diaSemanaCap}, {dataExtenso}
             </span>
           </div>
 
-          {/* Canto Direito: Horário em Destaque + Botão de Tela Cheia */}
-          <div className="col-span-4 flex items-center justify-end gap-4 sm:gap-6 lg:gap-8">
-            <span className="text-3xl sm:text-4xl lg:text-5xl xl:text-6xl font-black font-mono text-amber-400 tracking-tight leading-none drop-shadow-[0_0_14px_rgba(245,158,11,0.4)] whitespace-nowrap">
+          {/* Canto Direito: Horário em Destaque + Botões Desktop */}
+          <div className="w-full md:col-span-4 flex items-center justify-center md:justify-end gap-4 sm:gap-6 lg:gap-8">
+            <span className="text-2xl sm:text-4xl lg:text-5xl xl:text-6xl font-black font-mono text-amber-400 tracking-tight leading-none drop-shadow-[0_0_14px_rgba(245,158,11,0.4)] whitespace-nowrap">
               {horaFormatada}
             </span>
 
-            {/* Ações: Alternar Tela Cheia e Fechar */}
-            <div className="flex items-center gap-2">
+            {/* Ações Desktop: Alternar Tela Cheia e Fechar */}
+            <div className="hidden md:flex items-center gap-2">
               <button
                 type="button"
                 onClick={toggleFullscreen}
@@ -388,19 +409,19 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
            ========================================================================= */}
         <section className="shrink-0">
           {guiaPrincipalExecucao ? (
-            <div className="bg-gradient-to-r from-slate-900 via-emerald-950/25 to-slate-900 border-2 border-emerald-500/80 rounded-2xl p-3.5 sm:p-4 lg:p-5 shadow-2xl relative overflow-hidden ring-2 ring-emerald-500/30">
-              <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-4 lg:gap-6">
+            <div className="bg-gradient-to-r from-slate-900 via-emerald-950/25 to-slate-900 border-2 border-emerald-500/80 rounded-2xl p-3 sm:p-4 lg:p-5 shadow-2xl relative overflow-hidden ring-2 ring-emerald-500/30">
+              <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-3.5 sm:gap-4 lg:gap-6">
                 {/* Lado Esquerdo: Bloco Equalizado [POSIÇÃO / Status] + À frente: GUIA e CLIENTE ampliados */}
-                <div className="lg:col-span-6 flex items-center gap-4 sm:gap-6 border-b lg:border-b-0 lg:border-r border-slate-800/80 pb-2.5 lg:pb-0 lg:pr-6 min-w-0">
+                <div className="lg:col-span-6 flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-6 border-b lg:border-b-0 lg:border-r border-slate-800/80 pb-2.5 lg:pb-0 lg:pr-6 min-w-0">
                   {/* Bloco Vertical Equalizado: POSIÇÃO no topo e Status logo abaixo com mesmas dimensões, caixa alta e proporções */}
-                  <div className="w-36 sm:w-40 lg:w-44 flex flex-col gap-1.5 shrink-0">
+                  <div className="w-full sm:w-40 lg:w-44 flex flex-row sm:flex-col gap-1.5 shrink-0">
                     {/* 1. Bloco POSIÇÃO em caixa alta */}
-                    <div className="w-full text-center py-1 sm:py-1.5 px-2 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/40 text-xs sm:text-sm lg:text-base font-black tracking-wider uppercase whitespace-nowrap shadow-xs">
+                    <div className="flex-1 sm:w-full text-center py-1 sm:py-1.5 px-2 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/40 text-xs sm:text-sm lg:text-base font-black tracking-wider uppercase whitespace-nowrap shadow-xs">
                       POSIÇÃO #{guiaPrincipalExecucao.ordem || 1}
                     </div>
 
                     {/* 2. Bloco Status de Execução Equalizado */}
-                    <div className="w-full text-center py-1 sm:py-1.5 px-2 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-xs sm:text-sm lg:text-base font-black tracking-wider uppercase animate-pulse flex items-center justify-center gap-1.5 whitespace-nowrap shadow-xs">
+                    <div className="flex-1 sm:w-full text-center py-1 sm:py-1.5 px-2 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-xs sm:text-sm lg:text-base font-black tracking-wider uppercase animate-pulse flex items-center justify-center gap-1.5 whitespace-nowrap shadow-xs">
                       <span className="relative flex h-2 w-2">
                         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                         <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
@@ -410,14 +431,14 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                   </div>
 
                   {/* Alinhados à frente desse bloco: GUIA: com mesmo tamanho do número seguido do Cliente com fonte ampliada */}
-                  <div className="flex flex-col justify-center min-w-0 flex-1">
-                    <div className="flex flex-wrap items-baseline gap-2.5 sm:gap-4">
-                      <span className="text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-black font-mono tracking-tight whitespace-nowrap">
-                        <span className="text-slate-400 font-black mr-2">GUIA:</span>
+                  <div className="flex flex-col justify-center min-w-0 flex-1 w-full">
+                    <div className="flex flex-wrap items-baseline gap-2 sm:gap-3 lg:gap-4">
+                      <span className="text-xl sm:text-3xl lg:text-4xl xl:text-5xl font-black font-mono tracking-tight whitespace-nowrap">
+                        <span className="text-slate-400 font-black mr-1.5 sm:mr-2">GUIA:</span>
                         <span className="text-white">{guiaPrincipalExecucao.numeroGuia}</span>
                       </span>
-                      <span className="text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-bold text-amber-500/60 select-none">·</span>
-                      <span className="text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-black text-white uppercase tracking-tight truncate">
+                      <span className="text-xl sm:text-3xl lg:text-4xl xl:text-5xl font-bold text-amber-500/60 select-none">·</span>
+                      <span className="text-xl sm:text-3xl lg:text-4xl xl:text-5xl font-black text-white uppercase tracking-tight truncate">
                         {normalizarCliente(guiaPrincipalExecucao.depositante)}
                       </span>
                     </div>
@@ -430,41 +451,41 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                   </div>
                 </div>
 
-                {/* Lado Direito: VOLUME → INÍCIO → PREVISÃO DE TÉRMINO puxados para o centro e com textos e números ampliados */}
-                <div className="lg:col-span-6 flex items-center justify-center gap-3 sm:gap-5 lg:gap-7 px-1 w-full">
+                {/* Lado Direito: VOLUME → INÍCIO → PREVISÃO DE TÉRMINO centralizados e com números e textos ampliados */}
+                <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-3 lg:flex lg:items-center lg:justify-center gap-2 sm:gap-4 lg:gap-6 px-1 w-full">
                   {/* 1. VOLUME */}
-                  <div className="text-center px-4 py-3 sm:py-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 flex-1 min-w-[120px] shadow-sm">
-                    <span className="text-xs sm:text-sm lg:text-base font-black uppercase text-slate-300 tracking-wider block mb-1">
+                  <div className="text-center px-3 py-2 sm:px-4 sm:py-3.5 rounded-xl sm:rounded-2xl bg-slate-950/80 border border-slate-800 flex-1 min-w-0 shadow-sm">
+                    <span className="text-[11px] sm:text-xs lg:text-base font-black uppercase text-slate-300 tracking-wider block mb-0.5 sm:mb-1">
                       VOLUME
                     </span>
-                    <div className="text-3xl sm:text-4xl lg:text-5xl font-black font-mono text-emerald-400 leading-none">
+                    <div className="text-2xl sm:text-3xl lg:text-5xl font-black font-mono text-emerald-400 leading-none">
                       {Number(guiaPrincipalExecucao.quantidadeSacas).toLocaleString('pt-BR')}
-                      <span className="text-sm sm:text-base font-bold text-slate-400 ml-1.5 font-sans">SC</span>
+                      <span className="text-xs sm:text-sm lg:text-base font-bold text-slate-400 ml-1.5 font-sans">SC</span>
                     </div>
                   </div>
 
                   {/* Seta 1 */}
-                  <ArrowRight size={26} className="text-amber-500/80 shrink-0 hidden sm:block" />
+                  <ArrowRight size={24} className="text-amber-500/80 shrink-0 hidden lg:block" />
 
                   {/* 2. INÍCIO */}
-                  <div className="text-center px-4 py-3 sm:py-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 flex-1 min-w-[120px] shadow-sm">
-                    <span className="text-xs sm:text-sm lg:text-base font-black uppercase text-slate-300 tracking-wider block mb-1">
+                  <div className="text-center px-3 py-2 sm:px-4 sm:py-3.5 rounded-xl sm:rounded-2xl bg-slate-950/80 border border-slate-800 flex-1 min-w-0 shadow-sm">
+                    <span className="text-[11px] sm:text-xs lg:text-base font-black uppercase text-slate-300 tracking-wider block mb-0.5 sm:mb-1">
                       INÍCIO
                     </span>
-                    <div className="text-2xl sm:text-3xl lg:text-4xl font-black font-mono text-white leading-none">
+                    <div className="text-xl sm:text-2xl lg:text-4xl font-black font-mono text-white leading-none">
                       {formatarDataBr(guiaPrincipalExecucao.dataInicioProcessamento)}
                     </div>
                   </div>
 
                   {/* Seta 2 */}
-                  <ArrowRight size={26} className="text-amber-500/80 shrink-0 hidden sm:block" />
+                  <ArrowRight size={24} className="text-amber-500/80 shrink-0 hidden lg:block" />
 
                   {/* 3. PREVISÃO DE TÉRMINO */}
-                  <div className="text-center px-4 py-3 sm:py-3.5 rounded-2xl bg-slate-950/80 border border-amber-500/50 flex-1 min-w-[130px] shadow-md shadow-amber-500/10">
-                    <span className="text-xs sm:text-sm lg:text-base font-black uppercase text-amber-400 tracking-wider block mb-1">
+                  <div className="text-center px-3 py-2 sm:px-4 sm:py-3.5 rounded-xl sm:rounded-2xl bg-slate-950/80 border border-amber-500/50 flex-1 min-w-0 shadow-md shadow-amber-500/10">
+                    <span className="text-[11px] sm:text-xs lg:text-base font-black uppercase text-amber-400 tracking-wider block mb-0.5 sm:mb-1">
                       PREVISÃO DE TÉRMINO
                     </span>
-                    <div className="text-2xl sm:text-3xl lg:text-4xl font-black font-mono text-amber-400 leading-none">
+                    <div className="text-xl sm:text-2xl lg:text-4xl font-black font-mono text-amber-400 leading-none">
                       {formatarDataBr(guiaPrincipalExecucao.previsaoTermino)}
                     </div>
                   </div>
@@ -483,7 +504,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                - Cabeçalho: Título integrado com contador ("SEQUÊNCIA PROGRAMADA DA FILA — X GUIAS")
                - Divisão Superior Meio a Meio: [#POSIÇÃO] GUIA (Esq) | VOLUME (SC) + STATUS (Dir) com fontes ampliadas
                - Rodapé: CLIENTE: [Nome] com mesma fonte, mesmo tamanho e cor amarela/dourada
-           ========================================================================= */}
+            ========================================================================= */}
         <section className="bg-slate-900/90 rounded-2xl border border-slate-800/90 shadow-xl overflow-hidden flex-1 flex flex-col min-h-0">
           {/* Cabeçalho da Seção com Contador Integrado */}
           <div className="px-4 py-2 sm:py-2.5 border-b border-slate-800 flex items-center bg-slate-950/70 shrink-0">
@@ -500,7 +521,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
           </div>
 
           {/* Grade com distribuição automática vertical harmônica (auto-rows-fr) */}
-          <div className={`p-2.5 sm:p-3 flex-1 grid ${gridColsClass} auto-rows-fr gap-2 sm:gap-2.5 lg:gap-3 overflow-hidden h-full content-stretch`}>
+          <div className={`p-2.5 sm:p-3 flex-1 grid ${gridColsClass} auto-rows-fr gap-2 sm:gap-2.5 lg:gap-3 overflow-y-auto lg:overflow-hidden h-full content-stretch`}>
             {guiasAtivas.length === 0 ? (
               <div className="col-span-full py-12 text-center text-slate-500 text-sm font-semibold">
                 Nenhuma guia aguardando na fila de maquinação.

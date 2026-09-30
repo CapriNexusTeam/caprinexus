@@ -632,21 +632,23 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       </div>
 
       {/* Barra de Filtros e Ações */}
-      <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-3">
-        {/* Busca e Filtros */}
-        <div className="flex items-center gap-3 flex-1 min-w-[260px]">
-          <div className="relative flex-1 max-w-md">
+      <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
+        {/* Busca e Abas Táteis de Status */}
+        <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5 sm:gap-3 flex-1 min-w-0">
+          {/* Campo de Busca */}
+          <div className="relative w-full md:w-72 lg:w-80 shrink-0">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
-              placeholder="Buscar por guia, depositante, certificado..."
+              placeholder="Buscar por guia, depositante..."
               className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:ring-2 focus:ring-amber-500 outline-none"
             />
           </div>
 
-          <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200 dark:border-slate-700 flex-wrap">
+          {/* Abas Táteis de Status com Scroll Horizontal Suave no Celular e Estados Visuais Claros */}
+          <div className="overflow-x-auto scrollbar-none flex items-center gap-1.5 py-1 -mx-0.5 px-0.5 touch-pan-x flex-nowrap w-full min-w-0">
             {(['Todos', 'Pendente', 'Em execução', 'Pausado', 'Concluído', 'Cancelado'] as const).map(st => {
               const count = 
                 st === 'Todos' ? stats.total :
@@ -656,21 +658,23 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                 st === 'Concluído' ? stats.concluidasCount :
                 stats.canceladasCount;
 
+              const isSelected = statusFilter === st;
+
               return (
                 <button
                   key={st}
                   type="button"
                   onClick={() => setStatusFilter(st)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                    statusFilter === st
-                      ? 'bg-amber-600 text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  className={`px-3 sm:px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 select-none ${
+                    isSelected
+                      ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30 border border-amber-500'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700/80 border border-slate-200/80 dark:border-slate-700/60'
                   }`}
                 >
-                  <span>{st}</span>
+                  <span className="whitespace-nowrap">{st}</span>
                   <span className={`text-xs font-mono font-bold ${
-                    statusFilter === st
-                      ? 'text-white/95'
+                    isSelected
+                      ? 'text-white'
                       : 'text-slate-500 dark:text-slate-400'
                   }`}>
                     {count}
@@ -682,7 +686,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         </div>
 
         {/* Botões de Ações: Menu Excel Unificado (.xlsx) + Nova Guia */}
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap justify-end shrink-0 pt-1 xl:pt-0 border-t xl:border-t-0 border-slate-100 dark:border-slate-800/80">
           {/* Input oculto para importação */}
           <input
             type="file"
