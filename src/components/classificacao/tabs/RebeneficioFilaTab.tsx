@@ -813,6 +813,16 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                   const isCancelado = guia.status === 'Cancelado';
                   const isDragged = draggedIndex === globalIdx;
                   const isDragOver = dragOverIndex === globalIdx;
+                  const isMovingDown = draggedIndex !== null && draggedIndex < globalIdx;
+                  const isMovingUp = draggedIndex !== null && draggedIndex > globalIdx;
+
+                  const dragBorderClass = isDragOver
+                    ? isMovingDown
+                      ? '!border-b-[4px] !border-b-amber-500 dark:!border-b-amber-400'
+                      : isMovingUp
+                      ? '!border-t-[4px] !border-t-amber-500 dark:!border-t-amber-400'
+                      : '!border-y-2 !border-amber-500'
+                    : '';
 
                   return (
                     <tr
@@ -839,7 +849,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                         e.preventDefault();
                         if (isConcluido || isCancelado || sortDataEnvio !== 'none') return;
                         if (draggedIndex !== null && draggedIndex !== globalIdx) {
-                          handleMoveGuia(draggedIndex, globalIdx);
+                          requestMoveGuia(draggedIndex, globalIdx);
                         }
                         setDraggedIndex(null);
                         setDragOverIndex(null);
@@ -848,10 +858,16 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                         setDraggedIndex(null);
                         setDragOverIndex(null);
                       }}
-                      className={`transition-all select-none ${
-                        isDragged ? 'opacity-40 bg-amber-100/50 dark:bg-amber-950/40' : ''
+                      className={`transition-all select-none relative ${
+                        isDragged ? 'opacity-35 bg-amber-100/50 dark:bg-amber-950/40 border-2 border-dashed border-amber-500/80 scale-[0.99]' : ''
                       } ${
-                        isDragOver ? 'border-t-2 border-amber-500 dark:border-amber-400 bg-amber-50/70 dark:bg-amber-950/30' : ''
+                        isDragOver
+                          ? isMovingDown
+                            ? '!border-b-[4px] !border-b-amber-500 dark:!border-b-amber-400 bg-amber-100/70 dark:bg-amber-950/40 shadow-[0_6px_16px_rgba(245,158,11,0.4)]'
+                            : isMovingUp
+                            ? '!border-t-[4px] !border-t-amber-500 dark:!border-t-amber-400 bg-amber-100/70 dark:bg-amber-950/40 shadow-[0_-6px_16px_rgba(245,158,11,0.4)]'
+                            : '!border-y-2 !border-amber-500 bg-amber-50/70 dark:bg-amber-950/30'
+                          : ''
                       } ${
                         isEmExecucao
                           ? 'bg-amber-50/50 dark:bg-amber-950/20 hover:bg-amber-50/80 dark:hover:bg-amber-950/30'
@@ -1130,27 +1146,46 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl p-6 space-y-4">
             <div className="flex items-center gap-3 text-amber-600 dark:text-amber-400">
-              <div className="p-2 rounded-xl bg-amber-100 dark:bg-amber-950/60">
+              <div className="p-2.5 rounded-xl bg-amber-100 dark:bg-amber-950/60">
                 <ArrowUpDown size={22} />
               </div>
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  Alterar Ordem na Fila
+                  Confirmar Nova Ordem na Fila
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Confirmação de sequência de rebenefício
+                  Sequência oficial de maquinação
                 </p>
               </div>
             </div>
 
-            <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 text-xs space-y-2">
-              <p className="text-slate-700 dark:text-slate-300">
-                Deseja alterar a posição da guia <strong className="text-amber-600 dark:text-amber-400 font-mono">{pendingReorder.guiaNumero}</strong> ({pendingReorder.depositante})?
-              </p>
-              <div className="flex items-center justify-between font-mono font-bold text-xs pt-1 border-t border-slate-200 dark:border-slate-700">
-                <span className="text-slate-500">Posição Atual: #{pendingReorder.fromPos}</span>
-                <span className="text-amber-600 dark:text-amber-400">Nova Posição: #{pendingReorder.toPos}</span>
+            <div className="p-4 bg-slate-50 dark:bg-slate-800/70 rounded-xl border border-slate-200 dark:border-slate-700 text-xs space-y-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-slate-500 font-semibold">Guia:</span>
+                <span className="font-mono font-black text-amber-600 dark:text-amber-400 text-sm">
+                  {pendingReorder.guiaNumero}
+                </span>
               </div>
+              <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-200 dark:border-slate-700">
+                <span className="text-slate-500 font-semibold">Depositante / Cliente:</span>
+                <span className="font-bold text-slate-800 dark:text-slate-200 truncate max-w-[220px]">
+                  {pendingReorder.depositante}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-around font-mono font-bold text-xs">
+                <div className="text-center">
+                  <span className="text-[10px] uppercase font-sans text-slate-400 block font-bold">Ordem Anterior</span>
+                  <span className="text-slate-700 dark:text-slate-300 text-base font-black">#{pendingReorder.fromPos}</span>
+                </div>
+                <div className="text-amber-500 font-black text-xl">➔</div>
+                <div className="text-center">
+                  <span className="text-[10px] uppercase font-sans text-amber-500 block font-bold">Nova Ordem</span>
+                  <span className="text-amber-500 text-base font-black">#{pendingReorder.toPos}</span>
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 text-center font-medium">
+                Confirmar nova ordem de <strong>#{pendingReorder.fromPos}</strong> para <strong>#{pendingReorder.toPos}</strong>?
+              </p>
             </div>
 
             <div className="flex items-center justify-end gap-3 pt-2">
@@ -1164,9 +1199,10 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
               <button
                 type="button"
                 onClick={confirmPendingReorder}
-                className="px-5 py-2 bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer"
+                className="px-5 py-2 bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer flex items-center gap-1.5"
               >
-                Confirmar Alteração
+                <Check size={14} />
+                <span>Confirmar Nova Ordem</span>
               </button>
             </div>
           </div>
