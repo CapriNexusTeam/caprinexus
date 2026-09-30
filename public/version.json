@@ -1,6 +1,6 @@
 {
   "version": "2026.09.30",
-  "buildId": "BUILD-1790772700000",
-  "buildTime": "2026-09-30T12:52:00.000Z",
-  "description": "Fila de Maquinação: Correção completa da base da aba Produtividade do Dia com os 101 dias oficiais (> 0 sc, total 66.160 sc). Novos campos Tipo (Própria/Terceiro), Cliente condicional com repasse para Observações, Lançado por automático, editabilidade preservada e integração oficial com a Produção Média Diária dos últimos 30 dias corridos."
+  "buildId": "BUILD-1790773000000",
+  "buildTime": "2026-09-30T12:57:00.000Z",
+  "description": "Fila de Maquinação: Redesign completo do Dashboard de Apresentação em Tela Cheia para TV (sem rolagem/scroll), identidade oficial CAPRI NEXUS com o cérebro animado e onda dourada/cinza, 5 indicadores principais (média 30 dias oficial, fila, capacidade, guias), destaque centralizado Volume -> Início -> Previsão de término, e sequência programada compacta de alta legibilidade."
 }
