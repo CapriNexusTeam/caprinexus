@@ -1,10 +1,93 @@
 // src/components/logisticaBalanca/LogisticaBalancaModuleView.tsx
-import React from 'react';
+// Módulo de Operações Balança • Logística Balança & Controle de Lotes
+
+import React, { useState } from 'react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
-import { Scale, Truck, ArrowRightLeft, Clock, ShieldCheck } from 'lucide-react';
+import { ModuleTabNav, TabItem } from '../ModuleTabNav';
+import { Scale, Truck } from 'lucide-react';
+import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
+import { useNotify } from '../../context/NotificationContext';
+import { useAuth } from '../../context/AuthContext';
+import { ControleLoteRecord } from './types';
+import { MOCK_CONTROLE_LOTES } from './mockData';
+
+// Tabs
+import { PesagensBalancaTab } from './tabs/PesagensBalancaTab';
+import { ControleLotesTab } from './tabs/ControleLotesTab';
+
+// Modais
+import { NovoControleLoteModal } from './components/NovoControleLoteModal';
+
+export type BalancaTabKey = 'logistica_balanca' | 'controle_lotes';
 
 export const LogisticaBalancaModuleView: React.FC = () => {
+  const { notify } = useNotify();
+  const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState<BalancaTabKey>('controle_lotes');
+
+  // Modais de Controle de Lotes
+  const [isNovoModalOpen, setIsNovoModalOpen] = useState(false);
+  const [editingRecord, setEditingRecord] = useState<ControleLoteRecord | null>(null);
+
+  // Sincronização em tempo real do Controle de Lotes no Firestore com carga instantânea (0ms)
+  const {
+    data: records,
+    loading: isLoading,
+    addDoc,
+    updateDoc,
+    deleteDoc
+  } = useFirestoreCollection<ControleLoteRecord>('controle_lotes_balanca', {
+    orderByField: 'data',
+    orderDirection: 'desc',
+    initialData: MOCK_CONTROLE_LOTES
+  });
+
+  // Handlers CRUD
+  const handleSaveRecord = async (data: Omit<ControleLoteRecord, 'id'> & { id?: string }) => {
+    try {
+      const currentUserName = user?.username || user?.email || 'Operador Balança';
+      if (editingRecord) {
+        // Atualizar
+        await updateDoc(editingRecord.id, {
+          ...data,
+          atualizadoEm: new Date().toISOString()
+        });
+        notify.success(`Lote ${data.lote} atualizado com sucesso!`);
+      } else {
+        // Criar
+        const newId = data.id || `LOTE-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+        await addDoc({
+          ...data,
+          id: newId,
+          criadoPor: currentUserName,
+          criadoEm: new Date().toISOString()
+        }, newId);
+        notify.success(`Lote ${data.lote} cadastrado com sucesso!`);
+      }
+      setEditingRecord(null);
+      setIsNovoModalOpen(false);
+    } catch (err: any) {
+      console.error('Erro ao salvar lote:', err);
+      notify.error(`Erro ao salvar: ${err.message || 'Falha na conexão com banco de dados'}`);
+    }
+  };
+
+  const handleDeleteRecord = async (id: string) => {
+    try {
+      await deleteDoc(id);
+      notify.success('Registro de lote excluído com sucesso!');
+    } catch (err: any) {
+      console.error('Erro ao deletar lote:', err);
+      notify.error(`Erro ao excluir lote: ${err.message}`);
+    }
+  };
+
+  const tabs: TabItem[] = [
+    { id: 'logistica_balanca', label: 'Logística Balança', icon: Truck },
+    { id: 'controle_lotes', label: 'Controle de Lotes', icon: Scale, badge: records.length },
+  ];
+
   return (
     <div className="relative min-h-screen">
       {/* Background Exclusivo do Módulo Logística Balança (35% Opacidade) */}
@@ -21,60 +104,59 @@ export const LogisticaBalancaModuleView: React.FC = () => {
       <ModuleContainer className="relative z-10">
         {/* Top Banner do Módulo Homologado */}
         <ModuleBanner
-          title="LOGÍSTICA DE EMBARQUE • BALANÇA"
-          subtitle="Controle e acompanhamento de pesagens, fluxo rodoviário e expedição de cargas."
-          badgeText="Balança Rodoviária"
+          title="OPERAÇÕES BALANÇA • CONTROLE DE LOTES"
+          subtitle="Aferição de pesagens, conferência de quebras/acréscimos e logística rodoviária de embarques."
+          badgeText="Balança Rodoviária & Armazém"
           icon={<Scale size={24} />}
           themeColor="indigo"
           backgroundImage="/logistica_balanca_bg.jpg?v=1"
         />
 
-        {/* Área Limpa e Estruturada Pronta para o Módulo */}
-        <div className="mt-6 rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-800 p-8 sm:p-12 text-center shadow-xl">
-          <div className="w-16 h-16 rounded-2xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto mb-4 border border-indigo-200 dark:border-indigo-800/60 shadow-inner">
-            <Truck size={32} />
-          </div>
+        {/* Barra de Navegação de Abas */}
+        <ModuleTabNav
+          tabs={tabs}
+          activeTab={activeTab}
+          onChange={(tabId) => setActiveTab(tabId as BalancaTabKey)}
+          themeColor="indigo"
+          className="touch-pan-x"
+        />
 
-          <h3 className="text-xl font-black text-slate-900 dark:text-white uppercase tracking-wide">
-            Logística de Embarque
-          </h3>
-          <p className="text-sm text-slate-500 dark:text-slate-400 max-w-lg mx-auto mt-2 leading-relaxed">
-            Área de controle de pesagens, tickets de balança e agendamentos de carregamento. Módulo configurado e pronto para o fluxo operacional.
-          </p>
+        {/* Conteúdo das Abas */}
+        <div className="mt-4">
+          {activeTab === 'logistica_balanca' && (
+            <PesagensBalancaTab />
+          )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-2xl mx-auto mt-8 text-left">
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60">
-              <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-bold text-xs uppercase mb-1">
-                <Scale size={16} />
-                Pesagem Rodoviária
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Registro de peso bruto, tara e peso líquido das carretas.
-              </p>
-            </div>
-
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60">
-              <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-bold text-xs uppercase mb-1">
-                <ArrowRightLeft size={16} />
-                Fluxo de Embarques
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Ordens de carregamento e expedição integrada.
-              </p>
-            </div>
-
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60">
-              <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-bold text-xs uppercase mb-1">
-                <ShieldCheck size={16} />
-                Conformidade
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Tickets oficiais de balança e conferência fiscal.
-              </p>
-            </div>
-          </div>
+          {activeTab === 'controle_lotes' && (
+            <ControleLotesTab
+              records={records}
+              onOpenNovoModal={() => {
+                setEditingRecord(null);
+                setIsNovoModalOpen(true);
+              }}
+              onOpenEditarModal={(rec) => {
+                setEditingRecord(rec);
+                setIsNovoModalOpen(true);
+              }}
+              onDeleteRecord={handleDeleteRecord}
+              isLoading={isLoading}
+            />
+          )}
         </div>
       </ModuleContainer>
+
+      {/* Modal de Criação / Edição de Lote */}
+      <NovoControleLoteModal
+        isOpen={isNovoModalOpen}
+        onClose={() => {
+          setIsNovoModalOpen(false);
+          setEditingRecord(null);
+        }}
+        onSave={handleSaveRecord}
+        editingRecord={editingRecord}
+      />
     </div>
   );
 };
+
+export default LogisticaBalancaModuleView;
