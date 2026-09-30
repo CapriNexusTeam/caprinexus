@@ -1,12 +1,13 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
-import { GuiaRebeneficio, GuiaStatus, ProducaoApontamento, FilaLog, FilaLogAcao } from './types';
+import { GuiaRebeneficio, GuiaStatus, ProducaoApontamento, FilaLog, FilaLogAcao, ReorderDetalhe } from './types';
 import { loadStoredGuias, saveStoredGuias, isMockGuia } from './mockData';
 import { FilaMaquinacaoTab } from './tabs/FilaMaquinacaoTab';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
+import { db } from '../../services/firebaseConfig';
 import { getHojeStr, calcularPrevisaoTerminoAutomatica, calcularMetricasApontamentos } from './calculations';
 import { Layers } from 'lucide-react';
 
@@ -16,6 +17,7 @@ const STORAGE_KEY_LOGS = 'talos_rebeneficio_logs_v1';
 export const FilaMaquinacaoModuleView: React.FC = () => {
   const { notify } = useNotify();
   const { user } = useAuth();
+  const isReorderingRef = useRef(false);
 
   // Usuário ativo no sistema com identificação precisa do login
   const currentUserName = useMemo(() => {
@@ -99,6 +101,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
 
   // Sincronização do Firestore para o estado local quando há novos dados remotos
   useEffect(() => {
+    if (isReorderingRef.current) return;
     if (firestoreGuias && firestoreGuias.length > 0) {
       const validos = firestoreGuias.filter(g => !isMockGuia(g));
       setLocalGuias(validos);
@@ -413,8 +416,9 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     });
   };
 
-  // Handler Reordenar Fila com confirmação
-  const handleReorderGuias = async (reordered: GuiaRebeneficio[]) => {
+  // Handler Reordenar Fila com persistência atômica no Firestore e log detalhado
+  const handleReorderGuias = async (reordered: GuiaRebeneficio[], detalheMovimento?: ReorderDetalhe) => {
+    isReorderingRef.current = true;
     const updated = reordered.map((g, idx) => ({
       ...g,
       ordem: idx + 1
@@ -423,20 +427,85 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     saveStoredGuias(updated);
 
     try {
-      for (const g of updated) {
-        await firestoreUpdateDoc(g.id, { ordem: g.ordem });
+      const chunkSize = 400;
+      const colRef = db.collection('rebeneficio_guias');
+      for (let i = 0; i < updated.length; i += chunkSize) {
+        const chunk = updated.slice(i, i + chunkSize);
+        const batch = db.batch();
+        for (const g of chunk) {
+          batch.update(colRef.doc(String(g.id)), { 
+            ordem: g.ordem,
+            atualizadoEm: new Date().toISOString()
+          });
+        }
+        await batch.commit();
       }
-    } catch (_) {}
+    } catch (err) {
+      console.error('Erro ao persistir ordem no Firestore:', err);
+    } finally {
+      setTimeout(() => {
+        isReorderingRef.current = false;
+      }, 600);
+    }
 
     registrarLog(
       'ORDEM',
-      'Ordem da fila de maquinação reordenada',
-      `${updated.length} guias na sequência programada de rebenefício`
+      detalheMovimento
+        ? `Guia ${detalheMovimento.guiaNumero} movida da posição #${detalheMovimento.fromPos} para #${detalheMovimento.toPos}`
+        : 'Sequência da fila de maquinação reordenada',
+      detalheMovimento
+        ? `Cliente: ${detalheMovimento.depositante} • Responsável: ${currentUserName}`
+        : `${updated.length} guias na sequência programada • Responsável: ${currentUserName}`
     );
 
     notify.success({
       title: 'Sequência Reordenada',
-      message: 'A sequência da fila de maquinação foi atualizada com sucesso.'
+      message: detalheMovimento
+        ? `Guia ${detalheMovimento.guiaNumero} agora está na posição #${detalheMovimento.toPos}.`
+        : 'A sequência da fila de maquinação foi atualizada com sucesso.'
+    });
+  };
+
+  // Handler Limpeza Manual e Definitiva dos Logs de Auditoria
+  const handleClearLogs = async () => {
+    const idsToDelete = logs.map(l => l.id);
+    setLocalLogs([]);
+    try {
+      localStorage.removeItem(STORAGE_KEY_LOGS);
+    } catch (_) {}
+
+    try {
+      const chunkSize = 400;
+      const colRef = db.collection('rebeneficio_logs');
+      for (let i = 0; i < idsToDelete.length; i += chunkSize) {
+        const chunk = idsToDelete.slice(i, i + chunkSize);
+        const batch = db.batch();
+        for (const id of chunk) {
+          batch.delete(colRef.doc(String(id)));
+        }
+        await batch.commit();
+      }
+    } catch (err) {
+      console.error('Erro ao limpar logs no Firestore:', err);
+    }
+
+    // Registra o log oficial da própria limpeza
+    const cleanLog: FilaLog = {
+      id: `log-${Date.now()}-reset`,
+      dataHora: new Date().toISOString(),
+      usuario: currentUserName,
+      acao: 'EXCLUSAO',
+      titulo: 'Histórico de auditoria resetado com autorização',
+      detalhes: `Limpeza geral realizada pelo usuário ${currentUserName}`
+    };
+    setLocalLogs([cleanLog]);
+    try {
+      await firestoreAddLog(cleanLog, cleanLog.id);
+    } catch (_) {}
+
+    notify.success({
+      title: 'Logs Limpos',
+      message: 'O histórico de logs da fila de maquinação foi limpo no sistema e no banco de dados.'
     });
   };
 
@@ -542,6 +611,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
             onAddApontamento={handleAddApontamento}
             onUpdateApontamento={handleUpdateApontamento}
             onDeleteApontamento={handleDeleteApontamento}
+            onClearLogs={handleClearLogs}
             currentUser={currentUserName}
           />
         </div>

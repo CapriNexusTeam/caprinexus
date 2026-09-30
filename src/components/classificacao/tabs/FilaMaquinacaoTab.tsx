@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { GuiaRebeneficio, GuiaStatus, FilaSubTab, ProducaoApontamento, FilaLog } from '../types';
+import { GuiaRebeneficio, GuiaStatus, FilaSubTab, ProducaoApontamento, FilaLog, ReorderDetalhe } from '../types';
 import { PcpDashboardTab } from './PcpDashboardTab';
 import { RebeneficioFilaTab } from './RebeneficioFilaTab';
 import { ProdutividadeFilaTab } from './ProdutividadeFilaTab';
@@ -15,7 +15,7 @@ interface FilaMaquinacaoTabProps {
   onUpdateGuia: (guia: GuiaRebeneficio) => void;
   onDeleteGuia: (id: string) => void;
   onStatusChange: (id: string, newStatus: GuiaStatus) => void;
-  onReorderGuias?: (guias: GuiaRebeneficio[]) => void;
+  onReorderGuias?: (guias: GuiaRebeneficio[], detalheMovimento?: ReorderDetalhe) => void;
   onAddApontamento?: (apontamento: Omit<ProducaoApontamento, 'id'>) => void;
   onUpdateApontamento?: (apontamento: ProducaoApontamento) => void;
   onDeleteApontamento?: (id: string) => void;

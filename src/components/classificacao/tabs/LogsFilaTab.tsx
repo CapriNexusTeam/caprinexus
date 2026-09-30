@@ -14,8 +14,13 @@ import {
   Clock,
   User,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Lock,
+  AlertCircle,
+  X
 } from 'lucide-react';
+
+const FILA_SECURITY_PASSWORD = '3Amcfrenadacg';
 
 interface LogsFilaTabProps {
   logs: FilaLog[];
@@ -26,6 +31,9 @@ export const LogsFilaTab: React.FC<LogsFilaTabProps> = ({ logs, onClearLogs }) =
   const [searchTerm, setSearchTerm] = useState('');
   const [actionFilter, setActionFilter] = useState<'TODAS' | FilaLogAcao>('TODAS');
   const [currentPage, setCurrentPage] = useState(1);
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [passwordInput, setPasswordInput] = useState('');
+  const [passwordError, setPasswordError] = useState(false);
   const pageSize = 10;
 
   // Formatação de data/hora amigável
@@ -137,10 +145,10 @@ export const LogsFilaTab: React.FC<LogsFilaTabProps> = ({ logs, onClearLogs }) =
           />
         </div>
 
-        {/* Filtro por Tipo de Ação */}
-        <div className="flex items-center gap-2 overflow-x-auto w-full sm:w-auto">
-          <Filter size={15} className="text-slate-400 shrink-0" />
-          <div className="flex items-center gap-1">
+        {/* Filtro por Tipo de Ação + Botão Limpar Logs */}
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
+          <div className="flex items-center gap-1 overflow-x-auto">
+            <Filter size={15} className="text-slate-400 shrink-0 mr-1" />
             {(['TODAS', 'ORDEM', 'STATUS', 'CRIACAO', 'EDICAO', 'EXCLUSAO', 'PRODUCAO', 'IMPORTACAO'] as const).map(acao => (
               <button
                 key={acao}
@@ -156,6 +164,23 @@ export const LogsFilaTab: React.FC<LogsFilaTabProps> = ({ logs, onClearLogs }) =
               </button>
             ))}
           </div>
+
+          {/* Botão de Limpeza com Senha de Segurança */}
+          {onClearLogs && (
+            <button
+              type="button"
+              onClick={() => {
+                setPasswordInput('');
+                setPasswordError(false);
+                setIsPasswordModalOpen(true);
+              }}
+              className="px-3.5 py-1.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs shrink-0"
+              title="Limpar histórico de auditoria (requer senha de segurança)"
+            >
+              <Trash2 size={13} className="text-rose-600 dark:text-rose-400" />
+              <span>Limpar Logs</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -261,6 +286,103 @@ export const LogsFilaTab: React.FC<LogsFilaTabProps> = ({ logs, onClearLogs }) =
           )}
         </div>
       </div>
+
+      {/* Modal de Confirmação com Senha para Limpar Logs */}
+      {isPasswordModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl flex flex-col animate-in zoom-in-95 duration-150">
+            {/* Header do Modal */}
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-rose-50/50 dark:bg-rose-950/30">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-rose-100 dark:bg-rose-900/60 text-rose-600 dark:text-rose-400">
+                  <Lock size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                    Limpeza Geral de Auditoria
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Ação restrita • Requer senha de segurança
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPasswordModalOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Conteúdo do Modal */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (passwordInput === FILA_SECURITY_PASSWORD) {
+                  setIsPasswordModalOpen(false);
+                  setPasswordInput('');
+                  setPasswordError(false);
+                  if (onClearLogs) onClearLogs();
+                } else {
+                  setPasswordError(true);
+                }
+              }}
+              className="p-5 space-y-4"
+            >
+              <div className="p-3 bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-900/40 rounded-xl text-xs text-rose-800 dark:text-rose-300 leading-relaxed">
+                <strong>Atenção:</strong> Esta operação excluirá permanentemente todos os registros de auditoria da fila de maquinação no sistema e no banco de dados.
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Digite a Senha de Autorização:
+                </label>
+                <input
+                  type="password"
+                  autoFocus
+                  required
+                  value={passwordInput}
+                  onChange={(e) => {
+                    setPasswordInput(e.target.value);
+                    if (passwordError) setPasswordError(false);
+                  }}
+                  placeholder="Digite a senha..."
+                  className={`w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border rounded-xl text-xs text-slate-900 dark:text-slate-100 outline-none transition-all ${
+                    passwordError
+                      ? 'border-rose-500 ring-2 ring-rose-500/20'
+                      : 'border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-rose-500'
+                  }`}
+                />
+                {passwordError && (
+                  <p className="mt-1.5 text-[11px] font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1">
+                    <AlertCircle size={12} />
+                    Senha incorreta. Ação não autorizada.
+                  </p>
+                )}
+              </div>
+
+              {/* Botões de Ação */}
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsPasswordModalOpen(false)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white text-xs font-bold rounded-xl shadow-md shadow-rose-600/25 transition-all cursor-pointer flex items-center gap-1.5"
+                >
+                  <Trash2 size={14} />
+                  <span>Confirmar e Limpar Logs</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

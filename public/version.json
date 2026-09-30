@@ -1,6 +1,6 @@
 {
-  "version": "2026.09.29",
-  "buildId": "BUILD-1790723000000",
-  "buildTime": "2026-09-29T21:43:00.000Z",
-  "description": "Fila de Maquinação e Sistema: Otimização de tempo de resposta instantâneo (0ms), remoção do card de perfil da Sidebar, reversão das linhas no Plano de Ação (5W2H e Reuniões), ordenação por data clicável nos cabeçalhos, bloqueio de reordenação para guias concluídas/canceladas, previsão de término e início automáticos, paginação de 10 itens nos logs e identificação precisa do operador."
+  "version": "2026.09.30",
+  "buildId": "BUILD-1790760000000",
+  "buildTime": "2026-09-30T11:16:00.000Z",
+  "description": "Fila de Maquinação: Reordenação atômica por clique na mãozinha/posição e drag & drop com registro detalhado no log de auditoria, proteção por senha autorizada no botão Planilha Excel (.xlsx) e funcionalidade de limpeza manual geral de logs no Firestore com validação por senha."
 }

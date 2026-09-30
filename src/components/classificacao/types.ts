@@ -75,3 +75,10 @@ export interface SimuladorConsultaGuiaResultado {
   diasTotais: number;
   dataEstimadaTermino: string;
 }
+
+export interface ReorderDetalhe {
+  guiaNumero: string;
+  depositante: string;
+  fromPos: number;
+  toPos: number;
+}

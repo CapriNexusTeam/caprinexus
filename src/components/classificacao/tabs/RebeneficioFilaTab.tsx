@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import * as XLSX from 'xlsx';
-import { GuiaRebeneficio, GuiaStatus } from '../types';
+import { GuiaRebeneficio, GuiaStatus, ReorderDetalhe } from '../types';
 import { GuiaModal } from '../components/GuiaModal';
 import { formatarDataBr, somarDias, getHojeStr, parseExcelDate } from '../calculations';
 import { 
@@ -22,8 +22,17 @@ import {
   GripVertical,
   AlertTriangle,
   ArrowUpDown,
+  Lock,
+  Unlock,
+  KeyRound,
+  Eye,
+  EyeOff,
+  Check,
   X
 } from 'lucide-react';
+
+// Senha oficial única para operações restritas na Fila
+const FILA_SECURITY_PASSWORD = '3Amcfrenadacg';
 
 interface RebeneficioFilaTabProps {
   guias: GuiaRebeneficio[];
@@ -32,7 +41,7 @@ interface RebeneficioFilaTabProps {
   onUpdateGuia: (guia: GuiaRebeneficio) => void;
   onDeleteGuia: (id: string) => void;
   onStatusChange: (id: string, status: GuiaStatus) => void;
-  onReorderGuias?: (guias: GuiaRebeneficio[]) => void;
+  onReorderGuias?: (guias: GuiaRebeneficio[], detalheMovimento?: ReorderDetalhe) => void;
 }
 
 export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
@@ -52,6 +61,13 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
 
+  // Proteção por senha no botão Planilha Excel (.xlsx)
+  const [isExcelUnlocked, setIsExcelUnlocked] = useState(false);
+  const [isExcelPasswordModalOpen, setIsExcelPasswordModalOpen] = useState(false);
+  const [excelPasswordInput, setExcelPasswordInput] = useState('');
+  const [excelPasswordError, setExcelPasswordError] = useState(false);
+  const [showExcelPassword, setShowExcelPassword] = useState(false);
+
   // Paginação da tabela (30 registros por página)
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 30;
@@ -64,6 +80,14 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     depositante: string;
     fromPos: number;
     toPos: number;
+  } | null>(null);
+
+  // Estado para Definição Direta de Posição ao Clicar na Mãozinha / Posição
+  const [guiaToReposition, setGuiaToReposition] = useState<{
+    guia: GuiaRebeneficio;
+    currentPos: number;
+    targetPos: number;
+    globalIdx: number;
   } | null>(null);
 
   // Estado para Confirmação de Exclusão Segura (Digitando "EXCLUIR")
@@ -192,7 +216,12 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     nextGuias.splice(realToIdx, 0, moved);
 
     if (onReorderGuias) {
-      onReorderGuias(nextGuias);
+      onReorderGuias(nextGuias, {
+        guiaNumero: moved.numeroGuia,
+        depositante: moved.depositante,
+        fromPos: realFromIdx + 1,
+        toPos: realToIdx + 1
+      });
     }
   };
 
@@ -202,6 +231,24 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     setPendingReorder(null);
   };
 
+  // Abrir modal de reposicionamento numérico ao clicar na mãozinha ou na posição
+  const openRepositionModal = (guia: GuiaRebeneficio, globalIdx: number) => {
+    if (guia.status === 'Concluído' || guia.status === 'Cancelado' || sortDataEnvio !== 'none') return;
+    setGuiaToReposition({
+      guia,
+      currentPos: globalIdx + 1,
+      targetPos: globalIdx + 1,
+      globalIdx
+    });
+  };
+
+  const confirmReposition = () => {
+    if (!guiaToReposition) return;
+    const targetIdx = guiaToReposition.targetPos - 1;
+    handleMoveGuia(guiaToReposition.globalIdx, targetIdx);
+    setGuiaToReposition(null);
+  };
+
   // Confirmação segura de exclusão
   const confirmDeleteGuia = () => {
     if (!guiaToDelete) return;
@@ -209,6 +256,29 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     onDeleteGuia(guiaToDelete.id);
     setGuiaToDelete(null);
     setDeleteConfirmText('');
+  };
+
+  // Abertura com autenticação por senha para Planilha Excel (.xlsx)
+  const handleExcelButtonClick = () => {
+    if (!isExcelUnlocked) {
+      setExcelPasswordInput('');
+      setExcelPasswordError(false);
+      setIsExcelPasswordModalOpen(true);
+    } else {
+      setIsExcelMenuOpen(prev => !prev);
+    }
+  };
+
+  const handleUnlockExcel = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (excelPasswordInput.trim() === FILA_SECURITY_PASSWORD) {
+      setIsExcelUnlocked(true);
+      setIsExcelPasswordModalOpen(false);
+      setExcelPasswordError(false);
+      setIsExcelMenuOpen(true);
+    } else {
+      setExcelPasswordError(true);
+    }
   };
 
   // Exportar para Excel (.xlsx)
@@ -566,16 +636,21 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
             className="hidden"
           />
 
-          {/* Menu Dropdown Integrado: Planilha Excel (.xlsx) */}
+          {/* Menu Dropdown Integrado: Planilha Excel (.xlsx) Protegido por Senha */}
           <div className="relative" ref={excelMenuRef}>
             <button
               type="button"
-              onClick={() => setIsExcelMenuOpen(prev => !prev)}
+              onClick={handleExcelButtonClick}
               className="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 border border-emerald-300/80 dark:border-emerald-700/80 text-xs font-semibold rounded-xl flex items-center gap-2 transition-all cursor-pointer shadow-2xs"
-              title="Opções de Planilha Excel (.xlsx)"
+              title={isExcelUnlocked ? "Opções de Planilha Excel (.xlsx) - Acesso Liberado" : "Opções de Planilha Excel (.xlsx) - Requer Senha"}
             >
               <FileSpreadsheet size={15} className="text-emerald-600 dark:text-emerald-400" />
               <span>Planilha Excel (.xlsx)</span>
+              {isExcelUnlocked ? (
+                <Unlock size={12} className="text-emerald-600 dark:text-emerald-400 opacity-70" />
+              ) : (
+                <Lock size={12} className="text-emerald-700/60 dark:text-emerald-400/60" />
+              )}
               <ChevronDown size={14} className={`transition-transform duration-200 ${isExcelMenuOpen ? 'rotate-180' : ''}`} />
             </button>
 
@@ -745,12 +820,17 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                         ) : (
                           <div className="flex items-center justify-center gap-1.5 text-slate-400">
                             {sortDataEnvio === 'none' && (
-                              <span 
-                                className="cursor-grab active:cursor-grabbing p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
-                                title="Clique e arraste para reordenar a sequência na fila"
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openRepositionModal(guia, globalIdx);
+                                }}
+                                className="cursor-pointer p-1 rounded hover:bg-amber-100 dark:hover:bg-amber-950/60 text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
+                                title="Clique para definir nova posição na fila ou arraste a linha"
                               >
-                                <GripVertical size={14} />
-                              </span>
+                                <GripVertical size={15} />
+                              </button>
                             )}
 
                             <div className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800/90 py-1 px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 shadow-2xs">
@@ -769,9 +849,17 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                                 </button>
                               )}
 
-                              <span className="font-mono font-bold text-xs text-slate-700 dark:text-slate-200 min-w-[28px] text-center select-none">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openRepositionModal(guia, globalIdx);
+                                }}
+                                title="Clique para alterar a posição desta guia"
+                                className="font-mono font-bold text-xs text-slate-700 dark:text-slate-200 min-w-[28px] text-center hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
+                              >
                                 #{globalIdx + 1}
-                              </span>
+                              </button>
 
                               {sortDataEnvio === 'none' && (
                                 <button
@@ -1072,6 +1160,201 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                 <span>Excluir Definitivamente</span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal para Definir Posição na Fila (ao clicar na mãozinha ou na posição) */}
+      {guiaToReposition && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl p-6 space-y-4">
+            <div className="flex items-center gap-3 text-amber-600 dark:text-amber-400">
+              <div className="p-2.5 rounded-xl bg-amber-100 dark:bg-amber-950/60">
+                <ArrowUpDown size={22} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  Alterar Ordem na Fila
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Defina a nova posição de processamento da guia
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 text-xs space-y-2">
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500 font-medium">Nº Guia:</span>
+                <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                  {guiaToReposition.guia.numeroGuia}
+                </span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500 font-medium">Depositante:</span>
+                <span className="font-semibold text-slate-800 dark:text-slate-200 text-right truncate max-w-[240px]">
+                  {guiaToReposition.guia.depositante}
+                </span>
+              </div>
+              <div className="flex justify-between items-center pt-1 border-t border-slate-200 dark:border-slate-700 font-mono">
+                <span className="text-slate-500">Posição Atual:</span>
+                <span className="font-bold text-slate-700 dark:text-slate-300">
+                  #{guiaToReposition.currentPos} de {filteredGuias.length}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Nova Posição Desejada (1 a {filteredGuias.length}):
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={filteredGuias.length}
+                value={guiaToReposition.targetPos}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10);
+                  if (!isNaN(val)) {
+                    const clamped = Math.max(1, Math.min(filteredGuias.length, val));
+                    setGuiaToReposition(prev => prev ? { ...prev, targetPos: clamped } : null);
+                  }
+                }}
+                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-center text-sm font-mono font-bold text-amber-600 dark:text-amber-400 focus:ring-2 focus:ring-amber-500 outline-none"
+              />
+
+              {/* Atalhos Rápidos */}
+              <div className="grid grid-cols-4 gap-1.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setGuiaToReposition(prev => prev ? { ...prev, targetPos: 1 } : null)}
+                  className="py-1.5 px-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-300 rounded-lg transition-colors cursor-pointer text-center"
+                >
+                  1º (Topo)
+                </button>
+                <button
+                  type="button"
+                  disabled={guiaToReposition.targetPos <= 1}
+                  onClick={() => setGuiaToReposition(prev => prev ? { ...prev, targetPos: Math.max(1, prev.targetPos - 1) } : null)}
+                  className="py-1.5 px-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-40 text-[11px] font-semibold text-slate-700 dark:text-slate-300 rounded-lg transition-colors cursor-pointer text-center"
+                >
+                  ▲ Subir 1
+                </button>
+                <button
+                  type="button"
+                  disabled={guiaToReposition.targetPos >= filteredGuias.length}
+                  onClick={() => setGuiaToReposition(prev => prev ? { ...prev, targetPos: Math.min(filteredGuias.length, prev.targetPos + 1) } : null)}
+                  className="py-1.5 px-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-40 text-[11px] font-semibold text-slate-700 dark:text-slate-300 rounded-lg transition-colors cursor-pointer text-center"
+                >
+                  ▼ Descer 1
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGuiaToReposition(prev => prev ? { ...prev, targetPos: filteredGuias.length } : null)}
+                  className="py-1.5 px-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-300 rounded-lg transition-colors cursor-pointer text-center"
+                >
+                  Último
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setGuiaToReposition(null)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmReposition}
+                className="px-5 py-2 bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer flex items-center gap-1.5"
+              >
+                <Check size={14} />
+                <span>Salvar Nova Posição</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Senha para Planilha Excel (.xlsx) */}
+      {isExcelPasswordModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl p-6 space-y-4">
+            <div className="flex items-center gap-3 text-emerald-600 dark:text-emerald-400">
+              <div className="p-2.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60">
+                <KeyRound size={22} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  Acesso Protegido - Planilha Excel
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Autenticação necessária para importar, exportar ou baixar modelos
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleUnlockExcel} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Digite a senha de liberação:
+                </label>
+                <div className="relative">
+                  <input
+                    type={showExcelPassword ? 'text' : 'password'}
+                    autoFocus
+                    value={excelPasswordInput}
+                    onChange={(e) => {
+                      setExcelPasswordInput(e.target.value);
+                      if (excelPasswordError) setExcelPasswordError(false);
+                    }}
+                    placeholder="Digite a senha autorizada"
+                    className={`w-full pl-3 pr-10 py-2.5 bg-slate-50 dark:bg-slate-800 border rounded-xl text-xs font-medium text-slate-900 dark:text-slate-100 outline-none transition-all ${
+                      excelPasswordError 
+                        ? 'border-rose-500 focus:ring-2 focus:ring-rose-500/30' 
+                        : 'border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-emerald-500/40'
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowExcelPassword(prev => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    {showExcelPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+                {excelPasswordError && (
+                  <p className="text-xs text-rose-600 dark:text-rose-400 font-semibold flex items-center gap-1 mt-1">
+                    <AlertTriangle size={13} />
+                    <span>Senha incorreta. Acesso restrito.</span>
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsExcelPasswordModalOpen(false);
+                    setExcelPasswordInput('');
+                    setExcelPasswordError(false);
+                  }}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={!excelPasswordInput.trim()}
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-40 text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer flex items-center gap-1.5"
+                >
+                  <KeyRound size={14} />
+                  <span>Desbloquear Acesso</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
