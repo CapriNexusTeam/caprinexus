@@ -1,8 +1,8 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import * as XLSX from 'xlsx';
-import { GuiaRebeneficio, GuiaStatus, ReorderDetalhe } from '../types';
+import { GuiaRebeneficio, GuiaStatus, ReorderDetalhe, ProducaoApontamento } from '../types';
 import { GuiaModal } from '../components/GuiaModal';
-import { formatarDataBr, somarDias, getHojeStr, parseExcelDate } from '../calculations';
+import { formatarDataBr, somarDias, getHojeStr, parseExcelDate, calcularMediaProducao30DiasOficial } from '../calculations';
 import { 
   Plus, 
   Search, 
@@ -36,6 +36,7 @@ const FILA_SECURITY_PASSWORD = '3Amcfrenadacg';
 
 interface RebeneficioFilaTabProps {
   guias: GuiaRebeneficio[];
+  apontamentos?: ProducaoApontamento[];
   onAddGuia: (guia: Omit<GuiaRebeneficio, 'id'>) => void;
   onBatchAddGuias: (guias: Omit<GuiaRebeneficio, 'id'>[]) => Promise<void> | void;
   onUpdateGuia: (guia: GuiaRebeneficio) => void;
@@ -46,6 +47,7 @@ interface RebeneficioFilaTabProps {
 
 export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
   guias,
+  apontamentos = [],
   onAddGuia,
   onBatchAddGuias,
   onUpdateGuia,
@@ -53,6 +55,10 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
   onStatusChange,
   onReorderGuias
 }) => {
+  // Média Oficial Calculada dos últimos 30 dias corridos a partir EXCLUSIVAMENTE dos apontamentos da aba "Produtividade do Dia"
+  const producaoMediaOficial = useMemo(() => {
+    return calcularMediaProducao30DiasOficial(apontamentos).mediaDiaria;
+  }, [apontamentos]);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'Todos' | GuiaStatus>('Todos');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -1371,6 +1377,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
           }
         }}
         editingGuia={editingGuia}
+        producaoMedia={producaoMediaOficial}
       />
     </div>
   );

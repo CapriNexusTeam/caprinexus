@@ -8,7 +8,7 @@ import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../services/firebaseConfig';
-import { getHojeStr, calcularPrevisaoTerminoAutomatica, calcularMetricasApontamentos } from './calculations';
+import { getHojeStr, calcularPrevisaoTerminoAutomatica, calcularMetricasApontamentos, calcularMediaProducao30DiasOficial } from './calculations';
 import { Layers } from 'lucide-react';
 
 const STORAGE_KEY_PRODUCAO = 'talos_rebeneficio_producao_v1';
@@ -191,7 +191,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
   const handleAddGuia = async (guiaData: Omit<GuiaRebeneficio, 'id'>) => {
     const id = `guia-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
     const currentMaxOrdem = guias.reduce((max, g) => Math.max(max, g.ordem || 0), 0);
-    const media = calcularMetricasApontamentos(apontamentos).media30Dias || 800;
+    const media = calcularMediaProducao30DiasOficial(apontamentos).mediaDiaria || 800;
     let dataInicio = guiaData.dataInicioProcessamento;
     if (guiaData.status === 'Em execução' && !dataInicio) {
       dataInicio = getHojeStr();
@@ -370,7 +370,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
         updatedDataInicio = getHojeStr();
       }
       if (!updatedPrevisao) {
-        const media = calcularMetricasApontamentos(apontamentos).media30Dias || 800;
+        const media = calcularMediaProducao30DiasOficial(apontamentos).mediaDiaria || 800;
         updatedPrevisao = calcularPrevisaoTerminoAutomatica(
           { ...guiaAlvo, status: newStatus, dataInicioProcessamento: updatedDataInicio },
           guias,

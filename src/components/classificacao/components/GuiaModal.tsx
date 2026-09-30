@@ -8,13 +8,15 @@ interface GuiaModalProps {
   onClose: () => void;
   onSave: (guia: Omit<GuiaRebeneficio, 'id'> | GuiaRebeneficio) => void;
   editingGuia?: GuiaRebeneficio | null;
+  producaoMedia?: number;
 }
 
 export const GuiaModal: React.FC<GuiaModalProps> = ({
   isOpen,
   onClose,
   onSave,
-  editingGuia
+  editingGuia,
+  producaoMedia = 800
 }) => {
   const [formData, setFormData] = useState<Omit<GuiaRebeneficio, 'id'>>({
     depositante: '',
@@ -216,7 +218,8 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
                       updatedDataInicio = getHojeStr();
                     }
                     if (!updatedPrevisao && formData.quantidadeSacas > 0) {
-                      const dias = Math.max(1, Math.ceil(formData.quantidadeSacas / 800));
+                      const safeMedia = producaoMedia > 0 ? producaoMedia : 800;
+                      const dias = Math.max(1, Math.ceil(formData.quantidadeSacas / safeMedia));
                       updatedPrevisao = somarDias(updatedDataInicio, dias);
                     }
                   }

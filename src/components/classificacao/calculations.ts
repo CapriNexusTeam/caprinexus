@@ -89,6 +89,104 @@ export function getHojeStr(): string {
   return `${year}-${month}-${day}`;
 }
 
+/**
+ * Retorna a data de X dias atrás no formato YYYY-MM-DD (usando fuso horário local)
+ */
+export function getDataMenosDiasStr(dias: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - dias);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Interface com os dados da Produção Média Diária Oficial da Fila de Maquinação
+ */
+export interface MediaProducao30DiasResultado {
+  mediaDiaria: number;
+  totalSacas30Dias: number;
+  diasComProducao: number;
+  media30DiasCorridos: number;
+  intervaloDatas: { inicio: string; fim: string };
+}
+
+/**
+ * Calcula a Produção Média Diária Oficial da Fila de Maquinação
+ * REGRA OFICIAL E OBRIGATÓRIA:
+ * - Utiliza EXCLUSIVAMENTE os lançamentos registrados na aba "Produtividade do Dia".
+ * - NUNCA calcula a partir dos dados da fila de guias ou qualquer outra fonte.
+ * - Considera os últimos 30 dias corridos a partir da data atual (hoje - 30 dias até hoje).
+ * - Soma as sacas produzidas nesse intervalo.
+ * - Calcular a média diária conforme os registros reais de produção.
+ * - Utilizar essa média como fonte oficial para todos os cálculos da Fila de Maquinação.
+ */
+export function calcularMediaProducao30DiasOficial(
+  apontamentos: ProducaoApontamento[] = [],
+  fallbackNominal: number = 800
+): MediaProducao30DiasResultado {
+  const hojeStr = getHojeStr();
+  const limite30DiasStr = getDataMenosDiasStr(30);
+
+  const sacasPorDia = new Map<string, number>();
+
+  if (Array.isArray(apontamentos)) {
+    apontamentos.forEach(item => {
+      const qtd = Number(item.sacasProduzidas) || 0;
+      if (qtd > 0 && item.data) {
+        const dataStr = item.data.substring(0, 10);
+        sacasPorDia.set(dataStr, (sacasPorDia.get(dataStr) || 0) + qtd);
+      }
+    });
+  }
+
+  let totalSacas30Dias = 0;
+  let diasComProducao = 0;
+
+  sacasPorDia.forEach((sacas, diaStr) => {
+    if (diaStr >= limite30DiasStr && diaStr <= hojeStr) {
+      totalSacas30Dias += sacas;
+      diasComProducao++;
+    }
+  });
+
+  if (diasComProducao > 0) {
+    const mediaDiaria = Math.round(totalSacas30Dias / diasComProducao);
+    const media30DiasCorridos = Math.round(totalSacas30Dias / 30);
+    return {
+      mediaDiaria,
+      totalSacas30Dias,
+      diasComProducao,
+      media30DiasCorridos,
+      intervaloDatas: { inicio: limite30DiasStr, fim: hojeStr }
+    };
+  }
+
+  // Se houver registros reais cadastrados em datas anteriores (ex: dados históricos ou de teste)
+  if (sacasPorDia.size > 0) {
+    let totalGeral = 0;
+    sacasPorDia.forEach(s => { totalGeral += s; });
+    const diasGeral = sacasPorDia.size;
+    const mediaGeral = Math.round(totalGeral / diasGeral);
+    return {
+      mediaDiaria: mediaGeral,
+      totalSacas30Dias: totalGeral,
+      diasComProducao: diasGeral,
+      media30DiasCorridos: Math.round(totalGeral / 30),
+      intervaloDatas: { inicio: limite30DiasStr, fim: hojeStr }
+    };
+  }
+
+  return {
+    mediaDiaria: fallbackNominal,
+    totalSacas30Dias: 0,
+    diasComProducao: 0,
+    media30DiasCorridos: Math.round(fallbackNominal * 22 / 30),
+    intervaloDatas: { inicio: limite30DiasStr, fim: hojeStr }
+  };
+}
+
 export interface MetricasProdutividadeResultado {
   media30Dias: number; // Média por dia trabalhado/apontado nos últimos 30 dias
   media30DiasCorridos: number; // Total de sacas dividido por 30 dias corridos
@@ -103,18 +201,20 @@ export interface MetricasProdutividadeResultado {
 
 /**
  * Calcula métricas de produtividade a partir dos apontamentos diários de produção.
- * Foca na média dos dias trabalhados nos últimos 30 dias.
+ * Unificada 100% com a média oficial dos últimos 30 dias corridos calculada pela aba Produtividade do Dia.
  */
 export function calcularMetricasApontamentos(
   apontamentos: ProducaoApontamento[] = [],
   fallbackNominal: number = 800
 ): MetricasProdutividadeResultado {
+  const dados30Dias = calcularMediaProducao30DiasOficial(apontamentos, fallbackNominal);
+
   if (!apontamentos || apontamentos.length === 0) {
     return {
-      media30Dias: fallbackNominal,
-      media30DiasCorridos: Math.round(fallbackNominal * 22 / 30),
-      diasApontados30Dias: 0,
-      totalSacas30Dias: 0,
+      media30Dias: dados30Dias.mediaDiaria,
+      media30DiasCorridos: dados30Dias.media30DiasCorridos,
+      diasApontados30Dias: dados30Dias.diasComProducao,
+      totalSacas30Dias: dados30Dias.totalSacas30Dias,
       mediaGeral: fallbackNominal,
       totalSacasGeral: 0,
       diasApontadosGeral: 0,
@@ -123,7 +223,7 @@ export function calcularMetricasApontamentos(
     };
   }
 
-  // 1. Agrupar volume por data de apontamento
+  // Agrupar volume por data de apontamento para totais históricos
   const sacasPorDia = new Map<string, number>();
   let totalSacasGeral = 0;
 
@@ -137,23 +237,9 @@ export function calcularMetricasApontamentos(
   });
 
   const diasApontadosGeral = sacasPorDia.size;
-  if (diasApontadosGeral === 0) {
-    return {
-      media30Dias: fallbackNominal,
-      media30DiasCorridos: Math.round(fallbackNominal * 22 / 30),
-      diasApontados30Dias: 0,
-      totalSacas30Dias: 0,
-      mediaGeral: fallbackNominal,
-      totalSacasGeral: 0,
-      diasApontadosGeral: 0,
-      maiorProducaoDia: 0,
-      dataMaiorProducaoDia: ''
-    };
-  }
+  const mediaGeral = diasApontadosGeral > 0 ? Math.round(totalSacasGeral / diasApontadosGeral) : fallbackNominal;
 
-  const mediaGeral = Math.round(totalSacasGeral / diasApontadosGeral);
-
-  // 2. Maior produção em um único dia (Recorde / Pico)
+  // Maior produção em um único dia (Recorde / Pico)
   let maiorProducaoDia = 0;
   let dataMaiorProducaoDia = '';
   sacasPorDia.forEach((sacas, diaStr) => {
@@ -163,67 +249,11 @@ export function calcularMetricasApontamentos(
     }
   });
 
-  // 3. Janela dos últimos 30 dias corridos
-  const hoje = new Date();
-  const hojeStr = getHojeStr();
-  const data30DiasAtras = new Date();
-  data30DiasAtras.setDate(hoje.getDate() - 30);
-  const limite30DiasStr = data30DiasAtras.toISOString().split('T')[0];
-
-  let totalSacas30Dias = 0;
-  let diasApontados30Dias = 0;
-
-  sacasPorDia.forEach((sacas, diaStr) => {
-    if (diaStr >= limite30DiasStr && diaStr <= hojeStr) {
-      totalSacas30Dias += sacas;
-      diasApontados30Dias++;
-    }
-  });
-
-  // Se houver apontamentos nos últimos 30 dias civis:
-  if (diasApontados30Dias > 0) {
-    const media30Dias = Math.round(totalSacas30Dias / diasApontados30Dias);
-    const media30DiasCorridos = Math.round(totalSacas30Dias / 30);
-    return {
-      media30Dias,
-      media30DiasCorridos,
-      diasApontados30Dias,
-      totalSacas30Dias,
-      mediaGeral,
-      totalSacasGeral,
-      diasApontadosGeral,
-      maiorProducaoDia,
-      dataMaiorProducaoDia
-    };
-  }
-
-  // Se não houver apontamentos exatamente dentro dos últimos 30 dias de calendário civil
-  // (ex: dados históricos ou de teste lançados no mês passado), usamos a janela de 30 dias a partir da data mais recente:
-  const datasOrdenadas = Array.from(sacasPorDia.keys()).sort().reverse();
-  const dataMaisRecente = datasOrdenadas[0];
-  const dRecente = new Date(`${dataMaisRecente}T12:00:00`);
-  const dRecenteMenos30 = new Date(dRecente);
-  dRecenteMenos30.setDate(dRecente.getDate() - 30);
-  const limiteRecenteStr = dRecenteMenos30.toISOString().split('T')[0];
-
-  let totalRecente = 0;
-  let diasRecentes = 0;
-  sacasPorDia.forEach((sacas, diaStr) => {
-    if (diaStr >= limiteRecenteStr && diaStr <= dataMaisRecente) {
-      totalRecente += sacas;
-      diasRecentes++;
-    }
-  });
-
-  const media30Dias = diasRecentes > 0 ? Math.round(totalRecente / diasRecentes) : mediaGeral;
-  const totalConsiderado = totalRecente > 0 ? totalRecente : totalSacasGeral;
-  const media30DiasCorridos = Math.round(totalConsiderado / 30);
-
   return {
-    media30Dias,
-    media30DiasCorridos,
-    diasApontados30Dias: diasRecentes > 0 ? diasRecentes : diasApontadosGeral,
-    totalSacas30Dias: totalConsiderado,
+    media30Dias: dados30Dias.mediaDiaria,
+    media30DiasCorridos: dados30Dias.media30DiasCorridos,
+    diasApontados30Dias: dados30Dias.diasComProducao,
+    totalSacas30Dias: dados30Dias.totalSacas30Dias,
     mediaGeral,
     totalSacasGeral,
     diasApontadosGeral,
@@ -233,53 +263,30 @@ export function calcularMetricasApontamentos(
 }
 
 /**
- * Calcula a Média de Produção Diária (últimos 30 dias)
- * Regra: baseia-se prioritariamente nos apontamentos diários de produtividade dos últimos 30 dias.
+ * Retorna o valor numérico da Média de Produção Diária (últimos 30 dias corridos)
+ * EXCLUSIVAMENTE a partir dos apontamentos da aba "Produtividade do Dia".
  */
 export function calcularMediaProducaoDiaria(
-  guias: GuiaRebeneficio[] = [], 
+  apontamentosOuGuias?: any, 
   apontamentos?: ProducaoApontamento[],
   fallbackProducaoNominal: number = 800
 ): number {
-  if (apontamentos && apontamentos.length > 0) {
-    const metricas = calcularMetricasApontamentos(apontamentos, fallbackProducaoNominal);
-    if (metricas.media30Dias > 0) {
-      return metricas.media30Dias;
+  let listaApontamentos: ProducaoApontamento[] = [];
+  if (Array.isArray(apontamentos) && apontamentos.length > 0) {
+    listaApontamentos = apontamentos;
+  } else if (Array.isArray(apontamentosOuGuias) && apontamentosOuGuias.length > 0) {
+    const p = apontamentosOuGuias[0];
+    if (p && ('sacasProduzidas' in p || 'guiaRef' in p)) {
+      listaApontamentos = apontamentosOuGuias;
     }
   }
 
-  // Fallback secundário: busca produção lançada nas próprias guias
-  const hoje = new Date();
-  const limite30Dias = new Date();
-  limite30Dias.setDate(hoje.getDate() - 30);
-
-  let somaProducaoUltimos30Dias = 0;
-  let countDiasComApontamento = 0;
-
-  for (const g of guias) {
-    if (typeof g.producaoDia === 'number' && g.producaoDia > 0) {
-      const dataStr = g.dataProducao || g.dataEnvio;
-      if (dataStr) {
-        const d = new Date(`${dataStr}T12:00:00`);
-        if (d >= limite30Dias && d <= hoje) {
-          somaProducaoUltimos30Dias += g.producaoDia;
-          countDiasComApontamento++;
-        }
-      }
-    }
-  }
-
-  if (somaProducaoUltimos30Dias > 0 && countDiasComApontamento > 0) {
-    return Math.round(somaProducaoUltimos30Dias / countDiasComApontamento);
-  }
-
-  // Fallback seguro enquanto não houver lançamentos de produção nos últimos 30 dias
-  return fallbackProducaoNominal;
+  return calcularMediaProducao30DiasOficial(listaApontamentos, fallbackProducaoNominal).mediaDiaria;
 }
 
 /**
  * Calcula a Produção Média Diária com base nos últimos 60 dias corridos
- * Especialmente desenvolvido para o Dashboard de Apresentação / Modo TV
+ * EXCLUSIVAMENTE a partir dos lançamentos da aba "Produtividade do Dia"
  */
 export function calcularMediaProducao60Dias(
   apontamentos: ProducaoApontamento[] = [],
@@ -291,15 +298,12 @@ export function calcularMediaProducao60Dias(
   diasApontados60Dias: number;
   media60DiasCorridos: number;
 } {
-  const hoje = new Date();
   const hojeStr = getHojeStr();
-  const data60DiasAtras = new Date();
-  data60DiasAtras.setDate(hoje.getDate() - 60);
-  const limite60DiasStr = data60DiasAtras.toISOString().split('T')[0];
+  const limite60DiasStr = getDataMenosDiasStr(60);
 
   const sacasPorDia = new Map<string, number>();
 
-  if (apontamentos && apontamentos.length > 0) {
+  if (Array.isArray(apontamentos) && apontamentos.length > 0) {
     apontamentos.forEach(item => {
       const qtd = Number(item.sacasProduzidas) || 0;
       if (qtd > 0 && item.data) {
@@ -307,18 +311,6 @@ export function calcularMediaProducao60Dias(
         sacasPorDia.set(dataStr, (sacasPorDia.get(dataStr) || 0) + qtd);
       }
     });
-  }
-
-  // Se não houver apontamentos suficientes, complementa com producaoDia das guias
-  if (sacasPorDia.size === 0 && guias && guias.length > 0) {
-    for (const g of guias) {
-      if (typeof g.producaoDia === 'number' && g.producaoDia > 0) {
-        const dataStr = (g.dataProducao || g.dataEnvio || '').substring(0, 10);
-        if (dataStr) {
-          sacasPorDia.set(dataStr, (sacasPorDia.get(dataStr) || 0) + g.producaoDia);
-        }
-      }
-    }
   }
 
   let totalSacas60Dias = 0;
@@ -426,7 +418,7 @@ export function calcularSimuladorNovoCliente(
 ): SimuladorNovoClienteResultado {
   const producaoMedia = producaoMediaPersonalizada && producaoMediaPersonalizada > 0
     ? producaoMediaPersonalizada
-    : calcularMediaProducaoDiaria(guias);
+    : 800;
 
   const filaAtualSacas = calcularFilaAtualSacas(guias);
   const hoje = getHojeStr();
@@ -491,7 +483,7 @@ export function calcularSimuladorConsultaGuia(
 
   const producaoMedia = producaoMediaPersonalizada && producaoMediaPersonalizada > 0
     ? producaoMediaPersonalizada
-    : calcularMediaProducaoDiaria(guias);
+    : 800;
 
   const hoje = getHojeStr();
   const filaOrdenada = obterGuiasOrdenadasNaFila(guias);

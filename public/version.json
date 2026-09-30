@@ -1,6 +1,6 @@
 {
   "version": "2026.09.30",
-  "buildId": "BUILD-1790768000000",
-  "buildTime": "2026-09-30T12:18:00.000Z",
-  "description": "Fila de Maquinação: Adicionado Modo Apresentação em tela cheia (Full Screen) para TV com exibição em tempo real de Produção Média Diária (base últimos 60 dias), fila de espera, capacidade comprometida, data e relógio ao vivo, destaque hero para o lote em execução e sequência programada de maquinação com atualização automática e atalho ESC."
+  "buildId": "BUILD-1790772000000",
+  "buildTime": "2026-09-30T12:42:00.000Z",
+  "description": "Fila de Maquinação: Ajustado cálculo da Produção Média Diária para utilizar exclusivamente os lançamentos da aba Produtividade do Dia considerando os últimos 30 dias corridos a partir da data atual, alimentando a Fila, capacidade comprometida, prazos e simuladores."
 }

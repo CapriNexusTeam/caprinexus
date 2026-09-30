@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { GuiaRebeneficio, ProducaoApontamento } from '../types';
 import { 
+  calcularMediaProducao30DiasOficial,
   calcularMediaProducaoDiaria, 
   calcularMetricasApontamentos,
   calcularFilaAtualSacas, 
@@ -35,13 +36,12 @@ interface PcpDashboardTabProps {
 }
 
 export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontamentos = [], onNavigateToFila }) => {
-  // Métricas de Produtividade dos Apontamentos (Últimos 30 Dias)
-  const metricasProd = useMemo(() => calcularMetricasApontamentos(apontamentos), [apontamentos]);
+  // Média Oficial Calculada dos últimos 30 dias com base EXCLUSIVAMENTE nos apontamentos da aba "Produtividade do Dia"
+  const dadosMediaOficial = useMemo(() => {
+    return calcularMediaProducao30DiasOficial(apontamentos);
+  }, [apontamentos]);
 
-  // Média Oficial Calculada dos últimos 30 dias com base nos apontamentos diários registrados
-  const producaoMediaOficial = useMemo(() => {
-    return calcularMediaProducaoDiaria(guias, apontamentos);
-  }, [guias, apontamentos]);
+  const producaoMediaOficial = dadosMediaOficial.mediaDiaria;
 
   // Fila Atual em Sacas
   const filaAtualSacas = useMemo(() => calcularFilaAtualSacas(guias), [guias]);
@@ -91,12 +91,17 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
     <div className="space-y-6">
       {/* 1. INDICADORES GERAIS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Média de Produção Diária (Últimos 30 dias) com Detalhamento de Cálculo */}
+        {/* Média de Produção Diária (Últimos 30 dias) com Fonte Exclusiva da Aba Produtividade do Dia */}
         <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs relative overflow-hidden">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-              Produção Média Diária Real
-            </span>
+            <div>
+              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+                Produção Média Diária
+              </span>
+              <span className="text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                Aba Produtividade do Dia • 30 dias corridos
+              </span>
+            </div>
             <span className="p-1.5 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
               <TrendingUp size={16} />
             </span>
@@ -110,15 +115,21 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
 
           <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] space-y-1">
             <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
-              <span>Últimos 30 dias:</span>
+              <span>Sacas produzidas:</span>
               <strong className="font-mono text-slate-900 dark:text-slate-200">
-                {metricasProd.totalSacas30Dias.toLocaleString('pt-BR')} sc ({metricasProd.diasApontados30Dias} dias apontados)
+                {dadosMediaOficial.totalSacas30Dias.toLocaleString('pt-BR')} sc ({dadosMediaOficial.diasComProducao} {dadosMediaOficial.diasComProducao === 1 ? 'dia' : 'dias'})
               </strong>
             </div>
             <div className="flex items-center justify-between text-slate-500">
               <span>Base 30 dias corridos:</span>
               <span className="font-mono font-semibold text-slate-700 dark:text-slate-300">
-                {metricasProd.media30DiasCorridos.toLocaleString('pt-BR')} sc/dia
+                {dadosMediaOficial.media30DiasCorridos.toLocaleString('pt-BR')} sc/dia
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-[10px] text-slate-400 pt-0.5">
+              <span>Período:</span>
+              <span className="font-mono">
+                {formatarDataBr(dadosMediaOficial.intervaloDatas.inicio)} a {formatarDataBr(dadosMediaOficial.intervaloDatas.fim)}
               </span>
             </div>
           </div>

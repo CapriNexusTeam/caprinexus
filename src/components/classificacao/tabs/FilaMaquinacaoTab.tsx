@@ -158,6 +158,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
         {subTab === 'sequencia_fila' && (
           <RebeneficioFilaTab
             guias={guias}
+            apontamentos={apontamentos}
             onAddGuia={onAddGuia}
             onBatchAddGuias={onBatchAddGuias}
             onUpdateGuia={onUpdateGuia}
