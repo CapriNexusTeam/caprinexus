@@ -284,8 +284,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                PAINEL OPERACIONAL DE MAQUINAÇÃO E CONTROLE DE FILA
            ========================================================================= */}
         <div className="shrink-0 -mt-1 text-center flex items-center justify-center">
-          <p className="text-xs sm:text-sm lg:text-base font-extrabold text-amber-400/90 tracking-[0.18em] sm:tracking-[0.25em] uppercase inline-flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0 animate-pulse"></span>
+          <p className="text-xs sm:text-sm lg:text-base font-extrabold text-amber-400/90 tracking-[0.18em] sm:tracking-[0.25em] uppercase text-center">
             PAINEL OPERACIONAL DE MAQUINAÇÃO E CONTROLE DE FILA
           </p>
         </div>
@@ -520,8 +519,8 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
             </div>
           </div>
 
-          {/* Grade com distribuição automática vertical harmônica (auto-rows-fr) */}
-          <div className={`p-2.5 sm:p-3 flex-1 grid ${gridColsClass} auto-rows-fr gap-2 sm:gap-2.5 lg:gap-3 overflow-y-auto lg:overflow-hidden h-full content-stretch`}>
+          {/* Grade/Lista: Lista vertical simples no mobile (um card abaixo do outro) e Grade proporcional em Desktop/TV */}
+          <div className={`p-2 sm:p-3 flex-1 flex flex-col md:grid md:${gridColsClass} md:auto-rows-fr gap-2 sm:gap-2.5 lg:gap-3 overflow-y-auto lg:overflow-hidden h-full content-stretch`}>
             {guiasAtivas.length === 0 ? (
               <div className="col-span-full py-12 text-center text-slate-500 text-sm font-semibold">
                 Nenhuma guia aguardando na fila de maquinação.
@@ -534,18 +533,18 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                 return (
                   <div
                     key={g.id}
-                    className={`flex flex-col justify-between p-2.5 sm:p-3 rounded-xl sm:rounded-2xl transition-all h-full min-h-0 ${
+                    className={`flex flex-col justify-between p-2.5 sm:p-3 rounded-xl sm:rounded-2xl transition-all w-full shrink-0 md:shrink md:h-full min-h-0 ${
                       isExec
                         ? 'bg-gradient-to-br from-emerald-950/80 via-slate-900 to-emerald-950/60 border-2 border-emerald-500 text-white shadow-xl shadow-emerald-500/25 ring-2 ring-emerald-500/50'
                         : 'bg-slate-950/90 border-2 border-amber-500/80 hover:border-amber-400 text-slate-200 shadow-md shadow-amber-500/10'
                     }`}
                   >
-                    {/* Divisão Superior: Meio a Meio (Grid 2 colunas 50% / 50%) com Tipografia Ampliada Suavemente */}
-                    <div className="grid grid-cols-2 items-center gap-2">
-                      {/* Lado Esquerdo (50%): Sequência (#973) + Número da Guia (RC051826) em Grande Destaque */}
+                    {/* Divisão Superior: Flex responsivo sem quebras nem sobreposição no celular */}
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                      {/* Lado Esquerdo: Sequência (#973) + Número da Guia (RC051826) */}
                       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
                         <span
-                          className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg font-mono font-black text-sm sm:text-base lg:text-lg xl:text-xl shrink-0 ${
+                          className={`px-2 py-0.5 sm:px-3 sm:py-1.5 rounded-lg font-mono font-black text-xs sm:text-base lg:text-lg xl:text-xl shrink-0 ${
                             isExec
                               ? 'bg-emerald-500 text-slate-950 shadow-md'
                               : 'bg-slate-800 text-slate-200 border border-slate-700'
@@ -556,60 +555,60 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                         <span
                           className={`font-mono font-black truncate tracking-tight leading-none ${
                             isExec
-                              ? 'text-xl sm:text-2xl lg:text-3xl xl:text-4xl text-emerald-400 drop-shadow-[0_0_12px_rgba(52,211,153,0.35)]'
-                              : 'text-lg sm:text-xl lg:text-2xl xl:text-[32px] text-amber-400'
+                              ? 'text-lg sm:text-2xl lg:text-3xl xl:text-4xl text-emerald-400 drop-shadow-[0_0_12px_rgba(52,211,153,0.35)]'
+                              : 'text-base sm:text-xl lg:text-2xl xl:text-[32px] text-amber-400'
                           }`}
                         >
                           {g.numeroGuia}
                         </span>
                       </div>
 
-                      {/* Lado Direito (50%): Volume de Sacas no topo e Status logo abaixo alinhados à direita com Fontes Ampliadas */}
-                      <div className="flex flex-col items-end justify-center min-w-0">
+                      {/* Lado Direito: Volume de Sacas no topo e Status logo abaixo alinhados à direita */}
+                      <div className="flex flex-col items-end justify-center shrink-0">
                         <span
                           className={`font-mono font-black text-emerald-400 leading-none whitespace-nowrap ${
                             isExec
-                              ? 'text-lg sm:text-xl lg:text-2xl xl:text-3xl drop-shadow-[0_0_10px_rgba(52,211,153,0.3)]'
-                              : 'text-base sm:text-lg lg:text-xl xl:text-[26px]'
+                              ? 'text-base sm:text-xl lg:text-2xl xl:text-3xl drop-shadow-[0_0_10px_rgba(52,211,153,0.3)]'
+                              : 'text-sm sm:text-lg lg:text-xl xl:text-[26px]'
                           }`}
                         >
                           {Number(g.quantidadeSacas).toLocaleString('pt-BR')}{' '}
                           <span
                             className={`font-bold font-sans ${
                               isExec
-                                ? 'text-xs sm:text-sm lg:text-base text-emerald-300/90'
-                                : 'text-xs sm:text-sm lg:text-base text-slate-400'
+                                ? 'text-[11px] sm:text-sm lg:text-base text-emerald-300/90'
+                                : 'text-[11px] sm:text-sm lg:text-base text-slate-400'
                             }`}
                           >
                             SC
                           </span>
                         </span>
 
-                        {/* Status (EM EXECUÇÃO / PENDENTE) ampliado no mesmo padrão de escala visual sem badge */}
+                        {/* Status (EM EXECUÇÃO / PENDENTE) */}
                         {isExec ? (
-                          <span className="text-xs sm:text-sm lg:text-base font-black text-emerald-300 uppercase tracking-wider animate-pulse flex items-center justify-end gap-1.5 mt-1 whitespace-nowrap">
-                            <span className="relative flex h-2.5 w-2.5">
+                          <span className="text-[10px] sm:text-xs lg:text-base font-black text-emerald-300 uppercase tracking-wider animate-pulse flex items-center justify-end gap-1 mt-0.5 sm:mt-1 whitespace-nowrap">
+                            <span className="relative flex h-2 w-2">
                               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+                              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                             </span>
                             EM EXECUÇÃO
                           </span>
                         ) : (
-                          <span className="text-xs sm:text-sm lg:text-base font-black text-amber-400/90 uppercase tracking-wider text-right mt-1 whitespace-nowrap">
+                          <span className="text-[10px] sm:text-xs lg:text-base font-black text-amber-400/90 uppercase tracking-wider text-right mt-0.5 sm:mt-1 whitespace-nowrap">
                             PENDENTE
                           </span>
                         )}
                       </div>
                     </div>
 
-                    {/* Rodapé (Cliente): Diminuído o espaço entre o texto cliente e as informações de cima, posicionado mais para baixo sem invadir, com rótulo cinza e nome do cliente em BRANCO */}
+                    {/* Rodapé (Cliente): Ajustado para não estourar no celular */}
                     <div
                       className={`pt-1 sm:pt-1.5 mt-1 border-t text-center flex items-center justify-center min-w-0 ${
                         isExec ? 'border-emerald-500/30' : 'border-amber-500/20'
                       }`}
                     >
                       <span className="text-xs sm:text-sm lg:text-base font-mono uppercase tracking-wider truncate w-full text-center leading-tight">
-                        <span className="text-slate-400 font-bold mr-1.5 text-[11px] sm:text-xs">CLIENTE:</span>
+                        <span className="text-slate-400 font-bold mr-1.5 text-[10px] sm:text-xs">CLIENTE:</span>
                         <span className="text-white font-black">{normalizarCliente(g.depositante)}</span>
                       </span>
                     </div>

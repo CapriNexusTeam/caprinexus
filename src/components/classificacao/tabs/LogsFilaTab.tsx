@@ -15,6 +15,7 @@ import {
   User,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Lock,
   AlertCircle,
   X
@@ -30,6 +31,7 @@ interface LogsFilaTabProps {
 export const LogsFilaTab: React.FC<LogsFilaTabProps> = ({ logs, onClearLogs }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [actionFilter, setActionFilter] = useState<'TODAS' | FilaLogAcao>('TODAS');
+  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [currentPage, setCurrentPage] = useState(1);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [passwordInput, setPasswordInput] = useState('');
@@ -119,8 +121,11 @@ export const LogsFilaTab: React.FC<LogsFilaTabProps> = ({ logs, onClearLogs }) =
       const matchAcao = actionFilter === 'TODAS' ? true : log.acao === actionFilter;
 
       return matchSearch && matchAcao;
-    }).sort((a, b) => (b.dataHora || '').localeCompare(a.dataHora || ''));
-  }, [logs, searchTerm, actionFilter]);
+    }).sort((a, b) => {
+      const cmp = (b.dataHora || '').localeCompare(a.dataHora || '');
+      return sortOrder === 'desc' ? cmp : -cmp;
+    });
+  }, [logs, searchTerm, actionFilter, sortOrder]);
 
   // Paginação dos logs (30 itens por página)
   const totalPages = Math.ceil(filteredLogs.length / pageSize) || 1;
@@ -145,24 +150,46 @@ export const LogsFilaTab: React.FC<LogsFilaTabProps> = ({ logs, onClearLogs }) =
           />
         </div>
 
-        {/* Filtro por Tipo de Ação + Botão Limpar Logs */}
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
-          <div className="flex items-center gap-1 overflow-x-auto">
-            <Filter size={15} className="text-slate-400 shrink-0 mr-1" />
-            {(['TODAS', 'ORDEM', 'STATUS', 'CRIACAO', 'EDICAO', 'EXCLUSAO', 'PRODUCAO', 'IMPORTACAO'] as const).map(acao => (
-              <button
-                key={acao}
-                type="button"
-                onClick={() => { setActionFilter(acao); setCurrentPage(1); }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                  actionFilter === acao
-                    ? 'bg-amber-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
+        {/* Filtros em Dropdown (Transações e Ordem) + Botão Limpar Logs */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto justify-end">
+          {/* Dropdown de Tipo de Transação */}
+          <div className="relative w-full sm:w-56 shrink-0">
+            <div className="relative flex items-center">
+              <Filter size={15} className="absolute left-3 text-slate-400 pointer-events-none" />
+              <select
+                value={actionFilter}
+                onChange={e => { setActionFilter(e.target.value as any); setCurrentPage(1); }}
+                className="w-full pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none cursor-pointer appearance-none transition-all shadow-xs"
+                title="Filtrar por Transação"
               >
-                {acao === 'TODAS' ? 'Todas as Ações' : acao.charAt(0) + acao.slice(1).toLowerCase()}
-              </button>
-            ))}
+                <option value="TODAS">Ação: Todas as Transações</option>
+                <option value="ORDEM">Ação: Ordem na Fila</option>
+                <option value="STATUS">Ação: Mudança de Status</option>
+                <option value="CRIACAO">Ação: Entrada / Criação</option>
+                <option value="EDICAO">Ação: Edição de Dados</option>
+                <option value="EXCLUSAO">Ação: Exclusão de Guia</option>
+                <option value="PRODUCAO">Ação: Produtividade</option>
+                <option value="IMPORTACAO">Ação: Importação Excel</option>
+              </select>
+              <ChevronDown size={14} className="absolute right-3 text-slate-400 pointer-events-none" />
+            </div>
+          </div>
+
+          {/* Dropdown de Ordenação Cronológica */}
+          <div className="relative w-full sm:w-48 shrink-0">
+            <div className="relative flex items-center">
+              <ArrowUpDown size={14} className="absolute left-3 text-slate-400 pointer-events-none" />
+              <select
+                value={sortOrder}
+                onChange={e => { setSortOrder(e.target.value as any); setCurrentPage(1); }}
+                className="w-full pl-8 pr-8 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none cursor-pointer appearance-none transition-all shadow-xs"
+                title="Ordenar por Data/Hora"
+              >
+                <option value="desc">Ordem: Mais recentes</option>
+                <option value="asc">Ordem: Mais antigos</option>
+              </select>
+              <ChevronDown size={14} className="absolute right-3 text-slate-400 pointer-events-none" />
+            </div>
           </div>
 
           {/* Botão de Limpeza com Senha de Segurança */}
@@ -174,7 +201,7 @@ export const LogsFilaTab: React.FC<LogsFilaTabProps> = ({ logs, onClearLogs }) =
                 setPasswordError(false);
                 setIsPasswordModalOpen(true);
               }}
-              className="px-3.5 py-1.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs shrink-0"
+              className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs shrink-0"
               title="Limpar histórico de auditoria (requer senha de segurança)"
             >
               <Trash2 size={13} className="text-rose-600 dark:text-rose-400" />

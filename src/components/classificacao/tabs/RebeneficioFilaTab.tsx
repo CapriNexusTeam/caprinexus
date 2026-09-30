@@ -28,7 +28,8 @@ import {
   Eye,
   EyeOff,
   Check,
-  X
+  X,
+  Filter
 } from 'lucide-react';
 
 // Senha oficial única para operações restritas na Fila
@@ -647,41 +648,25 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
             />
           </div>
 
-          {/* Abas Táteis de Status com Scroll Horizontal Suave no Celular e Estados Visuais Claros */}
-          <div className="overflow-x-auto scrollbar-none flex items-center gap-1.5 py-1 -mx-0.5 px-0.5 touch-pan-x flex-nowrap w-full min-w-0">
-            {(['Todos', 'Pendente', 'Em execução', 'Pausado', 'Concluído', 'Cancelado'] as const).map(st => {
-              const count = 
-                st === 'Todos' ? stats.total :
-                st === 'Pendente' ? stats.pendentesCount :
-                st === 'Em execução' ? stats.emExecucaoCount :
-                st === 'Pausado' ? stats.pausadasCount :
-                st === 'Concluído' ? stats.concluidasCount :
-                stats.canceladasCount;
-
-              const isSelected = statusFilter === st;
-
-              return (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`px-3 sm:px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 select-none ${
-                    isSelected
-                      ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30 border border-amber-500'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700/80 border border-slate-200/80 dark:border-slate-700/60'
-                  }`}
-                >
-                  <span className="whitespace-nowrap">{st}</span>
-                  <span className={`text-xs font-mono font-bold ${
-                    isSelected
-                      ? 'text-white'
-                      : 'text-slate-500 dark:text-slate-400'
-                  }`}>
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
+          {/* Seletor Suspenso de Status (Dropdown/Select) — Elimina a necessidade de rolagem lateral */}
+          <div className="relative w-full md:w-64 lg:w-72 shrink-0">
+            <div className="relative flex items-center">
+              <Filter size={15} className="absolute left-3 text-slate-400 pointer-events-none" />
+              <select
+                value={statusFilter}
+                onChange={e => setStatusFilter(e.target.value as any)}
+                className="w-full pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none cursor-pointer appearance-none transition-all shadow-xs"
+                title="Filtrar por Status"
+              >
+                <option value="Todos">Status: Todos ({stats.total})</option>
+                <option value="Pendente">Status: Pendentes ({stats.pendentesCount})</option>
+                <option value="Em execução">Status: Em execução ({stats.emExecucaoCount})</option>
+                <option value="Pausado">Status: Pausados ({stats.pausadasCount})</option>
+                <option value="Concluído">Status: Concluídos ({stats.concluidasCount})</option>
+                <option value="Cancelado">Status: Cancelados ({stats.canceladasCount})</option>
+              </select>
+              <ChevronDown size={14} className="absolute right-3 text-slate-400 pointer-events-none" />
+            </div>
           </div>
         </div>
 

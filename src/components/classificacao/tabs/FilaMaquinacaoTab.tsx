@@ -52,36 +52,36 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
     <div className="space-y-6">
       {/* Sub-Navegação Interna da Fila de Maquinação com 4 Abas Oficiais */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md p-2 sm:p-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
-        {/* Carrossel Deslizante de Abas no Mobile sem quebras de linha desalinhadas */}
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5 -mx-0.5 px-0.5 touch-pan-x flex-nowrap w-full sm:w-auto min-w-0">
+        {/* Menu Superior Otimizado: Grade 2x2 no mobile para eliminar rolagem horizontal excessiva e flex no desktop */}
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5 sm:gap-2 w-full sm:w-auto min-w-0">
           {/* Sub-Aba 1: PCP e Simuladores */}
           <button
             type="button"
             onClick={() => setSubTab('pcp_dashboard')}
-            className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer shrink-0 select-none ${
+            className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer select-none ${
               subTab === 'pcp_dashboard'
                 ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
-            <LayoutDashboard size={15} />
-            <span>PCP e Simuladores</span>
+            <LayoutDashboard size={15} className="shrink-0" />
+            <span className="truncate">PCP & Simulador</span>
           </button>
 
           {/* Sub-Aba 2: Sequência de Rebenefício */}
           <button
             type="button"
             onClick={() => setSubTab('sequencia_fila')}
-            className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer shrink-0 select-none ${
+            className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer select-none ${
               subTab === 'sequencia_fila'
                 ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
-            <ListOrdered size={15} />
-            <span>Sequência de Rebenefício</span>
+            <ListOrdered size={15} className="shrink-0" />
+            <span className="truncate">Sequência</span>
             {guiasAtivasCount > 0 && (
-              <span className={`text-xs font-mono font-bold ${
+              <span className={`text-xs font-mono font-bold shrink-0 ${
                 subTab === 'sequencia_fila' ? 'text-amber-100' : 'text-amber-600 dark:text-amber-400'
               }`}>
                 {guiasAtivasCount}
@@ -93,16 +93,16 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
           <button
             type="button"
             onClick={() => setSubTab('produtividade')}
-            className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer shrink-0 select-none ${
+            className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer select-none ${
               subTab === 'produtividade'
                 ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
-            <TrendingUp size={15} />
-            <span>Produtividade Diária</span>
+            <TrendingUp size={15} className="shrink-0" />
+            <span className="truncate">Produtividade</span>
             {apontamentos.length > 0 && (
-              <span className={`text-xs font-mono font-bold ${
+              <span className={`text-xs font-mono font-bold shrink-0 ${
                 subTab === 'produtividade' ? 'text-amber-100' : 'text-slate-500 dark:text-slate-400'
               }`}>
                 {apontamentos.length}
@@ -114,16 +114,16 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
           <button
             type="button"
             onClick={() => setSubTab('logs')}
-            className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer shrink-0 select-none ${
+            className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer select-none ${
               subTab === 'logs'
                 ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
-            <FileText size={15} />
-            <span>Logs</span>
+            <FileText size={15} className="shrink-0" />
+            <span className="truncate">Logs</span>
             {logs.length > 0 && (
-              <span className={`text-xs font-mono font-bold ${
+              <span className={`text-xs font-mono font-bold shrink-0 ${
                 subTab === 'logs' ? 'text-amber-100' : 'text-slate-500 dark:text-slate-400'
               }`}>
                 {logs.length}

@@ -764,14 +764,6 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
                     className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none resize-none"
                   />
                 </div>
-
-                {/* Lançado por (Preenchido/interpretado automaticamente conforme usuário logado) */}
-                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs text-slate-500">
-                  <span>Lançado por (automático):</span>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200 font-mono">
-                    {editingItem?.criadoPor || currentUser}
-                  </span>
-                </div>
               </div>
 
               <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-3">
