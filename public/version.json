@@ -1,6 +1,6 @@
 {
   "version": "2026.09.30",
-  "buildId": "BUILD-1790777000000",
-  "buildTime": "2026-09-30T14:02:00.000Z",
-  "description": "Fila de Maquinação: Remoção definitiva do botão 'Restaurar Base Oficial (101 dias)' e exclusão física da base antiga de 101 registros do sistema. Preservação integral dos dados reais já lançados na Produtividade Diária como fonte única."
+  "buildId": "BUILD-1790777500000",
+  "buildTime": "2026-09-30T14:10:00.000Z",
+  "description": "Fila de Maquinação: Ajustes finais na Dashboard de Apresentação TV (ordenação estrita crescente #973 a #991 da esquerda para a direita, cabeçalho alinhado com cérebro + marca + tempo real e subtítulo abaixo, destaque aumentado nos indicadores superiores, guia em execução com status verde pulsante sem borda e identificação horizontal GUIA RC051826 · CAPRICORNIO, preenchimento total do espaço vertical sem scroll)."
 }
