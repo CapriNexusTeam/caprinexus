@@ -4,7 +4,8 @@ import { PcpDashboardTab } from './PcpDashboardTab';
 import { RebeneficioFilaTab } from './RebeneficioFilaTab';
 import { ProdutividadeFilaTab } from './ProdutividadeFilaTab';
 import { LogsFilaTab } from './LogsFilaTab';
-import { LayoutDashboard, Layers, ListOrdered, TrendingUp, FileText } from 'lucide-react';
+import { ApresentacaoFilaModal } from '../components/ApresentacaoFilaModal';
+import { LayoutDashboard, Layers, ListOrdered, TrendingUp, FileText, Tv, Eye } from 'lucide-react';
 
 interface FilaMaquinacaoTabProps {
   guias: GuiaRebeneficio[];
@@ -41,6 +42,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
 }) => {
   // A dashboard PCP e Simuladores é a primeira visão, conforme especificação
   const [subTab, setSubTab] = useState<FilaSubTab>('pcp_dashboard');
+  const [isApresentacaoOpen, setIsApresentacaoOpen] = useState(false);
 
   const guiasAtivasCount = guias.filter(
     g => g.status === 'Pendente' || g.status === 'Em execução'
@@ -128,6 +130,19 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
             )}
           </button>
         </div>
+
+        {/* Botão de Modo Apresentação / Painel TV (no local indicado pela marcação vermelha) */}
+        <div className="flex items-center shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsApresentacaoOpen(true)}
+            className="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer bg-slate-900 hover:bg-slate-800 text-white dark:bg-amber-600 dark:hover:bg-amber-500 shadow-md shadow-slate-900/20 dark:shadow-amber-600/20"
+            title="Abrir Dashboard de Apresentação em Tela Cheia para TV (ESC para fechar)"
+          >
+            <Tv size={15} className="text-amber-400 dark:text-white" />
+            <span>Modo Apresentação</span>
+          </button>
+        </div>
       </div>
 
       {/* Renderização da Sub-Aba Selecionada */}
@@ -170,6 +185,14 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
           />
         )}
       </div>
+
+      {/* Modal Fullscreen de Dashboard de Apresentação para TV */}
+      <ApresentacaoFilaModal
+        isOpen={isApresentacaoOpen}
+        onClose={() => setIsApresentacaoOpen(false)}
+        guias={guias}
+        apontamentos={apontamentos}
+      />
     </div>
   );
 };

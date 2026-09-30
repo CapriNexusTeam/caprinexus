@@ -1,6 +1,6 @@
 {
   "version": "2026.09.30",
-  "buildId": "BUILD-1790764000000",
-  "buildTime": "2026-09-30T12:12:00.000Z",
-  "description": "Fila de Maquinação: Otimização crítica de reordenação instantânea (0ms) atualizando apenas documentos modificados em background, paginação mensal (cada página = 1 mês completo) em Produtividade Diária com navegação de meses, detalhamento transparente da Média Diária Real e base 30 dias no PCP e na Produtividade."
+  "buildId": "BUILD-1790768000000",
+  "buildTime": "2026-09-30T12:18:00.000Z",
+  "description": "Fila de Maquinação: Adicionado Modo Apresentação em tela cheia (Full Screen) para TV com exibição em tempo real de Produção Média Diária (base últimos 60 dias), fila de espera, capacidade comprometida, data e relógio ao vivo, destaque hero para o lote em execução e sequência programada de maquinação com atualização automática e atalho ESC."
 }
