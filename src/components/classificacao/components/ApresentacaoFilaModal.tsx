@@ -15,8 +15,6 @@ import {
   Clock, 
   ListOrdered, 
   PlayCircle, 
-  Maximize2, 
-  Minimize2, 
   ArrowRight,
   X
 } from 'lucide-react';
@@ -47,7 +45,9 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
   apontamentos = []
 }) => {
   const [currentTime, setCurrentTime] = useState(new Date());
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  // Escala automática proporcional para compensar zoom do navegador (110%, 125%, 150%)
+  // e resoluções com menor altura/largura, mantendo o layout uniforme e sem cortes
+  const [scale, setScale] = useState(1);
 
   // Função centralizada para fechar com saída suave de tela cheia
   const handleClose = () => {
@@ -62,6 +62,34 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
     if (isOpen && !document.fullscreenElement) {
       document.documentElement.requestFullscreen().catch(() => {});
     }
+  }, [isOpen]);
+
+  // Cálculo de escala responsiva automática para neutralizar distorções causadas por zoom
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleResize = () => {
+      if (window.innerWidth >= 1024) {
+        const targetWidth = 1600;
+        const targetHeight = 920;
+
+        const scaleX = window.innerWidth / targetWidth;
+        const scaleY = window.innerHeight / targetHeight;
+
+        const calculated = Math.min(scaleX, scaleY);
+        if (calculated < 1) {
+          setScale(Math.max(0.67, Math.min(1, Math.round(calculated * 100) / 100)));
+        } else {
+          setScale(1);
+        }
+      } else {
+        setScale(1);
+      }
+    };
+
+    handleResize();
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
   }, [isOpen]);
 
   // Relógio em tempo real a cada segundo
@@ -85,15 +113,6 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen]);
 
-  // Sincronização do estado de Fullscreen nativo
-  useEffect(() => {
-    const handleFullscreenChange = () => {
-      setIsFullscreen(!!document.fullscreenElement);
-    };
-    document.addEventListener('fullscreenchange', handleFullscreenChange);
-    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
-  }, []);
-
   // Bloqueio de scroll no body durante a exibição da tela cheia
   useEffect(() => {
     if (isOpen) {
@@ -104,15 +123,6 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
       };
     }
   }, [isOpen]);
-
-  // Alternar Fullscreen nativo
-  const toggleFullscreen = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {});
-    } else {
-      document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {});
-    }
-  };
 
   // 1. Produção Média Diária Oficial — Últimos 30 Dias Corridos
   const metricas30Dias = useMemo(() => {
@@ -173,35 +183,31 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
     second: '2-digit'
   });
   const totalGuias = guiasAtivas.length;
-  const gridColsClass = totalGuias <= 6
-    ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
-    : totalGuias <= 12
-    ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4'
-    : totalGuias <= 20
-    ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4'
-    : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5';
+  const gridColsClass = totalGuias <= 4
+    ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4'
+    : totalGuias <= 8
+    ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-4'
+    : totalGuias <= 16
+    ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 2xl:grid-cols-5'
+    : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-5';
 
   const modalContent = (
-    <div className="fixed inset-0 z-[999999] bg-slate-950 text-slate-100 w-screen h-screen max-w-none max-h-none overflow-y-auto lg:overflow-hidden flex flex-col justify-between p-2.5 sm:p-4 lg:p-5 xl:p-6 pb-8 sm:pb-6 lg:pb-6 select-none font-sans">
-      {/* Background de Iluminação Profissional para TV (Ambient Glow) */}
-      <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden" aria-hidden="true">
-        <div className="absolute -top-32 -left-32 w-96 h-96 bg-amber-500/10 rounded-full blur-[140px]" />
-        <div className="absolute top-1/2 -right-32 w-96 h-96 bg-indigo-500/10 rounded-full blur-[140px]" />
-        <div className="absolute -bottom-32 left-1/3 w-96 h-96 bg-emerald-500/10 rounded-full blur-[140px]" />
-      </div>
-
-      {/* Container 100% Fullscreen sem largura máxima fixa para ocupar 100% da tela de qualquer TV */}
-      <div className="relative z-10 w-full min-h-full lg:h-full flex flex-col lg:justify-between gap-2.5 sm:gap-3">
+    <div className="fixed inset-0 z-[999999] bg-slate-950 text-slate-100 w-screen h-screen max-w-none max-h-none overflow-y-auto overflow-x-hidden flex flex-col justify-between p-2.5 sm:p-4 lg:p-5 xl:p-6 pb-8 sm:pb-6 lg:pb-6 select-none font-sans">
+      {/* Container 100% Fullscreen sem largura máxima fixa com ajuste de escala anti-zoom */}
+      <div 
+        className="relative z-10 w-full min-h-full flex flex-col gap-2.5 sm:gap-3"
+        style={scale < 1 ? ({ zoom: scale } as React.CSSProperties) : undefined}
+      >
         {/* =========================================================================
-            BARRA SUPERIOR FIXA NO TOPO (Até a identificação do painel operacional):
-            No mobile, fica travada no topo da visualização (sticky top-0) com fundo sólido e desfoque,
-            mantendo o topo sempre visível enquanto todo o conteúdo inferior rola continuamente.
+            BARRA SUPERIOR FIXA NO TOPO COM FUNDO TOTALMENTE UNIFORME:
+            Sem caixas de desfoque parciais ou recortes atrás do logotipo
             ========================================================================= */}
-        <div className="sticky top-0 z-30 -mx-2.5 sm:-mx-4 lg:mx-0 px-2.5 sm:px-4 lg:px-0 -mt-2.5 sm:-mt-4 lg:mt-0 pt-2.5 sm:pt-4 lg:pt-0 pb-2 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/80 lg:border-b-0 shrink-0 flex flex-col gap-1.5 sm:gap-2">
+        <div className="sticky top-0 z-30 w-full pb-2 bg-slate-950 border-b border-slate-800/80 lg:border-b-0 shrink-0 flex flex-col gap-1.5 sm:gap-2">
           {/* =========================================================================
               1. CABEÇALHO COM DISTRIBUIÇÃO BALANCEADA:
-                 - Mobile/Reduzido: Flexível com botões acessíveis e sem encavalar textos
-                 - Desktop/TV: Grid de 3 blocos proporcionais
+                 - Canto Esquerdo: Logotipo + CAPRI NEXUS + Tempo Real
+                 - Centro: Data por extenso
+                 - Canto Direito: Horário em Destaque + Botão de Fechar ('X')
               ========================================================================= */}
           <header className="flex flex-col md:grid md:grid-cols-12 items-center justify-between gap-1.5 sm:gap-2 md:gap-3 pb-1.5 lg:pb-2 lg:border-b lg:border-slate-800/80 shrink-0">
             {/* Canto Esquerdo: Identidade Visual CAPRI NEXUS + TEMPO REAL */}
@@ -220,21 +226,12 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                 </div>
               </div>
 
-              {/* Ações em Telas Reduzidas (Mobile) no canto superior direito */}
-              <div className="flex md:hidden items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={toggleFullscreen}
-                  className="p-2 rounded-xl bg-slate-900/90 text-slate-300 hover:text-white border border-slate-800"
-                  title={isFullscreen ? 'Recolher Tela Cheia' : 'Expandir Tela Cheia'}
-                  aria-label="Alternar Tela Cheia"
-                >
-                  {isFullscreen ? <Minimize2 size={18} className="text-amber-400" /> : <Maximize2 size={18} className="text-amber-400" />}
-                </button>
+              {/* Ação Fechar em Telas Reduzidas (Mobile) */}
+              <div className="flex md:hidden items-center shrink-0">
                 <button
                   type="button"
                   onClick={handleClose}
-                  className="p-2 rounded-xl bg-slate-900/90 text-slate-400 hover:text-rose-400 border border-slate-800"
+                  className="p-2 rounded-xl bg-slate-900/90 text-slate-400 hover:text-rose-400 border border-slate-800 transition-colors cursor-pointer"
                   title="Fechar Modo Apresentação (ESC)"
                   aria-label="Fechar Modo Apresentação"
                 >
@@ -250,32 +247,18 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
               </span>
             </div>
 
-            {/* Canto Direito: Horário em Destaque + Botões Desktop */}
+            {/* Canto Direito: Horário em Destaque + Botão Fechar ('X') */}
             <div className="w-full md:col-span-4 flex items-center justify-center md:justify-end gap-4 sm:gap-6 lg:gap-8">
               <span className="text-xl sm:text-4xl lg:text-5xl xl:text-6xl font-black font-mono text-amber-400 tracking-tight leading-none drop-shadow-[0_0_14px_rgba(245,158,11,0.4)] whitespace-nowrap">
                 {horaFormatada}
               </span>
 
-              {/* Ações Desktop: Alternar Tela Cheia e Fechar */}
-              <div className="hidden md:flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={toggleFullscreen}
-                  className="p-2.5 sm:p-3 lg:p-3.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 hover:border-amber-500/40 transition-all cursor-pointer shadow-md shrink-0"
-                  title={isFullscreen ? 'Recolher Tela Cheia' : 'Expandir Tela Cheia'}
-                  aria-label="Alternar Tela Cheia"
-                >
-                  {isFullscreen ? (
-                    <Minimize2 size={22} className="text-amber-400" />
-                  ) : (
-                    <Maximize2 size={22} className="text-amber-400" />
-                  )}
-                </button>
-
+              {/* Ações Desktop: Apenas o botão Fechar ('X') */}
+              <div className="hidden md:flex items-center">
                 <button
                   type="button"
                   onClick={handleClose}
-                  className="p-2.5 sm:p-3 lg:p-3.5 rounded-xl bg-slate-900/90 hover:bg-rose-950/80 text-slate-400 hover:text-rose-400 border border-slate-800 hover:border-rose-500/40 transition-all cursor-pointer shadow-md shrink-0"
+                  className="p-2.5 sm:p-3 rounded-xl bg-slate-900/90 hover:bg-rose-950/80 text-slate-400 hover:text-rose-400 border border-slate-800 hover:border-rose-500/40 transition-all cursor-pointer shadow-md shrink-0"
                   title="Fechar Modo Apresentação (ESC)"
                   aria-label="Fechar Modo Apresentação"
                 >
@@ -521,7 +504,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                - Divisão Superior Meio a Meio: [#POSIÇÃO] GUIA (Esq) | VOLUME (SC) + STATUS (Dir) com fontes ampliadas
                - Rodapé: CLIENTE: [Nome] com mesma fonte, mesmo tamanho e cor amarela/dourada
             ========================================================================= */}
-        <section className="bg-slate-900/90 rounded-2xl border border-slate-800/90 shadow-xl overflow-hidden lg:flex-1 flex flex-col lg:min-h-0 shrink-0 lg:shrink">
+        <section className="bg-slate-900/90 rounded-2xl border border-slate-800/90 shadow-xl overflow-hidden flex flex-col shrink-0 min-h-0">
           {/* Cabeçalho da Seção com Contador Integrado */}
           <div className="px-4 py-2 sm:py-2.5 border-b border-slate-800 flex items-center bg-slate-950/70 shrink-0">
             <div className="flex items-center gap-2.5">
@@ -536,8 +519,8 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
             </div>
           </div>
 
-          {/* Grade/Lista: Lista vertical contínua no mobile (sem scroll interno) e Grade proporcional em Desktop/TV */}
-          <div className={`p-2 sm:p-3 lg:flex-1 flex flex-col md:grid md:${gridColsClass} md:auto-rows-fr gap-2 sm:gap-2.5 lg:gap-3 overflow-visible lg:overflow-hidden lg:h-full content-stretch`}>
+          {/* Grade/Lista: Lista vertical contínua no mobile e Grade proporcional em Desktop/TV */}
+          <div className={`p-2 sm:p-2.5 lg:p-3 flex flex-col md:grid md:${gridColsClass} gap-2 sm:gap-2.5 lg:gap-3 overflow-visible content-start`}>
             {guiasAtivas.length === 0 ? (
               <div className="col-span-full py-12 text-center text-slate-500 text-sm font-semibold">
                 Nenhuma guia aguardando na fila de maquinação.
@@ -551,7 +534,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                 return (
                   <div
                     key={g.id}
-                    className={`flex flex-col justify-between p-2.5 sm:p-3 rounded-xl sm:rounded-2xl transition-all w-full shrink-0 md:shrink md:h-full min-h-0 ${
+                    className={`flex flex-col justify-between p-2 sm:p-2.5 lg:p-3 rounded-xl sm:rounded-2xl transition-all w-full min-h-[82px] sm:min-h-[88px] ${
                       isExec
                         ? 'bg-gradient-to-br from-emerald-950/80 via-slate-900 to-emerald-950/60 border-2 border-emerald-500 text-white shadow-xl shadow-emerald-500/25 ring-2 ring-emerald-500/50'
                         : isLimparLinha
@@ -560,11 +543,11 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                     }`}
                   >
                     {/* Divisão Superior: Flex responsivo sem quebras nem sobreposição no celular */}
-                    <div className="flex items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
                       {/* Lado Esquerdo: Sequência (#973) + Número da Guia (RC051826) */}
-                      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                      <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                         <span
-                          className={`px-2 py-0.5 sm:px-3 sm:py-1.5 rounded-lg font-mono font-black text-xs sm:text-base lg:text-lg xl:text-xl shrink-0 ${
+                          className={`px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-md font-mono font-black text-xs sm:text-sm lg:text-base shrink-0 ${
                             isExec
                               ? 'bg-emerald-500 text-slate-950 shadow-md'
                               : 'bg-slate-800 text-slate-200 border border-slate-700'
@@ -575,8 +558,8 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                         <span
                           className={`font-mono font-black truncate tracking-tight leading-none ${
                             isExec
-                              ? 'text-lg sm:text-2xl lg:text-3xl xl:text-4xl text-emerald-400 drop-shadow-[0_0_12px_rgba(52,211,153,0.35)]'
-                              : 'text-base sm:text-xl lg:text-2xl xl:text-[32px] text-amber-400'
+                              ? 'text-base sm:text-lg lg:text-xl xl:text-2xl text-emerald-400 drop-shadow-[0_0_12px_rgba(52,211,153,0.35)]'
+                              : 'text-sm sm:text-base lg:text-lg xl:text-xl text-amber-400'
                           }`}
                         >
                           {g.numeroGuia}
@@ -588,16 +571,16 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                         <span
                           className={`font-mono font-black text-emerald-400 leading-none whitespace-nowrap ${
                             isExec
-                              ? 'text-base sm:text-xl lg:text-2xl xl:text-3xl drop-shadow-[0_0_10px_rgba(52,211,153,0.3)]'
-                              : 'text-sm sm:text-lg lg:text-xl xl:text-[26px]'
+                              ? 'text-xs sm:text-sm lg:text-base xl:text-lg drop-shadow-[0_0_10px_rgba(52,211,153,0.3)]'
+                              : 'text-xs sm:text-sm lg:text-base xl:text-lg'
                           }`}
                         >
                           {Number(g.quantidadeSacas).toLocaleString('pt-BR')}{' '}
                           <span
                             className={`font-bold font-sans ${
                               isExec
-                                ? 'text-[11px] sm:text-sm lg:text-base text-emerald-300/90'
-                                : 'text-[11px] sm:text-sm lg:text-base text-slate-400'
+                                ? 'text-[10px] sm:text-xs text-emerald-300/90'
+                                : 'text-[10px] sm:text-xs text-slate-400'
                             }`}
                           >
                             SC
@@ -606,15 +589,15 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
 
                         {/* Status (EM EXECUÇÃO / PENDENTE) */}
                         {isExec ? (
-                          <span className="text-[10px] sm:text-xs lg:text-base font-black text-emerald-300 uppercase tracking-wider animate-pulse flex items-center justify-end gap-1 mt-0.5 sm:mt-1 whitespace-nowrap">
-                            <span className="relative flex h-2 w-2">
+                          <span className="text-[9px] sm:text-[10px] lg:text-xs font-black text-emerald-300 uppercase tracking-wider animate-pulse flex items-center justify-end gap-1 mt-0.5 whitespace-nowrap">
+                            <span className="relative flex h-1.5 w-1.5">
                               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                              <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
                             </span>
                             EM EXECUÇÃO
                           </span>
                         ) : (
-                          <span className="text-[10px] sm:text-xs lg:text-base font-black text-amber-400/90 uppercase tracking-wider text-right mt-0.5 sm:mt-1 whitespace-nowrap">
+                          <span className="text-[9px] sm:text-[10px] lg:text-xs font-black text-amber-400/90 uppercase tracking-wider text-right mt-0.5 whitespace-nowrap">
                             PENDENTE
                           </span>
                         )}
@@ -623,7 +606,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
 
                     {/* Rodapé (Cliente à esquerda + Aviso em vermelho pulsante se necessário limpar a linha) */}
                     <div
-                      className={`pt-1 sm:pt-1.5 mt-1 border-t flex items-center justify-between gap-2 min-w-0 ${
+                      className={`pt-1 sm:pt-1.5 mt-1 border-t flex items-center justify-between gap-1.5 min-w-0 ${
                         isExec 
                           ? 'border-emerald-500/30' 
                           : isLimparLinha 
@@ -631,20 +614,20 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                           : 'border-amber-500/20'
                       }`}
                     >
-                      <div className="flex items-center gap-1.5 min-w-0 truncate text-left">
-                        <span className="text-slate-400 font-bold mr-0.5 text-[10px] sm:text-xs shrink-0 font-mono">CLIENTE:</span>
-                        <span className="text-white font-black text-xs sm:text-sm lg:text-base font-mono uppercase tracking-wider truncate">
+                      <div className="flex items-center gap-1 min-w-0 truncate text-left flex-1">
+                        <span className="text-slate-400 font-bold mr-0.5 text-[9px] sm:text-[10px] shrink-0 font-mono">CLIENTE:</span>
+                        <span className="text-white font-black text-[11px] sm:text-xs lg:text-sm font-mono uppercase tracking-wider truncate">
                           {normalizarCliente(g.depositante)}
                         </span>
                       </div>
 
                       {isLimparLinha && (
-                        <div className="shrink-0 flex items-center gap-1 sm:gap-1.5 px-2 py-0.5 rounded-md bg-rose-500/20 border border-rose-500/50 animate-pulse shadow-[0_0_10px_rgba(244,63,94,0.35)]">
-                          <span className="relative flex h-2 w-2 shrink-0">
+                        <div className="shrink-0 flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/50 animate-pulse shadow-[0_0_8px_rgba(244,63,94,0.3)]">
+                          <span className="relative flex h-1.5 w-1.5 shrink-0">
                             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
+                            <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-rose-500"></span>
                           </span>
-                          <span className="text-[9px] xs:text-[10px] sm:text-xs font-black font-mono tracking-wider text-rose-400 uppercase whitespace-nowrap drop-shadow-[0_0_8px_rgba(244,63,94,0.4)]">
+                          <span className="text-[8px] xs:text-[9px] sm:text-[10px] font-black font-mono tracking-wider text-rose-400 uppercase whitespace-nowrap">
                             NECESSÁRIO LIMPAR A LINHA
                           </span>
                         </div>
