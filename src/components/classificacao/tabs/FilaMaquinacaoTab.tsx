@@ -67,7 +67,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
             <span>PCP e Simuladores</span>
           </button>
 
-          {/* Sub-Aba 2: Sequência de Rebenefício (Fila) */}
+          {/* Sub-Aba 2: Sequência de Rebenefício */}
           <button
             type="button"
             onClick={() => setSubTab('sequencia_fila')}
@@ -78,10 +78,10 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
             }`}
           >
             <ListOrdered size={15} />
-            <span>Sequência de Rebenefício (Fila)</span>
+            <span>Sequência de Rebenefício</span>
             {guiasAtivasCount > 0 && (
-              <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full font-bold ${
-                subTab === 'sequencia_fila' ? 'bg-amber-900 text-amber-100' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
+              <span className={`text-xs font-mono font-bold ${
+                subTab === 'sequencia_fila' ? 'text-amber-100' : 'text-amber-600 dark:text-amber-400'
               }`}>
                 {guiasAtivasCount}
               </span>
@@ -101,8 +101,8 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
             <TrendingUp size={15} />
             <span>Produtividade Diária</span>
             {apontamentos.length > 0 && (
-              <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full font-bold ${
-                subTab === 'produtividade' ? 'bg-amber-900 text-amber-100' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+              <span className={`text-xs font-mono font-bold ${
+                subTab === 'produtividade' ? 'text-amber-100' : 'text-slate-500 dark:text-slate-400'
               }`}>
                 {apontamentos.length}
               </span>
@@ -122,8 +122,8 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
             <FileText size={15} />
             <span>Logs</span>
             {logs.length > 0 && (
-              <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full font-bold ${
-                subTab === 'logs' ? 'bg-amber-900 text-amber-100' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+              <span className={`text-xs font-mono font-bold ${
+                subTab === 'logs' ? 'text-amber-100' : 'text-slate-500 dark:text-slate-400'
               }`}>
                 {logs.length}
               </span>

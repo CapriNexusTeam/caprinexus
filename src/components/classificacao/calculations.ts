@@ -13,68 +13,172 @@ export function somarDias(dataBase: string | Date, dias: number): string {
 }
 
 /**
- * Converte valor de data vindo do Excel (serial number, Date ou string) para YYYY-MM-DD
+ * Normaliza qualquer formato de data (ISO YYYY-MM-DD, DD/MM/AAAA, texto como "/mar./01", "09-Agost", serial do Excel)
+ * para o formato ISO YYYY-MM-DD.
+ * @param dataVal Valor bruto da data
+ * @param fallbackRef Opcional: número da guia para inferir o ano de forma consistente
  */
-export function parseExcelDate(val: any): string {
-  if (!val && val !== 0) return '';
-  
-  // Se for objeto Date do Javascript
-  if (val instanceof Date) {
-    if (isNaN(val.getTime())) return '';
-    return val.toISOString().split('T')[0];
+export function normalizarDataParaIso(dataVal?: string | number, fallbackRef?: string | number): string {
+  if (dataVal === undefined || dataVal === null) return '';
+  const str = String(dataVal).trim();
+  if (str === '' || str === '-' || str.toLowerCase() === 'n/a') return '';
+
+  // 1. Objeto Date
+  if (typeof dataVal === 'object' && (dataVal as any) instanceof Date) {
+    const d = dataVal as unknown as Date;
+    if (isNaN(d.getTime())) return '';
+    return d.toISOString().split('T')[0];
   }
 
-  // Se for número ou string puramente numérica representando serial do Excel (ex: 45027)
-  const numVal = Number(val);
-  if (!isNaN(numVal) && !String(val).includes('-') && !String(val).includes('/')) {
-    if (numVal > 1000 && numVal < 100000) {
-      // Excel conta dias desde 30/12/1899 (25569 dias até 01/01/1970)
-      const dateMs = Math.round((numVal - 25569) * 86400 * 1000);
-      const jsDate = new Date(dateMs);
-      if (!isNaN(jsDate.getTime())) {
-        return jsDate.toISOString().split('T')[0];
+  // 2. Serial do Excel numérico (ex: 45027 ou "45027")
+  const numVal = Number(str);
+  if (!isNaN(numVal) && !str.includes('/') && !str.includes('-') && !str.includes('.') && numVal > 1000 && numVal < 100000) {
+    const dateMs = Math.round((numVal - 25569) * 86400 * 1000);
+    const jsDate = new Date(dateMs);
+    if (!isNaN(jsDate.getTime())) {
+      return jsDate.toISOString().split('T')[0];
+    }
+  }
+
+  // 3. Padrão ISO YYYY-MM-DD ou YYYY-MM-DDTHH:mm:ss...
+  const isoMatch = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (isoMatch) {
+    const y = isoMatch[1];
+    const m = isoMatch[2].padStart(2, '0');
+    const d = isoMatch[3].padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  // Função auxiliar para inferir ano a partir do fallback (ex: guia "VEP006624" -> "2024", "RC029823" -> "2023")
+  const extrairAnoFallback = (): string => {
+    if (fallbackRef) {
+      const sRef = String(fallbackRef).trim();
+      const match2 = sRef.match(/(\d{2})$/);
+      if (match2) {
+        const yy = parseInt(match2[1], 10);
+        if (yy >= 20 && yy <= 35) return `20${match2[1]}`;
+      }
+      const match4 = sRef.match(/20\d{2}/);
+      if (match4) return match4[0];
+    }
+    return String(new Date().getFullYear());
+  };
+
+  // Mapeamento de meses em português (incluindo variações comuns de planilhas)
+  const mesesMap: Record<string, string> = {
+    jan: '01', janeiro: '01',
+    fev: '02', fevereiro: '02',
+    mar: '03', marco: '03', março: '03',
+    abr: '04', abril: '04',
+    mai: '05', maio: '05',
+    jun: '06', junho: '06',
+    jul: '07', julho: '07',
+    ago: '08', agost: '08', agosto: '08',
+    set: '09', setembro: '09',
+    out: '10', outubro: '10',
+    nov: '11', novembro: '11',
+    dez: '12', dezembro: '12'
+  };
+
+  // Divide por separadores comuns (/ - . _ espaço)
+  // Ex: "/mar./01" -> ["mar", "01"]
+  // Ex: "09-Agost" -> ["09", "agost"]
+  // Ex: "11/04/2023" -> ["11", "04", "2023"]
+  const rawParts = str
+    .toLowerCase()
+    .replace(/[,\.;]/g, ' ')
+    .split(/[\/\-\s]+/)
+    .map(p => p.trim())
+    .filter(Boolean);
+
+  if (rawParts.length === 0) return '';
+
+  // Caso 4: Contém nome/abreviação de mês em texto
+  let mesTxt: string | null = null;
+  let diaNum: number | null = null;
+  let anoNum: number | null = null;
+
+  for (const part of rawParts) {
+    const cleanPart = part.replace(/[^a-zçáàãâéêíóôõú]/g, '');
+    if (mesesMap[cleanPart]) {
+      mesTxt = mesesMap[cleanPart];
+      continue;
+    }
+    if (/^\d+$/.test(part)) {
+      const val = parseInt(part, 10);
+      if (val > 1000 && val <= 2100) {
+        anoNum = val;
+      } else if (diaNum === null && val >= 1 && val <= 31) {
+        diaNum = val;
+      } else if (anoNum === null && val >= 20 && val <= 35) {
+        anoNum = 2000 + val;
       }
     }
   }
 
-  const str = String(val).trim();
-  // Se já for DD/MM/AAAA
-  if (/^\d{2}\/\d{2}\/\d{4}$/.test(str)) {
-    const [d, m, y] = str.split('/');
-    return `${y}-${m}-${d}`;
+  if (mesTxt) {
+    const finalDia = String(diaNum !== null ? diaNum : 1).padStart(2, '0');
+    const finalAno = anoNum ? String(anoNum) : extrairAnoFallback();
+    return `${finalAno}-${mesTxt}-${finalDia}`;
   }
 
-  // Se for YYYY-MM-DD
-  if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
-    return str.substring(0, 10);
-  }
-
-  return str;
-}
-
-/**
- * Formata data (YYYY-MM-DD, DD/MM/AAAA ou serial do Excel 45027) para o padrão visual DD/MM/AAAA
- */
-export function formatarDataBr(dataStr?: string | number): string {
-  if (!dataStr) return '-';
-  const str = String(dataStr).trim();
-  if (str === '' || str === '-') return '-';
-
-  // Se for número serial do Excel (ex: 45027)
-  const num = Number(str);
-  if (!isNaN(num) && !str.includes('/') && !str.includes('-') && num > 1000 && num < 100000) {
-    const parsedIso = parseExcelDate(num);
-    if (parsedIso && parsedIso.includes('-')) {
-      const p = parsedIso.split('-');
-      return `${p[2]}/${p[1]}/${p[0]}`;
+  // Caso 5: Formatos numéricos de 3 partes (ex: DD/MM/AAAA, DD/MM/YY, YYYY/MM/DD)
+  if (rawParts.length === 3 && rawParts.every(p => /^\d+$/.test(p))) {
+    const [p1, p2, p3] = rawParts.map(p => parseInt(p, 10));
+    if (p1 > 1000) {
+      return `${p1}-${String(p2).padStart(2, '0')}-${String(p3).padStart(2, '0')}`;
+    }
+    if (p3 > 1000) {
+      return `${p3}-${String(p2).padStart(2, '0')}-${String(p1).padStart(2, '0')}`;
+    }
+    if (p3 >= 20 && p3 <= 35) {
+      return `20${p3}-${String(p2).padStart(2, '0')}-${String(p1).padStart(2, '0')}`;
     }
   }
 
-  if (str.includes('/')) return str;
-  const parts = str.split('-');
-  if (parts.length === 3) {
-    return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  // Caso 6: Formatos com 2 partes numéricas (ex: "11/04")
+  if (rawParts.length === 2 && rawParts.every(p => /^\d+$/.test(p))) {
+    const p1 = parseInt(rawParts[0], 10);
+    const p2 = parseInt(rawParts[1], 10);
+    const finalAno = extrairAnoFallback();
+    if (p1 <= 31 && p2 <= 12) {
+      return `${finalAno}-${String(p2).padStart(2, '0')}-${String(p1).padStart(2, '0')}`;
+    }
   }
+
+  return '';
+}
+
+/**
+ * Converte valor de data vindo do Excel (serial number, Date ou string) para YYYY-MM-DD
+ */
+export function parseExcelDate(val: any, fallbackRef?: string | number): string {
+  if (!val && val !== 0) return '';
+  return normalizarDataParaIso(val, fallbackRef);
+}
+
+/**
+ * Formata data para o padrão oficial brasileiro DD/MM/AAAA.
+ * Nunca altera o dado original no banco; apenas padroniza a exibição visual.
+ * @param dataStr Valor bruto da data (ISO, DD/MM/AAAA, serial Excel, ou string)
+ * @param fallbackRef Opcional: número da guia para inferir o ano de forma cirúrgica
+ */
+export function formatarDataBr(dataStr?: string | number, fallbackRef?: string | number): string {
+  if (!dataStr) return '-';
+  const str = String(dataStr).trim();
+  if (str === '' || str === '-' || str.toLowerCase() === 'n/a') return '-';
+
+  // Se já for DD/MM/AAAA perfeitamente padronizado
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(str)) {
+    return str;
+  }
+
+  const iso = normalizarDataParaIso(dataStr, fallbackRef);
+  if (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+    const [y, m, d] = iso.split('-');
+    return `${d}/${m}/${y}`;
+  }
+
   return str;
 }
 

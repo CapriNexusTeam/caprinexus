@@ -2,7 +2,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import { GuiaRebeneficio, GuiaStatus, ReorderDetalhe, ProducaoApontamento } from '../types';
 import { GuiaModal } from '../components/GuiaModal';
-import { formatarDataBr, somarDias, getHojeStr, parseExcelDate, calcularMediaProducao30DiasOficial } from '../calculations';
+import { formatarDataBr, somarDias, getHojeStr, parseExcelDate, calcularMediaProducao30DiasOficial, normalizarDataParaIso } from '../calculations';
 import { 
   Plus, 
   Search, 
@@ -116,6 +116,17 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
 
   const [sortDataEnvio, setSortDataEnvio] = useState<'none' | 'asc' | 'desc'>('none');
 
+  // Normalização de status para garantir consistência total nos filtros
+  const normalizarStatus = (st?: string): GuiaStatus => {
+    if (!st) return 'Pendente';
+    const s = st.trim().toLowerCase();
+    if (s.includes('exec') || s.includes('andamento')) return 'Em execução';
+    if (s.includes('paus')) return 'Pausado';
+    if (s.includes('conclu') || s.includes('final')) return 'Concluído';
+    if (s.includes('cancel')) return 'Cancelado';
+    return 'Pendente';
+  };
+
   // Filtragem e Ordenação das guias
   const filteredGuias = useMemo(() => {
     const list = guias.filter(g => {
@@ -125,20 +136,44 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         (g.certificado && g.certificado.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (g.observacoes && g.observacoes.toLowerCase().includes(searchTerm.toLowerCase()));
 
-      const matchStatus = statusFilter === 'Todos' ? true : g.status === statusFilter;
+      const matchStatus = statusFilter === 'Todos' ? true : normalizarStatus(g.status) === statusFilter;
 
       return matchSearch && matchStatus;
     });
 
     if (sortDataEnvio === 'none') {
-      return list;
+      // Ordenação padrão da fila:
+      // Guias ativas (Em execução e Pendente) no topo pela ordem oficial da fila,
+      // seguidas por Pausadas, Concluídas e Canceladas.
+      return [...list].sort((a, b) => {
+        const getPrio = (st: GuiaStatus) => {
+          const norm = normalizarStatus(st);
+          if (norm === 'Em execução') return 1;
+          if (norm === 'Pendente') return 2;
+          if (norm === 'Pausado') return 3;
+          if (norm === 'Concluído') return 4;
+          return 5;
+        };
+        const prioA = getPrio(a.status);
+        const prioB = getPrio(b.status);
+        if (prioA !== prioB) return prioA - prioB;
+
+        const ordA = typeof a.ordem === 'number' ? a.ordem : 999999;
+        const ordB = typeof b.ordem === 'number' ? b.ordem : 999999;
+        if (ordA !== ordB) return ordA - ordB;
+
+        return (a.criadoEm || '').localeCompare(b.criadoEm || '');
+      });
     }
 
     return [...list].sort((a, b) => {
-      const dateA = a.dataEnvio || '9999-12-31';
-      const dateB = b.dataEnvio || '9999-12-31';
-      const cmp = dateA.localeCompare(dateB);
-      return sortDataEnvio === 'asc' ? cmp : -cmp;
+      const isoA = normalizarDataParaIso(a.dataEnvio, a.numeroGuia) || '9999-12-31';
+      const isoB = normalizarDataParaIso(b.dataEnvio, b.numeroGuia) || '9999-12-31';
+      const cmp = isoA.localeCompare(isoB);
+      if (cmp !== 0) {
+        return sortDataEnvio === 'asc' ? cmp : -cmp;
+      }
+      return (a.ordem ?? 999999) - (b.ordem ?? 999999);
     });
   }, [guias, searchTerm, statusFilter, sortDataEnvio]);
 
@@ -154,13 +189,13 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     return filteredGuias.slice(start, start + pageSize);
   }, [filteredGuias, currentPage]);
 
-  // Estatísticas da Fila
+  // Estatísticas da Fila com status rigorosamente normalizado
   const stats = useMemo(() => {
-    const pendentes = guias.filter(g => g.status === 'Pendente');
-    const emExecucao = guias.filter(g => g.status === 'Em execução');
-    const pausadas = guias.filter(g => g.status === 'Pausado');
-    const concluidas = guias.filter(g => g.status === 'Concluído');
-    const canceladas = guias.filter(g => g.status === 'Cancelado');
+    const pendentes = guias.filter(g => normalizarStatus(g.status) === 'Pendente');
+    const emExecucao = guias.filter(g => normalizarStatus(g.status) === 'Em execução');
+    const pausadas = guias.filter(g => normalizarStatus(g.status) === 'Pausado');
+    const concluidas = guias.filter(g => normalizarStatus(g.status) === 'Concluído');
+    const canceladas = guias.filter(g => normalizarStatus(g.status) === 'Cancelado');
 
     const sacasPendentes = pendentes.reduce((acc, g) => acc + (Number(g.quantidadeSacas) || 0), 0);
     const sacasEmExecucao = emExecucao.reduce((acc, g) => acc + (Number(g.quantidadeSacas) || 0), 0);
@@ -177,6 +212,21 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       sacasFilaAtiva,
       sacasConcluidas
     };
+  }, [guias]);
+
+  // Lista de guias ativas ordenadas para referência de posição consistente da fila
+  const guiasAtivas = useMemo(() => {
+    return guias
+      .filter(g => {
+        const norm = normalizarStatus(g.status);
+        return norm === 'Em execução' || norm === 'Pendente';
+      })
+      .sort((a, b) => {
+        const ordA = typeof a.ordem === 'number' ? a.ordem : 999999;
+        const ordB = typeof b.ordem === 'number' ? b.ordem : 999999;
+        if (ordA !== ordB) return ordA - ordB;
+        return (a.criadoEm || '').localeCompare(b.criadoEm || '');
+      });
   }, [guias]);
 
   // Solicitação de reordenação com confirmação prévia
@@ -618,10 +668,10 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                   }`}
                 >
                   <span>{st}</span>
-                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono ${
+                  <span className={`text-xs font-mono font-bold ${
                     statusFilter === st
-                      ? 'bg-white/20 text-white'
-                      : 'bg-slate-200/70 dark:bg-slate-700/60 text-slate-600 dark:text-slate-400'
+                      ? 'text-white/95'
+                      : 'text-slate-500 dark:text-slate-400'
                   }`}>
                     {count}
                   </span>
@@ -855,17 +905,23 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                                 </button>
                               )}
 
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openRepositionModal(guia, globalIdx);
-                                }}
-                                title="Clique para alterar a posição desta guia"
-                                className="font-mono font-bold text-xs text-slate-700 dark:text-slate-200 min-w-[28px] text-center hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
-                              >
-                                #{globalIdx + 1}
-                              </button>
+                              {(() => {
+                                const posAtiva = guiasAtivas.findIndex(g => g.id === guia.id);
+                                const posNum = posAtiva !== -1 ? posAtiva + 1 : globalIdx + 1;
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openRepositionModal(guia, globalIdx);
+                                    }}
+                                    title="Clique para alterar a posição desta guia"
+                                    className="font-mono font-bold text-xs text-slate-700 dark:text-slate-200 min-w-[28px] text-center hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
+                                  >
+                                    #{posNum}
+                                  </button>
+                                );
+                              })()}
 
                               {sortDataEnvio === 'none' && (
                                 <button
@@ -910,17 +966,17 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
 
                       {/* 6. Data Envio */}
                       <td className="py-3 px-3 text-center whitespace-nowrap font-mono text-slate-600 dark:text-slate-400 border-r border-slate-100 dark:border-slate-800/60">
-                        {formatarDataBr(guia.dataEnvio)}
+                        {formatarDataBr(guia.dataEnvio, guia.numeroGuia)}
                       </td>
 
                       {/* 7. Data Início */}
                       <td className="py-3 px-3 text-center whitespace-nowrap font-mono text-slate-600 dark:text-slate-400 border-r border-slate-100 dark:border-slate-800/60">
-                        {formatarDataBr(guia.dataInicioProcessamento)}
+                        {formatarDataBr(guia.dataInicioProcessamento, guia.numeroGuia)}
                       </td>
 
                       {/* 8. Previsão Término */}
                       <td className="py-3 px-3 text-center whitespace-nowrap font-mono text-slate-600 dark:text-slate-400 border-r border-slate-100 dark:border-slate-800/60">
-                        {formatarDataBr(guia.previsaoTermino)}
+                        {formatarDataBr(guia.previsaoTermino, guia.numeroGuia)}
                       </td>
 
                       {/* 9. Data Real de Término */}
@@ -928,7 +984,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                         {guia.dataTermino ? (
                           <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-200/60 dark:border-emerald-800/40">
                             <CheckCircle2 size={12} className="shrink-0" />
-                            {formatarDataBr(guia.dataTermino)}
+                            {formatarDataBr(guia.dataTermino, guia.numeroGuia)}
                           </span>
                         ) : (
                           <span className="text-slate-400 dark:text-slate-600 font-medium">-</span>

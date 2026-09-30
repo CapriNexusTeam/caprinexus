@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { GuiaRebeneficio, GuiaStatus } from '../types';
-import { getHojeStr, somarDias } from '../calculations';
+import { getHojeStr, somarDias, normalizarDataParaIso } from '../calculations';
 import { X, Save, CheckCircle2, PlayCircle } from 'lucide-react';
 
 interface GuiaModalProps {
@@ -38,10 +38,10 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
         numeroGuia: editingGuia.numeroGuia || '',
         certificado: editingGuia.certificado || '',
         quantidadeSacas: editingGuia.quantidadeSacas || 0,
-        dataEnvio: editingGuia.dataEnvio || getHojeStr(),
-        dataInicioProcessamento: editingGuia.dataInicioProcessamento || '',
-        previsaoTermino: editingGuia.previsaoTermino || '',
-        dataTermino: editingGuia.dataTermino || '',
+        dataEnvio: normalizarDataParaIso(editingGuia.dataEnvio, editingGuia.numeroGuia) || editingGuia.dataEnvio || getHojeStr(),
+        dataInicioProcessamento: normalizarDataParaIso(editingGuia.dataInicioProcessamento, editingGuia.numeroGuia) || editingGuia.dataInicioProcessamento || '',
+        previsaoTermino: normalizarDataParaIso(editingGuia.previsaoTermino, editingGuia.numeroGuia) || editingGuia.previsaoTermino || '',
+        dataTermino: normalizarDataParaIso(editingGuia.dataTermino, editingGuia.numeroGuia) || editingGuia.dataTermino || '',
         status: editingGuia.status || 'Pendente',
         observacoes: editingGuia.observacoes || ''
       });

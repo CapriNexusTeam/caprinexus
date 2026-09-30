@@ -1,6 +1,6 @@
 {
   "version": "2026.09.30",
-  "buildId": "BUILD-1790778000000",
-  "buildTime": "2026-09-30T14:37:00.000Z",
-  "description": "Fila de Maquinação: Novo layout industrial da Dashboard de Apresentação TV (100% da tela sem restrição de largura, subtítulo independente em linha própria, novo layout em 3 linhas nos cards da sequência: #Posição Guia / Cliente / Sacas + Status, sincronização em espelho com a fila real e aproveitamento vertical harmônico sem scroll)."
+  "buildId": "BUILD-1790781300000",
+  "buildTime": "2026-09-30T14:56:00.000Z",
+  "description": "Fila de Maquinação: Remoção de contornos dos números (badges limpos e elegantes), remoção de (Fila) na aba Sequência de Rebenefício, padronização visual e cronológica de datas (DD/MM/AAAA) sem alterar banco, e consistência total dos filtros e ordenação na opção Todos."
 }
