@@ -267,132 +267,132 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
       </div>
 
       {/* 2. OS DOIS SIMULADORES EM DESTAQUE */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 w-full min-w-0">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 w-full min-w-0 items-stretch">
         {/* ============================================================ */}
-        {/* SIMULADOR 1 — NOVO CLIENTE / NOVO VOLUME */}
+        {/* SIMULADOR 1 — NOVO CLIENTE / ENTRADA DE LOTE */}
         {/* ============================================================ */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-xs flex flex-col justify-between space-y-5 sm:space-y-6 w-full min-w-0 max-w-full overflow-hidden">
-          <div className="space-y-4 min-w-0">
-            <div>
-              <div className="flex items-center gap-2 mb-1.5">
-                <span className="p-1 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                  <Calculator size={15} />
-                </span>
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                  Simulador 1 • Novo Cliente / Entrada
-                </span>
-              </div>
-              <h3 className="text-lg font-black text-slate-900 dark:text-slate-100">
-                Previsão de Entrada de Lote
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-xs flex flex-col justify-between space-y-4 sm:space-y-5 w-full min-w-0 max-w-full overflow-hidden h-full">
+          {/* Cabeçalho Padronizado */}
+          <div className="min-h-[58px] flex flex-col justify-center">
+            <div className="flex items-center gap-2 mb-1">
+              <span className="p-1.5 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 shrink-0">
+                <Calculator size={18} />
+              </span>
+              <h3 className="text-base sm:text-lg font-black uppercase tracking-wide text-amber-600 dark:text-amber-400">
+                SIMULADOR 1 • NOVO CLIENTE / ENTRADA DE LOTE
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Calcule a data de início e término estimada com base na fila atual e na produção média.
-              </p>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Calcule a data de início e término estimado com base na fila atual.
+            </p>
+          </div>
+
+          {/* Input Volume com Formatação Numérica Brasileira Automática */}
+          <div className="space-y-2 min-h-[96px] flex flex-col justify-between">
+            <label className="block text-xs font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider">
+              Quantidade de Sacas a Enviar
+            </label>
+            <div className="relative">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={sim1Sacas === '' ? '' : Number(sim1Sacas).toLocaleString('pt-BR')}
+                onChange={e => {
+                  const val = e.target.value;
+                  const digits = val.replace(/\D/g, '');
+                  if (!digits) {
+                    setSim1Sacas('');
+                  } else {
+                    setSim1Sacas(Math.min(10000000, parseInt(digits, 10)));
+                  }
+                }}
+                placeholder="0"
+                className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800/80 border-2 border-slate-300 dark:border-slate-700 focus:border-amber-500 dark:focus:border-amber-500 rounded-xl text-lg font-mono font-black text-slate-900 dark:text-slate-100 outline-none transition-all"
+              />
+              <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black text-slate-400 tracking-wider">
+                SACAS
+              </span>
             </div>
 
-            {/* Input Volume */}
-            <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                Quantidade de Sacas a Enviar
-              </label>
-              <div className="relative">
-                <input
-                  type="number"
-                  min={0}
-                  step={50}
-                  value={sim1Sacas === '' ? '' : sim1Sacas}
-                  onChange={e => {
-                    const val = e.target.value;
-                    setSim1Sacas(val === '' ? '' : Math.max(0, Number(val)));
-                  }}
-                  placeholder="0"
-                  className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800/80 border-2 border-slate-300 dark:border-slate-700 focus:border-amber-500 dark:focus:border-amber-500 rounded-xl text-lg font-mono font-black text-slate-900 dark:text-slate-100 outline-none transition-all"
-                />
-                <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
-                  SACAS
+            {/* Botões de Atalho Rápido */}
+            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+              <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Atalhos:</span>
+              {[500, 1000, 1500, 2000, 3000].map(val => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setSim1Sacas(val)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold font-mono transition-colors cursor-pointer ${
+                    sim1Sacas === val
+                      ? 'bg-amber-600 text-white shadow-xs'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  +{val.toLocaleString('pt-BR')}
+                </button>
+              ))}
+              {sim1Sacas !== '' && sim1Sacas > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSim1Sacas('')}
+                  className="px-2 py-1 rounded-lg text-[10px] font-bold text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                >
+                  Limpar
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Resultados do Simulador 1 com Fontes Ampliadas e Maior Destaque */}
+          <div className="p-3.5 sm:p-4 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-900/50 space-y-3.5 sm:space-y-4 flex-1 flex flex-col justify-between min-h-[290px]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 text-xs">
+              {/* Data Início */}
+              <div className="p-3 sm:p-3.5 bg-white dark:bg-slate-900 rounded-xl border border-amber-200/60 dark:border-amber-900/40 shadow-xs flex flex-col justify-between">
+                <span className="text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
+                  Data Disponível para Iniciar
+                </span>
+                <div className="text-xl sm:text-2xl font-black text-amber-600 dark:text-amber-400 font-mono leading-none my-1">
+                  {formatarDataBr(sim1Resultado.dataDisponivelInicio)}
+                </div>
+                <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                  (após {sim1Resultado.diasAguardandoInicio} {sim1Resultado.diasAguardandoInicio === 1 ? 'dia' : 'dias'} de fila)
                 </span>
               </div>
 
-              {/* Botões de Atalho Rápido */}
-              <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                <span className="text-[10px] text-slate-400 font-semibold uppercase">Atalhos:</span>
-                {[500, 1000, 1500, 2000, 3000].map(val => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => setSim1Sacas(val)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold font-mono transition-colors cursor-pointer ${
-                      sim1Sacas === val
-                        ? 'bg-amber-600 text-white shadow-xs'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                    }`}
-                  >
-                    +{val.toLocaleString('pt-BR')}
-                  </button>
-                ))}
-                {sim1Sacas !== '' && sim1Sacas > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setSim1Sacas('')}
-                    className="px-2 py-1 rounded-lg text-[10px] font-bold text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                  >
-                    Limpar
-                  </button>
-                )}
+              {/* Tempo de Maquinação */}
+              <div className="p-3 sm:p-3.5 bg-white dark:bg-slate-900 rounded-xl border border-amber-200/60 dark:border-amber-900/40 shadow-xs flex flex-col justify-between">
+                <span className="text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
+                  Tempo de Maquinação
+                </span>
+                <div className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 font-mono leading-none my-1">
+                  {typeof sim1Sacas === 'number' && sim1Sacas > 0 ? `${sim1Resultado.diasProcessamento} dias` : '-'}
+                </div>
+                <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                  {typeof sim1Sacas === 'number' && sim1Sacas > 0
+                    ? `(${sim1Sacas.toLocaleString('pt-BR')} sc ÷ ${producaoMediaOficial} sc/dia)`
+                    : 'Aguardando volume'}
+                </span>
               </div>
             </div>
 
-            {/* Resultados do Simulador 1 */}
-            <div className="p-3.5 sm:p-4 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-900/50 space-y-3.5 sm:space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 text-xs">
-                {/* Data Início */}
-                <div className="p-3 bg-white dark:bg-slate-900 rounded-lg border border-amber-200/60 dark:border-amber-900/40">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
-                    Data Disponível para Iniciar
-                  </span>
-                  <div className="text-base font-black text-amber-700 dark:text-amber-300 font-mono">
-                    {formatarDataBr(sim1Resultado.dataDisponivelInicio)}
-                  </div>
-                  <span className="text-[11px] text-slate-500 font-medium">
-                    (após {sim1Resultado.diasAguardandoInicio} dias de fila)
-                  </span>
-                </div>
-
-                {/* Dias de Processamento */}
-                <div className="p-3 bg-white dark:bg-slate-900 rounded-lg border border-amber-200/60 dark:border-amber-900/40">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
-                    Tempo de Maquinação
-                  </span>
-                  <div className="text-base font-black text-slate-900 dark:text-slate-100 font-mono">
-                    {typeof sim1Sacas === 'number' && sim1Sacas > 0 ? `${sim1Resultado.diasProcessamento} dias` : '-'}
-                  </div>
-                  <span className="text-[11px] text-slate-500 font-medium">
-                    {typeof sim1Sacas === 'number' && sim1Sacas > 0
-                      ? `(${sim1Sacas.toLocaleString('pt-BR')} sc ÷ ${producaoMediaOficial} sc/dia)`
-                      : 'Aguardando volume'}
-                  </span>
+            {/* Data Estimada de Término & Prazo Total */}
+            <div className="p-4 bg-gradient-to-r from-amber-600 to-amber-700 rounded-xl text-white shadow-md shadow-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <span className="text-xs uppercase font-black tracking-wider text-amber-100 block mb-1">
+                  Data Estimada de Término
+                </span>
+                <div className="text-2xl sm:text-3xl font-black font-mono leading-none">
+                  {typeof sim1Sacas === 'number' && sim1Sacas > 0 
+                    ? formatarDataBr(sim1Resultado.dataEstimadaTermino)
+                    : '-'}
                 </div>
               </div>
-
-              {/* Data Estimada de Término */}
-              <div className="p-3.5 sm:p-4 bg-gradient-to-r from-amber-600 to-amber-700 rounded-xl text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <span className="text-[10px] uppercase font-bold tracking-wider opacity-90 block">
-                    Data Estimada de Término
-                  </span>
-                  <div className="text-xl sm:text-2xl font-black font-mono mt-0.5">
-                    {typeof sim1Sacas === 'number' && sim1Sacas > 0 
-                      ? formatarDataBr(sim1Resultado.dataEstimadaTermino)
-                      : '-'}
-                  </div>
-                </div>
-                <div className="text-left sm:text-right text-xs opacity-90 pt-1 sm:pt-0 border-t sm:border-t-0 border-white/20">
-                  <div className="font-bold">Prazo Total:</div>
-                  <div className="font-mono text-sm font-black">
-                    {typeof sim1Sacas === 'number' && sim1Sacas > 0
-                      ? `${(sim1Resultado.diasAguardandoInicio + sim1Resultado.diasProcessamento).toFixed(1)} dias`
-                      : '-'}
-                  </div>
+              <div className="text-left sm:text-right pt-2 sm:pt-0 border-t sm:border-t-0 border-white/20">
+                <div className="text-xs uppercase font-black tracking-wider text-amber-100">Prazo Total:</div>
+                <div className="font-mono text-xl sm:text-2xl font-black text-white leading-tight">
+                  {typeof sim1Sacas === 'number' && sim1Sacas > 0
+                    ? `${(sim1Resultado.diasAguardandoInicio + sim1Resultado.diasProcessamento).toFixed(1)} dias`
+                    : '-'}
                 </div>
               </div>
             </div>
@@ -402,182 +402,184 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
         {/* ============================================================ */}
         {/* SIMULADOR 2 — CONSULTA DE GUIA NA FILA */}
         {/* ============================================================ */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-xs flex flex-col justify-between space-y-5 sm:space-y-6 w-full min-w-0 max-w-full overflow-hidden">
-          <div className="space-y-4">
-            <div>
-              <div className="flex items-center gap-2 mb-1.5">
-                <span className="p-1 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-                  <Search size={15} />
-                </span>
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                  Simulador 2 • Consulta na Fila
-                </span>
-              </div>
-              <h3 className="text-lg font-black text-slate-900 dark:text-slate-100">
-                Consulta de Guia na Fila
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-xs flex flex-col justify-between space-y-4 sm:space-y-5 w-full min-w-0 max-w-full overflow-hidden h-full">
+          {/* Cabeçalho Padronizado */}
+          <div className="min-h-[58px] flex flex-col justify-center">
+            <div className="flex items-center gap-2 mb-1">
+              <span className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 shrink-0">
+                <Search size={18} />
+              </span>
+              <h3 className="text-base sm:text-lg font-black uppercase tracking-wide text-indigo-600 dark:text-indigo-400">
+                SIMULADOR 2 • CONSULTA DE GUIA NA FILA
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Localize uma guia e acompanhe o volume à frente e a previsão de entrega.
-              </p>
             </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Localize uma guia e acompanhe o volume à frente e a previsão de entrega.
+            </p>
+          </div>
 
-            {/* Input Número da Guia com Seleção Rápida */}
-            <div className="space-y-2 min-w-0">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                Número da Guia a Consultar
-              </label>
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full min-w-0">
-                <div className="relative flex-1 min-w-0">
-                  <input
-                    type="text"
-                    value={sim2GuiaTerm}
-                    onChange={e => setSim2GuiaTerm(e.target.value)}
-                    placeholder="Digite o número da guia (ex: CE056026)..."
-                    className="w-full px-3.5 sm:px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border-2 border-indigo-500/40 focus:border-indigo-500 rounded-xl text-sm font-mono font-bold text-slate-900 dark:text-slate-100 outline-none truncate pr-9"
-                  />
-                  {sim2GuiaTerm && (
-                    <button
-                      type="button"
-                      onClick={() => setSim2GuiaTerm('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-lg text-xs font-bold text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                      title="Limpar consulta"
-                    >
-                      ✕
-                    </button>
-                  )}
-                </div>
-
-                {guiasAtivas.length > 0 && (
-                  <select
-                    value={sim2GuiaTerm}
-                    onChange={e => setSim2GuiaTerm(e.target.value)}
-                    className="w-full sm:w-auto px-3 py-2.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 outline-none cursor-pointer sm:max-w-[210px] shrink-0"
+          {/* Input Número da Guia com Seleção Rápida */}
+          <div className="space-y-2 min-w-0 min-h-[96px] flex flex-col justify-between">
+            <label className="block text-xs font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider">
+              Número da Guia a Consultar
+            </label>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full min-w-0">
+              <div className="relative flex-1 min-w-0">
+                <input
+                  type="text"
+                  value={sim2GuiaTerm}
+                  onChange={e => setSim2GuiaTerm(e.target.value)}
+                  placeholder="Digite o número da guia (ex: CE056026)..."
+                  className="w-full px-3.5 sm:px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border-2 border-indigo-500/40 focus:border-indigo-500 rounded-xl text-sm font-mono font-bold text-slate-900 dark:text-slate-100 outline-none truncate pr-9"
+                />
+                {sim2GuiaTerm && (
+                  <button
+                    type="button"
+                    onClick={() => setSim2GuiaTerm('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-lg text-xs font-bold text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                    title="Limpar consulta"
                   >
-                    <option value="">Selecione Guia Ativa...</option>
-                    {guiasAtivas.map((g, idx) => (
-                      <option key={g.id} value={g.numeroGuia}>
-                        #{g.ordem || idx + 1} {g.numeroGuia} ({g.status === 'Pausado' ? 'Pausada' : g.status})
-                      </option>
-                    ))}
-                  </select>
+                    ✕
+                  </button>
                 )}
               </div>
+
+              {guiasAtivas.length > 0 && (
+                <select
+                  value={sim2GuiaTerm}
+                  onChange={e => setSim2GuiaTerm(e.target.value)}
+                  className="w-full sm:w-auto px-3 py-2.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 outline-none cursor-pointer sm:max-w-[210px] shrink-0"
+                >
+                  <option value="">Selecione Guia Ativa...</option>
+                  {guiasAtivas.map((g, idx) => (
+                    <option key={g.id} value={g.numeroGuia}>
+                      #{g.ordem || idx + 1} {g.numeroGuia} ({g.status === 'Pausado' ? 'Pausada' : g.status})
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
 
-            {/* Resultado da Consulta da Guia */}
-            {sim2Resultado ? (
-              <div className="p-3.5 sm:p-4 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/80 dark:border-indigo-900/50 space-y-3.5 sm:space-y-4">
-                {/* Dados da Guia */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                  <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 col-span-2 min-w-0">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Depositante</span>
-                    <span className="font-bold text-slate-900 dark:text-slate-100 truncate block">
-                      {sim2Resultado.guia.depositante}
-                    </span>
-                  </div>
-
-                  <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Qtd Sacas</span>
-                    <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
-                      {sim2Resultado.sacasDaGuia.toLocaleString('pt-BR')} sc
-                    </span>
-                  </div>
-
-                  <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Status</span>
-                    <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                      sim2Resultado.guia.status === 'Em execução'
-                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-                        : sim2Resultado.guia.status === 'Pausado'
-                        ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400 border border-amber-300 dark:border-amber-700'
-                        : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                    }`}>
-                      {sim2Resultado.guia.status === 'Pausado' ? '● Pausada' : sim2Resultado.guia.status}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Sacas na Frente & Posição */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 text-xs">
-                  <div className="p-3 bg-white dark:bg-slate-900 rounded-lg border border-indigo-200/60 dark:border-indigo-900/40">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
-                      Posição na Fila
-                    </span>
-                    <div className="text-base font-black text-indigo-700 dark:text-indigo-300 font-mono">
-                      {`${sim2Resultado.posicaoFila}ª de ${sim2Resultado.totalGuiasNaFila} guias ativas`}
-                    </div>
-                    <span className="text-[11px] text-slate-500 font-medium">
-                      Data de Envio: {formatarDataBr(sim2Resultado.guia.dataEnvio)}
-                    </span>
-                  </div>
-
-                  <div className="p-3 bg-white dark:bg-slate-900 rounded-lg border border-indigo-200/60 dark:border-indigo-900/40">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
-                      Sacas na Frente na Fila
-                    </span>
-                    <div className="text-base font-black text-slate-900 dark:text-slate-100 font-mono">
-                      {sim2Resultado.sacasNaFrente.toLocaleString('pt-BR')} sacas
-                    </div>
-                    <span className="text-[11px] text-slate-500 font-medium">
-                      (~{formatarTempoDias(sim2Resultado.diasAteInicio)} de espera na fila)
-                    </span>
-                  </div>
-                </div>
-
-                {/* Previsão Término da Guia */}
-                <div className="p-3.5 sm:p-4 bg-gradient-to-r from-indigo-600 to-indigo-700 rounded-xl text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <span className="text-[10px] uppercase font-bold tracking-wider opacity-90 block">
-                      Data Estimada de Término dessa Guia
-                    </span>
-                    <div className="text-xl sm:text-2xl font-black font-mono mt-0.5">
-                      {formatarDataBr(sim2Resultado.dataEstimadaTermino)}
-                    </div>
-                  </div>
-                  <div className="text-left sm:text-right text-xs opacity-90 pt-1 sm:pt-0 border-t sm:border-t-0 border-white/20">
-                    <div className="font-bold">Tempo Total Restante:</div>
-                    <div className="font-mono text-base font-black">
-                      {sim2Resultado.tempoTotalFormatado || formatarTempoDias(sim2Resultado.diasTotais)}
-                    </div>
-                    <div className="text-[10px] opacity-80">
-                      (espera na fila + processamento da própria guia)
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ) : !sim2GuiaTerm || !sim2GuiaTerm.trim() ? (
-              <div className="p-6 sm:p-8 text-center bg-slate-50/70 dark:bg-slate-800/40 rounded-xl border border-dashed border-slate-300 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 flex flex-col items-center justify-center min-h-[220px]">
-                <div className="p-3 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 mb-2.5">
-                  <Search size={24} />
-                </div>
-                <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">
-                  Nenhuma guia selecionada para consulta
-                </h4>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm">
-                  Digite o número ou selecione uma guia ativa na lista acima para visualizar o depositante, quantidade de sacas, posição na fila e previsão de entrega.
-                </p>
-              </div>
-            ) : (
-              <div className="p-6 sm:p-8 text-center bg-rose-50/40 dark:bg-rose-950/20 rounded-xl border border-dashed border-rose-300 dark:border-rose-900/50 text-slate-500 dark:text-slate-400 flex flex-col items-center justify-center min-h-[220px]">
-                <div className="p-3 rounded-full bg-rose-500/10 text-rose-500 mb-2">
-                  <Search size={24} />
-                </div>
-                <h4 className="text-sm font-bold text-rose-600 dark:text-rose-400">
-                  Guia "{sim2GuiaTerm}" não encontrada na fila ativa
-                </h4>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm">
-                  A consulta exibe apenas guias ativas (Em execução, Pendente e Pausada). Verifique o número digitado ou selecione na lista suspensa.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setSim2GuiaTerm('')}
-                  className="mt-3 px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-                >
-                  Limpar busca
-                </button>
-              </div>
-            )}
+            {/* Linha de status auxiliar para estabilizar alinhamento com atalhos de sacas */}
+            <div className="flex items-center gap-1.5 pt-0.5 text-[10px] text-slate-400 font-medium">
+              <span>Fila ativa no momento:</span>
+              <span className="font-mono font-bold text-slate-700 dark:text-slate-300">{guiasAtivas.length} guias disponíveis para consulta</span>
+            </div>
           </div>
+
+          {/* Resultado da Consulta da Guia com Espaço Fixo Reservado (sem expansão dinâmica) */}
+          {sim2Resultado ? (
+            <div className="p-3.5 sm:p-4 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/80 dark:border-indigo-900/50 space-y-3 sm:space-y-3.5 flex-1 flex flex-col justify-between min-h-[290px]">
+              {/* Dados da Guia */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 col-span-2 min-w-0">
+                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">Depositante</span>
+                  <span className="font-bold text-slate-900 dark:text-slate-100 truncate block text-sm">
+                    {sim2Resultado.guia.depositante}
+                  </span>
+                </div>
+
+                <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800">
+                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">Qtd Sacas</span>
+                  <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-sm">
+                    {sim2Resultado.sacasDaGuia.toLocaleString('pt-BR')} sc
+                  </span>
+                </div>
+
+                <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800">
+                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">Status</span>
+                  <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                    sim2Resultado.guia.status === 'Em execução'
+                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                      : sim2Resultado.guia.status === 'Pausado'
+                      ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400 border border-amber-300 dark:border-amber-700'
+                      : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                  }`}>
+                    {sim2Resultado.guia.status === 'Pausado' ? '● Pausada' : sim2Resultado.guia.status}
+                  </span>
+                </div>
+              </div>
+
+              {/* Sacas na Frente & Posição */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 text-xs">
+                <div className="p-3 bg-white dark:bg-slate-900 rounded-lg border border-indigo-200/60 dark:border-indigo-900/40 flex flex-col justify-between">
+                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block mb-1">
+                    Posição na Fila
+                  </span>
+                  <div className="text-base sm:text-lg font-black text-indigo-700 dark:text-indigo-300 font-mono">
+                    {`${sim2Resultado.posicaoFila}ª de ${sim2Resultado.totalGuiasNaFila} guias ativas`}
+                  </div>
+                  <span className="text-[11px] text-slate-500 font-medium">
+                    Data de Envio: {formatarDataBr(sim2Resultado.guia.dataEnvio)}
+                  </span>
+                </div>
+
+                <div className="p-3 bg-white dark:bg-slate-900 rounded-lg border border-indigo-200/60 dark:border-indigo-900/40 flex flex-col justify-between">
+                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block mb-1">
+                    Sacas na Frente na Fila
+                  </span>
+                  <div className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 font-mono">
+                    {sim2Resultado.sacasNaFrente.toLocaleString('pt-BR')} sacas
+                  </div>
+                  <span className="text-[11px] text-slate-500 font-medium">
+                    (~{formatarTempoDias(sim2Resultado.diasAteInicio)} de espera na fila)
+                  </span>
+                </div>
+              </div>
+
+              {/* Previsão Término da Guia */}
+              <div className="p-4 bg-gradient-to-r from-indigo-600 to-indigo-700 rounded-xl text-white shadow-md shadow-indigo-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span className="text-xs uppercase font-black tracking-wider text-indigo-100 block mb-1">
+                    Data Estimada de Término dessa Guia
+                  </span>
+                  <div className="text-2xl sm:text-3xl font-black font-mono leading-none">
+                    {formatarDataBr(sim2Resultado.dataEstimadaTermino)}
+                  </div>
+                </div>
+                <div className="text-left sm:text-right pt-2 sm:pt-0 border-t sm:border-t-0 border-white/20">
+                  <div className="text-xs uppercase font-black tracking-wider text-indigo-100">Tempo Total Restante:</div>
+                  <div className="font-mono text-xl sm:text-2xl font-black text-white leading-tight">
+                    {sim2Resultado.tempoTotalFormatado || formatarTempoDias(sim2Resultado.diasTotais)}
+                  </div>
+                  <div className="text-[10px] opacity-80 mt-0.5">
+                    (espera + processamento)
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : !sim2GuiaTerm || !sim2GuiaTerm.trim() ? (
+            <div className="p-6 text-center bg-slate-50/70 dark:bg-slate-800/40 rounded-xl border border-dashed border-slate-300 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 flex-1 flex flex-col items-center justify-center min-h-[290px]">
+              <div className="p-3.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 mb-3 shadow-xs">
+                <Search size={26} />
+              </div>
+              <h4 className="text-sm font-black text-slate-800 dark:text-slate-200 uppercase tracking-wide">
+                Nenhuma guia selecionada para consulta
+              </h4>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 max-w-sm leading-relaxed">
+                Digite o número ou selecione uma guia ativa na lista acima para visualizar o depositante, quantidade de sacas, posição na fila e previsão de entrega.
+              </p>
+            </div>
+          ) : (
+            <div className="p-6 text-center bg-rose-50/40 dark:bg-rose-950/20 rounded-xl border border-dashed border-rose-300 dark:border-rose-900/50 text-slate-500 dark:text-slate-400 flex-1 flex flex-col items-center justify-center min-h-[290px]">
+              <div className="p-3.5 rounded-full bg-rose-500/10 text-rose-500 mb-2.5 shadow-xs">
+                <Search size={26} />
+              </div>
+              <h4 className="text-sm font-black text-rose-600 dark:text-rose-400 uppercase tracking-wide">
+                Guia "{sim2GuiaTerm}" não encontrada na fila ativa
+              </h4>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm leading-relaxed">
+                A consulta exibe apenas guias ativas (Em execução, Pendente e Pausada). Verifique o número digitado ou selecione na lista suspensa.
+              </p>
+              <button
+                type="button"
+                onClick={() => setSim2GuiaTerm('')}
+                className="mt-3 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+              >
+                Limpar busca
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
