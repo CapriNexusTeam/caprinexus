@@ -111,6 +111,7 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
     }
     onChange(tabId);
     resetModuleScroll();
+    window.dispatchEvent(new CustomEvent('talos_navigation_change', { detail: { type: 'module_tab', tabId } }));
   };
 
   const renderIcon = (icon: TabItem['icon']) => {

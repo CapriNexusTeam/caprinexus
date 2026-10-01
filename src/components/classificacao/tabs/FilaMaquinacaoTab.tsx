@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { GuiaRebeneficio, GuiaStatus, FilaSubTab, ProducaoApontamento, FilaLog, ReorderDetalhe } from '../types';
 import { PcpDashboardTab } from './PcpDashboardTab';
 import { RebeneficioFilaTab } from './RebeneficioFilaTab';
@@ -44,8 +44,27 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
   const [subTab, setSubTab] = useState<FilaSubTab>('pcp_dashboard');
   const [isApresentacaoOpen, setIsApresentacaoOpen] = useState(false);
 
+  // Auto-reabertura do Modo Apresentação caso o sistema tenha sido atualizado silenciosamente na TV
+  useEffect(() => {
+    const shouldReopen = sessionStorage.getItem('talos_reopen_modo_apresentacao');
+    if (shouldReopen === 'true') {
+      sessionStorage.removeItem('talos_reopen_modo_apresentacao');
+      setIsApresentacaoOpen(true);
+      try {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        }
+      } catch {}
+    }
+  }, []);
+
+  const handleSubTabChange = (newSubTab: FilaSubTab) => {
+    setSubTab(newSubTab);
+    window.dispatchEvent(new CustomEvent('talos_navigation_change', { detail: { type: 'subtab', tabId: newSubTab } }));
+  };
+
   const guiasAtivasCount = guias.filter(
-    g => g.status === 'Pendente' || g.status === 'Em execução'
+    g => g.status === 'Pendente' || g.status === 'Em execução' || g.status === 'Pausado'
   ).length;
 
   return (
@@ -57,7 +76,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
           {/* Sub-Aba 1: PCP e Simuladores */}
           <button
             type="button"
-            onClick={() => setSubTab('pcp_dashboard')}
+            onClick={() => handleSubTabChange('pcp_dashboard')}
             className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer select-none ${
               subTab === 'pcp_dashboard'
                 ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
@@ -71,7 +90,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
           {/* Sub-Aba 2: Sequência de Rebenefício */}
           <button
             type="button"
-            onClick={() => setSubTab('sequencia_fila')}
+            onClick={() => handleSubTabChange('sequencia_fila')}
             className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer select-none ${
               subTab === 'sequencia_fila'
                 ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
@@ -92,7 +111,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
           {/* Sub-Aba 3: Produtividade Diária */}
           <button
             type="button"
-            onClick={() => setSubTab('produtividade')}
+            onClick={() => handleSubTabChange('produtividade')}
             className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer select-none ${
               subTab === 'produtividade'
                 ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
@@ -113,7 +132,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
           {/* Sub-Aba 4: Logs de Atividade */}
           <button
             type="button"
-            onClick={() => setSubTab('logs')}
+            onClick={() => handleSubTabChange('logs')}
             className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer select-none ${
               subTab === 'logs'
                 ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'

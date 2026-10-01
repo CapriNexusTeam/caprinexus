@@ -57,12 +57,62 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
     onClose();
   };
 
-  // Ao abrir o modo apresentação, entrar diretamente em Fullscreen na TV/Monitor
+  // Ao abrir o modo apresentação, entrar diretamente em Fullscreen na TV/Monitor e marcar estado global
   useEffect(() => {
-    if (isOpen && !document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {});
+    if (isOpen) {
+      document.body.dataset.modoApresentacao = 'true';
+      sessionStorage.setItem('talos_modo_apresentacao', 'true');
+      window.dispatchEvent(new CustomEvent('talos_modo_apresentacao_change', { detail: { isOpen: true } }));
+
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    } else {
+      delete document.body.dataset.modoApresentacao;
+      sessionStorage.removeItem('talos_modo_apresentacao');
+      window.dispatchEvent(new CustomEvent('talos_modo_apresentacao_change', { detail: { isOpen: false } }));
     }
+
+    return () => {
+      delete document.body.dataset.modoApresentacao;
+      sessionStorage.removeItem('talos_modo_apresentacao');
+      window.dispatchEvent(new CustomEvent('talos_modo_apresentacao_change', { detail: { isOpen: false } }));
+    };
   }, [isOpen]);
+
+  // Sincronização estrita de saída da tela cheia:
+  // No navegador, a tecla ESC aciona nativamente a saída de fullscreen pelo navegador.
+  // Escutamos o evento 'fullscreenchange' para que o ESC feche o Modo Apresentação
+  // exatamente com o mesmo comportamento do botão 'X'.
+  useEffect(() => {
+    if (!isOpen) return;
+
+    let hasBeenInFullscreen = Boolean(document.fullscreenElement);
+
+    const handleFullscreenChange = () => {
+      if (document.fullscreenElement) {
+        hasBeenInFullscreen = true;
+      } else {
+        // Se saiu do fullscreen (ex: o usuário pressionou ESC no teclado)
+        // Fecha o modo de apresentação por completo, espelhando o clique no 'X'
+        if (hasBeenInFullscreen) {
+          onClose();
+        }
+      }
+    };
+
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+    document.addEventListener('mozfullscreenchange', handleFullscreenChange);
+    document.addEventListener('MSFullscreenChange', handleFullscreenChange);
+
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
+      document.removeEventListener('mozfullscreenchange', handleFullscreenChange);
+      document.removeEventListener('MSFullscreenChange', handleFullscreenChange);
+    };
+  }, [isOpen, onClose]);
 
   // Cálculo de escala responsiva automática para neutralizar distorções causadas por zoom
   useEffect(() => {
@@ -101,16 +151,16 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
     return () => clearInterval(timer);
   }, [isOpen]);
 
-  // Tecla ESC para fechar modo apresentação
+  // Tecla ESC para fechar modo apresentação (em fase de captura)
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' || e.code === 'Escape') {
         handleClose();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [isOpen]);
 
   // Bloqueio de scroll no body durante a exibição da tela cheia

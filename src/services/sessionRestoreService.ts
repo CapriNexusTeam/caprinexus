@@ -58,14 +58,7 @@ class DraftRecoveryManager {
 
   private initWatcher() {
     if (typeof window === 'undefined') return;
-
-    // Escuta digitação em tempo real em campos de formulários
-    window.addEventListener('input', (e) => this.handleInput(e as any), true);
-    window.addEventListener('change', (e) => this.handleInput(e as any), true);
-
-    // Escuta cliques em botões de salvar/confirmar/cancelar para expurgar rascunhos salvos
-    window.addEventListener('click', (e) => this.handleClick(e), true);
-    window.addEventListener('submit', () => this.clearUnsavedDraft(), true);
+    this.clearUnsavedDraft();
   }
 
   private handleInput(e: { target: HTMLElement | null }) {
@@ -162,21 +155,9 @@ class DraftRecoveryManager {
     }
   }
 
-  /**
-   * Retorna os dados não salvos se (e somente se) o usuário estava preenchendo algo
-   */
   public getUnsavedDraft(): UnsavedFormDraft | null {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return null;
-      const parsed: UnsavedFormDraft = JSON.parse(raw);
-      if (!parsed || !parsed.fields || Object.keys(parsed.fields).length === 0) {
-        return null;
-      }
-      return parsed;
-    } catch {
-      return null;
-    }
+    this.clearUnsavedDraft();
+    return null;
   }
 
   /**
