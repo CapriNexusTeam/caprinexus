@@ -102,6 +102,7 @@ export const RetroDesktop: React.FC<RetroDesktopProps> = ({
         { view: 'boletim_producao', name: 'Registro Operacional Armazém.exe', description: 'Boletim diário de armazenagem', icon: <RetroFileDocIcon size={32} /> },
         { view: 'movimentacao_carga', name: 'Movimentação de Carga.exe', description: 'Carregamentos e descarregamentos', icon: <RetroBoxIcon size={32} /> },
         { view: 'logistica_armazem', name: 'Logística Armazém.exe', description: 'Espaço físico e quadras', icon: <RetroBoxIcon size={32} /> },
+        { view: 'operacao_balanca', name: 'Operação Balança.exe', description: 'Controle de lotes e aferição', icon: <RetroScaleIcon size={32} /> },
         { view: 'logistica_balanca', name: 'Logística Balança.exe', description: 'Pesagens rodoviárias', icon: <RetroScaleIcon size={32} /> },
         { view: 'cafe_terceiros', name: 'Café de Terceiros.exe', description: 'Lotes de produtores externos', icon: <RetroFileDocIcon size={32} /> },
         { view: 'consumo_glp', name: 'Consumo de Gás GLP.exe', description: 'Monitoramento de abastecimento', icon: <RetroFileDocIcon size={32} /> },

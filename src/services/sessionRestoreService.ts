@@ -32,6 +32,7 @@ export const MODULE_FRIENDLY_NAMES: Record<string, string> = {
   movimentacao_carga: 'Movimentação de Carga',
   cafe_terceiros: 'Café de Terceiros',
   logistica_armazem: 'Logística Armazém',
+  operacao_balanca: 'Registro Operacional (Balança)',
   logistica_balanca: 'Logística Balança',
   consumo_glp: 'Consumo de Gás GLP',
   absenteismo: 'Absenteísmo e RH',

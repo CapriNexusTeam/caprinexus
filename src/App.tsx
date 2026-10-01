@@ -37,6 +37,7 @@ const MovimentacaoCargaModuleView = lazyRetry(() => import('./components/movimen
 const CafeTerceirosModuleView = lazyRetry(() => import('./components/cafeTerceiros/CafeTerceirosModuleView').then(m => ({ default: m.CafeTerceirosModuleView })), 'CafeTerceirosModuleView');
 const AbsenteismoModuleView = lazyRetry(() => import('./components/absenteismo/AbsenteismoModuleView').then(m => ({ default: m.AbsenteismoModuleView })), 'AbsenteismoModuleView');
 const LogisticaArmazemModuleView = lazyRetry(() => import('./components/logisticaArmazem/LogisticaArmazemModuleView').then(m => ({ default: m.LogisticaArmazemModuleView })), 'LogisticaArmazemModuleView');
+const OperacaoBalancaModuleView = lazyRetry(() => import('./components/logisticaBalanca/OperacaoBalancaModuleView').then(m => ({ default: m.OperacaoBalancaModuleView })), 'OperacaoBalancaModuleView');
 const LogisticaBalancaModuleView = lazyRetry(() => import('./components/logisticaBalanca/LogisticaBalancaModuleView').then(m => ({ default: m.LogisticaBalancaModuleView })), 'LogisticaBalancaModuleView');
 const NuvemIdeiasModuleView = lazyRetry(() => import('./components/nuvemIdeias/NuvemIdeiasModuleView').then(m => ({ default: m.NuvemIdeiasModuleView })), 'NuvemIdeiasModuleView');
 const ControleGoteirasModuleView = lazyRetry(() => import('./components/controleGoteiras/ControleGoteirasModuleView').then(m => ({ default: m.ControleGoteirasModuleView })), 'ControleGoteirasModuleView');
@@ -258,6 +259,7 @@ const App: React.FC = () => {
         <Route path="/cafe_terceiros" element={<ProtectedRoute requiredView="cafe_terceiros"><CafeTerceirosModuleView /></ProtectedRoute>} />
         <Route path="/absenteismo" element={<ProtectedRoute requiredView="absenteismo"><AbsenteismoModuleView /></ProtectedRoute>} />
         <Route path="/logistica_armazem" element={<ProtectedRoute requiredView="logistica_armazem"><LogisticaArmazemModuleView /></ProtectedRoute>} />
+        <Route path="/operacao_balanca" element={<ProtectedRoute requiredView="operacao_balanca"><OperacaoBalancaModuleView /></ProtectedRoute>} />
         <Route path="/logistica_balanca" element={<ProtectedRoute requiredView="logistica_balanca"><LogisticaBalancaModuleView /></ProtectedRoute>} />
         <Route path="/nuvem_ideias" element={<ProtectedRoute requiredView="nuvem_ideias"><NuvemIdeiasModuleView /></ProtectedRoute>} />
         <Route path="/controle_goteiras" element={<ProtectedRoute requiredView="controle_goteiras"><ControleGoteirasModuleView /></ProtectedRoute>} />
@@ -286,7 +288,9 @@ const App: React.FC = () => {
         <Route path="/estoque" element={<Navigate to="/almoxarifado" replace />} />
         <Route path="/glp" element={<Navigate to="/consumo_glp" replace />} />
         <Route path="/gas" element={<Navigate to="/consumo_glp" replace />} />
-        <Route path="/balanca" element={<Navigate to="/logistica_balanca" replace />} />
+        <Route path="/balanca" element={<Navigate to="/operacao_balanca" replace />} />
+        <Route path="/controle_lotes" element={<Navigate to="/operacao_balanca" replace />} />
+        <Route path="/controle-lotes" element={<Navigate to="/operacao_balanca" replace />} />
         <Route path="/desempenho" element={<Navigate to="/avaliacao_desempenho" replace />} />
         <Route path="/5w2h" element={<Navigate to="/plano_acao" replace />} />
         <Route path="/he" element={<Navigate to="/horas_extras" replace />} />
