@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { GuiaRebeneficio, ProducaoApontamento } from '../types';
 import { 
   calcularMediaProducao30DiasOficial,
@@ -49,6 +49,8 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
   const guiasAtivas = useMemo(() => obterGuiasOrdenadasNaFila(guias), [guias]);
   const guiasPendentes = useMemo(() => guias.filter(g => g.status === 'Pendente'), [guias]);
   const guiasEmExecucao = useMemo(() => guias.filter(g => g.status === 'Em execução'), [guias]);
+  const sacasPendentes = useMemo(() => guiasPendentes.reduce((acc, g) => acc + (Number(g.quantidadeSacas) || 0), 0), [guiasPendentes]);
+  const sacasEmExecucao = useMemo(() => guiasEmExecucao.reduce((acc, g) => acc + (Number(g.quantidadeSacas) || 0), 0), [guiasEmExecucao]);
 
   // Dias para zerar fila atual
   const diasParaZerarFila = useMemo(() => {
@@ -73,131 +75,193 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
 
   // ----------------------------------------------------
   // SIMULADOR 2: CONSULTA DE GUIA NA FILA
+  // Inicia estritamente vazio (nenhuma guia pré-selecionada).
+  // Limpa a busca ao trocar de tela ou de sub-aba.
   // ----------------------------------------------------
   const [sim2GuiaTerm, setSim2GuiaTerm] = useState<string>('');
 
-  // Sugestão padrão: primeira guia da fila se nada digitado
-  const guiaSelecionadaPadrao = useMemo(() => {
-    if (guiasAtivas.length > 0) return guiasAtivas[0].numeroGuia;
-    return guias.length > 0 ? guias[0].numeroGuia : '';
-  }, [guiasAtivas, guias]);
-
-  const guiaAtivaBusca = sim2GuiaTerm || guiaSelecionadaPadrao;
+  useEffect(() => {
+    const handleNavReset = () => {
+      setSim2GuiaTerm('');
+    };
+    window.addEventListener('talos_navigation_change', handleNavReset);
+    return () => {
+      window.removeEventListener('talos_navigation_change', handleNavReset);
+    };
+  }, []);
 
   const sim2Resultado = useMemo(() => {
-    return calcularSimuladorConsultaGuia(guiaAtivaBusca, guias, producaoMediaOficial);
-  }, [guiaAtivaBusca, guias, producaoMediaOficial]);
+    if (!sim2GuiaTerm || !sim2GuiaTerm.trim()) {
+      return null;
+    }
+    return calcularSimuladorConsultaGuia(sim2GuiaTerm.trim(), guias, producaoMediaOficial);
+  }, [sim2GuiaTerm, guias, producaoMediaOficial]);
 
   return (
     <div className="space-y-6">
-      {/* 1. INDICADORES GERAIS */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Média de Produção Diária (Últimos 30 dias) com Fonte Exclusiva da Aba Produtividade do Dia */}
-        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <div>
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
-                Produção Média Diária
+      {/* 1. INDICADORES GERAIS — 4 CARDS PRINCIPAIS COM MAIOR ÊNFASE VISUAL E ACABAMENTOS DIFERENCIADOS */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+        {/* Card 1: Produção Média Diária */}
+        <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-amber-500/30 dark:border-amber-500/25 shadow-md shadow-amber-500/5 relative overflow-hidden flex flex-col justify-between min-h-[200px] transition-all duration-300 hover:border-amber-500/50 bg-gradient-to-br from-amber-500/[0.04] via-transparent to-transparent">
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs sm:text-sm font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
+                PRODUÇÃO MÉDIA DIÁRIA
               </span>
-              <span className="text-[10px] font-medium text-amber-600 dark:text-amber-400">
-                Aba Produtividade do Dia • 30 dias corridos
+              <span className="p-2 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
+                <TrendingUp size={18} />
               </span>
             </div>
-            <span className="p-1.5 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
-              <TrendingUp size={16} />
-            </span>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100 font-mono">
-              {producaoMediaOficial.toLocaleString('pt-BR')}
+            <div className="flex items-baseline gap-2 mt-1">
+              <div className="text-3xl sm:text-4xl lg:text-4xl xl:text-5xl font-black text-slate-900 dark:text-slate-50 font-mono tracking-tight leading-none">
+                {producaoMediaOficial.toLocaleString('pt-BR')}
+              </div>
+              <span className="text-xs sm:text-sm font-bold text-amber-600 dark:text-amber-400 font-sans">
+                sc / dia produtivo
+              </span>
             </div>
-            <span className="text-xs font-semibold text-amber-600 dark:text-amber-400">sc / dia produtivo</span>
           </div>
 
-          <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] space-y-1">
+          <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800/80 text-xs space-y-1.5">
             <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
               <span>Sacas produzidas:</span>
-              <strong className="font-mono text-slate-900 dark:text-slate-200">
+              <strong className="font-mono text-slate-900 dark:text-slate-200 font-bold">
                 {dadosMediaOficial.totalSacas30Dias.toLocaleString('pt-BR')} sc ({dadosMediaOficial.diasComProducao} {dadosMediaOficial.diasComProducao === 1 ? 'dia' : 'dias'})
               </strong>
             </div>
-            <div className="flex items-center justify-between text-slate-500">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
               <span>Base 30 dias corridos:</span>
-              <span className="font-mono font-semibold text-slate-700 dark:text-slate-300">
+              <span className="font-mono font-bold text-slate-700 dark:text-slate-300">
                 {dadosMediaOficial.media30DiasCorridos.toLocaleString('pt-BR')} sc/dia
               </span>
             </div>
-            <div className="flex items-center justify-between text-[10px] text-slate-400 pt-0.5">
+            <div className="flex items-center justify-between text-[11px] text-slate-400 pt-0.5">
               <span>Período:</span>
-              <span className="font-mono">
+              <span className="font-mono font-semibold">
                 {formatarDataBr(dadosMediaOficial.intervaloDatas.inicio)} a {formatarDataBr(dadosMediaOficial.intervaloDatas.fim)}
               </span>
             </div>
           </div>
         </div>
 
-        {/* Fila Atual em Sacas */}
-        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-              Fila Atual de Espera
-            </span>
-            <span className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
-              <Layers size={16} />
-            </span>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <div className="text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-400 font-mono">
-              {filaAtualSacas.toLocaleString('pt-BR')}
-            </div>
-            <span className="text-xs font-semibold text-slate-500">sacas</span>
-          </div>
-          <div className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
-            Soma de Status <strong>Pendente</strong> + <strong>Em execução</strong>
-          </div>
-        </div>
-
-        {/* Tempo para Zerar Fila */}
-        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-              Capacidade Comprometida
-            </span>
-            <span className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
-              <Clock size={16} />
-            </span>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <div className="text-2xl sm:text-3xl font-black text-indigo-600 dark:text-indigo-400 font-mono">
-              {diasParaZerarFila}
-            </div>
-            <span className="text-xs font-semibold text-slate-500">dias de operação</span>
-          </div>
-          <div className="mt-2 text-[11px] text-indigo-600 dark:text-indigo-400 font-medium">
-            Livre a partir de <strong>{formatarDataBr(dataFilaLivre)}</strong>
-          </div>
-        </div>
-
-        {/* Data de Hoje & Guias Ativas */}
-        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-              Data de Hoje
-            </span>
-            <span className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
-              <Calendar size={16} />
-            </span>
-          </div>
-          <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100 font-mono">
-            {formatarDataBr(getHojeStr())}
-          </div>
-          <div className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
-            <strong>{guiasPendentes.length}</strong> {guiasPendentes.length === 1 ? 'guia aguardando' : 'guias aguardando'} maquinação
-            {guiasEmExecucao.length > 0 && (
-              <span className="text-amber-600 dark:text-amber-400 font-semibold ml-1">
-                ({guiasEmExecucao.length} em execução)
+        {/* Card 2: Fila de Espera */}
+        <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-orange-500/30 dark:border-orange-500/25 shadow-md shadow-orange-500/5 relative overflow-hidden flex flex-col justify-between min-h-[200px] transition-all duration-300 hover:border-orange-500/50 bg-gradient-to-br from-orange-500/[0.04] via-transparent to-transparent">
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs sm:text-sm font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
+                FILA DE ESPERA
               </span>
-            )}
+              <span className="p-2 rounded-xl bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/20 shrink-0">
+                <Layers size={18} />
+              </span>
+            </div>
+            <div className="flex items-baseline gap-2 mt-1">
+              <div className="text-3xl sm:text-4xl lg:text-4xl xl:text-5xl font-black text-orange-600 dark:text-orange-400 font-mono tracking-tight leading-none">
+                {filaAtualSacas.toLocaleString('pt-BR')}
+              </div>
+              <span className="text-xs sm:text-sm font-bold text-slate-500 dark:text-slate-400 font-sans">
+                sacas aguardando
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800/80 text-xs space-y-1.5">
+            <div className="text-slate-500 dark:text-slate-400 text-[11px]">
+              Soma de Status: <strong className="text-slate-700 dark:text-slate-300">Pendente</strong> + <strong className="text-slate-700 dark:text-slate-300">Em execução</strong>
+            </div>
+            <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
+              <span>Pendentes:</span>
+              <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
+                {sacasPendentes.toLocaleString('pt-BR')} sc ({guiasPendentes.length} {guiasPendentes.length === 1 ? 'guia' : 'guias'})
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
+              <span>Em execução:</span>
+              <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                {sacasEmExecucao.toLocaleString('pt-BR')} sc ({guiasEmExecucao.length} {guiasEmExecucao.length === 1 ? 'guia' : 'guias'})
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Card 3: Capacidade Comprometida */}
+        <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-indigo-500/30 dark:border-indigo-500/25 shadow-md shadow-indigo-500/5 relative overflow-hidden flex flex-col justify-between min-h-[200px] transition-all duration-300 hover:border-indigo-500/50 bg-gradient-to-br from-indigo-500/[0.04] via-transparent to-transparent">
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs sm:text-sm font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
+                CAPACIDADE COMPROMETIDA
+              </span>
+              <span className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 shrink-0">
+                <Clock size={18} />
+              </span>
+            </div>
+            <div className="flex items-baseline gap-2 mt-1">
+              <div className="text-3xl sm:text-4xl lg:text-4xl xl:text-5xl font-black text-indigo-600 dark:text-indigo-400 font-mono tracking-tight leading-none">
+                {diasParaZerarFila}
+              </div>
+              <span className="text-xs sm:text-sm font-bold text-slate-500 dark:text-slate-400 font-sans">
+                dias de operação
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800/80 text-xs space-y-1.5">
+            <div className="text-indigo-600 dark:text-indigo-400 font-semibold flex items-center justify-between">
+              <span>Liberação prevista:</span>
+              <strong className="font-mono text-indigo-700 dark:text-indigo-300">{formatarDataBr(dataFilaLivre)}</strong>
+            </div>
+            <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
+              <span>Previsão de término:</span>
+              <span className="text-slate-700 dark:text-slate-300 font-medium">Livre a partir de {formatarDataBr(dataFilaLivre)}</span>
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-slate-400 pt-0.5">
+              <span>Ritmo médio diário:</span>
+              <span className="font-mono font-semibold">{producaoMediaOficial.toLocaleString('pt-BR')} sc/dia</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Card 4: Data de Hoje */}
+        <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-500/30 dark:border-emerald-500/25 shadow-md shadow-emerald-500/5 relative overflow-hidden flex flex-col justify-between min-h-[200px] transition-all duration-300 hover:border-emerald-500/50 bg-gradient-to-br from-emerald-500/[0.04] via-transparent to-transparent">
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs sm:text-sm font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
+                DATA DE HOJE
+              </span>
+              <span className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
+                <Calendar size={18} />
+              </span>
+            </div>
+            <div className="mt-1">
+              <div className="text-2xl sm:text-3xl lg:text-3xl xl:text-4xl font-black text-slate-900 dark:text-slate-100 font-mono tracking-tight leading-none">
+                {formatarDataBr(getHojeStr())}
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800/80 text-xs space-y-1.5">
+            <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
+              <span>Fila aguardando:</span>
+              <strong className="font-mono text-slate-900 dark:text-slate-200">
+                {guiasPendentes.length} {guiasPendentes.length === 1 ? 'guia' : 'guias'}
+              </strong>
+            </div>
+            <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
+              <span className="flex items-center gap-1.5">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                </span>
+                <span>Em execução agora:</span>
+              </span>
+              <strong className="font-mono">
+                {guiasEmExecucao.length} {guiasEmExecucao.length === 1 ? 'ativa' : 'ativas'}
+              </strong>
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-slate-400 pt-0.5">
+              <span>Total de guias na esteira:</span>
+              <span className="font-mono font-semibold">{guiasAtivas.length}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -363,21 +427,33 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                 Número da Guia a Consultar
               </label>
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full min-w-0">
-                <input
-                  type="text"
-                  value={sim2GuiaTerm}
-                  onChange={e => setSim2GuiaTerm(e.target.value)}
-                  placeholder={guiaSelecionadaPadrao ? `Ex: ${guiaSelecionadaPadrao}` : 'Digite o número da guia...'}
-                  className="w-full sm:flex-1 min-w-0 px-3.5 sm:px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border-2 border-indigo-500/40 focus:border-indigo-500 rounded-xl text-sm font-mono font-bold text-slate-900 dark:text-slate-100 outline-none truncate"
-                />
+                <div className="relative flex-1 min-w-0">
+                  <input
+                    type="text"
+                    value={sim2GuiaTerm}
+                    onChange={e => setSim2GuiaTerm(e.target.value)}
+                    placeholder="Digite o número da guia (ex: CE056026)..."
+                    className="w-full px-3.5 sm:px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border-2 border-indigo-500/40 focus:border-indigo-500 rounded-xl text-sm font-mono font-bold text-slate-900 dark:text-slate-100 outline-none truncate pr-9"
+                  />
+                  {sim2GuiaTerm && (
+                    <button
+                      type="button"
+                      onClick={() => setSim2GuiaTerm('')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-lg text-xs font-bold text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                      title="Limpar consulta"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
 
                 {guiasAtivas.length > 0 && (
                   <select
-                    value={guiaAtivaBusca}
+                    value={sim2GuiaTerm}
                     onChange={e => setSim2GuiaTerm(e.target.value)}
                     className="w-full sm:w-auto px-3 py-2.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 outline-none cursor-pointer sm:max-w-[210px] shrink-0"
                   >
-                    <option value="" disabled>Selecione Guia Ativa</option>
+                    <option value="">Selecione Guia Ativa...</option>
                     {guiasAtivas.map((g, idx) => (
                       <option key={g.id} value={g.numeroGuia}>
                         #{g.ordem || idx + 1} {g.numeroGuia} ({g.status === 'Pausado' ? 'Pausada' : g.status})
@@ -469,11 +545,36 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                   </div>
                 </div>
               </div>
+            ) : !sim2GuiaTerm || !sim2GuiaTerm.trim() ? (
+              <div className="p-6 sm:p-8 text-center bg-slate-50/70 dark:bg-slate-800/40 rounded-xl border border-dashed border-slate-300 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 flex flex-col items-center justify-center min-h-[220px]">
+                <div className="p-3 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 mb-2.5">
+                  <Search size={24} />
+                </div>
+                <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                  Nenhuma guia selecionada para consulta
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm">
+                  Digite o número ou selecione uma guia ativa na lista acima para visualizar o depositante, quantidade de sacas, posição na fila e previsão de entrega.
+                </p>
+              </div>
             ) : (
-              <div className="p-6 sm:p-8 text-center bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-slate-400">
-                <Search size={28} className="mx-auto mb-2 opacity-50" />
-                <p className="text-xs font-semibold">Nenhuma guia ativa encontrada na fila.</p>
-                <p className="text-[11px] text-slate-400 mt-1">A consulta exibe apenas guias ativas (Em execução, Pendente e Pausada). Guias concluídas ou canceladas não constam na fila operacional.</p>
+              <div className="p-6 sm:p-8 text-center bg-rose-50/40 dark:bg-rose-950/20 rounded-xl border border-dashed border-rose-300 dark:border-rose-900/50 text-slate-500 dark:text-slate-400 flex flex-col items-center justify-center min-h-[220px]">
+                <div className="p-3 rounded-full bg-rose-500/10 text-rose-500 mb-2">
+                  <Search size={24} />
+                </div>
+                <h4 className="text-sm font-bold text-rose-600 dark:text-rose-400">
+                  Guia "{sim2GuiaTerm}" não encontrada na fila ativa
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm">
+                  A consulta exibe apenas guias ativas (Em execução, Pendente e Pausada). Verifique o número digitado ou selecione na lista suspensa.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSim2GuiaTerm('')}
+                  className="mt-3 px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                >
+                  Limpar busca
+                </button>
               </div>
             )}
           </div>
