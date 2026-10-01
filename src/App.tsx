@@ -76,8 +76,27 @@ const ProtectedRoute: React.FC<{ requiredView: string; children: React.ReactNode
 
 const App: React.FC = () => {
   const location = useLocation();
-  const isPublicAtivoRoute = location.pathname.startsWith('/ativo/');
-  const isPublicFogRoute = location.pathname.startsWith('/calendario-pragas') || location.pathname.startsWith('/fog-externo');
+  const rawPath = typeof window !== 'undefined' ? window.location.pathname : '';
+  const rawHash = typeof window !== 'undefined' ? window.location.hash : '';
+  const rawSearch = typeof window !== 'undefined' ? window.location.search : '';
+  const rawHref = typeof window !== 'undefined' ? window.location.href : '';
+
+  const isPublicAtivoRoute = 
+    location.pathname.startsWith('/ativo/') || 
+    rawPath.startsWith('/ativo/') || 
+    rawHash.includes('/ativo/');
+
+  const isPublicFogRoute = 
+    location.pathname.startsWith('/calendario-pragas') || 
+    location.pathname.startsWith('/fog-externo') ||
+    rawPath.includes('calendario-pragas') ||
+    rawPath.includes('fog-externo') ||
+    rawHash.includes('calendario-pragas') ||
+    rawHash.includes('fog-externo') ||
+    rawSearch.includes('view_public_termonebulizacao') ||
+    rawHash.includes('view_public_termonebulizacao') ||
+    rawHref.includes('calendario-pragas') ||
+    rawHref.includes('fog-externo');
 
   useEffect(() => {
     // Redireciona qualquer URL direta sem hash (ex: /ativo/TAG-001, /almoxarifado, /fog, /ordens_servico) para o HashRouter preservando o path
@@ -335,16 +354,12 @@ const App: React.FC = () => {
     );
   }
 
-  // Calendário Operacional Público de Termonebulização e Desinfecção (Somente Consulta Externa)
+  // Calendário Operacional Público de Termonebulização (Somente Consulta Externa sem Login)
   if (isPublicFogRoute) {
     return (
       <ErrorBoundary>
         <Suspense fallback={<div className="h-screen w-screen flex items-center justify-center bg-slate-950 text-white"><Spinner /></div>}>
-          <Routes>
-            <Route path="/calendario-pragas" element={<FogPublicCalendarView />} />
-            <Route path="/fog-externo" element={<Navigate to="/calendario-pragas" replace />} />
-            <Route path="*" element={<Navigate to="/calendario-pragas" replace />} />
-          </Routes>
+          <FogPublicCalendarView />
         </Suspense>
         <NotificationContainer />
       </ErrorBoundary>

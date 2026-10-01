@@ -556,13 +556,18 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
       )}
 
       {/* =========================================================================
-          CONTAINER INTEGRADO DE AGENDA E CALENDÁRIO (ESTRUTURA OUTLOOK INDEPENDENTE)
-          - Design mais retangular e profissional (rounded-md), menos preso aos cards padrão
-          - CABEÇALHO GERAL COM NAVEGAÇÃO INTEGRADA (‹ OUTUBRO 2026 › Hoje)
-          - STATUS NO TOPO (AGENDADO | PENDENTE | REALIZADO)
-          - BOTÃO EXCLUSIVO DE AÇÃO: COMPARTILHAR
+          CARD CONTAINER DO MÓDULO (Hospeda o Calendário com Área Própria)
          ========================================================================= */}
-      <div className="bg-white dark:bg-slate-900 rounded-md border border-slate-300 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col">
+      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-3 sm:p-5 lg:p-6 shadow-xl">
+        
+        {/* =========================================================================
+            CALENDÁRIO INDEPENDENTE (Área Própria, formato retangular, bordas próprias)
+            - Design próprio estilo aplicativo desktop de calendário
+            - CABEÇALHO GERAL COM NAVEGAÇÃO INTEGRADA (‹ OUTUBRO 2026 › Hoje)
+            - STATUS NO TOPO (AGENDADO | PENDENTE | REALIZADO)
+            - BOTÃO EXCLUSIVO DE AÇÃO: COMPARTILHAR
+           ========================================================================= */}
+        <div className="bg-white dark:bg-slate-950 rounded-xs sm:rounded-sm border-2 border-slate-300/90 dark:border-slate-700/90 shadow-2xl overflow-hidden flex flex-col ring-1 ring-black/5 dark:ring-white/5">
         
         {/* 1. CABEÇALHO UNIFICADO DO CALENDÁRIO (PADRÃO OUTLOOK: ‹ MÊS ANO › Hoje + STATUS + COMPARTILHAR) */}
         <div className="p-3 sm:p-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
@@ -835,6 +840,34 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                   )}
                 </div>
               </div>
+
+              {/* LEGENDA DOS TIPOS DE SERVIÇO (Posicionada exatamente abaixo da Agenda da Data Selecionada) */}
+              <div className="bg-white dark:bg-slate-900/90 rounded border border-slate-200 dark:border-slate-800 p-3 shadow-xs space-y-2">
+                <div className="flex items-center justify-between pb-1.5 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider">
+                    SERVIÇOS
+                  </span>
+                  <span className="text-[9px] font-bold font-mono text-slate-400">
+                    LEGENDA
+                  </span>
+                </div>
+                <div className="space-y-1.5 text-xs">
+                  <div className="flex items-center gap-2 p-1.5 rounded bg-[#6b1426] text-white font-bold text-[11px] border border-[#8c1d34] shadow-2xs">
+                    {renderServiceIcon('Dedetização — Armazém e Portaria', 14, 'text-rose-200 shrink-0')}
+                    <span className="truncate">Dedetização — Armazém e Portaria</span>
+                  </div>
+
+                  <div className="flex items-center gap-2 p-1.5 rounded bg-[#1e3a8a] text-white font-bold text-[11px] border border-blue-500/50 shadow-2xs">
+                    {renderServiceIcon('Dedetização — Escritório', 14, 'text-blue-200 shrink-0')}
+                    <span className="truncate">Dedetização — Escritório</span>
+                  </div>
+
+                  <div className="flex items-center gap-2 p-1.5 rounded bg-[#334155] text-white font-bold text-[11px] border border-slate-500 shadow-2xs">
+                    {renderServiceIcon('FOG / Termonebulização — Armazém', 14, 'text-amber-300 shrink-0')}
+                    <span className="truncate">FOG — Armazém</span>
+                  </div>
+                </div>
+              </div>
             </div>
 
             {/* Informação Rápida no Rodapé da Barra Lateral */}
@@ -1016,36 +1049,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
           </main>
         </div>
       </div>
-
-      {/* =========================================================================
-          LEGENDA DE SERVIÇOS (CANTO INFERIOR ESQUERDO)
-         ========================================================================= */}
-      <div className="bg-white/95 dark:bg-slate-900/95 rounded-md border border-slate-300 dark:border-slate-800 p-3 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          <span className="text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider font-mono mr-1">
-            SERVIÇOS:
-          </span>
-
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#6b1426] text-white font-bold text-[11px] border border-[#8c1d34] shadow-2xs">
-            {renderServiceIcon('Dedetização — Armazém e Portaria', 13, 'text-rose-200')}
-            <span>Dedetização — Armazém e Portaria</span>
-          </span>
-
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#1e3a8a] text-white font-bold text-[11px] border border-blue-500/50 shadow-2xs">
-            {renderServiceIcon('Dedetização — Escritório', 13, 'text-blue-200')}
-            <span>Dedetização — Escritório</span>
-          </span>
-
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#334155] text-white font-bold text-[11px] border border-slate-500 shadow-2xs">
-            {renderServiceIcon('FOG / Termonebulização — Armazém', 13, 'text-amber-300')}
-            <span>FOG — Armazém</span>
-          </span>
-        </div>
-
-        <div className="text-[11px] text-slate-400 font-mono hidden sm:block">
-          {applications.length > 0 ? `${applications.length} agendamento${applications.length > 1 ? 's' : ''}` : 'Nenhum agendamento cadastrado'}
-        </div>
-      </div>
+    </div>
 
       {/* =========================================================================
           MODAL DE DETALHES RÁPIDOS DO EVENTO (QUICK VIEW OUTLOOK)
