@@ -8,6 +8,7 @@ import {
   calcularSimuladorNovoCliente, 
   calcularSimuladorConsultaGuia,
   formatarDataBr,
+  formatarTempoDias,
   getHojeStr,
   somarDias,
   obterGuiasOrdenadasNaFila
@@ -370,16 +371,16 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                   className="w-full sm:flex-1 min-w-0 px-3.5 sm:px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border-2 border-indigo-500/40 focus:border-indigo-500 rounded-xl text-sm font-mono font-bold text-slate-900 dark:text-slate-100 outline-none truncate"
                 />
 
-                {guias.length > 0 && (
+                {guiasAtivas.length > 0 && (
                   <select
                     value={guiaAtivaBusca}
                     onChange={e => setSim2GuiaTerm(e.target.value)}
-                    className="w-full sm:w-auto px-3 py-2.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 outline-none cursor-pointer sm:max-w-[170px] shrink-0"
+                    className="w-full sm:w-auto px-3 py-2.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 outline-none cursor-pointer sm:max-w-[210px] shrink-0"
                   >
-                    <option value="" disabled>Selecione Guia</option>
-                    {guias.map(g => (
+                    <option value="" disabled>Selecione Guia Ativa</option>
+                    {guiasAtivas.map((g, idx) => (
                       <option key={g.id} value={g.numeroGuia}>
-                        {g.numeroGuia} ({g.status})
+                        #{g.ordem || idx + 1} {g.numeroGuia} ({g.status === 'Pausado' ? 'Pausada' : g.status})
                       </option>
                     ))}
                   </select>
@@ -410,12 +411,12 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                     <span className="text-[10px] font-bold text-slate-400 uppercase block">Status</span>
                     <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
                       sim2Resultado.guia.status === 'Em execução'
-                        ? 'bg-amber-100 text-amber-800'
-                        : sim2Resultado.guia.status === 'Concluído'
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-slate-100 text-slate-700'
+                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                        : sim2Resultado.guia.status === 'Pausado'
+                        ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400 border border-amber-300 dark:border-amber-700'
+                        : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                     }`}>
-                      {sim2Resultado.guia.status}
+                      {sim2Resultado.guia.status === 'Pausado' ? '● Pausada' : sim2Resultado.guia.status}
                     </span>
                   </div>
                 </div>
@@ -427,9 +428,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                       Posição na Fila
                     </span>
                     <div className="text-base font-black text-indigo-700 dark:text-indigo-300 font-mono">
-                      {sim2Resultado.guia.status === 'Concluído' 
-                        ? 'Concluída' 
-                        : `${sim2Resultado.posicaoFila}ª de ${sim2Resultado.totalGuiasNaFila} guias`}
+                      {`${sim2Resultado.posicaoFila}ª de ${sim2Resultado.totalGuiasNaFila} guias ativas`}
                     </div>
                     <span className="text-[11px] text-slate-500 font-medium">
                       Data de Envio: {formatarDataBr(sim2Resultado.guia.dataEnvio)}
@@ -444,7 +443,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                       {sim2Resultado.sacasNaFrente.toLocaleString('pt-BR')} sacas
                     </div>
                     <span className="text-[11px] text-slate-500 font-medium">
-                      (~{sim2Resultado.diasAteInicio} dias de espera até iniciar)
+                      (~{formatarTempoDias(sim2Resultado.diasAteInicio)} de espera na fila)
                     </span>
                   </div>
                 </div>
@@ -460,9 +459,12 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                     </div>
                   </div>
                   <div className="text-left sm:text-right text-xs opacity-90 pt-1 sm:pt-0 border-t sm:border-t-0 border-white/20">
-                    <div className="font-bold">Tempo Total:</div>
-                    <div className="font-mono text-sm font-black">
-                      {sim2Resultado.diasTotais} dias
+                    <div className="font-bold">Tempo Total Restante:</div>
+                    <div className="font-mono text-base font-black">
+                      {sim2Resultado.tempoTotalFormatado || formatarTempoDias(sim2Resultado.diasTotais)}
+                    </div>
+                    <div className="text-[10px] opacity-80">
+                      (espera na fila + processamento da própria guia)
                     </div>
                   </div>
                 </div>
@@ -470,8 +472,8 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
             ) : (
               <div className="p-6 sm:p-8 text-center bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-slate-400">
                 <Search size={28} className="mx-auto mb-2 opacity-50" />
-                <p className="text-xs font-semibold">Nenhuma guia encontrada com o termo informado.</p>
-                <p className="text-[11px] text-slate-400 mt-1">Selecione uma guia da lista acima ou cadastre uma nova guia na fila.</p>
+                <p className="text-xs font-semibold">Nenhuma guia ativa encontrada na fila.</p>
+                <p className="text-[11px] text-slate-400 mt-1">A consulta exibe apenas guias ativas (Em execução, Pendente e Pausada). Guias concluídas ou canceladas não constam na fila operacional.</p>
               </div>
             )}
           </div>

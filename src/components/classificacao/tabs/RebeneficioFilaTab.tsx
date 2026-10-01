@@ -2,7 +2,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import { GuiaRebeneficio, GuiaStatus, ReorderDetalhe, ProducaoApontamento } from '../types';
 import { GuiaModal } from '../components/GuiaModal';
-import { formatarDataBr, somarDias, getHojeStr, parseExcelDate, calcularMediaProducao30DiasOficial, normalizarDataParaIso } from '../calculations';
+import { formatarDataBr, somarDias, getHojeStr, parseExcelDate, calcularMediaProducao30DiasOficial, normalizarDataParaIso, calcularMapaPrevisoesFila } from '../calculations';
 import { 
   Plus, 
   Search, 
@@ -200,7 +200,8 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
 
     const sacasPendentes = pendentes.reduce((acc, g) => acc + (Number(g.quantidadeSacas) || 0), 0);
     const sacasEmExecucao = emExecucao.reduce((acc, g) => acc + (Number(g.quantidadeSacas) || 0), 0);
-    const sacasFilaAtiva = sacasPendentes + sacasEmExecucao;
+    const sacasPausadas = pausadas.reduce((acc, g) => acc + (Number(g.quantidadeSacas) || 0), 0);
+    const sacasFilaAtiva = sacasPendentes + sacasEmExecucao + sacasPausadas;
     const sacasConcluidas = concluidas.reduce((acc, g) => acc + (Number(g.quantidadeSacas) || 0), 0);
 
     return {
@@ -215,12 +216,12 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     };
   }, [guias]);
 
-  // Lista de guias ativas ordenadas para referência de posição consistente da fila
+  // Lista de guias ativas ordenadas para referência de posição consistente da fila (Em execução, Pausada, Pendente)
   const guiasAtivas = useMemo(() => {
     return guias
       .filter(g => {
         const norm = normalizarStatus(g.status);
-        return norm === 'Em execução' || norm === 'Pendente';
+        return norm === 'Em execução' || norm === 'Pendente' || norm === 'Pausado';
       })
       .sort((a, b) => {
         const ordA = typeof a.ordem === 'number' ? a.ordem : 999999;
@@ -229,6 +230,12 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         return (a.criadoEm || '').localeCompare(b.criadoEm || '');
       });
   }, [guias]);
+
+  // Mapa dinâmico de previsão de término calculado automaticamente para cada guia ativa na fila
+  // Espelha com rigor matemático a lógica do simulador de consulta de guia
+  const mapaPrevisoesFila = useMemo(() => {
+    return calcularMapaPrevisoesFila(guias, producaoMediaOficial);
+  }, [guias, producaoMediaOficial]);
 
   // Solicitação de reordenação com confirmação prévia
   const requestMoveGuia = (fromIdx: number, toIdx: number) => {
@@ -348,7 +355,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         'Quantidade de Sacas': g.quantidadeSacas,
         'Data de Envio': g.dataEnvio,
         'Data Início Processamento': g.dataInicioProcessamento || '',
-        'Previsão de Término': g.previsaoTermino || '',
+        'Previsão de Término': (g.status === 'Concluído' ? (g.previsaoTermino || g.dataTermino || '') : (mapaPrevisoesFila.get(g.id) || g.previsaoTermino || '')),
         'Data de Término': g.dataTermino || '',
         'Status': g.status,
         'Limpar Linha': g.necessarioLimparLinha ? 'SIM' : 'NÃO',
@@ -656,25 +663,68 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
             />
           </div>
 
-          {/* Seletor Suspenso de Status (Dropdown/Select) — Elimina a necessidade de rolagem lateral */}
-          <div className="relative w-full md:w-64 lg:w-72 shrink-0">
+          {/* Mobile: Seletor Suspenso de Status (Dropdown/Select) */}
+          <div className="relative w-full md:hidden shrink-0">
             <div className="relative flex items-center">
               <Filter size={15} className="absolute left-3 text-slate-400 pointer-events-none" />
               <select
                 value={statusFilter}
-                onChange={e => setStatusFilter(e.target.value as any)}
+                onChange={e => {
+                  setStatusFilter(e.target.value as any);
+                  setCurrentPage(1);
+                }}
                 className="w-full pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none cursor-pointer appearance-none transition-all shadow-xs"
                 title="Filtrar por Status"
               >
                 <option value="Todos">Status: Todos ({stats.total})</option>
                 <option value="Pendente">Status: Pendentes ({stats.pendentesCount})</option>
                 <option value="Em execução">Status: Em execução ({stats.emExecucaoCount})</option>
-                <option value="Pausado">Status: Pausados ({stats.pausadasCount})</option>
+                <option value="Pausado">Status: Pausadas ({stats.pausadasCount})</option>
                 <option value="Concluído">Status: Concluídos ({stats.concluidasCount})</option>
                 <option value="Cancelado">Status: Cancelados ({stats.canceladasCount})</option>
               </select>
               <ChevronDown size={14} className="absolute right-3 text-slate-400 pointer-events-none" />
             </div>
+          </div>
+
+          {/* Desktop: Filtros Visíveis Lado a Lado como Abas/Botões Horizontais */}
+          <div className="hidden md:flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 rounded-xl border border-slate-200 dark:border-slate-700/80 shrink-0 overflow-x-auto">
+            {[
+              { id: 'Todos', label: 'Todos', count: stats.total },
+              { id: 'Pendente', label: 'Pendente', count: stats.pendentesCount },
+              { id: 'Em execução', label: 'Em execução', count: stats.emExecucaoCount },
+              { id: 'Pausado', label: 'Pausada', count: stats.pausadasCount },
+              { id: 'Concluído', label: 'Concluído', count: stats.concluidasCount },
+              { id: 'Cancelado', label: 'Cancelado', count: stats.canceladasCount },
+            ].map(f => {
+              const isSelected = statusFilter === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter(f.id as any);
+                    setCurrentPage(1);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer select-none whitespace-nowrap ${
+                    isSelected
+                      ? 'bg-amber-600 text-white shadow-sm shadow-amber-600/30 font-black'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/80 dark:hover:bg-slate-700/80'
+                  }`}
+                >
+                  <span>{f.label}</span>
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
+                      isSelected
+                        ? 'bg-white/25 text-white'
+                        : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    {f.count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -987,9 +1037,22 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                         {formatarDataBr(guia.dataInicioProcessamento, guia.numeroGuia)}
                       </td>
 
-                      {/* 8. Previsão Término */}
+                      {/* 8. Previsão Término (Automática e Espelhada na Fila Real) */}
                       <td className="py-3 px-3 text-center whitespace-nowrap font-mono text-slate-600 dark:text-slate-400 border-r border-slate-100 dark:border-slate-800/60">
-                        {formatarDataBr(guia.previsaoTermino, guia.numeroGuia)}
+                        {(() => {
+                          if (isConcluido) {
+                            return formatarDataBr(guia.previsaoTermino || guia.dataTermino, guia.numeroGuia);
+                          }
+                          if (isCancelado) {
+                            return <span className="text-slate-400 dark:text-slate-600 select-none font-medium">-</span>;
+                          }
+                          const prevCalculada = mapaPrevisoesFila.get(guia.id) || guia.previsaoTermino;
+                          return (
+                            <span className="font-bold text-slate-800 dark:text-slate-200">
+                              {formatarDataBr(prevCalculada, guia.numeroGuia)}
+                            </span>
+                          );
+                        })()}
                       </td>
 
                       {/* 9. Data Real de Término */}
@@ -1014,7 +1077,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                               guia.status === 'Em execução'
                                 ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700'
                                 : guia.status === 'Pausado'
-                                ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-700'
+                                ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-700'
                                 : guia.status === 'Concluído'
                                 ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
                                 : guia.status === 'Cancelado'
@@ -1024,7 +1087,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                           >
                             <option value="Pendente">Pendente</option>
                             <option value="Em execução">Em execução</option>
-                            <option value="Pausado">Pausado</option>
+                            <option value="Pausado">Pausada</option>
                             <option value="Concluído">Concluído</option>
                             <option value="Cancelado">Cancelado</option>
                           </select>

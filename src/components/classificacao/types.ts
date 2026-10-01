@@ -80,6 +80,7 @@ export interface SimuladorConsultaGuiaResultado {
   diasProcessamento: number;
   diasTotais: number;
   dataEstimadaTermino: string;
+  tempoTotalFormatado?: string;
 }
 
 export interface ReorderDetalhe {

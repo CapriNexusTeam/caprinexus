@@ -136,7 +136,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
   const filaAtualSacas = useMemo(() => calcularFilaAtualSacas(guias), [guias]);
   const guiasAtivas = useMemo(() => {
     return guias
-      .filter(g => g.status === 'Pendente' || g.status === 'Em execução')
+      .filter(g => g.status === 'Pendente' || g.status === 'Em execução' || g.status === 'Pausado')
       .sort((a, b) => {
         const ordA = typeof a.ordem === 'number' && !isNaN(a.ordem) ? a.ordem : 999999;
         const ordB = typeof b.ordem === 'number' && !isNaN(b.ordem) ? b.ordem : 999999;
@@ -528,6 +528,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
             ) : (
               guiasAtivas.map((g, idx) => {
                 const isExec = g.status === 'Em execução';
+                const isPausado = g.status === 'Pausado';
                 const posicao = g.ordem || idx + 1;
                 const isLimparLinha = Boolean(g.necessarioLimparLinha);
 
@@ -539,6 +540,8 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                         ? 'bg-gradient-to-br from-emerald-950/80 via-slate-900 to-emerald-950/60 border-2 border-emerald-500 text-white shadow-xl shadow-emerald-500/25 ring-2 ring-emerald-500/50'
                         : isLimparLinha
                         ? 'bg-gradient-to-br from-purple-950/40 via-slate-950 to-slate-950 border-2 border-purple-500 text-slate-200 shadow-xl shadow-purple-500/25 ring-2 ring-purple-500/50 animate-pulse'
+                        : isPausado
+                        ? 'bg-gradient-to-br from-amber-950/50 via-slate-950 to-slate-950 border-2 border-amber-400 text-slate-200 shadow-xl shadow-amber-500/25 ring-1 ring-amber-400/50'
                         : 'bg-slate-950/90 border-2 border-amber-500/80 hover:border-amber-400 text-slate-200 shadow-md shadow-amber-500/10'
                     }`}
                   >
@@ -550,6 +553,8 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                           className={`px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-md font-mono font-black text-xs sm:text-sm lg:text-base shrink-0 ${
                             isExec
                               ? 'bg-emerald-500 text-slate-950 shadow-md'
+                              : isPausado
+                              ? 'bg-amber-500/30 text-amber-300 border border-amber-400/80'
                               : 'bg-slate-800 text-slate-200 border border-slate-700'
                           }`}
                         >
@@ -559,6 +564,8 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                           className={`font-mono font-black truncate tracking-tight leading-none ${
                             isExec
                               ? 'text-base sm:text-lg lg:text-xl xl:text-2xl text-emerald-400 drop-shadow-[0_0_12px_rgba(52,211,153,0.35)]'
+                              : isPausado
+                              ? 'text-sm sm:text-base lg:text-lg xl:text-xl text-amber-300'
                               : 'text-sm sm:text-base lg:text-lg xl:text-xl text-amber-400'
                           }`}
                         >
@@ -569,10 +576,12 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                       {/* Lado Direito: Volume de Sacas no topo e Status logo abaixo alinhados à direita */}
                       <div className="flex flex-col items-end justify-center shrink-0">
                         <span
-                          className={`font-mono font-black text-emerald-400 leading-none whitespace-nowrap ${
+                          className={`font-mono font-black leading-none whitespace-nowrap ${
                             isExec
-                              ? 'text-xs sm:text-sm lg:text-base xl:text-lg drop-shadow-[0_0_10px_rgba(52,211,153,0.3)]'
-                              : 'text-xs sm:text-sm lg:text-base xl:text-lg'
+                              ? 'text-xs sm:text-sm lg:text-base xl:text-lg text-emerald-400 drop-shadow-[0_0_10px_rgba(52,211,153,0.3)]'
+                              : isPausado
+                              ? 'text-xs sm:text-sm lg:text-base xl:text-lg text-amber-300'
+                              : 'text-xs sm:text-sm lg:text-base xl:text-lg text-emerald-400'
                           }`}
                         >
                           {Number(g.quantidadeSacas).toLocaleString('pt-BR')}{' '}
@@ -587,7 +596,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                           </span>
                         </span>
 
-                        {/* Status (EM EXECUÇÃO / PENDENTE) */}
+                        {/* Status (EM EXECUÇÃO / PAUSADA / PENDENTE) */}
                         {isExec ? (
                           <span className="text-[9px] sm:text-[10px] lg:text-xs font-black text-emerald-300 uppercase tracking-wider animate-pulse flex items-center justify-end gap-1 mt-0.5 whitespace-nowrap">
                             <span className="relative flex h-1.5 w-1.5">
@@ -595,6 +604,11 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                               <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
                             </span>
                             EM EXECUÇÃO
+                          </span>
+                        ) : isPausado ? (
+                          <span className="text-[9px] sm:text-[10px] lg:text-xs font-black text-amber-300 uppercase tracking-wider flex items-center justify-end gap-1 mt-0.5 whitespace-nowrap bg-amber-950/80 px-2 py-0.5 rounded-full border border-amber-400 shadow-[0_0_10px_rgba(245,158,11,0.35)]">
+                            <span className="h-1.5 w-1.5 rounded-full bg-amber-400 inline-block shadow-[0_0_4px_rgba(245,158,11,0.9)] animate-pulse"></span>
+                            ● PAUSADA
                           </span>
                         ) : (
                           <span className="text-[9px] sm:text-[10px] lg:text-xs font-black text-amber-400/90 uppercase tracking-wider text-right mt-0.5 whitespace-nowrap">
@@ -611,6 +625,8 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                           ? 'border-emerald-500/30' 
                           : isLimparLinha 
                           ? 'border-purple-500/40' 
+                          : isPausado
+                          ? 'border-amber-400/40'
                           : 'border-amber-500/20'
                       }`}
                     >

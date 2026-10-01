@@ -478,33 +478,41 @@ export function calcularMediaProducao60Dias(
 
 /**
  * Calcula o Total de Sacas na Fila Atual
- * Regra: soma de sacas com Status = "Pendente" + "Em execução"
+ * Regra: soma de sacas com Status = "Pendente" + "Em execução" + "Pausado"
  */
 export function calcularFilaAtualSacas(guias: GuiaRebeneficio[]): number {
   return guias
-    .filter(g => g.status === 'Pendente' || g.status === 'Em execução')
+    .filter(g => g.status === 'Pendente' || g.status === 'Em execução' || g.status === 'Pausado')
     .reduce((acc, g) => acc + (Number(g.quantidadeSacas) || 0), 0);
 }
 
 /**
- * Retorna as guias ativas ordenadas por prioridade na fila (Data de envio mais antiga primeiro)
+ * Retorna as guias ativas ordenadas por prioridade na fila (ordem crescente de #ordem)
+ * Considera apenas guias ativas da fila: Em execução, Pendente e Pausado
  */
 export function obterGuiasOrdenadasNaFila(guias: GuiaRebeneficio[]): GuiaRebeneficio[] {
   return guias
-    .filter(g => g.status === 'Pendente' || g.status === 'Em execução')
+    .filter(g => g.status === 'Pendente' || g.status === 'Em execução' || g.status === 'Pausado')
     .sort((a, b) => {
-      // 1º: Em execução vem antes de Pendente
-      if (a.status === 'Em execução' && b.status !== 'Em execução') return -1;
-      if (b.status === 'Em execução' && a.status !== 'Em execução') return 1;
-
-      // 2º: Data de Envio mais antiga tem prioridade na fila
-      const dateA = new Date(a.dataEnvio || '2099-12-31').getTime();
-      const dateB = new Date(b.dataEnvio || '2099-12-31').getTime();
-      if (dateA !== dateB) return dateA - dateB;
-
-      // 3º: Desempate por número da guia
+      const ordA = typeof a.ordem === 'number' && !isNaN(a.ordem) ? a.ordem : 999999;
+      const ordB = typeof b.ordem === 'number' && !isNaN(b.ordem) ? b.ordem : 999999;
+      if (ordA !== ordB) return ordA - ordB;
       return a.numeroGuia.localeCompare(b.numeroGuia);
     });
+}
+
+/**
+ * Formata o tempo em dias de forma simples e intuitiva (ex: "1 dia", "1,5 dias", "2 dias", "2,5 dias").
+ * Evita casas decimais excessivas mantendo clareza para o operador.
+ */
+export function formatarTempoDias(dias: number): string {
+  if (!dias || isNaN(dias) || dias <= 0) return '0 dias';
+  const arredondado = Math.round(dias * 2) / 2;
+  if (arredondado <= 0.5) return '0,5 dia';
+  if (arredondado === 1) return '1 dia';
+  if (arredondado === 1.5) return '1,5 dias';
+  const str = String(arredondado).replace('.', ',');
+  return `${str} dias`;
 }
 
 /**
@@ -564,10 +572,11 @@ export function calcularSimuladorNovoCliente(
 /**
  * SIMULADOR 2 — Consulta de Guia na Fila
  * Input: Número da Guia
- * Regras:
- * - Traz: Depositante, Quantidade de Sacas, Status Atual, Data de Envio
- * - Sacas na Frente na Fila → soma de sacas de guias enviadas antes (com Status Pendente/Em execução)
- * - Data Estimada de Término dessa guia → hoje + ((sacas na frente + sacas da guia) ÷ produção média)
+ * Regras Estritas:
+ * - Consulta APENAS guias que ainda fazem parte da fila ativa (Em execução, Pendente, Pausado)
+ * - NUNCA retorna ou lista guias Concluídas ou Canceladas
+ * - Tempo Total = tempo de espera na fila + tempo necessário para processar a própria guia
+ * - Data Estimada de Término = hoje + diasTotais (matematicamente coerente)
  */
 export function calcularSimuladorConsultaGuia(
   termoBuscaGuia: string,
@@ -577,7 +586,12 @@ export function calcularSimuladorConsultaGuia(
   if (!termoBuscaGuia || !termoBuscaGuia.trim()) return null;
 
   const termo = termoBuscaGuia.trim().toLowerCase();
-  const guia = guias.find(g => 
+  
+  // 1. Considera ESTRITAMENTE a fila ativa ordenada por ordem real (espelho da fila)
+  const filaAtiva = obterGuiasOrdenadasNaFila(guias);
+
+  // 2. Busca apenas entre as guias ativas (ignora terminantemente Concluídas e Canceladas)
+  const guia = filaAtiva.find(g => 
     g.numeroGuia.trim().toLowerCase() === termo || 
     g.id === termo ||
     g.numeroGuia.trim().toLowerCase().includes(termo)
@@ -590,32 +604,16 @@ export function calcularSimuladorConsultaGuia(
     : 800;
 
   const hoje = getHojeStr();
-  const filaOrdenada = obterGuiasOrdenadasNaFila(guias);
 
-  // Se a guia já estiver concluída
-  if (guia.status === 'Concluído') {
-    return {
-      guia,
-      posicaoFila: 0,
-      totalGuiasNaFila: filaOrdenada.length,
-      sacasNaFrente: 0,
-      sacasDaGuia: Number(guia.quantidadeSacas) || 0,
-      diasAteInicio: 0,
-      diasProcessamento: 0,
-      diasTotais: 0,
-      dataEstimadaTermino: guia.previsaoTermino || guia.dataEnvio || hoje
-    };
-  }
-
-  // Encontra a posição da guia na fila ativa ordenada
-  const indexNaFila = filaOrdenada.findIndex(g => g.id === guia.id);
+  // Encontra a posição real da guia na fila ativa
+  const indexNaFila = filaAtiva.findIndex(g => g.id === guia.id);
   const posicaoFila = indexNaFila >= 0 ? indexNaFila + 1 : 1;
 
-  // Soma de sacas que estão na frente desta guia
+  // Soma de sacas que estão na frente desta guia na sequência real
   let sacasNaFrente = 0;
   if (indexNaFila > 0) {
     for (let i = 0; i < indexNaFila; i++) {
-      sacasNaFrente += Number(filaOrdenada[i].quantidadeSacas) || 0;
+      sacasNaFrente += Number(filaAtiva[i].quantidadeSacas) || 0;
     }
   }
 
@@ -624,25 +622,54 @@ export function calcularSimuladorConsultaGuia(
 
   const diasAteInicio = sacasNaFrente / safeProdMedia;
   const diasProcessamento = sacasDaGuia / safeProdMedia;
+  
+  // Tempo Total = espera na fila + tempo de processamento da própria guia
   const diasTotais = (sacasNaFrente + sacasDaGuia) / safeProdMedia;
-  const dataEstimadaTermino = somarDias(hoje, diasTotais);
+  const dataEstimadaTermino = somarDias(hoje, Math.max(1, Math.ceil(diasTotais)));
 
   return {
     guia,
     posicaoFila,
-    totalGuiasNaFila: filaOrdenada.length,
+    totalGuiasNaFila: filaAtiva.length,
     sacasNaFrente,
     sacasDaGuia,
     diasAteInicio: Math.round(diasAteInicio * 10) / 10,
     diasProcessamento: Math.round(diasProcessamento * 10) / 10,
     diasTotais: Math.round(diasTotais * 10) / 10,
-    dataEstimadaTermino
+    dataEstimadaTermino,
+    tempoTotalFormatado: formatarTempoDias(diasTotais)
   };
 }
 
 /**
- * Calcula a Previsão Estimada de Término de uma Guia baseada na sua posição na fila
- * ou na quantidade de sacas e média de produção diária (com inteligência automática).
+ * Calcula o mapa de previsão de término para todas as guias ativas na fila,
+ * funcionando como um espelho exato do cálculo de previsão da consulta de guia.
+ */
+export function calcularMapaPrevisoesFila(
+  guias: GuiaRebeneficio[],
+  mediaProducaoDiaria: number = 800
+): Map<string, string> {
+  const guiasAtivas = obterGuiasOrdenadasNaFila(guias);
+  const safeMedia = Math.max(1, mediaProducaoDiaria);
+  const hoje = getHojeStr();
+  const mapa = new Map<string, string>();
+  let sacasAcumuladas = 0;
+
+  for (const guia of guiasAtivas) {
+    const sacasDaGuia = Number(guia.quantidadeSacas) || 0;
+    const sacasTotais = sacasAcumuladas + sacasDaGuia;
+    const diasTotais = sacasTotais / safeMedia;
+    const dataEstimada = somarDias(hoje, Math.max(1, Math.ceil(diasTotais)));
+    mapa.set(guia.id, dataEstimada);
+    sacasAcumuladas += sacasDaGuia;
+  }
+
+  return mapa;
+}
+
+/**
+ * Calcula a Previsão Estimada de Término de uma Guia baseada na sua posição real na fila
+ * e no volume das guias que estão à sua frente.
  */
 export function calcularPrevisaoTerminoAutomatica(
   guia: { quantidadeSacas: number; dataInicioProcessamento?: string; ordem?: number; status?: string; id?: string },
@@ -660,7 +687,7 @@ export function calcularPrevisaoTerminoAutomatica(
     return somarDias(dataInicio, dias);
   }
 
-  // Se estiver pendente: usa a fila ativa para prever término exato
+  // Se estiver pendente ou pausada: usa a fila ativa ordenada
   const filaOrdenada = obterGuiasOrdenadasNaFila(guias);
   const indexNaFila = guia.id ? filaOrdenada.findIndex(g => g.id === guia.id) : -1;
 
@@ -670,10 +697,9 @@ export function calcularPrevisaoTerminoAutomatica(
       sacasNaFrente += Number(filaOrdenada[i].quantidadeSacas) || 0;
     }
   } else if (indexNaFila === -1) {
-    // Se for guia nova (ainda não inserida na fila), entra no final da fila
     sacasNaFrente = calcularFilaAtualSacas(guias);
   }
 
-  const diasTotais = Math.max(1, Math.ceil((sacasNaFrente + qtdSacas) / safeMedia));
-  return somarDias(hoje, diasTotais);
+  const diasTotais = (sacasNaFrente + qtdSacas) / safeMedia;
+  return somarDias(hoje, Math.max(1, Math.ceil(diasTotais)));
 }
