@@ -90,8 +90,9 @@ const App: React.FC = () => {
   useEffect(() => {
     const isDark = theme.startsWith('dark');
     const isSolid = theme.endsWith('-solid');
+    const isRetro = theme === 'retro';
 
-    document.documentElement.className = `${theme} ${isDark ? 'dark' : ''} ${isSolid ? 'theme-solid' : 'theme-art'}`.trim();
+    document.documentElement.className = `${theme} ${isDark ? 'dark' : ''} ${isSolid ? 'theme-solid' : isRetro ? 'theme-retro' : 'theme-art'}`.trim();
     if (isDark) {
       document.documentElement.classList.add('dark');
     } else {

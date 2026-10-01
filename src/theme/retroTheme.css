@@ -1,0 +1,253 @@
+/* =========================================================================
+   CAPRI NEXUS — TEMA RETRÔ (COMPUTADOR CLÁSSICO ANOS 90)
+   Estética nostálgica inspirada no Windows 95/98 / Classic OS Desktop
+   ========================================================================= */
+
+@layer utilities {
+  /* Chanfro clássico em relevo (Raised 3D Bevel) */
+  .retro-bevel-raised {
+    background-color: #c0c0c0;
+    border-top: 2px solid #ffffff !important;
+    border-left: 2px solid #ffffff !important;
+    border-right: 2px solid #000000 !important;
+    border-bottom: 2px solid #000000 !important;
+    box-shadow: inset 1px 1px 0px #dfdfdf, inset -1px -1px 0px #808080;
+  }
+
+  /* Chanfro clássico afundado (Sunken 3D Bevel) */
+  .retro-bevel-sunken {
+    background-color: #ffffff;
+    border-top: 2px solid #808080 !important;
+    border-left: 2px solid #808080 !important;
+    border-right: 2px solid #ffffff !important;
+    border-bottom: 2px solid #ffffff !important;
+    box-shadow: inset 1px 1px 0px #000000, inset -1px -1px 0px #dfdfdf;
+  }
+
+  /* Chanfro de caixa de status / campo de texto cinza */
+  .retro-bevel-field {
+    background-color: #c0c0c0;
+    border-top: 2px solid #808080 !important;
+    border-left: 2px solid #808080 !important;
+    border-right: 2px solid #ffffff !important;
+    border-bottom: 2px solid #ffffff !important;
+  }
+}
+
+/* Regras Globais aplicadas quando html possui a classe .theme-retro */
+html.theme-retro,
+html.theme-retro body,
+html.theme-retro #root {
+  font-family: "MS Sans Serif", "Microsoft Sans Serif", Tahoma, -apple-system, sans-serif !important;
+  background-color: #008080 !important;
+  color: #000000 !important;
+}
+
+/* Esconde fundos temáticos modernos no modo Retrô para exibir o Desktop clássico */
+html.theme-retro div.fixed.inset-0.z-0.pointer-events-none,
+html.theme-retro div.fixed.inset-0.pointer-events-none.select-none {
+  display: none !important;
+}
+
+/* Barra de Título Clássica */
+.retro-titlebar {
+  background: linear-gradient(90deg, #000080 0%, #1084d0 100%) !important;
+  color: #ffffff !important;
+  font-weight: bold !important;
+  padding: 3px 6px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  user-select: none !important;
+  font-size: 13px !important;
+  letter-spacing: 0.3px !important;
+}
+
+.retro-titlebar-inactive {
+  background: linear-gradient(90deg, #808080 0%, #a0a0a0 100%) !important;
+  color: #dfdfdf !important;
+}
+
+/* Botões da Barra de Título (_ □ X) */
+.retro-window-btn {
+  width: 18px !important;
+  height: 16px !important;
+  min-width: 18px !important;
+  padding: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 10px !important;
+  font-weight: 900 !important;
+  background-color: #c0c0c0 !important;
+  color: #000000 !important;
+  border-top: 1px solid #ffffff !important;
+  border-left: 1px solid #ffffff !important;
+  border-right: 1px solid #000000 !important;
+  border-bottom: 1px solid #000000 !important;
+  box-shadow: inset 1px 1px 0px #dfdfdf, inset -1px -1px 0px #808080 !important;
+  cursor: pointer !important;
+  user-select: none !important;
+  line-height: 1 !important;
+}
+
+.retro-window-btn:active {
+  border-top: 1px solid #000000 !important;
+  border-left: 1px solid #000000 !important;
+  border-right: 1px solid #ffffff !important;
+  border-bottom: 1px solid #ffffff !important;
+  box-shadow: inset 1px 1px 0px #808080 !important;
+  padding-top: 1px !important;
+  padding-left: 1px !important;
+}
+
+/* Barra de Menus Clássica (Arquivo, Editar, Exibir, Ajuda) */
+.retro-menubar {
+  background-color: #c0c0c0 !important;
+  color: #000000 !important;
+  border-bottom: 1px solid #808080 !important;
+  padding: 2px 6px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  font-size: 12px !important;
+  user-select: none !important;
+}
+
+.retro-menu-item {
+  padding: 2px 6px !important;
+  cursor: pointer !important;
+  border: 1px solid transparent !important;
+}
+
+.retro-menu-item:hover {
+  background-color: #000080 !important;
+  color: #ffffff !important;
+}
+
+/* Barra de Status Clássica */
+.retro-statusbar {
+  background-color: #c0c0c0 !important;
+  border-top: 1px solid #ffffff !important;
+  padding: 3px 6px !important;
+  font-size: 11px !important;
+  color: #333333 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  user-select: none !important;
+}
+
+/* Barra de Tarefas (Taskbar) */
+.retro-taskbar {
+  background-color: #c0c0c0 !important;
+  border-top: 2px solid #ffffff !important;
+  height: 38px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 2px 4px !important;
+  z-index: 99999 !important;
+  box-shadow: 0 -1px 0 #808080 !important;
+  user-select: none !important;
+}
+
+/* Botão Iniciar / CAPRI NEXUS */
+.retro-start-btn {
+  height: 28px !important;
+  padding: 0 8px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-weight: 900 !important;
+  font-size: 12px !important;
+  letter-spacing: 0.5px !important;
+  background-color: #c0c0c0 !important;
+  color: #000000 !important;
+  border-top: 2px solid #ffffff !important;
+  border-left: 2px solid #ffffff !important;
+  border-right: 2px solid #000000 !important;
+  border-bottom: 2px solid #000000 !important;
+  box-shadow: inset 1px 1px 0px #dfdfdf, inset -1px -1px 0px #808080 !important;
+  cursor: pointer !important;
+}
+
+.retro-start-btn.active,
+.retro-start-btn:active {
+  border-top: 2px solid #000000 !important;
+  border-left: 2px solid #000000 !important;
+  border-right: 2px solid #ffffff !important;
+  border-bottom: 2px solid #ffffff !important;
+  background-color: #e0e0e0 !important;
+  box-shadow: inset 1px 1px 0px #808080 !important;
+}
+
+/* Botões de Janelas Abertas na Taskbar */
+.retro-taskbar-item {
+  height: 26px !important;
+  max-width: 170px !important;
+  min-width: 110px !important;
+  padding: 0 8px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 11px !important;
+  font-weight: bold !important;
+  background-color: #c0c0c0 !important;
+  color: #000000 !important;
+  border-top: 2px solid #ffffff !important;
+  border-left: 2px solid #ffffff !important;
+  border-right: 2px solid #000000 !important;
+  border-bottom: 2px solid #000000 !important;
+  box-shadow: inset 1px 1px 0px #dfdfdf, inset -1px -1px 0px #808080 !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.retro-taskbar-item.active {
+  background-color: #e6e6e6 !important;
+  border-top: 2px solid #000000 !important;
+  border-left: 2px solid #000000 !important;
+  border-right: 2px solid #ffffff !important;
+  border-bottom: 2px solid #ffffff !important;
+  box-shadow: inset 1px 1px 0px #808080 !important;
+  font-weight: 900 !important;
+}
+
+/* Bandeja do Sistema (Systray) */
+.retro-systray {
+  height: 26px !important;
+  padding: 0 6px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  border-top: 2px solid #808080 !important;
+  border-left: 2px solid #808080 !important;
+  border-right: 2px solid #ffffff !important;
+  border-bottom: 2px solid #ffffff !important;
+  background-color: #c0c0c0 !important;
+  font-size: 11px !important;
+  color: #000000 !important;
+}
+
+/* Barra de rolagem retro */
+html.theme-retro ::-webkit-scrollbar {
+  width: 16px !important;
+  height: 16px !important;
+  background: #dfdfdf !important;
+}
+
+html.theme-retro ::-webkit-scrollbar-thumb {
+  background: #c0c0c0 !important;
+  border-top: 2px solid #ffffff !important;
+  border-left: 2px solid #ffffff !important;
+  border-right: 2px solid #000000 !important;
+  border-bottom: 2px solid #000000 !important;
+  box-shadow: inset 1px 1px 0px #dfdfdf, inset -1px -1px 0px #808080 !important;
+}
+
+html.theme-retro ::-webkit-scrollbar-track {
+  background: #d4d0c8 !important;
+}

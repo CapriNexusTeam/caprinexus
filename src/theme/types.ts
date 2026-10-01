@@ -1,4 +1,4 @@
-export type ThemeMode = 'dark-modern' | 'light-modern' | 'dark-solid' | 'light-solid';
+export type ThemeMode = 'dark-modern' | 'light-modern' | 'dark-solid' | 'light-solid' | 'retro';
 
 export interface ThemeTokens {
   backgroundImage: string;

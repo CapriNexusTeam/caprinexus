@@ -288,14 +288,14 @@ export interface SidebarProps {
   onOpenProfile?: () => void;
 }
 
-interface MenuItemConfig {
+export interface MenuItemConfig {
   view: View;
   label: string;
   icon: React.ReactNode;
   group: 'gestao' | 'operacoes_armazem' | 'operacoes_classificacao' | 'operacoes_balanca' | 'manutencao' | 'admin';
 }
 
-const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
+export const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
   // Gestão
   { view: 'absenteismo', label: 'Absenteísmo e RH', icon: <Users size={18} />, group: 'gestao' },
   { view: 'horas_extras', label: 'Horas Extras', icon: <Clock size={18} />, group: 'gestao' },

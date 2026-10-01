@@ -90,7 +90,7 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
   const [theme, setThemeState] = useState<ThemeMode>(() => {
     const savedTheme = localStorage.getItem('theme') as ThemeMode;
-    const validThemes: ThemeMode[] = ['dark-modern', 'light-modern', 'dark-solid', 'light-solid'];
+    const validThemes: ThemeMode[] = ['dark-modern', 'light-modern', 'dark-solid', 'light-solid', 'retro'];
     return validThemes.includes(savedTheme) 
       ? savedTheme 
       : 'dark-modern';

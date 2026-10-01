@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Menu, Bell, Moon, Sun, Palette, Settings, Key, LogOut, ChevronDown, User, Shield } from 'lucide-react';
+import { Menu, Bell, Moon, Sun, Palette, Settings, Key, LogOut, ChevronDown, User, Shield, Check } from 'lucide-react';
 import { UserRole, View } from '../types';
 import { TalosBrainLogo } from './TalosBrainLogo';
 import RoleAvatar from './RoleAvatar';
@@ -221,6 +221,28 @@ const Header: React.FC<HeaderProps> = ({
                                         <span>Claro</span>
                                     </button>
                                 </div>
+                            </div>
+
+                            {/* Grupo 3: 5º Tema — Retrô (Computador Clássico 90s) */}
+                            <div className="mt-2.5 pt-2 border-t border-slate-200 dark:border-slate-700/60">
+                                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1 mb-1">
+                                    Experiência Nostálgica
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => { setTheme('retro'); setThemeMenuOpen(false); }}
+                                    className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition-all cursor-pointer ${
+                                        theme === 'retro'
+                                            ? 'bg-amber-600 text-white shadow-xs font-black'
+                                            : 'bg-slate-100 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+                                    }`}
+                                >
+                                    <span className="flex items-center gap-2">
+                                        <span className="text-base select-none">🖥️</span>
+                                        <span className="font-sans font-bold">Retrô (Clássico)</span>
+                                    </span>
+                                    {theme === 'retro' && <Check size={14} className="text-white shrink-0" />}
+                                </button>
                             </div>
                         </div>
                     )}

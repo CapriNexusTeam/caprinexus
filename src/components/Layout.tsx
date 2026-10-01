@@ -17,6 +17,10 @@ import { NotificationPromptModal } from './pwa/NotificationPromptModal';
 import { CookieConsentBanner } from './pwa/CookieConsentBanner';
 import { OsAberturaGlobalModal } from './ordensServico/components/OsAberturaGlobalModal';
 import { manutencaoService } from '../services/manutencaoService';
+import { RetroDesktop } from './retro/RetroDesktop';
+import { RetroWindowWrapper } from './retro/RetroWindowWrapper';
+import { RetroTaskbar } from './retro/RetroTaskbar';
+import { MENU_ITEMS_CONFIG } from './Sidebar';
 
 interface LayoutProps {
   userEmail: string;
@@ -121,7 +125,82 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
         resetScrollToTop();
     };
 
+    const isRetro = props.theme === 'retro';
+    const [activeRetroFolder, setActiveRetroFolder] = useState<string | null>(null);
+    const currentModuleConfig = MENU_ITEMS_CONFIG.find(item => item.view === props.view);
+    const currentModuleLabel = currentModuleConfig?.label || String(props.view);
+
     const mainClass = `flex-1 w-full min-h-0 relative pb-16 md:pb-0 ${isWelcome ? 'is-welcome-main pt-16 overflow-y-auto' : 'custom-scroll overflow-y-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6'}`;
+
+    if (isRetro) {
+      return (
+        <div className="relative h-screen w-full max-w-full font-sans text-black flex flex-col overflow-hidden select-none bg-[#008080]">
+            <ProfileModal 
+                isOpen={profileModalOpen} 
+                onClose={() => setProfileModalOpen(false)} 
+                userEmail={props.userEmail} 
+                username={username || displayName} 
+                userRole={props.userRole} 
+            />
+
+            {isNotificationPanelOpen && <NotificationPanel />}
+
+            {/* Retro Desktop or Window Wrapper */}
+            <div className="flex-1 w-full min-h-0 relative overflow-hidden">
+                {isWelcome ? (
+                    <RetroDesktop 
+                        onNavigate={handleNavigation}
+                        userRole={props.userRole}
+                        userEmail={props.userEmail}
+                        username={username || displayName}
+                        activeFolder={activeRetroFolder}
+                        setActiveFolder={setActiveRetroFolder}
+                    />
+                ) : (
+                    <RetroWindowWrapper
+                        view={props.view}
+                        label={currentModuleLabel}
+                        onClose={() => handleNavigation('welcome')}
+                        onMinimize={() => handleNavigation('welcome')}
+                        canGoBack={props.canGoBack}
+                        goBack={props.goBack}
+                        username={username || displayName}
+                        userRole={props.userRole}
+                        theme={props.theme}
+                        setTheme={props.setTheme}
+                        onOpenNovaOs={() => manutencaoService.openNovaOsModal()}
+                    >
+                        {children}
+                    </RetroWindowWrapper>
+                )}
+            </div>
+
+            {/* Retro Taskbar */}
+            <RetroTaskbar 
+                currentView={props.view}
+                onNavigate={handleNavigation}
+                userRole={props.userRole}
+                userEmail={props.userEmail}
+                username={username || displayName}
+                theme={props.theme}
+                setTheme={props.setTheme}
+                onLogout={props.onLogout}
+                onOpenProfile={() => setProfileModalOpen(true)}
+                onToggleNotifications={toggleNotificationPanel}
+                unreadNotificationCount={props.unreadNotificationCount}
+                onOpenNovaOs={() => manutencaoService.openNovaOsModal()}
+                activeFolderName={activeRetroFolder}
+                onToggleFolder={(folder) => setActiveRetroFolder(folder)}
+            />
+
+            {/* Modais Globais */}
+            <OsAberturaGlobalModal />
+            <PwaInstallPrompt />
+            <NotificationPromptModal />
+            <CookieConsentBanner />
+        </div>
+      );
+    }
 
     return (
     <div className="relative h-screen w-full max-w-full font-sans text-slate-800 dark:text-slate-200 flex flex-col overflow-hidden">
