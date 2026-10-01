@@ -397,30 +397,31 @@ export const FogPublicCalendarView: React.FC = () => {
         </header>
 
         {/* =========================================================================
-            2. CONTAINER PRINCIPAL DO CALENDÁRIO (ESTRUTURA COMPLETA OUTLOOK)
-            - Cabeçalho integrado: ‹ | MÊS ANO | › | HOJE
+            2. CONTAINER PRINCIPAL DO CALENDÁRIO (ESTRUTURA OUTLOOK INDEPENDENTE)
+            - Design mais quadrado/retangular (rounded-md), menos preso aos cards padrão
+            - Cabeçalho integrado: ‹ | MÊS ANO | › | HOJE + STATUS NO TOPO
             - Painel Lateral: Mini Navegador + Agenda da Data Selecionada
             - Painel Principal: Calendário Mensal Dominante
            ========================================================================= */}
-        <div className="bg-slate-900/95 backdrop-blur-md rounded-2xl border border-slate-800 shadow-2xl overflow-hidden flex-1 flex flex-col">
+        <div className="bg-slate-900/95 backdrop-blur-md rounded-md border border-slate-800 shadow-md overflow-hidden flex-1 flex flex-col">
           
-          {/* CABEÇALHO INTEGRADO DO CALENDÁRIO (PADRÃO OUTLOOK: ‹ | MÊS ANO | › | HOJE) */}
-          <div className="p-3.5 sm:p-4 border-b border-slate-800 bg-slate-950/90 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
+          {/* CABEÇALHO INTEGRADO DO CALENDÁRIO (PADRÃO OUTLOOK: ‹ | MÊS ANO | › | HOJE + STATUS NO TOPO) */}
+          <div className="p-3 sm:p-3.5 border-b border-slate-800 bg-slate-950/90 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
             {/* Controles de Navegação: ‹ | MÊS ANO | › | HOJE */}
             <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
               {/* Seta Mês Anterior ‹ */}
               <button
                 type="button"
                 onClick={handlePrevMonth}
-                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition shadow-2xs cursor-pointer"
+                className="p-1.5 sm:p-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition shadow-2xs cursor-pointer"
                 title="Mês Anterior"
               >
-                <ChevronLeft size={20} />
+                <ChevronLeft size={18} />
               </button>
 
               {/* MÊS E ANO JUNTOS COM BASTANTE DESTAQUE: OUTUBRO 2026 */}
               <div className="flex items-center gap-2 px-1">
-                <h2 className="text-lg sm:text-2xl font-black text-white uppercase tracking-wider font-sans">
+                <h2 className="text-base sm:text-xl font-black text-white uppercase tracking-wider font-sans">
                   {MESES_NOMES[selectedMonth]} {selectedYear}
                 </h2>
 
@@ -428,7 +429,7 @@ export const FogPublicCalendarView: React.FC = () => {
                   <select
                     value={selectedYear}
                     onChange={e => setSelectedYear(Number(e.target.value))}
-                    className="bg-slate-800 border border-slate-700 text-white text-xs font-black font-mono px-2 py-1 rounded-lg outline-none cursor-pointer"
+                    className="bg-slate-800 border border-slate-700 text-white text-xs font-black font-mono px-2 py-1 rounded outline-none cursor-pointer"
                     title="Selecionar Ano"
                   >
                     {availableYears.map(yr => (
@@ -444,28 +445,38 @@ export const FogPublicCalendarView: React.FC = () => {
               <button
                 type="button"
                 onClick={handleNextMonth}
-                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition shadow-2xs cursor-pointer"
+                className="p-1.5 sm:p-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition shadow-2xs cursor-pointer"
                 title="Próximo Mês"
               >
-                <ChevronRight size={20} />
+                <ChevronRight size={18} />
               </button>
 
               {/* Botão HOJE */}
               <button
                 type="button"
                 onClick={handleGoToday}
-                className="ml-1 px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition shadow-2xs cursor-pointer flex items-center gap-1.5"
+                className="ml-1 px-3 py-1.5 rounded text-xs font-black uppercase tracking-wider bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition shadow-2xs cursor-pointer flex items-center gap-1.5"
               >
-                <CalendarIcon size={14} className="text-amber-500" />
+                <CalendarIcon size={13} className="text-amber-500" />
                 <span>Hoje</span>
               </button>
             </div>
 
-            {/* Resumo do Período */}
-            <div className="flex items-center gap-2 text-xs font-medium text-slate-400 justify-end shrink-0">
-              <span>Programações no mês:</span>
-              <span className="font-mono font-black text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-md border border-amber-500/20">
-                {mesAtualEvents.length} serviço{mesAtualEvents.length !== 1 ? 's' : ''}
+            {/* STATUS SUBIRAM PARA O TOPO */}
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap text-xs select-none justify-end shrink-0">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-blue-500/40 bg-blue-500/10 text-blue-300 font-bold text-[10px] uppercase tracking-wider">
+                <span className="w-1.5 h-1.5 rounded-full bg-blue-400"></span>
+                <span>Agendado</span>
+              </span>
+
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-amber-500/40 bg-amber-500/10 text-amber-300 font-bold text-[10px] uppercase tracking-wider">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                <span>Pendente</span>
+              </span>
+
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 font-bold text-[10px] uppercase tracking-wider">
+                <CheckCircle2 size={11} className="text-emerald-400" />
+                <span>Realizado</span>
               </span>
             </div>
           </div>
@@ -482,7 +493,7 @@ export const FogPublicCalendarView: React.FC = () => {
               <div className="space-y-4">
                 
                 {/* 1. MINI CALENDÁRIO AUXILIAR (Navegador de Datas do Outlook) */}
-                <div className="bg-slate-900/90 rounded-xl border border-slate-800 p-3 shadow-xs">
+                <div className="bg-slate-900/90 rounded-md border border-slate-800 p-3 shadow-xs">
                   {/* Cabeçalho do Mini Calendário */}
                   <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-800">
                     <span className="text-xs font-black uppercase tracking-wider text-slate-200 font-sans">
@@ -548,7 +559,7 @@ export const FogPublicCalendarView: React.FC = () => {
                 </div>
 
                 {/* 2. AGENDA DA DATA SELECIONADA */}
-                <div className="bg-slate-900/90 rounded-xl border border-slate-800 p-3.5 shadow-xs space-y-3">
+                <div className="bg-slate-900/90 rounded-md border border-slate-800 p-3.5 shadow-xs space-y-3">
                   {/* Cabeçalho da Agenda do Dia */}
                   <div className="flex items-center justify-between pb-2 border-b border-slate-800">
                     <div className="flex items-center gap-2">
@@ -807,49 +818,32 @@ export const FogPublicCalendarView: React.FC = () => {
         </div>
 
         {/* =========================================================================
-            3. LEGENDA DOS TIPOS DE SERVIÇO E STATUS (ABAIXO DO CALENDÁRIO)
+            3. LEGENDA DOS TIPOS DE SERVIÇO (CANTO INFERIOR ESQUERDO)
            ========================================================================= */}
-        <section className="bg-slate-900/90 rounded-2xl border border-slate-800 p-3.5 sm:p-4 shadow-md flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
+        <section className="bg-slate-900/90 rounded-md border border-slate-800 p-3 shadow-md flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <span className="text-[11px] font-black text-slate-400 uppercase tracking-wider font-mono mr-1">
               SERVIÇOS:
             </span>
 
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#6b1426] text-white font-bold text-[11px] border border-[#8c1d34] shadow-xs">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#6b1426] text-white font-bold text-[11px] border border-[#8c1d34] shadow-xs">
               {renderServiceIcon('Dedetização — Armazém e Portaria', 13)}
               Dedetização — Armazém e Portaria
             </span>
 
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1e3a8a] text-white font-bold text-[11px] border border-blue-500/50 shadow-xs">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#1e3a8a] text-white font-bold text-[11px] border border-blue-500/50 shadow-xs">
               {renderServiceIcon('Dedetização — Escritório', 13)}
               Dedetização — Escritório
             </span>
 
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#334155] text-white font-bold text-[11px] border border-slate-500 shadow-xs">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#334155] text-white font-bold text-[11px] border border-slate-500 shadow-xs">
               {renderServiceIcon('FOG / Termonebulização — Armazém', 13)}
-              FOG / Termonebulização — Armazém
+              FOG — Armazém
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <span className="text-[11px] font-black text-slate-400 uppercase tracking-wider font-mono mr-1">
-              STATUS:
-            </span>
-
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-blue-500/20 text-blue-300 border border-blue-500/40 font-bold text-[10px] uppercase">
-              <span className="w-1.5 h-1.5 rounded-full bg-blue-400"></span>
-              Agendado
-            </span>
-
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold text-[10px] uppercase">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
-              Pendente
-            </span>
-
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold text-[10px] uppercase">
-              <CheckCircle2 size={12} className="text-emerald-400" />
-              Realizado
-            </span>
+          <div className="text-[11px] text-slate-400 font-mono hidden sm:block">
+            {applications.length > 0 ? `${applications.length} agendamento${applications.length > 1 ? 's' : ''}` : 'Nenhum agendamento cadastrado'}
           </div>
         </section>
 
@@ -858,7 +852,7 @@ export const FogPublicCalendarView: React.FC = () => {
            ========================================================================= */}
         {selectedEvent && (
           <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-slate-900 rounded-2xl border border-slate-800 shadow-2xl max-w-lg w-full overflow-hidden">
+            <div className="bg-slate-900 rounded-md border border-slate-800 shadow-2xl max-w-lg w-full overflow-hidden">
               <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950">
                 <div className="flex items-center gap-2.5">
                   <div className="p-2 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30">

@@ -8,7 +8,7 @@ import {
   batchSaveFogApplicationsToTurso
 } from '../../services/tursoService';
 
-const CACHE_KEY = 'capri_nexus_fog_applications_cache_v1';
+const CACHE_KEY = 'capri_nexus_fog_applications_cache_v3';
 
 export function useTursoFogApplications(options: { isPublic?: boolean } = {}) {
   const [applications, setApplications] = useState<FogApplication[]>(() => {
@@ -16,12 +16,12 @@ export function useTursoFogApplications(options: { isPublic?: boolean } = {}) {
       const cached = localStorage.getItem(CACHE_KEY);
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
+        if (Array.isArray(parsed)) {
+          return parsed.filter((a: any) => !String(a.id).startsWith('fog-2026-'));
         }
       }
     } catch {}
-    return INITIAL_FOG_APPLICATIONS;
+    return [];
   });
 
   const [loading, setLoading] = useState<boolean>(true);
@@ -33,16 +33,22 @@ export function useTursoFogApplications(options: { isPublic?: boolean } = {}) {
       if (!isMounted.current) return;
 
       if (tursoData && tursoData.length > 0) {
-        setApplications(tursoData);
+        // Filtra e limpa registros fictícios/mock que possam ter sido gravados anteriormente
+        const realData = tursoData.filter((a: any) => !String(a.id).startsWith('fog-2026-'));
+        const mockItems = tursoData.filter((a: any) => String(a.id).startsWith('fog-2026-'));
+        if (mockItems.length > 0) {
+          mockItems.forEach((m: any) => {
+            deleteFogApplicationFromTurso(m.id).catch(() => {});
+          });
+        }
+        setApplications(realData);
         try {
-          localStorage.setItem(CACHE_KEY, JSON.stringify(tursoData));
+          localStorage.setItem(CACHE_KEY, JSON.stringify(realData));
         } catch {}
-      } else if (!options.isPublic) {
-        // Se a base do Turso estiver vazia e estivermos no modo administrativo, inicializa com os dados oficiais
-        await batchSaveFogApplicationsToTurso(INITIAL_FOG_APPLICATIONS);
-        setApplications(INITIAL_FOG_APPLICATIONS);
+      } else {
+        setApplications([]);
         try {
-          localStorage.setItem(CACHE_KEY, JSON.stringify(INITIAL_FOG_APPLICATIONS));
+          localStorage.setItem(CACHE_KEY, JSON.stringify([]));
         } catch {}
       }
     } catch (err) {

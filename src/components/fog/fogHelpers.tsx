@@ -147,16 +147,19 @@ export function isUpcomingApplication(app: FogApplication, hojeIso: string): boo
 }
 
 export const CLOUD_PUBLIC_APP_URL = 'https://caprinexus.web.app';
+export const FOG_PUBLIC_ACCESS_TOKEN = 'view_public_termonebulizacao_2026';
 
 /**
  * Gera a URL oficial de compartilhamento público na nuvem (nunca exibe localhost)
+ * Concede acesso direto de visualização segura ao prestador de serviços sem necessidade de login.
  */
 export function getPublicCalendarShareUrl(): string {
+  const tokenQuery = `token=${FOG_PUBLIC_ACCESS_TOKEN}`;
   if (typeof window !== 'undefined') {
     const origin = window.location.origin;
     if (origin && !origin.includes('localhost') && !origin.includes('127.0.0.1')) {
-      return `${origin}/#/calendario-pragas`;
+      return `${origin}/#/calendario-pragas?${tokenQuery}`;
     }
   }
-  return `${CLOUD_PUBLIC_APP_URL}/#/calendario-pragas`;
+  return `${CLOUD_PUBLIC_APP_URL}/#/calendario-pragas?${tokenQuery}`;
 }
