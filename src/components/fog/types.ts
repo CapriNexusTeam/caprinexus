@@ -6,27 +6,33 @@ export type FogMethod =
   | 'PULVERIZAÇÃO RESIDUAL'
   | 'EXPURGO / FUMIGAÇÃO COM FOSFINA';
 
+export type FogServiceType = 
+  | 'Dedetização — Armazém e Portaria'
+  | 'Dedetização — Escritório'
+  | 'FOG / Termonebulização — Armazém';
+
 export interface FogApplication {
   id: string;
   data: string; // YYYY-MM-DD
   mes: number; // 1 a 12
   ano: number;
-  galpaoSetor: string;
-  volumeM3: number;
-  metodo: FogMethod;
-  produtoQuimico: string;
-  loteProduto: string;
+  tipoServico?: FogServiceType;
+  galpaoSetor?: string;
+  volumeM3?: number;
+  metodo?: FogMethod;
+  produtoQuimico?: string;
+  loteProduto?: string;
   validadeProduto?: string;
   registroMapa?: string;
-  dosagem: string;
-  volumeCaldaLitros: number;
-  carreador: string; // ex: Óleo Mineral Agrícola
-  responsavelTecnico: string;
-  aplicador: string;
-  empresaExecutora: string;
+  dosagem?: string;
+  volumeCaldaLitros?: number;
+  carreador?: string; // ex: Óleo Mineral Agrícola
+  responsavelTecnico?: string;
+  aplicador?: string;
+  empresaExecutora?: string;
   status: 'REALIZADO' | 'AGENDADO' | 'PENDENTE' | 'CANCELADO';
-  tempoVedacaoHoras: number;
-  tempoExaustaoHoras: number;
+  tempoVedacaoHoras?: number;
+  tempoExaustaoHoras?: number;
   horaInicio?: string;
   horaTermino?: string;
   horaReentrada?: string;
@@ -35,6 +41,7 @@ export interface FogApplication {
   eficaciaAvaliada?: number; // %
   observacoes?: string;
   ordemServico?: string;
+  dataRealizacao?: string;
 }
 
 export interface FogPestTrap {

@@ -140,15 +140,15 @@ export const FogModuleView: React.FC = () => {
       <ModuleContainer className="relative z-10">
         {/* Banner Homologado */}
         <ModuleBanner
-          title="Termonebulização"
-          subtitle="Cronograma mestre e calendário de desinfestação e controle preventivo de pragas."
+          title="CALENDÁRIO DE TERMO NEBULIZAÇÃO E DESINFECÇÃO"
+          subtitle="Planejamento e controle operacional de desinfecção e termonebulização."
           badgeText={`${FOG_DOCUMENT_CODE} (${FOG_DOCUMENT_REV})`}
-          icon={<Flame size={24} />}
+          icon={<CalendarDays size={24} />}
           themeColor="amber"
           backgroundImage="/fog_desinfestacao_bg.jpg?v=1"
         />
 
-        {/* Tab Content: Foco exclusivo no Calendário e Cronograma */}
+        {/* Tab Content: Calendário Operacional Real */}
         <div className="w-full mt-4 sm:mt-6">
           <FogCalendarioOutlookTab
             applications={applications}
