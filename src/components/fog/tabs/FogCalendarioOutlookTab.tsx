@@ -145,6 +145,13 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
     return lista;
   }, [applications, hojeIso]);
 
+  // Aplicações com data atingida pendentes de confirmação (LEMBRETE DE PENDÊNCIAS)
+  const aplicacoesPendentesConfirmacao = useMemo(() => {
+    return applications
+      .filter(app => Boolean(app.data) && app.data <= hojeIso && app.status !== 'REALIZADO' && app.status !== 'CANCELADO')
+      .sort((a, b) => b.data.localeCompare(a.data));
+  }, [applications, hojeIso]);
+
   useEffect(() => {
     proximosLembretes.forEach(item => {
       const storageKey = `fog_notif_${item.app.id}_${item.diffDias}_${hojeIso}`;
@@ -169,18 +176,14 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  // Formulário Enxuto de Novo Agendamento (5 Campos Obrigatórios/Essenciais)
+  // Formulário Enxuto de Novo Agendamento (3 Campos: Data, Tipo de Serviço, Observações)
   const [newFormData, setNewFormData] = useState<{
     data: string;
-    horaInicio: string;
-    horaTermino: string;
     tipoServico: FogServiceType;
     observacoes: string;
   }>({
     data: hojeIso,
-    horaInicio: '18:00',
-    horaTermino: '20:30',
-    tipoServico: 'FOG / Termonebulização — Armazém',
+    tipoServico: 'Dedetização — Armazém e Portaria',
     observacoes: ''
   });
 
@@ -415,15 +418,13 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
     const targetDate = prefillDate || selectedDateIso || hojeIso;
     setNewFormData({
       data: targetDate,
-      horaInicio: '18:00',
-      horaTermino: '20:30',
-      tipoServico: 'FOG / Termonebulização — Armazém',
+      tipoServico: 'Dedetização — Armazém e Portaria',
       observacoes: ''
     });
     setIsNewModalOpen(true);
   };
 
-  // Salvar Novo Agendamento
+  // Salvar Novo Agendamento (Apenas Data, Tipo de Serviço e Observações)
   const handleSaveNewAgendamento = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newFormData.data) return;
@@ -434,9 +435,9 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
       mes,
       ano,
       tipoServico: newFormData.tipoServico,
-      galpaoSetor: newFormData.tipoServico.includes('Escritório') ? 'Escritório Administrativo' : 'Armazém Geral',
-      horaInicio: newFormData.horaInicio || '18:00',
-      horaTermino: newFormData.horaTermino || '20:30',
+      galpaoSetor: newFormData.tipoServico.includes('Escritório') ? 'Escritório Administrativo' : 'Armazém Geral e Portaria',
+      horaInicio: '18:00',
+      horaTermino: '20:30',
       status: 'AGENDADO',
       observacoes: newFormData.observacoes.trim()
     };
@@ -531,12 +532,58 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
 
   return (
     <div className="space-y-4">
+      {/* 7. LEMBRETE DE PENDÊNCIAS (Aplicações com data atingida pendentes de confirmação) */}
+      {aplicacoesPendentesConfirmacao.length > 0 && !isReadOnly && (
+        <div className="p-3.5 sm:p-4 rounded-xl bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/15 shadow-[0_0_20px_rgba(245,158,11,0.18)] flex flex-col md:flex-row items-start md:items-center justify-between gap-3 animate-pulse">
+          <div className="flex items-start sm:items-center gap-3">
+            <span className="p-2 rounded-lg bg-amber-500/20 text-amber-600 dark:text-amber-400 shrink-0">
+              <AlertCircle size={20} className="animate-pulse" />
+            </span>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h4 className="text-xs sm:text-sm font-black text-amber-600 dark:text-amber-400 uppercase tracking-wider">
+                  LEMBRETES / APLICAÇÕES PENDENTES DE CONFIRMAÇÃO
+                </h4>
+                <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 font-mono text-[10px] font-black">
+                  {aplicacoesPendentesConfirmacao.length} {aplicacoesPendentesConfirmacao.length === 1 ? 'pendente' : 'pendentes'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">
+                Há aplicações com data atingida aguardando sua validação interna. Clique para confirmar a realização:
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap w-full md:w-auto">
+            {aplicacoesPendentesConfirmacao.slice(0, 4).map(app => (
+              <button
+                key={app.id}
+                type="button"
+                onClick={() => {
+                  setSelectedDateIso(app.data);
+                  setSelectedEvent(app);
+                  setIsDetailModalOpen(true);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-white/80 dark:bg-slate-900/90 hover:bg-amber-500 hover:text-slate-950 text-slate-800 dark:text-slate-200 text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer group"
+                title={`Clique para revisar e confirmar: ${app.data}`}
+              >
+                <span className="font-mono text-amber-600 dark:text-amber-400 group-hover:text-slate-950">
+                  {app.data.split('-').reverse().slice(0, 2).join('/')}
+                </span>
+                <span className="truncate max-w-[140px] font-semibold">{normalizarTipoServico(app)}</span>
+                <CheckCircle2 size={13} className="text-emerald-500 group-hover:text-slate-950 shrink-0" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Alerta de Lembretes Automáticos dos próximos 2 dias */}
       {proximosLembretes.length > 0 && !isReadOnly && (
-        <div className="p-3 sm:p-3.5 rounded-2xl bg-amber-500/10 dark:bg-amber-950/40 border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 shadow-xs">
+        <div className="p-3 sm:p-3.5 rounded-xl bg-amber-500/10 dark:bg-amber-950/30 shadow-[0_0_15px_rgba(245,158,11,0.12)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <span className="p-1.5 rounded-lg bg-amber-500/20 text-amber-500 shrink-0">
-              <Bell size={18} className="animate-bounce" />
+              <Bell size={18} className="animate-pulse" />
             </span>
             <div>
               <h4 className="text-xs font-bold text-amber-500 uppercase tracking-wide">
@@ -789,18 +836,18 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                             setSelectedEvent(ev);
                             setIsDetailModalOpen(true);
                           }}
-                          className={`p-2.5 rounded border text-xs transition-all shadow-xs cursor-pointer hover:scale-[1.02] ${
+                          className={`p-2.5 rounded-lg text-xs transition-all shadow-xs cursor-pointer hover:scale-[1.01] ${
                             statusVisual === 'REALIZADO'
                               ? `${cfg.bgSolid} ${cfg.textSolid} border ${cfg.borderSolid}`
                               : statusVisual === 'PENDENTE'
-                              ? 'bg-orange-600/90 text-white border-orange-500'
-                              : 'bg-blue-600/90 text-white border-blue-500'
-                          } ${isUpcoming ? 'ring-2 ring-amber-400 animate-pulse' : ''}`}
+                              ? 'bg-amber-600 text-white border border-amber-400/60'
+                              : `${cfg.bgSolid} ${cfg.textSolid} border ${cfg.borderSolid}`
+                          } ${isUpcoming && statusVisual !== 'REALIZADO' ? 'shadow-[0_0_12px_rgba(245,158,11,0.35)] animate-pulse' : ''}`}
                         >
                           <div className="flex items-center justify-between gap-1 mb-1">
                             <span className="font-mono font-bold text-[11px] opacity-90 flex items-center gap-1">
-                              <Clock size={11} className="opacity-75" />
-                              {ev.horaInicio || '18:00'} às {ev.horaTermino || '20:30'}
+                              <CalendarDays size={11} className="opacity-75" />
+                              {ev.data.split('-').reverse().join('/')}
                             </span>
                             {statusVisual === 'REALIZADO' ? (
                               <span className="inline-flex items-center gap-0.5 text-[9px] font-black uppercase text-emerald-300">
@@ -808,7 +855,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                                 <span>OK</span>
                               </span>
                             ) : (
-                              <span className="text-[9px] font-black uppercase bg-black/25 px-1.5 py-0.5 rounded">
+                              <span className="text-[9px] font-black uppercase bg-black/30 px-1.5 py-0.5 rounded text-amber-300">
                                 {ev.status}
                               </span>
                             )}
@@ -818,13 +865,6 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                             {renderServiceIcon(tipo, 14, 'shrink-0')}
                             <span className="truncate">{cfg.label || tipo}</span>
                           </div>
-
-                          {ev.galpaoSetor && (
-                            <div className="text-[10px] opacity-85 mt-1 flex items-center gap-1">
-                              <MapPin size={10} className="shrink-0" />
-                              <span className="truncate">{ev.galpaoSetor}</span>
-                            </div>
-                          )}
                         </div>
                       );
                     })
@@ -855,19 +895,19 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                   </span>
                 </div>
                 <div className="space-y-1.5 text-xs">
-                  <div className="flex items-center gap-2 p-1.5 rounded bg-[#6b1426] text-white font-bold text-[11px] border border-[#8c1d34] shadow-2xs">
+                  <div className="flex items-center gap-2 p-2 rounded-lg bg-gradient-to-r from-rose-800 via-rose-900 to-rose-950 text-white font-bold text-[11px] border border-rose-400/60 shadow-xs">
                     {renderServiceIcon('Dedetização — Armazém e Portaria', 14, 'text-rose-200 shrink-0')}
                     <span className="truncate">Dedetização — Armazém e Portaria</span>
                   </div>
 
-                  <div className="flex items-center gap-2 p-1.5 rounded bg-[#1e3a8a] text-white font-bold text-[11px] border border-blue-500/50 shadow-2xs">
+                  <div className="flex items-center gap-2 p-2 rounded-lg bg-gradient-to-r from-blue-700 via-blue-800 to-indigo-950 text-white font-bold text-[11px] border border-blue-400/60 shadow-xs">
                     {renderServiceIcon('Dedetização — Escritório', 14, 'text-blue-200 shrink-0')}
                     <span className="truncate">Dedetização — Escritório</span>
                   </div>
 
-                  <div className="flex items-center gap-2 p-1.5 rounded bg-[#334155] text-white font-bold text-[11px] border border-slate-500 shadow-2xs">
-                    {renderServiceIcon('FOG / Termonebulização — Armazém', 14, 'text-amber-300 shrink-0')}
-                    <span className="truncate">FOG — Armazém</span>
+                  <div className="flex items-center gap-2 p-2 rounded-lg bg-gradient-to-r from-slate-800 via-slate-900 to-zinc-950 text-white font-bold text-[11px] border border-amber-500/50 shadow-xs">
+                    {renderServiceIcon('FOG — Armazém (Termonebulização)', 14, 'text-amber-400 shrink-0')}
+                    <span className="truncate">FOG — Armazém (Termonebulização)</span>
                   </div>
                 </div>
               </div>
@@ -908,11 +948,14 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
             {/* GRADE DE DIAS DO MÊS */}
             <div className="grid grid-cols-7 divide-x divide-y divide-slate-200 dark:divide-slate-800/80 flex-1">
               {calendarDays.map((dia, index) => {
-                const hasEvents = dia.events.length > 0;
                 const isPrimeiroDia = dia.dayNumber === 1;
                 const rotuloDia = isPrimeiroDia 
                   ? `${MESES_NOMES[dia.month].substring(0, 3)} 1` 
                   : (dia.dayNumber < 10 ? `0${dia.dayNumber}` : dia.dayNumber);
+
+                const hasUpcoming = dia.events.some(ev => isUpcomingApplication(ev, hojeIso) && ev.status !== 'REALIZADO');
+                const hasPending = dia.events.some(ev => Boolean(ev.data) && ev.data <= hojeIso && ev.status !== 'REALIZADO');
+                const isImportantDay = hasUpcoming || hasPending;
 
                 return (
                   <div
@@ -923,11 +966,13 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                         handleOpenNewAgendamento(dia.dateIso);
                       }
                     }}
-                    className={`min-h-[120px] sm:min-h-[135px] lg:min-h-[145px] p-2 flex flex-col justify-between transition-all relative cursor-pointer group ${
+                    className={`min-h-[120px] sm:min-h-[135px] lg:min-h-[145px] p-2 flex flex-col justify-between transition-all relative overflow-hidden cursor-pointer group ${
                       dia.isSelected
                         ? 'ring-2 ring-amber-500 bg-amber-500/[0.08] dark:bg-amber-500/[0.12] z-10 shadow-md'
                         : !dia.isCurrentMonth
                         ? 'bg-slate-50/40 dark:bg-slate-950/30 opacity-40'
+                        : isImportantDay
+                        ? 'border border-amber-500/40 shadow-[inset_0_0_12px_rgba(245,158,11,0.08)] bg-amber-500/[0.02]'
                         : dia.feriadoNome
                         ? 'bg-rose-500/[0.04] dark:bg-rose-950/25 hover:bg-rose-500/[0.08]'
                         : dia.isDomingo
@@ -938,113 +983,109 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                     } ${dia.isHoje && !dia.isSelected ? 'border-t-2 border-t-amber-500' : ''}`}
                     title={`Clique para selecionar ${dia.dayNumber}/${dia.month + 1}/${dia.year}`}
                   >
-                    {/* Linha Superior da Célula: Número do Dia + Indicador Hoje / Feriado */}
-                    <div className="flex items-center justify-between gap-1">
-                      <div className="flex items-center gap-1.5">
-                        {dia.isHoje ? (
-                          <div className="flex items-center gap-1">
-                            <span className="text-xs sm:text-sm font-black font-mono leading-none rounded-md px-1.5 py-0.5 bg-amber-500 text-slate-950 shadow-xs">
+                    {/* 8. Número do dia em marca d'água centralizado e sutil */}
+                    <span 
+                      aria-hidden="true" 
+                      className="absolute inset-0 flex items-center justify-center text-4xl sm:text-5xl font-black font-mono select-none pointer-events-none opacity-[0.06] dark:opacity-[0.09] text-slate-900 dark:text-white"
+                    >
+                      {dia.dayNumber}
+                    </span>
+
+                    {/* Conteúdo da Célula com z-index acima da marca d'água */}
+                    <div className="relative z-10 flex flex-col justify-between h-full">
+                      {/* Linha Superior: Indicador da Data / Hoje (Sem DOM / SÁB repetidos) */}
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-center gap-1.5">
+                          {dia.isHoje ? (
+                            <div className="flex items-center gap-1">
+                              <span className="text-xs sm:text-sm font-black font-mono leading-none rounded-md px-1.5 py-0.5 bg-amber-500 text-slate-950 shadow-xs">
+                                {rotuloDia}
+                              </span>
+                              <span className="text-[8px] font-black uppercase tracking-wider text-amber-500 px-1 py-0.2 bg-amber-500/10 rounded font-mono">
+                                HOJE
+                              </span>
+                            </div>
+                          ) : (
+                            <span
+                              className={`text-xs sm:text-sm font-black font-mono leading-none rounded-md px-1 py-0.5 ${
+                                dia.isSelected
+                                  ? 'text-amber-500 font-black'
+                                  : dia.feriadoNome || dia.isDomingo
+                                  ? 'text-rose-500 dark:text-rose-400 font-black'
+                                  : dia.isSabado
+                                  ? 'text-amber-500 dark:text-amber-400 font-black'
+                                  : 'text-slate-800 dark:text-slate-200'
+                              }`}
+                            >
                               {rotuloDia}
                             </span>
-                            <span className="text-[8px] font-black uppercase tracking-wider text-amber-500 px-1 py-0.2 bg-amber-500/10 rounded">
-                              HOJE
-                            </span>
-                          </div>
-                        ) : (
-                          <span
-                            className={`text-xs sm:text-sm font-black font-mono leading-none rounded-md px-1 py-0.5 ${
-                              dia.isSelected
-                                ? 'text-amber-500 font-black'
-                                : dia.feriadoNome || dia.isDomingo
-                                ? 'text-rose-500 dark:text-rose-400 font-black'
-                                : dia.isSabado
-                                ? 'text-amber-500 dark:text-amber-400 font-black'
-                                : 'text-slate-800 dark:text-slate-200'
-                            }`}
-                          >
-                            {rotuloDia}
-                          </span>
-                        )}
+                          )}
+                        </div>
                       </div>
 
-                      {/* Rótulo de Fim de Semana */}
-                      {dia.isDomingo && !dia.feriadoNome && (
-                        <span className="text-[9px] font-bold text-rose-500/70 dark:text-rose-400/60 uppercase">
-                          DOM
-                        </span>
+                      {/* Feriado quando existir */}
+                      {dia.feriadoNome && (
+                        <div
+                          className="w-full my-1 px-1.5 py-0.5 rounded bg-rose-500/15 dark:bg-rose-950/70 border border-rose-500/40 text-rose-700 dark:text-rose-200 text-[9px] sm:text-[10px] font-black uppercase tracking-wider flex items-center gap-1 truncate shadow-2xs select-none"
+                          title={`Feriado: ${dia.feriadoNome}`}
+                        >
+                          <span className="text-[10px] shrink-0">🚩</span>
+                          <span className="truncate">{dia.feriadoNome}</span>
+                        </div>
                       )}
-                      {dia.isSabado && !dia.feriadoNome && (
-                        <span className="text-[9px] font-bold text-amber-500/70 dark:text-amber-400/60 uppercase">
-                          SÁB
-                        </span>
+
+                      {/* Eventos / Compromissos dentro da Célula */}
+                      <div className="space-y-1 my-1 overflow-hidden">
+                        {dia.events.map(ev => {
+                          const tipo = normalizarTipoServico(ev);
+                          const cfg = SERVICE_CONFIG[tipo];
+                          const statusVisual = getEventStatusVisual(ev);
+                          const isUpcoming = isUpcomingApplication(ev, hojeIso);
+
+                          return (
+                            <div
+                              key={ev.id}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleSelectDate(dia.dateIso);
+                                setSelectedEvent(ev);
+                                setIsDetailModalOpen(true);
+                              }}
+                              className={`px-2 py-1 rounded text-[11px] font-semibold transition-all shadow-2xs truncate flex items-center justify-between gap-1 cursor-pointer group/ev hover:translate-x-0.5 ${
+                                statusVisual === 'REALIZADO'
+                                  ? `${cfg.bgSolid} ${cfg.textSolid} border ${cfg.borderSolid}`
+                                  : statusVisual === 'PENDENTE'
+                                  ? 'bg-amber-600 text-white border border-amber-400/60'
+                                  : `${cfg.bgSolid} ${cfg.textSolid} border ${cfg.borderSolid}`
+                              } ${isUpcoming && statusVisual !== 'REALIZADO' ? 'shadow-[0_0_10px_rgba(245,158,11,0.35)] animate-pulse' : ''} hover:brightness-110`}
+                              title={`${tipo} (${statusVisual})`}
+                            >
+                              <span className="truncate flex items-center gap-1.5">
+                                {renderServiceIcon(tipo, 11, 'shrink-0 opacity-90')}
+                                <span className="truncate font-bold">
+                                  {cfg.shortLabel || tipo}
+                                </span>
+                              </span>
+
+                              {statusVisual === 'REALIZADO' && (
+                                <CheckCircle2 size={11} className="shrink-0 text-emerald-300" />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Indicador de Seleção / Clique */}
+                      {dia.isSelected ? (
+                        <div className="text-[9px] font-black uppercase text-amber-500 tracking-wider text-right">
+                          ● Selecionado
+                        </div>
+                      ) : (
+                        <div className="text-[9px] text-amber-600/0 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors text-right font-bold">
+                          {!isReadOnly ? '+ Agendar' : ''}
+                        </div>
                       )}
                     </div>
-
-                    {/* Destaque Claro de Feriado Nacional */}
-                    {dia.feriadoNome && (
-                      <div
-                        className="w-full my-1 px-1.5 py-0.5 rounded bg-rose-500/15 dark:bg-rose-950/70 border border-rose-500/40 text-rose-700 dark:text-rose-200 text-[9px] sm:text-[10px] font-black uppercase tracking-wider flex items-center gap-1 truncate shadow-2xs select-none"
-                        title={`Feriado: ${dia.feriadoNome}`}
-                      >
-                        <span className="text-[10px] shrink-0">🚩</span>
-                        <span className="truncate">FERIADO • {dia.feriadoNome}</span>
-                      </div>
-                    )}
-
-                    {/* Eventos / Compromissos dentro da Célula (Estilo Outlook Compacto) */}
-                    <div className="space-y-1 my-1 overflow-hidden">
-                      {dia.events.map(ev => {
-                        const tipo = normalizarTipoServico(ev);
-                        const cfg = SERVICE_CONFIG[tipo];
-                        const statusVisual = getEventStatusVisual(ev);
-                        const isUpcoming = isUpcomingApplication(ev, hojeIso);
-
-                        return (
-                          <div
-                            key={ev.id}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleSelectDate(dia.dateIso);
-                              setSelectedEvent(ev);
-                              setIsDetailModalOpen(true);
-                            }}
-                            className={`px-1.5 py-1 rounded-md text-[11px] font-semibold transition-all shadow-2xs truncate flex items-center justify-between gap-1 cursor-pointer ${
-                              statusVisual === 'REALIZADO'
-                                ? `${cfg.bgSolid} ${cfg.textSolid} border ${cfg.borderSolid}`
-                                : statusVisual === 'PENDENTE'
-                                ? 'bg-orange-600/90 text-white border border-orange-500'
-                                : 'bg-blue-600/90 text-white border border-blue-500'
-                            } ${isUpcoming ? 'ring-2 ring-amber-400 animate-pulse' : ''} hover:scale-[1.01] hover:brightness-110`}
-                            title={`${ev.horaInicio || '18:00'} • ${tipo} (${ev.status})`}
-                          >
-                            <span className="truncate flex items-center gap-1">
-                              {renderServiceIcon(tipo, 11, 'shrink-0 opacity-90')}
-                              <span className="font-mono text-[10px] font-bold opacity-90">
-                                {ev.horaInicio ? ev.horaInicio.substring(0, 5) : '18:00'}
-                              </span>
-                              <span className="truncate font-bold">
-                                {cfg.shortLabel || tipo}
-                              </span>
-                            </span>
-
-                            {statusVisual === 'REALIZADO' && (
-                              <CheckCircle2 size={10} className="shrink-0 text-emerald-300" />
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* Indicador de Seleção / Clique */}
-                    {dia.isSelected ? (
-                      <div className="text-[9px] font-black uppercase text-amber-500 tracking-wider text-right">
-                        ● Selecionado
-                      </div>
-                    ) : (
-                      <div className="text-[9px] text-amber-600/0 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors text-right font-bold">
-                        {!isReadOnly ? '+ Agendar' : ''}
-                      </div>
-                    )}
                   </div>
                 );
               })}
@@ -1055,11 +1096,11 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
     </div>
 
       {/* =========================================================================
-          MODAL DE DETALHES RÁPIDOS DO EVENTO (QUICK VIEW OUTLOOK)
+          5. MODAL DE DETALHES DA APLICAÇÃO (CONFORME ESPECIFICAÇÃO DIRETA)
          ========================================================================= */}
       {isDetailModalOpen && selectedEvent && (
         <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-md border border-slate-300 dark:border-slate-800 shadow-2xl max-w-lg w-full overflow-hidden">
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-300 dark:border-slate-800 shadow-2xl max-w-lg w-full overflow-hidden">
             {(() => {
               const tipo = normalizarTipoServico(selectedEvent);
               const cfg = SERVICE_CONFIG[tipo];
@@ -1074,9 +1115,6 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                     <h3 className="text-lg font-black leading-tight">
                       {tipo}
                     </h3>
-                    <p className="text-xs opacity-90 mt-0.5">
-                      {selectedEvent.galpaoSetor || 'Armazém e Dependências'}
-                    </p>
                   </div>
 
                   <button
@@ -1090,53 +1128,49 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
               );
             })()}
 
-            <div className="p-5 space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase block mb-0.5">
-                    Data Programada
-                  </span>
-                  <div className="font-mono text-sm font-black text-slate-900 dark:text-white">
-                    {selectedEvent.data.split('-').reverse().join('/')}
-                  </div>
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase block mb-0.5">
-                    Horário da Operação
-                  </span>
-                  <div className="font-mono text-sm font-black text-slate-900 dark:text-white">
-                    {selectedEvent.horaInicio || '18:00'} às {selectedEvent.horaTermino || '20:30'}
-                  </div>
+            <div className="p-5 space-y-3.5 text-xs">
+              {/* Data da Aplicação */}
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
+                <span className="text-[10px] font-bold text-slate-400 uppercase block mb-0.5">
+                  Data da Aplicação
+                </span>
+                <div className="font-mono text-sm font-black text-slate-900 dark:text-white">
+                  {selectedEvent.data.split('-').reverse().join('/')}
                 </div>
               </div>
 
+              {/* Status */}
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] font-bold text-slate-400 uppercase block mb-0.5">
-                    Status da Aplicação
+                    Status
                   </span>
                   <span className="font-bold text-sm text-slate-900 dark:text-white">
-                    {selectedEvent.status === 'REALIZADO' ? 'Realizada' : 'Pendente / Agendada'}
+                    {selectedEvent.status === 'REALIZADO' ? 'Realizado' : (selectedEvent.status === 'PENDENTE' ? 'Pendente' : 'Agendado')}
                   </span>
                 </div>
 
                 {selectedEvent.status === 'REALIZADO' ? (
                   <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 text-xs font-black uppercase flex items-center gap-1.5">
                     <CheckCircle2 size={14} />
-                    Confirmada
+                    Realizado
                   </span>
                 ) : (
-                  <span className="px-3 py-1 rounded-full bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/40 text-xs font-black uppercase">
+                  <span className={`px-3 py-1 rounded-full text-xs font-black uppercase ${
+                    selectedEvent.status === 'PENDENTE' 
+                      ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/40' 
+                      : 'bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/40'
+                  }`}>
                     {selectedEvent.status}
                   </span>
                 )}
               </div>
 
+              {/* Observações quando existir */}
               {selectedEvent.observacoes && (
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
                   <span className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
-                    Observações Registradas
+                    Observação
                   </span>
                   <p className="text-slate-700 dark:text-slate-300 font-medium whitespace-pre-wrap">
                     {selectedEvent.observacoes}
@@ -1145,8 +1179,8 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
               )}
 
               {selectedEvent.dataRealizacao && (
-                <div className="text-[11px] text-slate-400 text-center font-mono pt-1">
-                  Aplicação registrada e concluída em {new Date(selectedEvent.dataRealizacao).toLocaleString('pt-BR')}.
+                <div className="text-[11px] text-emerald-600 dark:text-emerald-400 text-center font-mono pt-1">
+                  ✓ Confirmação realizada em {new Date(selectedEvent.dataRealizacao).toLocaleString('pt-BR')}.
                 </div>
               )}
             </div>
@@ -1190,11 +1224,11 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
       )}
 
       {/* =========================================================================
-          MODAL DE NOVO AGENDAMENTO (5 CAMPOS ESSENCIAIS APENAS)
+          4. MODAL DE NOVO AGENDAMENTO (APENAS DATA, TIPO DE SERVIÇO E OBSERVAÇÕES)
          ========================================================================= */}
       {isNewModalOpen && !isReadOnly && (
         <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-md border border-slate-300 dark:border-slate-800 shadow-2xl max-w-lg w-full overflow-hidden">
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-300 dark:border-slate-800 shadow-2xl max-w-lg w-full overflow-hidden">
             <div className="p-4 sm:p-5 bg-amber-600 text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <CalendarDays size={20} />
@@ -1212,7 +1246,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
             </div>
 
             <form onSubmit={handleSaveNewAgendamento} className="p-5 space-y-4 text-xs">
-              {/* 1. Data */}
+              {/* 1. Data da aplicação */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Data da Aplicação *
@@ -1226,36 +1260,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                 />
               </div>
 
-              {/* 2 & 3. Horário de Início e Término */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Horário de Início *
-                  </label>
-                  <input
-                    type="time"
-                    required
-                    value={newFormData.horaInicio}
-                    onChange={e => setNewFormData(prev => ({ ...prev, horaInicio: e.target.value }))}
-                    className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-700 focus:border-amber-500 rounded-xl text-sm font-mono font-bold text-slate-900 dark:text-white outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Horário de Término *
-                  </label>
-                  <input
-                    type="time"
-                    required
-                    value={newFormData.horaTermino}
-                    onChange={e => setNewFormData(prev => ({ ...prev, horaTermino: e.target.value }))}
-                    className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-700 focus:border-amber-500 rounded-xl text-sm font-mono font-bold text-slate-900 dark:text-white outline-none"
-                  />
-                </div>
-              </div>
-
-              {/* 4. Tipo de Serviço */}
+              {/* 2. Tipo de serviço */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Tipo de Serviço *
@@ -1267,18 +1272,18 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                   className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-700 focus:border-amber-500 rounded-xl text-xs font-bold text-slate-900 dark:text-white outline-none cursor-pointer"
                 >
                   <option value="Dedetização — Armazém e Portaria">
-                    🪳 Dedetização — Armazém e Portaria (Vinho)
+                    Dedetização — Armazém e Portaria
                   </option>
                   <option value="Dedetização — Escritório">
-                    🏢 Dedetização — Escritório (Azul Escuro)
+                    Dedetização — Escritório
                   </option>
-                  <option value="FOG / Termonebulização — Armazém">
-                    🔥 FOG / Termonebulização — Armazém (Cinza Chumbo)
+                  <option value="FOG — Armazém (Termonebulização)">
+                    FOG — Armazém (Termonebulização)
                   </option>
                 </select>
               </div>
 
-              {/* 5. Observações */}
+              {/* 3. Observações */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Observações
@@ -1287,7 +1292,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                   rows={3}
                   value={newFormData.observacoes}
                   onChange={e => setNewFormData(prev => ({ ...prev, observacoes: e.target.value }))}
-                  placeholder="Informações adicionais da aplicação, setor ou recomendações..."
+                  placeholder="Observações da aplicação (opcional)..."
                   className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-700 focus:border-amber-500 rounded-xl text-xs text-slate-900 dark:text-white outline-none resize-none"
                 />
               </div>
@@ -1335,7 +1340,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
             </div>
 
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              Envie este link externo para o prestador de serviços ou parceiros. O link abre diretamente a página oficial de consulta em formato <strong>somente leitura</strong>, sem exigir cadastro ou login, com dados sincronizados em tempo real.
+              Envie este link externo para o prestador de serviços. O link abre diretamente a página exclusiva de consulta em formato <strong>somente leitura</strong>, sem exigir cadastro ou login, com dados sincronizados em tempo real.
             </p>
 
             <div className="space-y-1.5">
@@ -1364,7 +1369,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
             {/* Envio direto por WhatsApp */}
             <div className="pt-2">
               <a
-                href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`Acesse o Calendário de Termonebulização do CAPRI NEXUS: ${cloudShareUrl}`)}`}
+                href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`Acesse o Calendário de Aplicações: ${cloudShareUrl}`)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition"

@@ -29,42 +29,52 @@ export const SERVICE_CONFIG: Record<FogServiceType, {
 }> = {
   'Dedetização — Armazém e Portaria': {
     label: 'Dedetização — Armazém e Portaria',
-    shortLabel: 'Dedetização Armazém',
-    bgSolid: 'bg-[#6b1426]',
+    shortLabel: 'Dedetização — Armazém e Portaria',
+    bgSolid: 'bg-gradient-to-r from-rose-800 via-rose-900 to-rose-950',
     textSolid: 'text-white',
-    borderSolid: 'border-[#8c1d34]',
-    badgeClass: 'bg-[#6b1426] text-white border border-[#8c1d34]/60',
-    dotColor: '#e11d48',
+    borderSolid: 'border-rose-400/60',
+    badgeClass: 'bg-rose-950 text-rose-200 border border-rose-500/50 shadow-xs',
+    dotColor: '#f43f5e',
     iconName: 'bug'
   },
-  'Dedetização Escritório & Fog Armazém': {
-    label: 'Dedetização Escritório & Fog Armazém',
-    shortLabel: 'Escritório & Fog',
-    bgSolid: 'bg-[#1e3a8a]',
+  'Dedetização — Escritório': {
+    label: 'Dedetização — Escritório',
+    shortLabel: 'Dedetização — Escritório',
+    bgSolid: 'bg-gradient-to-r from-blue-700 via-blue-800 to-indigo-950',
     textSolid: 'text-white',
-    borderSolid: 'border-[#2563eb]/60',
-    badgeClass: 'bg-[#1e3a8a] text-white border border-blue-500/50',
-    dotColor: '#3b82f6',
+    borderSolid: 'border-blue-400/60',
+    badgeClass: 'bg-blue-950 text-blue-200 border border-blue-500/50 shadow-xs',
+    dotColor: '#38bdf8',
     iconName: 'building'
   },
-  'Dedetização — Escritório': {
-    label: 'Dedetização Escritório & Fog Armazém',
-    shortLabel: 'Escritório & Fog',
-    bgSolid: 'bg-[#1e3a8a]',
+  'FOG — Armazém (Termonebulização)': {
+    label: 'FOG — Armazém (Termonebulização)',
+    shortLabel: 'FOG — Armazém (Termonebulização)',
+    bgSolid: 'bg-gradient-to-r from-slate-800 via-slate-900 to-zinc-950',
     textSolid: 'text-white',
-    borderSolid: 'border-[#2563eb]/60',
-    badgeClass: 'bg-[#1e3a8a] text-white border border-blue-500/50',
-    dotColor: '#3b82f6',
+    borderSolid: 'border-amber-500/50',
+    badgeClass: 'bg-slate-900 text-amber-200 border border-amber-500/50 shadow-xs',
+    dotColor: '#f59e0b',
+    iconName: 'flame'
+  },
+  'Dedetização Escritório & Fog Armazém': {
+    label: 'Dedetização — Escritório',
+    shortLabel: 'Dedetização — Escritório',
+    bgSolid: 'bg-gradient-to-r from-blue-700 via-blue-800 to-indigo-950',
+    textSolid: 'text-white',
+    borderSolid: 'border-blue-400/60',
+    badgeClass: 'bg-blue-950 text-blue-200 border border-blue-500/50 shadow-xs',
+    dotColor: '#38bdf8',
     iconName: 'building'
   },
   'FOG / Termonebulização — Armazém': {
-    label: 'FOG / Termonebulização — Armazém',
-    shortLabel: 'FOG Armazém',
-    bgSolid: 'bg-[#334155]',
+    label: 'FOG — Armazém (Termonebulização)',
+    shortLabel: 'FOG — Armazém (Termonebulização)',
+    bgSolid: 'bg-gradient-to-r from-slate-800 via-slate-900 to-zinc-950',
     textSolid: 'text-white',
-    borderSolid: 'border-slate-500/60',
-    badgeClass: 'bg-[#334155] text-white border border-slate-400/50',
-    dotColor: '#94a3b8',
+    borderSolid: 'border-amber-500/50',
+    badgeClass: 'bg-slate-900 text-amber-200 border border-amber-500/50 shadow-xs',
+    dotColor: '#f59e0b',
     iconName: 'flame'
   }
 };
@@ -79,15 +89,18 @@ export const renderServiceIcon = (tipo: FogServiceType, size = 13, className = '
 };
 
 export function normalizarTipoServico(app: FogApplication): FogServiceType {
-  if (app.tipoServico && SERVICE_CONFIG[app.tipoServico]) {
-    return app.tipoServico;
-  }
-  const text = `${app.tipoServico || ''} ${app.galpaoSetor || ''} ${app.metodo || ''} ${app.observacoes || ''}`.toLowerCase();
+  const raw = (app.tipoServico || '').trim();
+  if (raw === 'Dedetização — Armazém e Portaria') return 'Dedetização — Armazém e Portaria';
+  if (raw === 'Dedetização — Escritório') return 'Dedetização — Escritório';
+  if (raw === 'FOG — Armazém (Termonebulização)' || raw === 'FOG / Termonebulização — Armazém') return 'FOG — Armazém (Termonebulização)';
+  if (raw === 'Dedetização Escritório & Fog Armazém') return 'Dedetização — Escritório';
+
+  const text = `${raw} ${app.galpaoSetor || ''} ${app.metodo || ''} ${app.observacoes || ''}`.toLowerCase();
   if (text.includes('escritório') || text.includes('escritorio')) {
-    return 'Dedetização Escritório & Fog Armazém';
+    return 'Dedetização — Escritório';
   }
   if (text.includes('termonebulização') || text.includes('fog')) {
-    return 'FOG / Termonebulização — Armazém';
+    return 'FOG — Armazém (Termonebulização)';
   }
   return 'Dedetização — Armazém e Portaria';
 }
@@ -184,6 +197,20 @@ export function isValidShareToken(token?: string | null): boolean {
  * Rota opaca e exclusiva /#/r/:token sem expor estrutura interna, para acesso direto de qualquer rede ou cidade.
  */
 export function getPublicCalendarShareUrl(): string {
+  const isLocal = typeof window !== 'undefined' && (
+    window.location.hostname === 'localhost' || 
+    window.location.hostname === '127.0.0.1'
+  );
+  if (!isLocal && typeof window !== 'undefined' && window.location.origin) {
+    return `${window.location.origin}/#/r/${CANONICAL_SHARE_TOKEN}`;
+  }
   return `${CLOUD_PUBLIC_APP_URL}/#/r/${CANONICAL_SHARE_TOKEN}`;
+}
+
+export function getLocalCalendarShareUrl(): string {
+  if (typeof window !== 'undefined' && window.location.origin) {
+    return `${window.location.origin}/#/r/${CANONICAL_SHARE_TOKEN}`;
+  }
+  return `http://localhost:3000/#/r/${CANONICAL_SHARE_TOKEN}`;
 }
 
