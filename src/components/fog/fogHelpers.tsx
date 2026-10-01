@@ -145,3 +145,18 @@ export function isUpcomingApplication(app: FogApplication, hojeIso: string): boo
   
   return diffDays >= 0 && diffDays <= 2;
 }
+
+export const CLOUD_PUBLIC_APP_URL = 'https://caprinexus.web.app';
+
+/**
+ * Gera a URL oficial de compartilhamento público na nuvem (nunca exibe localhost)
+ */
+export function getPublicCalendarShareUrl(): string {
+  if (typeof window !== 'undefined') {
+    const origin = window.location.origin;
+    if (origin && !origin.includes('localhost') && !origin.includes('127.0.0.1')) {
+      return `${origin}/#/calendario-pragas`;
+    }
+  }
+  return `${CLOUD_PUBLIC_APP_URL}/#/calendario-pragas`;
+}

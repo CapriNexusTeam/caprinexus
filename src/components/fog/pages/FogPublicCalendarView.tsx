@@ -1,10 +1,9 @@
 // src/components/fog/pages/FogPublicCalendarView.tsx
-// Painel Público / Externo de Consulta do Calendário de Termonebulização e Desinfecção
+// Painel Público Oficial de Consulta do Calendário de Termonebulização e Desinfecção (CAPRI NEXUS)
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { FogApplication, FogServiceType } from '../types';
-import { INITIAL_FOG_APPLICATIONS } from '../mockData';
-import { useFirestoreCollection } from '../../../hooks/useFirestoreCollection';
+import { useTursoFogApplications } from '../useTursoFogApplications';
 import { TalosBrainLogo } from '../../TalosBrainLogo';
 import { 
   MESES_NOMES, 
@@ -16,20 +15,13 @@ import {
   isUpcomingApplication 
 } from '../fogHelpers';
 import { 
-  Calendar as CalendarIcon, 
   ChevronLeft, 
   ChevronRight, 
   CheckCircle2, 
-  Clock, 
-  AlertTriangle, 
   Eye, 
   X, 
-  ShieldCheck, 
-  MapPin, 
-  FileText,
-  Sparkles,
   Zap,
-  Info
+  Clock
 } from 'lucide-react';
 
 export const FogPublicCalendarView: React.FC = () => {
@@ -37,7 +29,12 @@ export const FogPublicCalendarView: React.FC = () => {
   const [hoje] = useState(() => new Date());
   const hojeAno = hoje.getFullYear();
   const hojeMes = hoje.getMonth();
-  const hojeIso = hoje.toISOString().split('T')[0];
+  const hojeIso = useMemo(() => {
+    const y = hoje.getFullYear();
+    const m = String(hoje.getMonth() + 1).padStart(2, '0');
+    const d = String(hoje.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }, [hoje]);
 
   // Estado de Navegação: Ano e Mês selecionados
   const [selectedYear, setSelectedYear] = useState<number>(hojeAno);
@@ -53,33 +50,34 @@ export const FogPublicCalendarView: React.FC = () => {
     return () => clearInterval(timer);
   }, []);
 
-  // Busca aplicações de FOG em tempo real do Cloud Firestore
-  const { data: firestoreApplications, loading } = useFirestoreCollection<FogApplication>('fog', {
-    orderByField: 'data',
-    orderDirection: 'asc',
-    initialData: [],
-  });
+  // Busca aplicações diretamente do Banco de Dados Turso com polling em tempo real
+  const { applications, loading } = useTursoFogApplications({ isPublic: true });
 
-  // Se o Firestore ainda não tiver dados ou estiver carregando, utiliza a base mock de segurança
-  const applications = useMemo(() => {
-    if (firestoreApplications && firestoreApplications.length > 0) {
-      return firestoreApplications;
-    }
-    return INITIAL_FOG_APPLICATIONS;
-  }, [firestoreApplications]);
-
-  // Lista de anos disponíveis com registros
+  // Lista de anos disponíveis com registros cadastrados
   const availableYears = useMemo(() => {
     const years = new Set<number>();
     years.add(hojeAno);
     applications.forEach(a => {
       if (a.data) {
         const y = parseInt(a.data.split('-')[0], 10);
-        if (!isNaN(y)) years.add(y);
+        if (!isNaN(y) && y > 2000 && y < 2100) years.add(y);
+      } else if (a.ano) {
+        years.add(a.ano);
       }
     });
     return Array.from(years).sort((a, b) => a - b);
   }, [applications, hojeAno]);
+
+  // Garante que o ano selecionado existe nos availableYears
+  useEffect(() => {
+    if (!availableYears.includes(selectedYear)) {
+      if (availableYears.includes(hojeAno)) {
+        setSelectedYear(hojeAno);
+      } else if (availableYears.length > 0) {
+        setSelectedYear(availableYears[availableYears.length - 1]);
+      }
+    }
+  }, [availableYears, selectedYear, hojeAno]);
 
   // Mapa de feriados nacionais para o ano selecionado
   const feriadosMap = useMemo(() => {
@@ -110,7 +108,7 @@ export const FogPublicCalendarView: React.FC = () => {
     setSelectedMonth(hojeMes);
   };
 
-  // Grade matemática do calendário para o mês e ano selecionados (35 ou 42 dias)
+  // Grade matemática do calendário para o mês e ano selecionados
   const calendarDays = useMemo(() => {
     const firstDayIndex = new Date(selectedYear, selectedMonth, 1).getDay();
     const daysInCurrentMonth = new Date(selectedYear, selectedMonth + 1, 0).getDate();
@@ -188,7 +186,7 @@ export const FogPublicCalendarView: React.FC = () => {
     return days;
   }, [selectedYear, selectedMonth, applications, feriadosMap, hojeIso]);
 
-  // Lista de serviços agendados no mês corrente para resumo
+  // Lista de serviços no mês corrente
   const mesAtualEvents = useMemo(() => {
     return applications.filter(a => {
       if (!a.data) return false;
@@ -201,7 +199,7 @@ export const FogPublicCalendarView: React.FC = () => {
 
   return (
     <div className="relative min-h-screen bg-slate-950 text-slate-100 selection:bg-amber-500 selection:text-slate-950 font-sans">
-      {/* Background Exclusivo do Módulo com 35% de Opacidade */}
+      {/* Background Oficial com 35% de Opacidade */}
       <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
         <img 
           src="/fog_desinfestacao_bg.jpg?v=1" 
@@ -215,7 +213,7 @@ export const FogPublicCalendarView: React.FC = () => {
       <div className="relative z-10 p-3 sm:p-5 lg:p-7 space-y-4 max-w-[1600px] mx-auto min-h-screen flex flex-col justify-between">
         
         {/* =========================================================================
-            1. CABEÇALHO DO PAINEL EXTERNO (Identificação Oficial Capri Nexus)
+            1. CABEÇALHO DO PAINEL EXTERNO (Identificação Oficial CAPRI NEXUS)
            ========================================================================= */}
         <header className="bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-800 p-3.5 sm:p-4 shadow-xl flex flex-col md:flex-row items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
@@ -229,7 +227,7 @@ export const FogPublicCalendarView: React.FC = () => {
                 </span>
                 <span className="px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/40 text-[10px] font-black uppercase tracking-wider flex items-center gap-1">
                   <Eye size={12} />
-                  Painel de Consulta
+                  Consulta Somente Leitura
                 </span>
               </div>
               <h1 className="text-base sm:text-lg font-black text-white uppercase tracking-wide">
@@ -243,7 +241,7 @@ export const FogPublicCalendarView: React.FC = () => {
               <span className="text-slate-400 block text-[11px]">Sincronização em Tempo Real</span>
               <span className="text-emerald-400 font-bold flex items-center justify-end gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                Ativa • Atualizado
+                Ativa (Turso DB)
               </span>
             </div>
             <div className="px-3.5 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-amber-400 font-black text-sm shadow-inner">
@@ -253,129 +251,77 @@ export const FogPublicCalendarView: React.FC = () => {
         </header>
 
         {/* =========================================================================
-            2. BARRA DE NAVEGAÇÃO DE ANO E MÊS
+            2. CONTAINER PRINCIPAL DO CALENDÁRIO (ESTILO OUTLOOK UNIFICADO)
+            - Cabeçalho integrado de navegação: Hoje, < >, Mês, Ano Dropdown
+            - Nomes completos dos dias da semana (DOMINGO a SÁBADO)
+            - Grade de 7 colunas com eventos e feriados em destaque
            ========================================================================= */}
-        <section className="bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-800 p-3 sm:p-4 shadow-xl flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 shrink-0">
-          {/* Seletor de Anos */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0">
-            <span className="text-xs font-black uppercase text-slate-400 tracking-wider font-mono mr-1 shrink-0">
-              ANO:
-            </span>
-            <div className="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-800 shrink-0">
-              {availableYears.map(yr => (
+        <div className="bg-slate-900/95 backdrop-blur-md rounded-2xl border border-slate-800 shadow-2xl overflow-hidden flex-1 flex flex-col">
+          
+          {/* CABEÇALHO INTEGRADO DO CALENDÁRIO (PADRÃO OUTLOOK) */}
+          <div className="p-3.5 sm:p-4 border-b border-slate-800 bg-slate-950/80 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
+            {/* Controles de Navegação: Hoje, < >, Mês e Seletor de Ano */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={handleGoToday}
+                className="px-3.5 py-1.5 rounded-xl text-xs font-black bg-slate-850 hover:bg-slate-800 text-slate-100 border border-slate-700 transition shadow-2xs cursor-pointer"
+              >
+                Hoje
+              </button>
+
+              <div className="inline-flex rounded-xl bg-slate-850 border border-slate-700 p-0.5 shadow-2xs">
                 <button
-                  key={yr}
                   type="button"
-                  onClick={() => setSelectedYear(yr)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-black font-mono transition-all cursor-pointer ${
-                    selectedYear === yr
-                      ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
+                  onClick={handlePrevMonth}
+                  className="p-1.5 rounded-lg hover:bg-slate-700 text-slate-200 transition cursor-pointer"
+                  title="Mês Anterior"
                 >
-                  {yr}
+                  <ChevronLeft size={18} />
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={handleNextMonth}
+                  className="p-1.5 rounded-lg hover:bg-slate-700 text-slate-200 transition cursor-pointer"
+                  title="Próximo Mês"
+                >
+                  <ChevronRight size={18} />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2 pl-1 sm:pl-2">
+                <span className="text-base sm:text-lg font-black text-white uppercase tracking-wider">
+                  {MESES_NOMES[selectedMonth]}
+                </span>
+
+                <div className="relative inline-block">
+                  <select
+                    value={selectedYear}
+                    onChange={e => setSelectedYear(Number(e.target.value))}
+                    className="bg-slate-850 border border-slate-700 text-white text-xs font-black font-mono px-2.5 py-1.5 rounded-xl outline-none cursor-pointer shadow-2xs"
+                    title="Selecionar Ano"
+                  >
+                    {availableYears.map(yr => (
+                      <option key={yr} value={yr}>
+                        {yr}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* Resumo do Período */}
+            <div className="flex items-center gap-2 text-xs font-medium text-slate-400 justify-end shrink-0">
+              <span>Programações no mês:</span>
+              <span className="font-mono font-black text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-md border border-amber-500/20">
+                {mesAtualEvents.length} serviço{mesAtualEvents.length !== 1 ? 's' : ''}
+              </span>
             </div>
           </div>
 
-          {/* Navegação de Mês (< Mês > + Hoje) */}
-          <div className="flex items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={handlePrevMonth}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors cursor-pointer"
-              title="Mês Anterior"
-            >
-              <ChevronLeft size={18} />
-            </button>
-
-            <div className="text-center min-w-[180px] sm:min-w-[220px]">
-              <h2 className="text-base sm:text-lg font-black text-white uppercase tracking-wider">
-                {MESES_NOMES[selectedMonth]} {selectedYear}
-              </h2>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleNextMonth}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors cursor-pointer"
-              title="Próximo Mês"
-            >
-              <ChevronRight size={18} />
-            </button>
-
-            <button
-              type="button"
-              onClick={handleGoToday}
-              className="ml-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer"
-            >
-              Hoje
-            </button>
-          </div>
-
-          {/* Resumo de Serviços no Mês */}
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-400 justify-end shrink-0">
-            <span>Serviços no período:</span>
-            <span className="font-mono font-black text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">
-              {mesAtualEvents.length} programado{mesAtualEvents.length !== 1 ? 's' : ''}
-            </span>
-          </div>
-        </section>
-
-        {/* =========================================================================
-            3. LEGENDA DOS TIPOS DE SERVIÇO COM CORES E ÍCONES ESPECÍFICOS
-           ========================================================================= */}
-        <section className="bg-slate-900/90 rounded-2xl border border-slate-800 p-3 shadow-md flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0">
-          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-            <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider font-mono mr-1">
-              SERVIÇOS:
-            </span>
-
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#6b1426] text-white font-bold text-[11px] border border-[#8c1d34] shadow-xs">
-              {renderServiceIcon('Dedetização — Armazém e Portaria', 13)}
-              Dedetização — Armazém e Portaria
-            </span>
-
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1e3a8a] text-white font-bold text-[11px] border border-blue-500/50 shadow-xs">
-              {renderServiceIcon('Dedetização — Escritório', 13)}
-              Dedetização — Escritório
-            </span>
-
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#334155] text-white font-bold text-[11px] border border-slate-500 shadow-xs">
-              {renderServiceIcon('FOG / Termonebulização — Armazém', 13)}
-              FOG / Termonebulização — Armazém
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider font-mono mr-1">
-              STATUS:
-            </span>
-
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-500/20 text-blue-300 border border-blue-500/40 font-bold text-[10px] uppercase">
-              <span className="w-1.5 h-1.5 rounded-full bg-blue-400"></span>
-              Agendado
-            </span>
-
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold text-[10px] uppercase">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
-              Pendente
-            </span>
-
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold text-[10px] uppercase">
-              <CheckCircle2 size={12} className="text-emerald-400" />
-              Realizado
-            </span>
-          </div>
-        </section>
-
-        {/* =========================================================================
-            4. GRADE DO CALENDÁRIO COM NOMES COMPLETOS DOS DIAS E FERIADOS EM DESTAQUE
-           ========================================================================= */}
-        <main className="bg-slate-900/90 rounded-2xl border border-slate-800 shadow-2xl overflow-hidden flex-1 flex flex-col">
-          {/* Cabeçalho com Nomes Completos dos Dias da Semana */}
-          <div className="grid grid-cols-7 border-b border-slate-800 bg-slate-950/90 text-center py-2.5">
+          {/* CABEÇALHO DOS DIAS DA SEMANA COM NOMES COMPLETOS (DOMINGO A SÁBADO) */}
+          <div className="grid grid-cols-7 border-b border-slate-800 bg-slate-950/90 text-center py-2.5 select-none shrink-0">
             {DIAS_SEMANA_COMPLETOS.map(d => (
               <div key={d.nome} className="text-[10px] sm:text-xs font-black tracking-wider uppercase truncate px-1">
                 <span className={
@@ -391,7 +337,7 @@ export const FogPublicCalendarView: React.FC = () => {
             ))}
           </div>
 
-          {/* Grade de Dias */}
+          {/* GRADE DE DIAS (7 COLUNAS) */}
           <div className="grid grid-cols-7 divide-x divide-y divide-slate-800 flex-1">
             {calendarDays.map((dia, index) => {
               const hasEvents = dia.events.length > 0;
@@ -404,19 +350,21 @@ export const FogPublicCalendarView: React.FC = () => {
                       setSelectedEvent(dia.events[0]);
                     }
                   }}
-                  className={`min-h-[105px] sm:min-h-[120px] lg:min-h-[135px] p-1.5 sm:p-2 flex flex-col justify-between transition-colors relative ${
+                  className={`min-h-[105px] sm:min-h-[125px] lg:min-h-[140px] p-1.5 sm:p-2 flex flex-col justify-between transition-colors relative ${
                     hasEvents ? 'cursor-pointer hover:bg-slate-800/60' : 'cursor-default'
                   } ${
                     !dia.isCurrentMonth
                       ? 'bg-slate-950/40 opacity-35'
+                      : dia.feriadoNome
+                      ? 'bg-rose-500/[0.04]'
                       : dia.isDomingo
-                      ? 'bg-rose-500/[0.03]'
+                      ? 'bg-rose-500/[0.02]'
                       : dia.isSabado
-                      ? 'bg-amber-500/[0.03]'
+                      ? 'bg-amber-500/[0.02]'
                       : 'bg-slate-900/40'
                   } ${dia.isHoje ? 'ring-2 ring-amber-500/80 bg-amber-500/[0.06]' : ''}`}
                 >
-                  {/* Topo da Célula: Dia do Mês + Hoje + Destaque de Feriado */}
+                  {/* Linha Superior: Dia + Hoje + Feriado */}
                   <div className="flex flex-col gap-1 w-full">
                     <div className="flex items-center justify-between gap-1">
                       <div className="flex items-center gap-1.5">
@@ -424,7 +372,7 @@ export const FogPublicCalendarView: React.FC = () => {
                           className={`text-xs sm:text-sm font-black font-mono leading-none rounded-md px-1.5 py-0.5 ${
                             dia.isHoje
                               ? 'bg-amber-500 text-slate-950 font-black'
-                              : dia.isDomingo
+                              : dia.feriadoNome || dia.isDomingo
                               ? 'text-rose-400 font-black'
                               : dia.isSabado
                               ? 'text-amber-400 font-black'
@@ -440,9 +388,20 @@ export const FogPublicCalendarView: React.FC = () => {
                           </span>
                         )}
                       </div>
+
+                      {dia.isDomingo && !dia.feriadoNome && (
+                        <span className="text-[9px] font-bold text-rose-400/60 uppercase">
+                          DOM
+                        </span>
+                      )}
+                      {dia.isSabado && !dia.feriadoNome && (
+                        <span className="text-[9px] font-bold text-amber-400/60 uppercase">
+                          SÁB
+                        </span>
+                      )}
                     </div>
 
-                    {/* Destaque Visual Amplo de Feriado */}
+                    {/* Destaque Visual Amplo de Feriado Nacional */}
                     {dia.feriadoNome && (
                       <div
                         className="w-full mt-0.5 px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[9px] sm:text-[10px] font-extrabold flex items-center justify-center gap-1 truncate shadow-xs select-none"
@@ -472,7 +431,7 @@ export const FogPublicCalendarView: React.FC = () => {
                             setSelectedEvent(ev);
                           }}
                           className={`p-1.5 rounded-lg text-xs transition-all shadow-md ${cfg.bgSolid} ${cfg.textSolid} border ${cfg.borderSolid} ${
-                            isUpcoming 
+                            isUpcoming && !isRealizado
                               ? 'animate-pulse ring-2 ring-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.7)]' 
                               : ''
                           } hover:scale-[1.02] cursor-pointer`}
@@ -489,7 +448,7 @@ export const FogPublicCalendarView: React.FC = () => {
                                 <span>OK</span>
                               </span>
                             ) : isUpcoming ? (
-                              <span className="px-1 py-0.2 rounded bg-amber-400 text-slate-950 text-[8px] font-black uppercase tracking-wider animate-bounce">
+                              <span className="px-1 py-0.5 rounded bg-amber-400 text-slate-950 text-[8px] font-black uppercase tracking-wider animate-bounce">
                                 PRÓXIMO
                               </span>
                             ) : ev.status === 'PENDENTE' ? (
@@ -516,13 +475,60 @@ export const FogPublicCalendarView: React.FC = () => {
               );
             })}
           </div>
-        </main>
+        </div>
 
         {/* =========================================================================
-            5. MODAL DE CONSULTA DE DETALHES DA APLICAÇÃO (SOMENTE LEITURA)
+            3. LEGENDA DOS TIPOS DE SERVIÇO E STATUS (ABAIXO DO CALENDÁRIO)
+           ========================================================================= */}
+        <section className="bg-slate-900/90 rounded-2xl border border-slate-800 p-3.5 sm:p-4 shadow-md flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <span className="text-[11px] font-black text-slate-400 uppercase tracking-wider font-mono mr-1">
+              SERVIÇOS:
+            </span>
+
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#6b1426] text-white font-bold text-[11px] border border-[#8c1d34] shadow-xs">
+              {renderServiceIcon('Dedetização — Armazém e Portaria', 13)}
+              Dedetização — Armazém e Portaria
+            </span>
+
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1e3a8a] text-white font-bold text-[11px] border border-blue-500/50 shadow-xs">
+              {renderServiceIcon('Dedetização — Escritório', 13)}
+              Dedetização — Escritório
+            </span>
+
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#334155] text-white font-bold text-[11px] border border-slate-500 shadow-xs">
+              {renderServiceIcon('FOG / Termonebulização — Armazém', 13)}
+              FOG / Termonebulização — Armazém
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <span className="text-[11px] font-black text-slate-400 uppercase tracking-wider font-mono mr-1">
+              STATUS:
+            </span>
+
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-blue-500/20 text-blue-300 border border-blue-500/40 font-bold text-[10px] uppercase">
+              <span className="w-1.5 h-1.5 rounded-full bg-blue-400"></span>
+              Agendado
+            </span>
+
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold text-[10px] uppercase">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+              Pendente
+            </span>
+
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold text-[10px] uppercase">
+              <CheckCircle2 size={12} className="text-emerald-400" />
+              Realizado
+            </span>
+          </div>
+        </section>
+
+        {/* =========================================================================
+            4. MODAL DE CONSULTA DE DETALHES DA APLICAÇÃO (SOMENTE LEITURA)
            ========================================================================= */}
         {selectedEvent && (
-          <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
             <div className="bg-slate-900 rounded-2xl border border-slate-800 shadow-2xl max-w-lg w-full overflow-hidden">
               <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950">
                 <div className="flex items-center gap-2.5">
@@ -565,7 +571,7 @@ export const FogPublicCalendarView: React.FC = () => {
                     </span>
                   </div>
 
-                  {isUpcomingApplication(selectedEvent, hojeIso) && (
+                  {isUpcomingApplication(selectedEvent, hojeIso) && selectedEvent.status !== 'REALIZADO' && (
                     <span className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-black text-[10px] uppercase tracking-wider animate-pulse flex items-center gap-1 shadow-md shadow-amber-400/20">
                       <Zap size={12} />
                       Aplicação Próxima
@@ -596,30 +602,18 @@ export const FogPublicCalendarView: React.FC = () => {
                     </span>
                   </div>
 
-                  {selectedEvent.produtoQuimico && (
-                    <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800 col-span-2">
-                      <span className="text-[10px] font-black uppercase text-slate-400 block mb-0.5">Produto Químico / Inseticida</span>
-                      <span className="text-xs font-mono text-slate-200">
-                        {selectedEvent.produtoQuimico} {selectedEvent.dosagem ? `(${selectedEvent.dosagem})` : ''}
-                      </span>
-                    </div>
-                  )}
-
-                  {selectedEvent.responsavelTecnico && (
-                    <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800 col-span-2">
-                      <span className="text-[10px] font-black uppercase text-slate-400 block mb-0.5">Responsável Técnico / Aplicador</span>
-                      <span className="text-xs text-slate-200">
-                        {selectedEvent.responsavelTecnico}
-                      </span>
-                    </div>
-                  )}
-
                   {selectedEvent.observacoes && (
                     <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800 col-span-2">
                       <span className="text-[10px] font-black uppercase text-slate-400 block mb-0.5">Instruções / Observações</span>
-                      <p className="text-xs text-slate-300 leading-relaxed">
+                      <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-wrap">
                         {selectedEvent.observacoes}
                       </p>
+                    </div>
+                  )}
+
+                  {selectedEvent.dataRealizacao && (
+                    <div className="p-3 bg-emerald-950/30 rounded-xl border border-emerald-800/40 col-span-2 text-emerald-300 text-center font-mono">
+                      ✓ Serviço confirmado e concluído em {new Date(selectedEvent.dataRealizacao).toLocaleString('pt-BR')}.
                     </div>
                   )}
                 </div>
@@ -638,7 +632,7 @@ export const FogPublicCalendarView: React.FC = () => {
           </div>
         )}
 
-        {/* Rodapé Informativo */}
+        {/* Rodapé Oficial CAPRI NEXUS */}
         <footer className="text-center py-2 text-[11px] text-slate-500 font-mono shrink-0">
           CAPRI NEXUS • Gestão Operacional de Qualidade e Segurança de Armazenamento
         </footer>

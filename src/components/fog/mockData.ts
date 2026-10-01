@@ -151,7 +151,7 @@ export const INITIAL_FOG_APPLICATIONS: FogApplication[] = [
     carreador: 'Água Desmineralizada',
     responsavelTecnico: 'Valter Junior (wjunior01@ecom.com)',
     aplicador: 'Equipe Interna de Manutenção',
-    empresaExecutora: 'TALOS Capricornio',
+    empresaExecutora: 'CAPRI NEXUS / Capricornio',
     status: 'REALIZADO',
     tempoVedacaoHoras: 12,
     tempoExaustaoHoras: 2,
@@ -181,7 +181,7 @@ export const INITIAL_FOG_APPLICATIONS: FogApplication[] = [
     carreador: 'Água',
     responsavelTecnico: 'Valter Junior (wjunior01@ecom.com)',
     aplicador: 'Wilian Rodrigues',
-    empresaExecutora: 'TALOS Capricornio',
+    empresaExecutora: 'CAPRI NEXUS / Capricornio',
     status: 'REALIZADO',
     tempoVedacaoHoras: 6,
     tempoExaustaoHoras: 1,
@@ -262,7 +262,7 @@ export const INITIAL_FOG_APPLICATIONS: FogApplication[] = [
     carreador: 'Água',
     responsavelTecnico: 'Valter Junior (wjunior01@ecom.com)',
     aplicador: 'Wilian Rodrigues',
-    empresaExecutora: 'TALOS Capricornio',
+    empresaExecutora: 'CAPRI NEXUS / Capricornio',
     status: 'AGENDADO',
     tempoVedacaoHoras: 4,
     tempoExaustaoHoras: 1,
@@ -311,7 +311,7 @@ export const INITIAL_FOG_APPLICATIONS: FogApplication[] = [
     carreador: 'Água',
     responsavelTecnico: 'Valter Junior (wjunior01@ecom.com)',
     aplicador: 'Wilian Rodrigues',
-    empresaExecutora: 'TALOS Capricornio',
+    empresaExecutora: 'CAPRI NEXUS / Capricornio',
     status: 'REALIZADO',
     tempoVedacaoHoras: 6,
     tempoExaustaoHoras: 1,
@@ -407,8 +407,8 @@ export const INITIAL_FOG_TRAPS: FogPestTrap[] = [
 ];
 
 // LocalStorage helpers
-const FOG_APP_KEY = 'talos_fog_applications_v2';
-const FOG_TRAP_KEY = 'talos_fog_traps_v2';
+const FOG_APP_KEY = 'capri_nexus_fog_applications_v2';
+const FOG_TRAP_KEY = 'capri_nexus_fog_traps_v2';
 
 export function loadStoredFogApplications(): FogApplication[] {
   try {

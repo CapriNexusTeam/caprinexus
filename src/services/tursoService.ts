@@ -249,3 +249,178 @@ export async function saveUserFavoritesToTurso(userEmail: string, favorites: str
   }
 }
 
+// --- FOG / TERMONEBULIZAÇÃO & DESINFECÇÃO (PERSISTÊNCIA TURSO DB) ---
+
+export async function initTursoFogTables(): Promise<void> {
+  const client = getTursoClient();
+  if (!client) return;
+  try {
+    await client.execute({
+      sql: `
+        CREATE TABLE IF NOT EXISTS fog_applications (
+          id TEXT PRIMARY KEY,
+          data TEXT,
+          mes INTEGER,
+          ano INTEGER,
+          tipoServico TEXT,
+          galpaoSetor TEXT,
+          horaInicio TEXT,
+          horaTermino TEXT,
+          status TEXT,
+          observacoes TEXT,
+          dataRealizacao TEXT,
+          createdAt TEXT,
+          updatedAt TEXT,
+          raw_data TEXT
+        )
+      `,
+      args: []
+    });
+  } catch (err) {
+    console.warn('[Turso] Erro ao inicializar tabela fog_applications:', err);
+  }
+}
+
+export async function fetchFogApplicationsFromTurso(): Promise<any[]> {
+  const client = getTursoClient();
+  if (!client) return [];
+
+  await initTursoFogTables();
+
+  try {
+    const rs = await client.execute({
+      sql: 'SELECT * FROM fog_applications ORDER BY data DESC, id ASC',
+      args: []
+    });
+
+    return rs.rows.map((row: any) => {
+      if (row.raw_data) {
+        try {
+          const parsed = JSON.parse(String(row.raw_data));
+          return {
+            ...parsed,
+            id: String(row.id),
+            data: String(row.data),
+            mes: Number(row.mes || 0),
+            ano: Number(row.ano || 0),
+            tipoServico: row.tipoServico,
+            status: row.status,
+            horaInicio: row.horaInicio,
+            horaTermino: row.horaTermino,
+            observacoes: row.observacoes,
+            dataRealizacao: row.dataRealizacao
+          };
+        } catch {}
+      }
+      return {
+        id: String(row.id),
+        data: String(row.data || ''),
+        mes: Number(row.mes || 1),
+        ano: Number(row.ano || 2026),
+        tipoServico: row.tipoServico,
+        galpaoSetor: String(row.galpaoSetor || ''),
+        horaInicio: String(row.horaInicio || '18:00'),
+        horaTermino: String(row.horaTermino || '20:30'),
+        status: row.status || 'AGENDADO',
+        observacoes: String(row.observacoes || ''),
+        dataRealizacao: row.dataRealizacao ? String(row.dataRealizacao) : undefined
+      };
+    });
+  } catch (err) {
+    console.warn('[Turso] Erro ao buscar fog_applications:', err);
+    return [];
+  }
+}
+
+export async function saveFogApplicationToTurso(app: any): Promise<void> {
+  const client = getTursoClient();
+  if (!client) return;
+
+  await initTursoFogTables();
+
+  const id = app.id || `fog-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
+  const updatedAt = new Date().toISOString();
+  const appWithMeta = { ...app, id, updatedAt };
+
+  const [anoStr, mesStr] = (app.data || '').split('-');
+  const ano = app.ano || (anoStr ? parseInt(anoStr, 10) : new Date().getFullYear());
+  const mes = app.mes || (mesStr ? parseInt(mesStr, 10) : new Date().getMonth() + 1);
+
+  await client.execute({
+    sql: `
+      INSERT OR REPLACE INTO fog_applications (
+        id, data, mes, ano, tipoServico, galpaoSetor, horaInicio, horaTermino,
+        status, observacoes, dataRealizacao, createdAt, updatedAt, raw_data
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `,
+    args: [
+      id,
+      app.data || '',
+      mes,
+      ano,
+      app.tipoServico || 'Dedetização — Armazém e Portaria',
+      app.galpaoSetor || '',
+      app.horaInicio || '18:00',
+      app.horaTermino || '20:30',
+      app.status || 'AGENDADO',
+      app.observacoes || '',
+      app.dataRealizacao || '',
+      updatedAt,
+      updatedAt,
+      JSON.stringify(appWithMeta)
+    ]
+  });
+}
+
+export async function deleteFogApplicationFromTurso(id: string): Promise<void> {
+  const client = getTursoClient();
+  if (!client) return;
+  await initTursoFogTables();
+  await client.execute({
+    sql: 'DELETE FROM fog_applications WHERE id = ?',
+    args: [id]
+  });
+}
+
+export async function batchSaveFogApplicationsToTurso(apps: any[]): Promise<void> {
+  const client = getTursoClient();
+  if (!client || !apps.length) return;
+  await initTursoFogTables();
+
+  const statements = apps.map(app => {
+    const id = app.id || `fog-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
+    const updatedAt = new Date().toISOString();
+    const appWithMeta = { ...app, id, updatedAt };
+    const [anoStr, mesStr] = (app.data || '').split('-');
+    const ano = app.ano || (anoStr ? parseInt(anoStr, 10) : new Date().getFullYear());
+    const mes = app.mes || (mesStr ? parseInt(mesStr, 10) : new Date().getMonth() + 1);
+
+    return {
+      sql: `
+        INSERT OR REPLACE INTO fog_applications (
+          id, data, mes, ano, tipoServico, galpaoSetor, horaInicio, horaTermino,
+          status, observacoes, dataRealizacao, createdAt, updatedAt, raw_data
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `,
+      args: [
+        id,
+        app.data || '',
+        mes,
+        ano,
+        app.tipoServico || 'Dedetização — Armazém e Portaria',
+        app.galpaoSetor || '',
+        app.horaInicio || '18:00',
+        app.horaTermino || '20:30',
+        app.status || 'AGENDADO',
+        app.observacoes || '',
+        app.dataRealizacao || '',
+        updatedAt,
+        updatedAt,
+        JSON.stringify(appWithMeta)
+      ]
+    };
+  });
+
+  await client.batch(statements);
+}
+

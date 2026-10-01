@@ -1,24 +1,11 @@
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
-import { ModuleTabNav, TabItem } from '../ModuleTabNav';
 import React, { useState } from 'react';
 import { useNotify } from '../../context/NotificationContext';
-import { FogTab, FogApplication, FogPestTrap, FOG_DOCUMENT_CODE, FOG_DOCUMENT_REV } from './types';
-import { 
-  INITIAL_FOG_APPLICATIONS, 
-  INITIAL_FOG_TRAPS
-} from './mockData';
-import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
+import { FogTab, FogApplication, FOG_DOCUMENT_CODE, FOG_DOCUMENT_REV } from './types';
+import { useTursoFogApplications } from './useTursoFogApplications';
 import { FogCalendarioOutlookTab } from './tabs/FogCalendarioOutlookTab';
-import { FogMonitoramentoPragasTab } from './tabs/FogMonitoramentoPragasTab';
-import { FogLaudosImpressaoTab } from './tabs/FogLaudosImpressaoTab';
-import { 
-  Flame, 
-  CalendarDays, 
-  Bug, 
-  Printer, 
-  RotateCcw
-} from 'lucide-react';
+import { Bug } from 'lucide-react';
 
 export const FogModuleView: React.FC = () => {
   const { notify } = useNotify();
@@ -26,33 +13,14 @@ export const FogModuleView: React.FC = () => {
   // Always default to 'calendario'
   const [activeTab, setActiveTab] = useState<FogTab>('calendario');
 
-  // Aplicações de FOG sincronizadas em tempo real no Cloud Firestore
+  // Aplicações de FOG persistidas e sincronizadas diretamente no Banco de Dados Turso
   const {
-    data: applications,
-    addDoc: addAppDoc,
-    updateDoc: updateAppDoc,
-    deleteDoc: deleteAppDoc,
-    batchDelete: batchDeleteApps,
-    batchAdd: batchAddApps,
-  } = useFirestoreCollection<FogApplication>('fog', {
-    orderByField: 'dataProgramada',
-    orderDirection: 'desc',
-    initialData: [],
-  });
-
-  // Armadilhas de Pragas sincronizadas em tempo real no Cloud Firestore
-  const {
-    data: traps,
-    addDoc: addTrapDoc,
-    updateDoc: updateTrapDoc,
-    deleteDoc: deleteTrapDoc,
-    batchDelete: batchDeleteTraps,
-    batchAdd: batchAddTraps,
-  } = useFirestoreCollection<FogPestTrap>('fog_armadilhas', {
-    orderByField: 'codigo',
-    orderDirection: 'asc',
-    initialData: [],
-  });
+    applications,
+    loading,
+    addApplication,
+    updateApplication,
+    deleteApplication,
+  } = useTursoFogApplications();
 
   const [selectedAppForPrint, setSelectedAppForPrint] = useState<FogApplication | null>(null);
 
@@ -63,65 +31,25 @@ export const FogModuleView: React.FC = () => {
     });
   };
 
-  // Handlers
+  // Handlers Turso DB
   const handleAddApplication = async (appData: Omit<FogApplication, 'id'>) => {
-    const newId = `fog-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
-    const newApp: FogApplication = {
-      ...appData,
-      id: newId,
-    };
-    await addAppDoc(newApp, newId);
-    showToast(`Aplicação FOG registrada para ${newApp.galpaoSetor}!`);
+    const newApp = await addApplication(appData);
+    showToast(`Aplicação registrada para ${newApp.galpaoSetor || 'Armazém'}!`);
   };
 
   const handleUpdateApplication = async (updatedApp: FogApplication) => {
-    await updateAppDoc(updatedApp.id, updatedApp);
-    showToast('Registro de FOG atualizado.');
+    await updateApplication(updatedApp);
+    showToast('Registro de aplicação atualizado.');
   };
 
   const handleDeleteApplication = async (id: string) => {
-    await deleteAppDoc(id);
-    showToast('Registro de FOG excluído.', 'info');
-  };
-
-  const handleBatchDeleteApplications = async (ids: string[]) => {
-    await batchDeleteApps(ids);
-    showToast(`${ids.length} registros de FOG excluídos.`, 'info');
-  };
-
-  const handleAddTrap = async (trapData: Omit<FogPestTrap, 'id'>) => {
-    const newId = `trap-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
-    const newTrap: FogPestTrap = {
-      ...trapData,
-      id: newId,
-    };
-    await addTrapDoc(newTrap, newId);
-    showToast(`Armadilha ${newTrap.codigo} cadastrada!`);
-  };
-
-  const handleUpdateTrap = async (updatedTrap: FogPestTrap) => {
-    await updateTrapDoc(updatedTrap.id, updatedTrap);
-    showToast(`Dados da armadilha ${updatedTrap.codigo} atualizados!`);
-  };
-
-  const handleDeleteTrap = async (id: string) => {
-    await deleteTrapDoc(id);
-    showToast('Ponto de armadilha removido.', 'info');
+    await deleteApplication(id);
+    showToast('Registro de aplicação excluído.', 'info');
   };
 
   const handleSelectForPrint = (app: FogApplication) => {
     setSelectedAppForPrint(app);
     setActiveTab('laudos');
-  };
-
-  const handleResetDefaults = async () => {
-    if (window.confirm('Deseja restaurar as aplicações e armadilhas padrão do FOG?')) {
-      await batchDeleteApps(applications.map(a => a.id));
-      await batchAddApps(INITIAL_FOG_APPLICATIONS);
-      await batchDeleteTraps(traps.map(t => t.id));
-      await batchAddTraps(INITIAL_FOG_TRAPS);
-      showToast('Dados de FOG restaurados para o padrão oficial!');
-    }
   };
 
   return (
