@@ -109,6 +109,16 @@ input[type="number"] {
   }
 }
 
+/* Animação Marquee Vertical Suave para Observações Longas */
+@keyframes marqueeGlideVertical {
+  0%, 25% {
+    transform: translateY(0);
+  }
+  75%, 100% {
+    transform: translateY(var(--marquee-vdist, -30px));
+  }
+}
+
 /* ==========================================================================
    TALOS / CAPRI NEXUS BRAND GRADIENT & WAVE ANIMATION
    Onda de luz/reflexo horizontal lenta e sutil entre amarelo/dourado e cinza/prata
