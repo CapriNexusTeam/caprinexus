@@ -99,13 +99,6 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
-    id: 'operacao_balanca',
-    label: 'Operação Balança',
-    category: 'Operações',
-    description: 'Aferição de pesagens, conferência lote a lote e controle de quebras/acréscimos',
-    defaultActions: ['view', 'create', 'edit', 'delete']
-  },
-  {
     id: 'logistica_balanca',
     label: 'Logística Balança',
     category: 'Operações',
@@ -233,7 +226,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'classificacao_registro',
     'classificacao_fila',
     'logistica_armazem',
-    'operacao_balanca',
     'logistica_balanca',
     'consumo_glp',
     'almoxarifado',
@@ -303,7 +295,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'classificacao_registro',
     'classificacao_fila',
     'logistica_armazem',
-    'operacao_balanca',
     'logistica_balanca',
     'welcome',
     'reports'

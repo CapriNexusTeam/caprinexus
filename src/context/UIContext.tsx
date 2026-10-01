@@ -37,7 +37,6 @@ const VALID_VIEWS: View[] = [
   'cafe_terceiros',
   'absenteismo',
   'logistica_armazem',
-  'operacao_balanca',
   'logistica_balanca',
   'nuvem_ideias',
   'controle_goteiras',
