@@ -92,6 +92,9 @@ const App: React.FC = () => {
     rawPath.startsWith('/r/') || 
     rawHash.includes('/r/') || 
     rawHref.includes('/r/') ||
+    rawHref.includes('8F4K92XQ') ||
+    rawHash.includes('8F4K92XQ') ||
+    rawPath.includes('8F4K92XQ') ||
     location.pathname.startsWith('/v/') || 
     rawPath.startsWith('/v/') || 
     rawHash.includes('/v/') || 

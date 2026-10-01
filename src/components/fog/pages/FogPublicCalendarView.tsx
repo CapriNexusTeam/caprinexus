@@ -15,8 +15,10 @@ import {
   normalizarTipoServico, 
   getFeriadosNacionais, 
   isUpcomingApplication,
-  isValidShareToken
+  isValidShareToken,
+  CANONICAL_SHARE_TOKEN
 } from '../fogHelpers';
+import { FogNotificationCenter } from '../FogNotificationCenter';
 import { 
   ChevronLeft, 
   ChevronRight, 
@@ -48,7 +50,8 @@ export const FogPublicCalendarView: React.FC = () => {
         if (hashParams.get('token')) return hashParams.get('token');
       }
     }
-    return '';
+    // Requisito 11: Acesso anônimo sem login - fallback para token canônico
+    return CANONICAL_SHARE_TOKEN;
   }, [routeToken]);
 
   const isAuthorized = useMemo(() => {
@@ -69,6 +72,7 @@ export const FogPublicCalendarView: React.FC = () => {
   // Estado de Navegação: Ano e Mês selecionados no Calendário Principal
   const [selectedYear, setSelectedYear] = useState<number>(hojeAno);
   const [selectedMonth, setSelectedMonth] = useState<number>(hojeMes);
+  const [isYearSelectorOpen, setIsYearSelectorOpen] = useState(false);
 
   // DATA SELECIONADA ATUAL (diferenciada da data de hoje)
   const [selectedDateIso, setSelectedDateIso] = useState<string>(hojeIso);
@@ -188,10 +192,10 @@ export const FogPublicCalendarView: React.FC = () => {
   };
 
   // Grade matemática do calendário principal para o mês e ano selecionados
+  // Requisitos 6 & 10: Dimensionamento fixo de 42 slots e somente 1 mês visível
   const calendarDays = useMemo(() => {
     const firstDayIndex = new Date(selectedYear, selectedMonth, 1).getDay();
     const daysInCurrentMonth = new Date(selectedYear, selectedMonth + 1, 0).getDate();
-    const daysInPrevMonth = new Date(selectedYear, selectedMonth, 0).getDate();
 
     const days: Array<{
       dayNumber: number;
@@ -204,31 +208,26 @@ export const FogPublicCalendarView: React.FC = () => {
       isSabado: boolean;
       feriadoNome?: string;
       events: FogApplication[];
+      isEmptySlot?: boolean;
     }> = [];
 
-    // Dias do mês anterior
-    for (let i = firstDayIndex - 1; i >= 0; i--) {
-      const d = daysInPrevMonth - i;
-      const prevM = selectedMonth === 0 ? 12 : selectedMonth;
-      const prevY = selectedMonth === 0 ? selectedYear - 1 : selectedYear;
-      const dateIso = `${prevY}-${String(prevM).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      const dayOfWeek = new Date(prevY, prevM - 1, d).getDay();
-
+    // 1. Slots vazios antes do dia 1 (sem exibir dias do mês anterior)
+    for (let i = 0; i < firstDayIndex; i++) {
       days.push({
-        dayNumber: d,
-        month: prevM - 1,
-        dateIso,
+        dayNumber: 0,
+        month: selectedMonth,
+        dateIso: `empty-prev-${i}`,
         isCurrentMonth: false,
-        isHoje: dateIso === hojeIso,
-        isSelected: dateIso === selectedDateIso,
-        isDomingo: dayOfWeek === 0,
-        isSabado: dayOfWeek === 6,
-        feriadoNome: feriadosMap.get(dateIso),
-        events: applications.filter(a => a.data === dateIso)
+        isHoje: false,
+        isSelected: false,
+        isDomingo: i === 0,
+        isSabado: i === 6,
+        events: [],
+        isEmptySlot: true
       });
     }
 
-    // Dias do mês atual
+    // 2. Dias do mês atual (estritamente do dia 1 ao daysInCurrentMonth)
     for (let d = 1; d <= daysInCurrentMonth; d++) {
       const dateIso = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
       const dayOfWeek = new Date(selectedYear, selectedMonth, d).getDay();
@@ -243,35 +242,48 @@ export const FogPublicCalendarView: React.FC = () => {
         isDomingo: dayOfWeek === 0,
         isSabado: dayOfWeek === 6,
         feriadoNome: feriadosMap.get(dateIso),
-        events: applications.filter(a => a.data === dateIso)
+        events: applications.filter(a => a.data === dateIso),
+        isEmptySlot: false
       });
     }
 
-    // Dias do próximo mês
-    const totalSlots = days.length > 35 ? 42 : 35;
-    const remaining = totalSlots - days.length;
-    for (let d = 1; d <= remaining; d++) {
-      const nextM = selectedMonth === 11 ? 1 : selectedMonth + 2;
-      const nextY = selectedMonth === 11 ? selectedYear + 1 : selectedYear;
-      const dateIso = `${nextY}-${String(nextM).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      const dayOfWeek = new Date(nextY, nextM - 1, d).getDay();
-
+    // 3. Slots vazios após o fim do mês até totalizar exatamente 42 slots (grid fixo estático 6x7)
+    const remainingSlots = 42 - days.length;
+    for (let next = 1; next <= remainingSlots; next++) {
+      const dayOfWeek = (firstDayIndex + daysInCurrentMonth + next - 1) % 7;
       days.push({
-        dayNumber: d,
-        month: nextM - 1,
-        dateIso,
+        dayNumber: 0,
+        month: selectedMonth,
+        dateIso: `empty-next-${next}`,
         isCurrentMonth: false,
-        isHoje: dateIso === hojeIso,
-        isSelected: dateIso === selectedDateIso,
+        isHoje: false,
+        isSelected: false,
         isDomingo: dayOfWeek === 0,
         isSabado: dayOfWeek === 6,
-        feriadoNome: feriadosMap.get(dateIso),
-        events: applications.filter(a => a.data === dateIso)
+        events: [],
+        isEmptySlot: true
       });
     }
 
     return days;
   }, [selectedYear, selectedMonth, applications, feriadosMap, hojeIso, selectedDateIso]);
+
+  // Status visual calculado (Requisito 1: apenas pendente após passar a data)
+  const getEventStatusVisual = (app: FogApplication): 'REALIZADO' | 'PENDENTE' | 'AGENDADO' => {
+    if (app.status === 'REALIZADO') return 'REALIZADO';
+    if (app.status === 'CANCELADO') return 'AGENDADO';
+    if (app.data < hojeIso) return 'PENDENTE';
+    return 'AGENDADO';
+  };
+
+  // Quantidade de serviços no ano selecionado (Requisito 4)
+  const servicosNoAno = useMemo(() => {
+    return applications.filter(a => {
+      if (!a.data) return false;
+      const y = parseInt(a.data.split('-')[0], 10);
+      return y === selectedYear;
+    }).length;
+  }, [applications, selectedYear]);
 
   // Grade matemática do Mini Calendário
   const miniCalendarDays = useMemo(() => {
@@ -429,13 +441,13 @@ export const FogPublicCalendarView: React.FC = () => {
         <div className="absolute inset-0 bg-radial from-amber-500/10 via-transparent to-slate-950/80"></div>
       </div>
 
-      <div className="relative z-10 p-3 sm:p-5 lg:p-7 space-y-4 max-w-[1600px] mx-auto min-h-screen flex flex-col justify-between">
+      <div className="relative z-10 p-3 sm:p-5 lg:p-7 space-y-4 max-w-[1600px] mx-auto min-h-screen flex flex-col">
         
         {/* =========================================================================
             1. CABEÇALHO DO PAINEL EXTERNO (Identificação Oficial CAPRI NEXUS)
            ========================================================================= */}
         <header className="bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-800 px-4 py-3 sm:px-6 sm:py-3.5 shadow-xl flex flex-col md:flex-row items-center justify-between gap-3 shrink-0">
-          {/* Esquerda: Logo CAPRI NEXUS Oficial conforme referência (Imagem 1) */}
+          {/* Esquerda: Logo CAPRI NEXUS Oficial */}
           <div className="flex items-center gap-2.5 shrink-0 select-none">
             <TalosBrainLogo size={32} className="h-8 w-8 shrink-0" />
             <div className="flex items-center gap-1.5 font-black text-xl tracking-wider uppercase whitespace-nowrap leading-none font-sans">
@@ -444,11 +456,20 @@ export const FogPublicCalendarView: React.FC = () => {
             </div>
           </div>
 
-          {/* Centro: Título centralizado na frente */}
-          <div className="flex-1 flex justify-center text-center px-2">
+          {/* Centro: Título centralizado com Ícone de Notificações Integrado (Requisitos 13, 14 e 15) */}
+          <div className="flex-1 flex items-center justify-center gap-3 text-center px-2">
             <h1 className="text-base sm:text-lg lg:text-xl font-black text-white uppercase tracking-wider font-sans">
               CALENDÁRIO DE TERMONEBULIZAÇÃO
             </h1>
+            <FogNotificationCenter
+              applications={applications}
+              hojeIso={hojeIso}
+              isReadOnly={true}
+              onSelectApp={(app) => {
+                setSelectedDateIso(app.data);
+                setSelectedEvent(app);
+              }}
+            />
           </div>
 
           {/* Direita: Somente o relógio */}
@@ -468,67 +489,95 @@ export const FogPublicCalendarView: React.FC = () => {
           {/* =========================================================================
               CALENDÁRIO INDEPENDENTE (Área Própria, formato retangular, bordas próprias)
               - Design próprio estilo aplicativo desktop de calendário
-              - Cabeçalho integrado: ‹ | MÊS ANO | › | HOJE + STATUS NO TOPO
+              - Cabeçalho integrado: [ ‹ ] [ › ] | HOJE | MÊS [ ANO CLICÁVEL ]
               - Painel Lateral: Mini Navegador + Agenda da Data Selecionada + Legenda
               - Painel Principal: Calendário Mensal Dominante
              ========================================================================= */}
           <div className="bg-slate-950 rounded-xs sm:rounded-sm border-2 border-slate-700/90 shadow-2xl overflow-hidden flex flex-col ring-1 ring-white/5">
           
-          {/* CABEÇALHO INTEGRADO DO CALENDÁRIO (PADRÃO OUTLOOK: ‹ | MÊS ANO | › | HOJE + STATUS NO TOPO) */}
+          {/* CABEÇALHO INTEGRADO DO CALENDÁRIO */}
           <div className="p-3 sm:p-3.5 border-b border-slate-800 bg-slate-950/90 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
-            {/* Controles de Navegação: ‹ | MÊS ANO | › | HOJE */}
+            {/* Controles de Navegação: Setas Lado a Lado + Hoje + Mês + Ano Clicável (Requisitos 7 e 8) */}
             <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
-              {/* Seta Mês Anterior ‹ */}
-              <button
-                type="button"
-                onClick={handlePrevMonth}
-                className="p-1.5 sm:p-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition shadow-2xs cursor-pointer"
-                title="Mês Anterior"
-              >
-                <ChevronLeft size={18} />
-              </button>
-
-              {/* ÁREA PADRONIZADA COM DIMENSÃO FIXA PARA MÊS E ANO (SEM DESLOCAMENTO) */}
-              <div className="w-[240px] sm:w-[300px] shrink-0 flex items-center justify-center gap-2.5 px-1 text-center">
-                <h2 className="text-base sm:text-xl font-black text-white uppercase tracking-wider font-sans truncate">
-                  {MESES_NOMES[selectedMonth]} {selectedYear}
-                </h2>
-
-                <div className="relative inline-block shrink-0">
-                  <select
-                    value={selectedYear}
-                    onChange={e => setSelectedYear(Number(e.target.value))}
-                    className="bg-slate-800 border border-slate-700 text-white text-xs font-black font-mono px-2 py-1 rounded outline-none cursor-pointer"
-                    title="Selecionar Ano"
-                  >
-                    {availableYears.map(yr => (
-                      <option key={yr} value={yr} className="bg-slate-900 text-white font-mono">
-                        {yr}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              {/* Setas de navegação lado a lado no canto superior esquerdo (Requisito 7) */}
+              <div className="flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-700 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={handlePrevMonth}
+                  className="p-1.5 sm:p-2 rounded hover:bg-slate-800 text-slate-300 transition cursor-pointer"
+                  title="Mês Anterior"
+                >
+                  <ChevronLeft size={18} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNextMonth}
+                  className="p-1.5 sm:p-2 rounded hover:bg-slate-800 text-slate-300 transition cursor-pointer"
+                  title="Próximo Mês"
+                >
+                  <ChevronRight size={18} />
+                </button>
               </div>
-
-              {/* Seta Próximo Mês › */}
-              <button
-                type="button"
-                onClick={handleNextMonth}
-                className="p-1.5 sm:p-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition shadow-2xs cursor-pointer"
-                title="Próximo Mês"
-              >
-                <ChevronRight size={18} />
-              </button>
 
               {/* Botão HOJE */}
               <button
                 type="button"
                 onClick={handleGoToday}
-                className="ml-1 px-3 py-1.5 rounded text-xs font-black uppercase tracking-wider bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition shadow-2xs cursor-pointer flex items-center gap-1.5"
+                className="px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider bg-slate-900 hover:bg-slate-800 text-slate-100 border border-slate-700 transition shadow-2xs cursor-pointer flex items-center gap-1.5"
               >
                 <CalendarIcon size={13} className="text-amber-500" />
                 <span>Hoje</span>
               </button>
+
+              {/* Identificação do Período: MÊS e ANO CLICÁVEL (Requisitos 7 & 8) */}
+              <div className="flex items-center gap-2 pl-1">
+                <span className="text-base sm:text-xl font-black text-white uppercase tracking-wider font-sans">
+                  {MESES_NOMES[selectedMonth]}
+                </span>
+
+                {/* ANO CLICÁVEL COM DESTAQUE VISUAL (Requisito 8 - Sem lista suspensa nativa) */}
+                <div className="relative inline-block">
+                  <button
+                    type="button"
+                    onClick={() => setIsYearSelectorOpen(prev => !prev)}
+                    className="px-2.5 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/40 hover:border-amber-500 font-mono font-black text-sm sm:text-base transition-all cursor-pointer shadow-xs flex items-center gap-1 ring-1 ring-amber-500/20 active:scale-95"
+                    title="Clique para alterar o ano"
+                  >
+                    <span>{selectedYear}</span>
+                    <span className="text-[10px] text-amber-500">▼</span>
+                  </button>
+
+                  {isYearSelectorOpen && (
+                    <>
+                      <div 
+                        className="fixed inset-0 z-40" 
+                        onClick={() => setIsYearSelectorOpen(false)} 
+                      />
+                      <div className="absolute left-0 mt-1 z-50 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl p-1.5 min-w-[110px] flex flex-col gap-1 max-h-52 overflow-y-auto ring-1 ring-white/10">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 px-2 py-1">Anos Cadastrados</span>
+                        {availableYears.map(yr => (
+                          <button
+                            key={yr}
+                            type="button"
+                            onClick={() => {
+                              setSelectedYear(yr);
+                              setIsYearSelectorOpen(false);
+                            }}
+                            className={`px-3 py-1.5 rounded-lg text-left text-xs font-mono font-bold transition flex items-center justify-between cursor-pointer ${
+                              yr === selectedYear 
+                                ? 'bg-amber-500 text-slate-950 font-black' 
+                                : 'text-slate-200 hover:bg-slate-800'
+                            }`}
+                          >
+                            <span>{yr}</span>
+                            {yr === selectedYear && <CheckCircle2 size={12} />}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
             </div>
 
             {/* STATUS SUBIRAM PARA O TOPO */}
@@ -557,35 +606,34 @@ export const FogPublicCalendarView: React.FC = () => {
                 PAINEL LATERAL ESQUERDO ESTILO OUTLOOK:
                 1. MINI NAVEGADOR DE DATAS (Mini Calendário)
                 2. AGENDA DA DATA SELECIONADA
+                3. LEGENDA DE SERVIÇOS
                ========================================================================= */}
             <aside className="w-full lg:w-80 shrink-0 p-4 space-y-4 bg-slate-950/70 flex flex-col justify-between">
               <div className="space-y-4">
                 
-                {/* 1. MINI CALENDÁRIO AUXILIAR (Navegador de Datas do Outlook) */}
+                {/* 1. MINI CALENDÁRIO AUXILIAR (Navegador de Datas do Outlook com Período Centralizado - Requisito 9) */}
                 <div className="bg-slate-900/90 rounded-md border border-slate-800 p-3 shadow-xs">
-                  {/* Cabeçalho do Mini Calendário */}
+                  {/* Cabeçalho do Mini Calendário Centralizado */}
                   <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-800">
-                    <span className="text-xs font-black uppercase tracking-wider text-slate-200 font-sans">
+                    <button
+                      type="button"
+                      onClick={handleMiniPrevMonth}
+                      className="p-1 rounded hover:bg-slate-800 text-slate-400 transition cursor-pointer"
+                      title="Mês Anterior (Mini)"
+                    >
+                      <ChevronLeft size={16} />
+                    </button>
+                    <span className="text-xs font-black uppercase tracking-wider text-slate-200 font-sans text-center flex-1">
                       {MESES_NOMES[miniMonth]} {miniYear}
                     </span>
-                    <div className="flex items-center gap-0.5">
-                      <button
-                        type="button"
-                        onClick={handleMiniPrevMonth}
-                        className="p-1 rounded hover:bg-slate-800 text-slate-400 cursor-pointer"
-                        title="Mês Anterior (Mini)"
-                      >
-                        <ChevronLeft size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleMiniNextMonth}
-                        className="p-1 rounded hover:bg-slate-800 text-slate-400 cursor-pointer"
-                        title="Próximo Mês (Mini)"
-                      >
-                        <ChevronRight size={15} />
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={handleMiniNextMonth}
+                      className="p-1 rounded hover:bg-slate-800 text-slate-400 transition cursor-pointer"
+                      title="Próximo Mês (Mini)"
+                    >
+                      <ChevronRight size={16} />
+                    </button>
                   </div>
 
                   {/* Dias da Semana (D S T Q Q S S) */}
@@ -666,6 +714,7 @@ export const FogPublicCalendarView: React.FC = () => {
                         const cfg = SERVICE_CONFIG[tipo];
                         const isRealizado = ev.status === 'REALIZADO';
                         const isUpcoming = isUpcomingApplication(ev, hojeIso);
+                        const isPending = Boolean(ev.data) && ev.data < hojeIso && !isRealizado;
 
                         return (
                           <div
@@ -674,7 +723,7 @@ export const FogPublicCalendarView: React.FC = () => {
                             className={`p-2.5 rounded-xl border text-xs transition-all shadow-xs cursor-pointer hover:scale-[1.01] ${
                               isRealizado
                                 ? `${cfg.bgSolid} ${cfg.textSolid} border ${cfg.borderSolid}`
-                                : ev.status === 'PENDENTE'
+                                : isPending
                                 ? 'bg-amber-600 text-white border border-amber-400/60'
                                 : `${cfg.bgSolid} ${cfg.textSolid} border ${cfg.borderSolid}`
                             } ${isUpcoming && !isRealizado ? 'shadow-[0_0_12px_rgba(245,158,11,0.35)] animate-pulse' : ''}`}
@@ -690,9 +739,13 @@ export const FogPublicCalendarView: React.FC = () => {
                                   <CheckCircle2 size={11} />
                                   <span>OK</span>
                                 </span>
+                              ) : isPending ? (
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-black/40 text-amber-300">
+                                  PENDENTE
+                                </span>
                               ) : (
-                                <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-black/30 text-amber-300">
-                                  {ev.status}
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-black/30 text-blue-200">
+                                  AGENDADO
                                 </span>
                               )}
                             </div>
@@ -713,28 +766,25 @@ export const FogPublicCalendarView: React.FC = () => {
                   </div>
                 </div>
 
-                {/* LEGENDA DOS TIPOS DE SERVIÇO (Posicionada exatamente abaixo da Agenda da Data Selecionada) */}
+                {/* LEGENDA DE SERVIÇOS (Requisitos 3 e 4) */}
                 <div className="bg-slate-900/90 rounded border border-slate-800 p-3 shadow-xs space-y-2">
                   <div className="flex items-center justify-between pb-1.5 border-b border-slate-800">
-                    <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider">
-                      SERVIÇOS
-                    </span>
-                    <span className="text-[9px] font-bold font-mono text-slate-400">
-                      LEGENDA
+                    <span className="text-[11px] font-bold uppercase text-slate-300 tracking-wider">
+                      LEGENDA DE SERVIÇOS
                     </span>
                   </div>
-                  <div className="space-y-1.5 text-xs">
-                    <div className="flex items-center gap-2 p-2 rounded-lg bg-gradient-to-r from-rose-800 via-rose-900 to-rose-950 text-white font-bold text-[11px] border border-rose-400/60 shadow-xs">
+                  <div className="space-y-1.5 text-xs text-left">
+                    <div className="flex items-center justify-start gap-2 p-2 rounded-lg bg-gradient-to-r from-rose-800 via-rose-900 to-rose-950 text-white font-medium text-xs border border-rose-400/60 shadow-xs text-left">
                       {renderServiceIcon('Dedetização — Armazém e Portaria', 14, 'text-rose-200 shrink-0')}
                       <span className="truncate">Dedetização — Armazém e Portaria</span>
                     </div>
 
-                    <div className="flex items-center gap-2 p-2 rounded-lg bg-gradient-to-r from-blue-700 via-blue-800 to-indigo-950 text-white font-bold text-[11px] border border-blue-400/60 shadow-xs">
+                    <div className="flex items-center justify-start gap-2 p-2 rounded-lg bg-gradient-to-r from-blue-700 via-blue-800 to-indigo-950 text-white font-medium text-xs border border-blue-400/60 shadow-xs text-left">
                       {renderServiceIcon('Dedetização — Escritório', 14, 'text-blue-200 shrink-0')}
                       <span className="truncate">Dedetização — Escritório</span>
                     </div>
 
-                    <div className="flex items-center gap-2 p-2 rounded-lg bg-gradient-to-r from-slate-800 via-slate-900 to-zinc-950 text-white font-bold text-[11px] border border-amber-500/50 shadow-xs">
+                    <div className="flex items-center justify-start gap-2 p-2 rounded-lg bg-gradient-to-r from-slate-800 via-slate-900 to-zinc-950 text-white font-medium text-xs border border-amber-500/50 shadow-xs text-left">
                       {renderServiceIcon('FOG — Armazém (Termonebulização)', 14, 'text-amber-400 shrink-0')}
                       <span className="truncate">FOG — Armazém (Termonebulização)</span>
                     </div>
@@ -742,15 +792,19 @@ export const FogPublicCalendarView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Informativo no rodapé lateral */}
-              <div className="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 text-[10px] text-slate-400 space-y-1">
-                <span className="font-bold text-slate-300 uppercase block tracking-wider font-mono">DICA DE NAVEGAÇÃO:</span>
-                <p>Clique em qualquer dia do mini calendário ou do calendário principal para abrir a agenda do dia.</p>
+              {/* Quantidade de Serviços no Ano (Requisito 4) */}
+              <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-xs text-slate-300 space-y-1 text-center font-medium">
+                <p className="font-bold text-amber-400">
+                  {servicosNoAno} {servicosNoAno === 1 ? 'serviço registrado' : 'serviços registrados'} em {selectedYear}
+                </p>
+                <p className="text-[11px] text-slate-400">
+                  Clique em qualquer dia para abrir a agenda da data.
+                </p>
               </div>
             </aside>
 
             {/* =========================================================================
-                CALENDÁRIO PRINCIPAL MENSAL (CANVAS DOMINANTE)
+                CALENDÁRIO PRINCIPAL MENSAL (CANVAS DOMINANTE - Requisitos 5, 6, 10)
                ========================================================================= */}
             <main className="flex-1 flex flex-col min-w-0">
               
@@ -771,29 +825,33 @@ export const FogPublicCalendarView: React.FC = () => {
                 ))}
               </div>
 
-              {/* GRADE DE DIAS (7 COLUNAS) */}
+              {/* GRADE DE DIAS (7 COLUNAS x 6 LINHAS FIXAS = 42 SLOTS - Requisito 10) */}
               <div className="grid grid-cols-7 divide-x divide-y divide-slate-800 flex-1">
                 {calendarDays.map((dia, index) => {
-                  const isPrimeiroDia = dia.dayNumber === 1;
-                  const rotuloDia = isPrimeiroDia 
-                    ? `${MESES_NOMES[dia.month].substring(0, 3)} 1` 
-                    : (dia.dayNumber < 10 ? `0${dia.dayNumber}` : dia.dayNumber);
+                  // Requisito 6 & 10: Se for slot vazio fora do mês, renderiza espaço neutro sem esticar ou encolher
+                  if (dia.isEmptySlot) {
+                    return (
+                      <div
+                        key={`empty-slot-${index}`}
+                        className="min-h-[125px] sm:min-h-[135px] lg:min-h-[140px] bg-slate-950/40 pointer-events-none select-none border-b border-r border-slate-800/40"
+                      />
+                    );
+                  }
 
                   const hasUpcoming = dia.events.some(ev => isUpcomingApplication(ev, hojeIso) && ev.status !== 'REALIZADO');
-                  const hasPending = dia.events.some(ev => Boolean(ev.data) && ev.data <= hojeIso && ev.status !== 'REALIZADO');
+                  // Requisito 1: Somente pendente após a data ter passado (dia.dateIso < hojeIso)
+                  const hasPending = dia.events.some(ev => Boolean(ev.data) && ev.data < hojeIso && ev.status !== 'REALIZADO');
                   const isImportantDay = hasUpcoming || hasPending;
 
                   return (
                     <div
-                      key={index}
+                      key={dia.dateIso}
                       onClick={() => handleSelectDate(dia.dateIso)}
-                      className={`min-h-[125px] sm:min-h-[145px] lg:min-h-[160px] p-2 sm:p-2.5 flex flex-col justify-between transition-colors relative overflow-hidden cursor-pointer ${
+                      className={`min-h-[125px] sm:min-h-[135px] lg:min-h-[140px] p-2 sm:p-2.5 flex flex-col justify-between transition-colors relative overflow-hidden cursor-pointer ${
                         dia.isSelected
                           ? 'ring-2 ring-amber-500 bg-amber-500/[0.08] z-10'
                           : dia.isHoje
                           ? 'ring-1 ring-amber-500/60 bg-amber-500/[0.04]'
-                          : !dia.isCurrentMonth
-                          ? 'bg-slate-950/40 opacity-35 hover:opacity-75'
                           : isImportantDay
                           ? 'border border-amber-500/40 shadow-[inset_0_0_12px_rgba(245,158,11,0.08)] bg-amber-500/[0.02]'
                           : dia.feriadoNome
@@ -805,24 +863,16 @@ export const FogPublicCalendarView: React.FC = () => {
                           : 'bg-slate-900/40 hover:bg-slate-800/60'
                       }`}
                     >
-                      {/* 8. Número do dia em marca d'água centralizado e sutil */}
-                      <span 
-                        aria-hidden="true" 
-                        className="absolute inset-0 flex items-center justify-center text-4xl sm:text-5xl font-black font-mono select-none pointer-events-none opacity-[0.08] text-white"
-                      >
-                        {dia.dayNumber}
-                      </span>
-
-                      {/* Conteúdo com z-index acima da marca d'água */}
+                      {/* Conteúdo com número único (Requisito 5 - Sem marcas d'água duplicadas) */}
                       <div className="relative z-10 flex flex-col justify-between h-full">
-                        {/* Linha Superior: Dia + Hoje (Sem DOM / SÁB repetidos) */}
+                        {/* Linha Superior: Apenas o número do dia atual (Requisito 5) */}
                         <div className="flex flex-col gap-1 w-full">
                           <div className="flex items-center justify-between gap-1">
                             <div className="flex items-center gap-1.5">
                               {dia.isHoje ? (
                                 <div className="flex items-center gap-1.5">
                                   <span className="text-xs sm:text-sm font-black font-mono leading-none rounded-md px-2 py-1 bg-amber-500 text-slate-950 shadow-xs">
-                                    {rotuloDia}
+                                    {dia.dayNumber}
                                   </span>
                                   <span className="text-[9px] font-black uppercase tracking-wider text-amber-400 px-1.5 py-0.5 bg-amber-500/10 rounded border border-amber-500/20 font-mono">
                                     HOJE
@@ -838,7 +888,7 @@ export const FogPublicCalendarView: React.FC = () => {
                                       : 'text-slate-200'
                                   }`}
                                 >
-                                  {rotuloDia}
+                                  {dia.dayNumber}
                                 </span>
                               )}
                             </div>
@@ -865,6 +915,7 @@ export const FogPublicCalendarView: React.FC = () => {
                             const cfg = SERVICE_CONFIG[tipo];
                             const isRealizado = ev.status === 'REALIZADO';
                             const isUpcoming = isUpcomingApplication(ev, hojeIso);
+                            const isPending = Boolean(ev.data) && ev.data < hojeIso && !isRealizado;
 
                             return (
                               <div
@@ -894,7 +945,7 @@ export const FogPublicCalendarView: React.FC = () => {
                                     <span className="px-1 py-0.5 rounded bg-amber-400 text-slate-950 text-[8px] font-black uppercase tracking-wider shrink-0">
                                       PRÓXIMO
                                     </span>
-                                  ) : ev.status === 'PENDENTE' ? (
+                                  ) : isPending ? (
                                     <span className="text-[9px] font-black uppercase text-amber-300 shrink-0">
                                       PENDENTE
                                     </span>
