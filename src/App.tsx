@@ -330,15 +330,19 @@ const App: React.FC = () => {
     );
   };
   
-  if (isAuthLoading) {
-    return <AppLoadingScreen />;
-  }
-  
-  if (forcePasswordChange) {
-    return <PasswordResetView />;
+  // 1. Calendário Operacional Público de Termonebulização (Acesso Público Imediato sem Login nem Espera de Auth)
+  if (isPublicFogRoute) {
+    return (
+      <ErrorBoundary>
+        <Suspense fallback={<div className="h-screen w-screen flex items-center justify-center bg-slate-950 text-white"><Spinner /></div>}>
+          <FogPublicCalendarView />
+        </Suspense>
+        <NotificationContainer />
+      </ErrorBoundary>
+    );
   }
 
-  // Ficha Digital do Ativo via QR Code (Mobile-First sem o Layout administrativo pesado)
+  // 2. Ficha Digital do Ativo via QR Code (Mobile-First sem o Layout administrativo pesado)
   if (isPublicAtivoRoute) {
     return (
       <ErrorBoundary>
@@ -353,16 +357,12 @@ const App: React.FC = () => {
     );
   }
 
-  // Calendário Operacional Público de Termonebulização (Somente Consulta Externa sem Login)
-  if (isPublicFogRoute) {
-    return (
-      <ErrorBoundary>
-        <Suspense fallback={<div className="h-screen w-screen flex items-center justify-center bg-slate-950 text-white"><Spinner /></div>}>
-          <FogPublicCalendarView />
-        </Suspense>
-        <NotificationContainer />
-      </ErrorBoundary>
-    );
+  if (isAuthLoading) {
+    return <AppLoadingScreen />;
+  }
+  
+  if (forcePasswordChange) {
+    return <PasswordResetView />;
   }
 
   if (!user) {

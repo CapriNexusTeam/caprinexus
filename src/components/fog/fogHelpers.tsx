@@ -146,7 +146,7 @@ export function isUpcomingApplication(app: FogApplication, hojeIso: string): boo
   return diffDays >= 0 && diffDays <= 2;
 }
 
-export const CLOUD_PUBLIC_APP_URL = 'https://caprinexus.web.app';
+export const CLOUD_PUBLIC_APP_URL = 'https://capri-nexus.vercel.app';
 export const FOG_PUBLIC_ACCESS_TOKEN = 'view_public_termonebulizacao_2026';
 
 /**
