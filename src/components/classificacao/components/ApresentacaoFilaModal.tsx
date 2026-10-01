@@ -146,10 +146,10 @@ const DynamicObservationText: React.FC<DynamicObservationTextProps> = ({ text, c
   const durationSec = Math.max(5, overflowPixels / 10);
 
   return (
-    <div ref={containerRef} className="overflow-hidden w-full h-full relative min-h-0">
+    <div ref={containerRef} className={`overflow-hidden w-full h-full relative min-h-0 ${!shouldAnimate ? 'flex items-center justify-center' : ''}`}>
       <div
         ref={contentRef}
-        className={`w-full text-xs sm:text-sm text-slate-200 font-medium leading-relaxed break-words will-change-transform ${className}`}
+        className={`w-full text-xs sm:text-sm lg:text-base text-slate-100 font-medium leading-relaxed break-words will-change-transform text-center ${className}`}
         style={
           shouldAnimate
             ? {
@@ -601,72 +601,87 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                   : 'bg-gradient-to-r from-slate-900 via-emerald-950/25 to-slate-900 border-2 border-emerald-500/80 ring-2 ring-emerald-500/30'
               }`}
             >
-              {/* Barra superior quando houver múltiplas guias em execução simultânea */}
-              {guiasEmExecucao.length > 1 && (
-                <div className="flex items-center gap-2.5 pb-2 mb-2.5 border-b border-slate-800/80 text-xs">
-                  <span className="px-2.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold uppercase tracking-wider border border-emerald-500/40 flex items-center gap-1.5 text-[11px] sm:text-xs">
-                    <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                    </span>
-                    {guiasEmExecucao.length} GUIAS EM EXECUÇÃO SIMULTÂNEA
-                  </span>
-                  <span className="text-slate-400 font-mono text-[11px] sm:text-xs">
-                    (Exibindo {activeExecIndex + 1} de {guiasEmExecucao.length})
-                  </span>
-                  {/* Marcadores de navegação / indicador de rotação reposicionados junto ao status */}
-                  <div className="flex items-center gap-1.5 ml-1">
-                    {guiasEmExecucao.map((g, i) => (
-                      <button
-                        key={g.id}
-                        type="button"
-                        onClick={() => setActiveExecIndex(i)}
-                        className={`h-2 rounded-full transition-all cursor-pointer ${
-                          i === (activeExecIndex % guiasEmExecucao.length)
-                            ? 'w-5 bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' 
-                            : 'w-2 bg-slate-700 hover:bg-slate-500'
-                        }`}
-                        title={`Alternar para Guia ${g.numeroGuia}`}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="flex flex-col lg:flex-row lg:items-center gap-3 lg:gap-4 w-full">
-                {/* 1. LADO ESQUERDO: POSIÇÃO + STATUS (topo) e NÚMERO DA GUIA — CLIENTE (destaque visual máximo) */}
-                <div className="flex flex-col justify-center min-w-0 lg:w-[36%] xl:w-[35%] shrink-0 lg:border-r border-slate-800/80 lg:pr-4 pb-2.5 lg:pb-0 border-b lg:border-b-0">
-                  {/* Linha Superior: POSIÇÃO + STATUS (+ Alertas de Limpar Linha / Certificado) */}
-                  <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                    <div className="px-2.5 py-0.5 rounded-md bg-amber-500/20 text-amber-400 border border-amber-500/40 text-xs sm:text-sm font-black tracking-wider uppercase font-mono shadow-xs">
-                      POSIÇÃO #{guiaPrincipalExecucao.ordem || 1}
-                    </div>
-                    <div className="px-2.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-xs sm:text-sm font-black tracking-wider uppercase flex items-center gap-1.5 shadow-xs">
+              {/* Linha Superior Integrada: Posição, Status e Indicadores de Execução Simultânea */}
+              <div className="flex items-center gap-2 sm:gap-2.5 pb-2 mb-2.5 border-b border-slate-800/80 text-xs flex-wrap">
+                {guiasEmExecucao.length > 1 && (
+                  <>
+                    <span className="px-2.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold uppercase tracking-wider border border-emerald-500/40 flex items-center gap-1.5 text-[11px] sm:text-xs">
                       <span className="relative flex h-2 w-2">
                         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                         <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                       </span>
-                      {isRealmenteEmExecucao ? 'EM EXECUÇÃO' : 'PRÓXIMA DA FILA'}
-                    </div>
-                    {isLimparLinhaExecucao && (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-rose-500/30 text-rose-300 text-xs font-black border border-rose-500 uppercase tracking-wider animate-pulse shadow-[0_0_12px_rgba(244,63,94,0.5)]">
-                        <span className="relative flex h-2 w-2 shrink-0">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
-                        </span>
-                        ⚠ NECESSÁRIO LIMPAR A LINHA
-                      </span>
-                    )}
-                    {guiaPrincipalExecucao.certificado && (
-                      <span className="inline-block px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 text-xs font-bold border border-indigo-500/40 truncate">
-                        {guiaPrincipalExecucao.certificado}
-                      </span>
-                    )}
-                  </div>
+                      {guiasEmExecucao.length} GUIAS EM EXECUÇÃO SIMULTÂNEA
+                    </span>
+                    <span className="text-slate-600 font-bold">|</span>
+                  </>
+                )}
 
-                  {/* Linha Principal: NÚMERO DA GUIA (Maior destaque visual) — CLIENTE (Ao lado, menor e proporcional) */}
+                <div className="px-2.5 py-0.5 rounded-md bg-amber-500/20 text-amber-400 border border-amber-500/40 text-[11px] sm:text-xs font-black tracking-wider uppercase font-mono shadow-xs">
+                  POSIÇÃO #{guiaPrincipalExecucao.ordem || 1}
+                </div>
+
+                <span className="text-slate-600 font-bold">|</span>
+
+                <div className="px-2.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-[11px] sm:text-xs font-black tracking-wider uppercase flex items-center gap-1.5 shadow-xs">
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                  </span>
+                  {isRealmenteEmExecucao ? 'EM EXECUÇÃO' : 'PRÓXIMA DA FILA'}
+                </div>
+
+                {guiasEmExecucao.length > 1 && (
+                  <>
+                    <span className="text-slate-600 font-bold">|</span>
+                    <span className="text-slate-400 font-mono text-[11px] sm:text-xs">
+                      Exibindo {activeExecIndex + 1} de {guiasEmExecucao.length}
+                    </span>
+                    <div className="flex items-center gap-1.5 ml-1">
+                      {guiasEmExecucao.map((g, i) => (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => setActiveExecIndex(i)}
+                          className={`h-2 rounded-full transition-all cursor-pointer ${
+                            i === (activeExecIndex % guiasEmExecucao.length)
+                              ? 'w-5 bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' 
+                              : 'w-2 bg-slate-700 hover:bg-slate-500'
+                          }`}
+                          title={`Alternar para Guia ${g.numeroGuia}`}
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                {isLimparLinhaExecucao && (
+                  <>
+                    <span className="text-slate-600 font-bold">|</span>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-rose-500/30 text-rose-300 text-[11px] sm:text-xs font-black border border-rose-500 uppercase tracking-wider animate-pulse shadow-[0_0_12px_rgba(244,63,94,0.5)]">
+                      <span className="relative flex h-2 w-2 shrink-0">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
+                      </span>
+                      ⚠ NECESSÁRIO LIMPAR A LINHA
+                    </span>
+                  </>
+                )}
+
+                {guiaPrincipalExecucao.certificado && (
+                  <>
+                    <span className="text-slate-600 font-bold">|</span>
+                    <span className="inline-block px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 text-[11px] sm:text-xs font-bold border border-indigo-500/40 truncate">
+                      {guiaPrincipalExecucao.certificado}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <div className="flex flex-col lg:flex-row lg:items-center gap-3 lg:gap-4 w-full">
+                {/* 1. ÁREA ESQUERDA: NÚMERO DA GUIA (Maior destaque visual) — CLIENTE (menor e proporcional) */}
+                <div className="flex flex-col justify-center min-w-0 lg:w-[32%] xl:w-[30%] shrink-0 lg:border-r border-slate-800/80 lg:pr-4 pb-2.5 lg:pb-0 border-b lg:border-b-0">
                   <div className="flex items-baseline gap-2 sm:gap-3 min-w-0 w-full overflow-hidden flex-nowrap">
-                    <span className="text-4xl sm:text-5xl lg:text-6xl xl:text-7xl font-black font-mono tracking-tight leading-none text-white drop-shadow-[0_0_28px_rgba(255,255,255,0.35)] shrink-0 select-all">
+                    <span className="text-5xl sm:text-6xl lg:text-7xl xl:text-8xl font-black font-mono tracking-tight leading-none text-white drop-shadow-[0_0_30px_rgba(255,255,255,0.4)] shrink-0 select-all">
                       {guiaPrincipalExecucao.numeroGuia}
                     </span>
                     <span className="text-amber-500/60 font-bold text-2xl sm:text-3xl lg:text-4xl shrink-0 select-none">
@@ -675,71 +690,66 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                     <div className="flex-1 min-w-0 overflow-hidden">
                       <MarqueeText
                         text={normalizarCliente(guiaPrincipalExecucao.depositante)}
-                        className="text-lg sm:text-xl lg:text-2xl xl:text-3xl font-black text-amber-400 uppercase tracking-wide font-sans"
+                        className="text-lg sm:text-xl lg:text-2xl font-black text-amber-400 uppercase tracking-wide font-sans"
                       />
                     </div>
                   </div>
                 </div>
 
-                {/* 2. CENTRO: OBSERVAÇÃO DA GUIA (Preenchimento do espaço antes vazio com observação real, quebra automática e animação vertical suave) */}
+                {/* 2. ÁREA CENTRAL: OBSERVAÇÃO DA GUIA (Centralizada, sem prefixo OBS.:, sem REGISTRO DA FILA) */}
                 <div className="flex-1 min-w-0 flex flex-col justify-center lg:border-r border-slate-800/80 lg:px-4 py-2 lg:py-0 border-b lg:border-b-0">
-                  <div className="h-[84px] sm:h-[88px] lg:h-[92px] rounded-xl bg-slate-950/80 border border-slate-800/90 p-2 sm:p-2.5 flex flex-col shadow-inner relative overflow-hidden group hover:border-slate-700 transition-colors">
-                    <div className="flex items-center justify-between mb-1 shrink-0">
-                      <span className="text-[10px] sm:text-xs font-black uppercase text-amber-400 tracking-wider flex items-center gap-1.5">
+                  <div className="h-[96px] sm:h-[105px] lg:h-[112px] rounded-xl bg-slate-950/80 border border-slate-800/90 p-2 sm:p-2.5 flex flex-col shadow-inner relative overflow-hidden group hover:border-slate-700 transition-colors">
+                    <div className="flex items-center justify-center mb-1 shrink-0">
+                      <span className="text-[11px] sm:text-xs lg:text-sm font-black uppercase text-amber-400 tracking-wider flex items-center justify-center gap-1.5 text-center">
                         <span className="relative flex h-1.5 w-1.5">
                           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
                           <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-amber-500"></span>
                         </span>
                         OBSERVAÇÃO DA GUIA
                       </span>
-                      {guiaPrincipalExecucao.observacoes && (
-                        <span className="text-[9px] font-mono text-slate-500 uppercase">
-                          REGISTRO DA FILA
-                        </span>
-                      )}
                     </div>
                     <div className="flex-1 min-h-0 overflow-hidden relative">
                       <DynamicObservationText 
                         text={
                           guiaPrincipalExecucao.observacoes?.trim()
-                            ? `OBS.: ${guiaPrincipalExecucao.observacoes.trim()}`
-                            : 'OBS.: Nenhuma observação registrada para esta guia.'
+                            ? guiaPrincipalExecucao.observacoes.trim()
+                            : 'Nenhuma observação registrada para esta guia.'
                         } 
                       />
                     </div>
                   </div>
                 </div>
 
-                {/* 3. LADO DIREITO: VOLUME | INÍCIO | PREVISÃO DE TÉRMINO (Área expandida horizontalmente, títulos e números maiores e centralizados) */}
-                <div className="flex-initial lg:w-[35%] xl:w-[34%] min-w-0 flex items-center">
-                  <div className="w-full h-[84px] sm:h-[88px] lg:h-[92px] rounded-xl bg-slate-950/85 border border-slate-800/90 grid grid-cols-3 items-stretch shadow-lg overflow-hidden divide-x divide-slate-800/90">
+                {/* 3. ÁREA DIREITA: VOLUME | INÍCIO | PREVISÃO DE TÉRMINO (Área expandida horizontalmente, títulos e números maiores e centralizados) */}
+                <div className="flex-initial lg:w-[40%] xl:w-[42%] min-w-0 flex items-center">
+                  <div className="w-full h-[96px] sm:h-[105px] lg:h-[112px] rounded-xl bg-slate-950/85 border border-slate-800/90 grid grid-cols-3 items-stretch shadow-lg overflow-hidden divide-x divide-slate-800/90">
                     {/* VOLUME */}
-                    <div className="text-center px-2 py-1.5 sm:px-3 sm:py-2 flex flex-col justify-center items-center hover:bg-slate-900/40 transition-colors">
-                      <span className="text-[10px] sm:text-xs font-black uppercase text-slate-300 tracking-wider block mb-1">
+                    <div className="text-center px-2 py-2 sm:px-3 sm:py-2.5 flex flex-col justify-center items-center hover:bg-slate-900/40 transition-colors">
+                      <span className="text-[11px] sm:text-xs lg:text-sm font-black uppercase text-slate-300 tracking-wider block mb-1">
                         VOLUME
                       </span>
-                      <div className="text-xl sm:text-2xl lg:text-3xl xl:text-4xl font-black font-mono text-emerald-400 leading-none drop-shadow-[0_0_12px_rgba(52,211,153,0.3)]">
+                      <div className="text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-black font-mono text-emerald-400 leading-none drop-shadow-[0_0_14px_rgba(52,211,153,0.35)]">
                         {Number(guiaPrincipalExecucao.quantidadeSacas).toLocaleString('pt-BR')}
-                        <span className="text-xs sm:text-sm font-bold text-slate-400 ml-1 font-sans">SC</span>
+                        <span className="text-xs sm:text-sm lg:text-base font-extrabold text-slate-400 ml-1 font-sans">SC</span>
                       </div>
                     </div>
 
                     {/* INÍCIO */}
-                    <div className="text-center px-2 py-1.5 sm:px-3 sm:py-2 flex flex-col justify-center items-center hover:bg-slate-900/40 transition-colors">
-                      <span className="text-[10px] sm:text-xs font-black uppercase text-slate-300 tracking-wider block mb-1">
+                    <div className="text-center px-2 py-2 sm:px-3 sm:py-2.5 flex flex-col justify-center items-center hover:bg-slate-900/40 transition-colors">
+                      <span className="text-[11px] sm:text-xs lg:text-sm font-black uppercase text-slate-300 tracking-wider block mb-1">
                         INÍCIO
                       </span>
-                      <div className="text-base sm:text-lg lg:text-xl xl:text-2xl font-black font-mono text-white leading-none">
+                      <div className="text-base sm:text-lg lg:text-xl xl:text-2xl font-black font-mono text-white leading-none whitespace-nowrap">
                         {formatarDataBr(guiaPrincipalExecucao.dataInicioProcessamento)}
                       </div>
                     </div>
 
                     {/* PREVISÃO DE TÉRMINO */}
-                    <div className="text-center px-2 py-1.5 sm:px-3 sm:py-2 flex flex-col justify-center items-center bg-amber-500/5 hover:bg-amber-500/10 transition-colors">
-                      <span className="text-[10px] sm:text-xs font-black uppercase text-amber-400 tracking-wider block mb-1">
+                    <div className="text-center px-2 py-2 sm:px-3 sm:py-2.5 flex flex-col justify-center items-center bg-amber-500/5 hover:bg-amber-500/10 transition-colors">
+                      <span className="text-[11px] sm:text-xs lg:text-sm font-black uppercase text-amber-400 tracking-wider block mb-1">
                         PREVISÃO DE TÉRMINO
                       </span>
-                      <div className="text-base sm:text-lg lg:text-xl xl:text-2xl font-black font-mono text-amber-400 leading-none drop-shadow-[0_0_12px_rgba(245,158,11,0.3)]">
+                      <div className="text-base sm:text-lg lg:text-xl xl:text-2xl font-black font-mono text-amber-400 leading-none drop-shadow-[0_0_14px_rgba(245,158,11,0.35)] whitespace-nowrap">
                         {formatarDataBr(guiaPrincipalExecucao.previsaoTermino)}
                       </div>
                     </div>

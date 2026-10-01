@@ -84,7 +84,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
             }`}
           >
             <LayoutDashboard size={15} className="shrink-0" />
-            <span className="truncate">PCP & Simulador</span>
+            <span className="truncate">PCP e Simulador</span>
           </button>
 
           {/* Sub-Aba 2: Sequência de Rebenefício */}
