@@ -3,6 +3,7 @@
 // Arquitetura e Organização Visual Inspiradas no Microsoft Outlook Calendar
 
 import React, { useState, useMemo, useEffect } from 'react';
+import { useParams } from 'react-router-dom';
 import { FogApplication } from '../types';
 import { useTursoFogApplications } from '../useTursoFogApplications';
 import { TalosBrainLogo } from '../../TalosBrainLogo';
@@ -13,7 +14,8 @@ import {
   renderServiceIcon, 
   normalizarTipoServico, 
   getFeriadosNacionais, 
-  isUpcomingApplication 
+  isUpcomingApplication,
+  isValidShareToken
 } from '../fogHelpers';
 import { 
   ChevronLeft, 
@@ -23,10 +25,36 @@ import {
   X, 
   Zap,
   Clock,
-  Calendar as CalendarIcon
+  Calendar as CalendarIcon,
+  ShieldAlert
 } from 'lucide-react';
 
 export const FogPublicCalendarView: React.FC = () => {
+  const { token: routeToken } = useParams<{ token?: string }>();
+
+  // Extrai e valida o token público exclusivo (/v/:token ou parâmetro legado)
+  const currentToken = useMemo(() => {
+    if (routeToken) return routeToken;
+    if (typeof window !== 'undefined') {
+      const hashMatch = window.location.hash.match(/\/v\/([^?#/]+)/);
+      if (hashMatch) return hashMatch[1];
+      const pathMatch = window.location.pathname.match(/\/v\/([^?#/]+)/);
+      if (pathMatch) return pathMatch[1];
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('token')) return params.get('token');
+      const hashQuery = window.location.hash.includes('?') ? window.location.hash.split('?')[1] : '';
+      if (hashQuery) {
+        const hashParams = new URLSearchParams(hashQuery);
+        if (hashParams.get('token')) return hashParams.get('token');
+      }
+    }
+    return '';
+  }, [routeToken]);
+
+  const isAuthorized = useMemo(() => {
+    return isValidShareToken(currentToken);
+  }, [currentToken]);
+
   // Data de referência de Hoje
   const [hoje] = useState(() => new Date());
   const hojeAno = hoje.getFullYear();
@@ -65,8 +93,8 @@ export const FogPublicCalendarView: React.FC = () => {
     return () => clearInterval(timer);
   }, []);
 
-  // Busca aplicações diretamente do Banco de Dados Turso com polling em tempo real
-  const { applications } = useTursoFogApplications({ isPublic: true });
+  // Busca aplicações diretamente do Banco de Dados Turso apenas com autorização válida do token
+  const { applications } = useTursoFogApplications({ isPublic: true, enabled: isAuthorized });
 
   // Lista de anos disponíveis com registros cadastrados
   const availableYears = useMemo(() => {
@@ -343,6 +371,39 @@ export const FogPublicCalendarView: React.FC = () => {
 
   const horaFormatada = currentTime.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
+  if (!isAuthorized) {
+    return (
+      <div className="relative min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4 selection:bg-amber-500 selection:text-slate-950 font-sans">
+        <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
+          <img 
+            src="/fog_desinfestacao_bg.jpg?v=1" 
+            alt="Controle de Pragas e Termonebulização" 
+            className="w-full h-full object-cover object-center transform scale-105 opacity-[0.25]"
+          />
+          <div className="absolute inset-0 bg-slate-950/85"></div>
+        </div>
+
+        <div className="relative z-10 max-w-md w-full bg-slate-900/90 border border-slate-800 p-8 rounded-2xl shadow-2xl text-center space-y-4 backdrop-blur-md">
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 flex items-center justify-center shadow-inner">
+            <ShieldAlert size={32} />
+          </div>
+          <div className="flex items-center justify-center gap-2.5">
+            <TalosBrainLogo size={24} className="h-6 w-6" />
+            <span className="talos-brand-gradient text-lg font-black tracking-wider uppercase">
+              CAPRI NEXUS
+            </span>
+          </div>
+          <h2 className="text-xl font-black text-white uppercase tracking-wide">
+            Acesso Não Autorizado
+          </h2>
+          <p className="text-sm text-slate-400 leading-relaxed">
+            O link de visualização informado é inválido ou expirou. Solicite um novo link de compartilhamento à equipe responsável pelo CAPRI NEXUS.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="relative min-h-screen bg-slate-950 text-slate-100 selection:bg-amber-500 selection:text-slate-950 font-sans">
       {/* Background Oficial com 35% de Opacidade */}
@@ -361,37 +422,29 @@ export const FogPublicCalendarView: React.FC = () => {
         {/* =========================================================================
             1. CABEÇALHO DO PAINEL EXTERNO (Identificação Oficial CAPRI NEXUS)
            ========================================================================= */}
-        <header className="bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-800 p-3.5 sm:p-4 shadow-xl flex flex-col md:flex-row items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 shrink-0">
-              <TalosBrainLogo size={28} />
+        <header className="bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-800 px-4 py-3 sm:px-6 sm:py-3.5 shadow-xl flex flex-col md:flex-row items-center justify-between gap-3 shrink-0">
+          {/* Esquerda: Logo CAPRI NEXUS com o cérebro + onda cinza e amarela */}
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/25 shrink-0 flex items-center justify-center shadow-inner">
+              <TalosBrainLogo size={28} className="h-7 w-7" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-black tracking-wider uppercase text-amber-400 font-mono">
-                  CAPRI NEXUS
-                </span>
-                <span className="px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/40 text-[10px] font-black uppercase tracking-wider flex items-center gap-1">
-                  <Eye size={12} />
-                  Consulta Somente Leitura
-                </span>
-              </div>
-              <h1 className="text-base sm:text-lg font-black text-white uppercase tracking-wide">
-                CALENDÁRIO DE TERMONEBULIZAÇÃO
-              </h1>
-            </div>
+            <span className="talos-brand-gradient text-xl font-black tracking-wider uppercase whitespace-nowrap leading-none font-sans">
+              CAPRI NEXUS
+            </span>
           </div>
 
-          <div className="flex items-center gap-4 text-xs font-mono">
-            <div className="text-right hidden sm:block">
-              <span className="text-slate-400 block text-[11px]">Sincronização em Tempo Real</span>
-              <span className="text-emerald-400 font-bold flex items-center justify-end gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                Ativa (Turso DB)
-              </span>
-            </div>
-            <div className="px-3.5 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-amber-400 font-black text-sm shadow-inner">
-              {horaFormatada}
+          {/* Centro: Título centralizado na frente */}
+          <div className="flex-1 flex justify-center text-center px-2">
+            <h1 className="text-base sm:text-lg lg:text-xl font-black text-white uppercase tracking-wider font-sans">
+              CALENDÁRIO DE TERMONEBULIZAÇÃO
+            </h1>
+          </div>
+
+          {/* Direita: Somente o relógio */}
+          <div className="flex items-center justify-end shrink-0">
+            <div className="px-3.5 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-amber-400 font-black text-sm shadow-inner flex items-center gap-2 font-mono">
+              <Clock size={15} className="text-amber-400/80" />
+              <span>{horaFormatada}</span>
             </div>
           </div>
         </header>
@@ -424,13 +477,13 @@ export const FogPublicCalendarView: React.FC = () => {
                 <ChevronLeft size={18} />
               </button>
 
-              {/* MÊS E ANO JUNTOS COM BASTANTE DESTAQUE: OUTUBRO 2026 */}
-              <div className="flex items-center gap-2 px-1">
-                <h2 className="text-base sm:text-xl font-black text-white uppercase tracking-wider font-sans">
+              {/* ÁREA PADRONIZADA COM DIMENSÃO FIXA PARA MÊS E ANO (SEM DESLOCAMENTO) */}
+              <div className="w-[240px] sm:w-[300px] shrink-0 flex items-center justify-center gap-2.5 px-1 text-center">
+                <h2 className="text-base sm:text-xl font-black text-white uppercase tracking-wider font-sans truncate">
                   {MESES_NOMES[selectedMonth]} {selectedYear}
                 </h2>
 
-                <div className="relative inline-block">
+                <div className="relative inline-block shrink-0">
                   <select
                     value={selectedYear}
                     onChange={e => setSelectedYear(Number(e.target.value))}

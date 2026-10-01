@@ -175,15 +175,18 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   useEffect(() => {
     // Rotas públicas que não exigem autenticação NUNCA devem ser redirecionadas para /welcome
     const isPublic = 
+      location.pathname.startsWith('/v/') ||
       location.pathname.startsWith('/calendario-pragas') ||
       location.pathname.startsWith('/fog-externo') ||
       location.pathname.startsWith('/ativo/') ||
       (typeof window !== 'undefined' && (
+        window.location.hash.includes('/v/') ||
         window.location.hash.includes('calendario-pragas') ||
         window.location.hash.includes('fog-externo') ||
         window.location.hash.includes('/ativo/') ||
         window.location.search.includes('view_public_termonebulizacao') ||
         window.location.hash.includes('view_public_termonebulizacao') ||
+        window.location.pathname.includes('/v/') ||
         window.location.pathname.includes('calendario-pragas') ||
         window.location.pathname.includes('fog-externo') ||
         window.location.pathname.includes('/ativo/')

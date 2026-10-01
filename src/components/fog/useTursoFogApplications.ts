@@ -10,8 +10,11 @@ import {
 
 const CACHE_KEY = 'capri_nexus_fog_applications_cache_v3';
 
-export function useTursoFogApplications(options: { isPublic?: boolean } = {}) {
+export function useTursoFogApplications(options: { isPublic?: boolean; enabled?: boolean } = {}) {
+  const { isPublic = false, enabled = true } = options;
+
   const [applications, setApplications] = useState<FogApplication[]>(() => {
+    if (isPublic && !enabled) return [];
     try {
       const cached = localStorage.getItem(CACHE_KEY);
       if (cached) {
@@ -28,6 +31,12 @@ export function useTursoFogApplications(options: { isPublic?: boolean } = {}) {
   const isMounted = useRef<boolean>(true);
 
   const syncFromTurso = useCallback(async () => {
+    if (!enabled) {
+      setApplications([]);
+      setLoading(false);
+      return;
+    }
+
     try {
       const tursoData = await fetchFogApplicationsFromTurso();
       if (!isMounted.current) return;
@@ -58,9 +67,14 @@ export function useTursoFogApplications(options: { isPublic?: boolean } = {}) {
         setLoading(false);
       }
     }
-  }, [options.isPublic]);
+  }, [enabled, isPublic]);
 
   useEffect(() => {
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
+
     isMounted.current = true;
     syncFromTurso();
 
@@ -73,7 +87,7 @@ export function useTursoFogApplications(options: { isPublic?: boolean } = {}) {
       isMounted.current = false;
       clearInterval(interval);
     };
-  }, [syncFromTurso]);
+  }, [enabled, syncFromTurso]);
 
   const addApplication = useCallback(async (appData: Omit<FogApplication, 'id'>) => {
     const newId = `fog-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;

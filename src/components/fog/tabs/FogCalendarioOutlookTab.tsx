@@ -65,7 +65,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
   const isReadOnly = useMemo(() => {
     if (typeof window === 'undefined') return false;
     const url = window.location.href.toLowerCase();
-    return url.includes('compartilhado') || url.includes('readonly') || url.includes('public=true') || url.includes('calendario-pragas');
+    return url.includes('compartilhado') || url.includes('readonly') || url.includes('public=true') || url.includes('calendario-pragas') || url.includes('/v/');
   }, []);
 
   // Data de referência do sistema (Hoje)
@@ -584,14 +584,14 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
               <ChevronLeft size={18} />
             </button>
 
-            {/* MÊS E ANO JUNTOS COM DESTAQUE: OUTUBRO 2026 */}
-            <div className="flex items-center gap-2 px-1">
-              <h2 className="text-base sm:text-xl font-black text-slate-900 dark:text-white uppercase tracking-wider font-sans">
+            {/* ÁREA PADRONIZADA COM DIMENSÃO FIXA PARA MÊS E ANO (SEM DESLOCAMENTO) */}
+            <div className="w-[240px] sm:w-[300px] shrink-0 flex items-center justify-center gap-2.5 px-1 text-center">
+              <h2 className="text-base sm:text-xl font-black text-slate-900 dark:text-white uppercase tracking-wider font-sans truncate">
                 {MESES_NOMES[selectedMonth]} {selectedYear}
               </h2>
 
               {/* Seletor rápido de ano integrado */}
-              <div className="relative inline-block">
+              <div className="relative inline-block shrink-0">
                 <select
                   value={selectedYear}
                   onChange={e => setSelectedYear(Number(e.target.value))}
@@ -651,7 +651,10 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
             {/* Botão Único Homologado: COMPARTILHAR */}
             <button
               type="button"
-              onClick={() => setIsShareModalOpen(true)}
+              onClick={() => {
+                handleCopyShareLink();
+                setIsShareModalOpen(true);
+              }}
               className="px-3.5 py-1.5 rounded text-xs font-black uppercase tracking-wider bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 flex items-center gap-1.5 transition shadow-2xs cursor-pointer ml-1"
               title="Compartilhar link público com prestador de serviço"
             >
@@ -1337,7 +1340,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
 
             <div className="space-y-1.5">
               <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
-                Link Oficial de Nuvem
+                Link de Visualização Exclusivo (Acesso Seguro)
               </label>
               <div className="flex items-center gap-1.5">
                 <input
@@ -1361,7 +1364,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
             {/* Envio direto por WhatsApp */}
             <div className="pt-2">
               <a
-                href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`Acesse o Calendário Oficial de Termonebulização do CAPRI NEXUS: ${cloudShareUrl}`)}`}
+                href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`Acesse o Calendário de Termonebulização do CAPRI NEXUS: ${cloudShareUrl}`)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition"

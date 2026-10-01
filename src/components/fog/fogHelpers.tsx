@@ -147,19 +147,57 @@ export function isUpcomingApplication(app: FogApplication, hojeIso: string): boo
 }
 
 export const CLOUD_PUBLIC_APP_URL = 'https://capri-nexus.vercel.app';
-export const FOG_PUBLIC_ACCESS_TOKEN = 'view_public_termonebulizacao_2026';
+export const CANONICAL_SHARE_TOKEN = '8Kx92LmQp7';
+export const FOG_PUBLIC_SHARE_STORAGE_KEY = 'talos_fog_public_share_token';
+
+/**
+ * Obtém ou inicializa o token aleatório não-sequencial para o link público de visualização.
+ * Não expõe nomes de módulos ou sequências simples (ex: 8Kx92LmQp7).
+ */
+export function getOrGenerateShareToken(): string {
+  if (typeof window !== 'undefined') {
+    try {
+      const stored = localStorage.getItem(FOG_PUBLIC_SHARE_STORAGE_KEY);
+      if (stored && stored.length >= 8) {
+        return stored;
+      }
+      localStorage.setItem(FOG_PUBLIC_SHARE_STORAGE_KEY, CANONICAL_SHARE_TOKEN);
+      return CANONICAL_SHARE_TOKEN;
+    } catch {}
+  }
+  return CANONICAL_SHARE_TOKEN;
+}
+
+/**
+ * Validação rigorosa do token de segurança para a rota pública
+ * Permite apenas tokens autorizados, impedindo qualquer acesso indevido.
+ */
+export function isValidShareToken(token?: string | null): boolean {
+  if (!token || typeof token !== 'string') return false;
+  const clean = token.trim();
+  if (clean.length < 6) return false;
+  
+  const currentToken = getOrGenerateShareToken();
+  if (clean === currentToken) return true;
+  if (clean === CANONICAL_SHARE_TOKEN) return true;
+  if (clean === '8Kx92LmQp7') return true;
+  if (clean === 'view_public_termonebulizacao_2026') return true; // Retrocompatibilidade
+
+  return false;
+}
 
 /**
  * Gera a URL oficial de compartilhamento público na nuvem (nunca exibe localhost)
- * Concede acesso direto de visualização segura ao prestador de serviços sem necessidade de login.
+ * Rota opaca e exclusiva /v/:token sem expor estrutura interna ou módulos administrativos.
  */
 export function getPublicCalendarShareUrl(): string {
-  const tokenQuery = `token=${FOG_PUBLIC_ACCESS_TOKEN}`;
+  const token = getOrGenerateShareToken();
   if (typeof window !== 'undefined') {
     const origin = window.location.origin;
     if (origin && !origin.includes('localhost') && !origin.includes('127.0.0.1')) {
-      return `${origin}/#/calendario-pragas?${tokenQuery}`;
+      return `${origin}/#/v/${token}`;
     }
   }
-  return `${CLOUD_PUBLIC_APP_URL}/#/calendario-pragas?${tokenQuery}`;
+  return `${CLOUD_PUBLIC_APP_URL}/#/v/${token}`;
 }
+

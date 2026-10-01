@@ -86,7 +86,14 @@ const App: React.FC = () => {
     rawPath.startsWith('/ativo/') || 
     rawHash.includes('/ativo/');
 
+  const isPublicShareRoute = 
+    location.pathname.startsWith('/v/') || 
+    rawPath.startsWith('/v/') || 
+    rawHash.includes('/v/') || 
+    rawHref.includes('/v/');
+
   const isPublicFogRoute = 
+    isPublicShareRoute ||
     location.pathname.startsWith('/calendario-pragas') || 
     location.pathname.startsWith('/fog-externo') ||
     rawPath.includes('calendario-pragas') ||
@@ -293,6 +300,7 @@ const App: React.FC = () => {
         <Route path="/pcp" element={<Navigate to="/classificacao_fila" replace />} />
         <Route path="/ativos" element={<ProtectedRoute requiredView="ativos"><AssetsOperationView /></ProtectedRoute>} />
         <Route path="/ativo/:tag" element={<FichaDigitalAtivoPublicView />} />
+        <Route path="/v/:token" element={<FogPublicCalendarView />} />
         <Route path="/calendario-pragas" element={<FogPublicCalendarView />} />
         <Route path="/fog-externo" element={<Navigate to="/calendario-pragas" replace />} />
         <Route path="/notifications" element={<ProtectedRoute requiredView="notifications"><NotificationsView userEmail={user.email} onNavigate={setView} /></ProtectedRoute>} />
