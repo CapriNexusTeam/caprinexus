@@ -79,7 +79,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 30;
 
-  // Estado para Confirmação de Alteração da Ordem na Fila
+  // Estado para Confirmação de Alteração da Ordem na Fila (Dupla Confirmação: Passo 1 e Passo 2)
   const [pendingReorder, setPendingReorder] = useState<{
     fromIdx: number;
     toIdx: number;
@@ -87,6 +87,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     depositante: string;
     fromPos: number;
     toPos: number;
+    step: 1 | 2;
   } | null>(null);
 
   // Estado para Definição Direta de Posição ao Clicar na Mãozinha / Posição
@@ -97,9 +98,14 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     globalIdx: number;
   } | null>(null);
 
-  // Estado para Confirmação de Exclusão Segura (Digitando "EXCLUIR")
+  // Estado para Confirmação de Exclusão Segura (Dupla Confirmação: Passo 1 palavra-chave, Passo 2 confirmação explícita)
   const [guiaToDelete, setGuiaToDelete] = useState<GuiaRebeneficio | null>(null);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteStep, setDeleteStep] = useState<1 | 2>(1);
+
+  // Estado para Confirmação de Edição Segura (Passo 1 digitando "EDITAR")
+  const [guiaToEditPrompt, setGuiaToEditPrompt] = useState<GuiaRebeneficio | null>(null);
+  const [editConfirmText, setEditConfirmText] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const excelMenuRef = useRef<HTMLDivElement>(null);
@@ -149,11 +155,11 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       return [...list].sort((a, b) => {
         const getPrio = (st: GuiaStatus) => {
           const norm = normalizarStatus(st);
-          if (norm === 'Em execução') return 1;
-          if (norm === 'Pendente') return 2;
-          if (norm === 'Pausado') return 3;
-          if (norm === 'Concluído') return 4;
-          return 5;
+          if (norm === 'Concluído') return 2;
+          if (norm === 'Cancelado') return 3;
+          // Guias ativas na fila (Em execução, Pendente e Pausada) possuem a mesma prioridade 1,
+          // mantendo rigorosamente sua posição numérica na sequência oficial da fila (a.ordem)
+          return 1;
         };
         const prioA = getPrio(a.status);
         const prioB = getPrio(b.status);
@@ -237,7 +243,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     return calcularMapaPrevisoesFila(guias, producaoMediaOficial);
   }, [guias, producaoMediaOficial]);
 
-  // Solicitação de reordenação com confirmação prévia
+  // Solicitação de reordenação com dupla confirmação prévia
   const requestMoveGuia = (fromIdx: number, toIdx: number) => {
     if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= filteredGuias.length || toIdx >= filteredGuias.length) return;
     const fromItem = filteredGuias[fromIdx];
@@ -255,11 +261,12 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       guiaNumero: fromItem.numeroGuia,
       depositante: fromItem.depositante,
       fromPos: fromIdx + 1,
-      toPos: toIdx + 1
+      toPos: toIdx + 1,
+      step: 1
     });
   };
 
-  // Reordenação efetiva na fila após confirmação do operador
+  // Reordenação efetiva na fila após dupla confirmação do operador
   const handleMoveGuia = (fromIdx: number, toIdx: number) => {
     if (fromIdx === toIdx) return;
     const fromItem = filteredGuias[fromIdx];
@@ -289,7 +296,12 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     }
   };
 
-  const confirmPendingReorder = () => {
+  const confirmPendingReorderStep1 = () => {
+    if (!pendingReorder) return;
+    setPendingReorder(prev => prev ? { ...prev, step: 2 } : null);
+  };
+
+  const confirmPendingReorderStep2 = () => {
     if (!pendingReorder) return;
     handleMoveGuia(pendingReorder.fromIdx, pendingReorder.toIdx);
     setPendingReorder(null);
@@ -309,17 +321,24 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
   const confirmReposition = () => {
     if (!guiaToReposition) return;
     const targetIdx = guiaToReposition.targetPos - 1;
-    handleMoveGuia(guiaToReposition.globalIdx, targetIdx);
+    const fromIdx = guiaToReposition.globalIdx;
     setGuiaToReposition(null);
+    requestMoveGuia(fromIdx, targetIdx);
   };
 
-  // Confirmação segura de exclusão
-  const confirmDeleteGuia = () => {
+  // Confirmação segura de exclusão em duas etapas
+  const confirmDeleteGuiaStep1 = () => {
     if (!guiaToDelete) return;
     if (deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR') return;
+    setDeleteStep(2);
+  };
+
+  const confirmDeleteGuiaFinal = () => {
+    if (!guiaToDelete) return;
     onDeleteGuia(guiaToDelete.id);
     setGuiaToDelete(null);
     setDeleteConfirmText('');
+    setDeleteStep(1);
   };
 
   // Abertura com autenticação por senha para Planilha Excel (.xlsx)
@@ -959,7 +978,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                                   disabled={globalIdx === 0}
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    handleMoveGuia(globalIdx, globalIdx - 1);
+                                    requestMoveGuia(globalIdx, globalIdx - 1);
                                   }}
                                   title="Subir na fila (mover para posição anterior)"
                                   className="p-1 rounded hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 disabled:opacity-20 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors cursor-pointer"
@@ -992,7 +1011,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                                   disabled={globalIdx === filteredGuias.length - 1}
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    handleMoveGuia(globalIdx, globalIdx + 1);
+                                    requestMoveGuia(globalIdx, globalIdx + 1);
                                   }}
                                   title="Descer na fila (mover para próxima posição)"
                                   className="p-1 rounded hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 disabled:opacity-20 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors cursor-pointer"
@@ -1126,9 +1145,12 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                         <div className="flex items-center justify-center gap-1">
                           <button
                             type="button"
-                            onClick={() => { setEditingGuia(guia); setIsModalOpen(true); }}
+                            onClick={() => {
+                              setGuiaToEditPrompt(guia);
+                              setEditConfirmText('');
+                            }}
                             className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50 rounded-lg transition-colors cursor-pointer"
-                            title="Editar Guia"
+                            title="Editar Guia (com confirmação de segurança)"
                           >
                             <Edit3 size={14} />
                           </button>
@@ -1137,6 +1159,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                             onClick={() => {
                               setGuiaToDelete(guia);
                               setDeleteConfirmText('');
+                              setDeleteStep(1);
                             }}
                             className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors cursor-pointer"
                             title="Excluir Guia (com confirmação segura)"
@@ -1204,134 +1227,300 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         </div>
       </div>
 
-      {/* Modal de Confirmação para Alteração de Ordem na Fila */}
+      {/* Modal de Confirmação para Alteração de Ordem na Fila (Dupla Confirmação) */}
       {pendingReorder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl p-6 space-y-4">
-            <div className="flex items-center gap-3 text-amber-600 dark:text-amber-400">
-              <div className="p-2.5 rounded-xl bg-amber-100 dark:bg-amber-950/60">
-                <ArrowUpDown size={22} />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  Confirmar Nova Ordem na Fila
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Sequência oficial de maquinação
-                </p>
-              </div>
-            </div>
-
-            <div className="p-4 bg-slate-50 dark:bg-slate-800/70 rounded-xl border border-slate-200 dark:border-slate-700 text-xs space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-500 font-semibold">Guia:</span>
-                <span className="font-mono font-black text-amber-600 dark:text-amber-400 text-sm">
-                  {pendingReorder.guiaNumero}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-200 dark:border-slate-700">
-                <span className="text-slate-500 font-semibold">Depositante / Cliente:</span>
-                <span className="font-bold text-slate-800 dark:text-slate-200 truncate max-w-[220px]">
-                  {pendingReorder.depositante}
-                </span>
-              </div>
-              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-around font-mono font-bold text-xs">
-                <div className="text-center">
-                  <span className="text-[10px] uppercase font-sans text-slate-400 block font-bold">Ordem Anterior</span>
-                  <span className="text-slate-700 dark:text-slate-300 text-base font-black">#{pendingReorder.fromPos}</span>
+            {pendingReorder.step === 1 ? (
+              <>
+                <div className="flex items-center gap-3 text-amber-600 dark:text-amber-400">
+                  <div className="p-2.5 rounded-xl bg-amber-100 dark:bg-amber-950/60">
+                    <ArrowUpDown size={22} />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                      Mover Posição na Sequência
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Etapa 1 de 2: Confirmação de Movimento
+                    </p>
+                  </div>
                 </div>
-                <div className="text-amber-500 font-black text-xl">➔</div>
-                <div className="text-center">
-                  <span className="text-[10px] uppercase font-sans text-amber-500 block font-bold">Nova Ordem</span>
-                  <span className="text-amber-500 text-base font-black">#{pendingReorder.toPos}</span>
-                </div>
-              </div>
-              <p className="text-[11px] text-slate-600 dark:text-slate-400 text-center font-medium">
-                Confirmar nova ordem de <strong>#{pendingReorder.fromPos}</strong> para <strong>#{pendingReorder.toPos}</strong>?
-              </p>
-            </div>
 
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setPendingReorder(null)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={confirmPendingReorder}
-                className="px-5 py-2 bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer flex items-center gap-1.5"
-              >
-                <Check size={14} />
-                <span>Confirmar Nova Ordem</span>
-              </button>
-            </div>
+                <div className="p-4 bg-slate-50 dark:bg-slate-800/70 rounded-xl border border-slate-200 dark:border-slate-700 text-xs space-y-3">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-500 font-semibold">Guia:</span>
+                    <span className="font-mono font-black text-amber-600 dark:text-amber-400 text-sm">
+                      {pendingReorder.guiaNumero}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-200 dark:border-slate-700">
+                    <span className="text-slate-500 font-semibold">Depositante:</span>
+                    <span className="font-bold text-slate-800 dark:text-slate-200 truncate max-w-[220px]">
+                      {pendingReorder.depositante}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-around font-mono font-bold text-xs">
+                    <div className="text-center">
+                      <span className="text-[10px] uppercase font-sans text-slate-400 block font-bold">Posição Atual</span>
+                      <span className="text-slate-700 dark:text-slate-300 text-base font-black">#{pendingReorder.fromPos}</span>
+                    </div>
+                    <div className="text-amber-500 font-black text-xl">➔</div>
+                    <div className="text-center">
+                      <span className="text-[10px] uppercase font-sans text-amber-500 block font-bold">Nova Posição</span>
+                      <span className="text-amber-500 text-base font-black">#{pendingReorder.toPos}</span>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-800 dark:text-slate-200 text-center font-bold">
+                    Você deseja mover esta guia de #{pendingReorder.fromPos} para #{pendingReorder.toPos}?
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setPendingReorder(null)}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={confirmPendingReorderStep1}
+                    className="px-5 py-2 bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Check size={14} />
+                    <span>Confirmar Movimentação</span>
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center gap-3 text-amber-600 dark:text-amber-400">
+                  <div className="p-2.5 rounded-xl bg-amber-100 dark:bg-amber-950/60">
+                    <AlertTriangle size={22} />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                      Confirmação de Segurança da Sequência
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Etapa 2 de 2: Confirmação Definitiva
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-4 bg-amber-50/60 dark:bg-amber-950/20 rounded-xl border border-amber-200 dark:border-amber-900/40 text-xs space-y-2.5">
+                  <p className="text-sm font-black text-slate-900 dark:text-slate-100 text-center leading-snug">
+                    Tem certeza que deseja realizar esta alteração na sequência?
+                  </p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 text-center font-medium">
+                    A guia <strong>{pendingReorder.guiaNumero}</strong> ({pendingReorder.depositante}) passará da posição <strong>#{pendingReorder.fromPos}</strong> para <strong>#{pendingReorder.toPos}</strong> na fila de maquinação.
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setPendingReorder(prev => prev ? { ...prev, step: 1 } : null)}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    Voltar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={confirmPendingReorderStep2}
+                    className="px-5 py-2 bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Check size={14} />
+                    <span>Sim, Realizar Alteração</span>
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
 
-      {/* Modal de Confirmação Segura de Exclusão (Digitação da palavra EXCLUIR) */}
+      {/* Modal de Confirmação Segura de Exclusão (Dupla Confirmação: Passo 1 digitar EXCLUIR, Passo 2 confirmação explícita) */}
       {guiaToDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/60 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl p-6 space-y-4">
-            <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
-              <div className="p-2 rounded-xl bg-rose-100 dark:bg-rose-950/60">
-                <AlertTriangle size={22} />
+            {deleteStep === 1 ? (
+              <>
+                <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
+                  <div className="p-2 rounded-xl bg-rose-100 dark:bg-rose-950/60">
+                    <AlertTriangle size={22} />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                      Excluir Guia da Sequência
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Etapa 1 de 2: Confirmação por palavra-chave
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-3 bg-rose-50/50 dark:bg-rose-950/20 rounded-xl border border-rose-200 dark:border-rose-900/40 text-xs space-y-1.5 text-slate-700 dark:text-slate-300">
+                  <p>
+                    Guia: <strong className="font-mono text-rose-600 dark:text-rose-400">{guiaToDelete.numeroGuia}</strong>
+                  </p>
+                  <p>
+                    Depositante: <strong>{guiaToDelete.depositante}</strong>
+                  </p>
+                  <p>
+                    Volume: <strong>{Number(guiaToDelete.quantidadeSacas).toLocaleString('pt-BR')} sacas</strong>
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Para prosseguir, digite a palavra <span className="text-rose-600 dark:text-rose-400 font-mono font-bold">EXCLUIR</span> abaixo:
+                  </label>
+                  <input
+                    type="text"
+                    autoFocus
+                    value={deleteConfirmText}
+                    onChange={e => setDeleteConfirmText(e.target.value)}
+                    placeholder="Digite EXCLUIR para continuar"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-rose-500 outline-none uppercase font-mono"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => { setGuiaToDelete(null); setDeleteConfirmText(''); setDeleteStep(1); }}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR'}
+                    onClick={confirmDeleteGuiaStep1}
+                    className="px-5 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:hover:bg-rose-600 text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer disabled:cursor-not-allowed flex items-center gap-1.5"
+                  >
+                    <span>Prosseguir</span>
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
+                  <div className="p-2 rounded-xl bg-rose-100 dark:bg-rose-950/60">
+                    <Trash2 size={22} />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                      Confirmação Definitiva de Exclusão
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Etapa 2 de 2: Confirmação explícita de segurança
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-4 bg-rose-50/70 dark:bg-rose-950/30 rounded-xl border border-rose-200 dark:border-rose-900/50 text-xs space-y-2">
+                  <p className="text-sm font-black text-rose-700 dark:text-rose-300 text-center leading-snug">
+                    Tem certeza que deseja excluir este registro?
+                  </p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 text-center">
+                    Esta ação é irreversível e removerá permanentemente a guia <strong>{guiaToDelete.numeroGuia}</strong> ({guiaToDelete.depositante}) da fila de maquinação.
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setDeleteStep(1)}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    Voltar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={confirmDeleteGuiaFinal}
+                    className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Trash2 size={14} />
+                    <span>Sim, Confirmar e Excluir</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Confirmação Segura para Edição (Passo 1: Digitar EDITAR) */}
+      {guiaToEditPrompt && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900/60 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl p-6 space-y-4">
+            <div className="flex items-center gap-3 text-amber-600 dark:text-amber-400">
+              <div className="p-2 rounded-xl bg-amber-100 dark:bg-amber-950/60">
+                <Edit3 size={22} />
               </div>
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  Confirmar Exclusão de Guia
+                  Confirmação de Segurança — Editar Guia
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Esta ação não poderá ser desfeita
+                  Camada de proteção para alteração de registros na fila
                 </p>
               </div>
             </div>
 
-            <div className="p-3 bg-rose-50/50 dark:bg-rose-950/20 rounded-xl border border-rose-200 dark:border-rose-900/40 text-xs space-y-1.5 text-slate-700 dark:text-slate-300">
+            <div className="p-3 bg-amber-50/50 dark:bg-amber-950/20 rounded-xl border border-amber-200 dark:border-amber-900/40 text-xs space-y-1.5 text-slate-700 dark:text-slate-300">
               <p>
-                Guia: <strong className="font-mono text-rose-600 dark:text-rose-400">{guiaToDelete.numeroGuia}</strong>
+                Guia: <strong className="font-mono text-amber-600 dark:text-amber-400">{guiaToEditPrompt.numeroGuia}</strong>
               </p>
               <p>
-                Depositante: <strong>{guiaToDelete.depositante}</strong>
+                Depositante: <strong>{guiaToEditPrompt.depositante}</strong>
               </p>
               <p>
-                Volume: <strong>{Number(guiaToDelete.quantidadeSacas).toLocaleString('pt-BR')} sacas</strong>
+                Volume: <strong>{Number(guiaToEditPrompt.quantidadeSacas).toLocaleString('pt-BR')} sacas</strong>
               </p>
             </div>
 
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Para confirmar a exclusão, digite a palavra <span className="text-rose-600 dark:text-rose-400 font-mono font-bold">EXCLUIR</span> abaixo:
+                Para prosseguir com a edição desta guia, digite a palavra <span className="text-amber-600 dark:text-amber-400 font-mono font-bold">EDITAR</span> abaixo:
               </label>
               <input
                 type="text"
                 autoFocus
-                value={deleteConfirmText}
-                onChange={e => setDeleteConfirmText(e.target.value)}
-                placeholder="Digite EXCLUIR para confirmar"
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-rose-500 outline-none uppercase font-mono"
+                value={editConfirmText}
+                onChange={e => setEditConfirmText(e.target.value)}
+                placeholder="Digite EDITAR para continuar"
+                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none uppercase font-mono"
               />
             </div>
 
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => { setGuiaToDelete(null); setDeleteConfirmText(''); }}
+                onClick={() => { setGuiaToEditPrompt(null); setEditConfirmText(''); }}
                 className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="button"
-                disabled={deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR'}
-                onClick={confirmDeleteGuia}
-                className="px-5 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:hover:bg-rose-600 text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer disabled:cursor-not-allowed flex items-center gap-1.5"
+                disabled={editConfirmText.trim().toUpperCase() !== 'EDITAR'}
+                onClick={() => {
+                  const target = guiaToEditPrompt;
+                  setGuiaToEditPrompt(null);
+                  setEditConfirmText('');
+                  setEditingGuia(target);
+                  setIsModalOpen(true);
+                }}
+                className="px-5 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-40 disabled:hover:bg-amber-600 text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer disabled:cursor-not-allowed flex items-center gap-1.5"
               >
-                <Trash2 size={14} />
-                <span>Excluir Definitivamente</span>
+                <Edit3 size={14} />
+                <span>Prosseguir para Edição</span>
               </button>
             </div>
           </div>

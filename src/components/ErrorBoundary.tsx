@@ -44,19 +44,10 @@ class ErrorBoundary extends React.Component<Props, State> {
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('[ErrorBoundary] Erro capturado:', error, errorInfo);
 
-    // Se for erro de chunk por novo deploy, tenta auto-recuperação imediata
+    // REGRA DO SISTEMA: Desativada auto-recuperação/recarregamento automático.
+    // O ErrorBoundary exibe o card de nova versão com o botão explícito "Atualizar Agora".
     if (isChunkLoadError(error)) {
-      const storageKey = 'talos_eb_chunk_reload';
-      const lastReload = sessionStorage.getItem(storageKey);
-      const now = Date.now();
-      if (!lastReload || now - Number(lastReload) > 15000) {
-        try {
-          sessionStorage.setItem(storageKey, String(now));
-        } catch (_) {}
-        console.warn('[ErrorBoundary] Chunk desatualizado detectado. Auto-sincronizando sistema...');
-        this.setState({ isReloading: true });
-        updateCheckerService.forceUpdateAndReload();
-      }
+      console.warn('[ErrorBoundary] Chunk desatualizado detectado. Operador deve confirmar atualização.');
     }
   }
 

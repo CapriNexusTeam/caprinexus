@@ -106,29 +106,18 @@ class UpdateCheckerService {
   }
 
   /**
-   * Tratamento inteligente e auto-recuperação de erros de chunks desatualizados
+   * Tratamento de erros de chunks desatualizados:
+   * REGRA DO SISTEMA: Não recarregar a interface automaticamente.
+   * O sistema exibe o aviso com ação explícita para o operador decidir quando atualizar.
    */
   public handleChunkLoadFailure(source: string = 'unknown') {
-    const storageKey = 'talos_last_chunk_autoreload';
-    const lastReload = sessionStorage.getItem(storageKey);
-    const now = Date.now();
-
-    // Se não recarregou nos últimos 15 segundos, executa auto-recuperação silenciosa imediata
-    if (!lastReload || now - Number(lastReload) > 15000) {
-      console.log(`[UpdateChecker] Auto-recuperando aplicação após alteração de versão (${source})...`);
-      try {
-        sessionStorage.setItem(storageKey, String(now));
-      } catch (_) {}
-      this.forceUpdateAndReload();
-    } else {
-      // Se já recarregou recentemente e ainda assim houve falha, exibe o popup proeminente com botão
-      this.triggerUpdate({
-        version: 'Nova Versão Publicada',
-        buildId: 'CHUNK-UPDATE',
-        buildTime: new Date().toISOString(),
-        description: 'Uma nova versão do TALOS foi publicada no servidor. Atualize o sistema para acessar os novos módulos.'
-      });
-    }
+    console.warn(`[UpdateChecker] Módulo com hash desatualizado detectado (${source}). Notificando operador para atualização explícita.`);
+    this.triggerUpdate({
+      version: 'Nova Versão Publicada',
+      buildId: 'CHUNK-UPDATE',
+      buildTime: new Date().toISOString(),
+      description: 'Uma nova versão do TALOS está disponível no servidor. Atualize quando desejar para carregar os novos módulos.'
+    });
   }
 
   public subscribe(listener: UpdateListener): () => void {
