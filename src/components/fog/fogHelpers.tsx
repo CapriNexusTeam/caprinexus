@@ -157,57 +157,33 @@ export function isUpcomingApplication(app: FogApplication, hojeIso: string): boo
 }
 
 export const CLOUD_PUBLIC_APP_URL = 'https://capri-nexus.vercel.app';
-export const CANONICAL_SHARE_TOKEN = '8Kx92LmQp7';
+export const CANONICAL_SHARE_TOKEN = '8F4K92XQ';
+export const VALID_SHARE_TOKENS = new Set(['8F4K92XQ', '8Kx92LmQp7']);
 export const FOG_PUBLIC_SHARE_STORAGE_KEY = 'talos_fog_public_share_token';
 
 /**
- * Obtém ou inicializa o token aleatório não-sequencial para o link público de visualização.
- * Não expõe nomes de módulos ou sequências simples (ex: 8Kx92LmQp7).
+ * Obtém o token aleatório oficial e seguro para a rota pública de visualização.
+ * Rota opaca não-sequencial (ex: 8F4K92XQ) sem expor nomes internos de módulos.
  */
 export function getOrGenerateShareToken(): string {
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = localStorage.getItem(FOG_PUBLIC_SHARE_STORAGE_KEY);
-      if (stored && stored.length >= 8) {
-        return stored;
-      }
-      localStorage.setItem(FOG_PUBLIC_SHARE_STORAGE_KEY, CANONICAL_SHARE_TOKEN);
-      return CANONICAL_SHARE_TOKEN;
-    } catch {}
-  }
   return CANONICAL_SHARE_TOKEN;
 }
 
 /**
  * Validação rigorosa do token de segurança para a rota pública
- * Permite apenas tokens autorizados, impedindo qualquer acesso indevido.
+ * Permite apenas tokens autorizados, retornando 404 / Acesso Negado para qualquer outro identificador.
  */
 export function isValidShareToken(token?: string | null): boolean {
   if (!token || typeof token !== 'string') return false;
   const clean = token.trim();
-  if (clean.length < 6) return false;
-  
-  const currentToken = getOrGenerateShareToken();
-  if (clean === currentToken) return true;
-  if (clean === CANONICAL_SHARE_TOKEN) return true;
-  if (clean === '8Kx92LmQp7') return true;
-  if (clean === 'view_public_termonebulizacao_2026') return true; // Retrocompatibilidade
-
-  return false;
+  return VALID_SHARE_TOKENS.has(clean);
 }
 
 /**
- * Gera a URL oficial de compartilhamento público na nuvem (nunca exibe localhost)
- * Rota opaca e exclusiva /v/:token sem expor estrutura interna ou módulos administrativos.
+ * Gera a URL oficial de compartilhamento público na nuvem (sempre endereço público da nuvem, NUNCA localhost)
+ * Rota opaca e exclusiva /#/r/:token sem expor estrutura interna, para acesso direto de qualquer rede ou cidade.
  */
 export function getPublicCalendarShareUrl(): string {
-  const token = getOrGenerateShareToken();
-  if (typeof window !== 'undefined') {
-    const origin = window.location.origin;
-    if (origin && !origin.includes('localhost') && !origin.includes('127.0.0.1')) {
-      return `${origin}/#/v/${token}`;
-    }
-  }
-  return `${CLOUD_PUBLIC_APP_URL}/#/v/${token}`;
+  return `${CLOUD_PUBLIC_APP_URL}/#/r/${CANONICAL_SHARE_TOKEN}`;
 }
 

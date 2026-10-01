@@ -36,9 +36,9 @@ export const FogPublicCalendarView: React.FC = () => {
   const currentToken = useMemo(() => {
     if (routeToken) return routeToken;
     if (typeof window !== 'undefined') {
-      const hashMatch = window.location.hash.match(/\/v\/([^?#/]+)/);
+      const hashMatch = window.location.hash.match(/\/(?:r|v)\/([^?#/]+)/);
       if (hashMatch) return hashMatch[1];
-      const pathMatch = window.location.pathname.match(/\/v\/([^?#/]+)/);
+      const pathMatch = window.location.pathname.match(/\/(?:r|v)\/([^?#/]+)/);
       if (pathMatch) return pathMatch[1];
       const params = new URLSearchParams(window.location.search);
       if (params.get('token')) return params.get('token');
@@ -384,20 +384,27 @@ export const FogPublicCalendarView: React.FC = () => {
         </div>
 
         <div className="relative z-10 max-w-md w-full bg-slate-900/90 border border-slate-800 p-8 rounded-2xl shadow-2xl text-center space-y-4 backdrop-blur-md">
-          <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 flex items-center justify-center shadow-inner">
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-500 flex items-center justify-center shadow-inner">
             <ShieldAlert size={32} />
           </div>
-          <div className="flex items-center justify-center gap-2.5">
-            <TalosBrainLogo size={24} className="h-6 w-6" />
-            <span className="talos-brand-gradient text-lg font-black tracking-wider uppercase">
-              CAPRI NEXUS
-            </span>
+          {/* Logo CAPRI NEXUS Oficial conforme referência (Imagem 1) */}
+          <div className="flex items-center justify-center gap-2.5 select-none">
+            <TalosBrainLogo size={28} className="h-7 w-7 shrink-0" />
+            <div className="flex items-center gap-1.5 font-black text-xl tracking-wider uppercase leading-none font-sans">
+              <span className="text-slate-300">CAPRI</span>
+              <span className="text-amber-400">NEXUS</span>
+            </div>
           </div>
-          <h2 className="text-xl font-black text-white uppercase tracking-wide">
-            Acesso Não Autorizado
-          </h2>
-          <p className="text-sm text-slate-400 leading-relaxed">
-            O link de visualização informado é inválido ou expirou. Solicite um novo link de compartilhamento à equipe responsável pelo CAPRI NEXUS.
+          <div className="space-y-1 pt-1">
+            <span className="inline-block px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-400 text-[11px] font-mono font-black tracking-wider uppercase">
+              404 • PÁGINA NÃO ENCONTRADA
+            </span>
+            <h2 className="text-lg font-black text-white uppercase tracking-wide pt-1">
+              Identificador Inválido ou Inexistente
+            </h2>
+          </div>
+          <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+            O endereço informado não corresponde a nenhum recurso público ativo no sistema. Se você alterou o código manualmente, verifique o link original ou solicite o acesso legítimo.
           </p>
         </div>
       </div>
@@ -423,14 +430,13 @@ export const FogPublicCalendarView: React.FC = () => {
             1. CABEÇALHO DO PAINEL EXTERNO (Identificação Oficial CAPRI NEXUS)
            ========================================================================= */}
         <header className="bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-800 px-4 py-3 sm:px-6 sm:py-3.5 shadow-xl flex flex-col md:flex-row items-center justify-between gap-3 shrink-0">
-          {/* Esquerda: Logo CAPRI NEXUS com o cérebro + onda cinza e amarela */}
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/25 shrink-0 flex items-center justify-center shadow-inner">
-              <TalosBrainLogo size={28} className="h-7 w-7" />
+          {/* Esquerda: Logo CAPRI NEXUS Oficial conforme referência (Imagem 1) */}
+          <div className="flex items-center gap-2.5 shrink-0 select-none">
+            <TalosBrainLogo size={32} className="h-8 w-8 shrink-0" />
+            <div className="flex items-center gap-1.5 font-black text-xl tracking-wider uppercase whitespace-nowrap leading-none font-sans">
+              <span className="text-slate-300">CAPRI</span>
+              <span className="text-amber-400">NEXUS</span>
             </div>
-            <span className="talos-brand-gradient text-xl font-black tracking-wider uppercase whitespace-nowrap leading-none font-sans">
-              CAPRI NEXUS
-            </span>
           </div>
 
           {/* Centro: Título centralizado na frente */}

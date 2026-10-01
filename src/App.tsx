@@ -87,6 +87,10 @@ const App: React.FC = () => {
     rawHash.includes('/ativo/');
 
   const isPublicShareRoute = 
+    location.pathname.startsWith('/r/') || 
+    rawPath.startsWith('/r/') || 
+    rawHash.includes('/r/') || 
+    rawHref.includes('/r/') ||
     location.pathname.startsWith('/v/') || 
     rawPath.startsWith('/v/') || 
     rawHash.includes('/v/') || 
@@ -300,6 +304,7 @@ const App: React.FC = () => {
         <Route path="/pcp" element={<Navigate to="/classificacao_fila" replace />} />
         <Route path="/ativos" element={<ProtectedRoute requiredView="ativos"><AssetsOperationView /></ProtectedRoute>} />
         <Route path="/ativo/:tag" element={<FichaDigitalAtivoPublicView />} />
+        <Route path="/r/:token" element={<FogPublicCalendarView />} />
         <Route path="/v/:token" element={<FogPublicCalendarView />} />
         <Route path="/calendario-pragas" element={<FogPublicCalendarView />} />
         <Route path="/fog-externo" element={<Navigate to="/calendario-pragas" replace />} />
