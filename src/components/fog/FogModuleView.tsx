@@ -68,8 +68,8 @@ export const FogModuleView: React.FC = () => {
       <ModuleContainer className="relative z-10">
         {/* Banner Homologado */}
         <ModuleBanner
-          title="CALENDÁRIO DE TERMO NEBULIZAÇÃO E DESINFECÇÃO"
-          subtitle="Planejamento e controle operacional de desinfecção e termonebulização."
+          title="CALENDÁRIO DE TERMONEBULIZAÇÃO"
+          subtitle="Planejamento e controle operacional do cronograma de termonebulização."
           badgeText={`${FOG_DOCUMENT_CODE} (${FOG_DOCUMENT_REV})`}
           icon={<Bug size={24} />}
           themeColor="amber"

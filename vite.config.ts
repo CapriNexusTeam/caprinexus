@@ -22,7 +22,7 @@ try {
     version: '2026.09.28',
     buildId: BUILD_ID,
     buildTime: BUILD_TIME,
-    description: 'Nova versão oficial do sistema TALOS publicada no servidor.'
+    description: 'Nova versão oficial do sistema CAPRI NEXUS publicada no servidor.'
   }, null, 2), 'utf-8');
 } catch (e) {
   console.warn('[vite.config.ts] Falha ao atualizar public/version.json:', e);
@@ -36,7 +36,7 @@ function talosVersionPlugin(): Plugin {
         version: '2026.09.28',
         buildId: BUILD_ID,
         buildTime: BUILD_TIME,
-        description: 'Atualização oficial do sistema TALOS publicada no servidor.'
+        description: 'Atualização oficial do sistema CAPRI NEXUS publicada no servidor.'
       }, null, 2);
 
       this.emitFile({
@@ -54,7 +54,7 @@ function talosVersionPlugin(): Plugin {
             version: '2026.09.28',
             buildId: BUILD_ID,
             buildTime: BUILD_TIME,
-            description: 'Ambiente de desenvolvimento local TALOS'
+            description: 'Ambiente de desenvolvimento local CAPRI NEXUS'
           }));
           return;
         }

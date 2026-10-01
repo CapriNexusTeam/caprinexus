@@ -1,5 +1,5 @@
 // src/components/fog/tabs/FogCalendarioOutlookTab.tsx
-// Calendário Operacional Oficial de Termonebulização e Desinfecção (Estilo Outlook)
+// Calendário Operacional Oficial de Termonebulização (Inspirado no Microsoft Outlook Calendar)
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { FogApplication, FogServiceType } from '../types';
@@ -18,10 +18,6 @@ import {
   Bell, 
   CalendarDays, 
   Send, 
-  Eye,
-  Bug,
-  Building2,
-  Flame,
   Plus
 } from 'lucide-react';
 import {
@@ -192,6 +188,8 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
     const days: {
       dateIso: string;
       dayNumber: number;
+      month: number;
+      year: number;
       isCurrentMonth: boolean;
       dayOfWeek: number;
       isDomingo: boolean;
@@ -211,6 +209,8 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
       days.push({
         dateIso: prevIso,
         dayNumber: dayNum,
+        month: prevDate.getMonth(),
+        year: prevDate.getFullYear(),
         isCurrentMonth: false,
         dayOfWeek,
         isDomingo: dayOfWeek === 0,
@@ -230,6 +230,8 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
       days.push({
         dateIso: currIso,
         dayNumber: d,
+        month,
+        year,
         isCurrentMonth: true,
         dayOfWeek,
         isDomingo: dayOfWeek === 0,
@@ -250,6 +252,8 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
       days.push({
         dateIso: nextIso,
         dayNumber: nextDay,
+        month: nextDate.getMonth(),
+        year: nextDate.getFullYear(),
         isCurrentMonth: false,
         dayOfWeek,
         isDomingo: dayOfWeek === 0,
@@ -402,73 +406,80 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
 
       {/* =========================================================================
           CONTAINER PRINCIPAL DO CALENDÁRIO (ESTILO OUTLOOK UNIFICADO)
-          - Cabeçalho integrado (Navegação < >, Hoje, Mês/Ano + Compartilhar + Novo Agendamento)
+          - Cabeçalho integrado: ‹ | SETEMBRO 2026 | › | HOJE
           - Nomes completos dos dias da semana (DOMINGO a SÁBADO)
-          - Grade do mês com clique direto no dia para agendamento
+          - Grande grade mensal com eventos dentro de cada dia
           - Legenda de serviços e status posicionada ABAIXO da grade
          ========================================================================= */}
-      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
         
-        {/* CABEÇALHO INTEGRADO DO CALENDÁRIO (PADRÃO OUTLOOK) */}
-        <div className="p-3.5 sm:p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        {/* CABEÇALHO INTEGRADO DO CALENDÁRIO (PADRÃO OUTLOOK: ‹ | MÊS ANO | › | HOJE) */}
+        <div className="p-3 sm:p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/90 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           
-          {/* LADO ESQUERDO: Botão Hoje, Controles de Mês < > e Seletor Integrado Mês / Ano */}
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* Botão HOJE */}
+          {/* LADO ESQUERDO: Estrutura ‹ | SETEMBRO 2026 | › | HOJE */}
+          <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+            {/* Seta Mês Anterior ‹ */}
             <button
               type="button"
-              onClick={handleGoToday}
-              className="px-3.5 py-1.5 rounded-xl text-xs font-black bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 transition shadow-2xs cursor-pointer"
+              onClick={handlePrevMonth}
+              className="p-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition shadow-2xs cursor-pointer"
+              title="Mês Anterior"
             >
-              Hoje
+              <ChevronLeft size={20} />
             </button>
 
-            {/* Setas Anterior / Próximo */}
-            <div className="inline-flex rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 p-0.5 shadow-2xs">
-              <button
-                type="button"
-                onClick={handlePrevMonth}
-                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"
-                title="Mês Anterior"
-              >
-                <ChevronLeft size={18} />
-              </button>
-              <button
-                type="button"
-                onClick={handleNextMonth}
-                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"
-                title="Próximo Mês"
-              >
-                <ChevronRight size={18} />
-              </button>
-            </div>
-
-            {/* Título do Mês e Seletor Direto de Ano Integrado */}
-            <div className="flex items-center gap-2 pl-1 sm:pl-2">
-              <span className="text-base sm:text-lg font-black text-slate-900 dark:text-white uppercase tracking-wider">
-                {MESES_NOMES[selectedMonth]}
-              </span>
+            {/* MÊS E ANO JUNTOS COM BASTANTE DESTAQUE: SETEMBRO 2026 */}
+            <div className="flex items-center gap-2 px-1">
+              <h2 className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white uppercase tracking-wider font-sans">
+                {MESES_NOMES[selectedMonth]} {selectedYear}
+              </h2>
 
               {/* Seletor Integrado de Ano (Apenas anos cadastrados / vigentes) */}
               <div className="relative inline-block">
                 <select
                   value={selectedYear}
                   onChange={e => setSelectedYear(Number(e.target.value))}
-                  className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white text-xs font-black font-mono px-2.5 py-1.5 rounded-xl outline-none cursor-pointer shadow-2xs"
+                  className="bg-slate-100 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-black font-mono px-2 py-1 rounded-lg outline-none cursor-pointer"
                   title="Selecionar Ano"
                 >
                   {availableYears.map(yr => (
-                    <option key={yr} value={yr}>
+                    <option key={yr} value={yr} className="bg-slate-900 text-white font-mono">
                       {yr}
                     </option>
                   ))}
                 </select>
               </div>
             </div>
+
+            {/* Seta Próximo Mês › */}
+            <button
+              type="button"
+              onClick={handleNextMonth}
+              className="p-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition shadow-2xs cursor-pointer"
+              title="Próximo Mês"
+            >
+              <ChevronRight size={20} />
+            </button>
+
+            {/* Botão HOJE */}
+            <button
+              type="button"
+              onClick={handleGoToday}
+              className="ml-1 px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 transition shadow-2xs cursor-pointer flex items-center gap-1.5"
+            >
+              <CalendarIcon size={14} className="text-amber-500" />
+              <span>Hoje</span>
+            </button>
           </div>
 
-          {/* LADO DIREITO: Botões Compartilhar e Novo Agendamento */}
+          {/* LADO DIREITO: Modo Visão Mensal, Compartilhar e Novo Agendamento */}
           <div className="flex items-center gap-2 justify-end shrink-0">
+            {/* Indicador de Visualização Mensal estilo Outlook */}
+            <div className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 select-none">
+              <CalendarDays size={15} className="text-amber-500" />
+              <span>Mês</span>
+            </div>
+
             <button
               type="button"
               onClick={() => setIsShareModalOpen(true)}
@@ -476,7 +487,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
               title="Compartilhar link oficial do calendário"
             >
               <Share2 size={15} className="text-amber-500" />
-              <span>Compartilhar</span>
+              <span className="hidden sm:inline">Compartilhar</span>
             </button>
 
             {!isReadOnly && (
@@ -485,7 +496,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                 onClick={() => handleOpenNewAgendamento()}
                 className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-md shadow-amber-600/20 transition cursor-pointer"
               >
-                <Plus size={15} />
+                <Plus size={16} />
                 <span>NOVO AGENDAMENTO</span>
               </button>
             )}
@@ -493,9 +504,9 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
         </div>
 
         {/* CABEÇALHO DOS DIAS DA SEMANA COM NOMES COMPLETOS (DOMINGO A SÁBADO) */}
-        <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-950/80 text-center py-2.5 sm:py-3 select-none">
+        <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800 bg-slate-100/90 dark:bg-slate-950/90 text-center py-2.5 sm:py-3 select-none">
           {DIAS_SEMANA_COMPLETOS.map(d => (
-            <div key={d.nome} className="px-1 text-[10px] sm:text-xs font-black tracking-wider uppercase">
+            <div key={d.nome} className="px-1 text-[11px] sm:text-xs font-black tracking-wider uppercase">
               <span className={
                 d.isDomingo
                   ? 'text-rose-500 dark:text-rose-400'
@@ -509,10 +520,14 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
           ))}
         </div>
 
-        {/* GRADE DE DIAS (7 COLUNAS COM CLIQUE DIRETO NO DIA) */}
+        {/* GRANDE GRADE MENSAL DE DIAS (7 COLUNAS COM EVENTOS DENTRO DO DIA) */}
         <div className="grid grid-cols-7 divide-x divide-y divide-slate-200 dark:divide-slate-800/80">
           {calendarDays.map((dia, index) => {
             const hasEvents = dia.events.length > 0;
+            const isPrimeiroDia = dia.dayNumber === 1;
+            const rotuloDia = isPrimeiroDia 
+              ? `${MESES_NOMES[dia.month].substring(0, 3)} 1` 
+              : (dia.dayNumber < 10 ? `0${dia.dayNumber}` : dia.dayNumber);
 
             return (
               <div
@@ -526,7 +541,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                     handleOpenNewAgendamento(dia.dateIso);
                   }
                 }}
-                className={`min-h-[105px] sm:min-h-[125px] lg:min-h-[140px] p-2 flex flex-col justify-between transition-colors relative cursor-pointer group ${
+                className={`min-h-[125px] sm:min-h-[145px] lg:min-h-[160px] p-2 sm:p-2.5 flex flex-col justify-between transition-colors relative cursor-pointer group ${
                   !dia.isCurrentMonth
                     ? 'bg-slate-50/40 dark:bg-slate-950/30 opacity-40'
                     : dia.feriadoNome
@@ -536,29 +551,32 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                     : dia.isSabado
                     ? 'bg-amber-500/[0.02] dark:bg-amber-950/15 hover:bg-amber-500/[0.06]'
                     : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
-                } ${dia.isHoje ? 'ring-2 ring-amber-500/80 bg-amber-500/[0.05]' : ''}`}
+                } ${dia.isHoje ? 'ring-2 ring-amber-500/80 bg-amber-500/[0.04]' : ''}`}
                 title={!hasEvents && !isReadOnly ? `Clique para agendar em ${dia.dayNumber}/${selectedMonth + 1}/${selectedYear}` : undefined}
               >
-                {/* Linha Superior do Dia: Número + Fim de Semana / Hoje */}
+                {/* Linha Superior do Dia: Rótulo do dia + Fim de Semana / Hoje */}
                 <div className="flex items-center justify-between gap-1">
                   <div className="flex items-center gap-1.5">
-                    <span
-                      className={`text-xs sm:text-sm font-black font-mono leading-none rounded-md px-1.5 py-0.5 ${
-                        dia.isHoje
-                          ? 'bg-amber-500 text-slate-950 font-black'
-                          : dia.feriadoNome || dia.isDomingo
-                          ? 'text-rose-500 dark:text-rose-400 font-black'
-                          : dia.isSabado
-                          ? 'text-amber-500 dark:text-amber-400 font-black'
-                          : 'text-slate-800 dark:text-slate-200'
-                      }`}
-                    >
-                      {dia.dayNumber}
-                    </span>
-
-                    {dia.isHoje && (
-                      <span className="text-[9px] font-black uppercase tracking-wider text-amber-500 px-1 py-0.5 bg-amber-500/10 rounded">
-                        HOJE
+                    {dia.isHoje ? (
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs sm:text-sm font-black font-mono leading-none rounded-md px-2 py-1 bg-amber-500 text-slate-950 shadow-xs">
+                          {rotuloDia}
+                        </span>
+                        <span className="text-[9px] font-black uppercase tracking-wider text-amber-500 px-1.5 py-0.5 bg-amber-500/10 rounded border border-amber-500/20">
+                          HOJE
+                        </span>
+                      </div>
+                    ) : (
+                      <span
+                        className={`text-xs sm:text-sm font-black font-mono leading-none rounded-md px-1.5 py-0.5 ${
+                          dia.feriadoNome || dia.isDomingo
+                            ? 'text-rose-500 dark:text-rose-400 font-black'
+                            : dia.isSabado
+                            ? 'text-amber-500 dark:text-amber-400 font-black'
+                            : 'text-slate-800 dark:text-slate-200'
+                        }`}
+                      >
+                        {rotuloDia}
                       </span>
                     )}
                   </div>
@@ -578,16 +596,16 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                 {/* Destaque Claro de Feriado Nacional */}
                 {dia.feriadoNome && (
                   <div
-                    className="w-full my-1 px-1.5 py-0.5 sm:py-1 rounded bg-rose-500/15 dark:bg-rose-950/70 border border-rose-500/40 text-rose-700 dark:text-rose-200 text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow-2xs"
+                    className="w-full my-1.5 px-2 py-1 rounded bg-rose-500/15 dark:bg-rose-950/70 border border-rose-500/40 text-rose-700 dark:text-rose-200 text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-2xs select-none"
                     title={`Feriado Nacional: ${dia.feriadoNome}`}
                   >
-                    <span className="text-[11px] shrink-0">🚩</span>
+                    <span className="text-xs shrink-0">🚩</span>
                     <span className="truncate">FERIADO • {dia.feriadoNome}</span>
                   </div>
                 )}
 
-                {/* Eventos no Dia */}
-                <div className="space-y-1 my-1 overflow-hidden">
+                {/* Eventos / Agendamentos dentro da Célula */}
+                <div className="space-y-1.5 my-1.5 overflow-hidden">
                   {dia.events.map(ev => {
                     const tipo = normalizarTipoServico(ev);
                     const cfg = SERVICE_CONFIG[tipo];
@@ -602,23 +620,24 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                           setSelectedEvent(ev);
                           setIsDetailModalOpen(true);
                         }}
-                        className={`p-1.5 rounded-lg text-xs transition-all shadow-sm ${
+                        className={`p-1.5 sm:p-2 rounded-lg text-xs transition-all shadow-xs ${
                           statusVisual === 'REALIZADO'
                             ? `${cfg.bgSolid} ${cfg.textSolid} border ${cfg.borderSolid}`
                             : statusVisual === 'PENDENTE'
                             ? 'bg-orange-600/90 text-white border border-orange-500'
                             : 'bg-blue-600/90 text-white border border-blue-500'
-                        } ${isUpcoming ? 'animate-pulse ring-2 ring-amber-400 shadow-md shadow-amber-500/30' : ''} hover:scale-[1.02] cursor-pointer`}
+                        } ${isUpcoming ? 'animate-pulse ring-2 ring-amber-400 shadow-md shadow-amber-500/30' : ''} hover:scale-[1.01] hover:brightness-110 cursor-pointer`}
                       >
                         <div className="flex items-center justify-between gap-1 leading-tight">
-                          <span className="font-mono text-[10px] font-bold opacity-90 truncate">
+                          <span className="font-mono text-[10px] font-bold opacity-90 truncate flex items-center gap-1">
+                            <Clock size={10} className="shrink-0 opacity-75" />
                             {ev.horaInicio || '18:00'} - {ev.horaTermino || '20:30'}
                           </span>
 
                           {statusVisual === 'REALIZADO' ? (
                             <span className="inline-flex items-center gap-0.5 text-[9px] font-black uppercase text-emerald-300">
                               <CheckCircle2 size={11} className="text-emerald-300" />
-                              <span className="hidden sm:inline">OK</span>
+                              <span>OK</span>
                             </span>
                           ) : isUpcoming ? (
                             <span className="inline-flex items-center gap-0.5 text-[9px] font-black uppercase text-amber-200">
@@ -636,8 +655,8 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                           )}
                         </div>
 
-                        <div className="flex items-center gap-1 font-bold text-[11px] truncate mt-1 leading-tight">
-                          {renderServiceIcon(tipo, 12, 'shrink-0 opacity-90')}
+                        <div className="flex items-center gap-1.5 font-bold text-[11px] truncate mt-1 leading-tight">
+                          {renderServiceIcon(tipo, 13, 'shrink-0 opacity-90')}
                           <span className="truncate">{cfg.shortLabel || tipo}</span>
                         </div>
                       </div>
@@ -645,7 +664,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                   })}
                 </div>
 
-                {/* Dica no rodapé ao passar o mouse caso não haja eventos */}
+                {/* Dica discreta ao passar o mouse caso não haja eventos */}
                 {!hasEvents && !isReadOnly && (
                   <div className="text-[10px] text-amber-600 dark:text-amber-400 font-bold opacity-0 group-hover:opacity-100 transition-opacity text-right">
                     + Agendar
@@ -668,17 +687,17 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
           </span>
 
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#6b1426] text-white font-bold text-[11px] border border-[#8c1d34] shadow-xs">
-            <Bug size={13} className="text-rose-300 shrink-0" />
+            {renderServiceIcon('Dedetização — Armazém e Portaria', 13, 'text-rose-300')}
             <span>Dedetização — Armazém e Portaria</span>
           </span>
 
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1e3a8a] text-white font-bold text-[11px] border border-blue-500/50 shadow-xs">
-            <Building2 size={13} className="text-blue-300 shrink-0" />
+            {renderServiceIcon('Dedetização — Escritório', 13, 'text-blue-300')}
             <span>Dedetização — Escritório</span>
           </span>
 
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#334155] text-white font-bold text-[11px] border border-slate-500 shadow-xs">
-            <Flame size={13} className="text-slate-300 shrink-0" />
+            {renderServiceIcon('FOG / Termonebulização — Armazém', 13, 'text-slate-300')}
             <span>FOG / Termonebulização — Armazém</span>
           </span>
         </div>
@@ -1020,7 +1039,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
             {/* Envio direto por WhatsApp */}
             <div className="pt-2">
               <a
-                href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`Acesse o Calendário Oficial de Controle de Pragas e Desinfecção do CAPRI NEXUS: ${cloudShareUrl}`)}`}
+                href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`Acesse o Calendário Oficial de Termonebulização do CAPRI NEXUS: ${cloudShareUrl}`)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition"

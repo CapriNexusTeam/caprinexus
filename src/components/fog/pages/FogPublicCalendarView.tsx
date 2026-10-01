@@ -116,6 +116,7 @@ export const FogPublicCalendarView: React.FC = () => {
 
     const days: Array<{
       dayNumber: number;
+      month: number;
       dateIso: string;
       isCurrentMonth: boolean;
       isHoje: boolean;
@@ -135,6 +136,7 @@ export const FogPublicCalendarView: React.FC = () => {
 
       days.push({
         dayNumber: d,
+        month: prevM - 1,
         dateIso,
         isCurrentMonth: false,
         isHoje: dateIso === hojeIso,
@@ -152,6 +154,7 @@ export const FogPublicCalendarView: React.FC = () => {
 
       days.push({
         dayNumber: d,
+        month: selectedMonth,
         dateIso,
         isCurrentMonth: true,
         isHoje: dateIso === hojeIso,
@@ -173,6 +176,7 @@ export const FogPublicCalendarView: React.FC = () => {
 
       days.push({
         dayNumber: d,
+        month: nextM - 1,
         dateIso,
         isCurrentMonth: false,
         isHoje: dateIso === hojeIso,
@@ -231,7 +235,7 @@ export const FogPublicCalendarView: React.FC = () => {
                 </span>
               </div>
               <h1 className="text-base sm:text-lg font-black text-white uppercase tracking-wide">
-                CALENDÁRIO OPERACIONAL DE CONTROLE DE PRAGAS E TERMONEBULIZAÇÃO
+                CALENDÁRIO DE TERMONEBULIZAÇÃO
               </h1>
             </div>
           </div>
@@ -252,63 +256,66 @@ export const FogPublicCalendarView: React.FC = () => {
 
         {/* =========================================================================
             2. CONTAINER PRINCIPAL DO CALENDÁRIO (ESTILO OUTLOOK UNIFICADO)
-            - Cabeçalho integrado de navegação: Hoje, < >, Mês, Ano Dropdown
+            - Cabeçalho integrado: ‹ | SETEMBRO 2026 | › | HOJE
             - Nomes completos dos dias da semana (DOMINGO a SÁBADO)
             - Grade de 7 colunas com eventos e feriados em destaque
            ========================================================================= */}
         <div className="bg-slate-900/95 backdrop-blur-md rounded-2xl border border-slate-800 shadow-2xl overflow-hidden flex-1 flex flex-col">
           
-          {/* CABEÇALHO INTEGRADO DO CALENDÁRIO (PADRÃO OUTLOOK) */}
-          <div className="p-3.5 sm:p-4 border-b border-slate-800 bg-slate-950/80 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
-            {/* Controles de Navegação: Hoje, < >, Mês e Seletor de Ano */}
-            <div className="flex items-center gap-2 flex-wrap">
+          {/* CABEÇALHO INTEGRADO DO CALENDÁRIO (PADRÃO OUTLOOK: ‹ | MÊS ANO | › | HOJE) */}
+          <div className="p-3 sm:p-4 border-b border-slate-800 bg-slate-950/80 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
+            {/* Controles de Navegação: ‹ | MÊS ANO | › | HOJE */}
+            <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+              {/* Seta Mês Anterior ‹ */}
               <button
                 type="button"
-                onClick={handleGoToday}
-                className="px-3.5 py-1.5 rounded-xl text-xs font-black bg-slate-850 hover:bg-slate-800 text-slate-100 border border-slate-700 transition shadow-2xs cursor-pointer"
+                onClick={handlePrevMonth}
+                className="p-2 rounded-xl bg-slate-850 hover:bg-slate-800 text-slate-100 border border-slate-700 transition shadow-2xs cursor-pointer"
+                title="Mês Anterior"
               >
-                Hoje
+                <ChevronLeft size={20} />
               </button>
 
-              <div className="inline-flex rounded-xl bg-slate-850 border border-slate-700 p-0.5 shadow-2xs">
-                <button
-                  type="button"
-                  onClick={handlePrevMonth}
-                  className="p-1.5 rounded-lg hover:bg-slate-700 text-slate-200 transition cursor-pointer"
-                  title="Mês Anterior"
-                >
-                  <ChevronLeft size={18} />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleNextMonth}
-                  className="p-1.5 rounded-lg hover:bg-slate-700 text-slate-200 transition cursor-pointer"
-                  title="Próximo Mês"
-                >
-                  <ChevronRight size={18} />
-                </button>
-              </div>
-
-              <div className="flex items-center gap-2 pl-1 sm:pl-2">
-                <span className="text-base sm:text-lg font-black text-white uppercase tracking-wider">
-                  {MESES_NOMES[selectedMonth]}
-                </span>
+              {/* MÊS E ANO JUNTOS COM BASTANTE DESTAQUE: SETEMBRO 2026 */}
+              <div className="flex items-center gap-2 px-1">
+                <h2 className="text-lg sm:text-2xl font-black text-white uppercase tracking-wider font-sans">
+                  {MESES_NOMES[selectedMonth]} {selectedYear}
+                </h2>
 
                 <div className="relative inline-block">
                   <select
                     value={selectedYear}
                     onChange={e => setSelectedYear(Number(e.target.value))}
-                    className="bg-slate-850 border border-slate-700 text-white text-xs font-black font-mono px-2.5 py-1.5 rounded-xl outline-none cursor-pointer shadow-2xs"
+                    className="bg-slate-800 border border-slate-700 text-white text-xs font-black font-mono px-2 py-1 rounded-lg outline-none cursor-pointer"
                     title="Selecionar Ano"
                   >
                     {availableYears.map(yr => (
-                      <option key={yr} value={yr}>
+                      <option key={yr} value={yr} className="bg-slate-900 text-white font-mono">
                         {yr}
                       </option>
                     ))}
                   </select>
                 </div>
               </div>
+
+              {/* Seta Próximo Mês › */}
+              <button
+                type="button"
+                onClick={handleNextMonth}
+                className="p-2 rounded-xl bg-slate-850 hover:bg-slate-800 text-slate-100 border border-slate-700 transition shadow-2xs cursor-pointer"
+                title="Próximo Mês"
+              >
+                <ChevronRight size={20} />
+              </button>
+
+              {/* Botão HOJE */}
+              <button
+                type="button"
+                onClick={handleGoToday}
+                className="ml-1 px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-slate-850 hover:bg-slate-800 text-slate-100 border border-slate-700 transition shadow-2xs cursor-pointer flex items-center gap-1.5"
+              >
+                <span>Hoje</span>
+              </button>
             </div>
 
             {/* Resumo do Período */}
@@ -341,6 +348,10 @@ export const FogPublicCalendarView: React.FC = () => {
           <div className="grid grid-cols-7 divide-x divide-y divide-slate-800 flex-1">
             {calendarDays.map((dia, index) => {
               const hasEvents = dia.events.length > 0;
+              const isPrimeiroDia = dia.dayNumber === 1;
+              const rotuloDia = isPrimeiroDia 
+                ? `${MESES_NOMES[dia.month].substring(0, 3)} 1` 
+                : (dia.dayNumber < 10 ? `0${dia.dayNumber}` : dia.dayNumber);
 
               return (
                 <div
@@ -350,7 +361,7 @@ export const FogPublicCalendarView: React.FC = () => {
                       setSelectedEvent(dia.events[0]);
                     }
                   }}
-                  className={`min-h-[105px] sm:min-h-[125px] lg:min-h-[140px] p-1.5 sm:p-2 flex flex-col justify-between transition-colors relative ${
+                  className={`min-h-[125px] sm:min-h-[145px] lg:min-h-[160px] p-2 sm:p-2.5 flex flex-col justify-between transition-colors relative ${
                     hasEvents ? 'cursor-pointer hover:bg-slate-800/60' : 'cursor-default'
                   } ${
                     !dia.isCurrentMonth
@@ -362,29 +373,32 @@ export const FogPublicCalendarView: React.FC = () => {
                       : dia.isSabado
                       ? 'bg-amber-500/[0.02]'
                       : 'bg-slate-900/40'
-                  } ${dia.isHoje ? 'ring-2 ring-amber-500/80 bg-amber-500/[0.06]' : ''}`}
+                  } ${dia.isHoje ? 'ring-2 ring-amber-500/80 bg-amber-500/[0.04]' : ''}`}
                 >
                   {/* Linha Superior: Dia + Hoje + Feriado */}
                   <div className="flex flex-col gap-1 w-full">
                     <div className="flex items-center justify-between gap-1">
                       <div className="flex items-center gap-1.5">
-                        <span
-                          className={`text-xs sm:text-sm font-black font-mono leading-none rounded-md px-1.5 py-0.5 ${
-                            dia.isHoje
-                              ? 'bg-amber-500 text-slate-950 font-black'
-                              : dia.feriadoNome || dia.isDomingo
-                              ? 'text-rose-400 font-black'
-                              : dia.isSabado
-                              ? 'text-amber-400 font-black'
-                              : 'text-slate-200'
-                          }`}
-                        >
-                          {dia.dayNumber}
-                        </span>
-
-                        {dia.isHoje && (
-                          <span className="hidden sm:inline-block text-[9px] font-black uppercase tracking-wider text-amber-400">
-                            HOJE
+                        {dia.isHoje ? (
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs sm:text-sm font-black font-mono leading-none rounded-md px-2 py-1 bg-amber-500 text-slate-950 shadow-xs">
+                              {rotuloDia}
+                            </span>
+                            <span className="text-[9px] font-black uppercase tracking-wider text-amber-400 px-1.5 py-0.5 bg-amber-500/10 rounded border border-amber-500/20">
+                              HOJE
+                            </span>
+                          </div>
+                        ) : (
+                          <span
+                            className={`text-xs sm:text-sm font-black font-mono leading-none rounded-md px-1.5 py-0.5 ${
+                              dia.feriadoNome || dia.isDomingo
+                                ? 'text-rose-400 font-black'
+                                : dia.isSabado
+                                ? 'text-amber-400 font-black'
+                                : 'text-slate-200'
+                            }`}
+                          >
+                            {rotuloDia}
                           </span>
                         )}
                       </div>
