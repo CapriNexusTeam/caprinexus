@@ -143,7 +143,7 @@ export const FogModuleView: React.FC = () => {
           title="CALENDÁRIO DE TERMO NEBULIZAÇÃO E DESINFECÇÃO"
           subtitle="Planejamento e controle operacional de desinfecção e termonebulização."
           badgeText={`${FOG_DOCUMENT_CODE} (${FOG_DOCUMENT_REV})`}
-          icon={<CalendarDays size={24} />}
+          icon={<Bug size={24} />}
           themeColor="amber"
           backgroundImage="/fog_desinfestacao_bg.jpg?v=1"
         />

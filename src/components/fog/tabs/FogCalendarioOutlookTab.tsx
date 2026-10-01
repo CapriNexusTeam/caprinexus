@@ -17,12 +17,34 @@ import {
   X, 
   Trash2, 
   Edit3, 
-  Info,
-  Bell,
-  CalendarDays,
-  Send,
-  Eye
+  Info, 
+  Bell, 
+  CalendarDays, 
+  Send, 
+  Eye,
+  Bug,
+  Building2,
+  Flame
 } from 'lucide-react';
+import {
+  SERVICE_CONFIG,
+  normalizarTipoServico,
+  getFeriadosNacionais,
+  MESES_NOMES,
+  DIAS_SEMANA_COMPLETOS,
+  renderServiceIcon,
+  isUpcomingApplication
+} from '../fogHelpers';
+
+export {
+  SERVICE_CONFIG,
+  normalizarTipoServico,
+  getFeriadosNacionais,
+  MESES_NOMES,
+  DIAS_SEMANA_COMPLETOS,
+  renderServiceIcon,
+  isUpcomingApplication
+};
 
 interface FogCalendarioOutlookTabProps {
   applications: FogApplication[];
@@ -31,130 +53,6 @@ interface FogCalendarioOutlookTabProps {
   onDeleteApplication: (id: string) => void;
   onSelectForPrint?: (app: FogApplication) => void;
 }
-
-// =========================================================================
-// CORES OFICIAIS DOS TIPOS DE SERVIÇO
-// 1. Dedetização — Armazém e Portaria: Vinho / Bordô (#6b1426)
-// 2. Dedetização — Escritório: Azul Escuro (#1e3a8a)
-// 3. FOG / Termonebulização — Armazém: Cinza Chumbo (#334155)
-// =========================================================================
-export const SERVICE_CONFIG: Record<FogServiceType, {
-  label: string;
-  bgSolid: string;
-  textSolid: string;
-  borderSolid: string;
-  badgeClass: string;
-  dotColor: string;
-}> = {
-  'Dedetização — Armazém e Portaria': {
-    label: 'Dedetização — Armazém e Portaria',
-    bgSolid: 'bg-[#6b1426]',
-    textSolid: 'text-white',
-    borderSolid: 'border-[#8c1d34]',
-    badgeClass: 'bg-[#6b1426] text-white border border-[#8c1d34]/60',
-    dotColor: '#e11d48'
-  },
-  'Dedetização — Escritório': {
-    label: 'Dedetização — Escritório',
-    bgSolid: 'bg-[#1e3a8a]',
-    textSolid: 'text-white',
-    borderSolid: 'border-[#2563eb]/60',
-    badgeClass: 'bg-[#1e3a8a] text-white border border-blue-500/50',
-    dotColor: '#3b82f6'
-  },
-  'FOG / Termonebulização — Armazém': {
-    label: 'FOG / Termonebulização — Armazém',
-    bgSolid: 'bg-[#334155]',
-    textSolid: 'text-white',
-    borderSolid: 'border-slate-500/60',
-    badgeClass: 'bg-[#334155] text-white border border-slate-400/50',
-    dotColor: '#94a3b8'
-  }
-};
-
-/**
- * Normaliza o tipo de serviço caso o registro antigo não possua o campo explicitamente
- */
-export function normalizarTipoServico(app: FogApplication): FogServiceType {
-  if (app.tipoServico && SERVICE_CONFIG[app.tipoServico]) {
-    return app.tipoServico;
-  }
-  const text = `${app.galpaoSetor || ''} ${app.metodo || ''} ${app.observacoes || ''}`.toLowerCase();
-  if (text.includes('escritório') || text.includes('escritorio')) {
-    return 'Dedetização — Escritório';
-  }
-  if (text.includes('termonebulização') || text.includes('fog')) {
-    return 'FOG / Termonebulização — Armazém';
-  }
-  return 'Dedetização — Armazém e Portaria';
-}
-
-/**
- * Cálculo exato dos feriados nacionais brasileiros (fixos e móveis pela Páscoa)
- */
-export function getFeriadosNacionais(ano: number): Map<string, string> {
-  const feriados = new Map<string, string>();
-
-  // 1. Feriados Fixos
-  feriados.set(`${ano}-01-01`, 'Ano Novo');
-  feriados.set(`${ano}-04-21`, 'Tiradentes');
-  feriados.set(`${ano}-05-01`, 'Dia do Trabalho');
-  feriados.set(`${ano}-09-07`, 'Independência do Brasil');
-  feriados.set(`${ano}-10-12`, 'N. Sra. Aparecida');
-  feriados.set(`${ano}-11-02`, 'Finados');
-  feriados.set(`${ano}-11-15`, 'Proclamação da República');
-  feriados.set(`${ano}-11-20`, 'Consciência Negra');
-  feriados.set(`${ano}-12-25`, 'Natal');
-
-  // 2. Páscoa (Algoritmo de Meeus/Jones/Butcher)
-  const a = ano % 19;
-  const b = Math.floor(ano / 100);
-  const c = ano % 100;
-  const d = Math.floor(b / 4);
-  const e = b % 4;
-  const f = Math.floor((b + 8) / 25);
-  const g = Math.floor((b - f + 1) / 3);
-  const h = (19 * a + b - d - g + 15) % 30;
-  const i = Math.floor(c / 4);
-  const k = c % 4;
-  const l = (32 + 2 * e + 2 * i - h - k) % 7;
-  const m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const mesPascoa = Math.floor((h + l - 7 * m + 114) / 31);
-  const diaPascoa = ((h + l - 7 * m + 114) % 31) + 1;
-
-  const dataPascoa = new Date(ano, mesPascoa - 1, diaPascoa);
-
-  const somarDiasData = (d: Date, dias: number): string => {
-    const res = new Date(d);
-    res.setDate(res.getDate() + dias);
-    const y = res.getFullYear();
-    const mm = String(res.getMonth() + 1).padStart(2, '0');
-    const dd = String(res.getDate()).padStart(2, '0');
-    return `${y}-${mm}-${dd}`;
-  };
-
-  feriados.set(somarDiasData(dataPascoa, -47), 'Carnaval');
-  feriados.set(somarDiasData(dataPascoa, -2), 'Sexta-feira Santa');
-  feriados.set(somarDiasData(dataPascoa, 0), 'Páscoa');
-  feriados.set(somarDiasData(dataPascoa, 60), 'Corpus Christi');
-
-  return feriados;
-}
-
-const MESES_NOMES = [
-  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
-  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
-];
-
-const DIAS_SEMANA = [
-  { abrev: 'DOM', nome: 'Domingo', isFimDeSemana: true, isDomingo: true },
-  { abrev: 'SEG', nome: 'Segunda-feira', isFimDeSemana: false },
-  { abrev: 'TER', nome: 'Terça-feira', isFimDeSemana: false },
-  { abrev: 'QUA', nome: 'Quarta-feira', isFimDeSemana: false },
-  { abrev: 'QUI', nome: 'Quinta-feira', isFimDeSemana: false },
-  { abrev: 'SEX', nome: 'Sexta-feira', isFimDeSemana: false },
-  { abrev: 'SÁB', nome: 'Sábado', isFimDeSemana: true, isSabado: true },
-];
 
 export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = ({
   applications,
@@ -501,7 +399,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
   const shareUrl = useMemo(() => {
     if (typeof window === 'undefined') return '';
     const base = `${window.location.origin}${window.location.pathname}`;
-    return `${base}#/fog?compartilhado=true`;
+    return `${base}#/calendario-pragas`;
   }, []);
 
   const handleCopyShareLink = () => {
@@ -655,8 +553,8 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
 
       {/* =========================================================================
           8. LEGENDA VISUAL COMPLETA:
-          - Tipos de Serviço: Dedetização Armazém (Vinho) | Escritório (Azul Escuro) | FOG (Chumbo)
-          - Status: Agendado (Azul) | Pendente (Laranja) | Realizado (Cor do serviço com Check)
+          - Tipos de Serviço: Dedetização Armazém (Vinho) | Escritório (Azul Escuro) | FOG (Chumbo) com ÍCONES
+          - Status: Agendado (Azul) | Pendente (Laranja) | Realizado (Verde Check)
          ========================================================================= */}
       <div className="bg-slate-900/90 rounded-2xl border border-slate-800 p-3 sm:p-3.5 shadow-md flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
@@ -664,19 +562,19 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
             SERVIÇOS:
           </span>
 
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#6b1426] text-white font-bold text-[11px] border border-[#8c1d34]">
-            <span className="w-2 h-2 rounded-full bg-rose-400"></span>
-            Dedetização — Armazém e Portaria
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#6b1426] text-white font-bold text-[11px] border border-[#8c1d34] shadow-xs">
+            <Bug size={13} className="text-rose-300 shrink-0" />
+            <span>Dedetização — Armazém e Portaria</span>
           </span>
 
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1e3a8a] text-white font-bold text-[11px] border border-blue-500/50">
-            <span className="w-2 h-2 rounded-full bg-blue-300"></span>
-            Dedetização — Escritório
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1e3a8a] text-white font-bold text-[11px] border border-blue-500/50 shadow-xs">
+            <Building2 size={13} className="text-blue-300 shrink-0" />
+            <span>Dedetização — Escritório</span>
           </span>
 
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#334155] text-white font-bold text-[11px] border border-slate-500">
-            <span className="w-2 h-2 rounded-full bg-slate-300"></span>
-            FOG / Termonebulização — Armazém
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#334155] text-white font-bold text-[11px] border border-slate-500 shadow-xs">
+            <Flame size={13} className="text-slate-300 shrink-0" />
+            <span>FOG / Termonebulização — Armazém</span>
           </span>
         </div>
 
@@ -703,24 +601,21 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
       </div>
 
       {/* =========================================================================
-          3. CALENDÁRIO OPERACIONAL REAL (Grade de 7 Colunas: DOM a SÁB)
+          3. CALENDÁRIO OPERACIONAL REAL (Grade de 7 Colunas: DOMINGO a SÁBADO)
          ========================================================================= */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
-        {/* Cabeçalho dos Dias da Semana */}
-        <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/70 text-center py-2.5">
-          {DIAS_SEMANA.map(d => (
-            <div key={d.abrev} className="text-xs font-black tracking-wider uppercase">
+        {/* Cabeçalho dos Dias da Semana com Nomes Completos */}
+        <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/70 text-center py-2.5 sm:py-3">
+          {DIAS_SEMANA_COMPLETOS.map(d => (
+            <div key={d.nome} className="px-1 text-[10px] sm:text-xs font-black tracking-wider uppercase">
               <span className={
                 d.isDomingo
-                  ? 'text-rose-500'
+                  ? 'text-rose-500 dark:text-rose-400'
                   : d.isSabado
-                  ? 'text-amber-500'
-                  : 'text-slate-600 dark:text-slate-400'
+                  ? 'text-amber-500 dark:text-amber-400'
+                  : 'text-slate-700 dark:text-slate-300'
               }>
-                {d.abrev}
-              </span>
-              <span className="hidden md:inline text-[10px] text-slate-400 ml-1 font-sans font-normal">
-                ({d.nome.split('-')[0]})
+                {d.nome}
               </span>
             </div>
           ))}
@@ -742,27 +637,29 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                     handleOpenNewAgendamento(dia.dateIso);
                   }
                 }}
-                className={`min-h-[95px] sm:min-h-[115px] lg:min-h-[130px] p-1.5 sm:p-2 flex flex-col justify-between transition-colors relative cursor-pointer group ${
+                className={`min-h-[100px] sm:min-h-[120px] lg:min-h-[135px] p-2 flex flex-col justify-between transition-colors relative cursor-pointer group ${
                   !dia.isCurrentMonth
-                    ? 'bg-slate-50/40 dark:bg-slate-950/30 opacity-40'
+                    ? 'bg-slate-50/30 dark:bg-slate-950/20 opacity-35'
+                    : dia.feriadoNome
+                    ? 'bg-rose-500/[0.04] dark:bg-rose-950/25 hover:bg-rose-500/[0.08]'
                     : dia.isDomingo
-                    ? 'bg-rose-500/[0.02] hover:bg-rose-500/[0.06]'
+                    ? 'bg-rose-500/[0.02] dark:bg-rose-950/15 hover:bg-rose-500/[0.06]'
                     : dia.isSabado
-                    ? 'bg-amber-500/[0.02] hover:bg-amber-500/[0.06]'
+                    ? 'bg-amber-500/[0.02] dark:bg-amber-950/15 hover:bg-amber-500/[0.06]'
                     : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                } ${dia.isHoje ? 'ring-2 ring-amber-500/80 bg-amber-500/[0.04]' : ''}`}
+                } ${dia.isHoje ? 'ring-2 ring-amber-500/80 bg-amber-500/[0.05]' : ''}`}
               >
-                {/* Linha Superior do Dia: Número do dia + Feriado / Hoje */}
+                {/* Linha Superior do Dia: Número do dia + Fim de semana / Hoje */}
                 <div className="flex items-center justify-between gap-1">
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1.5">
                     <span
                       className={`text-xs sm:text-sm font-black font-mono leading-none rounded-md px-1.5 py-0.5 ${
                         dia.isHoje
                           ? 'bg-amber-500 text-slate-950 font-black'
-                          : dia.isDomingo
-                          ? 'text-rose-500 font-black'
+                          : dia.feriadoNome || dia.isDomingo
+                          ? 'text-rose-500 dark:text-rose-400 font-black'
                           : dia.isSabado
-                          ? 'text-amber-500 font-black'
+                          ? 'text-amber-500 dark:text-amber-400 font-black'
                           : 'text-slate-800 dark:text-slate-200'
                       }`}
                     >
@@ -770,22 +667,34 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                     </span>
 
                     {dia.isHoje && (
-                      <span className="hidden sm:inline-block text-[9px] font-black uppercase tracking-wider text-amber-500">
+                      <span className="text-[9px] font-black uppercase tracking-wider text-amber-500 px-1 py-0.5 bg-amber-500/10 rounded">
                         HOJE
                       </span>
                     )}
                   </div>
 
-                  {/* Destaque de Feriado Nacional */}
-                  {dia.feriadoNome && (
-                    <span
-                      className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-400 text-[9px] font-bold truncate max-w-[85px] sm:max-w-[100px] border border-rose-500/30"
-                      title={dia.feriadoNome}
-                    >
-                      🚩 {dia.feriadoNome}
+                  {dia.isDomingo && !dia.feriadoNome && (
+                    <span className="text-[9px] font-bold text-rose-500/70 dark:text-rose-400/60 uppercase">
+                      DOM
+                    </span>
+                  )}
+                  {dia.isSabado && !dia.feriadoNome && (
+                    <span className="text-[9px] font-bold text-amber-500/70 dark:text-amber-400/60 uppercase">
+                      SÁB
                     </span>
                   )}
                 </div>
+
+                {/* Destaque Evidente de Feriado Nacional (Ocupa área maior do bloco do dia) */}
+                {dia.feriadoNome && (
+                  <div
+                    className="w-full my-1.5 px-2 py-1 rounded-md bg-rose-500/20 dark:bg-rose-950/70 border border-rose-500/50 dark:border-rose-600/60 text-rose-700 dark:text-rose-200 text-[10px] sm:text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-2xs"
+                    title={`Feriado Nacional: ${dia.feriadoNome}`}
+                  >
+                    <span className="text-xs shrink-0">🚩</span>
+                    <span className="truncate">FERIADO • {dia.feriadoNome}</span>
+                  </div>
+                )}
 
                 {/* Eventos no Dia */}
                 <div className="space-y-1 my-1 overflow-hidden">
@@ -793,6 +702,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                     const tipo = normalizarTipoServico(ev);
                     const cfg = SERVICE_CONFIG[tipo];
                     const statusVisual = getEventStatusVisual(ev);
+                    const isUpcoming = isUpcomingApplication(ev, hojeIso);
 
                     return (
                       <div
@@ -808,7 +718,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                             : statusVisual === 'PENDENTE'
                             ? 'bg-orange-600/90 text-white border border-orange-500'
                             : 'bg-blue-600/90 text-white border border-blue-500'
-                        } hover:scale-[1.02] cursor-pointer`}
+                        } ${isUpcoming ? 'animate-pulse ring-2 ring-amber-400 shadow-md shadow-amber-500/30' : ''} hover:scale-[1.02] cursor-pointer`}
                       >
                         <div className="flex items-center justify-between gap-1 leading-tight">
                           <span className="font-mono text-[10px] font-bold opacity-90 truncate">
@@ -819,6 +729,11 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                             <span className="inline-flex items-center gap-0.5 text-[9px] font-black uppercase text-emerald-300">
                               <CheckCircle2 size={11} className="text-emerald-300" />
                               <span className="hidden sm:inline">OK</span>
+                            </span>
+                          ) : isUpcoming ? (
+                            <span className="inline-flex items-center gap-0.5 text-[9px] font-black uppercase text-amber-200">
+                              <Bell size={10} className="animate-bounce" />
+                              <span>PRÓXIMA</span>
                             </span>
                           ) : statusVisual === 'PENDENTE' ? (
                             <span className="text-[9px] font-black uppercase text-amber-200">
@@ -831,8 +746,9 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                           )}
                         </div>
 
-                        <div className="font-bold text-[11px] truncate mt-0.5 leading-tight">
-                          {tipo}
+                        <div className="flex items-center gap-1 font-bold text-[11px] truncate mt-1 leading-tight">
+                          {renderServiceIcon(tipo, 12, 'shrink-0 opacity-90')}
+                          <span className="truncate">{cfg.shortLabel || tipo}</span>
                         </div>
                       </div>
                     );
@@ -1076,17 +992,17 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                   className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-700 focus:border-amber-500 rounded-xl text-xs font-bold text-slate-900 dark:text-white outline-none cursor-pointer"
                 >
                   <option value="Dedetização — Armazém e Portaria">
-                    🟣 Dedetização — Armazém e Portaria (Vinho / Bordô)
+                    🪳 Dedetização — Armazém e Portaria (Vinho)
                   </option>
                   <option value="Dedetização — Escritório">
-                    🔵 Dedetização — Escritório (Azul Escuro)
+                    🏢 Dedetização — Escritório (Azul Escuro)
                   </option>
                   <option value="FOG / Termonebulização — Armazém">
-                    ⚫ FOG / Termonebulização — Armazém (Cinza Chumbo)
+                    🔥 FOG / Termonebulização — Armazém (Cinza Chumbo)
                   </option>
                 </select>
                 <p className="text-[11px] text-slate-400 mt-1">
-                  A cor associada será aplicada automaticamente no calendário.
+                  A cor e o ícone associados serão aplicados automaticamente no calendário.
                 </p>
               </div>
 
@@ -1148,7 +1064,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
             </div>
 
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              Envie o link abaixo para clientes, prestadores de serviço ou responsáveis externos. O link permite navegar pelos meses, anos e dias em formato <strong>somente leitura</strong>, sem permissão para alterar ou excluir agendamentos.
+              Envie este link externo para o prestador de serviços ou parceiros. O link abre uma página independente de consulta em formato <strong>somente leitura</strong>, com sincronização em tempo real e alerta visual de proximidade.
             </p>
 
             <div className="space-y-1.5">

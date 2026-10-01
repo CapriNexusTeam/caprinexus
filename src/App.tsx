@@ -47,6 +47,7 @@ const RecycleBinView = lazyRetry(() => import('./components/RecycleBinView'), 'R
 const NotificationsView = lazyRetry(() => import('./components/NotificationsView'), 'NotificationsView');
 const AssetsOperationView = lazyRetry(() => import('./components/AssetsOperationView'), 'AssetsOperationView');
 const FichaDigitalAtivoPublicView = lazyRetry(() => import('./components/inventarioPatrimonial/pages/FichaDigitalAtivoPublicView').then(m => ({ default: m.FichaDigitalAtivoPublicView })), 'FichaDigitalAtivoPublicView');
+const FogPublicCalendarView = lazyRetry(() => import('./components/fog/pages/FogPublicCalendarView').then(m => ({ default: m.FogPublicCalendarView })), 'FogPublicCalendarView');
 
 const ProtectedRoute: React.FC<{ requiredView: string; children: React.ReactNode }> = ({ requiredView, children }) => {
   const { user } = useAuth();
@@ -75,6 +76,7 @@ const ProtectedRoute: React.FC<{ requiredView: string; children: React.ReactNode
 const App: React.FC = () => {
   const location = useLocation();
   const isPublicAtivoRoute = location.pathname.startsWith('/ativo/');
+  const isPublicFogRoute = location.pathname.startsWith('/calendario-pragas') || location.pathname.startsWith('/fog-externo');
 
   useEffect(() => {
     // Redireciona qualquer URL direta sem hash (ex: /ativo/TAG-001, /almoxarifado, /fog, /ordens_servico) para o HashRouter preservando o path
@@ -269,6 +271,8 @@ const App: React.FC = () => {
         <Route path="/pcp" element={<Navigate to="/classificacao_fila" replace />} />
         <Route path="/ativos" element={<ProtectedRoute requiredView="ativos"><AssetsOperationView /></ProtectedRoute>} />
         <Route path="/ativo/:tag" element={<FichaDigitalAtivoPublicView />} />
+        <Route path="/calendario-pragas" element={<FogPublicCalendarView />} />
+        <Route path="/fog-externo" element={<Navigate to="/calendario-pragas" replace />} />
         <Route path="/notifications" element={<ProtectedRoute requiredView="notifications"><NotificationsView userEmail={user.email} onNavigate={setView} /></ProtectedRoute>} />
         <Route path="/notificacoes" element={<Navigate to="/notifications" replace />} />
         <Route path="/armazem" element={<Navigate to="/boletim_producao" replace />} />
@@ -320,6 +324,22 @@ const App: React.FC = () => {
           <Routes>
             <Route path="/ativo/:tag" element={<FichaDigitalAtivoPublicView />} />
             <Route path="*" element={<Navigate to="/welcome" replace />} />
+          </Routes>
+        </Suspense>
+        <NotificationContainer />
+      </ErrorBoundary>
+    );
+  }
+
+  // Calendário Operacional Público de Termonebulização e Desinfecção (Somente Consulta Externa)
+  if (isPublicFogRoute) {
+    return (
+      <ErrorBoundary>
+        <Suspense fallback={<div className="h-screen w-screen flex items-center justify-center bg-slate-950 text-white"><Spinner /></div>}>
+          <Routes>
+            <Route path="/calendario-pragas" element={<FogPublicCalendarView />} />
+            <Route path="/fog-externo" element={<Navigate to="/calendario-pragas" replace />} />
+            <Route path="*" element={<Navigate to="/calendario-pragas" replace />} />
           </Routes>
         </Suspense>
         <NotificationContainer />
