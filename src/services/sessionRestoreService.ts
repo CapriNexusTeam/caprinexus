@@ -34,6 +34,7 @@ export const MODULE_FRIENDLY_NAMES: Record<string, string> = {
   logistica_armazem: 'Logística Armazém',
   logistica_balanca: 'Logística Balança',
   consumo_glp: 'Consumo de Gás GLP',
+  produtividade_operacional: 'Produtividade Operacional',
   absenteismo: 'Absenteísmo e RH',
   horas_extras: 'Horas Extras',
   nuvem_ideias: 'Nuvem de Ideias',

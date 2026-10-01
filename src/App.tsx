@@ -43,6 +43,7 @@ const ControleGoteirasModuleView = lazyRetry(() => import('./components/controle
 const AvaliacaoDesempenhoModuleView = lazyRetry(() => import('./components/avaliacaoDesempenho/AvaliacaoDesempenhoModuleView').then(m => ({ default: m.AvaliacaoDesempenhoModuleView })), 'AvaliacaoDesempenhoModuleView');
 const ClassificacaoRegistroModuleView = lazyRetry(() => import('./components/classificacao/ClassificacaoRegistroModuleView').then(m => ({ default: m.ClassificacaoRegistroModuleView })), 'ClassificacaoRegistroModuleView');
 const FilaMaquinacaoModuleView = lazyRetry(() => import('./components/classificacao/FilaMaquinacaoModuleView').then(m => ({ default: m.FilaMaquinacaoModuleView })), 'FilaMaquinacaoModuleView');
+const ProdutividadeOperacionalModuleView = lazyRetry(() => import('./components/produtividadeOperacional/ProdutividadeOperacionalModuleView').then(m => ({ default: m.ProdutividadeOperacionalModuleView })), 'ProdutividadeOperacionalModuleView');
 const RecycleBinView = lazyRetry(() => import('./components/RecycleBinView'), 'RecycleBinView');
 const NotificationsView = lazyRetry(() => import('./components/NotificationsView'), 'NotificationsView');
 const AssetsOperationView = lazyRetry(() => import('./components/AssetsOperationView'), 'AssetsOperationView');
@@ -283,6 +284,8 @@ const App: React.FC = () => {
         <Route path="/avaliacao_desempenho" element={<ProtectedRoute requiredView="avaliacao_desempenho"><AvaliacaoDesempenhoModuleView /></ProtectedRoute>} />
         <Route path="/classificacao_registro" element={<ProtectedRoute requiredView="classificacao_registro"><ClassificacaoRegistroModuleView /></ProtectedRoute>} />
         <Route path="/classificacao_fila" element={<ProtectedRoute requiredView="classificacao_fila"><FilaMaquinacaoModuleView /></ProtectedRoute>} />
+        <Route path="/produtividade_operacional" element={<ProtectedRoute requiredView="produtividade_operacional"><ProdutividadeOperacionalModuleView /></ProtectedRoute>} />
+        <Route path="/produtividade" element={<Navigate to="/produtividade_operacional" replace />} />
         <Route path="/classificacao" element={<Navigate to="/classificacao_registro" replace />} />
         <Route path="/classificacao_rebeneficio" element={<Navigate to="/classificacao_registro" replace />} />
         <Route path="/fila_maquinacao" element={<Navigate to="/classificacao_fila" replace />} />

@@ -99,6 +99,13 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
+    id: 'produtividade_operacional',
+    label: 'Produtividade Operacional',
+    category: 'Operações',
+    description: 'Registros históricos de produtividade dos setores: Recebimento, Rebenefício, Expedição e Embalagem',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
     id: 'logistica_balanca',
     label: 'Logística Balança',
     category: 'Operações',
@@ -226,6 +233,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'classificacao_registro',
     'classificacao_fila',
     'logistica_armazem',
+    'produtividade_operacional',
     'logistica_balanca',
     'consumo_glp',
     'almoxarifado',
@@ -295,6 +303,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'classificacao_registro',
     'classificacao_fila',
     'logistica_armazem',
+    'produtividade_operacional',
     'logistica_balanca',
     'welcome',
     'reports'

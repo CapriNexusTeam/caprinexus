@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LayoutDashboard, Users, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Wrench, Building2, ShieldAlert, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug } from 'lucide-react';
+import { LayoutDashboard, Users, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Wrench, Building2, ShieldAlert, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp } from 'lucide-react';
 import { UserRole, View, AppUser } from '../types';
 import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
 import RoleAvatar from './RoleAvatar';
@@ -307,6 +307,7 @@ export const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
   { view: 'cafe_terceiros', label: 'Café de Terceiros', icon: <Layers size={18} />, group: 'operacoes_armazem' },
   { view: 'logistica_armazem', label: 'Logística Armazém', icon: <Warehouse size={18} />, group: 'operacoes_armazem' },
   { view: 'consumo_glp', label: 'Consumo de Gás GLP', icon: <Flame size={18} />, group: 'operacoes_armazem' },
+  { view: 'produtividade_operacional', label: 'Produtividade Operacional', icon: <TrendingUp size={18} />, group: 'operacoes_armazem' },
 
   // Operações Classificação
   { view: 'classificacao_registro', label: 'Registro Operacional', icon: <SlidersHorizontal size={18} />, group: 'operacoes_classificacao' },

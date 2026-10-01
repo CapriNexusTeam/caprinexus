@@ -105,6 +105,7 @@ export const RetroDesktop: React.FC<RetroDesktopProps> = ({
         { view: 'logistica_balanca', name: 'Logística Balança.exe', description: 'Pesagens rodoviárias', icon: <RetroScaleIcon size={32} /> },
         { view: 'cafe_terceiros', name: 'Café de Terceiros.exe', description: 'Lotes de produtores externos', icon: <RetroFileDocIcon size={32} /> },
         { view: 'consumo_glp', name: 'Consumo de Gás GLP.exe', description: 'Monitoramento de abastecimento', icon: <RetroFileDocIcon size={32} /> },
+        { view: 'produtividade_operacional', name: 'Produtividade Operacional.exe', description: 'Histórico de produtividade dos setores', icon: <RetroChartIcon size={32} /> },
       ])
     },
     {
