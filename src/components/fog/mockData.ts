@@ -73,7 +73,489 @@ export const INITIAL_FOG_SECTORS: FogSector[] = [
   },
 ];
 
-export const INITIAL_FOG_APPLICATIONS: FogApplication[] = [];
+export const INITIAL_FOG_APPLICATIONS: FogApplication[] = [
+  // 01 JANEIRO 2026
+  {
+    id: 'fog-2026-01-09',
+    data: '2026-01-09',
+    mes: 1,
+    ano: 2026,
+    tipoServico: 'Dedetização — Armazém e Portaria',
+    galpaoSetor: 'Armazém Geral e Portaria',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-01-09T20:30:00.000Z'
+  },
+  {
+    id: 'fog-2026-01-17',
+    data: '2026-01-17',
+    mes: 1,
+    ano: 2026,
+    tipoServico: 'Dedetização Escritório & Fog Armazém',
+    galpaoSetor: 'Escritório Administrativo & Armazém',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-01-17T20:30:00.000Z'
+  },
+  {
+    id: 'fog-2026-01-31',
+    data: '2026-01-31',
+    mes: 1,
+    ano: 2026,
+    tipoServico: 'FOG / Termonebulização — Armazém',
+    galpaoSetor: 'Armazém Geral (Termonebulização)',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-01-31T20:30:00.000Z'
+  },
+
+  // 02 FEVEREIRO 2026
+  {
+    id: 'fog-2026-02-06',
+    data: '2026-02-06',
+    mes: 2,
+    ano: 2026,
+    tipoServico: 'Dedetização — Armazém e Portaria',
+    galpaoSetor: 'Armazém Geral e Portaria',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-02-06T20:30:00.000Z'
+  },
+  {
+    id: 'fog-2026-02-07',
+    data: '2026-02-07',
+    mes: 2,
+    ano: 2026,
+    tipoServico: 'Dedetização Escritório & Fog Armazém',
+    galpaoSetor: 'Escritório Administrativo & Armazém',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-02-07T20:30:00.000Z'
+  },
+  {
+    id: 'fog-2026-02-28',
+    data: '2026-02-28',
+    mes: 2,
+    ano: 2026,
+    tipoServico: 'FOG / Termonebulização — Armazém',
+    galpaoSetor: 'Armazém Geral (Termonebulização)',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-02-28T20:30:00.000Z'
+  },
+
+  // 03 MARÇO 2026
+  {
+    id: 'fog-2026-03-06',
+    data: '2026-03-06',
+    mes: 3,
+    ano: 2026,
+    tipoServico: 'Dedetização — Armazém e Portaria',
+    galpaoSetor: 'Armazém Geral e Portaria',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-03-06T20:30:00.000Z'
+  },
+  {
+    id: 'fog-2026-03-21',
+    data: '2026-03-21',
+    mes: 3,
+    ano: 2026,
+    tipoServico: 'Dedetização Escritório & Fog Armazém',
+    galpaoSetor: 'Escritório Administrativo & Armazém',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Alterado do dia 14 para o dia 21',
+    dataRealizacao: '2026-03-21T20:30:00.000Z'
+  },
+  {
+    id: 'fog-2026-03-28',
+    data: '2026-03-28',
+    mes: 3,
+    ano: 2026,
+    tipoServico: 'FOG / Termonebulização — Armazém',
+    galpaoSetor: 'Armazém Geral (Termonebulização)',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-03-28T20:30:00.000Z'
+  },
+
+  // 04 ABRIL 2026
+  {
+    id: 'fog-2026-04-02',
+    data: '2026-04-02',
+    mes: 4,
+    ano: 2026,
+    tipoServico: 'Dedetização — Armazém e Portaria',
+    galpaoSetor: 'Armazém Geral e Portaria',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Alterado do dia 3 para o dia 2 - motivo feriado',
+    dataRealizacao: '2026-04-02T20:30:00.000Z'
+  },
+  {
+    id: 'fog-2026-04-11',
+    data: '2026-04-11',
+    mes: 4,
+    ano: 2026,
+    tipoServico: 'Dedetização Escritório & Fog Armazém',
+    galpaoSetor: 'Escritório Administrativo & Armazém',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-04-11T20:30:00.000Z'
+  },
+  {
+    id: 'fog-2026-04-25',
+    data: '2026-04-25',
+    mes: 4,
+    ano: 2026,
+    tipoServico: 'FOG / Termonebulização — Armazém',
+    galpaoSetor: 'Armazém Geral (Termonebulização)',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-04-25T20:30:00.000Z'
+  },
+
+  // 05 MAIO 2026
+  {
+    id: 'fog-2026-05-08',
+    data: '2026-05-08',
+    mes: 5,
+    ano: 2026,
+    tipoServico: 'Dedetização — Armazém e Portaria',
+    galpaoSetor: 'Armazém Geral e Portaria',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-05-08T20:30:00.000Z'
+  },
+  {
+    id: 'fog-2026-05-09',
+    data: '2026-05-09',
+    mes: 5,
+    ano: 2026,
+    tipoServico: 'Dedetização Escritório & Fog Armazém',
+    galpaoSetor: 'Escritório Administrativo & Armazém',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-05-09T20:30:00.000Z'
+  },
+  {
+    id: 'fog-2026-05-23',
+    data: '2026-05-23',
+    mes: 5,
+    ano: 2026,
+    tipoServico: 'FOG / Termonebulização — Armazém',
+    galpaoSetor: 'Armazém Geral (Termonebulização)',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-05-23T20:30:00.000Z'
+  },
+
+  // 06 JUNHO 2026
+  {
+    id: 'fog-2026-06-05',
+    data: '2026-06-05',
+    mes: 6,
+    ano: 2026,
+    tipoServico: 'Dedetização — Armazém e Portaria',
+    galpaoSetor: 'Armazém Geral e Portaria',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-06-05T20:30:00.000Z'
+  },
+  {
+    id: 'fog-2026-06-13',
+    data: '2026-06-13',
+    mes: 6,
+    ano: 2026,
+    tipoServico: 'Dedetização Escritório & Fog Armazém',
+    galpaoSetor: 'Escritório Administrativo & Armazém',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-06-13T20:30:00.000Z'
+  },
+  {
+    id: 'fog-2026-06-27',
+    data: '2026-06-27',
+    mes: 6,
+    ano: 2026,
+    tipoServico: 'FOG / Termonebulização — Armazém',
+    galpaoSetor: 'Armazém Geral (Termonebulização)',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-06-27T20:30:00.000Z'
+  },
+
+  // 07 JULHO 2026
+  {
+    id: 'fog-2026-07-03',
+    data: '2026-07-03',
+    mes: 7,
+    ano: 2026,
+    tipoServico: 'Dedetização — Armazém e Portaria',
+    galpaoSetor: 'Armazém Geral e Portaria',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-07-03T20:30:00.000Z'
+  },
+  {
+    id: 'fog-2026-07-11',
+    data: '2026-07-11',
+    mes: 7,
+    ano: 2026,
+    tipoServico: 'Dedetização Escritório & Fog Armazém',
+    galpaoSetor: 'Escritório Administrativo & Armazém',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-07-11T20:30:00.000Z'
+  },
+  {
+    id: 'fog-2026-07-25',
+    data: '2026-07-25',
+    mes: 7,
+    ano: 2026,
+    tipoServico: 'FOG / Termonebulização — Armazém',
+    galpaoSetor: 'Armazém Geral (Termonebulização)',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-07-25T20:30:00.000Z'
+  },
+
+  // 08 AGOSTO 2026
+  {
+    id: 'fog-2026-08-07',
+    data: '2026-08-07',
+    mes: 8,
+    ano: 2026,
+    tipoServico: 'Dedetização — Armazém e Portaria',
+    galpaoSetor: 'Armazém Geral e Portaria',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-08-07T20:30:00.000Z'
+  },
+  {
+    id: 'fog-2026-08-15',
+    data: '2026-08-15',
+    mes: 8,
+    ano: 2026,
+    tipoServico: 'Dedetização Escritório & Fog Armazém',
+    galpaoSetor: 'Escritório Administrativo & Armazém',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'PENDENTE',
+    observacoes: 'Executado só a Fog, pendente Dedetização no Escritório.'
+  },
+  {
+    id: 'fog-2026-08-29',
+    data: '2026-08-29',
+    mes: 8,
+    ano: 2026,
+    tipoServico: 'FOG / Termonebulização — Armazém',
+    galpaoSetor: 'Armazém Geral (Termonebulização)',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-08-29T20:30:00.000Z'
+  },
+
+  // 09 SETEMBRO 2026
+  {
+    id: 'fog-2026-09-04',
+    data: '2026-09-04',
+    mes: 9,
+    ano: 2026,
+    tipoServico: 'Dedetização — Armazém e Portaria',
+    galpaoSetor: 'Armazém Geral e Portaria',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-09-04T20:30:00.000Z'
+  },
+  {
+    id: 'fog-2026-09-12',
+    data: '2026-09-12',
+    mes: 9,
+    ano: 2026,
+    tipoServico: 'Dedetização Escritório & Fog Armazém',
+    galpaoSetor: 'Escritório Administrativo & Armazém',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-09-12T20:30:00.000Z'
+  },
+  {
+    id: 'fog-2026-09-26',
+    data: '2026-09-26',
+    mes: 9,
+    ano: 2026,
+    tipoServico: 'FOG / Termonebulização — Armazém',
+    galpaoSetor: 'Armazém Geral (Termonebulização)',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'REALIZADO',
+    observacoes: 'Executado conforme cronograma',
+    dataRealizacao: '2026-09-26T20:30:00.000Z'
+  },
+
+  // 10 OUTUBRO 2026
+  {
+    id: 'fog-2026-10-02',
+    data: '2026-10-02',
+    mes: 10,
+    ano: 2026,
+    tipoServico: 'Dedetização — Armazém e Portaria',
+    galpaoSetor: 'Armazém Geral e Portaria',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'AGENDADO',
+    observacoes: ''
+  },
+  {
+    id: 'fog-2026-10-10',
+    data: '2026-10-10',
+    mes: 10,
+    ano: 2026,
+    tipoServico: 'Dedetização Escritório & Fog Armazém',
+    galpaoSetor: 'Escritório Administrativo & Armazém',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'AGENDADO',
+    observacoes: ''
+  },
+  {
+    id: 'fog-2026-10-24',
+    data: '2026-10-24',
+    mes: 10,
+    ano: 2026,
+    tipoServico: 'FOG / Termonebulização — Armazém',
+    galpaoSetor: 'Armazém Geral (Termonebulização)',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'AGENDADO',
+    observacoes: ''
+  },
+
+  // 11 NOVEMBRO 2026
+  {
+    id: 'fog-2026-11-06',
+    data: '2026-11-06',
+    mes: 11,
+    ano: 2026,
+    tipoServico: 'Dedetização — Armazém e Portaria',
+    galpaoSetor: 'Armazém Geral e Portaria',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'AGENDADO',
+    observacoes: ''
+  },
+  {
+    id: 'fog-2026-11-14',
+    data: '2026-11-14',
+    mes: 11,
+    ano: 2026,
+    tipoServico: 'Dedetização Escritório & Fog Armazém',
+    galpaoSetor: 'Escritório Administrativo & Armazém',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'AGENDADO',
+    observacoes: ''
+  },
+  {
+    id: 'fog-2026-11-28',
+    data: '2026-11-28',
+    mes: 11,
+    ano: 2026,
+    tipoServico: 'FOG / Termonebulização — Armazém',
+    galpaoSetor: 'Armazém Geral (Termonebulização)',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'AGENDADO',
+    observacoes: ''
+  },
+
+  // 12 DEZEMBRO 2026
+  {
+    id: 'fog-2026-12-04',
+    data: '2026-12-04',
+    mes: 12,
+    ano: 2026,
+    tipoServico: 'Dedetização — Armazém e Portaria',
+    galpaoSetor: 'Armazém Geral e Portaria',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'AGENDADO',
+    observacoes: ''
+  },
+  {
+    id: 'fog-2026-12-12',
+    data: '2026-12-12',
+    mes: 12,
+    ano: 2026,
+    tipoServico: 'Dedetização Escritório & Fog Armazém',
+    galpaoSetor: 'Escritório Administrativo & Armazém',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'AGENDADO',
+    observacoes: ''
+  },
+  {
+    id: 'fog-2026-12-19',
+    data: '2026-12-19',
+    mes: 12,
+    ano: 2026,
+    tipoServico: 'FOG / Termonebulização — Armazém',
+    galpaoSetor: 'Armazém Geral (Termonebulização)',
+    horaInicio: '18:00',
+    horaTermino: '20:30',
+    status: 'AGENDADO',
+    observacoes: ''
+  },
+];
 
 
 
@@ -136,7 +618,7 @@ export const INITIAL_FOG_TRAPS: FogPestTrap[] = [
 ];
 
 // LocalStorage helpers
-const FOG_APP_KEY = 'capri_nexus_fog_applications_v2';
+const FOG_APP_KEY = 'capri_nexus_fog_applications_v4';
 const FOG_TRAP_KEY = 'capri_nexus_fog_traps_v2';
 
 export function loadStoredFogApplications(): FogApplication[] {

@@ -37,9 +37,19 @@ export const SERVICE_CONFIG: Record<FogServiceType, {
     dotColor: '#e11d48',
     iconName: 'bug'
   },
+  'Dedetização Escritório & Fog Armazém': {
+    label: 'Dedetização Escritório & Fog Armazém',
+    shortLabel: 'Escritório & Fog',
+    bgSolid: 'bg-[#1e3a8a]',
+    textSolid: 'text-white',
+    borderSolid: 'border-[#2563eb]/60',
+    badgeClass: 'bg-[#1e3a8a] text-white border border-blue-500/50',
+    dotColor: '#3b82f6',
+    iconName: 'building'
+  },
   'Dedetização — Escritório': {
-    label: 'Dedetização — Escritório',
-    shortLabel: 'Dedetização Escritório',
+    label: 'Dedetização Escritório & Fog Armazém',
+    shortLabel: 'Escritório & Fog',
     bgSolid: 'bg-[#1e3a8a]',
     textSolid: 'text-white',
     borderSolid: 'border-[#2563eb]/60',
@@ -72,9 +82,9 @@ export function normalizarTipoServico(app: FogApplication): FogServiceType {
   if (app.tipoServico && SERVICE_CONFIG[app.tipoServico]) {
     return app.tipoServico;
   }
-  const text = `${app.galpaoSetor || ''} ${app.metodo || ''} ${app.observacoes || ''}`.toLowerCase();
+  const text = `${app.tipoServico || ''} ${app.galpaoSetor || ''} ${app.metodo || ''} ${app.observacoes || ''}`.toLowerCase();
   if (text.includes('escritório') || text.includes('escritorio')) {
-    return 'Dedetização — Escritório';
+    return 'Dedetização Escritório & Fog Armazém';
   }
   if (text.includes('termonebulização') || text.includes('fog')) {
     return 'FOG / Termonebulização — Armazém';

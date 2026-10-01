@@ -8,6 +8,7 @@ export type FogMethod =
 
 export type FogServiceType = 
   | 'Dedetização — Armazém e Portaria'
+  | 'Dedetização Escritório & Fog Armazém'
   | 'Dedetização — Escritório'
   | 'FOG / Termonebulização — Armazém';
 

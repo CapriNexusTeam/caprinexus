@@ -8,7 +8,7 @@ import {
   batchSaveFogApplicationsToTurso
 } from '../../services/tursoService';
 
-const CACHE_KEY = 'capri_nexus_fog_applications_cache_v3';
+const CACHE_KEY = 'capri_nexus_fog_applications_cache_v4';
 
 export function useTursoFogApplications(options: { isPublic?: boolean; enabled?: boolean } = {}) {
   const { isPublic = false, enabled = true } = options;
@@ -19,12 +19,12 @@ export function useTursoFogApplications(options: { isPublic?: boolean; enabled?:
       const cached = localStorage.getItem(CACHE_KEY);
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed)) {
-          return parsed.filter((a: any) => !String(a.id).startsWith('fog-2026-'));
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
         }
       }
     } catch {}
-    return [];
+    return INITIAL_FOG_APPLICATIONS;
   });
 
   const [loading, setLoading] = useState<boolean>(true);
@@ -32,7 +32,7 @@ export function useTursoFogApplications(options: { isPublic?: boolean; enabled?:
 
   const syncFromTurso = useCallback(async () => {
     if (!enabled) {
-      setApplications([]);
+      setApplications(INITIAL_FOG_APPLICATIONS);
       setLoading(false);
       return;
     }
@@ -42,22 +42,18 @@ export function useTursoFogApplications(options: { isPublic?: boolean; enabled?:
       if (!isMounted.current) return;
 
       if (tursoData && tursoData.length > 0) {
-        // Filtra e limpa registros fictícios/mock que possam ter sido gravados anteriormente
-        const realData = tursoData.filter((a: any) => !String(a.id).startsWith('fog-2026-'));
-        const mockItems = tursoData.filter((a: any) => String(a.id).startsWith('fog-2026-'));
-        if (mockItems.length > 0) {
-          mockItems.forEach((m: any) => {
-            deleteFogApplicationFromTurso(m.id).catch(() => {});
-          });
-        }
-        setApplications(realData);
+        setApplications(tursoData);
         try {
-          localStorage.setItem(CACHE_KEY, JSON.stringify(realData));
+          localStorage.setItem(CACHE_KEY, JSON.stringify(tursoData));
         } catch {}
       } else {
-        setApplications([]);
+        // Se Turso estiver vazio, sincroniza os registros oficiais iniciais de 2026
+        setApplications(INITIAL_FOG_APPLICATIONS);
         try {
-          localStorage.setItem(CACHE_KEY, JSON.stringify([]));
+          localStorage.setItem(CACHE_KEY, JSON.stringify(INITIAL_FOG_APPLICATIONS));
+          if (INITIAL_FOG_APPLICATIONS.length > 0) {
+            batchSaveFogApplicationsToTurso(INITIAL_FOG_APPLICATIONS).catch(() => {});
+          }
         } catch {}
       }
     } catch (err) {
