@@ -34,24 +34,26 @@ import {
 export const FogPublicCalendarView: React.FC = () => {
   const { token: routeToken } = useParams<{ token?: string }>();
 
-  // Extrai e valida o token público exclusivo (/v/:token ou parâmetro legado)
+  // Extrai e valida o token público exclusivo (/r/:token ou /v/:token ou query param)
   const currentToken = useMemo(() => {
-    if (routeToken) return routeToken;
+    if (routeToken) return routeToken.trim();
     if (typeof window !== 'undefined') {
       const hashMatch = window.location.hash.match(/\/(?:r|v)\/([^?#/]+)/);
-      if (hashMatch) return hashMatch[1];
+      if (hashMatch) return hashMatch[1].trim();
       const pathMatch = window.location.pathname.match(/\/(?:r|v)\/([^?#/]+)/);
-      if (pathMatch) return pathMatch[1];
+      if (pathMatch) return pathMatch[1].trim();
       const params = new URLSearchParams(window.location.search);
-      if (params.get('token')) return params.get('token');
+      if (params.get('token')) return params.get('token')!.trim();
       const hashQuery = window.location.hash.includes('?') ? window.location.hash.split('?')[1] : '';
       if (hashQuery) {
         const hashParams = new URLSearchParams(hashQuery);
-        if (hashParams.get('token')) return hashParams.get('token');
+        if (hashParams.get('token')) return hashParams.get('token')!.trim();
+      }
+      if (window.location.hash.includes('8F4K92XQ') || window.location.href.includes('8F4K92XQ')) {
+        return '8F4K92XQ';
       }
     }
-    // Requisito 11: Acesso anônimo sem login - fallback para token canônico
-    return CANONICAL_SHARE_TOKEN;
+    return '';
   }, [routeToken]);
 
   const isAuthorized = useMemo(() => {
@@ -94,6 +96,8 @@ export const FogPublicCalendarView: React.FC = () => {
 
   // Modal de Detalhes do Evento (Somente Leitura)
   const [selectedEvent, setSelectedEvent] = useState<FogApplication | null>(null);
+  // Modal de Detalhes do Feriado Nacional (Requisito 3)
+  const [selectedHoliday, setSelectedHoliday] = useState<{ nome: string; dataIso: string } | null>(null);
 
   // Relógio do Cabeçalho
   const [currentTime, setCurrentTime] = useState(new Date());
@@ -192,14 +196,16 @@ export const FogPublicCalendarView: React.FC = () => {
   };
 
   // Grade matemática do calendário principal para o mês e ano selecionados
-  // Requisitos 6 & 10: Dimensionamento fixo de 42 slots e somente 1 mês visível
+  // Requisitos 1 e 2: 42 slots estáticos exibindo dias do mês anterior, atual e seguinte
   const calendarDays = useMemo(() => {
     const firstDayIndex = new Date(selectedYear, selectedMonth, 1).getDay();
     const daysInCurrentMonth = new Date(selectedYear, selectedMonth + 1, 0).getDate();
+    const daysInPrevMonth = new Date(selectedYear, selectedMonth, 0).getDate();
 
     const days: Array<{
       dayNumber: number;
       month: number;
+      year: number;
       dateIso: string;
       isCurrentMonth: boolean;
       isHoje: boolean;
@@ -208,33 +214,40 @@ export const FogPublicCalendarView: React.FC = () => {
       isSabado: boolean;
       feriadoNome?: string;
       events: FogApplication[];
-      isEmptySlot?: boolean;
     }> = [];
 
-    // 1. Slots vazios antes do dia 1 (sem exibir dias do mês anterior)
-    for (let i = 0; i < firstDayIndex; i++) {
+    // 1. Dias do mês anterior no início da grade (mais apagados/opacos - Requisito 2)
+    for (let i = firstDayIndex - 1; i >= 0; i--) {
+      const dayNum = daysInPrevMonth - i;
+      const prevM = selectedMonth === 0 ? 11 : selectedMonth - 1;
+      const prevY = selectedMonth === 0 ? selectedYear - 1 : selectedYear;
+      const dateIso = `${prevY}-${String(prevM + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+      const dayOfWeek = new Date(prevY, prevM, dayNum).getDay();
+
       days.push({
-        dayNumber: 0,
-        month: selectedMonth,
-        dateIso: `empty-prev-${i}`,
+        dayNumber: dayNum,
+        month: prevM,
+        year: prevY,
+        dateIso,
         isCurrentMonth: false,
-        isHoje: false,
-        isSelected: false,
-        isDomingo: i === 0,
-        isSabado: i === 6,
-        events: [],
-        isEmptySlot: true
+        isHoje: dateIso === hojeIso,
+        isSelected: dateIso === selectedDateIso,
+        isDomingo: dayOfWeek === 0,
+        isSabado: dayOfWeek === 6,
+        feriadoNome: feriadosMap.get(dateIso),
+        events: applications.filter(a => a.data === dateIso)
       });
     }
 
-    // 2. Dias do mês atual (estritamente do dia 1 ao daysInCurrentMonth)
+    // 2. Dias do mês atual
     for (let d = 1; d <= daysInCurrentMonth; d++) {
       const dateIso = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      const dayOfWeek = new Date(selectedYear, selectedMonth, d).getDay();
+      const dayOfWeek = (firstDayIndex + d - 1) % 7;
 
       days.push({
         dayNumber: d,
         month: selectedMonth,
+        year: selectedYear,
         dateIso,
         isCurrentMonth: true,
         isHoje: dateIso === hojeIso,
@@ -242,26 +255,30 @@ export const FogPublicCalendarView: React.FC = () => {
         isDomingo: dayOfWeek === 0,
         isSabado: dayOfWeek === 6,
         feriadoNome: feriadosMap.get(dateIso),
-        events: applications.filter(a => a.data === dateIso),
-        isEmptySlot: false
+        events: applications.filter(a => a.data === dateIso)
       });
     }
 
-    // 3. Slots vazios após o fim do mês até totalizar exatamente 42 slots (grid fixo estático 6x7)
+    // 3. Primeiros dias do mês seguinte até totalizar exatamente 42 slots (grid fixo estático 6x7 - Requisito 2)
     const remainingSlots = 42 - days.length;
     for (let next = 1; next <= remainingSlots; next++) {
+      const nextM = selectedMonth === 11 ? 0 : selectedMonth + 1;
+      const nextY = selectedMonth === 11 ? selectedYear + 1 : selectedYear;
+      const dateIso = `${nextY}-${String(nextM + 1).padStart(2, '0')}-${String(next).padStart(2, '0')}`;
       const dayOfWeek = (firstDayIndex + daysInCurrentMonth + next - 1) % 7;
+
       days.push({
-        dayNumber: 0,
-        month: selectedMonth,
-        dateIso: `empty-next-${next}`,
+        dayNumber: next,
+        month: nextM,
+        year: nextY,
+        dateIso,
         isCurrentMonth: false,
-        isHoje: false,
-        isSelected: false,
+        isHoje: dateIso === hojeIso,
+        isSelected: dateIso === selectedDateIso,
         isDomingo: dayOfWeek === 0,
         isSabado: dayOfWeek === 6,
-        events: [],
-        isEmptySlot: true
+        feriadoNome: feriadosMap.get(dateIso),
+        events: applications.filter(a => a.data === dateIso)
       });
     }
 
@@ -441,7 +458,7 @@ export const FogPublicCalendarView: React.FC = () => {
         <div className="absolute inset-0 bg-radial from-amber-500/10 via-transparent to-slate-950/80"></div>
       </div>
 
-      <div className="relative z-10 p-3 sm:p-5 lg:p-7 space-y-4 max-w-[1600px] mx-auto min-h-screen flex flex-col">
+      <div className="relative z-10 p-3 sm:p-5 lg:p-7 space-y-4 max-w-[1600px] mx-auto min-h-screen flex flex-col pb-12">
         
         {/* =========================================================================
             1. CABEÇALHO DO PAINEL EXTERNO (Identificação Oficial CAPRI NEXUS)
@@ -456,27 +473,18 @@ export const FogPublicCalendarView: React.FC = () => {
             </div>
           </div>
 
-          {/* Centro: Título centralizado com Ícone de Notificações Integrado (Requisitos 13, 14 e 15) */}
-          <div className="flex-1 flex items-center justify-center gap-3 text-center px-2">
+          {/* Centro: Título centralizado na frente */}
+          <div className="flex-1 flex items-center justify-center text-center px-2">
             <h1 className="text-base sm:text-lg lg:text-xl font-black text-white uppercase tracking-wider font-sans">
               CALENDÁRIO DE TERMONEBULIZAÇÃO
             </h1>
-            <FogNotificationCenter
-              applications={applications}
-              hojeIso={hojeIso}
-              isReadOnly={true}
-              onSelectApp={(app) => {
-                setSelectedDateIso(app.data);
-                setSelectedEvent(app);
-              }}
-            />
           </div>
 
-          {/* Direita: Somente o relógio */}
+          {/* Direita: Somente o relógio com tamanho aumentado (Requisito 6) */}
           <div className="flex items-center justify-end shrink-0">
-            <div className="px-3.5 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-amber-400 font-black text-sm shadow-inner flex items-center gap-2 font-mono">
-              <Clock size={15} className="text-amber-400/80" />
-              <span>{horaFormatada}</span>
+            <div className="px-4 py-2 sm:px-5 sm:py-2.5 rounded-xl bg-slate-950/85 border border-slate-800 text-amber-400 font-black text-base sm:text-lg shadow-inner flex items-center gap-2.5 font-mono ring-1 ring-amber-500/20">
+              <Clock size={19} className="text-amber-400" />
+              <span className="tracking-wider">{horaFormatada}</span>
             </div>
           </div>
         </header>
@@ -529,22 +537,22 @@ export const FogPublicCalendarView: React.FC = () => {
                 <span>Hoje</span>
               </button>
 
-              {/* Identificação do Período: MÊS e ANO CLICÁVEL (Requisitos 7 & 8) */}
+              {/* Identificação do Período: MÊS e ANO CLICÁVEL (Requisito 7) */}
               <div className="flex items-center gap-2 pl-1">
                 <span className="text-base sm:text-xl font-black text-white uppercase tracking-wider font-sans">
                   {MESES_NOMES[selectedMonth]}
                 </span>
 
-                {/* ANO CLICÁVEL COM DESTAQUE VISUAL (Requisito 8 - Sem lista suspensa nativa) */}
+                {/* ANO: Mesma linguagem visual do mês, texto branco, contorno amarelo (Requisito 7) */}
                 <div className="relative inline-block">
                   <button
                     type="button"
                     onClick={() => setIsYearSelectorOpen(prev => !prev)}
-                    className="px-2.5 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/40 hover:border-amber-500 font-mono font-black text-sm sm:text-base transition-all cursor-pointer shadow-xs flex items-center gap-1 ring-1 ring-amber-500/20 active:scale-95"
+                    className="px-3 py-1 rounded-lg border-2 border-amber-500 bg-amber-500/10 hover:bg-amber-500/20 text-white font-black text-base sm:text-xl font-sans tracking-wider transition-all cursor-pointer shadow-xs flex items-center gap-1.5 ring-1 ring-amber-500/30 active:scale-95"
                     title="Clique para alterar o ano"
                   >
                     <span>{selectedYear}</span>
-                    <span className="text-[10px] text-amber-500">▼</span>
+                    <span className="text-xs text-amber-400">▼</span>
                   </button>
 
                   {isYearSelectorOpen && (
@@ -554,7 +562,6 @@ export const FogPublicCalendarView: React.FC = () => {
                         onClick={() => setIsYearSelectorOpen(false)} 
                       />
                       <div className="absolute left-0 mt-1 z-50 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl p-1.5 min-w-[110px] flex flex-col gap-1 max-h-52 overflow-y-auto ring-1 ring-white/10">
-                        <span className="text-[10px] uppercase font-bold text-slate-400 px-2 py-1">Anos Cadastrados</span>
                         {availableYears.map(yr => (
                           <button
                             key={yr}
@@ -580,8 +587,8 @@ export const FogPublicCalendarView: React.FC = () => {
               </div>
             </div>
 
-            {/* STATUS SUBIRAM PARA O TOPO */}
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap text-xs select-none justify-end shrink-0">
+            {/* STATUS E CENTRAL DE NOTIFICAÇÕES (Requisito 5: Notificação junto dos indicadores) */}
+            <div className="flex items-center gap-2 sm:gap-3 flex-wrap text-xs select-none justify-end shrink-0">
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-blue-500/40 bg-blue-500/10 text-blue-300 font-bold text-[10px] uppercase tracking-wider">
                 <span className="w-1.5 h-1.5 rounded-full bg-blue-400"></span>
                 <span>Agendado</span>
@@ -596,6 +603,17 @@ export const FogPublicCalendarView: React.FC = () => {
                 <CheckCircle2 size={11} className="text-emerald-400" />
                 <span>Realizado</span>
               </span>
+
+              {/* ÍCONE DE NOTIFICAÇÃO MOVIDO PARA O CABEÇALHO JUNTO DOS INDICADORES (Requisito 5) */}
+              <FogNotificationCenter
+                applications={applications}
+                hojeIso={hojeIso}
+                isReadOnly={true}
+                onSelectApp={(app) => {
+                  setSelectedDateIso(app.data);
+                  setSelectedEvent(app);
+                }}
+              />
             </div>
           </div>
 
@@ -792,184 +810,218 @@ export const FogPublicCalendarView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Quantidade de Serviços no Ano (Requisito 4) */}
-              <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-xs text-slate-300 space-y-1 text-center font-medium">
-                <p className="font-bold text-amber-400">
+              {/* Quantidade de Serviços no Ano e Orientação (Requisito 8) */}
+              <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-center space-y-1">
+                <p className="font-bold text-amber-400 text-sm">
                   {servicosNoAno} {servicosNoAno === 1 ? 'serviço registrado' : 'serviços registrados'} em {selectedYear}
                 </p>
-                <p className="text-[11px] text-slate-400">
-                  Clique em qualquer dia para abrir a agenda da data.
+                <p className="text-xs text-slate-300">
+                  Clique no dia para abrir a agenda da data.
                 </p>
               </div>
             </aside>
 
             {/* =========================================================================
-                CALENDÁRIO PRINCIPAL MENSAL (CANVAS DOMINANTE - Requisitos 5, 6, 10)
+                CALENDÁRIO PRINCIPAL MENSAL (CANVAS DOMINANTE - Requisitos 1, 2, 3, 4, 9, 10)
                ========================================================================= */}
-            <main className="flex-1 flex flex-col min-w-0">
-              
-              {/* CABEÇALHO DOS DIAS DA SEMANA COM NOMES COMPLETOS (DOMINGO A SÁBADO) */}
-              <div className="grid grid-cols-7 border-b border-slate-800 bg-slate-950/90 text-center py-2.5 select-none shrink-0">
-                {DIAS_SEMANA_COMPLETOS.map(d => (
-                  <div key={d.nome} className="text-[10px] sm:text-xs font-black tracking-wider uppercase truncate px-1">
-                    <span className={
-                      d.isDomingo
-                        ? 'text-rose-400'
-                        : d.isSabado
-                        ? 'text-amber-400'
-                        : 'text-slate-300'
-                    }>
-                      {d.nome}
-                    </span>
-                  </div>
-                ))}
-              </div>
+            <main className="flex-1 flex flex-col min-w-0 overflow-x-auto">
+              <div className="min-w-[720px] lg:min-w-0 flex-1 flex flex-col">
+                
+                {/* CABEÇALHO DOS DIAS DA SEMANA COM NOMES COMPLETOS (DOMINGO A SÁBADO) */}
+                <div className="grid grid-cols-7 border-b border-slate-800 bg-slate-950/90 text-center py-2.5 select-none shrink-0">
+                  {DIAS_SEMANA_COMPLETOS.map(d => (
+                    <div key={d.nome} className="text-[10px] sm:text-xs font-black tracking-wider uppercase truncate px-1">
+                      <span className={
+                        d.isDomingo
+                          ? 'text-rose-400'
+                          : d.isSabado
+                          ? 'text-amber-400'
+                          : 'text-slate-300'
+                      }>
+                        {d.nome}
+                      </span>
+                    </div>
+                  ))}
+                </div>
 
-              {/* GRADE DE DIAS (7 COLUNAS x 6 LINHAS FIXAS = 42 SLOTS - Requisito 10) */}
-              <div className="grid grid-cols-7 divide-x divide-y divide-slate-800 flex-1">
-                {calendarDays.map((dia, index) => {
-                  // Requisito 6 & 10: Se for slot vazio fora do mês, renderiza espaço neutro sem esticar ou encolher
-                  if (dia.isEmptySlot) {
+                {/* GRADE DE DIAS (7 COLUNAS x 6 LINHAS FIXAS = 42 SLOTS - Requisitos 1, 2, 10) */}
+                <div className="grid grid-cols-7 divide-x divide-y divide-slate-800 flex-1">
+                  {calendarDays.map((dia, index) => {
+                    const hasUpcoming = dia.events.some(ev => isUpcomingApplication(ev, hojeIso) && ev.status !== 'REALIZADO');
+                    // Requisito 1: Somente pendente após a data ter passado (dia.dateIso < hojeIso)
+                    const hasPending = dia.events.some(ev => Boolean(ev.data) && ev.data < hojeIso && ev.status !== 'REALIZADO');
+                    const isImportantDay = hasUpcoming || hasPending;
+
                     return (
                       <div
-                        key={`empty-slot-${index}`}
-                        className="min-h-[125px] sm:min-h-[135px] lg:min-h-[140px] bg-slate-950/40 pointer-events-none select-none border-b border-r border-slate-800/40"
-                      />
-                    );
-                  }
+                        key={dia.dateIso || index}
+                        onClick={() => handleSelectDate(dia.dateIso)}
+                        className={`min-h-[125px] sm:min-h-[135px] lg:min-h-[145px] p-2 flex flex-col justify-start transition-colors relative overflow-hidden cursor-pointer ${
+                          dia.isSelected
+                            ? 'ring-2 ring-amber-500 bg-amber-500/[0.08] z-10'
+                            : dia.isHoje
+                            ? 'ring-1 ring-amber-500/60 bg-amber-500/[0.04]'
+                            : !dia.isCurrentMonth
+                            ? 'bg-slate-950/60 opacity-60 hover:opacity-90'
+                            : isImportantDay
+                            ? 'border border-amber-500/40 shadow-[inset_0_0_12px_rgba(245,158,11,0.08)] bg-amber-500/[0.02]'
+                            : dia.feriadoNome
+                            ? 'bg-rose-500/[0.04] hover:bg-slate-800/60'
+                            : dia.isDomingo
+                            ? 'bg-rose-500/[0.02] hover:bg-slate-800/60'
+                            : dia.isSabado
+                            ? 'bg-amber-500/[0.02] hover:bg-slate-800/60'
+                            : 'bg-slate-900/40 hover:bg-slate-800/60'
+                        }`}
+                      >
+                        {/* Requisito 1: Número do dia centralizado ao fundo da célula ocupando ~1/3 em marca d'água sutil */}
+                        <span 
+                          aria-hidden="true" 
+                          className={`absolute inset-0 flex items-center justify-center text-4xl sm:text-5xl lg:text-6xl font-black font-mono select-none pointer-events-none transition-opacity ${
+                            dia.isCurrentMonth
+                              ? 'opacity-[0.16] text-white'
+                              : 'opacity-[0.05] text-slate-500'
+                          }`}
+                        >
+                          {dia.dayNumber}
+                        </span>
 
-                  const hasUpcoming = dia.events.some(ev => isUpcomingApplication(ev, hojeIso) && ev.status !== 'REALIZADO');
-                  // Requisito 1: Somente pendente após a data ter passado (dia.dateIso < hojeIso)
-                  const hasPending = dia.events.some(ev => Boolean(ev.data) && ev.data < hojeIso && ev.status !== 'REALIZADO');
-                  const isImportantDay = hasUpcoming || hasPending;
-
-                  return (
-                    <div
-                      key={dia.dateIso}
-                      onClick={() => handleSelectDate(dia.dateIso)}
-                      className={`min-h-[125px] sm:min-h-[135px] lg:min-h-[140px] p-2 sm:p-2.5 flex flex-col justify-between transition-colors relative overflow-hidden cursor-pointer ${
-                        dia.isSelected
-                          ? 'ring-2 ring-amber-500 bg-amber-500/[0.08] z-10'
-                          : dia.isHoje
-                          ? 'ring-1 ring-amber-500/60 bg-amber-500/[0.04]'
-                          : isImportantDay
-                          ? 'border border-amber-500/40 shadow-[inset_0_0_12px_rgba(245,158,11,0.08)] bg-amber-500/[0.02]'
-                          : dia.feriadoNome
-                          ? 'bg-rose-500/[0.04] hover:bg-slate-800/60'
-                          : dia.isDomingo
-                          ? 'bg-rose-500/[0.02] hover:bg-slate-800/60'
-                          : dia.isSabado
-                          ? 'bg-amber-500/[0.02] hover:bg-slate-800/60'
-                          : 'bg-slate-900/40 hover:bg-slate-800/60'
-                      }`}
-                    >
-                      {/* Conteúdo com número único (Requisito 5 - Sem marcas d'água duplicadas) */}
-                      <div className="relative z-10 flex flex-col justify-between h-full">
-                        {/* Linha Superior: Apenas o número do dia atual (Requisito 5) */}
-                        <div className="flex flex-col gap-1 w-full">
-                          <div className="flex items-center justify-between gap-1">
-                            <div className="flex items-center gap-1.5">
-                              {dia.isHoje ? (
-                                <div className="flex items-center gap-1.5">
-                                  <span className="text-xs sm:text-sm font-black font-mono leading-none rounded-md px-2 py-1 bg-amber-500 text-slate-950 shadow-xs">
-                                    {dia.dayNumber}
-                                  </span>
-                                  <span className="text-[9px] font-black uppercase tracking-wider text-amber-400 px-1.5 py-0.5 bg-amber-500/10 rounded border border-amber-500/20 font-mono">
-                                    HOJE
-                                  </span>
-                                </div>
-                              ) : (
-                                <span
-                                  className={`text-xs sm:text-sm font-black font-mono leading-none rounded-md px-1.5 py-0.5 ${
-                                    dia.feriadoNome || dia.isDomingo
-                                      ? 'text-rose-400 font-black'
-                                      : dia.isSabado
-                                      ? 'text-amber-400 font-black'
-                                      : 'text-slate-200'
-                                  }`}
-                                >
-                                  {dia.dayNumber}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Destaque Visual de Feriado Nacional */}
-                          {dia.feriadoNome && (
-                            <div
-                              className="w-full mt-0.5 px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[9px] sm:text-[10px] font-extrabold flex items-center justify-center gap-1 truncate shadow-xs select-none"
-                              title={`Feriado: ${dia.feriadoNome}`}
-                            >
-                              <span>🚩</span>
-                              <span className="truncate uppercase font-black tracking-wider">
-                                FERIADO • {dia.feriadoNome}
+                        {/* Conteúdo sobreposto à marca d'água (Requisitos 3 e 4) */}
+                        <div className="relative z-10 flex flex-col gap-1 w-full h-full">
+                          {/* Indicador HOJE discreto */}
+                          {dia.isHoje && (
+                            <div className="flex justify-center -mt-0.5">
+                              <span className="text-[8px] font-black uppercase tracking-wider text-amber-400 px-1.5 py-0.2 bg-amber-500/15 rounded-full border border-amber-500/30 font-mono shadow-xs">
+                                HOJE
                               </span>
                             </div>
                           )}
-                        </div>
 
-                        {/* Eventos Programados no Dia */}
-                        <div className="space-y-1 my-1 overflow-hidden">
-                          {dia.events.map(ev => {
-                            const tipo = normalizarTipoServico(ev);
-                            const cfg = SERVICE_CONFIG[tipo];
-                            const isRealizado = ev.status === 'REALIZADO';
-                            const isUpcoming = isUpcomingApplication(ev, hojeIso);
-                            const isPending = Boolean(ev.data) && ev.data < hojeIso && !isRealizado;
+                          {/* Requisito 3: Destaque Visual de Feriado Nacional Centralizado e Clicável com Modal de Detalhes */}
+                          {dia.feriadoNome && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleSelectDate(dia.dateIso);
+                                setSelectedHoliday({ nome: dia.feriadoNome!, dataIso: dia.dateIso });
+                              }}
+                              className="w-full px-1.5 py-0.5 rounded bg-rose-500/25 hover:bg-rose-500/35 text-rose-200 border border-rose-500/40 text-[9px] sm:text-[10px] font-black flex items-center justify-center gap-1 truncate shadow-xs transition cursor-pointer select-none active:scale-95"
+                              title={`Clique para ver detalhes do feriado: ${dia.feriadoNome}`}
+                            >
+                              <span className="shrink-0">🚩</span>
+                              <span className="truncate uppercase font-black tracking-wider text-center">
+                                {dia.feriadoNome}
+                              </span>
+                            </button>
+                          )}
 
-                            return (
-                              <div
-                                key={ev.id}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setSelectedDateIso(dia.dateIso);
-                                  setSelectedEvent(ev);
-                                }}
-                                className={`p-2 rounded-lg text-xs transition-all shadow-md ${cfg.bgSolid} ${cfg.textSolid} border ${cfg.borderSolid} ${
-                                  isUpcoming && !isRealizado
-                                    ? 'shadow-[0_0_10px_rgba(245,158,11,0.35)] animate-pulse' 
-                                    : ''
-                                } hover:scale-[1.01] hover:brightness-110 cursor-pointer`}
-                              >
-                                <div className="flex items-center justify-between gap-1 leading-tight">
-                                  <span className="truncate flex items-center gap-1.5 font-bold text-[11px]">
-                                    {renderServiceIcon(tipo, 11)}
-                                    <span className="truncate">{cfg.label || tipo}</span>
-                                  </span>
+                          {/* Requisito 4: Agendamentos / Serviços abaixo do feriado, centralizados na célula, com tooltip de resumo no hover e detalhes ao clicar */}
+                          <div className="space-y-1 w-full flex flex-col items-center">
+                            {dia.events.map(ev => {
+                              const tipo = normalizarTipoServico(ev);
+                              const cfg = SERVICE_CONFIG[tipo];
+                              const isRealizado = ev.status === 'REALIZADO';
+                              const isUpcoming = isUpcomingApplication(ev, hojeIso);
+                              const isPending = Boolean(ev.data) && ev.data < hojeIso && !isRealizado;
+                              const dataFmt = ev.data.split('-').reverse().join('/');
+                              const resumoTooltip = `${cfg.label || tipo}\nData: ${dataFmt}\nStatus: ${isRealizado ? 'Realizado' : isPending ? 'Pendente de Confirmação' : 'Agendado'}${ev.galpaoSetor ? `\nLocal: ${ev.galpaoSetor}` : ''}${ev.horaInicio ? `\nHorário: ${ev.horaInicio} às ${ev.horaTermino || ''}` : ''}`;
 
-                                  {isRealizado ? (
-                                    <span className="inline-flex items-center gap-0.5 text-[9px] font-black uppercase text-emerald-300 shrink-0">
-                                      <CheckCircle2 size={11} className="text-emerald-300" />
+                              return (
+                                <div
+                                  key={ev.id}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleSelectDate(dia.dateIso);
+                                    setSelectedEvent(ev);
+                                  }}
+                                  title={resumoTooltip}
+                                  className={`w-full max-w-[98%] p-1.5 sm:p-2 rounded-lg text-xs transition-all shadow-md ${cfg.bgSolid} ${cfg.textSolid} border ${cfg.borderSolid} ${
+                                    isUpcoming && !isRealizado
+                                      ? 'shadow-[0_0_10px_rgba(245,158,11,0.35)] animate-pulse' 
+                                      : ''
+                                  } hover:scale-[1.01] hover:brightness-110 cursor-pointer text-center`}
+                                >
+                                  <div className="flex items-center justify-between gap-1 leading-tight">
+                                    <span className="truncate flex items-center justify-center gap-1 font-bold text-[10px] sm:text-[11px] flex-1 text-center">
+                                      {renderServiceIcon(tipo, 11)}
+                                      <span className="truncate">{cfg.label || tipo}</span>
                                     </span>
-                                  ) : isUpcoming ? (
-                                    <span className="px-1 py-0.5 rounded bg-amber-400 text-slate-950 text-[8px] font-black uppercase tracking-wider shrink-0">
-                                      PRÓXIMO
-                                    </span>
-                                  ) : isPending ? (
-                                    <span className="text-[9px] font-black uppercase text-amber-300 shrink-0">
-                                      PENDENTE
-                                    </span>
-                                  ) : (
-                                    <span className="text-[9px] font-black uppercase text-blue-200 shrink-0">
-                                      AGENDADO
-                                    </span>
-                                  )}
+
+                                    {isRealizado ? (
+                                      <span className="inline-flex items-center gap-0.5 text-[9px] font-black uppercase text-emerald-300 shrink-0" title="Realizado">
+                                        <CheckCircle2 size={11} className="text-emerald-300" />
+                                      </span>
+                                    ) : isUpcoming ? (
+                                      <span className="px-1 py-0.2 rounded bg-amber-400 text-slate-950 text-[7px] sm:text-[8px] font-black uppercase tracking-wider shrink-0" title="Aplicação Próxima">
+                                        PRÓX
+                                      </span>
+                                    ) : isPending ? (
+                                      <span className="text-[8px] sm:text-[9px] font-black uppercase text-amber-300 shrink-0" title="Pendente de Confirmação">
+                                        PEND
+                                      </span>
+                                    ) : (
+                                      <span className="text-[8px] sm:text-[9px] font-black uppercase text-blue-200 shrink-0" title="Agendado">
+                                        AGEND
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
-                              </div>
-                            );
-                          })}
+                              );
+                            })}
+                          </div>
                         </div>
-
-                        <div />
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
             </main>
           </div>
         </div>
       </div>
+
+        {/* =========================================================================
+            3. MODAL DE DETALHES DO FERIADO NACIONAL (Requisito 3)
+           ========================================================================= */}
+        {selectedHoliday && (
+          <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-slate-900 rounded-xl border border-slate-800 shadow-2xl max-w-sm w-full overflow-hidden">
+              <div className="p-4 bg-rose-950/50 border-b border-rose-800/40 text-rose-300 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="text-xl">🚩</span>
+                  <h3 className="font-black text-sm uppercase tracking-wider">Feriado Nacional</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedHoliday(null)}
+                  className="p-1 rounded-lg bg-black/20 hover:bg-black/40 text-rose-200 transition cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <div className="p-4 space-y-3 text-xs">
+                <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
+                  <span className="text-[10px] font-black uppercase text-slate-400 block mb-0.5">Identificação</span>
+                  <p className="text-sm font-bold text-white uppercase">{selectedHoliday.nome}</p>
+                </div>
+                <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
+                  <span className="text-[10px] font-black uppercase text-slate-400 block mb-0.5">Data</span>
+                  <p className="text-xs font-mono font-bold text-rose-300">{selectedHoliday.dataIso.split('-').reverse().join('/')}</p>
+                </div>
+                <div className="pt-1 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedHoliday(null)}
+                    className="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-bold transition cursor-pointer"
+                  >
+                    Fechar
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* =========================================================================
             4. MODAL DE CONSULTA DE DETALHES DA APLICAÇÃO (SOMENTE LEITURA)
