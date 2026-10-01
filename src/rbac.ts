@@ -339,6 +339,15 @@ export const hasPermission = (
   // Notificações e Tela de Boas-Vindas são universalmente acessíveis a qualquer usuário autenticado
   if (viewOrModule === 'notifications' || viewOrModule === 'welcome') return true;
 
+  // Acesso à área "em_revisao" é estritamente exclusivo do usuário Wilianjcr (nem admin genérico pode acessar)
+  if (viewOrModule === 'em_revisao') {
+    if (typeof userOrRole === 'object' && userOrRole) {
+      const ident = (userOrRole.username || userOrRole.email || '').toLowerCase().trim();
+      return ident === 'wilianjcr' || ident.startsWith('wilianjcr@');
+    }
+    return false;
+  }
+
   // If passed an AppUser object
   if (typeof userOrRole === 'object') {
     const user = userOrRole;

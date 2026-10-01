@@ -424,3 +424,123 @@ export async function batchSaveFogApplicationsToTurso(apps: any[]): Promise<void
   await client.batch(statements);
 }
 
+// ============================================================================
+// ITENS EM REVISÃO (EXCLUSIVO WILIANJCR)
+// ============================================================================
+
+export async function initTursoRevisaoTable(): Promise<void> {
+  const client = getTursoClient();
+  if (!client) return;
+  try {
+    await client.execute({
+      sql: `
+        CREATE TABLE IF NOT EXISTS itens_em_revisao (
+          id TEXT PRIMARY KEY,
+          view_key TEXT NOT NULL,
+          label TEXT NOT NULL,
+          origem TEXT NOT NULL,
+          enviado_por TEXT NOT NULL,
+          data_envio TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'EM_REVISAO',
+          observacoes TEXT,
+          raw_data TEXT,
+          created_at TEXT,
+          updated_at TEXT
+        );
+      `,
+      args: []
+    });
+  } catch (err) {
+    console.warn('[Turso] Erro ao inicializar itens_em_revisao:', err);
+  }
+}
+
+export async function fetchItensEmRevisaoFromTurso(userIdentifier?: string): Promise<any[]> {
+  const ident = (userIdentifier || '').toLowerCase().trim();
+  if (ident !== 'wilianjcr' && !ident.startsWith('wilianjcr@')) {
+    return [];
+  }
+  const client = getTursoClient();
+  if (!client) return [];
+
+  await initTursoRevisaoTable();
+  try {
+    const rs = await client.execute({
+      sql: `SELECT * FROM itens_em_revisao WHERE status = 'EM_REVISAO' ORDER BY data_envio DESC`,
+      args: []
+    });
+
+    return rs.rows.map((row: any) => {
+      if (row.raw_data) {
+        try {
+          return JSON.parse(String(row.raw_data));
+        } catch {}
+      }
+      return {
+        id: String(row.id),
+        viewKey: String(row.view_key),
+        label: String(row.label),
+        origem: String(row.origem),
+        enviadoPor: String(row.enviado_por),
+        dataEnvio: String(row.data_envio),
+        status: String(row.status || 'EM_REVISAO'),
+        observacoes: row.observacoes ? String(row.observacoes) : undefined
+      };
+    });
+  } catch (err) {
+    console.warn('[Turso] Erro ao buscar itens_em_revisao:', err);
+    return [];
+  }
+}
+
+export async function saveItemEmRevisaoToTurso(item: any, userIdentifier?: string): Promise<void> {
+  const ident = (userIdentifier || '').toLowerCase().trim();
+  if (ident !== 'wilianjcr' && !ident.startsWith('wilianjcr@')) {
+    return;
+  }
+  const client = getTursoClient();
+  if (!client) return;
+
+  await initTursoRevisaoTable();
+  const id = item.id || `rev-${item.viewKey}`;
+  const now = new Date().toISOString();
+
+  await client.execute({
+    sql: `
+      INSERT OR REPLACE INTO itens_em_revisao (
+        id, view_key, label, origem, enviado_por, data_envio, status,
+        observacoes, raw_data, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `,
+    args: [
+      id,
+      item.viewKey,
+      item.label,
+      item.origem,
+      item.enviadoPor || 'Wilianjcr',
+      item.dataEnvio || now,
+      item.status || 'EM_REVISAO',
+      item.observacoes || '',
+      JSON.stringify(item),
+      now,
+      now
+    ]
+  });
+}
+
+export async function deleteItemEmRevisaoFromTurso(id: string, userIdentifier?: string): Promise<void> {
+  const ident = (userIdentifier || '').toLowerCase().trim();
+  if (ident !== 'wilianjcr' && !ident.startsWith('wilianjcr@')) {
+    return;
+  }
+  const client = getTursoClient();
+  if (!client) return;
+
+  await initTursoRevisaoTable();
+  await client.execute({
+    sql: 'DELETE FROM itens_em_revisao WHERE id = ? OR view_key = ?',
+    args: [id, id]
+  });
+}
+
+

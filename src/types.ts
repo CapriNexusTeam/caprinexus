@@ -46,7 +46,8 @@ export type View =
   | 'ativos'
   | 'assets_list'
   | 'assets_create'
-  | 'notifications';
+  | 'notifications'
+  | 'em_revisao';
 
 // --- NEW TICKET TYPES FOR REDESIGN ---
 export type TicketStatus = 'ABERTO' | 'EM_ANDAMENTO' | 'AGUARDANDO' | 'PENDENTE_VALIDACAO' | 'FINALIZADA';

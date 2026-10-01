@@ -1,6 +1,6 @@
-# Diretrizes e Regras de Desenvolvimento do Sistema TALOS
+# Diretrizes e Regras de Desenvolvimento do Sistema CAPRI_NEXUS
 
-Este documento estabelece as **regras obrigatórias e inegociáveis** para qualquer alteração, manutenção ou criação de funcionalidades no código do sistema TALOS.
+Este documento estabelece as **regras obrigatórias e inegociáveis** para qualquer alteração, manutenção ou criação de funcionalidades no código do sistema CAPRI_NEXUS.
 
 ---
 

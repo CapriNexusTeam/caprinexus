@@ -4,6 +4,13 @@ import { UserRole, View, AppUser } from '../types';
 import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
 import RoleAvatar from './RoleAvatar';
 import { fetchUserFavoritesFromTurso, saveUserFavoritesToTurso } from '../services/tursoService';
+import { 
+  isUserWilianjcr, 
+  getStoredItensEmRevisao, 
+  syncItensEmRevisao, 
+  moverParaRevisao, 
+  ItemEmRevisao 
+} from '../services/revisaoService';
 
 interface NavItemProps {
   icon: React.ReactNode;
@@ -19,6 +26,8 @@ interface NavItemProps {
   onMoveDown?: (e: React.MouseEvent) => void;
   canMoveUp?: boolean;
   canMoveDown?: boolean;
+  canReview?: boolean;
+  onMoveToReview?: (e: React.MouseEvent) => void;
 }
 
 const NavItem: React.FC<NavItemProps> = ({ 
@@ -34,91 +43,121 @@ const NavItem: React.FC<NavItemProps> = ({
   onMoveUp,
   onMoveDown,
   canMoveUp,
-  canMoveDown
-}) => (
-  <div className="relative group/nav flex items-center">
-    <button
-      type="button"
-      data-sidebar-view={viewKey}
-      onClick={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        onClick(e);
-      }}
-      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-[11px] font-medium transition-all outline-none ${
-        onMoveUp || onMoveDown ? 'pr-16' : onToggleFavorite ? 'pr-8' : ''
-      } ${
-        isActive 
-          ? 'bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-semibold' 
-          : isHighlighted
-          ? 'ring-2 ring-indigo-500/80 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-100 shadow-xs'
-          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-      } ${isHighlighted && isActive ? 'ring-2 ring-indigo-500/80 shadow-xs' : ''}`}
-    >
-      <span className="shrink-0">{icon}</span>
-      <span className="flex-1 text-left uppercase font-semibold text-[11px] tracking-wider truncate">{label}</span>
-      {typeof count !== 'undefined' && (
-        <span className="text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-200 font-semibold rounded-full px-2 py-0.5 shrink-0">
-          {count}
-        </span>
-      )}
-    </button>
-    {(onMoveUp || onMoveDown) && (
-      <div className="absolute right-7 top-1/2 -translate-y-1/2 flex items-center gap-0.5 opacity-0 group-hover/nav:opacity-100 transition-opacity z-10">
-        <button
-          type="button"
-          disabled={!canMoveUp}
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (canMoveUp && onMoveUp) onMoveUp(e);
-          }}
-          title="Mover para cima"
-          aria-label="Mover favorito para cima"
-          className="p-1 rounded text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-20 disabled:hover:bg-transparent cursor-pointer disabled:cursor-not-allowed transition-all"
-        >
-          <ChevronUp size={13} />
-        </button>
-        <button
-          type="button"
-          disabled={!canMoveDown}
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (canMoveDown && onMoveDown) onMoveDown(e);
-          }}
-          title="Mover para baixo"
-          aria-label="Mover favorito para baixo"
-          className="p-1 rounded text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-20 disabled:hover:bg-transparent cursor-pointer disabled:cursor-not-allowed transition-all"
-        >
-          <ChevronDown size={13} />
-        </button>
-      </div>
-    )}
-    {onToggleFavorite && (
+  canMoveDown,
+  canReview,
+  onMoveToReview
+}) => {
+  const hasReorder = Boolean(onMoveUp || onMoveDown);
+  const hasWrench = Boolean(canReview && onMoveToReview);
+  const hasFav = Boolean(onToggleFavorite);
+
+  const paddingRightClass = hasReorder 
+    ? (hasWrench ? 'pr-24' : 'pr-16') 
+    : (hasWrench && hasFav ? 'pr-14' : hasFav || hasWrench ? 'pr-8' : '');
+
+  return (
+    <div className="relative group/nav flex items-center">
       <button
         type="button"
+        data-sidebar-view={viewKey}
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          onToggleFavorite(e);
+          onClick(e);
         }}
-        title={isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
-        aria-label={isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
-        className={`absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md transition-all cursor-pointer z-10 ${
-          isFavorite
-            ? 'opacity-100 text-amber-500 hover:text-amber-600 dark:text-amber-400 hover:scale-110'
-            : 'opacity-0 group-hover/nav:opacity-100 text-slate-400 dark:text-slate-500 hover:text-amber-500 dark:hover:text-amber-400 hover:scale-110'
-        }`}
+        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-[11px] font-medium transition-all outline-none ${paddingRightClass} ${
+          isActive 
+            ? 'bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-semibold' 
+            : isHighlighted
+            ? 'ring-2 ring-indigo-500/80 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-100 shadow-xs'
+            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+        } ${isHighlighted && isActive ? 'ring-2 ring-indigo-500/80 shadow-xs' : ''}`}
       >
-        <Bookmark 
-          size={14} 
-          className={isFavorite ? 'fill-amber-400 text-amber-500 dark:text-amber-400' : 'stroke-current'} 
-        />
+        <span className="shrink-0">{icon}</span>
+        <span className="flex-1 text-left uppercase font-semibold text-[11px] tracking-wider truncate">{label}</span>
+        {typeof count !== 'undefined' && (
+          <span className="text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-200 font-semibold rounded-full px-2 py-0.5 shrink-0">
+            {count}
+          </span>
+        )}
       </button>
-    )}
-  </div>
-);
+
+      <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1 z-10">
+        {hasReorder && (
+          <div className="flex items-center gap-0.5 opacity-0 group-hover/nav:opacity-100 transition-opacity">
+            <button
+              type="button"
+              disabled={!canMoveUp}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (canMoveUp && onMoveUp) onMoveUp(e);
+              }}
+              title="Mover para cima"
+              aria-label="Mover favorito para cima"
+              className="p-1 rounded text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-20 disabled:hover:bg-transparent cursor-pointer disabled:cursor-not-allowed transition-all"
+            >
+              <ChevronUp size={13} />
+            </button>
+            <button
+              type="button"
+              disabled={!canMoveDown}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (canMoveDown && onMoveDown) onMoveDown(e);
+              }}
+              title="Mover para baixo"
+              aria-label="Mover favorito para baixo"
+              className="p-1 rounded text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-20 disabled:hover:bg-transparent cursor-pointer disabled:cursor-not-allowed transition-all"
+            >
+              <ChevronDown size={13} />
+            </button>
+          </div>
+        )}
+
+        {hasWrench && onMoveToReview && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onMoveToReview(e);
+            }}
+            title="Mover para Em Revisão (Exclusivo Wilianjcr)"
+            aria-label="Mover para Em Revisão"
+            className="opacity-0 group-hover/nav:opacity-100 p-1 rounded-md text-slate-400 dark:text-slate-500 hover:text-amber-500 dark:hover:text-amber-400 hover:bg-amber-100/50 dark:hover:bg-amber-950/40 hover:scale-110 transition-all cursor-pointer"
+          >
+            <Wrench size={13} className="stroke-current" />
+          </button>
+        )}
+
+        {hasFav && onToggleFavorite && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onToggleFavorite(e);
+            }}
+            title={isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+            aria-label={isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+            className={`p-1 rounded-md transition-all cursor-pointer ${
+              isFavorite
+                ? 'opacity-100 text-amber-500 hover:text-amber-600 dark:text-amber-400 hover:scale-110'
+                : 'opacity-0 group-hover/nav:opacity-100 text-slate-400 dark:text-slate-500 hover:text-amber-500 dark:hover:text-amber-400 hover:scale-110'
+            }`}
+          >
+            <Bookmark 
+              size={14} 
+              className={isFavorite ? 'fill-amber-400 text-amber-500 dark:text-amber-400' : 'stroke-current'} 
+            />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};
 
 type AccentColor = 'amber' | 'indigo' | 'emerald' | 'orange' | 'sky' | 'teal' | 'rose';
 
@@ -352,9 +391,45 @@ const Sidebar: React.FC<SidebarProps> = ({
     const userOrRole = user || userRole;
     const containerRef = React.useRef<HTMLDivElement>(null);
 
+    // Validação exclusiva para o usuário Wilianjcr
+    const isWilian = isUserWilianjcr(user || userEmail || username);
+
     // Chave de persistência de favoritos por usuário
     const currentUserIdentifier = (user?.username || user?.email || userEmail || user?.id || 'default').toLowerCase().trim();
     const storageKey = `talos_favorites_${currentUserIdentifier}`;
+
+    // Itens em revisão (Exclusivo Wilianjcr)
+    const [itensEmRevisao, setItensEmRevisao] = useState<ItemEmRevisao[]>(() => {
+      return isWilian ? getStoredItensEmRevisao() : [];
+    });
+
+    React.useEffect(() => {
+      if (!isWilian) return;
+
+      setItensEmRevisao(getStoredItensEmRevisao());
+
+      const handleRevisaoUpdate = (e: any) => {
+        if (e && e.detail && Array.isArray(e.detail)) {
+          setItensEmRevisao(e.detail);
+        } else {
+          setItensEmRevisao(getStoredItensEmRevisao());
+        }
+      };
+
+      window.addEventListener('talos_revisao_updated', handleRevisaoUpdate);
+      window.addEventListener('storage', handleRevisaoUpdate);
+
+      syncItensEmRevisao(currentUserIdentifier).then(data => {
+        if (data && Array.isArray(data)) {
+          setItensEmRevisao(data);
+        }
+      }).catch(() => {});
+
+      return () => {
+        window.removeEventListener('talos_revisao_updated', handleRevisaoUpdate);
+        window.removeEventListener('storage', handleRevisaoUpdate);
+      };
+    }, [isWilian, currentUserIdentifier]);
 
     // Estado dos favoritos carregado do localStorage (render imediato 0ms)
     const [favorites, setFavorites] = useState<View[]>(() => {
@@ -405,13 +480,19 @@ const Sidebar: React.FC<SidebarProps> = ({
 
     // Identifica qual categoria contém a visualização/aba ativa no momento
     const activeGroup = React.useMemo(() => {
+      if (view === 'em_revisao' || itensEmRevisao.some(r => r.viewKey === view)) {
+        return 'revisao';
+      }
       const item = MENU_ITEMS_CONFIG.find(i => i.view === view);
       return item?.group || null;
-    }, [view]);
+    }, [view, itensEmRevisao]);
 
     // Estado controlado das categorias: na tela inicial ('welcome'), todas iniciam fechadas; apenas a categoria ativa permanece aberta
     const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
       if (view === 'welcome') return {};
+      if (view === 'em_revisao' || itensEmRevisao.some(r => r.viewKey === view)) {
+        return { revisao: true };
+      }
       const item = MENU_ITEMS_CONFIG.find(i => i.view === view);
       return item?.group ? { [item.group]: true } : {};
     });
@@ -538,16 +619,46 @@ const Sidebar: React.FC<SidebarProps> = ({
     };
 
     // Lista de itens favoritados permitidos para o usuário atual (na ordem em que foram favoritados)
+    // Se estiver em revisão, não aparece em favoritos
     const favoriteItems = React.useMemo(() => {
       return favorites
         .map(v => itemMap.get(v))
-        .filter((item): item is MenuItemConfig => !!item && hasPermission(userOrRole, item.view));
-    }, [favorites, itemMap, userOrRole]);
+        .filter((item): item is MenuItemConfig => {
+          if (!item) return false;
+          if (!hasPermission(userOrRole, item.view)) return false;
+          if (itensEmRevisao.some(rev => rev.viewKey === item.view)) return false;
+          return true;
+        });
+    }, [favorites, itemMap, userOrRole, itensEmRevisao]);
+
+    // Ação para Wilianjcr mover um item para a área de revisão
+    const handleMoveToReview = async (item: MenuItemConfig, groupName: string, e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!isWilian) return;
+
+      const confirmed = window.confirm(
+        `Deseja mover o item "${item.label}" para a área "Em Revisão"?\n\n` +
+        `O item sairá temporariamente de "${groupName}" e ficará centralizado na aba exclusiva "Em Revisão" até ser restaurado.`
+      );
+      if (!confirmed) return;
+
+      try {
+        const updated = await moverParaRevisao(item.view, item.label, groupName, currentUserIdentifier);
+        setItensEmRevisao(updated);
+      } catch (err: any) {
+        alert(err?.message || 'Erro ao mover item para revisão.');
+      }
+    };
 
     // Lista ordenada de todos os itens navegáveis permitidos para o usuário atual
     const permittedItems = React.useMemo(() => {
-      return MENU_ITEMS_CONFIG.filter(item => hasPermission(userOrRole, item.view));
-    }, [userOrRole]);
+      return MENU_ITEMS_CONFIG.filter(item => {
+        if (!hasPermission(userOrRole, item.view)) return false;
+        if (itensEmRevisao.some(rev => rev.viewKey === item.view)) return false;
+        return true;
+      });
+    }, [userOrRole, itensEmRevisao]);
 
     // Índice do item com foco visual via teclado (inicia null para não circular nenhum item inadvertidamente)
     const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null);
@@ -716,6 +827,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                   onMoveDown={(e) => moveFavoriteDown(item.view, e)}
                   canMoveUp={index > 0}
                   canMoveDown={index < favoriteItems.length - 1}
+                  canReview={isWilian}
+                  onMoveToReview={(e) => handleMoveToReview(item, 'Favoritos', e)}
                   onClick={(e) => { 
                     e.preventDefault(); 
                     setView(item.view); 
@@ -729,6 +842,79 @@ const Sidebar: React.FC<SidebarProps> = ({
             )}
           </AccordionGroup>
 
+          {/* SEÇÃO EXCLUSIVA: REVISÃO (Disponível unicamente para Wilianjcr) */}
+          {isWilian && (
+            <AccordionGroup 
+              title="Revisão" 
+              accentColor="orange"
+              icon={<Wrench size={15} className="text-amber-500 dark:text-amber-400" />}
+              isOpen={isGroupOpen('revisao') || view === 'em_revisao'}
+              onToggle={() => toggleGroup('revisao')}
+              hasActiveChild={view === 'em_revisao' || itensEmRevisao.some(item => item.viewKey === view)}
+              badge={
+                <span className={`inline-flex items-center gap-1 text-[9px] font-semibold px-2 py-0.5 rounded-full border ${
+                  itensEmRevisao.length > 0 
+                    ? 'text-amber-800 dark:text-amber-200 bg-amber-200/70 dark:bg-amber-900/60 border-amber-400/50 animate-pulse'
+                    : 'text-slate-500 dark:text-slate-400 bg-slate-200/60 dark:bg-slate-800/60 border-slate-300 dark:border-slate-700'
+                }`}>
+                  <Wrench size={10} />
+                  {itensEmRevisao.length}
+                </span>
+              }
+            >
+              {/* Botão de Acesso Direto à Central de Revisão */}
+              <div className="mb-1.5 pb-1.5 border-b border-slate-200 dark:border-slate-800/80">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setView('em_revisao');
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-[11px] font-bold tracking-wider uppercase transition-all shadow-xs ${
+                    view === 'em_revisao'
+                      ? 'bg-amber-500 text-slate-950 font-bold shadow-amber-500/25 ring-2 ring-amber-400/40'
+                      : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <Wrench size={14} className={view === 'em_revisao' ? 'text-slate-950' : 'text-amber-600 dark:text-amber-400'} />
+                    Painel Em Revisão
+                  </span>
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-extrabold ${
+                    view === 'em_revisao' ? 'bg-slate-950 text-amber-400' : 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                  }`}>
+                    {itensEmRevisao.length}
+                  </span>
+                </button>
+              </div>
+
+              {itensEmRevisao.length > 0 ? (
+                itensEmRevisao.map((revItem) => {
+                  const itemCfg = itemMap.get(revItem.viewKey);
+                  const icon = itemCfg?.icon || <Layers size={18} />;
+                  return (
+                    <NavItem
+                      key={`rev-${revItem.id}`}
+                      icon={icon}
+                      label={revItem.label}
+                      isActive={view === revItem.viewKey}
+                      isHighlighted={isViewHighlighted(revItem.viewKey)}
+                      viewKey={revItem.viewKey}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setView(revItem.viewKey);
+                      }}
+                    />
+                  );
+                })
+              ) : (
+                <div className="py-2.5 px-3 text-[11px] text-slate-400 dark:text-slate-500 italic text-center rounded-lg bg-slate-100/50 dark:bg-slate-800/40">
+                  Nenhum item em revisão no momento.
+                </div>
+              )}
+            </AccordionGroup>
+          )}
+
           <AccordionGroup 
             title="Gestão" 
             accentColor="indigo"
@@ -737,7 +923,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             onToggle={() => toggleGroup('gestao')}
             hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'gestao' && i.view === view)}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'gestao' && hasPermission(userOrRole, i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'gestao' && hasPermission(userOrRole, i.view) && !itensEmRevisao.some(rev => rev.viewKey === i.view)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -747,6 +933,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                 viewKey={item.view}
                 isFavorite={favorites.includes(item.view)}
                 onToggleFavorite={(e) => toggleFavorite(item.view, e)}
+                canReview={isWilian}
+                onMoveToReview={(e) => handleMoveToReview(item, 'Gestão', e)}
                 onClick={(e) => { e.preventDefault(); setView(item.view); }}
               />
             ))}
@@ -760,7 +948,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             onToggle={() => toggleGroup('operacoes_armazem')}
             hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_armazem' && i.view === view)}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_armazem' && hasPermission(userOrRole, i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_armazem' && hasPermission(userOrRole, i.view) && !itensEmRevisao.some(rev => rev.viewKey === i.view)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -770,6 +958,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                 viewKey={item.view}
                 isFavorite={favorites.includes(item.view)}
                 onToggleFavorite={(e) => toggleFavorite(item.view, e)}
+                canReview={isWilian}
+                onMoveToReview={(e) => handleMoveToReview(item, 'Operações Armazém', e)}
                 onClick={(e) => { e.preventDefault(); setView(item.view); }}
               />
             ))}
@@ -783,7 +973,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             onToggle={() => toggleGroup('operacoes_classificacao')}
             hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_classificacao' && i.view === view)}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_classificacao' && hasPermission(userOrRole, i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_classificacao' && hasPermission(userOrRole, i.view) && !itensEmRevisao.some(rev => rev.viewKey === i.view)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -793,6 +983,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                 viewKey={item.view}
                 isFavorite={favorites.includes(item.view)}
                 onToggleFavorite={(e) => toggleFavorite(item.view, e)}
+                canReview={isWilian}
+                onMoveToReview={(e) => handleMoveToReview(item, 'Operações Classificação', e)}
                 onClick={(e) => { e.preventDefault(); setView(item.view); }}
               />
             ))}
@@ -806,7 +998,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             onToggle={() => toggleGroup('operacoes_balanca')}
             hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_balanca' && i.view === view)}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_balanca' && hasPermission(userOrRole, i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_balanca' && hasPermission(userOrRole, i.view) && !itensEmRevisao.some(rev => rev.viewKey === i.view)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -816,6 +1008,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                 viewKey={item.view}
                 isFavorite={favorites.includes(item.view)}
                 onToggleFavorite={(e) => toggleFavorite(item.view, e)}
+                canReview={isWilian}
+                onMoveToReview={(e) => handleMoveToReview(item, 'Operações Balança', e)}
                 onClick={(e) => { e.preventDefault(); setView(item.view); }}
               />
             ))}
@@ -829,7 +1023,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             onToggle={() => toggleGroup('manutencao')}
             hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'manutencao' && i.view === view)}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'manutencao' && hasPermission(userOrRole, i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'manutencao' && hasPermission(userOrRole, i.view) && !itensEmRevisao.some(rev => rev.viewKey === i.view)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -839,6 +1033,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                 viewKey={item.view}
                 isFavorite={favorites.includes(item.view)}
                 onToggleFavorite={(e) => toggleFavorite(item.view, e)}
+                canReview={isWilian}
+                onMoveToReview={(e) => handleMoveToReview(item, 'Manutenção e Qualidade', e)}
                 onClick={(e) => { e.preventDefault(); setView(item.view); }}
               />
             ))}
@@ -852,7 +1048,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             onToggle={() => toggleGroup('admin')}
             hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'admin' && i.view === view)}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'admin' && hasPermission(userOrRole, i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'admin' && hasPermission(userOrRole, i.view) && !itensEmRevisao.some(rev => rev.viewKey === i.view)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -862,6 +1058,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                 viewKey={item.view}
                 isFavorite={favorites.includes(item.view)}
                 onToggleFavorite={(e) => toggleFavorite(item.view, e)}
+                canReview={isWilian}
+                onMoveToReview={(e) => handleMoveToReview(item, 'Administração', e)}
                 onClick={(e) => { e.preventDefault(); setView(item.view); }}
               />
             ))}
