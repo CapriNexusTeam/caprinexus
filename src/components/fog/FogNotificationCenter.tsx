@@ -143,7 +143,7 @@ export const FogNotificationCenter: React.FC<FogNotificationCenterProps> = ({
 
       {/* Painel Suspenso de Notificações com Separação Rigorosa dos Tipos (Requisito 15) */}
       {isOpen && (
-        <div className="absolute right-0 sm:right-auto sm:left-1/2 sm:-translate-x-1/2 top-full mt-2.5 w-[330px] sm:w-[400px] max-w-[92vw] bg-slate-900/95 backdrop-blur-xl border border-slate-800 rounded-2xl shadow-2xl z-50 overflow-hidden text-left font-sans ring-1 ring-white/10 animate-in fade-in zoom-in-95 duration-150">
+        <div className="absolute right-0 top-full mt-2.5 w-[330px] sm:w-[400px] max-w-[92vw] bg-slate-900/95 backdrop-blur-xl border border-slate-800 rounded-2xl shadow-2xl z-[100] overflow-hidden text-left font-sans ring-1 ring-white/10 animate-in fade-in zoom-in-95 duration-150">
           
           {/* Cabeçalho do Painel */}
           <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">

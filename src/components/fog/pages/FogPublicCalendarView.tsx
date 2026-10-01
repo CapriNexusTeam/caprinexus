@@ -446,7 +446,7 @@ export const FogPublicCalendarView: React.FC = () => {
   }
 
   return (
-    <div className="relative min-h-screen bg-slate-950 text-slate-100 selection:bg-amber-500 selection:text-slate-950 font-sans">
+    <div className="fixed inset-0 overflow-y-auto bg-slate-950 text-slate-100 selection:bg-amber-500 selection:text-slate-950 font-sans">
       {/* Background Oficial com 35% de Opacidade */}
       <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
         <img 
@@ -501,10 +501,10 @@ export const FogPublicCalendarView: React.FC = () => {
               - Painel Lateral: Mini Navegador + Agenda da Data Selecionada + Legenda
               - Painel Principal: Calendário Mensal Dominante
              ========================================================================= */}
-          <div className="bg-slate-950 rounded-xs sm:rounded-sm border-2 border-slate-700/90 shadow-2xl overflow-hidden flex flex-col ring-1 ring-white/5">
+          <div className="bg-slate-950 rounded-xs sm:rounded-sm border-2 border-slate-700/90 shadow-2xl flex flex-col ring-1 ring-white/5 relative z-20">
           
           {/* CABEÇALHO INTEGRADO DO CALENDÁRIO */}
-          <div className="p-3 sm:p-3.5 border-b border-slate-800 bg-slate-950/90 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
+          <div className="p-3 sm:p-3.5 border-b border-slate-800 bg-slate-950/90 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0 relative z-40">
             {/* Controles de Navegação: Setas Lado a Lado + Hoje + Mês + Ano Clicável (Requisitos 7 e 8) */}
             <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
               {/* Setas de navegação lado a lado no canto superior esquerdo (Requisito 7) */}
@@ -856,7 +856,7 @@ export const FogPublicCalendarView: React.FC = () => {
                       <div
                         key={dia.dateIso || index}
                         onClick={() => handleSelectDate(dia.dateIso)}
-                        className={`min-h-[125px] sm:min-h-[135px] lg:min-h-[145px] p-2 flex flex-col justify-start transition-colors relative overflow-hidden cursor-pointer ${
+                        className={`min-h-[80px] sm:min-h-[86px] lg:min-h-[92px] p-1.5 sm:p-2 flex flex-col justify-start transition-colors relative overflow-hidden cursor-pointer ${
                           dia.isSelected
                             ? 'ring-2 ring-amber-500 bg-amber-500/[0.08] z-10'
                             : dia.isHoje
@@ -874,12 +874,12 @@ export const FogPublicCalendarView: React.FC = () => {
                             : 'bg-slate-900/40 hover:bg-slate-800/60'
                         }`}
                       >
-                        {/* Requisito 1: Número do dia centralizado ao fundo da célula ocupando ~1/3 em marca d'água sutil */}
+                        {/* Número do dia centralizado ao fundo em marca d'água branca e sutil, reduzido proporcionalmente */}
                         <span 
                           aria-hidden="true" 
-                          className={`absolute inset-0 flex items-center justify-center text-4xl sm:text-5xl lg:text-6xl font-black font-mono select-none pointer-events-none transition-opacity ${
+                          className={`absolute inset-0 flex items-center justify-center text-2xl sm:text-3xl lg:text-4xl font-black font-mono select-none pointer-events-none transition-opacity ${
                             dia.isCurrentMonth
-                              ? 'opacity-[0.16] text-white'
+                              ? 'opacity-[0.14] text-white'
                               : 'opacity-[0.05] text-slate-500'
                           }`}
                         >

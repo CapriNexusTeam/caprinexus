@@ -627,10 +627,10 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
             - STATUS NO TOPO (AGENDADO | PENDENTE | REALIZADO)
             - CENTRAL DE NOTIFICAÇÕES + BOTÃO COMPARTILHAR
            ========================================================================= */}
-        <div className="bg-white dark:bg-slate-950 rounded-xs sm:rounded-sm border-2 border-slate-300/90 dark:border-slate-700/90 shadow-2xl overflow-hidden flex flex-col ring-1 ring-black/5 dark:ring-white/5">
+        <div className="bg-white dark:bg-slate-950 rounded-xs sm:rounded-sm border-2 border-slate-300/90 dark:border-slate-700/90 shadow-2xl flex flex-col ring-1 ring-black/5 dark:ring-white/5 relative z-20">
         
         {/* 1. CABEÇALHO UNIFICADO DO CALENDÁRIO */}
-        <div className="p-3 sm:p-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
+        <div className="p-3 sm:p-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0 relative z-40">
           
           {/* LADO ESQUERDO: SETAS LADO A LADO | HOJE | MÊS ANO CLICÁVEL (Requisitos 7 e 8) */}
           <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
@@ -966,14 +966,14 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
               </div>
             </div>
 
-            {/* Informação Rápida no Rodapé da Barra Lateral (Requisito 8: Texto simplificado e em duas linhas) */}
-            <div className="pt-2 border-t border-slate-200 dark:border-slate-800/80 text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-sans flex flex-col gap-1 leading-snug">
-              <span className="font-bold text-slate-800 dark:text-slate-200">
+            {/* Informação Rápida no Rodapé da Barra Lateral - Espelhado idêntico ao espelho público */}
+            <div className="p-3 rounded-xl bg-slate-100/80 dark:bg-slate-900/60 border border-slate-300/80 dark:border-slate-800 text-center space-y-1">
+              <p className="font-bold text-amber-600 dark:text-amber-400 text-sm">
                 {servicosNoAno} {servicosNoAno === 1 ? 'serviço registrado' : 'serviços registrados'} em {selectedYear}
-              </span>
-              <span className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
+              </p>
+              <p className="text-xs text-slate-600 dark:text-slate-300">
                 Clique no dia para abrir a agenda da data.
-              </span>
+              </p>
             </div>
           </aside>
 
@@ -1019,7 +1019,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                         handleOpenNewAgendamento(dia.dateIso);
                       }
                     }}
-                    className={`min-h-[125px] sm:min-h-[135px] lg:min-h-[140px] p-2 flex flex-col justify-between transition-all relative overflow-hidden cursor-pointer group ${
+                    className={`min-h-[80px] sm:min-h-[86px] lg:min-h-[92px] p-1.5 sm:p-2 flex flex-col justify-between transition-all relative overflow-hidden cursor-pointer group ${
                       !dia.isCurrentMonth
                         ? 'opacity-60 bg-slate-100/40 dark:bg-slate-950/60 text-slate-400 dark:text-slate-500'
                         : dia.isSelected
@@ -1036,20 +1036,20 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                     } ${dia.isHoje && !dia.isSelected ? 'border-t-2 border-t-amber-500' : ''}`}
                     title={`Clique para selecionar ${dia.dayNumber}/${dia.month + 1}/${dia.year}`}
                   >
-                    {/* 1. NÚMERO DO DIA: Marca d'água centralizada ao fundo ocupando ~1/3 da célula (Requisito 1) */}
+                    {/* 1. NÚMERO DO DIA: Marca d'água centralizada ao fundo em marca sutil reduzida */}
                     <span 
                       className={`absolute inset-0 flex items-center justify-center font-black font-mono select-none pointer-events-none transition-all leading-none ${
                         dia.isCurrentMonth
                           ? dia.isSelected
-                            ? 'text-amber-500 opacity-25 text-5xl sm:text-6xl lg:text-7xl'
+                            ? 'text-amber-500 opacity-25 text-3xl sm:text-4xl lg:text-5xl'
                             : dia.isHoje
-                            ? 'text-amber-500 opacity-25 text-5xl sm:text-6xl lg:text-7xl'
+                            ? 'text-amber-500 opacity-25 text-3xl sm:text-4xl lg:text-5xl'
                             : dia.feriadoNome || dia.isDomingo
-                            ? 'text-rose-500 opacity-[0.16] text-4xl sm:text-5xl lg:text-6xl'
+                            ? 'text-rose-500 opacity-[0.14] text-2xl sm:text-3xl lg:text-4xl'
                             : dia.isSabado
-                            ? 'text-amber-500 opacity-[0.16] text-4xl sm:text-5xl lg:text-6xl'
-                            : 'text-slate-400 dark:text-slate-500 opacity-[0.16] text-4xl sm:text-5xl lg:text-6xl'
-                          : 'text-slate-400 dark:text-slate-600 opacity-[0.06] text-4xl sm:text-5xl lg:text-6xl'
+                            ? 'text-amber-500 opacity-[0.14] text-2xl sm:text-3xl lg:text-4xl'
+                            : 'text-slate-800 dark:text-white opacity-[0.14] text-2xl sm:text-3xl lg:text-4xl'
+                          : 'text-slate-400 dark:text-slate-600 opacity-[0.05] text-2xl sm:text-3xl lg:text-4xl'
                       }`}
                       aria-hidden="true"
                     >
