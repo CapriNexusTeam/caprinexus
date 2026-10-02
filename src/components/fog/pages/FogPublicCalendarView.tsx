@@ -350,8 +350,8 @@ export const FogPublicCalendarView: React.FC = () => {
       });
     }
 
-    // Próximo mês
-    const totalSlots = days.length > 35 ? 42 : 35;
+    // Próximo mês: sempre completa até 42 slots (6 linhas fixas padrão Agosto) para manter dimensionamento estático
+    const totalSlots = 42;
     const remaining = totalSlots - days.length;
     for (let d = 1; d <= remaining; d++) {
       const nextM = miniMonth === 11 ? 1 : miniMonth + 2;
@@ -618,7 +618,7 @@ export const FogPublicCalendarView: React.FC = () => {
           </div>
 
           {/* CORPO DO CALENDÁRIO: PAINEL LATERAL ESQUERDO + GRADE MENSAL DOMINANTE */}
-          <div className="flex flex-col lg:flex-row divide-y lg:divide-y-0 lg:divide-x divide-slate-800 flex-1">
+          <div className="flex flex-col lg:flex-row divide-y lg:divide-y-0 lg:divide-x divide-slate-800 min-h-[680px] flex-1">
             
             {/* =========================================================================
                 PAINEL LATERAL ESQUERDO ESTILO OUTLOOK:
@@ -666,7 +666,7 @@ export const FogPublicCalendarView: React.FC = () => {
                   </div>
 
                   {/* Grade Mini */}
-                  <div className="grid grid-cols-7 gap-0.5 text-center text-xs">
+                  <div className="grid grid-cols-7 grid-rows-6 gap-0.5 text-center text-xs">
                     {miniCalendarDays.map((miniDia, idx) => {
                       return (
                         <button
@@ -845,7 +845,7 @@ export const FogPublicCalendarView: React.FC = () => {
                 </div>
 
                 {/* GRADE DE DIAS (7 COLUNAS x 6 LINHAS FIXAS = 42 SLOTS - Requisitos 1, 2, 10) */}
-                <div className="grid grid-cols-7 divide-x divide-y divide-slate-800 flex-1">
+                <div className="grid grid-cols-7 grid-rows-6 divide-x divide-y divide-slate-800 flex-1">
                   {calendarDays.map((dia, index) => {
                     const hasUpcoming = dia.events.some(ev => isUpcomingApplication(ev, hojeIso) && ev.status !== 'REALIZADO');
                     // Requisito 1: Somente pendente após a data ter passado (dia.dateIso < hojeIso)
@@ -856,7 +856,7 @@ export const FogPublicCalendarView: React.FC = () => {
                       <div
                         key={dia.dateIso || index}
                         onClick={() => handleSelectDate(dia.dateIso)}
-                        className={`min-h-[80px] sm:min-h-[86px] lg:min-h-[92px] p-1.5 sm:p-2 flex flex-col justify-start transition-colors relative overflow-hidden cursor-pointer ${
+                        className={`h-full min-h-[80px] sm:min-h-[86px] lg:min-h-[92px] p-1.5 sm:p-2 flex flex-col justify-start transition-colors relative overflow-hidden cursor-pointer ${
                           dia.isSelected
                             ? 'ring-2 ring-amber-500 bg-amber-500/[0.08] z-10'
                             : dia.isHoje

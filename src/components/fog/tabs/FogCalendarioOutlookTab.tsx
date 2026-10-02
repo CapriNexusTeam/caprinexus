@@ -348,8 +348,8 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
       });
     }
 
-    // Próximo mês
-    const remainingDays = (7 - (days.length % 7)) % 7;
+    // Próximo mês: sempre completa até 42 slots (6 linhas fixas padrão Agosto) para manter dimensionamento estático
+    const remainingDays = 42 - days.length;
     for (let nextDay = 1; nextDay <= remainingDays; nextDay++) {
       const nextDate = new Date(year, month + 1, nextDay);
       const nextIso = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}-${String(nextDay).padStart(2, '0')}`;
@@ -817,7 +817,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                 </div>
 
                 {/* Grade Mini */}
-                <div className="grid grid-cols-7 gap-0.5 text-center text-xs">
+                <div className="grid grid-cols-7 grid-rows-6 gap-0.5 text-center text-xs">
                   {miniCalendarDays.map((miniDia, idx) => {
                     return (
                       <button
@@ -1003,7 +1003,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
             </div>
 
             {/* GRADE DE DIAS DO MÊS */}
-            <div className="grid grid-cols-7 divide-x divide-y divide-slate-200 dark:divide-slate-800/80 flex-1">
+            <div className="grid grid-cols-7 grid-rows-6 divide-x divide-y divide-slate-200 dark:divide-slate-800/80 flex-1">
               {calendarDays.map((dia) => {
                 // Requisito 1: Apenas considera pendência DEPOIS que a data passar (< hojeIso)
                 const hasUpcoming = dia.events.some(ev => isUpcomingApplication(ev, hojeIso) && ev.status !== 'REALIZADO');
@@ -1019,7 +1019,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                         handleOpenNewAgendamento(dia.dateIso);
                       }
                     }}
-                    className={`min-h-[80px] sm:min-h-[86px] lg:min-h-[92px] p-1.5 sm:p-2 flex flex-col justify-between transition-all relative overflow-hidden cursor-pointer group ${
+                    className={`h-full min-h-[80px] sm:min-h-[86px] lg:min-h-[92px] p-1.5 sm:p-2 flex flex-col justify-between transition-all relative overflow-hidden cursor-pointer group ${
                       !dia.isCurrentMonth
                         ? 'opacity-60 bg-slate-100/40 dark:bg-slate-950/60 text-slate-400 dark:text-slate-500'
                         : dia.isSelected
