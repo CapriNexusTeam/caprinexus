@@ -581,25 +581,26 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
             <div className="border-2 border-slate-300 dark:border-slate-600 rounded-xl overflow-hidden shadow-xs bg-white dark:bg-slate-900">
               <div className="overflow-x-auto">
                 <div className="min-w-[660px]">
-                  {/* Cabeçalho Fixo Estilo Planilha - Centralizado e Delimitado (Item 2) */}
-                  <div className="grid grid-cols-[76px_minmax(180px,1fr)_66px_96px_140px_104px] items-center text-slate-700 dark:text-slate-200 font-extrabold text-[11px] uppercase tracking-wider bg-slate-200/90 dark:bg-slate-800 border-b-2 border-slate-300 dark:border-slate-600 py-2.5">
-                    <div className="py-0.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Posição</div>
-                    <div className="py-0.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Local</div>
-                    <div className="py-0.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Total</div>
-                    <div className="py-0.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600 text-emerald-700 dark:text-emerald-400">Concluído</div>
-                    <div className="py-0.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Taxa de Redução</div>
-                    <div className="py-0.5 px-2 text-center whitespace-nowrap">Ação</div>
+                  {/* Cabeçalho Fixo Estilo Planilha - Centralizado e Perfeitamente Alinhado com as Linhas (Item 2) */}
+                  <div className="grid grid-cols-[70px_minmax(180px,1fr)_70px_90px_140px_110px_6px] items-center text-slate-700 dark:text-slate-200 font-extrabold text-[11px] uppercase tracking-wider bg-slate-200 dark:bg-slate-800 border-b-2 border-slate-300 dark:border-slate-600">
+                    <div className="py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Posição</div>
+                    <div className="py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Local</div>
+                    <div className="py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Total</div>
+                    <div className="py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600 text-emerald-700 dark:text-emerald-400">Concluído</div>
+                    <div className="py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Taxa de Redução</div>
+                    <div className="py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Ação</div>
+                    <div className="w-[6px] shrink-0" aria-hidden="true"></div>
                   </div>
 
-                  {/* Corpo Rolável com Grade Completa: Bordas Horizontais e Verticais Estilo Excel */}
+                  {/* Corpo Rolável com Grade Completa: Bordas Horizontais e Verticais Alinhadas com o Cabeçalho */}
                   <div 
-                    className="max-h-[180px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full"
+                    className="max-h-[180px] overflow-y-scroll [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.4)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/40 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/70 [&::-webkit-scrollbar-thumb]:rounded-full"
                     style={{ overscrollBehavior: 'contain' }}
                   >
                     {top10Locais.map((item, idx) => (
                       <div 
                         key={item.local} 
-                        className="grid grid-cols-[76px_minmax(180px,1fr)_66px_96px_140px_104px] items-center text-xs border-b border-slate-300 dark:border-slate-700 odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30 transition-colors"
+                        className="grid grid-cols-[70px_minmax(180px,1fr)_70px_90px_140px_110px] items-center text-xs border-b border-slate-300 dark:border-slate-700 odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30 transition-colors"
                       >
                         {/* Posição simples sem badge exagerado (Item 2) */}
                         <div className="py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700 font-semibold text-slate-600 dark:text-slate-400 text-xs">
@@ -973,20 +974,21 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
             <div className="border-2 border-slate-300 dark:border-slate-600 rounded-xl overflow-hidden shadow-xs bg-white dark:bg-slate-900">
               <div className="overflow-x-auto">
                 <div className="min-w-[960px]">
-                  {/* Cabeçalho Fixo Estilo Planilha - Nítido, Destacado e com Mais Espaço */}
-                  <div className="grid grid-cols-[160px_110px_110px_110px_130px_minmax(220px,1fr)_110px] items-center text-slate-700 dark:text-slate-200 font-extrabold uppercase tracking-wider text-[11px] bg-slate-200/90 dark:bg-slate-800 border-b-2 border-slate-300 dark:border-slate-600 py-3">
-                    <div className="py-0.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Data de Registro</div>
-                    <div className="py-0.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Volume Total</div>
-                    <div className="py-0.5 px-3 text-center whitespace-nowrap text-emerald-700 dark:text-emerald-400 border-r border-slate-300 dark:border-slate-600">Concluídas</div>
-                    <div className="py-0.5 px-3 text-center whitespace-nowrap text-rose-700 dark:text-rose-400 border-r border-slate-300 dark:border-slate-600">Pendentes</div>
-                    <div className="py-0.5 px-3 text-center whitespace-nowrap text-blue-700 dark:text-blue-400 border-r border-slate-300 dark:border-slate-600">Em Andamento</div>
-                    <div className="py-0.5 px-4 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Técnicos Envolvidos</div>
-                    <div className="py-0.5 px-3 text-center whitespace-nowrap">Eficácia</div>
+                  {/* Cabeçalho Fixo Estilo Planilha - Nítido, Destacado e Perfeitamente Alinhado com as Linhas (Item 3) */}
+                  <div className="grid grid-cols-[160px_110px_110px_110px_130px_minmax(220px,1fr)_110px_6px] items-center text-slate-700 dark:text-slate-200 font-extrabold uppercase tracking-wider text-[11px] bg-slate-200 dark:bg-slate-800 border-b-2 border-slate-300 dark:border-slate-600">
+                    <div className="py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Data de Registro</div>
+                    <div className="py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Volume Total</div>
+                    <div className="py-2.5 px-3 text-center whitespace-nowrap text-emerald-700 dark:text-emerald-400 border-r border-slate-300 dark:border-slate-600">Concluídas</div>
+                    <div className="py-2.5 px-3 text-center whitespace-nowrap text-rose-700 dark:text-rose-400 border-r border-slate-300 dark:border-slate-600">Pendentes</div>
+                    <div className="py-2.5 px-3 text-center whitespace-nowrap text-blue-700 dark:text-blue-400 border-r border-slate-300 dark:border-slate-600">Em Andamento</div>
+                    <div className="py-2.5 px-4 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Técnicos Envolvidos</div>
+                    <div className="py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Eficácia</div>
+                    <div className="w-[6px] shrink-0" aria-hidden="true"></div>
                   </div>
 
-                  {/* Corpo Rolável com Grade Completa: Bordas Horizontais e Verticais Delimitadas */}
+                  {/* Corpo Rolável com Grade Completa: Bordas Horizontais e Verticais Alinhadas com o Cabeçalho */}
                   <div 
-                    className="max-h-[190px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full"
+                    className="max-h-[190px] overflow-y-scroll [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.4)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/40 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/70 [&::-webkit-scrollbar-thumb]:rounded-full"
                     style={{ overscrollBehavior: 'contain' }}
                   >
                     {analisePeriodos.map(p => {

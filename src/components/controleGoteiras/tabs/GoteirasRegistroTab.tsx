@@ -573,136 +573,100 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
         </div>
       </div>
 
-      {/* 4. TABELA PRINCIPAL TBLGOTEIRAS */}
+      {/* 4. TABELA PRINCIPAL TBLGOTEIRAS - Cabeçalho Fixo e Scroll Interno Isolado na Área de Registros */}
       <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-3xl overflow-hidden shadow-xs">
         {/* Visualização Desktop: Tabela com Linhas de Grade Estilo Excel e Scroll Interno Isolado */}
-        <div 
-          className="hidden md:block overflow-x-auto max-h-[520px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full relative"
-          style={{ overscrollBehavior: 'contain' }}
-        >
-          <table className="min-w-[1200px] w-full text-left border-separate border-spacing-0 text-xs border border-slate-300 dark:border-slate-700">
-            <colgroup>
-              <col className="w-12" />
-              <col className="w-20" />
-              <col className="w-44" />
-              <col className="w-28" />
-              <col className="w-32" />
-              <col className="w-32" />
-              <col className="w-28" />
-              <col className="w-36" />
-              <col className="w-32" />
-              <col className="w-36" />
-              <col className="w-40" />
-              <col className="min-w-[180px]" />
-            </colgroup>
-            <thead className="sticky top-0 z-20 shadow-xs">
-              <tr className="bg-slate-200/95 dark:bg-slate-800/95 text-slate-700 dark:text-slate-200 font-extrabold uppercase tracking-wider text-[11px]">
-                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center shrink-0 border-r border-b-2 border-slate-300 dark:border-slate-600">
-                  <input
-                    type="checkbox"
-                    checked={paginatedRecords.length > 0 && paginatedRecords.every(r => selectedIds.has(r.id))}
-                    onChange={handleSelectAllCurrentPage}
-                    className="rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer"
-                  />
-                </th>
-                <th 
-                  onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
-                  className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center cursor-pointer hover:text-cyan-600 transition select-none group border-r border-b-2 border-slate-300 dark:border-slate-600"
-                  title="Clique para alternar ordenação por ID (Decrescente / Crescente)"
-                >
-                  <span className="inline-flex items-center justify-center gap-1 font-bold">
-                    <span>ID</span>
-                    {sortOrder === 'desc' ? (
-                      <ArrowDown size={13} className="text-cyan-600 dark:text-cyan-400 group-hover:translate-y-0.5 transition-transform" />
-                    ) : (
-                      <ArrowUp size={13} className="text-cyan-600 dark:text-cyan-400 group-hover:-translate-y-0.5 transition-transform" />
-                    )}
-                  </span>
-                </th>
-                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-r border-b-2 border-slate-300 dark:border-slate-600 leading-tight">
-                  <span className="block">Local / Rua</span>
-                </th>
-                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-r border-b-2 border-slate-300 dark:border-slate-600 leading-tight">
-                  <span className="block">Nº da Terça</span>
-                </th>
-                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-r border-b-2 border-slate-300 dark:border-slate-600 leading-tight">
-                  <span className="block">Posição</span>
-                </th>
-                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-r border-b-2 border-slate-300 dark:border-slate-600 leading-tight">
-                  <span className="block">Status</span>
-                </th>
-                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-r border-b-2 border-slate-300 dark:border-slate-600 leading-tight">
-                  <span className="block">Prioridade</span>
-                </th>
-                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-r border-b-2 border-slate-300 dark:border-slate-600 leading-tight">
-                  <span className="block">Verificação Técnica</span>
-                </th>
-                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-r border-b-2 border-slate-300 dark:border-slate-600 leading-tight">
-                  <span className="block">Manutenção</span>
-                </th>
-                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-r border-b-2 border-slate-300 dark:border-slate-600 leading-tight">
-                  <span className="block">Registrado por</span>
-                </th>
-                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-r border-b-2 border-slate-300 dark:border-slate-600 leading-tight">
-                  <span className="block">Técnicos</span>
-                </th>
-                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-b-2 border-slate-300 dark:border-slate-600 leading-tight">
-                  <span className="block">Observações</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+        <div className="hidden md:block overflow-x-auto">
+          <div className="min-w-[1360px]">
+            {/* Cabeçalho Fixo - 100% Imóvel, o Scroll Não Passa por Aqui */}
+            <div className="grid grid-cols-[48px_76px_170px_100px_140px_120px_100px_140px_120px_130px_150px_minmax(180px,1fr)_6px] items-center text-slate-700 dark:text-slate-200 font-extrabold uppercase tracking-wider text-[11px] bg-slate-200 dark:bg-slate-800 border-b-2 border-slate-300 dark:border-slate-600">
+              <div className="p-2.5 text-center shrink-0 border-r border-slate-300 dark:border-slate-600">
+                <input
+                  type="checkbox"
+                  checked={paginatedRecords.length > 0 && paginatedRecords.every(r => selectedIds.has(r.id))}
+                  onChange={handleSelectAllCurrentPage}
+                  className="rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer"
+                />
+              </div>
+              <div 
+                onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
+                className="p-2.5 text-center cursor-pointer hover:text-cyan-600 transition select-none group border-r border-slate-300 dark:border-slate-600"
+                title="Clique para alternar ordenação por ID"
+              >
+                <span className="inline-flex items-center justify-center gap-1 font-bold">
+                  <span>ID</span>
+                  {sortOrder === 'desc' ? (
+                    <ArrowDown size={13} className="text-cyan-600 dark:text-cyan-400 group-hover:translate-y-0.5 transition-transform" />
+                  ) : (
+                    <ArrowUp size={13} className="text-cyan-600 dark:text-cyan-400 group-hover:-translate-y-0.5 transition-transform" />
+                  )}
+                </span>
+              </div>
+              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600 leading-tight">Local / Rua</div>
+              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600 leading-tight">Nº da Terça</div>
+              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600 leading-tight">Posição</div>
+              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600 leading-tight">Status</div>
+              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600 leading-tight">Prioridade</div>
+              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600 leading-tight">Verificação Técnica</div>
+              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600 leading-tight">Manutenção</div>
+              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600 leading-tight">Registrado por</div>
+              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600 leading-tight">Técnicos</div>
+              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600 leading-tight">Observações</div>
+              <div className="w-[6px] shrink-0" aria-hidden="true"></div>
+            </div>
+
+            {/* Área Rolável de Registros - O Scroll Fica Somente Aqui Dentro */}
+            <div 
+              className="max-h-[500px] overflow-y-scroll [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.4)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/40 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/70 [&::-webkit-scrollbar-thumb]:rounded-full"
+              style={{ overscrollBehavior: 'contain' }}
+            >
               {isLoading ? (
-                <tr>
-                  <td colSpan={12} className="p-10 text-center text-slate-400">
-                    <div className="w-8 h-8 rounded-full border-2 border-cyan-500 border-t-transparent animate-spin mx-auto mb-2" />
-                    <span>Carregando base de goteiras...</span>
-                  </td>
-                </tr>
+                <div className="p-10 text-center text-slate-400">
+                  <div className="w-8 h-8 rounded-full border-2 border-cyan-500 border-t-transparent animate-spin mx-auto mb-2" />
+                  <span>Carregando base de goteiras...</span>
+                </div>
               ) : paginatedRecords.length === 0 ? (
-                <tr>
-                  <td colSpan={12} className="p-12 text-center text-slate-400">
-                    <CloudRain size={36} className="mx-auto mb-2 text-slate-300 dark:text-slate-700" />
-                    <p className="font-bold text-sm text-slate-600 dark:text-slate-300">Nenhuma goteira encontrada</p>
-                    <p className="text-xs text-slate-400 mt-1">
-                      {records.length === 0 
-                        ? 'Você pode importar sua planilha existente ou cadastrar um novo registro.' 
-                        : 'Nenhum registro coincide com os filtros aplicados.'}
-                    </p>
-                    {records.length === 0 && (
-                      <div className="mt-4 flex items-center justify-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSenhaModalConfig({
-                              isOpen: true,
-                              acaoNome: 'Importar Planilha Excel',
-                              descricao: 'Informe a senha de autorização do módulo para importar dados da planilha.',
-                              onSuccess: () => {
-                                if (onOpenImportarModal) onOpenImportarModal();
-                              }
-                            });
-                          }}
-                          className="px-4 py-2 bg-cyan-600 text-white rounded-xl font-bold text-xs hover:bg-cyan-700 transition cursor-pointer"
-                        >
-                          Importar Planilha (.xlsx)
-                        </button>
-                        <button
-                          type="button"
-                          onClick={onOpenNovoModal}
-                          className="px-4 py-2 bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-xl font-bold text-xs hover:bg-slate-300 transition cursor-pointer"
-                        >
-                          + Cadastrar Manualmente
-                        </button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
+                <div className="p-12 text-center text-slate-400">
+                  <CloudRain size={36} className="mx-auto mb-2 text-slate-300 dark:text-slate-700" />
+                  <p className="font-bold text-sm text-slate-600 dark:text-slate-300">Nenhuma goteira encontrada</p>
+                  <p className="text-xs text-slate-400 mt-1">
+                    {records.length === 0 
+                      ? 'Você pode importar sua planilha existente ou cadastrar um novo registro.' 
+                      : 'Nenhum registro coincide com os filtros aplicados.'}
+                  </p>
+                  {records.length === 0 && (
+                    <div className="mt-4 flex items-center justify-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSenhaModalConfig({
+                            isOpen: true,
+                            acaoNome: 'Importar Planilha Excel',
+                            descricao: 'Informe a senha de autorização do módulo para importar dados da planilha.',
+                            onSuccess: () => {
+                              if (onOpenImportarModal) onOpenImportarModal();
+                            }
+                          });
+                        }}
+                        className="px-4 py-2 bg-cyan-600 text-white rounded-xl font-bold text-xs hover:bg-cyan-700 transition cursor-pointer"
+                      >
+                        Importar Planilha (.xlsx)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onOpenNovoModal}
+                        className="px-4 py-2 bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-xl font-bold text-xs hover:bg-slate-300 transition cursor-pointer"
+                      >
+                        + Cadastrar Manualmente
+                      </button>
+                    </div>
+                  )}
+                </div>
               ) : (
                 paginatedRecords.map((r) => {
                   const isSelected = selectedIds.has(r.id);
                   return (
-                    <tr 
+                    <div 
                       key={r.id} 
                       onClick={() => handleToggleSelect(r.id)}
                       onDoubleClick={() => {
@@ -715,46 +679,46 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                           }
                         });
                       }}
-                      className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer select-none ${
+                      className={`grid grid-cols-[48px_76px_170px_100px_140px_120px_100px_140px_120px_130px_150px_minmax(180px,1fr)] items-center text-xs border-b border-slate-300 dark:border-slate-700 odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30 transition-colors cursor-pointer select-none ${
                         isSelected ? 'bg-cyan-50/50 dark:bg-cyan-950/30 font-medium' : ''
                       }`}
                       title="Clique para selecionar ou duplo clique para editar (Requer Senha)"
                     >
                       {/* Checkbox de Seleção */}
-                      <td className="p-2 text-center shrink-0 border-r border-b border-slate-200 dark:border-slate-800" onClick={(e) => e.stopPropagation()}>
+                      <div className="p-2 text-center shrink-0 border-r border-slate-300 dark:border-slate-700" onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
                           checked={isSelected}
                           onChange={() => handleToggleSelect(r.id)}
                           className="rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer"
                         />
-                      </td>
+                      </div>
 
                       {/* ID */}
-                      <td className="p-2 text-center font-mono font-black text-cyan-700 dark:text-cyan-400 whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800">
+                      <div className="p-2 text-center font-mono font-black text-cyan-700 dark:text-cyan-400 whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
                         {formatGoteiraId(r.id)}
-                      </td>
+                      </div>
 
                       {/* Local / Rua */}
-                      <td className="p-2 font-bold text-slate-900 dark:text-white break-words border-r border-b border-slate-200 dark:border-slate-800">
+                      <div className="p-2 font-bold text-slate-900 dark:text-white break-words border-r border-slate-300 dark:border-slate-700">
                         <div className="flex items-start gap-1">
                           <MapPin size={12} className="text-cyan-500 shrink-0 mt-0.5" />
                           <span className="leading-snug">{r.localRua}</span>
                         </div>
-                      </td>
+                      </div>
 
                       {/* Nº Terça */}
-                      <td className="p-2 font-semibold text-slate-700 dark:text-slate-300 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800">
+                      <div className="p-2 font-semibold text-slate-700 dark:text-slate-300 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
                         {r.numeroTerca || '-'}
-                      </td>
+                      </div>
 
                       {/* Quadrado / Posição (quebra de linha automática) */}
-                      <td className="p-2 text-slate-600 dark:text-slate-400 break-words leading-snug border-r border-b border-slate-200 dark:border-slate-800">
+                      <div className="p-2 text-slate-600 dark:text-slate-400 break-words leading-snug border-r border-slate-300 dark:border-slate-700">
                         {r.quadradoPosicao || '-'}
-                      </td>
+                      </div>
 
                       {/* Status */}
-                      <td className="p-2 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800">
+                      <div className="p-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
                         <button
                           type="button"
                           onClick={(e) => {
@@ -783,10 +747,10 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                           }`}></span>
                           <span>{r.status}</span>
                         </button>
-                      </td>
+                      </div>
 
                       {/* Prioridade */}
-                      <td className="p-2 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800">
+                      <div className="p-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
                         <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
                           r.prioridade === 'Urgente'
                             ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
@@ -798,47 +762,47 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                         }`}>
                           {r.prioridade}
                         </span>
-                      </td>
+                      </div>
 
                       {/* Data Verificação (Formatada BR DD/MM/YYYY) */}
-                      <td className="p-2 text-center font-mono text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800">
+                      <div className="p-2 text-center font-mono text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
                         {formatarDataBR(r.dataVerificacao)}
-                      </td>
+                      </div>
 
                       {/* Data Manutenção (Formatada BR DD/MM/YYYY) */}
-                      <td className="p-2 text-center font-mono text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800">
+                      <div className="p-2 text-center font-mono text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
                         {r.dataManutencao ? (
                           <span className="text-emerald-600 dark:text-emerald-400 font-bold">{formatarDataBR(r.dataManutencao)}</span>
                         ) : (
                           <span className="text-slate-400 italic">Pendente</span>
                         )}
-                      </td>
+                      </div>
 
                       {/* Registrado Por */}
-                      <td className="p-2 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800">
+                      <div className="p-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
                         <div className="flex items-center justify-center gap-1.5 text-slate-700 dark:text-slate-300 font-medium text-[11px]">
                           <User size={12} className="text-cyan-500 shrink-0" />
                           <span className="truncate max-w-[110px]" title={r.criadoPor || 'Sistema'}>
                             {r.criadoPor || 'Sistema'}
                           </span>
                         </div>
-                      </td>
+                      </div>
 
                       {/* Técnicos (quebra de linha automática) */}
-                      <td className="p-2 text-slate-700 dark:text-slate-300 break-words leading-snug border-r border-b border-slate-200 dark:border-slate-800">
+                      <div className="p-2 text-slate-700 dark:text-slate-300 break-words leading-snug border-r border-slate-300 dark:border-slate-700 text-center">
                         {(r.tecnicos && r.tecnicos.length > 0) ? r.tecnicos.join(', ') : <span className="text-slate-400 italic">Não informado</span>}
-                      </td>
+                      </div>
 
                       {/* Observações (quebra de linha automática) */}
-                      <td className="p-2 text-slate-600 dark:text-slate-400 break-words leading-snug border-b border-slate-200 dark:border-slate-800">
+                      <div className="p-2 text-slate-600 dark:text-slate-400 text-[11px] break-words text-center">
                         {r.observacoes || <span className="text-slate-400 italic">-</span>}
-                      </td>
-                    </tr>
+                      </div>
+                    </div>
                   );
                 })
               )}
-            </tbody>
-          </table>
+            </div>
+          </div>
         </div>
 
         {/* Visualização Mobile: Cards Compactos de Leitura Segura com Scroll Interno */}

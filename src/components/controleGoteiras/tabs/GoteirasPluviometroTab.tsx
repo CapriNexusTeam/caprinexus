@@ -994,78 +994,81 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
               </div>
             ) : (
               <>
-                {/* Visualização Desktop: Tabela Centralizada Estilo Planilha com Scroll Interno Isolado (~6 registros visíveis) */}
-                <div 
-                  className="hidden md:block overflow-x-auto max-h-[295px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full relative"
-                  style={{ overscrollBehavior: 'contain' }}
-                >
-                  <table className="w-full text-left border-separate border-spacing-0 text-xs border border-slate-300 dark:border-slate-700">
-                    <thead className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                      <tr>
-                        <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 px-3 py-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 shadow-xs">Data</th>
-                        <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 px-3 py-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 shadow-xs">Hora</th>
-                        <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 px-3 py-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 shadow-xs">Volume Medido</th>
-                        <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 px-3 py-2.5 text-center border-b-2 border-slate-300 dark:border-slate-600 shadow-xs">Ações</th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                {/* Visualização Desktop: Cabeçalho Fixo e Scroll Interno Isolado na Área de Registros */}
+                <div className="hidden md:block border border-slate-300 dark:border-slate-700 rounded-2xl overflow-hidden bg-white dark:bg-slate-900 shadow-xs">
+                  <div className="min-w-[460px]">
+                    {/* Cabeçalho Fixo 100% Imóvel - O scroll não passa por aqui */}
+                    <div className="grid grid-cols-[120px_100px_minmax(140px,1fr)_100px_6px] items-center text-slate-700 dark:text-slate-200 font-extrabold uppercase tracking-wider text-[11px] bg-slate-200 dark:bg-slate-800 border-b-2 border-slate-300 dark:border-slate-600 select-none">
+                      <div className="px-3 py-2.5 text-center border-r border-slate-300 dark:border-slate-600">Data</div>
+                      <div className="px-3 py-2.5 text-center border-r border-slate-300 dark:border-slate-600">Hora</div>
+                      <div className="px-3 py-2.5 text-center border-r border-slate-300 dark:border-slate-600">Volume Medido</div>
+                      <div className="px-3 py-2.5 text-center">Ações</div>
+                      <div className="w-[6px] shrink-0" aria-hidden="true" />
+                    </div>
+
+                    {/* Área Rolável de Registros - O Scroll Fica Somente Aqui Dentro */}
+                    <div 
+                      className="max-h-[295px] overflow-y-scroll [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.4)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/40 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/70 [&::-webkit-scrollbar-thumb]:rounded-full divide-y divide-slate-200 dark:divide-slate-800"
+                      style={{ overscrollBehavior: 'contain' }}
+                    >
                       {registrosPluvPaginados.map((reg) => (
-                        <tr key={reg.id} className="odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 hover:bg-blue-50/50 dark:hover:bg-blue-950/30 transition-colors">
-                          <td className="px-3 py-2 font-bold text-slate-900 dark:text-white whitespace-nowrap border-b border-r border-slate-300 dark:border-slate-700/80 text-center font-mono">
+                        <div 
+                          key={reg.id} 
+                          className="grid grid-cols-[120px_100px_minmax(140px,1fr)_100px] items-center text-xs odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 hover:bg-blue-50/50 dark:hover:bg-blue-950/30 transition-colors"
+                        >
+                          <div className="px-3 py-2 font-bold text-slate-900 dark:text-white whitespace-nowrap border-r border-slate-300 dark:border-slate-700/80 text-center font-mono">
                             {reg.data.split('-').reverse().join('/')}
-                          </td>
-                          <td className="px-3 py-2 font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap border-b border-r border-slate-300 dark:border-slate-700/80 text-center font-mono">
+                          </div>
+                          <div className="px-3 py-2 font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap border-r border-slate-300 dark:border-slate-700/80 text-center font-mono">
                             {reg.hora || '—'}
-                          </td>
-                          <td className="px-3 py-2 whitespace-nowrap border-b border-r border-slate-300 dark:border-slate-700/80 text-center">
+                          </div>
+                          <div className="px-3 py-2 whitespace-nowrap border-r border-slate-300 dark:border-slate-700/80 text-center">
                             <span className="font-mono font-black text-xs sm:text-sm text-blue-600 dark:text-blue-400">
                               {reg.volumeMm} mm
                             </span>
-                          </td>
-                          <td className="px-3 py-2 text-center whitespace-nowrap border-b border-slate-300 dark:border-slate-700/80">
-                            <div className="flex items-center justify-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSenhaModalConfig({
-                                    isOpen: true,
-                                    acaoNome: 'Editar Medição Pluviométrica',
-                                    descricao: `Informe a senha de autorização para alterar o registro de ${reg.volumeMm}mm do dia ${reg.data.split('-').reverse().join('/')}.`,
-                                    onSuccess: () => {
-                                      setEditingRecord(reg);
-                                      setIsModalOpen(true);
-                                    }
-                                  });
-                                }}
-                                className="p-1.5 text-slate-400 hover:text-blue-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-                                title="Editar medição (Requer Senha)"
-                              >
-                                <Edit3 size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSenhaModalConfig({
-                                    isOpen: true,
-                                    acaoNome: 'Excluir Medição Pluviométrica',
-                                    descricao: `Informe a senha de autorização para excluir a medição de ${reg.volumeMm}mm do dia ${reg.data.split('-').reverse().join('/')}.`,
-                                    onSuccess: async () => {
-                                      await onDeletePluv(reg.id);
-                                      notify.success(`Medição de ${reg.volumeMm}mm excluída com sucesso.`);
-                                    }
-                                  });
-                                }}
-                                className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950 transition cursor-pointer"
-                                title="Excluir medição (Requer Senha)"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
+                          </div>
+                          <div className="px-3 py-2 text-center whitespace-nowrap flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSenhaModalConfig({
+                                  isOpen: true,
+                                  acaoNome: 'Editar Medição Pluviométrica',
+                                  descricao: `Informe a senha de autorização para alterar o registro de ${reg.volumeMm}mm do dia ${reg.data.split('-').reverse().join('/')}.`,
+                                  onSuccess: () => {
+                                    setEditingRecord(reg);
+                                    setIsModalOpen(true);
+                                  }
+                                });
+                              }}
+                              className="p-1.5 text-slate-400 hover:text-blue-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                              title="Editar medição (Requer Senha)"
+                            >
+                              <Edit3 size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSenhaModalConfig({
+                                  isOpen: true,
+                                  acaoNome: 'Excluir Medição Pluviométrica',
+                                  descricao: `Informe a senha de autorização para excluir a medição de ${reg.volumeMm}mm do dia ${reg.data.split('-').reverse().join('/')}.`,
+                                  onSuccess: async () => {
+                                    await onDeletePluv(reg.id);
+                                    notify.success(`Medição de ${reg.volumeMm}mm excluída com sucesso.`);
+                                  }
+                                });
+                              }}
+                              className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950 transition cursor-pointer"
+                              title="Excluir medição (Requer Senha)"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
                       ))}
-                    </tbody>
-                  </table>
+                    </div>
+                  </div>
                 </div>
 
                 {/* Visualização Mobile: Cards Compactos com Scroll Interno (~6 visíveis) */}
@@ -1874,62 +1877,69 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
                 )}
               </div>
             ) : (
-              <div 
-                className="overflow-x-auto max-h-[440px] overflow-y-auto custom-scrollbar relative"
-                style={{ overscrollBehavior: 'contain' }}
-              >
-                <table className="w-full text-center border-collapse text-xs border border-slate-300 dark:border-slate-700">
-                  <thead className="bg-slate-100 dark:bg-slate-800 text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 border-b border-slate-300 dark:border-slate-700 sticky top-0 z-10 shadow-xs">
-                    <tr>
-                      <th className="px-4 py-2.5 text-center border-r border-slate-300 dark:border-slate-700">Data do Evento</th>
-                      <th className="px-4 py-2.5 text-center border-r border-slate-300 dark:border-slate-700">Chuva no Pluviômetro</th>
-                      <th className="px-4 py-2.5 text-center border-r border-slate-300 dark:border-slate-700">Intensidade</th>
-                      <th className="px-4 py-2.5 text-center border-r border-slate-300 dark:border-slate-700">Goteiras Notadas</th>
-                      <th className="px-4 py-2.5 text-center border-r border-slate-300 dark:border-slate-700">Reparos Concluídos</th>
-                      <th className="px-4 py-2.5 text-center">Impacto no Armazém</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                    {dadosCruzamentoFiltrados.map((item, idx) => {
-                      const impactoBadge: Record<string, { label: string; bg: string }> = {
-                        NENHUM: { label: 'Sem Ocorrências', bg: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' },
-                        LEVE: { label: 'Impacto Leve', bg: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300' },
-                        MODERADO: { label: 'Impacto Moderado', bg: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' },
-                        CRITICO: { label: 'Crítico / Alerta', bg: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300' }
-                      };
-                      const badge = impactoBadge[item.impactoTelhado] || impactoBadge.NENHUM;
+              <div className="border border-slate-300 dark:border-slate-700 rounded-2xl overflow-hidden bg-white dark:bg-slate-900 shadow-xs">
+                <div className="overflow-x-auto">
+                  <div className="min-w-[850px]">
+                    {/* Cabeçalho Fixo 100% Imóvel - O scroll não passa por aqui */}
+                    <div className="grid grid-cols-[130px_160px_120px_140px_140px_minmax(160px,1fr)_6px] items-center text-slate-700 dark:text-slate-200 font-extrabold uppercase tracking-wider text-[11px] bg-slate-200 dark:bg-slate-800 border-b-2 border-slate-300 dark:border-slate-600 select-none">
+                      <div className="px-4 py-2.5 text-center border-r border-slate-300 dark:border-slate-600">Data do Evento</div>
+                      <div className="px-4 py-2.5 text-center border-r border-slate-300 dark:border-slate-600">Chuva no Pluviômetro</div>
+                      <div className="px-4 py-2.5 text-center border-r border-slate-300 dark:border-slate-600">Intensidade</div>
+                      <div className="px-4 py-2.5 text-center border-r border-slate-300 dark:border-slate-600">Goteiras Notadas</div>
+                      <div className="px-4 py-2.5 text-center border-r border-slate-300 dark:border-slate-600">Reparos Concluídos</div>
+                      <div className="px-4 py-2.5 text-center">Impacto no Armazém</div>
+                      <div className="w-[6px] shrink-0" aria-hidden="true" />
+                    </div>
 
-                      return (
-                        <tr key={`${item.data}-${idx}`} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition">
-                          <td className="px-4 py-2.5 font-semibold text-slate-900 dark:text-white whitespace-nowrap border-r border-slate-200 dark:border-slate-800 text-center">
-                            {item.dataFmt}
-                          </td>
-                          <td className="px-4 py-2.5 whitespace-nowrap border-r border-slate-200 dark:border-slate-800 text-center">
-                            <span className="font-mono font-black text-sm text-blue-600 dark:text-blue-400">
-                              {item.chuvaMm} mm
-                            </span>
-                          </td>
-                          <td className="px-4 py-2.5 whitespace-nowrap border-r border-slate-200 dark:border-slate-800 text-center font-medium">
-                            {item.intensidadeChuva || '—'}
-                          </td>
-                          <td className="px-4 py-2.5 whitespace-nowrap border-r border-slate-200 dark:border-slate-800 text-center">
-                            <span className={`font-bold ${item.goteirasReportadas > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400'}`}>
-                              {item.goteirasReportadas} {item.goteirasReportadas === 1 ? 'goteira' : 'goteiras'}
-                            </span>
-                          </td>
-                          <td className="px-4 py-2.5 whitespace-nowrap border-r border-slate-200 dark:border-slate-800 text-center text-emerald-600 dark:text-emerald-400 font-bold">
-                            {item.goteirasReparadasNoDia > 0 ? `${item.goteirasReparadasNoDia} reparadas` : '—'}
-                          </td>
-                          <td className="px-4 py-2.5 whitespace-nowrap text-center">
-                            <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${badge.bg}`}>
-                              {badge.label}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                    {/* Área Rolável de Registros - O Scroll Fica Somente Aqui Dentro */}
+                    <div 
+                      className="max-h-[440px] overflow-y-scroll [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.4)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/40 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/70 [&::-webkit-scrollbar-thumb]:rounded-full divide-y divide-slate-200 dark:divide-slate-800"
+                      style={{ overscrollBehavior: 'contain' }}
+                    >
+                      {dadosCruzamentoFiltrados.map((item, idx) => {
+                        const impactoBadge: Record<string, { label: string; bg: string }> = {
+                          NENHUM: { label: 'Sem Ocorrências', bg: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' },
+                          LEVE: { label: 'Impacto Leve', bg: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300' },
+                          MODERADO: { label: 'Impacto Moderado', bg: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' },
+                          CRITICO: { label: 'Crítico / Alerta', bg: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300' }
+                        };
+                        const badge = impactoBadge[item.impactoTelhado] || impactoBadge.NENHUM;
+
+                        return (
+                          <div 
+                            key={`${item.data}-${idx}`} 
+                            className="grid grid-cols-[130px_160px_120px_140px_140px_minmax(160px,1fr)] items-center text-xs odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 hover:bg-slate-100/60 dark:hover:bg-slate-800/60 transition"
+                          >
+                            <div className="px-4 py-2.5 font-semibold text-slate-900 dark:text-white whitespace-nowrap border-r border-slate-300 dark:border-slate-700/80 text-center font-mono">
+                              {item.dataFmt}
+                            </div>
+                            <div className="px-4 py-2.5 whitespace-nowrap border-r border-slate-300 dark:border-slate-700/80 text-center">
+                              <span className="font-mono font-black text-sm text-blue-600 dark:text-blue-400">
+                                {item.chuvaMm} mm
+                              </span>
+                            </div>
+                            <div className="px-4 py-2.5 whitespace-nowrap border-r border-slate-300 dark:border-slate-700/80 text-center font-medium text-slate-700 dark:text-slate-300">
+                              {item.intensidadeChuva || '—'}
+                            </div>
+                            <div className="px-4 py-2.5 whitespace-nowrap border-r border-slate-300 dark:border-slate-700/80 text-center">
+                              <span className={`font-bold ${item.goteirasReportadas > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400'}`}>
+                                {item.goteirasReportadas} {item.goteirasReportadas === 1 ? 'goteira' : 'goteiras'}
+                              </span>
+                            </div>
+                            <div className="px-4 py-2.5 whitespace-nowrap border-r border-slate-300 dark:border-slate-700/80 text-center text-emerald-600 dark:text-emerald-400 font-bold">
+                              {item.goteirasReparadasNoDia > 0 ? `${item.goteirasReparadasNoDia} reparadas` : '—'}
+                            </div>
+                            <div className="px-4 py-2.5 whitespace-nowrap text-center">
+                              <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full ${badge.bg}`}>
+                                {badge.label}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
           </div>

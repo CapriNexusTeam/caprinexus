@@ -533,67 +533,53 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
       {/* 3. TABELA DE SUGESTÕES (Item 9: ~6 Visíveis Inicialmente, Cabeçalho Fixo, Scroll Isolado) */}
       {/* ========================================================================= */}
       <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl shadow-xs overflow-hidden">
-        {/* Desktop / Tablet Table com Scroll Interno Isolado */}
-        <div 
-          className="hidden sm:block overflow-x-auto max-h-[355px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full relative"
-          style={{ overscrollBehavior: 'contain' }}
-        >
-          <table className="w-full text-left border-separate border-spacing-0 border border-slate-300 dark:border-slate-700">
-            <thead className="text-[11px] font-extrabold uppercase text-slate-700 dark:text-slate-200 tracking-wider">
-              <tr>
-                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 w-10 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 shadow-xs">
-                  <input
-                    type="checkbox"
-                    checked={paginatedSugestoes.length > 0 && paginatedSugestoes.every(s => selectedIds.includes(s.id))}
-                    onChange={toggleSelectAll}
-                    className="w-3.5 h-3.5 rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer"
-                    aria-label="Selecionar todas"
-                  />
-                </th>
-                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 w-36 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 shadow-xs">
-                  Data
-                </th>
-                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 w-36 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 shadow-xs">
-                  Usuário
-                </th>
-                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 shadow-xs">
-                  Sugestão
-                </th>
-                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 w-44 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 shadow-xs">
-                  Onde se Aplica
-                </th>
-                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 w-32 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 shadow-xs">
-                  Status
-                </th>
-                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 w-24 text-center border-b-2 border-slate-300 dark:border-slate-600 shadow-xs">
-                  Ações
-                </th>
-              </tr>
-            </thead>
-            <tbody className="text-xs">
+        {/* Desktop / Tablet Grid com Cabeçalho Fixo e Scroll Interno */}
+        <div className="hidden sm:block overflow-x-auto">
+          <div className="min-w-[900px]">
+            {/* Cabeçalho Fixo 100% Imóvel - O scroll não passa por aqui */}
+            <div className="grid grid-cols-[44px_140px_140px_minmax(220px,1fr)_150px_120px_90px_6px] items-center text-slate-700 dark:text-slate-200 font-extrabold uppercase text-[11px] tracking-wider bg-slate-200 dark:bg-slate-800 border-b-2 border-slate-300 dark:border-slate-600 select-none">
+              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600">
+                <input
+                  type="checkbox"
+                  checked={paginatedSugestoes.length > 0 && paginatedSugestoes.every(s => selectedIds.includes(s.id))}
+                  onChange={toggleSelectAll}
+                  className="w-3.5 h-3.5 rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer"
+                  aria-label="Selecionar todas"
+                />
+              </div>
+              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600">Data</div>
+              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600">Usuário</div>
+              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600">Sugestão</div>
+              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600">Onde se Aplica</div>
+              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600">Status</div>
+              <div className="p-2.5 text-center">Ações</div>
+              <div className="w-[6px] shrink-0" aria-hidden="true" />
+            </div>
+
+            {/* Área Rolável de Registros - O Scroll Fica Somente Aqui Dentro */}
+            <div 
+              className="max-h-[355px] overflow-y-scroll [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.4)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/40 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/70 [&::-webkit-scrollbar-thumb]:rounded-full divide-y divide-slate-200 dark:divide-slate-800"
+              style={{ overscrollBehavior: 'contain' }}
+            >
               {isLoading ? (
-                <tr>
-                  <td colSpan={7} className="p-8 text-center text-slate-400">
-                    <div className="w-6 h-6 rounded-full border-2 border-cyan-500 border-t-transparent animate-spin mx-auto mb-2" />
-                    <span>Carregando sugestões...</span>
-                  </td>
-                </tr>
+                <div className="p-8 text-center text-slate-400">
+                  <div className="w-6 h-6 rounded-full border-2 border-cyan-500 border-t-transparent animate-spin mx-auto mb-2" />
+                  <span>Carregando sugestões...</span>
+                </div>
               ) : paginatedSugestoes.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="p-8 text-center text-slate-400">
-                    <div className="w-10 h-10 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 mx-auto flex items-center justify-center mb-2">
-                      <Lightbulb size={20} />
-                    </div>
-                    <p className="font-bold text-slate-600 dark:text-slate-300">
-                      Nenhuma sugestão encontrada
-                    </p>
-                    <p className="text-[11px] text-slate-400 mt-1">
-                      {searchTerm || statusFilter !== 'TODOS'
-                        ? 'Tente ajustar os filtros ou a busca acima.'
-                        : 'Clique no botão "+" para registrar a primeira!'}
-                    </p>
-                  </td>
-                </tr>
+                <div className="p-8 text-center text-slate-400">
+                  <div className="w-10 h-10 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 mx-auto flex items-center justify-center mb-2">
+                    <Lightbulb size={20} />
+                  </div>
+                  <p className="font-bold text-slate-600 dark:text-slate-300">
+                    Nenhuma sugestão encontrada
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    {searchTerm || statusFilter !== 'TODOS'
+                      ? 'Tente ajustar os filtros ou a busca acima.'
+                      : 'Clique no botão "+" para registrar a primeira!'}
+                  </p>
+                </div>
               ) : (
                 paginatedSugestoes.map((s) => {
                   const isPendente = s.status === 'PENDENTE';
@@ -601,55 +587,55 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                   const isCriador = podeEditar(s);
 
                   return (
-                    <tr
+                    <div
                       key={s.id}
-                      className={`transition-colors border-b border-slate-300 dark:border-slate-700/80 odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 ${
+                      className={`grid grid-cols-[44px_140px_140px_minmax(220px,1fr)_150px_120px_90px] items-center text-xs transition-colors odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 ${
                         isSelected
                           ? 'bg-cyan-500/15 dark:bg-cyan-500/20'
                           : 'hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30'
                       }`}
                     >
                       {/* Checkbox */}
-                      <td className="p-2 text-center border-r border-slate-300 dark:border-slate-700/80">
+                      <div className="p-2 text-center border-r border-slate-300 dark:border-slate-700/80">
                         <input
                           type="checkbox"
                           checked={isSelected}
                           onChange={() => toggleSelectOne(s.id)}
                           className="w-3.5 h-3.5 rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer"
                         />
-                      </td>
+                      </div>
 
                       {/* Data (Item 21: DD/MM/AAAA — HH:mm) */}
-                      <td className="p-2 font-mono text-[11px] text-slate-600 dark:text-slate-400 border-r border-slate-300 dark:border-slate-700/80 text-center whitespace-nowrap">
+                      <div className="p-2 font-mono text-[11px] text-slate-600 dark:text-slate-400 border-r border-slate-300 dark:border-slate-700/80 text-center whitespace-nowrap">
                         <span className="font-bold text-slate-800 dark:text-slate-200">
                           {formatarDataHoraBR(s.data, s.hora)}
                         </span>
-                      </td>
+                      </div>
 
                       {/* Usuário (Item 18: Somente nome, sem avatar/inicial) */}
-                      <td className="p-2 border-r border-slate-300 dark:border-slate-700/80 text-center">
+                      <div className="p-2 border-r border-slate-300 dark:border-slate-700/80 text-center">
                         <span className="font-bold text-slate-800 dark:text-slate-200 text-xs truncate max-w-[120px] block mx-auto" title={s.criadoPor}>
                           {s.criadoPor}
                         </span>
-                      </td>
+                      </div>
 
                       {/* Sugestão */}
-                      <td className="p-2.5 border-r border-slate-300 dark:border-slate-700/80 font-medium text-slate-900 dark:text-slate-100 text-xs leading-relaxed break-words">
+                      <div className="p-2.5 border-r border-slate-300 dark:border-slate-700/80 font-medium text-slate-900 dark:text-slate-100 text-xs leading-relaxed break-words">
                         <div className="whitespace-pre-wrap">{s.sugestao}</div>
                         {s.atualizadoEm && (
                           <div className="text-[9px] text-slate-400 mt-0.5 italic">
                             (Editado por {s.atualizadoPor || 'usuário'})
                           </div>
                         )}
-                      </td>
+                      </div>
 
                       {/* Onde se Aplica */}
-                      <td className="p-2 border-r border-slate-300 dark:border-slate-700/80 text-center text-xs text-slate-700 dark:text-slate-300 font-semibold">
+                      <div className="p-2 border-r border-slate-300 dark:border-slate-700/80 text-center text-xs text-slate-700 dark:text-slate-300 font-semibold">
                         {s.ondeSeAplica || 'Geral'}
-                      </td>
+                      </div>
 
                       {/* Status */}
-                      <td className="p-2 text-center border-r border-slate-300 dark:border-slate-700/80 whitespace-nowrap">
+                      <div className="p-2 text-center border-r border-slate-300 dark:border-slate-700/80 whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => handleToggleStatus(s)}
@@ -663,10 +649,10 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                           <span className={`w-1.5 h-1.5 rounded-full ${isPendente ? 'bg-amber-500' : 'bg-emerald-500'}`} />
                           <span>{isPendente ? 'Pendente' : 'Aplicada'}</span>
                         </button>
-                      </td>
+                      </div>
 
                       {/* Ações */}
-                      <td className="p-2 text-center whitespace-nowrap">
+                      <div className="p-2 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1">
                           <button
                             type="button"
@@ -685,13 +671,13 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                             <Trash2 size={13} />
                           </button>
                         </div>
-                      </td>
-                    </tr>
+                      </div>
+                    </div>
                   );
                 })
               )}
-            </tbody>
-          </table>
+            </div>
+          </div>
         </div>
 
         {/* Mobile View: Cards Compactos com Divisórias Claras e Scroll Interno */}
