@@ -572,22 +572,22 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
 
       {/* 4. TABELA PRINCIPAL TBLGOTEIRAS */}
       <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-3xl overflow-hidden shadow-xs">
-        {/* Visualização Desktop: Tabela com Linhas de Grade Estilo Excel */}
+        {/* Visualização Desktop: Tabela com Linhas de Grade Estilo Excel e Largura Ampla */}
         <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs table-fixed border border-slate-300 dark:border-slate-700">
+          <table className="min-w-[1200px] w-full text-left border-collapse text-xs border border-slate-300 dark:border-slate-700">
             <colgroup>
-              <col className="w-10" />
-              <col className="w-16" />
-              <col className="w-[13%]" />
+              <col className="w-12" />
               <col className="w-20" />
-              <col className="w-[14%]" />
+              <col className="w-44" />
               <col className="w-28" />
-              <col className="w-20" />
-              <col className="w-24" />
-              <col className="w-24" />
+              <col className="w-32" />
+              <col className="w-32" />
               <col className="w-28" />
-              <col className="w-[12%]" />
-              <col className="w-[15%]" />
+              <col className="w-36" />
+              <col className="w-32" />
+              <col className="w-36" />
+              <col className="w-40" />
+              <col className="min-w-[180px]" />
             </colgroup>
             <thead>
               <tr className="border-b border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold uppercase tracking-wider text-[11px]">
@@ -601,7 +601,7 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                 </th>
                 <th 
                   onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
-                  className="p-2.5 text-center cursor-pointer hover:text-cyan-600 transition select-none group whitespace-nowrap border-r border-slate-300 dark:border-slate-700"
+                  className="p-2.5 text-center cursor-pointer hover:text-cyan-600 transition select-none group border-r border-slate-300 dark:border-slate-700"
                   title="Clique para alternar ordenação por ID (Decrescente / Crescente)"
                 >
                   <span className="inline-flex items-center justify-center gap-1 font-bold">
@@ -613,16 +613,36 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                     )}
                   </span>
                 </th>
-                <th className="p-2.5 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Local / Rua</th>
-                <th className="p-2.5 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Nº da Terça</th>
-                <th className="p-2.5 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Posição</th>
-                <th className="p-2.5 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Status</th>
-                <th className="p-2.5 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Prioridade</th>
-                <th className="p-2.5 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Verificação Técnica</th>
-                <th className="p-2.5 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Manutenção</th>
-                <th className="p-2.5 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Registrado por</th>
-                <th className="p-2.5 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Técnicos</th>
-                <th className="p-2.5 text-center whitespace-nowrap">Observações</th>
+                <th className="p-2.5 text-center border-r border-slate-300 dark:border-slate-700 leading-tight">
+                  <span className="block">Local / Rua</span>
+                </th>
+                <th className="p-2.5 text-center border-r border-slate-300 dark:border-slate-700 leading-tight">
+                  <span className="block">Nº da Terça</span>
+                </th>
+                <th className="p-2.5 text-center border-r border-slate-300 dark:border-slate-700 leading-tight">
+                  <span className="block">Posição</span>
+                </th>
+                <th className="p-2.5 text-center border-r border-slate-300 dark:border-slate-700 leading-tight">
+                  <span className="block">Status</span>
+                </th>
+                <th className="p-2.5 text-center border-r border-slate-300 dark:border-slate-700 leading-tight">
+                  <span className="block">Prioridade</span>
+                </th>
+                <th className="p-2.5 text-center border-r border-slate-300 dark:border-slate-700 leading-tight">
+                  <span className="block">Verificação Técnica</span>
+                </th>
+                <th className="p-2.5 text-center border-r border-slate-300 dark:border-slate-700 leading-tight">
+                  <span className="block">Manutenção</span>
+                </th>
+                <th className="p-2.5 text-center border-r border-slate-300 dark:border-slate-700 leading-tight">
+                  <span className="block">Registrado por</span>
+                </th>
+                <th className="p-2.5 text-center border-r border-slate-300 dark:border-slate-700 leading-tight">
+                  <span className="block">Técnicos</span>
+                </th>
+                <th className="p-2.5 text-center leading-tight">
+                  <span className="block">Observações</span>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">

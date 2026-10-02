@@ -162,3 +162,22 @@ export interface GoteiraSugestao {
   atualizadoEm?: string;
   atualizadoPor?: string;
 }
+
+// --- TIPAGENS DE NOTIFICAÇÕES DO MÓDULO ---
+
+export type NotificacaoFrequencia = 'Nunca' | 'Periodica' | 'Instantanea';
+
+export interface GoteiraNotificacaoItem {
+  id: string;
+  tipo: 'SUGESTAO' | 'GOTEIRA' | 'CHUVA' | 'EVENTO';
+  titulo: string;
+  detalhes: string;
+  subdetalhes?: string;
+  dataHora: string;
+  timestamp: number;
+  targetTab: 'painel_analise' | 'registro_goteiras' | 'sugestoes' | 'logs';
+  lida?: boolean;
+  lidaPor?: string[];
+  criadoEm?: string;
+}
+

@@ -1,6 +1,7 @@
 // src/components/controleGoteiras/components/GoteirasNotificacoesPopover.tsx
-// Componente de Notificações Exclusivas do Módulo de Pluviometria e Goteiras com Controle Individual por Usuário
-// Itens 5, 24 e 25: Portal mobile com z-index absoluto, remoção imediata de pendentes ao marcar lido e persistência por usuário.
+// Componente de Notificações do Módulo de Pluviometria e Goteiras
+// Inclui: Filtro de não lidas (checkbox), marcador individual circular (bolinha), marcar todas,
+// limpeza de histórico do banco com confirmação, exclusão individual do banco e menu de configurações (⋮).
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
@@ -15,33 +16,36 @@ import {
   Layers,
   Check,
   CheckCheck,
-  Inbox
+  Inbox,
+  Trash2,
+  MoreVertical,
+  Settings,
+  AlertTriangle,
+  Radio
 } from 'lucide-react';
-import { GoteiraSugestao, GoteiraRecord, PluviometroRegistro, GoteiraLog } from '../types';
+import { 
+  GoteiraSugestao, 
+  GoteiraRecord, 
+  PluviometroRegistro, 
+  GoteiraLog,
+  GoteiraNotificacaoItem,
+  NotificacaoFrequencia 
+} from '../types';
 import { useAuth } from '../../../context/AuthContext';
+import { useNotify } from '../../../context/NotificationContext';
 
 export interface GoteirasNotificacoesPopoverProps {
-  sugestoes: GoteiraSugestao[];
+  notificacoesDb?: GoteiraNotificacaoItem[];
+  onDeleteNotificacao?: (id: string) => Promise<void>;
+  onClearNotificacoes?: () => Promise<void>;
+  sugestoes?: GoteiraSugestao[];
   recordsGoteiras?: GoteiraRecord[];
-  recordsGoteirasCount?: number;
-  goteirasPendentesCount?: number;
   ultimosRegistrosPluv?: PluviometroRegistro[];
   logs?: GoteiraLog[];
   onNavigateToTab: (tabId: 'painel_analise' | 'registro_goteiras' | 'sugestoes' | 'logs') => void;
 }
 
-interface ModuleNotification {
-  id: string;
-  tipo: 'SUGESTAO' | 'GOTEIRA' | 'CHUVA' | 'EVENTO';
-  titulo: string;
-  detalhes: string;
-  subdetalhes?: string;
-  dataHora: string;
-  timestamp: number;
-  targetTab: 'painel_analise' | 'registro_goteiras' | 'sugestoes' | 'logs';
-}
-
-// Helper oficial para formatação brasileira de Data e Hora: DD/MM/AAAA — HH:mm (Item 21)
+// Helper oficial para formatação brasileira de Data e Hora
 const formatarDataHoraBR = (data?: string, hora?: string): string => {
   if (!data && !hora) return '-';
   
@@ -74,7 +78,17 @@ const formatarDataHoraBR = (data?: string, hora?: string): string => {
   return dataFormatada || horaFormatada || '-';
 };
 
+const CONFIG_STORAGE_KEY = 'capri_nexus_notif_config_goteiras';
+
+interface NotifModuleConfig {
+  frequencia: NotificacaoFrequencia;
+  permitirDesktop: boolean;
+}
+
 export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverProps> = ({
+  notificacoesDb = [],
+  onDeleteNotificacao,
+  onClearNotificacoes,
   sugestoes = [],
   recordsGoteiras = [],
   ultimosRegistrosPluv = [],
@@ -82,13 +96,53 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
   onNavigateToTab
 }) => {
   const { user } = useAuth();
+  const { notify } = useNotify();
   const currentUserId = user?.id || user?.email || user?.username || 'usuario_padrao';
 
   const [isOpen, setIsOpen] = useState(false);
-  const [activeListTab, setActiveListTab] = useState<'pendentes' | 'historico'>('pendentes');
+  const [apenasNaoLidas, setApenasNaoLidas] = useState(false);
+  const [showConfigMenu, setShowConfigMenu] = useState(false);
+  const [showConfirmClearModal, setShowConfirmClearModal] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const configMenuRef = useRef<HTMLDivElement>(null);
 
-  // Armazenamento individual de IDs lidos no LocalStorage por usuário (Itens 24 e 25)
+  // Configurações do Módulo (Frequência e Desktop)
+  const [moduleConfig, setModuleConfig] = useState<NotifModuleConfig>(() => {
+    try {
+      const saved = localStorage.getItem(CONFIG_STORAGE_KEY);
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return {
+      frequencia: 'Instantanea',
+      permitirDesktop: false
+    };
+  });
+
+  const handleUpdateConfig = (updates: Partial<NotifModuleConfig>) => {
+    setModuleConfig(prev => {
+      const next = { ...prev, ...updates };
+      try {
+        localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const handleToggleDesktopNotifs = async () => {
+    const newValue = !moduleConfig.permitirDesktop;
+    if (newValue && typeof window !== 'undefined' && 'Notification' in window) {
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        notify.warning('Permissão para notificações do navegador não foi concedida.');
+        handleUpdateConfig({ permitirDesktop: false });
+        return;
+      }
+    }
+    handleUpdateConfig({ permitirDesktop: newValue });
+    notify.success(`Notificações do desktop ${newValue ? 'ativadas' : 'desativadas'} para este módulo.`);
+  };
+
+  // Armazenamento individual de IDs lidos no LocalStorage por usuário
   const storageKey = `capri_nexus_read_notifs_goteiras_${currentUserId.replace(/[^a-zA-Z0-9_]/g, '_')}`;
 
   const [readIds, setReadIds] = useState<string[]>(() => {
@@ -100,7 +154,6 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
     }
   });
 
-  // Salva no LocalStorage sempre que a lista de lidas mudar
   useEffect(() => {
     try {
       localStorage.setItem(storageKey, JSON.stringify(readIds));
@@ -114,6 +167,7 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
     const handleClickOutside = (event: MouseEvent) => {
       if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) {
         setIsOpen(false);
+        setShowConfigMenu(false);
       }
     };
     if (isOpen) {
@@ -124,11 +178,15 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
     };
   }, [isOpen]);
 
-  // Construção consolidada de notificações EXCLUSIVAS do módulo
-  const notifications = useMemo<ModuleNotification[]>(() => {
-    const list: ModuleNotification[] = [];
+  // Construção consolidada de notificações: utiliza banco ou sintetiza dos registros
+  const allNotifications = useMemo<GoteiraNotificacaoItem[]>(() => {
+    if (notificacoesDb && notificacoesDb.length > 0) {
+      return [...notificacoesDb].sort((a, b) => b.timestamp - a.timestamp);
+    }
 
-    // 1. Sugestões do módulo
+    const list: GoteiraNotificacaoItem[] = [];
+
+    // Sugestões
     sugestoes.forEach((s) => {
       const isPendente = s.status === 'PENDENTE';
       const ts = s.dataHoraIso ? new Date(s.dataHoraIso).getTime() : Date.now();
@@ -138,15 +196,15 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
         tipo: 'SUGESTAO',
         titulo: isPendente ? 'Sugestão Pendente' : 'Nova Sugestão',
         detalhes: s.sugestao,
-        subdetalhes: `Onde se Aplica: ${s.ondeSeAplica || 'Geral'} | Por: ${s.criadoPor || 'Colaborador'}`,
+        subdetalhes: `Onde: ${s.ondeSeAplica || 'Geral'} | Por: ${s.criadoPor || 'Colaborador'}`,
         dataHora: formatarDataHoraBR(s.data, s.hora),
         timestamp: isNaN(ts) ? Date.now() : ts,
         targetTab: 'sugestoes'
       });
     });
 
-    // 2. Apontamentos recentes de chuva
-    ultimosRegistrosPluv.slice(0, 5).forEach((p) => {
+    // Apontamentos de chuva
+    ultimosRegistrosPluv.slice(0, 6).forEach((p) => {
       const ts = p.criadoEm ? new Date(p.criadoEm).getTime() : Date.now();
       list.push({
         id: `pluv_${p.id}`,
@@ -160,7 +218,7 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
       });
     });
 
-    // 3. Goteiras recentes ou pendentes
+    // Goteiras
     recordsGoteiras.slice(0, 8).forEach((r) => {
       const ts = r.criadoEm ? new Date(r.criadoEm).getTime() : Date.now() - 100000;
       list.push({
@@ -175,149 +233,246 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
       });
     });
 
-    // Ordenação decrescente: mais recentes primeiro
     return list.sort((a, b) => b.timestamp - a.timestamp);
-  }, [sugestoes, ultimosRegistrosPluv, recordsGoteiras]);
+  }, [notificacoesDb, sugestoes, ultimosRegistrosPluv, recordsGoteiras]);
 
-  // Lista de Pendentes (Não Lidas) para este usuário (Item 24 e 25)
-  const pendingNotifications = useMemo(() => {
-    return notifications.filter(n => !readIds.includes(n.id));
-  }, [notifications, readIds]);
+  // Lista filtrada segundo a opção "☑ Mostrar apenas não lidas"
+  const displayedNotifications = useMemo(() => {
+    if (apenasNaoLidas) {
+      return allNotifications.filter(n => !readIds.includes(n.id) && !n.lida);
+    }
+    return allNotifications;
+  }, [allNotifications, apenasNaoLidas, readIds]);
 
-  // Lista de Histórico (Já Lidas) para este usuário
-  const historyNotifications = useMemo(() => {
-    return notifications.filter(n => readIds.includes(n.id));
-  }, [notifications, readIds]);
+  const unreadCount = useMemo(() => {
+    return allNotifications.filter(n => !readIds.includes(n.id) && !n.lida).length;
+  }, [allNotifications, readIds]);
 
-  const unreadCount = pendingNotifications.length;
-
-  // Marcar uma como lida -> SOME IMEDIATAMENTE da lista de pendentes (Item 24)
-  const handleMarkAsRead = (id: string, e?: React.MouseEvent) => {
+  // Marcar como lida individualmente via bolinha/indicador
+  const handleToggleLida = (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    if (!readIds.includes(id)) {
+    if (readIds.includes(id)) {
+      setReadIds(prev => prev.filter(x => x !== id));
+    } else {
       setReadIds(prev => [...prev, id]);
     }
   };
 
-  // Marcar todas como lidas -> esvazia imediatamente a lista de pendentes
+  // Marcar todas como lidas
   const handleMarkAllAsRead = () => {
-    const allIds = notifications.map(n => n.id);
+    const allIds = allNotifications.map(n => n.id);
     setReadIds(allIds);
+    notify.success('Todas as notificações foram marcadas como lidas.');
   };
 
-  // Abrir notificação: marca como lida (some dos pendentes) e navega para a aba correta
-  const handleNotificationClick = (item: ModuleNotification) => {
-    handleMarkAsRead(item.id);
+  // Exclusão individual de notificação do banco de dados
+  const handleDeleteItem = async (id: string, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    try {
+      if (onDeleteNotificacao) {
+        await onDeleteNotificacao(id);
+      }
+      setReadIds(prev => prev.filter(x => x !== id));
+      notify.success('Notificação removida do banco de dados.');
+    } catch (err: any) {
+      notify.error(`Erro ao excluir notificação: ${err.message}`);
+    }
+  };
+
+  // Confirmação e Limpeza total do histórico de notificações do banco de dados
+  const handleConfirmarLimpezaTotal = async () => {
+    try {
+      if (onClearNotificacoes) {
+        await onClearNotificacoes();
+      }
+      setReadIds([]);
+      setShowConfirmClearModal(false);
+      notify.success('Histórico de notificações limpo com sucesso do banco de dados.');
+    } catch (err: any) {
+      notify.error(`Erro ao limpar notificações: ${err.message}`);
+    }
+  };
+
+  // Abrir notificação: marca como lida e navega para a aba correta
+  const handleNotificationClick = (item: GoteiraNotificacaoItem) => {
+    if (!readIds.includes(item.id)) {
+      setReadIds(prev => [...prev, item.id]);
+    }
     setIsOpen(false);
     onNavigateToTab(item.targetTab);
   };
 
-  // Conteúdo interno compartilhado do Popover (renderizado em Desktop dropdown ou Mobile Portal)
   const renderPopoverContent = () => {
-    const displayedItems = activeListTab === 'pendentes' ? pendingNotifications : historyNotifications;
-
     return (
       <>
-        {/* Cabeçalho do Popover */}
-        <div className="bg-gradient-to-r from-slate-900 to-slate-850 dark:from-slate-950 dark:to-slate-900 p-3.5 text-white flex items-center justify-between border-b border-slate-800 shrink-0">
+        {/* Cabeçalho do Popover com botão de 3 pontos (⋮) e Fechar */}
+        <div className="bg-gradient-to-r from-slate-900 to-slate-850 dark:from-slate-950 dark:to-slate-900 p-3.5 text-white flex items-center justify-between border-b border-slate-800 shrink-0 relative">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-lg bg-cyan-500/20 text-cyan-400 flex items-center justify-center border border-cyan-500/30">
               <Bell size={15} />
             </div>
             <div>
               <h4 className="text-xs font-black text-white flex items-center gap-1.5">
-                Notificações do Módulo
+                Notificações
                 {unreadCount > 0 && (
                   <span className="px-1.5 py-0.2 rounded-md bg-amber-500 text-slate-950 text-[9px] font-black">
-                    {unreadCount} pendente{unreadCount === 1 ? '' : 's'}
+                    {unreadCount} não lida{unreadCount === 1 ? '' : 's'}
                   </span>
                 )}
               </h4>
               <p className="text-[10px] text-slate-400">
-                Pluviometria, Goteiras e Sugestões
+                Pluviometria e Goteiras
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1">
-            {unreadCount > 0 && activeListTab === 'pendentes' && (
-              <button
-                type="button"
-                onClick={handleMarkAllAsRead}
-                className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-bold text-slate-200 transition flex items-center gap-1 cursor-pointer"
-                title="Marcar todas como lidas"
-              >
-                <CheckCheck size={12} />
-                <span>Ler todas</span>
-              </button>
-            )}
+          <div className="flex items-center gap-1 relative">
+            {/* Botão de 3 Pontos Verticais (⋮) para Configurações */}
             <button
               type="button"
-              onClick={() => setIsOpen(false)}
-              className="p-1 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition cursor-pointer"
+              onClick={() => setShowConfigMenu(prev => !prev)}
+              className={`p-1.5 rounded-lg transition cursor-pointer ${
+                showConfigMenu ? 'bg-cyan-500/30 text-cyan-300' : 'hover:bg-white/10 text-slate-300 hover:text-white'
+              }`}
+              title="Configurações de Notificações"
+              aria-label="Configurações de Notificações"
+            >
+              <MoreVertical size={16} />
+            </button>
+
+            {/* Botão Fechar */}
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpen(false);
+                setShowConfigMenu(false);
+              }}
+              className="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition cursor-pointer"
               title="Fechar"
             >
               <X size={16} />
             </button>
+
+            {/* Menu Dropdown de Configurações (Frequência e Desktop) */}
+            {showConfigMenu && (
+              <div 
+                ref={configMenuRef}
+                className="absolute right-0 top-full mt-2 w-64 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-3 z-50 text-slate-800 dark:text-slate-200 text-xs animate-scale-in space-y-3"
+              >
+                <div className="flex items-center gap-1.5 pb-2 border-b border-slate-100 dark:border-slate-800 font-black text-xs text-slate-900 dark:text-white">
+                  <Settings size={14} className="text-cyan-500" />
+                  <span>Configurações do Módulo</span>
+                </div>
+
+                {/* Opções de Frequência */}
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1.5 uppercase tracking-wider">
+                    Frequência
+                  </label>
+                  <div className="space-y-1">
+                    {(['Nunca', 'Periodica', 'Instantanea'] as NotificacaoFrequencia[]).map((freq) => (
+                      <button
+                        key={freq}
+                        type="button"
+                        onClick={() => handleUpdateConfig({ frequencia: freq })}
+                        className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs font-semibold flex items-center justify-between transition cursor-pointer ${
+                          moduleConfig.frequencia === freq
+                            ? 'bg-cyan-50 dark:bg-cyan-950/40 text-cyan-600 dark:text-cyan-400 font-bold'
+                            : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        <span>{freq === 'Periodica' ? 'Periódica' : freq === 'Instantanea' ? 'Instantânea' : 'Nunca'}</span>
+                        {moduleConfig.frequencia === freq && <Check size={13} className="text-cyan-600" />}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Opção Desktop */}
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={moduleConfig.permitirDesktop}
+                      onChange={handleToggleDesktopNotifs}
+                      className="rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer"
+                    />
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                      Permitir notificações do desktop
+                    </span>
+                  </label>
+                  <p className="text-[10px] text-slate-400 mt-0.5 pl-5">
+                    Válido exclusivamente para este módulo.
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Alternador de Abas Internas: Pendentes vs Histórico (Item 24: lidas saem dos pendentes e vão para histórico) */}
-        <div className="flex items-center bg-slate-100 dark:bg-slate-800/80 p-1 border-b border-slate-200 dark:border-slate-800 text-xs shrink-0">
-          <button
-            type="button"
-            onClick={() => setActiveListTab('pendentes')}
-            className={`flex-1 py-1.5 px-2 rounded-lg font-bold text-center transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-              activeListTab === 'pendentes'
-                ? 'bg-white dark:bg-slate-900 text-cyan-600 dark:text-cyan-400 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <span>Pendentes</span>
-            {pendingNotifications.length > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black bg-amber-500 text-slate-950">
-                {pendingNotifications.length}
-              </span>
-            )}
-          </button>
+        {/* Barra de Controle: Filtro de Não Lidas + Ações (Marcar todas + Limpar) */}
+        <div className="bg-slate-50 dark:bg-slate-850 px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+          {/* Opção: ☑ Mostrar apenas não lidas */}
+          <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={apenasNaoLidas}
+              onChange={(e) => setApenasNaoLidas(e.target.checked)}
+              className="rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer"
+            />
+            <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+              Mostrar apenas não lidas
+            </span>
+          </label>
 
-          <button
-            type="button"
-            onClick={() => setActiveListTab('historico')}
-            className={`flex-1 py-1.5 px-2 rounded-lg font-bold text-center transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-              activeListTab === 'historico'
-                ? 'bg-white dark:bg-slate-900 text-cyan-600 dark:text-cyan-400 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <span>Histórico</span>
-            {historyNotifications.length > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
-                {historyNotifications.length}
-              </span>
+          {/* Ações Coletivas */}
+          <div className="flex items-center gap-2">
+            {unreadCount > 0 && (
+              <button
+                type="button"
+                onClick={handleMarkAllAsRead}
+                className="text-[11px] font-bold text-cyan-600 dark:text-cyan-400 hover:underline flex items-center gap-1 cursor-pointer"
+                title="Marcar todas como lidas"
+              >
+                <CheckCheck size={13} />
+                <span className="hidden sm:inline">Marcar todas como lidas</span>
+                <span className="sm:hidden">Ler todas</span>
+              </button>
             )}
-          </button>
+
+            {allNotifications.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowConfirmClearModal(true)}
+                className="text-[11px] font-bold text-rose-500 hover:text-rose-600 hover:underline flex items-center gap-1 cursor-pointer"
+                title="Limpar histórico do banco de dados"
+              >
+                <Trash2 size={12} />
+                <span>Limpar</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Lista com Rolagem Interna */}
         <div className="overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 flex-1 custom-scrollbar">
-          {displayedItems.length === 0 ? (
+          {displayedNotifications.length === 0 ? (
             <div className="p-8 text-center text-slate-400">
               <Inbox size={26} className="mx-auto mb-2 opacity-40 text-slate-400" />
               <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                {activeListTab === 'pendentes'
-                  ? 'Nenhuma notificação pendente'
-                  : 'Nenhum histórico de notificações'}
+                {apenasNaoLidas
+                  ? 'Nenhuma notificação não lida'
+                  : 'Nenhuma notificação no histórico'}
               </p>
               <p className="text-[10px] text-slate-400 mt-0.5">
-                {activeListTab === 'pendentes'
-                  ? 'Você está em dia com todas as atividades do módulo!'
-                  : 'Notificações marcadas como lidas aparecerão aqui.'}
+                {apenasNaoLidas
+                  ? 'Desmarque o filtro acima para ver todo o histórico.'
+                  : 'Novos apontamentos e avisos deste módulo aparecerão aqui.'}
               </p>
             </div>
           ) : (
-            displayedItems.map((item) => {
-              const isRead = readIds.includes(item.id);
+            displayedNotifications.map((item) => {
+              const isRead = readIds.includes(item.id) || !!item.lida;
 
               return (
                 <div
@@ -329,6 +484,22 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
                       : 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/50'
                   }`}
                 >
+                  {/* Ação Individual: Bolinha / Indicador para Marcar como Lida */}
+                  <button
+                    type="button"
+                    onClick={(e) => handleToggleLida(item.id, e)}
+                    className="mt-1 shrink-0 cursor-pointer p-0.5 group"
+                    title={isRead ? 'Marcada como lida (clique para alternar)' : 'Marcar como lida'}
+                  >
+                    {isRead ? (
+                      <span className="w-3.5 h-3.5 rounded-full border border-slate-300 dark:border-slate-600 bg-transparent flex items-center justify-center text-slate-400 group-hover:border-amber-500">
+                        <Check size={8} />
+                      </span>
+                    ) : (
+                      <span className="w-3.5 h-3.5 rounded-full border-2 border-amber-500 bg-amber-400 block shadow-xs group-hover:scale-125 transition-transform" />
+                    )}
+                  </button>
+
                   {/* Ícone de Tipo */}
                   <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
                     item.tipo === 'SUGESTAO'
@@ -366,26 +537,20 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
                       </p>
                     )}
 
-                    {/* Botão de Marcar como Lida (Item 24: remove imediatamente de pendentes) */}
+                    {/* Rodapé do Item: Ações de Excluir do Banco ou Ver Aba */}
                     <div className="mt-2 flex items-center justify-between gap-2">
-                      {!isRead ? (
-                        <button
-                          type="button"
-                          onClick={(e) => handleMarkAsRead(item.id, e)}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 hover:bg-amber-500/30 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold transition cursor-pointer"
-                        >
-                          <Check size={11} />
-                          <span>Marcar como lida</span>
-                        </button>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[10px] text-slate-400 font-medium">
-                          <CheckCircle2 size={11} className="text-emerald-500" />
-                          <span>Lida</span>
-                        </span>
-                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeleteItem(item.id, e)}
+                        className="inline-flex items-center gap-1 text-[10px] text-slate-400 hover:text-rose-500 transition cursor-pointer"
+                        title="Excluir notificação do banco de dados"
+                      >
+                        <Trash2 size={11} />
+                        <span>Excluir</span>
+                      </button>
 
                       <span className="text-[10px] text-cyan-600 dark:text-cyan-400 font-bold hover:underline flex items-center gap-0.5">
-                        <span>Ver</span>
+                        <span>Ver detalhes</span>
                         <ChevronRight size={11} />
                       </span>
                     </div>
@@ -435,18 +600,53 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
         </div>
       )}
 
-      {/* Popover Mobile (Item 5: montado no Portal do Body com z-index [999999], NUNCA fica atrás de cards, menus ou gráficos) */}
+      {/* Popover Mobile: montado no Portal do Body com máxima elevação */}
       {isOpen && typeof document !== 'undefined' && createPortal(
         <div className="sm:hidden fixed inset-0 z-[999999] flex flex-col justify-start p-3 pt-14 pointer-events-auto">
-          {/* Backdrop semi-transparente que fecha ao tocar fora */}
           <div 
             className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs z-0" 
-            onClick={() => setIsOpen(false)} 
+            onClick={() => {
+              setIsOpen(false);
+              setShowConfigMenu(false);
+            }} 
             aria-hidden="true"
           />
-          {/* Card do Popover suspenso no topo da tela com máxima elevação */}
           <div className="relative z-10 w-full max-w-md mx-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh] animate-scale-in">
             {renderPopoverContent()}
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Modal de Confirmação de Limpeza de Histórico do Banco */}
+      {showConfirmClearModal && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[1000000] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
+          <div className="relative w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-2xl text-center space-y-3">
+            <div className="w-12 h-12 rounded-2xl bg-rose-500/10 text-rose-500 mx-auto flex items-center justify-center">
+              <AlertTriangle size={24} />
+            </div>
+            <h3 className="text-base font-black text-slate-900 dark:text-white">
+              Limpar Histórico de Notificações?
+            </h3>
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              Esta ação removerá todas as notificações do banco de dados deste módulo. O histórico de <strong>LOGS</strong> e os apontamentos de goteiras continuarão <strong>100% preservados e intactos</strong>.
+            </p>
+            <div className="flex items-center justify-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowConfirmClearModal(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmarLimpezaTotal}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black shadow-md cursor-pointer"
+              >
+                Sim, Limpar Banco
+              </button>
+            </div>
           </div>
         </div>,
         document.body

@@ -220,14 +220,14 @@ export const NovaGoteiraModal: React.FC<NovaGoteiraModalProps> = ({
               <CheckCircle2 size={38} className="animate-bounce" />
             </div>
             <div className="space-y-1.5 max-w-sm">
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
-                Goteira salva com sucesso
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-xs">
+                Goteira salva com sucesso.
               </span>
-              <h3 className="text-lg font-black text-slate-900 dark:text-white pt-1">
-                Adicionar nova goteira?
+              <h3 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white pt-2">
+                Deseja adicionar outra goteira?
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Registro #{ultimoIdCadastrado} gravado com sucesso.
+                Goteira #{ultimoIdCadastrado} registrada com sucesso no sistema.
               </p>
             </div>
             <div className="flex items-center justify-center gap-3 pt-2 w-full max-w-xs">

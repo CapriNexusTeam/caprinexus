@@ -29,9 +29,6 @@ interface GoteirasSugestoesTabProps {
   onBatchDeleteSugestoes: (ids: string[]) => Promise<void>;
   isLoading?: boolean;
   onRegistrarLog?: (acao: GoteiraLogAcao, titulo: string, id?: string, detalhes?: any) => Promise<void>;
-  isNovaModalOpen?: boolean;
-  onOpenNovaModal?: () => void;
-  onCloseNovaModal?: () => void;
 }
 
 // Áreas reais do módulo para o campo "Onde se Aplica" (Item 11)
@@ -85,33 +82,11 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
   onDeleteSugestao,
   onBatchDeleteSugestoes,
   isLoading = false,
-  onRegistrarLog,
-  isNovaModalOpen,
-  onOpenNovaModal,
-  onCloseNovaModal
+  onRegistrarLog
 }) => {
   const { notify } = useNotify();
   const { user } = useAuth();
   const currentUserName = user?.username || user?.email || 'Operador';
-
-  // Controle de abertura do Modal de Nova Sugestão (Item 7 e Item 11)
-  const [internalNovaModalOpen, setInternalNovaModalOpen] = useState(false);
-  const isModalOpen = isNovaModalOpen !== undefined ? isNovaModalOpen : internalNovaModalOpen;
-
-  const handleOpenModal = () => {
-    if (onOpenNovaModal) onOpenNovaModal();
-    setInternalNovaModalOpen(true);
-  };
-
-  const handleCloseModal = () => {
-    if (onCloseNovaModal) onCloseNovaModal();
-    setInternalNovaModalOpen(false);
-  };
-
-  // Formulário de Nova Sugestão
-  const [sugestaoTexto, setSugestaoTexto] = useState('');
-  const [ondeSeAplica, setOndeSeAplica] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Estados de Filtro e Pesquisa (Item 9)
   const [searchTerm, setSearchTerm] = useState('');
@@ -123,16 +98,6 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
   const [editTexto, setEditTexto] = useState('');
   const [editOndeSeAplica, setEditOndeSeAplica] = useState('');
 
-  // Modal de Confirmação de Exclusão
-  const [deleteConfirmModal, setDeleteConfirmModal] = useState<{
-    isOpen: boolean;
-    tipo: 'single' | 'batch' | 'limpar_aplicadas';
-    targetId?: string;
-    targetTitle?: string;
-  }>({
-    isOpen: false,
-    tipo: 'single'
-  });
 
   // Modal de Senha Mestre de Autorização
   const [senhaModalConfig, setSenhaModalConfig] = useState<{
@@ -154,79 +119,19 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
     return itemAuthor === cur;
   };
 
-  // Envio de Nova Sugestão no Pop-up (Item 7 e 11)
-  const handleCriarSugestao = async (e: React.FormEvent) => {
-    e.preventDefault();
 
-    if (!sugestaoTexto.trim()) {
-      notify.warning('Por favor, escreva a sugestão ou melhoria.');
-      return;
-    }
-
-    try {
-      setIsSubmitting(true);
-      const now = new Date();
-      const dia = String(now.getDate()).padStart(2, '0');
-      const mes = String(now.getMonth() + 1).padStart(2, '0');
-      const ano = now.getFullYear();
-      const horas = String(now.getHours()).padStart(2, '0');
-      const minutos = String(now.getMinutes()).padStart(2, '0');
-
-      const dataFormatada = `${dia}/${mes}/${ano}`;
-      const horaFormatada = `${horas}:${minutos}`;
-      const dataHoraIso = now.toISOString();
-
-      const novaSugestao: Omit<GoteiraSugestao, 'id'> & { id?: string } = {
-        sugestao: sugestaoTexto.trim(),
-        ondeSeAplica: ondeSeAplica.trim() || 'Geral do Módulo',
-        status: 'PENDENTE',
-        criadoPor: currentUserName,
-        data: dataFormatada,
-        hora: horaFormatada,
-        dataHoraIso
-      };
-
-      await onAddSugestao(novaSugestao);
-
-      if (onRegistrarLog) {
-        await onRegistrarLog(
-          'SUGESTAO',
-          'Sugestão criada',
-          undefined,
-          `Sugestão: "${sugestaoTexto.trim().substring(0, 50)}..." | Onde: ${novaSugestao.ondeSeAplica}`
-        );
-      }
-
-      setSugestaoTexto('');
-      setOndeSeAplica('');
-      handleCloseModal();
-      notify.success('Sugestão registrada com sucesso!');
-    } catch (err: any) {
-      console.error('Erro ao enviar sugestão:', err);
-      notify.error(`Erro ao registrar sugestão: ${err.message || 'Falha de conexão'}`);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  // Abrir Modal de Edição
+  // Abrir Modal de Edição (Exigir obrigatoriamente a senha mestra para editar)
   const handleAbrirEdicao = (item: GoteiraSugestao) => {
-    if (podeEditar(item)) {
-      setEditingSugestao(item);
-      setEditTexto(item.sugestao);
-      setEditOndeSeAplica(item.ondeSeAplica);
-    } else {
-      setSenhaModalConfig({
-        isOpen: true,
-        acaoNome: `Editar Sugestão #${item.id}`,
-        descricao: 'Cada usuário pode editar sua própria sugestão. Para editar a de outro colaborador, informe a senha do módulo.',
-        onSuccess: () => {
-          setEditingSugestao(item);
-          setEditTexto(item.sugestao);
-          setEditOndeSeAplica(item.ondeSeAplica);
-        }
-      });
-    }
+    setSenhaModalConfig({
+      isOpen: true,
+      acaoNome: `Editar Sugestão #${item.id}`,
+      descricao: 'Informe a senha de autorização do módulo para editar os dados desta sugestão.',
+      onSuccess: () => {
+        setEditingSugestao(item);
+        setEditTexto(item.sugestao);
+        setEditOndeSeAplica(item.ondeSeAplica);
+      }
+    });
   };
 
   // Salvar Edição
@@ -286,78 +191,89 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
     }
   };
 
-  // Confirmar Exclusão Individual
-  const handleConfirmarExcluirIndividual = async () => {
-    if (!deleteConfirmModal.targetId) return;
-    const id = deleteConfirmModal.targetId;
-
-    try {
-      await onDeleteSugestao(id);
-      if (onRegistrarLog) {
-        await onRegistrarLog(
-          'SUGESTAO',
-          'Registro excluído',
-          id,
-          `Sugestão #${id} removida do sistema`
-        );
+  // Exclusão Individual com Senha Obrigatória
+  const handleSolicitarExcluirIndividual = (item: GoteiraSugestao) => {
+    setSenhaModalConfig({
+      isOpen: true,
+      acaoNome: `Excluir Sugestão #${item.id}`,
+      descricao: 'Informe a senha de autorização do módulo para excluir esta sugestão.',
+      onSuccess: async () => {
+        try {
+          await onDeleteSugestao(item.id);
+          if (onRegistrarLog) {
+            await onRegistrarLog(
+              'SUGESTAO',
+              'Registro excluído',
+              item.id,
+              `Sugestão #${item.id} removida do sistema`
+            );
+          }
+          setSelectedIds(prev => prev.filter(x => x !== item.id));
+          notify.success('Sugestão excluída com sucesso!');
+        } catch (err: any) {
+          notify.error(`Erro ao excluir: ${err.message}`);
+        }
       }
-      setSelectedIds(prev => prev.filter(x => x !== id));
-      notify.success('Sugestão excluída com sucesso!');
-    } catch (err: any) {
-      notify.error(`Erro ao excluir: ${err.message}`);
-    } finally {
-      setDeleteConfirmModal({ isOpen: false, tipo: 'single' });
-    }
+    });
   };
 
-  // Confirmar Exclusão em Lote
-  const handleConfirmarExcluirLote = async () => {
+  // Exclusão em Lote com Senha Obrigatória
+  const handleSolicitarExcluirLote = () => {
     if (selectedIds.length === 0) return;
-    try {
-      await onBatchDeleteSugestoes(selectedIds);
-      if (onRegistrarLog) {
-        await onRegistrarLog(
-          'SUGESTAO',
-          'Registro excluído',
-          undefined,
-          `Exclusão em lote de ${selectedIds.length} sugestões`
-        );
+    setSenhaModalConfig({
+      isOpen: true,
+      acaoNome: `Excluir ${selectedIds.length} sugestões`,
+      descricao: `Informe a senha de autorização do módulo para excluir as ${selectedIds.length} sugestões selecionadas.`,
+      onSuccess: async () => {
+        try {
+          await onBatchDeleteSugestoes(selectedIds);
+          if (onRegistrarLog) {
+            await onRegistrarLog(
+              'SUGESTAO',
+              'Registro excluído',
+              undefined,
+              `Exclusão em lote de ${selectedIds.length} sugestões`
+            );
+          }
+          notify.success(`${selectedIds.length} sugestões excluídas.`);
+          setSelectedIds([]);
+        } catch (err: any) {
+          notify.error(`Erro ao excluir em lote: ${err.message}`);
+        }
       }
-      notify.success(`${selectedIds.length} sugestões excluídas.`);
-      setSelectedIds([]);
-    } catch (err: any) {
-      notify.error(`Erro ao excluir em lote: ${err.message}`);
-    } finally {
-      setDeleteConfirmModal({ isOpen: false, tipo: 'batch' });
-    }
+    });
   };
 
-  // Limpar Todas as Sugestões Aplicadas
-  const handleConfirmarLimparAplicadas = async () => {
+  // Limpar Todas as Sugestões Aplicadas com Senha Obrigatória
+  const handleSolicitarLimparAplicadas = () => {
     const aplicadasIds = sugestoes.filter(s => s.status === 'APLICADO').map(s => s.id);
     if (aplicadasIds.length === 0) {
       notify.info('Nenhuma sugestão com status APLICADO para limpar.');
-      setDeleteConfirmModal({ isOpen: false, tipo: 'limpar_aplicadas' });
       return;
     }
 
-    try {
-      await onBatchDeleteSugestoes(aplicadasIds);
-      if (onRegistrarLog) {
-        await onRegistrarLog(
-          'SUGESTAO',
-          'Registro excluído',
-          undefined,
-          `${aplicadasIds.length} sugestões aplicadas foram limpas`
-        );
+    setSenhaModalConfig({
+      isOpen: true,
+      acaoNome: `Limpar ${aplicadasIds.length} sugestões aplicadas`,
+      descricao: 'Informe a senha de autorização do módulo para excluir definitivamente as sugestões aplicadas.',
+      onSuccess: async () => {
+        try {
+          await onBatchDeleteSugestoes(aplicadasIds);
+          if (onRegistrarLog) {
+            await onRegistrarLog(
+              'SUGESTAO',
+              'Registro excluído',
+              undefined,
+              `${aplicadasIds.length} sugestões aplicadas foram limpas`
+            );
+          }
+          setSelectedIds(prev => prev.filter(x => !aplicadasIds.includes(x)));
+          notify.success(`${aplicadasIds.length} sugestões aplicadas foram limpas com sucesso!`);
+        } catch (err: any) {
+          notify.error(`Erro ao limpar sugestões: ${err.message}`);
+        }
       }
-      setSelectedIds(prev => prev.filter(x => !aplicadasIds.includes(x)));
-      notify.success(`${aplicadasIds.length} sugestões aplicadas foram limpas com sucesso!`);
-    } catch (err: any) {
-      notify.error(`Erro ao limpar sugestões: ${err.message}`);
-    } finally {
-      setDeleteConfirmModal({ isOpen: false, tipo: 'limpar_aplicadas' });
-    }
+    });
   };
 
   // Filtragem e Busca (Item 9: texto, onde se aplica, autor, data)
@@ -505,13 +421,7 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
           {selectedIds.length > 0 && (
             <button
               type="button"
-              onClick={() => {
-                setDeleteConfirmModal({
-                  isOpen: true,
-                  tipo: 'batch',
-                  targetTitle: `${selectedIds.length} sugestões selecionadas`
-                });
-              }}
+              onClick={handleSolicitarExcluirLote}
               className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 hover:bg-rose-100 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
             >
               <Trash2 size={13} />
@@ -523,15 +433,9 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
           {totalAplicadas > 0 && (
             <button
               type="button"
-              onClick={() => {
-                setDeleteConfirmModal({
-                  isOpen: true,
-                  tipo: 'limpar_aplicadas',
-                  targetTitle: `todas as ${totalAplicadas} sugestões aplicadas`
-                });
-              }}
+              onClick={handleSolicitarLimparAplicadas}
               className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
-              title="Limpar sugestões já implementadas"
+              title="Limpar sugestões já implementadas (Requer Senha)"
             >
               <Trash2 size={13} className="text-slate-400" />
               <span>Limpar Tratadas</span>
@@ -686,15 +590,8 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              setDeleteConfirmModal({
-                                isOpen: true,
-                                tipo: 'single',
-                                targetId: s.id,
-                                targetTitle: `sugestão de ${s.criadoPor}`
-                              });
-                            }}
-                            title="Excluir sugestão"
+                            onClick={() => handleSolicitarExcluirIndividual(s)}
+                            title="Excluir sugestão (Requer Senha)"
                             className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
                           >
                             <Trash2 size={13} />
@@ -770,15 +667,8 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setDeleteConfirmModal({
-                          isOpen: true,
-                          tipo: 'single',
-                          targetId: s.id,
-                          targetTitle: `sugestão de ${s.criadoPor}`
-                        });
-                      }}
-                      className="px-2 py-0.5 rounded-lg text-xs font-semibold bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center gap-1"
+                      onClick={() => handleSolicitarExcluirIndividual(s)}
+                      className="px-2 py-0.5 rounded-lg text-xs font-semibold bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center gap-1 cursor-pointer"
                     >
                       <Trash2 size={11} />
                       Excluir
@@ -790,117 +680,6 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
           )}
         </div>
       </div>
-
-      {/* ========================================================================= */}
-      {/* 4. POP-UP DE NOVA SUGESTÃO (Item 7 e Item 11) */}
-      {/* ========================================================================= */}
-      {isModalOpen && (
-        <div 
-          className="fixed inset-0 z-[100000] flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-sm animate-fade-in"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) handleCloseModal();
-          }}
-          role="dialog"
-          aria-modal="true"
-        >
-          <div 
-            className="relative w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Cabeçalho do Pop-up (Item 11: REGISTRE NOVA SUGESTÃO OU MELHORIA, sem canal direto, sem registrado como) */}
-            <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20">
-                  <Lightbulb size={20} />
-                </div>
-                <h3 className="text-sm sm:text-base font-black tracking-wide text-slate-900 dark:text-white uppercase">
-                  REGISTRE NOVA SUGESTÃO OU MELHORIA
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={handleCloseModal}
-                className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {/* Formulário no Pop-up (Item 11) */}
-            <form onSubmit={handleCriarSugestao} className="p-5 sm:p-6 space-y-4 overflow-y-auto custom-scrollbar flex-1">
-              {/* Campo 1: Sugestão / Ideia / Melhoria (com exemplo de preenchimento mantido) */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Sugestão / Ideia / Melhoria <span className="text-rose-500">*</span>
-                </label>
-                <textarea
-                  rows={4}
-                  value={sugestaoTexto}
-                  onChange={(e) => setSugestaoTexto(e.target.value)}
-                  placeholder="Ex: Preciso que seja adicionada uma opção para registrar o tipo de telha na aba Registro..."
-                  required
-                  autoFocus
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs sm:text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/30 focus:border-cyan-500 transition resize-y min-h-[90px]"
-                />
-              </div>
-
-              {/* Campo 2: Onde se Aplica (com atalhos rápidos das áreas reais) */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Onde se Aplica
-                </label>
-                <input
-                  type="text"
-                  value={ondeSeAplica}
-                  onChange={(e) => setOndeSeAplica(e.target.value)}
-                  placeholder="Ex: Painel de Análise, Registro de Goteiras, Pluviometria e Clima..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs sm:text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/30 focus:border-cyan-500 transition"
-                />
-
-                {/* Atalhos Rápidos das Áreas Reais do Módulo (Item 11) */}
-                <div className="mt-2.5 flex items-center gap-1.5 flex-wrap">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-0.5">
-                    Atalhos:
-                  </span>
-                  {ONDE_SE_APLICA_PRESETS.map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setOndeSeAplica(preset)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer border ${
-                        ondeSeAplica === preset
-                          ? 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border-cyan-500/40 ring-1 ring-cyan-500/30 font-bold'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
-                      }`}
-                    >
-                      {preset}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Botões de Ação do Pop-up */}
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={handleCloseModal}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting || !sugestaoTexto.trim()}
-                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-black text-xs shadow-md shadow-cyan-600/20 active:scale-95 transition-all flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  <Send size={13} />
-                  <span>{isSubmitting ? 'Enviando...' : 'Enviar Sugestão'}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* ========================================================================= */}
       {/* 5. MODAL DE EDIÇÃO DE SUGESTÃO */}
@@ -970,44 +749,6 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* 6. MODAL DE CONFIRMAÇÃO DE EXCLUSÃO */}
-      {/* ========================================================================= */}
-      {deleteConfirmModal.isOpen && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
-          <div className="relative w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-2xl text-center space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-rose-500/10 text-rose-500 mx-auto flex items-center justify-center">
-              <AlertCircle size={24} />
-            </div>
-            <h3 className="text-base font-black text-slate-900 dark:text-white">
-              Confirmar Exclusão
-            </h3>
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              Deseja realmente excluir {deleteConfirmModal.targetTitle || 'este registro'}? Esta ação não pode ser desfeita.
-            </p>
-            <div className="flex items-center justify-center gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setDeleteConfirmModal({ isOpen: false, tipo: 'single' })}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (deleteConfirmModal.tipo === 'single') handleConfirmarExcluirIndividual();
-                  else if (deleteConfirmModal.tipo === 'batch') handleConfirmarExcluirLote();
-                  else if (deleteConfirmModal.tipo === 'limpar_aplicadas') handleConfirmarLimparAplicadas();
-                }}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black shadow-md cursor-pointer"
-              >
-                Sim, Excluir
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Modal de Senha Mestre de Autorização */}
       <GoteirasSenhaModal

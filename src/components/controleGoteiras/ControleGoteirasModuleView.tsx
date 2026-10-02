@@ -18,7 +18,7 @@ import { ModuleTabNav, TabItem } from '../ModuleTabNav';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
-import { GoteiraRecord, GoteiraStatus, PluviometroRegistro, GoteiraLog, GoteiraLogAcao, GoteiraSugestao } from './types';
+import { GoteiraRecord, GoteiraStatus, PluviometroRegistro, GoteiraLog, GoteiraLogAcao, GoteiraSugestao, GoteiraNotificacaoItem } from './types';
 import { DEFAULT_GOTEIRAS_RECORDS, DEFAULT_PLUVIOMETRO_REGISTROS } from './mockData';
 
 // Tabs
@@ -31,6 +31,7 @@ import { GoteirasLogsTab } from './tabs/GoteirasLogsTab';
 // Modais e Componentes
 import { NovaGoteiraModal } from './components/NovaGoteiraModal';
 import { NovoRegistroChuvaModal } from './components/NovoRegistroChuvaModal';
+import { NovaSugestaoModal } from './components/NovaSugestaoModal';
 import { ImportarGoteirasExcelModal } from './components/ImportarGoteirasExcelModal';
 import { GoteirasNotificacoesPopover } from './components/GoteirasNotificacoesPopover';
 
@@ -125,6 +126,18 @@ export const ControleGoteirasModuleView: React.FC = () => {
     initialData: []
   });
 
+  // Sincronização em tempo real das Notificações do Módulo no Firestore
+  const {
+    data: notificacoesDb,
+    addDoc: addNotificacaoDoc,
+    deleteDoc: deleteNotificacaoDoc,
+    batchDelete: batchDeleteNotificacoes
+  } = useFirestoreCollection<GoteiraNotificacaoItem>('controle_goteiras_notificacoes', {
+    orderByField: 'timestamp',
+    orderDirection: 'desc',
+    initialData: []
+  });
+
   // Sanitização retroativa: substituição de 'usuário do sistema Telos' / 'Sistema TALOS' pelo usuário logado atual
   const records = useMemo(() => {
     return rawRecords.map(r => {
@@ -195,6 +208,56 @@ export const ControleGoteirasModuleView: React.FC = () => {
     }
   };
 
+  // Helper para disparar notificações no Firestore (independente do Log) com suporte opcional a Desktop
+  const dispararNotificacao = async (
+    tipo: 'SUGESTAO' | 'GOTEIRA' | 'CHUVA' | 'EVENTO',
+    titulo: string,
+    detalhes: string,
+    targetTab?: GoteirasTabKey,
+    subdetalhes?: string
+  ) => {
+    try {
+      const now = new Date();
+      const id = `NOTIF-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+      const notifItem: GoteiraNotificacaoItem = {
+        id,
+        tipo,
+        titulo,
+        detalhes,
+        subdetalhes,
+        dataHora: `${now.toLocaleDateString('pt-BR')} — ${now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`,
+        timestamp: Date.now(),
+        targetTab: targetTab || 'painel_analise',
+        lida: false,
+        criadoEm: now.toISOString()
+      };
+      await addNotificacaoDoc(notifItem, id);
+
+      // Disparar notificação nativa do Desktop se habilitada pelo usuário no menu de configurações
+      try {
+        const configRaw = localStorage.getItem('capri_nexus_notif_config_goteiras');
+        let desktopPermitido = false;
+        if (configRaw) {
+          try {
+            desktopPermitido = JSON.parse(configRaw)?.permitirDesktop === true;
+          } catch {}
+        }
+        if (desktopPermitido && typeof window !== 'undefined' && 'Notification' in window) {
+          if (Notification.permission === 'granted') {
+            new Notification(`[Capri Nexus] ${titulo}`, {
+              body: detalhes,
+              icon: '/favicon.ico'
+            });
+          }
+        }
+      } catch (errDesktop) {
+        console.warn('Erro ao disparar notificação desktop:', errDesktop);
+      }
+    } catch (e) {
+      console.warn('Não foi possível gravar notificação no Firestore:', e);
+    }
+  };
+
   // Lista de locais e técnicos sugeridos extraídos dos dados existentes
   const locaisSugeridos = useMemo(() => {
     const set = new Set<string>();
@@ -232,6 +295,8 @@ export const ControleGoteirasModuleView: React.FC = () => {
           { anterior: editingRecord, novo: data }
         );
         notify.success('Registro de goteira atualizado com sucesso!');
+        setEditingRecord(null);
+        setIsNovoModalOpen(false);
       } else {
         // Criar
         const nextNum = records.reduce((max, r) => {
@@ -252,10 +317,17 @@ export const ControleGoteirasModuleView: React.FC = () => {
           newId,
           { ...data }
         );
+        await dispararNotificacao(
+          'GOTEIRA',
+          'Nova Goteira Cadastrada',
+          `Goteira #${newId} em ${data.localRua}${data.numeroTerca ? ` (Terça ${data.numeroTerca})` : ''}`,
+          'registro_goteiras',
+          data.quadradoPosicao ? `Posição: ${data.quadradoPosicao}` : undefined
+        );
         notify.success(`Goteira ${newId} cadastrada com sucesso!`);
+        // NÃO fechar o modal aqui. NovaGoteiraModal exibe o prompt de cadastro sequencial:
+        // "Goteira salva com sucesso." -> "Deseja adicionar outra goteira?" [SIM | NÃO]
       }
-      setEditingRecord(null);
-      setIsNovoModalOpen(false);
     } catch (err: any) {
       console.error('Erro ao salvar goteira:', err);
       notify.error(`Erro ao salvar: ${err.message || 'Falha na conexão com banco de dados'}`);
@@ -365,6 +437,12 @@ export const ControleGoteirasModuleView: React.FC = () => {
         id: newId
       }, newId);
       await registrarLog('PLUVIOMETRO', `Medição pluviométrica de ${registro.volumeMm} mm em ${registro.data}`, newId);
+      await dispararNotificacao(
+        'CHUVA',
+        'Novo Registro Pluviométrico',
+        `Medição de ${registro.volumeMm} mm apontada em ${registro.data}`,
+        'registro_goteiras'
+      );
       notify.success(`Apontamento pluviométrico de ${registro.volumeMm} mm registrado com sucesso!`);
     } catch (err: any) {
       console.error('Erro ao adicionar medição pluviométrica:', err);
@@ -434,6 +512,13 @@ export const ControleGoteirasModuleView: React.FC = () => {
         ...sugestao,
         id: newId
       }, newId);
+      await dispararNotificacao(
+        'SUGESTAO',
+        'Nova Sugestão Registrada',
+        sugestao.sugestao ? `"${sugestao.sugestao.substring(0, 45)}..."` : 'Nova melhoria cadastrada',
+        'sugestoes',
+        sugestao.ondeSeAplica ? `Onde: ${sugestao.ondeSeAplica}` : undefined
+      );
     } catch (err: any) {
       console.error('Erro ao adicionar sugestão:', err);
       throw err;
@@ -464,6 +549,31 @@ export const ControleGoteirasModuleView: React.FC = () => {
     } catch (err: any) {
       console.error('Erro ao excluir lote de sugestões:', err);
       throw err;
+    }
+  };
+
+  // Handlers para Notificações do Módulo (Remoção individual e Limpeza total)
+  const handleDeleteNotificacao = async (id: string) => {
+    try {
+      await deleteNotificacaoDoc(id);
+      notify.success('Notificação removida com sucesso!');
+    } catch (err: any) {
+      notify.error(`Erro ao remover notificação: ${err.message}`);
+    }
+  };
+
+  const handleClearNotificacoes = async () => {
+    try {
+      if (notificacoesDb.length > 0) {
+        const ids = notificacoesDb.map(n => n.id);
+        const chunkSize = 400;
+        for (let i = 0; i < ids.length; i += chunkSize) {
+          await batchDeleteNotificacoes(ids.slice(i, i + chunkSize));
+        }
+      }
+      notify.success('Histórico de notificações limpo com sucesso!');
+    } catch (err: any) {
+      notify.error(`Erro ao limpar notificações: ${err.message}`);
     }
   };
 
@@ -531,10 +641,13 @@ export const ControleGoteirasModuleView: React.FC = () => {
               Navegação
             </span>
             <GoteirasNotificacoesPopover
+              notificacoesDb={notificacoesDb}
               sugestoes={rawSugestoes}
               recordsGoteiras={records}
               ultimosRegistrosPluv={registrosPluv}
               logs={logsData}
+              onDeleteNotificacao={handleDeleteNotificacao}
+              onClearNotificacoes={handleClearNotificacoes}
               onNavigateToTab={(tabKey) => {
                 setActiveTab(tabKey);
               }}
@@ -590,10 +703,13 @@ export const ControleGoteirasModuleView: React.FC = () => {
             themeColor="cyan"
             extraActions={
               <GoteirasNotificacoesPopover
+                notificacoesDb={notificacoesDb}
                 sugestoes={rawSugestoes}
                 recordsGoteiras={records}
                 ultimosRegistrosPluv={registrosPluv}
                 logs={logsData}
+                onDeleteNotificacao={handleDeleteNotificacao}
+                onClearNotificacoes={handleClearNotificacoes}
                 onNavigateToTab={(tabKey) => {
                   setActiveTab(tabKey);
                 }}
@@ -709,9 +825,6 @@ export const ControleGoteirasModuleView: React.FC = () => {
               onBatchDeleteSugestoes={handleBatchDeleteSugestoes}
               isLoading={isLoadingSugestoes}
               onRegistrarLog={registrarLog}
-              isNovaModalOpen={isNovaSugestaoModalOpen}
-              onOpenNovaModal={() => setIsNovaSugestaoModalOpen(true)}
-              onCloseNovaModal={() => setIsNovaSugestaoModalOpen(false)}
             />
           )}
 
@@ -774,7 +887,6 @@ export const ControleGoteirasModuleView: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setIsPainelMenuOpen(false);
-                    setActiveTab('sugestoes');
                     setIsNovaSugestaoModalOpen(true);
                   }}
                   className="w-full px-3 py-2 text-left rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-amber-50 dark:hover:bg-amber-950/40 hover:text-amber-600 dark:hover:text-amber-400 transition flex items-center gap-2 cursor-pointer"
@@ -848,6 +960,13 @@ export const ControleGoteirasModuleView: React.FC = () => {
         onClose={() => setIsNovoChuvaModalOpen(false)}
         onSave={handleAddPluv}
         proximoNumero={registrosPluv.length + 1}
+      />
+
+      <NovaSugestaoModal
+        isOpen={isNovaSugestaoModalOpen}
+        onClose={() => setIsNovaSugestaoModalOpen(false)}
+        onSave={handleAddSugestao}
+        onRegistrarLog={registrarLog}
       />
 
       <ImportarGoteirasExcelModal
