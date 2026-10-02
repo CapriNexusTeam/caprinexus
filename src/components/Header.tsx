@@ -99,38 +99,8 @@ const Header: React.FC<HeaderProps> = ({
                 </button>
             </div>
 
-            {/* Right Side: Notificações + Seletor de Temas + Menu do Usuário (Alterar Senha / Perfil) */}
+            {/* Right Side: Seletor de Temas + Menu do Usuário (Alterar Senha / Perfil) */}
             <div className="flex items-center gap-2 sm:gap-2.5 pointer-events-auto">
-                {/* 1. Botão de Notificações */}
-                <button 
-                    type="button"
-                    onClick={(e) => { e.preventDefault(); toggleNotificationPanel(); }} 
-                    className={`group flex items-center gap-2 px-3 py-1.5 rounded-full transition-all cursor-pointer font-medium text-xs border ${
-                        isWelcome 
-                            ? 'bg-slate-900/60 hover:bg-slate-800/80 text-white border-white/15 hover:border-amber-400/40 shadow-sm' 
-                            : 'bg-slate-100/90 hover:bg-slate-200/90 dark:bg-slate-800/80 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 shadow-xs'
-                    }`} 
-                    title="Notificações do Sistema"
-                    aria-label="Notificações do Sistema"
-                >
-                    <Bell 
-                        size={16} 
-                        className={`transition-transform group-hover:scale-110 ${
-                            unreadNotificationCount > 0 
-                                ? 'text-amber-500 dark:text-amber-400 fill-amber-500/20' 
-                                : 'text-slate-500 dark:text-slate-400'
-                        }`} 
-                    />
-                    <span 
-                        className={`inline-flex items-center justify-center px-1.5 py-0.5 text-[11px] font-bold rounded-full transition-colors ${
-                            unreadNotificationCount > 0
-                                ? 'bg-red-500 text-white min-w-[18px] shadow-xs'
-                                : 'text-slate-400 dark:text-slate-500 bg-slate-200/70 dark:bg-slate-700/60 px-2'
-                        }`}
-                    >
-                        {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
-                    </span>
-                </button>
 
                 {/* 2. Menu Seletor de Temas */}
                 <div className="relative" ref={themeMenuRef}>

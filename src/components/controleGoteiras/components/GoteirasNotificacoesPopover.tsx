@@ -1,7 +1,7 @@
 // src/components/controleGoteiras/components/GoteirasNotificacoesPopover.tsx
-// Componente de Notificações Exclusivas do Módulo de Pluviometria e Goteiras
+// Componente de Notificações Exclusivas do Módulo de Pluviometria e Goteiras com Controle Individual por Usuário
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { 
   Bell, 
   Lightbulb, 
@@ -9,31 +9,71 @@ import {
   Clock, 
   ChevronRight, 
   X, 
-  Sparkles,
-  CloudRain,
+  CloudRain, 
+  Droplets,
   Layers,
-  ArrowRight
+  Check,
+  CheckCheck
 } from 'lucide-react';
-import { GoteiraSugestao, PluviometroRegistro } from '../types';
+import { GoteiraSugestao, GoteiraRecord, PluviometroRegistro, GoteiraLog } from '../types';
+import { useAuth } from '../../../context/AuthContext';
 
-interface GoteirasNotificacoesPopoverProps {
+export interface GoteirasNotificacoesPopoverProps {
   sugestoes: GoteiraSugestao[];
+  recordsGoteiras?: GoteiraRecord[];
   recordsGoteirasCount?: number;
   goteirasPendentesCount?: number;
   ultimosRegistrosPluv?: PluviometroRegistro[];
+  logs?: GoteiraLog[];
   onNavigateToTab: (tabId: 'painel_analise' | 'registro_goteiras' | 'sugestoes' | 'logs') => void;
 }
 
+interface ModuleNotification {
+  id: string;
+  tipo: 'SUGESTAO' | 'GOTEIRA' | 'CHUVA' | 'EVENTO';
+  titulo: string;
+  detalhes: string;
+  subdetalhes?: string;
+  dataHora: string;
+  timestamp: number;
+  targetTab: 'painel_analise' | 'registro_goteiras' | 'sugestoes' | 'logs';
+}
+
 export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverProps> = ({
-  sugestoes,
-  goteirasPendentesCount = 0,
+  sugestoes = [],
+  recordsGoteiras = [],
   ultimosRegistrosPluv = [],
+  logs = [],
   onNavigateToTab
 }) => {
+  const { user } = useAuth();
+  const currentUserId = user?.id || user?.email || user?.username || 'usuario_padrao';
+
   const [isOpen, setIsOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
 
-  // Fecha ao clicar fora
+  // Armazenamento individual de IDs lidos no LocalStorage por usuário (Item 17)
+  const storageKey = `capri_nexus_read_notifs_goteiras_${currentUserId.replace(/[^a-zA-Z0-9_]/g, '_')}`;
+
+  const [readIds, setReadIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Salva no LocalStorage sempre que a lista de lidas mudar
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(readIds));
+    } catch (e) {
+      console.warn('Erro ao salvar leituras no localStorage:', e);
+    }
+  }, [readIds, storageKey]);
+
+  // Fecha o popover ao clicar fora
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) {
@@ -48,12 +88,86 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
     };
   }, [isOpen]);
 
-  // Sugestões pendentes e aplicadas recentes
-  const pendentes = sugestoes.filter(s => s.status === 'PENDENTE');
-  const aplicadas = sugestoes.filter(s => s.status === 'APLICADO').slice(0, 3);
+  // Construção consolidada de notificações EXCLUSIVAS do módulo (Item 16 e 18)
+  const notifications = useMemo<ModuleNotification[]>(() => {
+    const list: ModuleNotification[] = [];
 
-  // Total de itens que requerem atenção
-  const totalAtencao = pendentes.length;
+    // 1. Sugestões do módulo
+    sugestoes.forEach((s) => {
+      const isPendente = s.status === 'PENDENTE';
+      const ts = s.dataHoraIso ? new Date(s.dataHoraIso).getTime() : Date.now();
+
+      list.push({
+        id: `sug_${s.id}`,
+        tipo: 'SUGESTAO',
+        titulo: isPendente ? 'Sugestão Pendente' : 'Nova Sugestão',
+        detalhes: s.sugestao,
+        subdetalhes: `Onde se Aplica: ${s.ondeSeAplica || 'Geral'} | Por: ${s.criadoPor || 'Colaborador'}`,
+        dataHora: `${s.data} ${s.hora ? `às ${s.hora}` : ''}`.trim(),
+        timestamp: isNaN(ts) ? Date.now() : ts,
+        targetTab: 'sugestoes'
+      });
+    });
+
+    // 2. Apontamentos recentes de chuva
+    ultimosRegistrosPluv.slice(0, 5).forEach((p) => {
+      const ts = p.criadoEm ? new Date(p.criadoEm).getTime() : Date.now();
+      list.push({
+        id: `pluv_${p.id}`,
+        tipo: 'CHUVA',
+        titulo: `Novo Apontamento de Chuva (${p.volumeMm} mm)`,
+        detalhes: p.observacoes ? `Observação: ${p.observacoes}` : `Medição de ${p.volumeMm} mm no pluviômetro`,
+        subdetalhes: `Data: ${p.data}${p.hora ? ` | Hora: ${p.hora}` : ''}`,
+        dataHora: p.data,
+        timestamp: isNaN(ts) ? Date.now() : ts,
+        targetTab: 'registro_goteiras'
+      });
+    });
+
+    // 3. Goteiras recentes ou pendentes
+    recordsGoteiras.slice(0, 8).forEach((r) => {
+      const ts = r.criadoEm ? new Date(r.criadoEm).getTime() : Date.now() - 100000;
+      list.push({
+        id: `got_${r.id}`,
+        tipo: 'GOTEIRA',
+        titulo: `Goteira #${r.id} (${r.status})`,
+        detalhes: `Local: ${r.localRua || 'Galpão'}${r.numeroTerca ? ` | Terça ${r.numeroTerca}` : ''}`,
+        subdetalhes: `Prioridade: ${r.prioridade} | Posição: ${r.quadradoPosicao || '-'}`,
+        dataHora: r.dataVerificacao || 'Recente',
+        timestamp: isNaN(ts) ? Date.now() : ts,
+        targetTab: 'registro_goteiras'
+      });
+    });
+
+    // Ordenação decrescente: mais recentes primeiro
+    return list.sort((a, b) => b.timestamp - a.timestamp);
+  }, [sugestoes, ultimosRegistrosPluv, recordsGoteiras]);
+
+  // Contagem de Não Lidas individual para este usuário (Item 17 e 18)
+  const unreadCount = useMemo(() => {
+    return notifications.filter(n => !readIds.includes(n.id)).length;
+  }, [notifications, readIds]);
+
+  // Marcar uma como lida
+  const handleMarkAsRead = (id: string, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    if (!readIds.includes(id)) {
+      setReadIds(prev => [...prev, id]);
+    }
+  };
+
+  // Marcar todas como lidas
+  const handleMarkAllAsRead = () => {
+    const allIds = notifications.map(n => n.id);
+    setReadIds(allIds);
+  };
+
+  // Abrir notificação: marca como lida e navega para a aba correta
+  const handleNotificationClick = (item: ModuleNotification) => {
+    handleMarkAsRead(item.id);
+    setIsOpen(false);
+    onNavigateToTab(item.targetTab);
+  };
 
   return (
     <div className="relative" ref={popoverRef}>
@@ -64,227 +178,164 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
         className={`relative p-2 rounded-xl transition-all flex items-center justify-center cursor-pointer border ${
           isOpen
             ? 'bg-cyan-500/20 text-cyan-600 dark:text-cyan-400 border-cyan-500/40 ring-2 ring-cyan-500/20'
-            : totalAtencao > 0
+            : unreadCount > 0
             ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/20'
             : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200/90 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/90'
         }`}
-        title="Notificações exclusivas de Pluviometria e Goteiras"
+        title={`Notificações de Pluviometria e Goteiras (${unreadCount} não lida${unreadCount === 1 ? '' : 's'})`}
         aria-label="Notificações do módulo"
       >
-        <Bell size={18} className={totalAtencao > 0 ? 'text-amber-500 dark:text-amber-400' : ''} />
+        <Bell size={18} className={unreadCount > 0 ? 'text-amber-500 dark:text-amber-400 fill-amber-500/20' : ''} />
         
-        {/* Indicador de Notificação Pendente com Pulsação Discreta */}
-        {totalAtencao > 0 && (
-          <>
-            <span className="absolute -top-1 -right-1 flex h-4 w-4">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-4 w-4 bg-amber-500 text-slate-950 font-black text-[9px] items-center justify-center shadow-xs">
-                {totalAtencao > 9 ? '9+' : totalAtencao}
-              </span>
+        {/* Indicador de Notificação Pendente (Item 17 e 18) */}
+        {unreadCount > 0 && (
+          <span className="absolute -top-1 -right-1 flex h-4 w-4">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+            <span className="relative inline-flex rounded-full h-4 w-4 bg-amber-500 text-slate-950 font-black text-[9px] items-center justify-center shadow-xs">
+              {unreadCount > 9 ? '9+' : unreadCount}
             </span>
-          </>
+          </span>
         )}
       </button>
 
-      {/* Popover Suspenso de Notificações */}
+      {/* Popover Suspenso de Notificações - Responsivo para Mobile (Item 22) */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150">
-          {/* Cabeçalho */}
-          <div className="bg-gradient-to-r from-slate-900 via-slate-850 to-slate-900 dark:from-slate-950 dark:to-slate-900 p-3.5 text-white flex items-center justify-between border-b border-slate-800">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center border border-cyan-500/30">
-                <Bell size={16} />
+        <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-20 sm:top-full mt-1.5 w-auto sm:w-96 max-w-[calc(100vw-1.5rem)] sm:max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl z-[99999] overflow-hidden flex flex-col max-h-[82vh] sm:max-h-[500px] animate-scale-in">
+          {/* Cabeçalho do Popover */}
+          <div className="bg-gradient-to-r from-slate-900 to-slate-850 dark:from-slate-950 dark:to-slate-900 p-3.5 text-white flex items-center justify-between border-b border-slate-800 shrink-0">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-cyan-500/20 text-cyan-400 flex items-center justify-center border border-cyan-500/30">
+                <Bell size={15} />
               </div>
               <div>
                 <h4 className="text-xs font-black text-white flex items-center gap-1.5">
                   Notificações do Módulo
-                  <span className="px-1.5 py-0.2 rounded-md bg-cyan-500/20 text-cyan-300 text-[9px] font-mono">
-                    Exclusivo
-                  </span>
+                  {unreadCount > 0 && (
+                    <span className="px-1.5 py-0.2 rounded-md bg-amber-500 text-slate-950 text-[9px] font-black">
+                      {unreadCount} nova{unreadCount === 1 ? '' : 's'}
+                    </span>
+                  )}
                 </h4>
                 <p className="text-[10px] text-slate-400">
-                  Pluviometria, Goteiras e Sugestões
+                  Eventos de Pluviometria, Goteiras e Sugestões
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsOpen(false)}
-              className="p-1 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition cursor-pointer"
-            >
-              <X size={16} />
-            </button>
+
+            <div className="flex items-center gap-1">
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleMarkAllAsRead}
+                  className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-bold text-slate-200 transition flex items-center gap-1 cursor-pointer"
+                  title="Marcar todas como lidas"
+                >
+                  <CheckCheck size={12} />
+                  <span>Ler todas</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                className="p-1 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition cursor-pointer"
+                title="Fechar"
+              >
+                <X size={16} />
+              </button>
+            </div>
           </div>
 
-          {/* Corpo com Lista de Notificações */}
-          <div className="max-h-[380px] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-            
-            {/* Bloco 1: Sugestões Pendentes */}
-            {pendentes.length > 0 && (
-              <div className="p-3 bg-amber-500/5 dark:bg-amber-500/10">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-1.5 text-amber-700 dark:text-amber-400 text-[11px] font-black uppercase tracking-wider">
-                    <Lightbulb size={13} className="animate-pulse" />
-                    Sugestões Pendentes ({pendentes.length})
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsOpen(false);
-                      onNavigateToTab('sugestoes');
-                    }}
-                    className="text-[10px] text-cyan-600 dark:text-cyan-400 hover:underline font-bold flex items-center gap-0.5 cursor-pointer"
+          {/* Lista com Rolagem Interna sem Quebra no Mobile (Item 22) */}
+          <div className="overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 flex-1 custom-scrollbar">
+            {notifications.length === 0 ? (
+              <div className="p-8 text-center text-slate-400">
+                <Bell size={24} className="mx-auto mb-2 opacity-40 text-slate-400" />
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  Nenhuma notificação recente
+                </p>
+                <p className="text-[10px] text-slate-400 mt-0.5">
+                  Novos eventos do módulo aparecerão aqui.
+                </p>
+              </div>
+            ) : (
+              notifications.map((item) => {
+                const isRead = readIds.includes(item.id);
+
+                return (
+                  <div
+                    key={item.id}
+                    onClick={() => handleNotificationClick(item)}
+                    className={`p-3 transition-colors cursor-pointer text-left relative flex items-start gap-2.5 ${
+                      !isRead
+                        ? 'bg-amber-50/60 dark:bg-amber-950/20 hover:bg-amber-100/60 dark:hover:bg-amber-950/30'
+                        : 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                    }`}
                   >
-                    Ver todas
-                    <ChevronRight size={12} />
-                  </button>
-                </div>
+                    {/* Ícone de Tipo */}
+                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                      item.tipo === 'SUGESTAO'
+                        ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                        : item.tipo === 'CHUVA'
+                        ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
+                        : 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400'
+                    }`}>
+                      {item.tipo === 'SUGESTAO' && <Lightbulb size={15} />}
+                      {item.tipo === 'CHUVA' && <Droplets size={15} />}
+                      {item.tipo === 'GOTEIRA' && <CloudRain size={15} />}
+                      {item.tipo === 'EVENTO' && <Layers size={15} />}
+                    </div>
 
-                <div className="space-y-2">
-                  {pendentes.slice(0, 3).map(s => (
-                    <div
-                      key={s.id}
-                      onClick={() => {
-                        setIsOpen(false);
-                        onNavigateToTab('sugestoes');
-                      }}
-                      className="p-2.5 rounded-xl bg-white dark:bg-slate-800/90 border border-amber-200/80 dark:border-amber-500/30 hover:border-amber-400 dark:hover:border-amber-400 transition cursor-pointer shadow-xs"
-                    >
-                      <div className="flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-400 mb-1">
-                        <span className="font-semibold text-slate-700 dark:text-slate-200">
-                          {s.criadoPor}
+                    {/* Conteúdo Textual */}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-1 mb-0.5">
+                        <span className={`text-xs font-black truncate ${
+                          !isRead ? 'text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-300'
+                        }`}>
+                          {item.titulo}
                         </span>
-                        <span>{s.data} às {s.hora}</span>
+                        <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                          {item.dataHora}
+                        </span>
                       </div>
-                      <p className="text-xs text-slate-800 dark:text-slate-100 font-medium line-clamp-2">
-                        "{s.sugestao}"
+
+                      <p className="text-xs text-slate-700 dark:text-slate-300 leading-snug line-clamp-2 break-words">
+                        {item.detalhes}
                       </p>
-                      <div className="mt-1.5 flex items-center justify-between">
-                        <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-[9px] font-mono text-slate-600 dark:text-slate-300">
-                          {s.ondeSeAplica || 'Geral'}
-                        </span>
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
-                          <Clock size={10} />
-                          Pendente
+
+                      {item.subdetalhes && (
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 truncate">
+                          {item.subdetalhes}
+                        </p>
+                      )}
+
+                      {/* Botão de Marcar como Lida / Indicador de Lida (Item 18) */}
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        {!isRead ? (
+                          <button
+                            type="button"
+                            onClick={(e) => handleMarkAsRead(item.id, e)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 hover:bg-amber-500/30 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold transition cursor-pointer"
+                          >
+                            <Check size={11} />
+                            <span>Marcar como lida</span>
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[10px] text-slate-400 font-medium">
+                            <CheckCircle2 size={11} className="text-emerald-500" />
+                            <span>Lida</span>
+                          </span>
+                        )}
+
+                        <span className="text-[10px] text-cyan-600 dark:text-cyan-400 font-bold hover:underline flex items-center gap-0.5">
+                          <span>Ver</span>
+                          <ChevronRight size={11} />
                         </span>
                       </div>
                     </div>
-                  ))}
-                  {pendentes.length > 3 && (
-                    <p className="text-[10px] text-center text-slate-500 font-medium pt-1">
-                      + {pendentes.length - 3} outra(s) sugestão(ões) pendente(s)
-                    </p>
-                  )}
-                </div>
-              </div>
+                  </div>
+                );
+              })
             )}
-
-            {/* Bloco 2: Sugestões Aplicadas Recentemente */}
-            {aplicadas.length > 0 && (
-              <div className="p-3">
-                <div className="text-[11px] font-black text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                  <CheckCircle2 size={13} className="text-emerald-500" />
-                  Sugestões Aplicadas Recentes
-                </div>
-                <div className="space-y-1.5">
-                  {aplicadas.map(s => (
-                    <div 
-                      key={s.id}
-                      onClick={() => {
-                        setIsOpen(false);
-                        onNavigateToTab('sugestoes');
-                      }}
-                      className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer text-xs"
-                    >
-                      <div className="flex items-center justify-between text-[10px] text-slate-400 mb-0.5">
-                        <span className="font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                          <CheckCircle2 size={10} />
-                          Aplicado
-                        </span>
-                        <span>{s.data}</span>
-                      </div>
-                      <p className="text-xs text-slate-700 dark:text-slate-200 line-clamp-1">
-                        {s.sugestao}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Bloco 3: Alertas de Goteiras & Clima */}
-            <div className="p-3 bg-slate-50/50 dark:bg-slate-800/30">
-              <div className="text-[11px] font-black text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                <Sparkles size={13} className="text-cyan-500" />
-                Resumo Operacional
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div 
-                  onClick={() => {
-                    setIsOpen(false);
-                    onNavigateToTab('registro_goteiras');
-                  }}
-                  className="p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-cyan-500/40 transition cursor-pointer"
-                >
-                  <div className="flex items-center gap-1 text-[10px] text-slate-500 dark:text-slate-400 font-bold mb-0.5">
-                    <Layers size={11} className="text-cyan-500" />
-                    Pendências Telhado
-                  </div>
-                  <div className="text-sm font-black text-slate-800 dark:text-slate-100">
-                    {goteirasPendentesCount} goteiras
-                  </div>
-                </div>
-
-                <div 
-                  onClick={() => {
-                    setIsOpen(false);
-                    onNavigateToTab('registro_goteiras');
-                  }}
-                  className="p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-blue-500/40 transition cursor-pointer"
-                >
-                  <div className="flex items-center gap-1 text-[10px] text-slate-500 dark:text-slate-400 font-bold mb-0.5">
-                    <CloudRain size={11} className="text-blue-500" />
-                    Última Chuva
-                  </div>
-                  <div className="text-sm font-black text-slate-800 dark:text-slate-100 truncate">
-                    {ultimosRegistrosPluv[0]?.volumeMm ? `${ultimosRegistrosPluv[0].volumeMm} mm` : 'Sem registros'}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Caso não tenha nenhuma sugestão */}
-            {sugestoes.length === 0 && (
-              <div className="p-6 text-center">
-                <div className="w-10 h-10 rounded-2xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 mx-auto flex items-center justify-center mb-2">
-                  <Lightbulb size={20} />
-                </div>
-                <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                  Nenhuma sugestão registrada
-                </p>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  Utilize a aba Sugestões para registrar melhorias ou ideias.
-                </p>
-              </div>
-            )}
-          </div>
-
-          {/* Rodapé com atalho direto para a aba de sugestões */}
-          <div className="p-2.5 bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
-            <span className="text-[10px] text-slate-400">
-              Notificações em tempo real
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setIsOpen(false);
-                onNavigateToTab('sugestoes');
-              }}
-              className="px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-bold flex items-center gap-1 transition cursor-pointer"
-            >
-              Ir para Sugestões
-              <ArrowRight size={12} />
-            </button>
           </div>
         </div>
       )}

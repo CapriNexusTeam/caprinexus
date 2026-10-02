@@ -221,27 +221,26 @@ export const NovaGoteiraModal: React.FC<NovaGoteiraModalProps> = ({
             </div>
             <div className="space-y-1.5 max-w-sm">
               <h3 className="text-lg font-black text-slate-900 dark:text-white">
-                Goteira #{ultimoIdCadastrado} Cadastrada!
+                Adicionar nova goteira?
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                O apontamento foi registrado com sucesso. Deseja adicionar outra goteira agora?
+                Goteira #{ultimoIdCadastrado} registrada com sucesso.
               </p>
             </div>
-            <div className="flex flex-col sm:flex-row items-center gap-3 pt-2 w-full max-w-xs sm:max-w-sm">
+            <div className="flex items-center justify-center gap-3 pt-2 w-full max-w-xs">
               <button
                 type="button"
                 onClick={handleAdicionarOutra}
-                className="w-full sm:flex-1 px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-black text-xs shadow-md shadow-cyan-600/30 flex items-center justify-center gap-2 active:scale-95 transition cursor-pointer"
+                className="flex-1 px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-black text-sm shadow-md shadow-cyan-600/30 flex items-center justify-center gap-2 active:scale-95 transition cursor-pointer"
               >
-                <Plus size={16} />
-                <span>Sim, Nova Goteira</span>
+                <span>SIM</span>
               </button>
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full sm:flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs transition cursor-pointer"
+                className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-sm transition cursor-pointer"
               >
-                Não, Concluir
+                <span>NÃO</span>
               </button>
             </div>
           </div>

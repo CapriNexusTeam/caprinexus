@@ -530,8 +530,8 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
               </span>
             </div>
 
-            {/* Gráfico de Barras Agrupadas / Empilhadas - Altura Otimizada */}
-            <div className="h-[190px] w-full mt-2">
+            {/* Gráfico de Barras Agrupadas / Empilhadas - Altura Ampliada para Melhor Visualização */}
+            <div className="h-[220px] w-full mt-2">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={top10Locais}
@@ -579,22 +579,22 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
             </div>
           </div>
 
-          {/* Tabela Resumo Rápido dos Top Locais (Cabeçalhos e Dados Centralizados) */}
-          <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
-            <div className="overflow-x-auto">
+          {/* Tabela Resumo Rápido dos Top Locais (Compacta, mostra 1 a 2 itens com scroll interno) */}
+          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+            <div className="overflow-x-auto max-h-[85px] overflow-y-auto custom-scrollbar border border-slate-200/60 dark:border-slate-800/80 rounded-xl">
               <table className="w-full text-xs">
-                <thead>
-                  <tr className="text-slate-400 font-semibold border-b border-slate-100 dark:border-slate-800 text-[11px] uppercase tracking-wider">
-                    <th className="pb-2 text-center w-16">Posição</th>
-                    <th className="pb-2 text-center">Local</th>
-                    <th className="pb-2 text-center w-14">Total</th>
-                    <th className="pb-2 text-center text-emerald-600 w-20">Concluído</th>
-                    <th className="pb-2 text-center w-28">Taxa de Redução</th>
-                    <th className="pb-2 text-center w-20">Ação</th>
+                <thead className="sticky top-0 bg-slate-50 dark:bg-slate-850 z-10">
+                  <tr className="text-slate-400 font-semibold border-b border-slate-100 dark:border-slate-800 text-[10px] uppercase tracking-wider">
+                    <th className="py-1.5 px-2 text-center w-14">Posição</th>
+                    <th className="py-1.5 px-2 text-center">Local</th>
+                    <th className="py-1.5 px-2 text-center w-14">Total</th>
+                    <th className="py-1.5 px-2 text-center text-emerald-600 w-20">Concluído</th>
+                    <th className="py-1.5 px-2 text-center w-28">Taxa de Redução</th>
+                    <th className="py-1.5 px-2 text-center w-20">Ação</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                  {top10Locais.slice(0, 5).map((item, idx) => (
+                  {top10Locais.map((item, idx) => (
                     <tr key={item.local} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                       <td className="py-2 text-center">
                         <span className="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 inline-flex items-center justify-center font-bold text-[10px] text-slate-500 mx-auto">
@@ -641,28 +641,28 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
           </div>
         </div>
 
-        {/* DISTRIBUIÇÃO POR STATUS & EFICIÊNCIA (4 COLS) - Acompanha Redução Compacta */}
-        <div className="lg:col-span-4 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-sm flex flex-col justify-between">
+        {/* DISTRIBUIÇÃO POR STATUS & EFICIÊNCIA (4 COLS) - Compacto e Proporcional */}
+        <div className="lg:col-span-4 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between">
           <div>
-            <div className="flex items-center gap-2 mb-1">
+            <div className="flex items-center gap-2 mb-0.5">
               <span className="w-2.5 h-2.5 rounded-full bg-cyan-500 ring-4 ring-cyan-500/20"></span>
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 Proporção de Status
               </h3>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-1">
               Divisão proporcional do estado das avarias no telhado
             </p>
 
-            <div className="h-[185px] w-full flex items-center justify-center">
+            <div className="h-[145px] w-full flex items-center justify-center">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
                     data={statusPieData}
                     cx="50%"
                     cy="50%"
-                    innerRadius={50}
-                    outerRadius={75}
+                    innerRadius={38}
+                    outerRadius={60}
                     paddingAngle={3}
                     dataKey="value"
                   >
@@ -683,64 +683,64 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                 </PieChart>
               </ResponsiveContainer>
             </div>
-          </div>
 
-            {/* Legenda Customizada */}
-            <div className="space-y-2 mt-2">
-              <div className="flex items-center justify-between p-2 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="w-3 h-3 rounded-full bg-emerald-500"></span>
-                  <span className="font-medium text-slate-700 dark:text-slate-300">Concluído</span>
+            {/* Legenda Customizada Compacta */}
+            <div className="space-y-1.5 mt-1">
+              <div className="flex items-center justify-between p-1.5 rounded-lg bg-emerald-50/50 dark:bg-emerald-950/20 text-xs">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                  <span className="font-medium text-slate-700 dark:text-slate-300 text-[11px]">Concluído</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-emerald-600 dark:text-emerald-400">{resumoGeral.concluidas}</span>
-                  <span className="text-[11px] text-slate-400">({resumoGeral.percentualConcluido}%)</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400 text-xs">{resumoGeral.concluidas}</span>
+                  <span className="text-[10px] text-slate-400">({resumoGeral.percentualConcluido}%)</span>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between p-2 rounded-xl bg-rose-50/50 dark:bg-rose-950/20 text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="w-3 h-3 rounded-full bg-rose-500"></span>
-                  <span className="font-medium text-slate-700 dark:text-slate-300">Pendente</span>
+              <div className="flex items-center justify-between p-1.5 rounded-lg bg-rose-50/50 dark:bg-rose-950/20 text-xs">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                  <span className="font-medium text-slate-700 dark:text-slate-300 text-[11px]">Pendente</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-rose-600 dark:text-rose-400">{resumoGeral.pendentes}</span>
-                  <span className="text-[11px] text-slate-400">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-bold text-rose-600 dark:text-rose-400 text-xs">{resumoGeral.pendentes}</span>
+                  <span className="text-[10px] text-slate-400">
                     ({resumoGeral.total > 0 ? Math.round((resumoGeral.pendentes / resumoGeral.total) * 100) : 0}%)
                   </span>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between p-2 rounded-xl bg-blue-50/50 dark:bg-blue-950/20 text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="w-3 h-3 rounded-full bg-blue-500"></span>
-                  <span className="font-medium text-slate-700 dark:text-slate-300">Em Andamento</span>
+              <div className="flex items-center justify-between p-1.5 rounded-lg bg-blue-50/50 dark:bg-blue-950/20 text-xs">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
+                  <span className="font-medium text-slate-700 dark:text-slate-300 text-[11px]">Em Andamento</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-blue-600 dark:text-blue-400">{resumoGeral.emAndamento}</span>
-                  <span className="text-[11px] text-slate-400">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-bold text-blue-600 dark:text-blue-400 text-xs">{resumoGeral.emAndamento}</span>
+                  <span className="text-[10px] text-slate-400">
                     ({resumoGeral.total > 0 ? Math.round((resumoGeral.emAndamento / resumoGeral.total) * 100) : 0}%)
                   </span>
                 </div>
               </div>
             </div>
 
-            <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-center">
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-center">
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">
                 💡 Dica: Planeje os reparos em dias sem chuva para garantir segurança em altura.
               </p>
             </div>
           </div>
         </div>
+      </div>
 
       {/* ========================================================= */}
       {/* BLOCO 3: LOCAIS COM PENDÊNCIAS ABERTAS                     */}
       {/* ========================================================= */}
-      <section className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-sm space-y-4">
+      <section className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-rose-500 ring-4 ring-rose-500/20"></span>
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+            <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
               Bloco 3: Locais com Pendências Abertas
               <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400">
                 {locaisComPendencias.length} locais críticos
@@ -750,56 +750,56 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
         </div>
 
         {locaisComPendencias.length === 0 ? (
-          <div className="p-8 text-center rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/40">
-            <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
-            <p className="text-sm font-bold text-emerald-800 dark:text-emerald-200">
+          <div className="p-6 text-center rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/40">
+            <CheckCircle2 className="w-7 h-7 text-emerald-500 mx-auto mb-1.5" />
+            <p className="text-xs font-bold text-emerald-800 dark:text-emerald-200">
               Excelente! Não há goteiras pendentes no momento.
             </p>
-            <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1">
+            <p className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-0.5">
               Todas as ocorrências registradas já foram sanadas ou estão concluídas.
             </p>
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {(isExpandedBloco3 ? locaisComPendencias : locaisComPendencias.slice(0, 3)).map(item => {
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
+              {(isExpandedBloco3 ? locaisComPendencias : locaisComPendencias.slice(0, 4)).map(item => {
                 const badge = PRIORIDADE_BADGES[item.prioridadeMaxima] || PRIORIDADE_BADGES.Média;
 
                 return (
                   <div
                     key={item.local}
-                    className="rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 bg-slate-50/60 dark:bg-slate-800/40 hover:border-rose-300 dark:hover:border-rose-700/60 transition-all hover:shadow-md flex flex-col justify-between"
+                    className="rounded-xl border border-slate-200/80 dark:border-slate-800 p-3 bg-slate-50/60 dark:bg-slate-800/40 hover:border-rose-300 dark:hover:border-rose-700/60 transition-all hover:shadow-sm flex flex-col justify-between"
                   >
                     <div>
-                      <div className="flex items-start justify-between gap-2 mb-2">
-                        <div>
-                          <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                            <MapPin className="w-4 h-4 text-rose-500" />
-                            {item.local}
+                      <div className="flex items-start justify-between gap-1.5 mb-1.5">
+                        <div className="min-w-0 flex-1">
+                          <h4 className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1 truncate" title={item.local}>
+                            <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                            <span className="truncate">{item.local}</span>
                           </h4>
-                          <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                            Histórico: {item.totalHistorico} goteiras apontadas
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                            {item.totalHistorico} goteiras apontadas
                           </span>
                         </div>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${badge.bg} ${badge.text} ${badge.border}`}>
+                        <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md border shrink-0 ${badge.bg} ${badge.text} ${badge.border}`}>
                           {item.prioridadeMaxima}
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2 my-3">
-                        <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800 text-center">
-                          <span className="text-[10px] uppercase font-semibold text-slate-400 block">
+                      <div className="grid grid-cols-2 gap-1.5 my-2">
+                        <div className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800 text-center">
+                          <span className="text-[9px] uppercase font-semibold text-slate-400 block">
                             Pendentes
                           </span>
-                          <span className="text-xl font-extrabold text-rose-600 dark:text-rose-400">
+                          <span className="text-base font-extrabold text-rose-600 dark:text-rose-400">
                             {item.pendencias}
                           </span>
                         </div>
-                        <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800 text-center">
-                          <span className="text-[10px] uppercase font-semibold text-slate-400 block">
+                        <div className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800 text-center">
+                          <span className="text-[9px] uppercase font-semibold text-slate-400 block">
                             Em Reparo
                           </span>
-                          <span className="text-xl font-extrabold text-blue-600 dark:text-blue-400">
+                          <span className="text-base font-extrabold text-blue-600 dark:text-blue-400">
                             {item.emAndamento}
                           </span>
                         </div>
@@ -807,55 +807,55 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
 
                       {/* Terças afetadas */}
                       {item.tercasAfetadas.length > 0 && (
-                        <div className="mt-2">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block mb-1">
-                            Terças Críticas:
-                          </span>
+                        <div className="mt-1">
                           <div className="flex flex-wrap gap-1">
-                            {item.tercasAfetadas.map((t, idx) => (
+                            {item.tercasAfetadas.slice(0, 3).map((t, idx) => (
                               <span
                                 key={idx}
-                                className="text-[10px] px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-medium"
+                                className="text-[9px] px-1.5 py-0.2 rounded bg-slate-200/80 dark:bg-slate-700/80 text-slate-700 dark:text-slate-300 font-medium"
                               >
-                                {t}
+                                Terça {t}
                               </span>
                             ))}
+                            {item.tercasAfetadas.length > 3 && (
+                              <span className="text-[9px] text-slate-400">+{item.tercasAfetadas.length - 3}</span>
+                            )}
                           </div>
                         </div>
                       )}
                     </div>
 
-                    <div className="mt-4 pt-3 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between">
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Prioridade Máxima
+                    <div className="mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between">
+                      <span className="text-[10px] text-slate-400">
+                        {item.prioridadeMaxima}
                       </span>
                       <button
                         onClick={() => onNavigateToRegistro(item.local, 'Pendente')}
-                        className="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-1 cursor-pointer"
+                        className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-0.5 cursor-pointer"
                       >
-                        Ver Ocorrências <ChevronRight className="w-3.5 h-3.5" />
+                        Ver <ChevronRight className="w-3 h-3" />
                       </button>
                     </div>
                   </div>
                 );
               })}
             </div>
-            {locaisComPendencias.length > 3 && (
-              <div className="pt-2 flex justify-center">
+            {locaisComPendencias.length > 4 && (
+              <div className="pt-1 flex justify-center">
                 <button
                   type="button"
                   onClick={() => setIsExpandedBloco3(prev => !prev)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs border border-slate-200 dark:border-slate-700"
+                  className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs border border-slate-200 dark:border-slate-700"
                 >
                   {isExpandedBloco3 ? (
                     <>
-                      <span>Recolher resumo</span>
-                      <ChevronUp size={14} />
+                      <span>Recolher</span>
+                      <ChevronUp size={13} />
                     </>
                   ) : (
                     <>
-                      <span>Ver todos os {locaisComPendencias.length} locais com pendências</span>
-                      <ChevronDown size={14} />
+                      <span>Ver todos os {locaisComPendencias.length} locais</span>
+                      <ChevronDown size={13} />
                     </>
                   )}
                 </button>
