@@ -492,6 +492,14 @@ export const ControleGoteirasModuleView: React.FC = () => {
     { id: 'logs', label: 'Log', icon: History, badge: totalLogsCount },
   ];
 
+  // Renderizador seguro de ícones (compatível com Lucide forwardRef e JSX elements)
+  const renderTabIcon = (icon?: any) => {
+    if (!icon) return null;
+    if (React.isValidElement(icon)) return icon;
+    const IconComponent = icon;
+    return <IconComponent size={15} />;
+  };
+
   return (
     <div className="relative min-h-screen">
       {/* Background Exclusivo do Módulo Controle de Goteiras (35% Opacidade) */}
@@ -535,7 +543,6 @@ export const ControleGoteirasModuleView: React.FC = () => {
           <div className="grid grid-cols-4 gap-1">
             {tabs.map((tab) => {
               const isActive = activeTab === tab.id;
-              const IconComp = tab.icon as any;
               return (
                 <button
                   key={tab.id}
@@ -553,7 +560,7 @@ export const ControleGoteirasModuleView: React.FC = () => {
                       : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  {IconComp && (typeof IconComp === 'function' ? <IconComp size={15} /> : IconComp)}
+                  {renderTabIcon(tab.icon)}
                   <span className="truncate w-full leading-tight font-extrabold text-[10px]">{tab.label}</span>
                   {typeof tab.badge !== 'undefined' && tab.badge !== null && (
                     <span className={`absolute -top-1 -right-1 px-1 min-w-[15px] h-3.5 rounded-full text-[8px] font-black flex items-center justify-center ${
