@@ -5,7 +5,6 @@ import { useNotify } from '../../context/NotificationContext';
 import { FogTab, FogApplication, FOG_DOCUMENT_CODE, FOG_DOCUMENT_REV } from './types';
 import { useTursoFogApplications } from './useTursoFogApplications';
 import { FogCalendarioOutlookTab } from './tabs/FogCalendarioOutlookTab';
-import { FogNotificationCenter } from './FogNotificationCenter';
 import { Bug } from 'lucide-react';
 
 export const FogModuleView: React.FC = () => {
@@ -75,7 +74,7 @@ export const FogModuleView: React.FC = () => {
       </div>
 
       <ModuleContainer className="relative z-10">
-        {/* Banner Homologado com Central de Notificações Próximo ao Título (Requisito 13) */}
+        {/* Banner Homologado */}
         <ModuleBanner
           title="CALENDÁRIO DE TERMONEBULIZAÇÃO"
           subtitle="Planejamento e controle operacional do cronograma de termonebulização."
@@ -83,13 +82,6 @@ export const FogModuleView: React.FC = () => {
           icon={<Bug size={24} />}
           themeColor="amber"
           backgroundImage="/fog_desinfestacao_bg.jpg?v=1"
-          actions={
-            <FogNotificationCenter
-              applications={applications}
-              hojeIso={hojeIso}
-              onConfirm={app => handleUpdateApplication({ ...app, status: 'REALIZADO' })}
-            />
-          }
         />
 
         {/* Tab Content: Calendário Operacional Real */}
