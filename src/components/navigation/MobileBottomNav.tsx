@@ -1,7 +1,7 @@
 // src/components/navigation/MobileBottomNav.tsx - Barra de navegação inferior touch para celulares e tablets
 
 import React from 'react';
-import { LayoutDashboard, PlusCircle, Bell, Menu, Wrench } from 'lucide-react';
+import { LayoutDashboard, PlusCircle, Menu } from 'lucide-react';
 import { View } from '../../types';
 
 interface MobileBottomNavProps {
@@ -72,22 +72,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           </div>
         )}
 
-        {/* 3. Notificações / Alertas */}
-        <button
-          type="button"
-          onClick={handleToggleNotifications}
-          className="flex flex-col items-center justify-center flex-1 h-full min-h-[44px] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 relative transition-colors cursor-pointer"
-        >
-          <div className="relative">
-            <Bell size={20} className="stroke-2" />
-            {unreadCount > 0 && (
-              <span className="absolute -top-1 -right-1.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center animate-pulse">
-                {unreadCount > 9 ? '9+' : unreadCount}
-              </span>
-            )}
-          </div>
-          <span className="text-[10px] mt-1 tracking-tight">Alertas</span>
-        </button>
+
 
         {/* 4. Menu Completo (Abre Sidebar) */}
         <button

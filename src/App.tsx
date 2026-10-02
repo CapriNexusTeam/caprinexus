@@ -45,7 +45,6 @@ const ClassificacaoRegistroModuleView = lazyRetry(() => import('./components/cla
 const FilaMaquinacaoModuleView = lazyRetry(() => import('./components/classificacao/FilaMaquinacaoModuleView').then(m => ({ default: m.FilaMaquinacaoModuleView })), 'FilaMaquinacaoModuleView');
 const ProdutividadeOperacionalModuleView = lazyRetry(() => import('./components/produtividadeOperacional/ProdutividadeOperacionalModuleView').then(m => ({ default: m.ProdutividadeOperacionalModuleView })), 'ProdutividadeOperacionalModuleView');
 const RecycleBinView = lazyRetry(() => import('./components/RecycleBinView'), 'RecycleBinView');
-const NotificationsView = lazyRetry(() => import('./components/NotificationsView'), 'NotificationsView');
 const AssetsOperationView = lazyRetry(() => import('./components/AssetsOperationView'), 'AssetsOperationView');
 const FichaDigitalAtivoPublicView = lazyRetry(() => import('./components/inventarioPatrimonial/pages/FichaDigitalAtivoPublicView').then(m => ({ default: m.FichaDigitalAtivoPublicView })), 'FichaDigitalAtivoPublicView');
 const FogPublicCalendarView = lazyRetry(() => import('./components/fog/pages/FogPublicCalendarView').then(m => ({ default: m.FogPublicCalendarView })), 'FogPublicCalendarView');
@@ -314,8 +313,8 @@ const App: React.FC = () => {
         <Route path="/v/:token" element={<FogPublicCalendarView />} />
         <Route path="/calendario-pragas" element={<FogPublicCalendarView />} />
         <Route path="/fog-externo" element={<Navigate to="/calendario-pragas" replace />} />
-        <Route path="/notifications" element={<ProtectedRoute requiredView="notifications"><NotificationsView userEmail={user.email} onNavigate={setView} /></ProtectedRoute>} />
-        <Route path="/notificacoes" element={<Navigate to="/notifications" replace />} />
+        <Route path="/notifications" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/notificacoes" element={<Navigate to="/dashboard" replace />} />
         <Route path="/armazem" element={<Navigate to="/boletim_producao" replace />} />
         <Route path="/producao" element={<Navigate to="/boletim_producao" replace />} />
         <Route path="/termonebulizacao" element={<Navigate to="/fog" replace />} />

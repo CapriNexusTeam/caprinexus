@@ -43,6 +43,41 @@ const ONDE_SE_APLICA_PRESETS = [
   'Exportação e Relatórios'
 ];
 
+// Helper oficial para formatação brasileira de Data e Hora: DD/MM/AAAA — HH:mm (Item 21)
+export const formatarDataHoraBR = (data?: string, hora?: string): string => {
+  if (!data && !hora) return '-';
+  
+  let dataFormatada = data || '';
+  // Se estiver no formato americano YYYY-MM-DD
+  if (dataFormatada.includes('-')) {
+    const parts = dataFormatada.split('-');
+    if (parts.length === 3 && parts[0].length === 4) {
+      dataFormatada = `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0]}`;
+    }
+  }
+
+  // Se veio como ISO string tipo 2026-10-02T12:30:00...
+  if (data && data.includes('T')) {
+    try {
+      const d = new Date(data);
+      if (!isNaN(d.getTime())) {
+        const dia = String(d.getDate()).padStart(2, '0');
+        const mes = String(d.getMonth() + 1).padStart(2, '0');
+        const ano = d.getFullYear();
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mm = String(d.getMinutes()).padStart(2, '0');
+        return `${dia}/${mes}/${ano} — ${hh}:${mm}`;
+      }
+    } catch {}
+  }
+
+  const horaFormatada = hora ? (hora.length > 5 ? hora.slice(0, 5) : hora) : '';
+  if (dataFormatada && horaFormatada) {
+    return `${dataFormatada} — ${horaFormatada}`;
+  }
+  return dataFormatada || horaFormatada || '-';
+};
+
 export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
   sugestoes,
   onAddSugestao,
@@ -502,16 +537,6 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
               <span>Limpar Tratadas</span>
             </button>
           )}
-
-          {/* Botão Principal: Nova Sugestão (Abre o Pop-up) */}
-          <button
-            type="button"
-            onClick={handleOpenModal}
-            className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-extrabold text-xs shadow-xs active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus size={15} />
-            <span>Nova Sugestão</span>
-          </button>
         </div>
       </div>
 
@@ -573,7 +598,7 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                     <p className="text-[11px] text-slate-400 mt-1">
                       {searchTerm || statusFilter !== 'TODOS'
                         ? 'Tente ajustar os filtros ou a busca acima.'
-                        : 'Clique em "+ Nova Sugestão" para registrar a primeira!'}
+                        : 'Clique no botão "+" para registrar a primeira!'}
                     </p>
                   </td>
                 </tr>
@@ -602,22 +627,18 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                         />
                       </td>
 
-                      {/* Data */}
+                      {/* Data (Item 21: DD/MM/AAAA — HH:mm) */}
                       <td className="p-2 font-mono text-[11px] text-slate-600 dark:text-slate-400 border-r border-slate-200 dark:border-slate-800 text-center whitespace-nowrap">
-                        <div className="font-semibold text-slate-800 dark:text-slate-200">{s.data}</div>
-                        <div className="text-[10px] text-slate-400">{s.hora}</div>
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">
+                          {formatarDataHoraBR(s.data, s.hora)}
+                        </span>
                       </td>
 
-                      {/* Usuário */}
+                      {/* Usuário (Item 18: Somente nome, sem avatar/inicial) */}
                       <td className="p-2 border-r border-slate-200 dark:border-slate-800 text-center">
-                        <div className="inline-flex items-center gap-1.5">
-                          <div className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-[9px] flex items-center justify-center uppercase shrink-0">
-                            {s.criadoPor?.charAt(0) || 'U'}
-                          </div>
-                          <span className="font-bold text-slate-800 dark:text-slate-200 text-xs truncate max-w-[110px]" title={s.criadoPor}>
-                            {s.criadoPor}
-                          </span>
-                        </div>
+                        <span className="font-semibold text-slate-800 dark:text-slate-200 text-xs truncate max-w-[120px] block mx-auto" title={s.criadoPor}>
+                          {s.criadoPor}
+                        </span>
                       </td>
 
                       {/* Sugestão */}
@@ -630,11 +651,9 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                         )}
                       </td>
 
-                      {/* Onde se Aplica */}
-                      <td className="p-2 border-r border-slate-200 dark:border-slate-800 text-center">
-                        <span className="inline-block px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-[10px] font-bold border border-slate-200 dark:border-slate-700">
-                          {s.ondeSeAplica || 'Geral'}
-                        </span>
+                      {/* Onde se Aplica (Item 19: Mesma hierarquia visual dos demais campos, sem destaque exagerado) */}
+                      <td className="p-2 border-r border-slate-200 dark:border-slate-800 text-center text-xs text-slate-700 dark:text-slate-300">
+                        {s.ondeSeAplica || 'Geral'}
                       </td>
 
                       {/* Status */}
@@ -706,16 +725,13 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
               return (
                 <div key={s.id} className="p-3 space-y-2">
                   <div className="flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-1.5">
-                      <div className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-[9px] flex items-center justify-center uppercase">
-                        {s.criadoPor?.charAt(0) || 'U'}
-                      </div>
-                      <span className="font-bold text-slate-900 dark:text-white text-xs">
-                        {s.criadoPor}
-                      </span>
-                    </div>
+                    {/* Usuário (Item 18: Somente nome, sem avatar/inicial) */}
+                    <span className="font-bold text-slate-900 dark:text-white text-xs">
+                      {s.criadoPor}
+                    </span>
+                    {/* Data (Item 21: DD/MM/AAAA — HH:mm) */}
                     <div className="text-[10px] font-mono text-slate-400">
-                      {s.data} {s.hora}
+                      {formatarDataHoraBR(s.data, s.hora)}
                     </div>
                   </div>
 
@@ -724,7 +740,8 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                   </p>
 
                   <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800 text-xs">
-                    <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-mono text-slate-600 dark:text-slate-300 font-bold">
+                    {/* Onde se Aplica (Item 19: Mesma hierarquia visual dos demais campos) */}
+                    <span className="text-xs text-slate-600 dark:text-slate-400">
                       {s.ondeSeAplica || 'Geral'}
                     </span>
 

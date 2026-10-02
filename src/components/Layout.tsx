@@ -6,7 +6,6 @@ import { ROLE_DISPLAY_NAMES, hasPermission } from '../rbac';
 
 import { Button, Spinner, Card } from './ui';
 import { useUI } from '../context/UIContext';
-import NotificationPanel from './NotificationPanel';
 import GlobalBackground from './GlobalBackground';
 import ProfileModal from './ProfileModal';
 import Sidebar from './Sidebar';
@@ -143,8 +142,6 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
                 userRole={props.userRole} 
             />
 
-            {isNotificationPanelOpen && <NotificationPanel />}
-
             {/* Retro Desktop or Window Wrapper */}
             <div className="flex-1 w-full min-h-0 relative overflow-hidden">
                 {isWelcome ? (
@@ -252,8 +249,6 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
 
             {/* Right Column (Header + Main Content) */}
             <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden relative">
-                {isNotificationPanelOpen && <NotificationPanel />}
-
                 <Header 
                     isWelcome={isWelcome}
                     setSidebarOpen={setSidebarOpen}
@@ -279,9 +274,7 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
                     currentView={props.view}
                     onNavigate={handleNavigation}
                     onOpenQuickOs={() => manutencaoService.openNovaOsModal()}
-                    onOpenNotifications={toggleNotificationPanel}
                     onOpenMenu={() => setSidebarOpen(true)}
-                    unreadCount={props.unreadNotificationCount}
                     canCreateOs={canCreateOs}
                 />
 

@@ -179,7 +179,7 @@ export const GoteirasLogsTab: React.FC<GoteirasLogsTabProps> = ({
     }));
   }, [logs, records, currentUserName]);
 
-  const pageSize = 12;
+  const pageSize = 10;
 
   // Renderizador de Badge por Tipo de Ação
   const renderAcaoBadge = (acao: GoteiraLogAcao) => {
@@ -249,19 +249,20 @@ export const GoteirasLogsTab: React.FC<GoteirasLogsTabProps> = ({
     }
   };
 
-  // Formatação de data/hora
+  // Formatação de data/hora oficial brasileira: DD/MM/AAAA — HH:mm (Item 21)
   const formatDateTime = (isoString?: string) => {
     if (!isoString) return '-';
     try {
       const d = new Date(isoString);
-      if (isNaN(d.getTime())) return isoString;
-      return d.toLocaleString('pt-BR', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-      });
+      if (isNaN(d.getTime())) {
+        return isoString;
+      }
+      const dia = String(d.getDate()).padStart(2, '0');
+      const mes = String(d.getMonth() + 1).padStart(2, '0');
+      const ano = d.getFullYear();
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      return `${dia}/${mes}/${ano} — ${hh}:${mm}`;
     } catch {
       return isoString;
     }
@@ -453,16 +454,11 @@ export const GoteirasLogsTab: React.FC<GoteirasLogsTabProps> = ({
                       {log.detalhes || '-'}
                     </td>
 
-                    {/* Usuário (Real) */}
+                    {/* Usuário (Item 20: Somente nome, sem avatar/inicial) */}
                     <td className="py-2 px-3 whitespace-nowrap text-slate-700 dark:text-slate-300 text-center border-r border-slate-200 dark:border-slate-800">
-                      <div className="flex items-center justify-center gap-1.5">
-                        <div className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-[9px] flex items-center justify-center uppercase shrink-0">
-                          {log.usuario?.charAt(0) || 'U'}
-                        </div>
-                        <span className="font-semibold text-xs truncate max-w-[110px]" title={log.usuario}>
-                          {log.usuario}
-                        </span>
-                      </div>
+                      <span className="font-semibold text-xs truncate max-w-[120px] block mx-auto" title={log.usuario}>
+                        {log.usuario}
+                      </span>
                     </td>
 
                     {/* Ação de Exclusão Individual (Item 14) */}

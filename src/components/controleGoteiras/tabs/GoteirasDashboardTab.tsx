@@ -510,7 +510,7 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
       {/* SEÇÃO 2: GRÁFICOS VISUAIS E TOP 10 LOCAIS                  */}
       {/* ========================================================= */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* BLOCO 2: TOP 10 LOCAIS COM MAIS GOTEIRAS (7 COLS) */}
+        {/* BLOCO 2: LOCAIS COM MAIS GOTEIRAS (8 COLS) */}
         <div className="lg:col-span-8 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-sm flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-4">
@@ -518,19 +518,16 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-blue-500 ring-4 ring-blue-500/20"></span>
                   <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                    Bloco 2: Top 10 Locais com Mais Goteiras
+                    Bloco 2: Locais com Mais Goteiras
                   </h3>
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Ranking dos pontos críticos por Local / Rua do galpão com contagem de Concluídos e Pendentes
+                  Pontos críticos por Local / Rua do galpão com contagem de Concluídos e Pendentes
                 </p>
               </div>
-              <span className="text-xs font-semibold px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                Top 10
-              </span>
             </div>
 
-            {/* Gráfico de Barras Agrupadas / Empilhadas - Altura Ampliada para Melhor Visualização */}
+            {/* Gráfico de Barras Agrupadas / Empilhadas */}
             <div className="h-[220px] w-full mt-2">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
@@ -579,45 +576,45 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
             </div>
           </div>
 
-          {/* Tabela Resumo Rápido dos Top Locais (Compacta, mostra 1 a 2 itens com scroll interno) */}
+          {/* Tabela Resumo Rápido dos Locais (Item 9: Estilo Planilha, até 5 registros com scroll interno) */}
           <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-            <div className="overflow-x-auto max-h-[85px] overflow-y-auto custom-scrollbar border border-slate-200/60 dark:border-slate-800/80 rounded-xl">
-              <table className="w-full text-xs">
-                <thead className="sticky top-0 bg-slate-50 dark:bg-slate-850 z-10">
-                  <tr className="text-slate-400 font-semibold border-b border-slate-100 dark:border-slate-800 text-[10px] uppercase tracking-wider">
-                    <th className="py-1.5 px-2 text-center w-14">Posição</th>
-                    <th className="py-1.5 px-2 text-center">Local</th>
-                    <th className="py-1.5 px-2 text-center w-14">Total</th>
-                    <th className="py-1.5 px-2 text-center text-emerald-600 w-20">Concluído</th>
-                    <th className="py-1.5 px-2 text-center w-28">Taxa de Redução</th>
-                    <th className="py-1.5 px-2 text-center w-20">Ação</th>
+            <div className="overflow-x-auto max-h-[210px] overflow-y-auto custom-scrollbar border border-slate-300 dark:border-slate-700 rounded-xl shadow-xs">
+              <table className="w-full text-xs border-collapse">
+                <thead className="sticky top-0 bg-slate-100 dark:bg-slate-800 z-10 border-b border-slate-300 dark:border-slate-700">
+                  <tr className="text-slate-600 dark:text-slate-300 font-black text-[10px] uppercase tracking-wider">
+                    <th className="py-2 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700 w-16">Posição</th>
+                    <th className="py-2 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Local</th>
+                    <th className="py-2 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700 w-16">Total</th>
+                    <th className="py-2 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 w-24">Concluído</th>
+                    <th className="py-2 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700 w-36">Taxa de Redução</th>
+                    <th className="py-2 px-2 text-center whitespace-nowrap w-24">Ação</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                   {top10Locais.map((item, idx) => (
-                    <tr key={item.local} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
-                      <td className="py-2 text-center">
-                        <span className="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 inline-flex items-center justify-center font-bold text-[10px] text-slate-500 mx-auto">
+                    <tr key={item.local} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                      <td className="py-2 px-2 text-center whitespace-nowrap border-r border-slate-200 dark:border-slate-800">
+                        <span className="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 inline-flex items-center justify-center font-bold text-[10px] text-slate-600 dark:text-slate-300 mx-auto">
                           {idx + 1}
                         </span>
                       </td>
-                      <td className="py-2 text-center">
-                        <div className="max-h-[2.8rem] overflow-y-auto leading-tight text-center font-medium text-slate-800 dark:text-slate-200 line-clamp-2 px-1">
+                      <td className="py-2 px-3 text-center whitespace-nowrap border-r border-slate-200 dark:border-slate-800">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200 block truncate max-w-[200px] mx-auto" title={item.local}>
                           {item.local}
-                        </div>
+                        </span>
                       </td>
-                      <td className="py-2 text-center font-bold text-slate-700 dark:text-slate-300">
+                      <td className="py-2 px-2 text-center whitespace-nowrap font-bold text-slate-700 dark:text-slate-300 border-r border-slate-200 dark:border-slate-800">
                         {item.total}
                       </td>
-                      <td className="py-2 text-center font-semibold text-emerald-600 dark:text-emerald-400">
+                      <td className="py-2 px-2 text-center whitespace-nowrap font-semibold text-emerald-600 dark:text-emerald-400 border-r border-slate-200 dark:border-slate-800">
                         {item.concluidas}
                       </td>
-                      <td className="py-2 text-center">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <span className="font-semibold text-slate-700 dark:text-slate-300">
+                      <td className="py-2 px-3 text-center whitespace-nowrap border-r border-slate-200 dark:border-slate-800">
+                        <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
+                          <span className="font-semibold text-slate-700 dark:text-slate-300 text-xs">
                             {item.taxaResolucao}%
                           </span>
-                          <div className="w-10 bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden">
+                          <div className="w-12 bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden shrink-0">
                             <div
                               className="bg-emerald-500 h-full rounded-full"
                               style={{ width: `${item.taxaResolucao}%` }}
@@ -625,10 +622,11 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                           </div>
                         </div>
                       </td>
-                      <td className="py-2 text-center">
+                      <td className="py-2 px-2 text-center whitespace-nowrap">
                         <button
+                          type="button"
                           onClick={() => onNavigateToRegistro(item.local)}
-                          className="px-2 py-1 rounded-lg text-[11px] font-medium bg-cyan-50 dark:bg-cyan-950/50 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 transition-all cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-cyan-50 dark:bg-cyan-950/50 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 transition-all cursor-pointer inline-flex items-center justify-center"
                         >
                           Ver no Mapa
                         </button>
@@ -641,28 +639,28 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
           </div>
         </div>
 
-        {/* DISTRIBUIÇÃO POR STATUS & EFICIÊNCIA (4 COLS) - Compacto e Proporcional */}
+        {/* DISTRIBUIÇÃO POR STATUS & EFICIÊNCIA (4 COLS) - Item 10: Gráfico Ampliado e Melhor Aproveitamento */}
         <div className="lg:col-span-4 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between">
           <div>
             <div className="flex items-center gap-2 mb-0.5">
               <span className="w-2.5 h-2.5 rounded-full bg-cyan-500 ring-4 ring-cyan-500/20"></span>
               <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                Proporção de Status
+                Proporção por Status
               </h3>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-1">
-              Divisão proporcional do estado das avarias no telhado
+              Distribuição percentual do estado das goteiras
             </p>
 
-            <div className="h-[145px] w-full flex items-center justify-center">
+            <div className="h-[175px] w-full flex items-center justify-center my-1">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
                     data={statusPieData}
                     cx="50%"
                     cy="50%"
-                    innerRadius={38}
-                    outerRadius={60}
+                    innerRadius={42}
+                    outerRadius={70}
                     paddingAngle={3}
                     dataKey="value"
                   >
@@ -684,8 +682,8 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
               </ResponsiveContainer>
             </div>
 
-            {/* Legenda Customizada Compacta */}
-            <div className="space-y-1.5 mt-1">
+            {/* Legenda Customizada */}
+            <div className="space-y-1.5 mt-2">
               <div className="flex items-center justify-between p-1.5 rounded-lg bg-emerald-50/50 dark:bg-emerald-950/20 text-xs">
                 <div className="flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
@@ -723,12 +721,12 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                 </div>
               </div>
             </div>
+          </div>
 
-            <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-center">
-              <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                💡 Dica: Planeje os reparos em dias sem chuva para garantir segurança em altura.
-              </p>
-            </div>
+          <div className="mt-auto pt-3 border-t border-slate-100 dark:border-slate-800 text-center">
+            <p className="text-[10px] text-slate-500 dark:text-slate-400">
+              💡 Planeje os reparos em dias sem chuva para garantir segurança em altura.
+            </p>
           </div>
         </div>
       </div>
@@ -938,16 +936,6 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                       fontSize: '12px'
                     }}
                   />
-                  <Legend
-                    verticalAlign="top"
-                    align="center"
-                    wrapperStyle={{ paddingBottom: '12px', fontSize: '12px' }}
-                    formatter={(value) => {
-                      if (value === 'concluidas') return 'Concluídos';
-                      if (value === 'pendentes') return 'Pendentes';
-                      return 'Volume Total';
-                    }}
-                  />
                   <Area
                     type="monotone"
                     dataKey="total"
@@ -976,10 +964,10 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
               </ResponsiveContainer>
             </div>
 
-            {/* Tabela Detalhada por Período e Técnicos Envolvidos (com Scroll Vertical e Linhas Estilo Excel) */}
-            <div className="overflow-x-auto max-h-[195px] overflow-y-auto custom-scrollbar border border-slate-300 dark:border-slate-700 rounded-xl shadow-xs">
+            {/* Tabela Detalhada por Período (Item 11: Cabeçalho Sticky durante scroll interno) */}
+            <div className="overflow-x-auto max-h-[220px] overflow-y-auto custom-scrollbar border border-slate-300 dark:border-slate-700 rounded-xl shadow-xs relative">
               <table className="w-full text-xs text-left border-collapse">
-                <thead className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold uppercase tracking-wider sticky top-0 z-10 border-b border-slate-300 dark:border-slate-700">
+                <thead className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold uppercase tracking-wider sticky top-0 z-20 shadow-xs border-b border-slate-300 dark:border-slate-700">
                   <tr>
                     <th className="py-2.5 px-4 text-center border-r border-slate-300 dark:border-slate-700">Data de Registro</th>
                     <th className="py-2.5 px-3 text-center border-r border-slate-300 dark:border-slate-700">Volume Total</th>
