@@ -533,150 +533,154 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
       {/* 3. TABELA DE SUGESTÕES (Item 9: ~6 Visíveis Inicialmente, Cabeçalho Fixo, Scroll Isolado) */}
       {/* ========================================================================= */}
       <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl shadow-xs overflow-hidden">
-        {/* Desktop / Tablet Grid com Cabeçalho Fixo e Scroll Interno */}
-        <div className="hidden sm:block overflow-x-auto">
-          <div className="min-w-[900px]">
-            {/* Cabeçalho Fixo 100% Imóvel - O scroll não passa por aqui */}
-            <div className="grid grid-cols-[44px_140px_140px_minmax(220px,1fr)_150px_120px_90px_6px] items-center text-slate-700 dark:text-slate-200 font-extrabold uppercase text-[11px] tracking-wider bg-slate-200 dark:bg-slate-800 border-b-2 border-slate-300 dark:border-slate-600 select-none">
-              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600">
-                <input
-                  type="checkbox"
-                  checked={paginatedSugestoes.length > 0 && paginatedSugestoes.every(s => selectedIds.includes(s.id))}
-                  onChange={toggleSelectAll}
-                  className="w-3.5 h-3.5 rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer"
-                  aria-label="Selecionar todas"
-                />
-              </div>
-              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600">Data</div>
-              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600">Usuário</div>
-              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600">Sugestão</div>
-              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600">Onde se Aplica</div>
-              <div className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600">Status</div>
-              <div className="p-2.5 text-center">Ações</div>
-              <div className="w-[6px] shrink-0" aria-hidden="true" />
-            </div>
-
-            {/* Área Rolável de Registros - O Scroll Fica Somente Aqui Dentro */}
-            <div 
-              className="max-h-[355px] overflow-y-scroll [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.4)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/40 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/70 [&::-webkit-scrollbar-thumb]:rounded-full divide-y divide-slate-200 dark:divide-slate-800"
-              style={{ overscrollBehavior: 'contain' }}
-            >
-              {isLoading ? (
-                <div className="p-8 text-center text-slate-400">
-                  <div className="w-6 h-6 rounded-full border-2 border-cyan-500 border-t-transparent animate-spin mx-auto mb-2" />
-                  <span>Carregando sugestões...</span>
-                </div>
-              ) : paginatedSugestoes.length === 0 ? (
-                <div className="p-8 text-center text-slate-400">
-                  <div className="w-10 h-10 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 mx-auto flex items-center justify-center mb-2">
-                    <Lightbulb size={20} />
-                  </div>
-                  <p className="font-bold text-slate-600 dark:text-slate-300">
-                    Nenhuma sugestão encontrada
-                  </p>
-                  <p className="text-[11px] text-slate-400 mt-1">
-                    {searchTerm || statusFilter !== 'TODOS'
-                      ? 'Tente ajustar os filtros ou a busca acima.'
-                      : 'Clique no botão "+" para registrar a primeira!'}
-                  </p>
-                </div>
-              ) : (
-                paginatedSugestoes.map((s) => {
-                  const isPendente = s.status === 'PENDENTE';
-                  const isSelected = selectedIds.includes(s.id);
-                  const isCriador = podeEditar(s);
-
-                  return (
-                    <div
-                      key={s.id}
-                      className={`grid grid-cols-[44px_140px_140px_minmax(220px,1fr)_150px_120px_90px] items-center text-xs transition-colors odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 ${
-                        isSelected
-                          ? 'bg-cyan-500/15 dark:bg-cyan-500/20'
-                          : 'hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30'
-                      }`}
-                    >
-                      {/* Checkbox */}
-                      <div className="p-2 text-center border-r border-slate-300 dark:border-slate-700/80">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleSelectOne(s.id)}
-                          className="w-3.5 h-3.5 rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer"
-                        />
+        {/* Desktop / Tablet: Tabela Nativamente Estruturada em Modo Tabela (Excel Grid) */}
+        <div className="hidden sm:block">
+          <div 
+            className="overflow-x-auto max-h-[360px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.4)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/40 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/70 [&::-webkit-scrollbar-thumb]:rounded-full"
+            style={{ overscrollBehavior: 'contain' }}
+          >
+            <table className="min-w-[900px] w-full border-separate border-spacing-0 text-left text-xs">
+              <thead className="sticky top-0 z-10 select-none text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                <tr>
+                  <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[44px]">
+                    <input
+                      type="checkbox"
+                      checked={paginatedSugestoes.length > 0 && paginatedSugestoes.every(s => selectedIds.includes(s.id))}
+                      onChange={toggleSelectAll}
+                      className="w-3.5 h-3.5 rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer"
+                      aria-label="Selecionar todas"
+                    />
+                  </th>
+                  <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[140px]">Data</th>
+                  <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[140px]">Usuário</th>
+                  <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600">Sugestão</th>
+                  <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[150px]">Onde se Aplica</th>
+                  <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[120px]">Status</th>
+                  <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-b-2 border-slate-300 dark:border-slate-600 w-[90px]">Ações</th>
+                </tr>
+              </thead>
+              <tbody>
+                {isLoading ? (
+                  <tr>
+                    <td colSpan={7} className="p-8 text-center text-slate-400">
+                      <div className="w-6 h-6 rounded-full border-2 border-cyan-500 border-t-transparent animate-spin mx-auto mb-2" />
+                      <span>Carregando sugestões...</span>
+                    </td>
+                  </tr>
+                ) : paginatedSugestoes.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="p-8 text-center text-slate-400">
+                      <div className="w-10 h-10 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 mx-auto flex items-center justify-center mb-2">
+                        <Lightbulb size={20} />
                       </div>
+                      <p className="font-bold text-slate-600 dark:text-slate-300">
+                        Nenhuma sugestão encontrada
+                      </p>
+                      <p className="text-[11px] text-slate-400 mt-1">
+                        {searchTerm || statusFilter !== 'TODOS'
+                          ? 'Tente ajustar os filtros ou a busca acima.'
+                          : 'Clique no botão "+" para registrar a primeira!'}
+                      </p>
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedSugestoes.map((s) => {
+                    const isPendente = s.status === 'PENDENTE';
+                    const isSelected = selectedIds.includes(s.id);
+                    const isCriador = podeEditar(s);
 
-                      {/* Data (Item 21: DD/MM/AAAA — HH:mm) */}
-                      <div className="p-2 font-mono text-[11px] text-slate-600 dark:text-slate-400 border-r border-slate-300 dark:border-slate-700/80 text-center whitespace-nowrap">
-                        <span className="font-bold text-slate-800 dark:text-slate-200">
-                          {formatarDataHoraBR(s.data, s.hora)}
-                        </span>
-                      </div>
+                    return (
+                      <tr
+                        key={s.id}
+                        className={`text-xs transition-colors odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 ${
+                          isSelected
+                            ? 'bg-cyan-500/15 dark:bg-cyan-500/20'
+                            : 'hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30'
+                        }`}
+                      >
+                        {/* Checkbox */}
+                        <td className="p-2 text-center border-b border-r border-slate-300 dark:border-slate-700/80">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleSelectOne(s.id)}
+                            className="w-3.5 h-3.5 rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer"
+                          />
+                        </td>
 
-                      {/* Usuário (Item 18: Somente nome, sem avatar/inicial) */}
-                      <div className="p-2 border-r border-slate-300 dark:border-slate-700/80 text-center">
-                        <span className="font-bold text-slate-800 dark:text-slate-200 text-xs truncate max-w-[120px] block mx-auto" title={s.criadoPor}>
-                          {s.criadoPor}
-                        </span>
-                      </div>
+                        {/* Data (Item 21: DD/MM/AAAA — HH:mm) */}
+                        <td className="p-2 font-mono text-[11px] text-slate-600 dark:text-slate-400 border-b border-r border-slate-300 dark:border-slate-700/80 text-center whitespace-nowrap">
+                          <span className="font-bold text-slate-800 dark:text-slate-200">
+                            {formatarDataHoraBR(s.data, s.hora)}
+                          </span>
+                        </td>
 
-                      {/* Sugestão */}
-                      <div className="p-2.5 border-r border-slate-300 dark:border-slate-700/80 font-medium text-slate-900 dark:text-slate-100 text-xs leading-relaxed break-words">
-                        <div className="whitespace-pre-wrap">{s.sugestao}</div>
-                        {s.atualizadoEm && (
-                          <div className="text-[9px] text-slate-400 mt-0.5 italic">
-                            (Editado por {s.atualizadoPor || 'usuário'})
+                        {/* Usuário (Item 18: Somente nome, sem avatar/inicial) */}
+                        <td className="p-2 border-b border-r border-slate-300 dark:border-slate-700/80 text-center">
+                          <span className="font-bold text-slate-800 dark:text-slate-200 text-xs truncate max-w-[120px] block mx-auto" title={s.criadoPor}>
+                            {s.criadoPor}
+                          </span>
+                        </td>
+
+                        {/* Sugestão */}
+                        <td className="p-2.5 border-b border-r border-slate-300 dark:border-slate-700/80 font-medium text-slate-900 dark:text-slate-100 text-xs leading-relaxed break-words">
+                          <div className="whitespace-pre-wrap">{s.sugestao}</div>
+                          {s.atualizadoEm && (
+                            <div className="text-[9px] text-slate-400 mt-0.5 italic">
+                              (Editado por {s.atualizadoPor || 'usuário'})
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Onde se Aplica */}
+                        <td className="p-2 border-b border-r border-slate-300 dark:border-slate-700/80 text-center text-xs text-slate-700 dark:text-slate-300 font-semibold">
+                          {s.ondeSeAplica || 'Geral'}
+                        </td>
+
+                        {/* Status */}
+                        <td className="p-2 text-center border-b border-r border-slate-300 dark:border-slate-700/80 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleStatus(s)}
+                            title="Clique para alternar status (Pendente ↔ Aplicado)"
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-bold text-[10px] transition-all cursor-pointer ${
+                              isPendente
+                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
+                                : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+                            }`}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full ${isPendente ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+                            <span>{isPendente ? 'Pendente' : 'Aplicada'}</span>
+                          </button>
+                        </td>
+
+                        {/* Ações */}
+                        <td className="p-2 text-center whitespace-nowrap border-b border-slate-300 dark:border-slate-700/80">
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleAbrirEdicao(s)}
+                              title={isCriador ? 'Editar sua sugestão' : 'Editar sugestão (requer autorização)'}
+                              className="p-1 rounded-lg text-slate-500 hover:text-cyan-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                            >
+                              <Edit2 size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSolicitarExcluirIndividual(s)}
+                              title="Excluir sugestão (Requer Senha)"
+                              className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                            >
+                              <Trash2 size={13} />
+                            </button>
                           </div>
-                        )}
-                      </div>
-
-                      {/* Onde se Aplica */}
-                      <div className="p-2 border-r border-slate-300 dark:border-slate-700/80 text-center text-xs text-slate-700 dark:text-slate-300 font-semibold">
-                        {s.ondeSeAplica || 'Geral'}
-                      </div>
-
-                      {/* Status */}
-                      <div className="p-2 text-center border-r border-slate-300 dark:border-slate-700/80 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleStatus(s)}
-                          title="Clique para alternar status (Pendente ↔ Aplicado)"
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-bold text-[10px] transition-all cursor-pointer ${
-                            isPendente
-                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
-                              : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
-                          }`}
-                        >
-                          <span className={`w-1.5 h-1.5 rounded-full ${isPendente ? 'bg-amber-500' : 'bg-emerald-500'}`} />
-                          <span>{isPendente ? 'Pendente' : 'Aplicada'}</span>
-                        </button>
-                      </div>
-
-                      {/* Ações */}
-                      <div className="p-2 text-center whitespace-nowrap">
-                        <div className="flex items-center justify-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => handleAbrirEdicao(s)}
-                            title={isCriador ? 'Editar sua sugestão' : 'Editar sugestão (requer autorização)'}
-                            className="p-1 rounded-lg text-slate-500 hover:text-cyan-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-                          >
-                            <Edit2 size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleSolicitarExcluirIndividual(s)}
-                            title="Excluir sugestão (Requer Senha)"
-                            className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
 

@@ -397,74 +397,76 @@ export const GoteirasLogsTab: React.FC<GoteirasLogsTabProps> = ({
 
       {/* Tabela de Logs com Scroll Interno Isolado, Cabeçalho Fixo e 30 por página (Item 10) */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-300 dark:border-slate-700 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <div className="min-w-[910px]">
-            {/* Cabeçalho Fixo 100% Imóvel - O scroll não passa por aqui */}
-            <div className="grid grid-cols-[140px_110px_220px_minmax(240px,1fr)_130px_70px_6px] items-center text-slate-700 dark:text-slate-200 font-extrabold uppercase text-[11px] tracking-wider bg-slate-200 dark:bg-slate-800 border-b-2 border-slate-300 dark:border-slate-600 select-none">
-              <div className="py-2.5 px-3 text-center border-r border-slate-300 dark:border-slate-600">Data</div>
-              <div className="py-2.5 px-3 text-center border-r border-slate-300 dark:border-slate-600">Ação</div>
-              <div className="py-2.5 px-3 text-center border-r border-slate-300 dark:border-slate-600">Evento</div>
-              <div className="py-2.5 px-3 text-center border-r border-slate-300 dark:border-slate-600">Detalhes</div>
-              <div className="py-2.5 px-3 text-center border-r border-slate-300 dark:border-slate-600">Usuário</div>
-              <div className="py-2.5 px-2 text-center">Excluir</div>
-              <div className="w-[6px] shrink-0" aria-hidden="true" />
-            </div>
-
-            {/* Área Rolável de Registros - O Scroll Fica Somente Aqui Dentro */}
-            <div 
-              className="max-h-[460px] overflow-y-scroll [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.4)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/40 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/70 [&::-webkit-scrollbar-thumb]:rounded-full divide-y divide-slate-200 dark:divide-slate-800"
-              style={{ overscrollBehavior: 'contain' }}
-            >
+        <div 
+          className="overflow-x-auto max-h-[460px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.4)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/40 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/70 [&::-webkit-scrollbar-thumb]:rounded-full"
+          style={{ overscrollBehavior: 'contain' }}
+        >
+          <table className="min-w-[910px] w-full border-separate border-spacing-0 text-left text-xs">
+            <thead className="sticky top-0 z-10 select-none text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+              <tr>
+                <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[140px]">Data</th>
+                <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[110px]">Ação</th>
+                <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[220px]">Evento</th>
+                <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-r border-slate-300 dark:border-slate-600">Detalhes</th>
+                <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[130px]">Usuário</th>
+                <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 py-2.5 px-2 text-center border-b-2 border-slate-300 dark:border-slate-600 w-[70px]">Excluir</th>
+              </tr>
+            </thead>
+            <tbody>
               {isLoading ? (
-                <div className="py-8 text-center text-slate-400 text-xs">
-                  <div className="w-6 h-6 rounded-full border-2 border-cyan-500 border-t-transparent animate-spin mx-auto mb-2" />
-                  Carregando histórico de auditoria...
-                </div>
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-slate-400 text-xs">
+                    <div className="w-6 h-6 rounded-full border-2 border-cyan-500 border-t-transparent animate-spin mx-auto mb-2" />
+                    Carregando histórico de auditoria...
+                  </td>
+                </tr>
               ) : paginatedLogs.length === 0 ? (
-                <div className="py-10 text-center text-slate-400 text-xs">
-                  <FileText size={28} className="mx-auto text-slate-300 dark:text-slate-700 mb-2" />
-                  Nenhum registro de log encontrado com os filtros atuais.
-                </div>
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-slate-400 text-xs">
+                    <FileText size={28} className="mx-auto text-slate-300 dark:text-slate-700 mb-2" />
+                    Nenhum registro de log encontrado com os filtros atuais.
+                  </td>
+                </tr>
               ) : (
                 paginatedLogs.map((log) => (
-                  <div 
+                  <tr 
                     key={log.id} 
-                    className="grid grid-cols-[140px_110px_220px_minmax(240px,1fr)_130px_70px] items-center text-xs border-b border-slate-300 dark:border-slate-700/80 odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30 transition-colors"
+                    className="text-xs odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30 transition-colors"
                   >
                     {/* Data / Hora */}
-                    <div className="py-2 px-3 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap border-r border-slate-300 dark:border-slate-700/80 text-center">
+                    <td className="py-2 px-3 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap border-b border-r border-slate-300 dark:border-slate-700/80 text-center">
                       <div className="flex items-center justify-center gap-1">
                         <Clock size={11} className="text-slate-400" />
                         <span>{formatDateTime(log.dataHora)}</span>
                       </div>
-                    </div>
+                    </td>
 
                     {/* Ação */}
-                    <div className="py-2 px-3 whitespace-nowrap border-r border-slate-300 dark:border-slate-700/80 text-center">
+                    <td className="py-2 px-3 whitespace-nowrap border-b border-r border-slate-300 dark:border-slate-700/80 text-center">
                       <div className="flex justify-center">
                         {renderAcaoBadge(log.acao)}
                       </div>
-                    </div>
+                    </td>
 
                     {/* Evento (Humanizado) */}
-                    <div className="py-2 px-3 font-bold text-slate-800 dark:text-slate-200 border-r border-slate-300 dark:border-slate-700/80">
+                    <td className="py-2 px-3 font-bold text-slate-800 dark:text-slate-200 border-b border-r border-slate-300 dark:border-slate-700/80">
                       {log.titulo}
-                    </div>
+                    </td>
 
                     {/* Detalhes (Claros e Limpos) */}
-                    <div className="py-2 px-3 text-slate-600 dark:text-slate-300 text-xs leading-relaxed border-r border-slate-300 dark:border-slate-700/80">
+                    <td className="py-2 px-3 text-slate-600 dark:text-slate-300 text-xs leading-relaxed border-b border-r border-slate-300 dark:border-slate-700/80">
                       {log.detalhes || '-'}
-                    </div>
+                    </td>
 
                     {/* Usuário */}
-                    <div className="py-2 px-3 whitespace-nowrap text-slate-700 dark:text-slate-300 text-center border-r border-slate-300 dark:border-slate-700/80">
+                    <td className="py-2 px-3 whitespace-nowrap text-slate-700 dark:text-slate-300 text-center border-b border-r border-slate-300 dark:border-slate-700/80">
                       <span className="font-bold text-xs truncate max-w-[120px] block mx-auto" title={log.usuario}>
                         {log.usuario}
                       </span>
-                    </div>
+                    </td>
 
                     {/* Ação de Exclusão Individual */}
-                    <div className="py-2 px-2 text-center whitespace-nowrap flex items-center justify-center">
+                    <td className="py-2 px-2 text-center whitespace-nowrap border-b border-slate-300 dark:border-slate-700/80">
                       {onDeleteLog && (
                         <button
                           type="button"
@@ -475,12 +477,12 @@ export const GoteirasLogsTab: React.FC<GoteirasLogsTabProps> = ({
                           <Trash2 size={13} />
                         </button>
                       )}
-                    </div>
-                  </div>
+                    </td>
+                  </tr>
                 ))
               )}
-            </div>
-          </div>
+            </tbody>
+          </table>
         </div>
 
         {/* Rodapé e Paginação (Item 6: 30 registros por página - Ex: Página 1: 1–30, Página 2: 31–60...) */}
