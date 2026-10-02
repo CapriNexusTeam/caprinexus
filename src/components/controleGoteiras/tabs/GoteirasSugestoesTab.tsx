@@ -10,11 +10,13 @@ import {
   Edit2, 
   Trash2, 
   Search, 
-  Plus,
-  Check,
-  X,
-  User,
-  AlertCircle
+  Plus, 
+  Check, 
+  X, 
+  User, 
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { GoteiraSugestao, SugestaoStatus, GoteiraLogAcao } from '../types';
 import { GoteirasSenhaModal, SENHA_MESTRE_GOTEIRAS } from '../components/GoteirasSenhaModal';
@@ -276,9 +278,13 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
     });
   };
 
-  // Filtragem e Busca (Item 9: texto, onde se aplica, autor, data)
+  // Paginação da lista de sugestões (Item 5: até 10 registros por página)
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 10;
+
+  // Filtragem e Busca (Item 9: texto, onde se aplica, autor, data) com ordenação estrita mais recente primeiro (Item 5)
   const sugestoesFiltradas = useMemo(() => {
-    return sugestoes.filter(s => {
+    const list = sugestoes.filter(s => {
       if (statusFilter !== 'TODOS' && s.status !== statusFilter) {
         return false;
       }
@@ -294,7 +300,48 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
       }
       return true;
     });
+
+    const toTimestamp = (s: GoteiraSugestao): number => {
+      if (s.dataHoraIso) {
+        const t = new Date(s.dataHoraIso).getTime();
+        if (!isNaN(t)) return t;
+      }
+      if (s.data) {
+        if (s.data.includes('T')) {
+          const t = new Date(s.data).getTime();
+          if (!isNaN(t)) return t;
+        }
+        if (s.data.includes('-')) {
+          const dStr = `${s.data}T${s.hora ? (s.hora.length === 5 ? s.hora + ':00' : s.hora) : '00:00:00'}`;
+          const t = new Date(dStr).getTime();
+          if (!isNaN(t)) return t;
+        }
+        if (s.data.includes('/')) {
+          const parts = s.data.split('/');
+          if (parts.length === 3) {
+            const [d, m, y] = parts;
+            const dStr = `${y}-${m}-${d}T${s.hora ? (s.hora.length === 5 ? s.hora + ':00' : s.hora) : '00:00:00'}`;
+            const t = new Date(dStr).getTime();
+            if (!isNaN(t)) return t;
+          }
+        }
+      }
+      return 0;
+    };
+
+    return list.sort((a, b) => {
+      const diff = toTimestamp(b) - toTimestamp(a);
+      if (diff !== 0) return diff;
+      return (b.id || '').localeCompare(a.id || '', undefined, { numeric: true });
+    });
   }, [sugestoes, statusFilter, searchTerm]);
+
+  // Total de páginas e registros paginados
+  const totalPages = Math.max(1, Math.ceil(sugestoesFiltradas.length / itemsPerPage));
+  const paginatedSugestoes = useMemo(() => {
+    const start = (currentPage - 1) * itemsPerPage;
+    return sugestoesFiltradas.slice(start, start + itemsPerPage);
+  }, [sugestoesFiltradas, currentPage]);
 
   // Contagens
   const totalPendentes = useMemo(() => sugestoes.filter(s => s.status === 'PENDENTE').length, [sugestoes]);
@@ -448,33 +495,36 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
       {/* 3. TABELA DE SUGESTÕES (Item 10: Cabeçalhos Centralizados, Menores e com Divisórias) */}
       {/* ========================================================================= */}
       <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl shadow-xs overflow-hidden">
-        {/* Desktop / Tablet Table */}
-        <div className="hidden sm:block overflow-x-auto">
+        {/* Desktop / Tablet Table com Scroll Interno Isolado */}
+        <div 
+          className="hidden sm:block overflow-x-auto max-h-[480px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full relative"
+          style={{ overscrollBehavior: 'contain' }}
+        >
           <table className="w-full text-left border-collapse border border-slate-300 dark:border-slate-700">
-            <thead>
-              <tr className="bg-slate-100 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700 text-[10px] font-black uppercase text-slate-600 dark:text-slate-300 tracking-wider">
-                <th className="p-2.5 w-10 text-center border-r border-slate-300 dark:border-slate-700">
+            <thead className="bg-slate-200/90 dark:bg-slate-800 border-b-2 border-slate-300 dark:border-slate-600 text-[11px] font-extrabold uppercase text-slate-700 dark:text-slate-200 tracking-wider sticky top-0 z-10 shadow-xs">
+              <tr>
+                <th className="p-2.5 w-10 text-center border-r border-slate-300 dark:border-slate-600">
                   <input
                     type="checkbox"
-                    checked={sugestoesFiltradas.length > 0 && selectedIds.length === sugestoesFiltradas.length}
+                    checked={paginatedSugestoes.length > 0 && paginatedSugestoes.every(s => selectedIds.includes(s.id))}
                     onChange={toggleSelectAll}
                     className="w-3.5 h-3.5 rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer"
                     aria-label="Selecionar todas"
                   />
                 </th>
-                <th className="p-2.5 w-32 text-center border-r border-slate-300 dark:border-slate-700">
+                <th className="p-2.5 w-36 text-center border-r border-slate-300 dark:border-slate-600">
                   Data
                 </th>
-                <th className="p-2.5 w-36 text-center border-r border-slate-300 dark:border-slate-700">
+                <th className="p-2.5 w-36 text-center border-r border-slate-300 dark:border-slate-600">
                   Usuário
                 </th>
-                <th className="p-2.5 text-center border-r border-slate-300 dark:border-slate-700">
+                <th className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600">
                   Sugestão
                 </th>
-                <th className="p-2.5 w-44 text-center border-r border-slate-300 dark:border-slate-700">
+                <th className="p-2.5 w-44 text-center border-r border-slate-300 dark:border-slate-600">
                   Onde se Aplica
                 </th>
-                <th className="p-2.5 w-32 text-center border-r border-slate-300 dark:border-slate-700">
+                <th className="p-2.5 w-32 text-center border-r border-slate-300 dark:border-slate-600">
                   Status
                 </th>
                 <th className="p-2.5 w-24 text-center">
@@ -482,7 +532,7 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
+            <tbody className="text-xs">
               {isLoading ? (
                 <tr>
                   <td colSpan={7} className="p-8 text-center text-slate-400">
@@ -490,7 +540,7 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                     <span>Carregando sugestões...</span>
                   </td>
                 </tr>
-              ) : sugestoesFiltradas.length === 0 ? (
+              ) : paginatedSugestoes.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="p-8 text-center text-slate-400">
                     <div className="w-10 h-10 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 mx-auto flex items-center justify-center mb-2">
@@ -507,7 +557,7 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                   </td>
                 </tr>
               ) : (
-                sugestoesFiltradas.map((s) => {
+                paginatedSugestoes.map((s) => {
                   const isPendente = s.status === 'PENDENTE';
                   const isSelected = selectedIds.includes(s.id);
                   const isCriador = podeEditar(s);
@@ -515,14 +565,14 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                   return (
                     <tr
                       key={s.id}
-                      className={`transition-colors border-b border-slate-200 dark:border-slate-800 ${
+                      className={`transition-colors border-b border-slate-300 dark:border-slate-700/80 odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 ${
                         isSelected
-                          ? 'bg-cyan-500/10 dark:bg-cyan-500/15'
-                          : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/50'
+                          ? 'bg-cyan-500/15 dark:bg-cyan-500/20'
+                          : 'hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30'
                       }`}
                     >
                       {/* Checkbox */}
-                      <td className="p-2 text-center border-r border-slate-200 dark:border-slate-800">
+                      <td className="p-2 text-center border-r border-slate-300 dark:border-slate-700/80">
                         <input
                           type="checkbox"
                           checked={isSelected}
@@ -532,21 +582,21 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                       </td>
 
                       {/* Data (Item 21: DD/MM/AAAA — HH:mm) */}
-                      <td className="p-2 font-mono text-[11px] text-slate-600 dark:text-slate-400 border-r border-slate-200 dark:border-slate-800 text-center whitespace-nowrap">
-                        <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      <td className="p-2 font-mono text-[11px] text-slate-600 dark:text-slate-400 border-r border-slate-300 dark:border-slate-700/80 text-center whitespace-nowrap">
+                        <span className="font-bold text-slate-800 dark:text-slate-200">
                           {formatarDataHoraBR(s.data, s.hora)}
                         </span>
                       </td>
 
                       {/* Usuário (Item 18: Somente nome, sem avatar/inicial) */}
-                      <td className="p-2 border-r border-slate-200 dark:border-slate-800 text-center">
-                        <span className="font-semibold text-slate-800 dark:text-slate-200 text-xs truncate max-w-[120px] block mx-auto" title={s.criadoPor}>
+                      <td className="p-2 border-r border-slate-300 dark:border-slate-700/80 text-center">
+                        <span className="font-bold text-slate-800 dark:text-slate-200 text-xs truncate max-w-[120px] block mx-auto" title={s.criadoPor}>
                           {s.criadoPor}
                         </span>
                       </td>
 
                       {/* Sugestão */}
-                      <td className="p-2.5 border-r border-slate-200 dark:border-slate-800 font-medium text-slate-900 dark:text-slate-100 text-xs leading-relaxed break-words">
+                      <td className="p-2.5 border-r border-slate-300 dark:border-slate-700/80 font-medium text-slate-900 dark:text-slate-100 text-xs leading-relaxed break-words">
                         <div className="whitespace-pre-wrap">{s.sugestao}</div>
                         {s.atualizadoEm && (
                           <div className="text-[9px] text-slate-400 mt-0.5 italic">
@@ -555,13 +605,13 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                         )}
                       </td>
 
-                      {/* Onde se Aplica (Item 19: Mesma hierarquia visual dos demais campos, sem destaque exagerado) */}
-                      <td className="p-2 border-r border-slate-200 dark:border-slate-800 text-center text-xs text-slate-700 dark:text-slate-300">
+                      {/* Onde se Aplica */}
+                      <td className="p-2 border-r border-slate-300 dark:border-slate-700/80 text-center text-xs text-slate-700 dark:text-slate-300 font-semibold">
                         {s.ondeSeAplica || 'Geral'}
                       </td>
 
                       {/* Status */}
-                      <td className="p-2 text-center border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
+                      <td className="p-2 text-center border-r border-slate-300 dark:border-slate-700/80 whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => handleToggleStatus(s)}
@@ -606,9 +656,12 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
           </table>
         </div>
 
-        {/* Mobile View: Cards Compactos com Divisórias Claras */}
-        <div className="sm:hidden divide-y divide-slate-200 dark:divide-slate-800">
-          {sugestoesFiltradas.length === 0 ? (
+        {/* Mobile View: Cards Compactos com Divisórias Claras e Scroll Interno */}
+        <div 
+          className="sm:hidden divide-y divide-slate-200 dark:divide-slate-800 max-h-[480px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full"
+          style={{ overscrollBehavior: 'contain' }}
+        >
+          {paginatedSugestoes.length === 0 ? (
             <div className="p-6 text-center text-slate-400">
               <Lightbulb size={20} className="mx-auto mb-1.5 text-cyan-500" />
               <p className="font-bold text-xs text-slate-600 dark:text-slate-300">
@@ -616,7 +669,7 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
               </p>
             </div>
           ) : (
-            sugestoesFiltradas.map((s) => {
+            paginatedSugestoes.map((s) => {
               const isPendente = s.status === 'PENDENTE';
 
               return (
@@ -679,6 +732,39 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
             })
           )}
         </div>
+
+        {/* Rodapé e Paginação de Sugestões (Item 5: até 10 registros por página) */}
+        {totalPages > 1 && (
+          <div className="p-3 bg-slate-50/80 dark:bg-slate-800/60 border-t border-slate-300 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+            <div className="font-medium text-[11px]">
+              Página <span className="font-bold text-slate-800 dark:text-slate-200">{currentPage}</span>: sugestões <span className="font-bold text-slate-800 dark:text-slate-200">{((currentPage - 1) * itemsPerPage) + 1}–{Math.min(currentPage * itemsPerPage, sugestoesFiltradas.length)}</span> de <span className="font-bold text-slate-800 dark:text-slate-200">{sugestoesFiltradas.length}</span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={currentPage <= 1}
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-all"
+                title="Página anterior"
+              >
+                <ChevronLeft size={15} />
+              </button>
+              <span className="text-[11px] font-mono px-2 font-bold text-slate-800 dark:text-slate-200">
+                {currentPage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={currentPage >= totalPages}
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-all"
+                title="Próxima página"
+              >
+                <ChevronRight size={15} />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ========================================================================= */}

@@ -179,7 +179,8 @@ export const GoteirasLogsTab: React.FC<GoteirasLogsTabProps> = ({
     }));
   }, [logs, records, currentUserName]);
 
-  const pageSize = 10;
+  // Paginação do histórico de auditoria (Item 6: 30 registros por página)
+  const pageSize = 30;
 
   // Renderizador de Badge por Tipo de Ação
   const renderAcaoBadge = (acao: GoteiraLogAcao) => {
@@ -394,21 +395,24 @@ export const GoteirasLogsTab: React.FC<GoteirasLogsTabProps> = ({
         </div>
       </div>
 
-      {/* Tabela de Logs (Item 13: Apresentação Humana e Clara, Item 14: Exclusão Individual por Linha) */}
+      {/* Tabela de Logs com Scroll Interno Isolado e 30 por página (Item 6) */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-300 dark:border-slate-700 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
+        <div 
+          className="overflow-x-auto max-h-[560px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full relative"
+          style={{ overscrollBehavior: 'contain' }}
+        >
           <table className="w-full text-left border-collapse text-xs border border-slate-300 dark:border-slate-700">
-            <thead>
-              <tr className="bg-slate-100 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700 text-[10px] font-black text-slate-600 dark:text-slate-300 uppercase tracking-wider text-center">
-                <th className="py-2.5 px-3 w-36 text-center border-r border-slate-300 dark:border-slate-700">Data / Hora</th>
-                <th className="py-2.5 px-3 w-28 text-center border-r border-slate-300 dark:border-slate-700">Ação</th>
-                <th className="py-2.5 px-3 w-60 text-center border-r border-slate-300 dark:border-slate-700">Evento</th>
-                <th className="py-2.5 px-3 text-center border-r border-slate-300 dark:border-slate-700">Detalhes</th>
-                <th className="py-2.5 px-3 w-36 text-center border-r border-slate-300 dark:border-slate-700">Usuário</th>
+            <thead className="sticky top-0 z-10 bg-slate-200/90 dark:bg-slate-800 shadow-xs">
+              <tr className="bg-slate-200/90 dark:bg-slate-800 border-b-2 border-slate-300 dark:border-slate-600 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase tracking-wider text-center">
+                <th className="py-2.5 px-3 w-36 text-center border-r border-slate-300 dark:border-slate-600">Data / Hora</th>
+                <th className="py-2.5 px-3 w-28 text-center border-r border-slate-300 dark:border-slate-600">Ação</th>
+                <th className="py-2.5 px-3 w-60 text-center border-r border-slate-300 dark:border-slate-600">Evento</th>
+                <th className="py-2.5 px-3 text-center border-r border-slate-300 dark:border-slate-600">Detalhes</th>
+                <th className="py-2.5 px-3 w-36 text-center border-r border-slate-300 dark:border-slate-600">Usuário</th>
                 <th className="py-2.5 px-2 w-16 text-center">Excluir</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+            <tbody>
               {isLoading ? (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-slate-400 text-xs">
@@ -427,10 +431,10 @@ export const GoteirasLogsTab: React.FC<GoteirasLogsTabProps> = ({
                 paginatedLogs.map((log) => (
                   <tr 
                     key={log.id} 
-                    className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors"
+                    className="border-b border-slate-300 dark:border-slate-700/80 odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30 transition-colors"
                   >
                     {/* Data / Hora */}
-                    <td className="py-2 px-3 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap border-r border-slate-200 dark:border-slate-800 text-center">
+                    <td className="py-2 px-3 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap border-r border-slate-300 dark:border-slate-700/80 text-center">
                       <div className="flex items-center justify-center gap-1">
                         <Clock size={11} className="text-slate-400" />
                         <span>{formatDateTime(log.dataHora)}</span>
@@ -438,30 +442,30 @@ export const GoteirasLogsTab: React.FC<GoteirasLogsTabProps> = ({
                     </td>
 
                     {/* Ação */}
-                    <td className="py-2 px-3 whitespace-nowrap border-r border-slate-200 dark:border-slate-800 text-center">
+                    <td className="py-2 px-3 whitespace-nowrap border-r border-slate-300 dark:border-slate-700/80 text-center">
                       <div className="flex justify-center">
                         {renderAcaoBadge(log.acao)}
                       </div>
                     </td>
 
                     {/* Evento (Humanizado) */}
-                    <td className="py-2 px-3 font-semibold text-slate-800 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800">
+                    <td className="py-2 px-3 font-bold text-slate-800 dark:text-slate-200 border-r border-slate-300 dark:border-slate-700/80">
                       {log.titulo}
                     </td>
 
                     {/* Detalhes (Claros e Limpos) */}
-                    <td className="py-2 px-3 text-slate-600 dark:text-slate-300 text-xs leading-relaxed border-r border-slate-200 dark:border-slate-800">
+                    <td className="py-2 px-3 text-slate-600 dark:text-slate-300 text-xs leading-relaxed border-r border-slate-300 dark:border-slate-700/80">
                       {log.detalhes || '-'}
                     </td>
 
-                    {/* Usuário (Item 20: Somente nome, sem avatar/inicial) */}
-                    <td className="py-2 px-3 whitespace-nowrap text-slate-700 dark:text-slate-300 text-center border-r border-slate-200 dark:border-slate-800">
-                      <span className="font-semibold text-xs truncate max-w-[120px] block mx-auto" title={log.usuario}>
+                    {/* Usuário */}
+                    <td className="py-2 px-3 whitespace-nowrap text-slate-700 dark:text-slate-300 text-center border-r border-slate-300 dark:border-slate-700/80">
+                      <span className="font-bold text-xs truncate max-w-[120px] block mx-auto" title={log.usuario}>
                         {log.usuario}
                       </span>
                     </td>
 
-                    {/* Ação de Exclusão Individual (Item 14) */}
+                    {/* Ação de Exclusão Individual */}
                     <td className="py-2 px-2 text-center whitespace-nowrap">
                       {onDeleteLog && (
                         <button
@@ -481,10 +485,10 @@ export const GoteirasLogsTab: React.FC<GoteirasLogsTabProps> = ({
           </table>
         </div>
 
-        {/* Rodapé e Paginação */}
-        <div className="p-3 bg-slate-50/80 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+        {/* Rodapé e Paginação (Item 6: 30 registros por página - Ex: Página 1: 1–30, Página 2: 31–60...) */}
+        <div className="p-3 bg-slate-50/80 dark:bg-slate-800/60 border-t border-slate-300 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
           <div className="font-medium text-[11px]">
-            Exibindo <span className="font-bold text-slate-800 dark:text-slate-200">{filteredLogs.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}</span> a <span className="font-bold text-slate-800 dark:text-slate-200">{Math.min(currentPage * pageSize, filteredLogs.length)}</span> de <span className="font-bold text-slate-800 dark:text-slate-200">{filteredLogs.length}</span> registros
+            Página <span className="font-bold text-slate-800 dark:text-slate-200">{currentPage}</span>: registros <span className="font-bold text-slate-800 dark:text-slate-200">{filteredLogs.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredLogs.length)}</span> de <span className="font-bold text-slate-800 dark:text-slate-200">{filteredLogs.length}</span>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -492,19 +496,19 @@ export const GoteirasLogsTab: React.FC<GoteirasLogsTabProps> = ({
               type="button"
               disabled={currentPage <= 1}
               onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-              className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-all"
+              className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-all"
               title="Página anterior"
             >
               <ChevronLeft size={15} />
             </button>
-            <span className="text-[11px] font-mono px-2">
+            <span className="text-[11px] font-mono px-2 font-bold text-slate-800 dark:text-slate-200">
               {currentPage} / {totalPages}
             </span>
             <button
               type="button"
               disabled={currentPage >= totalPages}
               onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-              className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-all"
+              className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-all"
               title="Próxima página"
             >
               <ChevronRight size={15} />

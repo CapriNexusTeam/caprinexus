@@ -173,9 +173,9 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
   // Seleção em Lote
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
-  // Paginação
+  // Paginação: 10 registros por página conforme especificação
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 25;
+  const itemsPerPage = 10;
 
   // Lista única de locais para o dropdown de filtros
   const locaisUnicos = useMemo(() => {
@@ -572,8 +572,11 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
 
       {/* 4. TABELA PRINCIPAL TBLGOTEIRAS */}
       <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-3xl overflow-hidden shadow-xs">
-        {/* Visualização Desktop: Tabela com Linhas de Grade Estilo Excel e Largura Ampla */}
-        <div className="hidden md:block overflow-x-auto">
+        {/* Visualização Desktop: Tabela com Linhas de Grade Estilo Excel e Scroll Interno Isolado */}
+        <div 
+          className="hidden md:block overflow-x-auto max-h-[520px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full relative"
+          style={{ overscrollBehavior: 'contain' }}
+        >
           <table className="min-w-[1200px] w-full text-left border-collapse text-xs border border-slate-300 dark:border-slate-700">
             <colgroup>
               <col className="w-12" />
@@ -589,8 +592,8 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
               <col className="w-40" />
               <col className="min-w-[180px]" />
             </colgroup>
-            <thead>
-              <tr className="border-b border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold uppercase tracking-wider text-[11px]">
+            <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-800 shadow-xs">
+              <tr className="border-b-2 border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold uppercase tracking-wider text-[11px]">
                 <th className="p-2.5 text-center shrink-0 border-r border-slate-300 dark:border-slate-700">
                   <input
                     type="checkbox"
@@ -835,8 +838,11 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
           </table>
         </div>
 
-        {/* Visualização Mobile: Cards Compactos de Leitura Segura */}
-        <div className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800">
+        {/* Visualização Mobile: Cards Compactos de Leitura Segura com Scroll Interno */}
+        <div 
+          className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800 max-h-[520px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full"
+          style={{ overscrollBehavior: 'contain' }}
+        >
           {paginatedRecords.length === 0 ? (
             <div className="p-8 text-center text-slate-400">
               <CloudRain size={32} className="mx-auto mb-2 text-slate-300 dark:text-slate-700" />

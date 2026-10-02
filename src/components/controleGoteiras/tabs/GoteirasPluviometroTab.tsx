@@ -30,6 +30,7 @@ import {
   Edit3, 
   RefreshCw, 
   Sparkles,
+  ChevronLeft,
   ChevronRight,
   Info,
   X,
@@ -522,11 +523,32 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
     };
   }, [registrosPluv, previsao, mesAnoFiltro]);
 
-  // Filtro de registros de pluviometria pelo mês selecionado (Item 2)
+  // Paginação dos apontamentos de pluviometria: 10 registros por página (Item 4)
+  const [currentPagePluv, setCurrentPagePluv] = useState(1);
+  const itemsPerPagePluv = 10;
+
+  useEffect(() => {
+    setCurrentPagePluv(1);
+  }, [mesAnoFiltro]);
+
+  // Filtro de registros pelo mês selecionado e ordenação estrita do mais recente para o mais antigo (Item 4)
   const registrosPluvFiltrados = useMemo(() => {
-    if (!mesAnoFiltro) return registrosPluv;
-    return registrosPluv.filter(r => r.data && r.data.startsWith(mesAnoFiltro));
+    const list = !mesAnoFiltro 
+      ? [...registrosPluv] 
+      : registrosPluv.filter(r => r.data && r.data.startsWith(mesAnoFiltro));
+      
+    return list.sort((a, b) => {
+      const dataA = (a.data || '') + ' ' + (a.hora || '00:00');
+      const dataB = (b.data || '') + ' ' + (b.hora || '00:00');
+      return dataB.localeCompare(dataA);
+    });
   }, [registrosPluv, mesAnoFiltro]);
+
+  const totalPagesPluv = Math.max(1, Math.ceil(registrosPluvFiltrados.length / itemsPerPagePluv));
+  const registrosPluvPaginados = useMemo(() => {
+    const start = (currentPagePluv - 1) * itemsPerPagePluv;
+    return registrosPluvFiltrados.slice(start, start + itemsPerPagePluv);
+  }, [registrosPluvFiltrados, currentPagePluv]);
 
   // --- DADOS PARA O GRÁFICO HISTÓRICO DE CHUVA ---
   const chartDataHistorico = useMemo(() => {
@@ -1016,30 +1038,30 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
               </div>
             ) : (
               <>
-                {/* Visualização Desktop: Tabela Centralizada Estilo Excel com Scroll Interno (5 a 10 itens) */}
+                {/* Visualização Desktop: Tabela Centralizada Estilo Planilha com Scroll Interno Isolado */}
                 <div 
-                  className="hidden md:block overflow-x-auto max-h-[380px] overflow-y-auto custom-scrollbar relative"
+                  className="hidden md:block overflow-x-auto max-h-[460px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full relative"
                   style={{ overscrollBehavior: 'contain' }}
                 >
                   <table className="w-full text-left border-collapse text-xs border border-slate-300 dark:border-slate-700">
-                    <thead className="bg-slate-100 dark:bg-slate-800 text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 border-b border-slate-300 dark:border-slate-700 sticky top-0 z-10 shadow-xs">
+                    <thead className="bg-slate-200/90 dark:bg-slate-800 text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 border-b-2 border-slate-300 dark:border-slate-600 sticky top-0 z-10 shadow-xs">
                       <tr>
-                        <th className="px-4 py-2.5 text-center border-r border-slate-300 dark:border-slate-700">Data</th>
-                        <th className="px-4 py-2.5 text-center border-r border-slate-300 dark:border-slate-700">Hora</th>
-                        <th className="px-4 py-2.5 text-center border-r border-slate-300 dark:border-slate-700">Volume Medido</th>
+                        <th className="px-4 py-2.5 text-center border-r border-slate-300 dark:border-slate-600">Data</th>
+                        <th className="px-4 py-2.5 text-center border-r border-slate-300 dark:border-slate-600">Hora</th>
+                        <th className="px-4 py-2.5 text-center border-r border-slate-300 dark:border-slate-600">Volume Medido</th>
                         <th className="px-4 py-2.5 text-center">Ações</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                      {registrosPluvFiltrados.map((reg) => (
-                        <tr key={reg.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition">
-                          <td className="px-4 py-2.5 font-semibold text-slate-900 dark:text-white whitespace-nowrap border-r border-slate-200 dark:border-slate-800 text-center">
+                    <tbody>
+                      {registrosPluvPaginados.map((reg) => (
+                        <tr key={reg.id} className="border-b border-slate-300 dark:border-slate-700/80 odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 hover:bg-blue-50/50 dark:hover:bg-blue-950/30 transition-colors">
+                          <td className="px-4 py-2.5 font-bold text-slate-900 dark:text-white whitespace-nowrap border-r border-slate-300 dark:border-slate-700/80 text-center font-mono">
                             {reg.data.split('-').reverse().join('/')}
                           </td>
-                          <td className="px-4 py-2.5 font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap border-r border-slate-200 dark:border-slate-800 text-center font-mono">
+                          <td className="px-4 py-2.5 font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap border-r border-slate-300 dark:border-slate-700/80 text-center font-mono">
                             {reg.hora || '—'}
                           </td>
-                          <td className="px-4 py-2.5 whitespace-nowrap border-r border-slate-200 dark:border-slate-800 text-center">
+                          <td className="px-4 py-2.5 whitespace-nowrap border-r border-slate-300 dark:border-slate-700/80 text-center">
                             <span className="font-mono font-black text-sm text-blue-600 dark:text-blue-400">
                               {reg.volumeMm} mm
                             </span>
@@ -1091,8 +1113,11 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
                 </div>
 
                 {/* Visualização Mobile: Cards Compactos com Scroll Interno */}
-                <div className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800 max-h-[420px] overflow-y-auto custom-scrollbar">
-                  {registrosPluvFiltrados.map((reg) => (
+                <div 
+                  className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800 max-h-[440px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full"
+                  style={{ overscrollBehavior: 'contain' }}
+                >
+                  {registrosPluvPaginados.map((reg) => (
                     <div key={reg.id} className="p-3.5 space-y-2 bg-white dark:bg-slate-900">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white text-xs">
@@ -1146,6 +1171,39 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
                     </div>
                   ))}
                 </div>
+
+                {/* Rodapé e Paginação da Pluviometria (Item 4: 10 registros por página) */}
+                {totalPagesPluv > 1 && (
+                  <div className="p-3 bg-slate-50/80 dark:bg-slate-800/60 border-t border-slate-300 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+                    <div className="font-medium text-[11px]">
+                      Página <span className="font-bold text-slate-800 dark:text-slate-200">{currentPagePluv}</span>: registros <span className="font-bold text-slate-800 dark:text-slate-200">{((currentPagePluv - 1) * itemsPerPagePluv) + 1}–{Math.min(currentPagePluv * itemsPerPagePluv, registrosPluvFiltrados.length)}</span> de <span className="font-bold text-slate-800 dark:text-slate-200">{registrosPluvFiltrados.length}</span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={currentPagePluv <= 1}
+                        onClick={() => setCurrentPagePluv(p => Math.max(1, p - 1))}
+                        className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-all"
+                        title="Página anterior"
+                      >
+                        <ChevronLeft size={15} />
+                      </button>
+                      <span className="text-[11px] font-mono px-2 font-bold text-slate-800 dark:text-slate-200">
+                        {currentPagePluv} / {totalPagesPluv}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={currentPagePluv >= totalPagesPluv}
+                        onClick={() => setCurrentPagePluv(p => Math.min(totalPagesPluv, p + 1))}
+                        className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-all"
+                        title="Próxima página"
+                      >
+                        <ChevronRight size={15} />
+                      </button>
+                    </div>
+                  </div>
+                )}
               </>
             )}
           </div>

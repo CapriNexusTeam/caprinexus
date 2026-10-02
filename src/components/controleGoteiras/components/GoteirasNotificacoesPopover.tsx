@@ -105,15 +105,26 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
   const [showConfirmClearModal, setShowConfirmClearModal] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
   const configMenuRef = useRef<HTMLDivElement>(null);
+  const threeDotsButtonRef = useRef<HTMLButtonElement>(null);
+  const [menuCoords, setMenuCoords] = useState<{ top: number; right: number } | null>(null);
 
-  // Configurações do Módulo (Frequência e Desktop)
+  // Chave individual por usuário para salvar a preferência de notificação (Item 10)
+  const userConfigStorageKey = useMemo(() => {
+    return `capri_nexus_notif_config_goteiras_${currentUserId.replace(/[^a-zA-Z0-9_]/g, '_')}`;
+  }, [currentUserId]);
+
+  // Configurações do Módulo com Padrão Inicial: INSTANTÂNEA para todos os usuários (Item 10)
   const [moduleConfig, setModuleConfig] = useState<NotifModuleConfig>(() => {
     try {
-      const saved = localStorage.getItem(CONFIG_STORAGE_KEY);
-      if (saved) return JSON.parse(saved);
+      const savedKey = `capri_nexus_notif_config_goteiras_${currentUserId.replace(/[^a-zA-Z0-9_]/g, '_')}`;
+      const saved = localStorage.getItem(savedKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.frequencia) return parsed;
+      }
     } catch {}
     return {
-      frequencia: 'Instantanea',
+      frequencia: 'Instantanea', // Padrão oficial: Instantânea (Item 10)
       permitirDesktop: false
     };
   });
@@ -122,11 +133,73 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
     setModuleConfig(prev => {
       const next = { ...prev, ...updates };
       try {
-        localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(next));
+        localStorage.setItem(userConfigStorageKey, JSON.stringify(next));
       } catch {}
       return next;
     });
   };
+
+  const FREQUENCIA_OPTIONS: { id: NotificacaoFrequencia; label: string; desc: string }[] = useMemo(() => [
+    {
+      id: 'Instantanea',
+      label: 'Instantânea',
+      desc: 'Alertas imediatos em tempo real ao registrar ocorrências'
+    },
+    {
+      id: 'Periodica',
+      label: 'Periódica',
+      desc: 'Alertas consolidados em intervalos periódicos'
+    },
+    {
+      id: 'Nunca',
+      label: 'Nunca',
+      desc: 'Desativar alertas e avisos deste módulo'
+    }
+  ], []);
+
+  const handleToggleConfigMenu = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (showConfigMenu) {
+      setShowConfigMenu(false);
+    } else {
+      if (threeDotsButtonRef.current) {
+        const rect = threeDotsButtonRef.current.getBoundingClientRect();
+        const menuWidth = 320;
+        let right = Math.max(12, window.innerWidth - rect.right);
+        if (window.innerWidth - right < menuWidth) {
+          right = Math.max(12, window.innerWidth - menuWidth - 12);
+        }
+        setMenuCoords({
+          top: rect.bottom + 8,
+          right: right
+        });
+      }
+      setShowConfigMenu(true);
+    }
+  };
+
+  const handleSelectFrequencia = (freq: NotificacaoFrequencia) => {
+    handleUpdateConfig({ frequencia: freq });
+    setShowConfigMenu(false); // Fecha automaticamente ao selecionar opção (Item 11)
+    const labels: Record<NotificacaoFrequencia, string> = {
+      Instantanea: 'Instantânea',
+      Periodica: 'Periódica',
+      Nunca: 'Nunca'
+    };
+    notify.success(`Frequência de notificações definida como: ${labels[freq]}`);
+  };
+
+  // Fecha o menu de 3 pontos em resize ou scroll para evitar desencaixe
+  useEffect(() => {
+    if (!showConfigMenu) return;
+    const handleClose = () => setShowConfigMenu(false);
+    window.addEventListener('resize', handleClose);
+    window.addEventListener('scroll', handleClose, true);
+    return () => {
+      window.removeEventListener('resize', handleClose);
+      window.removeEventListener('scroll', handleClose, true);
+    };
+  }, [showConfigMenu]);
 
   const handleToggleDesktopNotifs = async () => {
     const newValue = !moduleConfig.permitirDesktop;
@@ -327,10 +400,11 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
           </div>
 
           <div className="flex items-center gap-1 relative">
-            {/* Botão de 3 Pontos Verticais (⋮) para Configurações */}
+            {/* Botão de 3 Pontos Verticais (⋮) para Configurações de Frequência (Item 8) */}
             <button
+              ref={threeDotsButtonRef}
               type="button"
-              onClick={() => setShowConfigMenu(prev => !prev)}
+              onClick={handleToggleConfigMenu}
               className={`p-1.5 rounded-lg transition cursor-pointer ${
                 showConfigMenu ? 'bg-cyan-500/30 text-cyan-300' : 'hover:bg-white/10 text-slate-300 hover:text-white'
               }`}
@@ -352,61 +426,6 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
             >
               <X size={16} />
             </button>
-
-            {/* Menu Dropdown de Configurações (Frequência e Desktop) */}
-            {showConfigMenu && (
-              <div 
-                ref={configMenuRef}
-                className="absolute right-0 top-full mt-2 w-64 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-3 z-50 text-slate-800 dark:text-slate-200 text-xs animate-scale-in space-y-3"
-              >
-                <div className="flex items-center gap-1.5 pb-2 border-b border-slate-100 dark:border-slate-800 font-black text-xs text-slate-900 dark:text-white">
-                  <Settings size={14} className="text-cyan-500" />
-                  <span>Configurações do Módulo</span>
-                </div>
-
-                {/* Opções de Frequência */}
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1.5 uppercase tracking-wider">
-                    Frequência
-                  </label>
-                  <div className="space-y-1">
-                    {(['Nunca', 'Periodica', 'Instantanea'] as NotificacaoFrequencia[]).map((freq) => (
-                      <button
-                        key={freq}
-                        type="button"
-                        onClick={() => handleUpdateConfig({ frequencia: freq })}
-                        className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs font-semibold flex items-center justify-between transition cursor-pointer ${
-                          moduleConfig.frequencia === freq
-                            ? 'bg-cyan-50 dark:bg-cyan-950/40 text-cyan-600 dark:text-cyan-400 font-bold'
-                            : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        <span>{freq === 'Periodica' ? 'Periódica' : freq === 'Instantanea' ? 'Instantânea' : 'Nunca'}</span>
-                        {moduleConfig.frequencia === freq && <Check size={13} className="text-cyan-600" />}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Opção Desktop */}
-                <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
-                  <label className="flex items-center gap-2 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={moduleConfig.permitirDesktop}
-                      onChange={handleToggleDesktopNotifs}
-                      className="rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer"
-                    />
-                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                      Permitir notificações do desktop
-                    </span>
-                  </label>
-                  <p className="text-[10px] text-slate-400 mt-0.5 pl-5">
-                    Válido exclusivamente para este módulo.
-                  </p>
-                </div>
-              </div>
-            )}
           </div>
         </div>
 
@@ -646,6 +665,116 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
               >
                 Sim, Limpar Banco
               </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Menu Flutuante de Configuração dos Três Pontos (⋮) via Portal no document.body para visibilidade irrestrita (Itens 8, 9, 10, 11) */}
+      {showConfigMenu && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[10000000] pointer-events-auto">
+          {/* Backdrop para fechar ao clicar fora (Item 11) */}
+          <div 
+            className="fixed inset-0 bg-slate-950/20 dark:bg-slate-950/40 backdrop-blur-[0.5px]" 
+            onClick={() => setShowConfigMenu(false)}
+            aria-hidden="true"
+          />
+
+          {/* Container do Menu suspenso sobreposto a todos os elementos */}
+          <div 
+            ref={configMenuRef}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: 'fixed',
+              top: menuCoords ? `${menuCoords.top}px` : '70px',
+              right: menuCoords ? `${menuCoords.right}px` : '16px',
+            }}
+            className="w-80 max-w-[calc(100vw-32px)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-3.5 space-y-3 z-[10000001] animate-scale-in"
+          >
+            {/* Cabeçalho do Menu de Configuração */}
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <div className="w-6 h-6 rounded-lg bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 flex items-center justify-center">
+                  <Settings size={13} />
+                </div>
+                <div>
+                  <h5 className="text-xs font-black text-slate-800 dark:text-white">
+                    Frequência de Notificações
+                  </h5>
+                  <p className="text-[10px] text-slate-400">
+                    Preferência individual salva por usuário
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowConfigMenu(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                title="Fechar menu"
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            {/* Opções de Frequência: Nunca | Periódica | Instantânea (Itens 9, 10, 11) */}
+            <div className="space-y-1.5">
+              {FREQUENCIA_OPTIONS.map((opt) => {
+                const isSelected = moduleConfig.frequencia === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handleSelectFrequencia(opt.id)}
+                    className={`w-full p-2.5 rounded-xl border text-left flex items-start gap-2.5 transition-all cursor-pointer ${
+                      isSelected
+                        ? 'border-cyan-500/50 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 ring-1 ring-cyan-500/30'
+                        : 'border-slate-200/80 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    <div className="mt-0.5 shrink-0">
+                      <span className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                        isSelected 
+                          ? 'border-cyan-500 bg-cyan-500 text-white' 
+                          : 'border-slate-300 dark:border-slate-600'
+                      }`}>
+                        {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                      </span>
+                    </div>
+
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-black">
+                          {opt.label}
+                        </span>
+                        {opt.id === 'Instantanea' && (
+                          <span className="px-1.5 py-0.2 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[9px] font-bold">
+                            Padrão
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[10px] text-slate-400 leading-tight mt-0.5">
+                        {opt.desc}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Opção adicional: Alertas de Navegador (Desktop) */}
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+              <label className="flex items-center justify-between gap-2 p-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer text-xs">
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  Alertas no Navegador (Desktop)
+                </span>
+                <input
+                  type="checkbox"
+                  checked={moduleConfig.permitirDesktop}
+                  onChange={handleToggleDesktopNotifs}
+                  className="rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer"
+                />
+              </label>
             </div>
           </div>
         </div>,
