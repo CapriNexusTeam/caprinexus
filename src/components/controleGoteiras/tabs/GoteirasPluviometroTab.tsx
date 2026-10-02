@@ -1057,6 +1057,47 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
                         <div className="text-[11px] text-slate-400 flex items-center justify-between pt-1">
                           <span>Responsável: <strong className="text-slate-600 dark:text-slate-300">{reg.responsavel}</strong></span>
                         </div>
+
+                        {/* Ações Mobile com Senha */}
+                        <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSenhaModalConfig({
+                                isOpen: true,
+                                acaoNome: 'Editar Medição Pluviométrica',
+                                descricao: `Informe a senha de autorização para alterar o registro de ${reg.volumeMm}mm do dia ${reg.data.split('-').reverse().join('/')}.`,
+                                onSuccess: () => {
+                                  setEditingRecord(reg);
+                                  setIsModalOpen(true);
+                                }
+                              });
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <Edit3 size={11} />
+                            <span>Editar</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSenhaModalConfig({
+                                isOpen: true,
+                                acaoNome: 'Excluir Medição Pluviométrica',
+                                descricao: `Informe a senha de autorização para excluir a medição de ${reg.volumeMm}mm do dia ${reg.data.split('-').reverse().join('/')}.`,
+                                onSuccess: async () => {
+                                  await onDeletePluv(reg.id);
+                                  notify.success(`Medição de ${reg.volumeMm}mm excluída com sucesso.`);
+                                }
+                              });
+                            }}
+                            className="p-1 rounded-lg bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[10px] font-bold cursor-pointer"
+                            title="Excluir medição (Requer Senha)"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
