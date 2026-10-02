@@ -9,7 +9,8 @@ import {
   Droplets,
   History,
   Plus,
-  X
+  X,
+  Lightbulb
 } from 'lucide-react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
@@ -17,26 +18,29 @@ import { ModuleTabNav, TabItem } from '../ModuleTabNav';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
-import { GoteiraRecord, GoteiraStatus, PluviometroRegistro, GoteiraLog, GoteiraLogAcao } from './types';
+import { GoteiraRecord, GoteiraStatus, PluviometroRegistro, GoteiraLog, GoteiraLogAcao, GoteiraSugestao } from './types';
 import { DEFAULT_GOTEIRAS_RECORDS, DEFAULT_PLUVIOMETRO_REGISTROS } from './mockData';
 
 // Tabs
 import { GoteirasDashboardTab } from './tabs/GoteirasDashboardTab';
 import { GoteirasRegistroTab } from './tabs/GoteirasRegistroTab';
 import { GoteirasPluviometroTab } from './tabs/GoteirasPluviometroTab';
+import { GoteirasSugestoesTab } from './tabs/GoteirasSugestoesTab';
 import { GoteirasLogsTab } from './tabs/GoteirasLogsTab';
 
-// Modais
+// Modais e Componentes
 import { NovaGoteiraModal } from './components/NovaGoteiraModal';
 import { NovoRegistroChuvaModal } from './components/NovoRegistroChuvaModal';
 import { ImportarGoteirasExcelModal } from './components/ImportarGoteirasExcelModal';
+import { GoteirasNotificacoesPopover } from './components/GoteirasNotificacoesPopover';
 
-export type GoteirasTabKey = 'painel_analise' | 'registro_goteiras' | 'pluviometro' | 'logs';
+export type GoteirasTabKey = 'painel_analise' | 'registro_goteiras' | 'sugestoes' | 'logs';
 
 export const ControleGoteirasModuleView: React.FC = () => {
   const { notify } = useNotify();
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<GoteirasTabKey>('painel_analise');
+  const [registroSubTab, setRegistroSubTab] = useState<'goteiras' | 'pluviometro'>('goteiras');
 
   // Modais
   const [isNovoModalOpen, setIsNovoModalOpen] = useState(false);
@@ -102,6 +106,20 @@ export const ControleGoteirasModuleView: React.FC = () => {
     batchDelete: batchDeleteLogs
   } = useFirestoreCollection<GoteiraLog>('controle_goteiras_logs', {
     orderByField: 'dataHora',
+    orderDirection: 'desc',
+    initialData: []
+  });
+
+  // Sincronização em tempo real das Sugestões no Firestore com carga instantânea (0ms)
+  const {
+    data: rawSugestoes,
+    loading: isLoadingSugestoes,
+    addDoc: addSugestaoDoc,
+    updateDoc: updateSugestaoDoc,
+    deleteDoc: deleteSugestaoDoc,
+    batchDelete: batchDeleteSugestoes
+  } = useFirestoreCollection<GoteiraSugestao>('controle_goteiras_sugestoes', {
+    orderByField: 'dataHoraIso',
     orderDirection: 'desc',
     initialData: []
   });
@@ -407,20 +425,69 @@ export const ControleGoteirasModuleView: React.FC = () => {
     }
   };
 
+  // Handlers CRUD de Sugestões
+  const handleAddSugestao = async (sugestao: Omit<GoteiraSugestao, 'id'> & { id?: string }) => {
+    try {
+      const newId = sugestao.id || `SUG-${Date.now()}`;
+      await addSugestaoDoc({
+        ...sugestao,
+        id: newId
+      }, newId);
+    } catch (err: any) {
+      console.error('Erro ao adicionar sugestão:', err);
+      throw err;
+    }
+  };
+
+  const handleUpdateSugestao = async (id: string, updates: Partial<GoteiraSugestao>) => {
+    try {
+      await updateSugestaoDoc(id, updates);
+    } catch (err: any) {
+      console.error('Erro ao atualizar sugestão:', err);
+      throw err;
+    }
+  };
+
+  const handleDeleteSugestao = async (id: string) => {
+    try {
+      await deleteSugestaoDoc(id);
+    } catch (err: any) {
+      console.error('Erro ao excluir sugestão:', err);
+      throw err;
+    }
+  };
+
+  const handleBatchDeleteSugestoes = async (ids: string[]) => {
+    try {
+      await batchDeleteSugestoes(ids);
+    } catch (err: any) {
+      console.error('Erro ao excluir lote de sugestões:', err);
+      throw err;
+    }
+  };
+
   // Navegação do Dashboard para o Registro com Filtro
   const handleNavigateToRegistro = (filtroLocal?: string, filtroStatus?: string) => {
     setDashboardPreFilterLocal(filtroLocal);
     setDashboardPreFilterStatus(filtroStatus);
+    setRegistroSubTab('goteiras');
     setActiveTab('registro_goteiras');
   };
 
   // Contagem de auditoria: no mínimo a quantidade de registros atuais ou o total gravado no banco de logs
   const totalLogsCount = Math.max(logsData.length, records.length);
+  const pendentesSugestoesCount = rawSugestoes.filter(s => s.status === 'PENDENTE').length;
 
+  // Ordem oficial homologada: PAINEL → REGISTRO → SUGESTÕES → LOG (com sino no canto direito)
   const tabs: TabItem[] = [
-    { id: 'painel_analise', label: 'Painel de Análise', icon: BarChart3 },
-    { id: 'registro_goteiras', label: 'Registro de Goteiras', icon: Layers, badge: records.length },
-    { id: 'pluviometro', label: 'Pluviometria e Clima', icon: Droplets, badge: registrosPluv.length },
+    { id: 'painel_analise', label: 'Painel', icon: BarChart3 },
+    { id: 'registro_goteiras', label: 'Registro', icon: Layers, badge: records.length },
+    { 
+      id: 'sugestoes', 
+      label: 'Sugestões', 
+      icon: Lightbulb, 
+      badge: pendentesSugestoesCount > 0 ? pendentesSugestoesCount : undefined 
+    },
     { id: 'logs', label: 'Log', icon: History, badge: totalLogsCount },
   ];
 
@@ -448,7 +515,7 @@ export const ControleGoteirasModuleView: React.FC = () => {
           backgroundImage="/controle_goteiras_bg.jpg?v=1"
         />
 
-        {/* Barra de Navegação de Abas - Fluida para Mobile */}
+        {/* Barra de Navegação de Abas - Fluida para Mobile com Notificações Exclusivas à Direita */}
         <ModuleTabNav
           tabs={tabs}
           activeTab={activeTab}
@@ -462,6 +529,17 @@ export const ControleGoteirasModuleView: React.FC = () => {
           }}
           themeColor="cyan"
           className="touch-pan-x"
+          extraActions={
+            <GoteirasNotificacoesPopover
+              sugestoes={rawSugestoes}
+              recordsGoteirasCount={records.length}
+              goteirasPendentesCount={records.filter(r => r.status === 'Pendente').length}
+              ultimosRegistrosPluv={registrosPluv}
+              onNavigateToTab={(tabKey) => {
+                setActiveTab(tabKey);
+              }}
+            />
+          }
         />
 
         {/* Conteúdo das Abas */}
@@ -480,37 +558,96 @@ export const ControleGoteirasModuleView: React.FC = () => {
           )}
 
           {activeTab === 'registro_goteiras' && (
-            <GoteirasRegistroTab
-              key={`${dashboardPreFilterLocal || 'all'}-${dashboardPreFilterStatus || 'all'}`}
-              records={records}
-              onOpenNovoModal={() => {
-                setEditingRecord(null);
-                setIsNovoModalOpen(true);
-              }}
-              onOpenEditarModal={(rec) => {
-                setEditingRecord(rec);
-                setIsNovoModalOpen(true);
-              }}
-              onOpenImportarModal={() => setIsImportarModalOpen(true)}
-              onDeleteRecord={handleDeleteRecord}
-              onBatchDelete={handleBatchDelete}
-              onToggleStatus={handleToggleStatus}
-              onBatchSetStatus={handleBatchSetStatus}
-              isLoading={isLoading}
-              initialLocalFilter={dashboardPreFilterLocal}
-              initialStatusFilter={dashboardPreFilterStatus}
-              onRegistrarLog={registrarLog}
-            />
+            <div className="space-y-4">
+              {/* Seletor Rápido de Sub-Visão: Goteiras vs Pluviometria */}
+              <div className="flex items-center justify-between bg-white/80 dark:bg-slate-900/80 p-1.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setRegistroSubTab('goteiras')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
+                      registroSubTab === 'goteiras'
+                        ? 'bg-cyan-600 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <Layers size={14} />
+                    <span>Telhado e Goteiras</span>
+                    <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                      registroSubTab === 'goteiras' ? 'bg-black/25 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+                    }`}>
+                      {records.length}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setRegistroSubTab('pluviometro')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
+                      registroSubTab === 'pluviometro'
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <Droplets size={14} />
+                    <span>Pluviometria e Clima</span>
+                    <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                      registroSubTab === 'pluviometro' ? 'bg-black/25 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+                    }`}>
+                      {registrosPluv.length}
+                    </span>
+                  </button>
+                </div>
+
+                <span className="text-[11px] text-slate-400 font-medium hidden md:inline-block pr-2">
+                  {registroSubTab === 'goteiras' ? 'Inspeção e manutenção de telhado' : 'Medições de chuva e monitoramento meteorológico'}
+                </span>
+              </div>
+
+              {registroSubTab === 'goteiras' ? (
+                <GoteirasRegistroTab
+                  key={`${dashboardPreFilterLocal || 'all'}-${dashboardPreFilterStatus || 'all'}`}
+                  records={records}
+                  onOpenNovoModal={() => {
+                    setEditingRecord(null);
+                    setIsNovoModalOpen(true);
+                  }}
+                  onOpenEditarModal={(rec) => {
+                    setEditingRecord(rec);
+                    setIsNovoModalOpen(true);
+                  }}
+                  onOpenImportarModal={() => setIsImportarModalOpen(true)}
+                  onDeleteRecord={handleDeleteRecord}
+                  onBatchDelete={handleBatchDelete}
+                  onToggleStatus={handleToggleStatus}
+                  onBatchSetStatus={handleBatchSetStatus}
+                  isLoading={isLoading}
+                  initialLocalFilter={dashboardPreFilterLocal}
+                  initialStatusFilter={dashboardPreFilterStatus}
+                  onRegistrarLog={registrarLog}
+                />
+              ) : (
+                <GoteirasPluviometroTab
+                  registrosPluv={registrosPluv}
+                  recordsGoteiras={records}
+                  onAddPluv={handleAddPluv}
+                  onUpdatePluv={handleUpdatePluv}
+                  onDeletePluv={handleDeletePluv}
+                  isLoadingPluv={isLoadingPluv}
+                  onRegistrarLog={registrarLog}
+                />
+              )}
+            </div>
           )}
 
-          {activeTab === 'pluviometro' && (
-            <GoteirasPluviometroTab
-              registrosPluv={registrosPluv}
-              recordsGoteiras={records}
-              onAddPluv={handleAddPluv}
-              onUpdatePluv={handleUpdatePluv}
-              onDeletePluv={handleDeletePluv}
-              isLoadingPluv={isLoadingPluv}
+          {activeTab === 'sugestoes' && (
+            <GoteirasSugestoesTab
+              sugestoes={rawSugestoes}
+              onAddSugestao={handleAddSugestao}
+              onUpdateSugestao={handleUpdateSugestao}
+              onDeleteSugestao={handleDeleteSugestao}
+              onBatchDeleteSugestoes={handleBatchDeleteSugestoes}
+              isLoading={isLoadingSugestoes}
               onRegistrarLog={registrarLog}
             />
           )}
@@ -565,6 +702,21 @@ export const ControleGoteirasModuleView: React.FC = () => {
                 <span className="font-extrabold text-slate-900 dark:text-white">Novo Apontamento de Chuva</span>
                 <div className="w-8 h-8 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center group-hover:scale-110 transition-transform">
                   <CloudRain size={16} />
+                </div>
+              </button>
+
+              {/* Opção 3: Nova Sugestão */}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsFabOpen(false);
+                  setActiveTab('sugestoes');
+                }}
+                className="flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-bold text-xs shadow-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition-all group cursor-pointer"
+              >
+                <span className="font-extrabold text-slate-900 dark:text-white">Nova Sugestão</span>
+                <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <Lightbulb size={16} />
                 </div>
               </button>
             </div>

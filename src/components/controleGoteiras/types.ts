@@ -134,7 +134,8 @@ export type GoteiraLogAcao =
   | 'IMPORTACAO' 
   | 'EXPORTACAO' 
   | 'PLUVIOMETRO'
-  | 'SEGURANCA';
+  | 'SEGURANCA'
+  | 'SUGESTAO';
 
 export interface GoteiraLog {
   id: string;
@@ -143,4 +144,21 @@ export interface GoteiraLog {
   acao: GoteiraLogAcao;
   titulo: string;
   detalhes?: string;
+}
+
+// --- TIPAGENS DA ABA DE SUGESTÕES DO MÓDULO ---
+
+export type SugestaoStatus = 'PENDENTE' | 'APLICADO';
+
+export interface GoteiraSugestao {
+  id: string;
+  sugestao: string; // Texto livre da sugestão
+  ondeSeAplica: string; // Ex: "Aba Registro", "Painel de Pluviometria"
+  status: SugestaoStatus; // PENDENTE ou APLICADO
+  criadoPor: string;
+  data: string; // DD/MM/YYYY
+  hora: string; // HH:mm
+  dataHoraIso: string; // ISO 8601 para ordenação
+  atualizadoEm?: string;
+  atualizadoPor?: string;
 }
