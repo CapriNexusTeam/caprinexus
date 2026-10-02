@@ -79,23 +79,15 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
 }) => {
   // Filtros internos do Dashboard
   const [selectedPrioridade, setSelectedPrioridade] = useState<string>('TODOS');
-  const [searchLocal, setSearchLocal] = useState<string>('');
   const [isExpandedBloco3, setIsExpandedBloco3] = useState(false);
 
-  // Filtragem local para os dados do dashboard
+  // Filtragem local para os dados do dashboard por prioridade
   const filteredRecords = useMemo(() => {
     return records.filter(item => {
       if (selectedPrioridade !== 'TODOS' && item.prioridade !== selectedPrioridade) return false;
-      if (searchLocal.trim()) {
-        const query = searchLocal.toLowerCase();
-        const matchLocal = item.localRua.toLowerCase().includes(query);
-        const matchTerca = item.numeroTerca.toLowerCase().includes(query);
-        const matchPosicao = item.quadradoPosicao.toLowerCase().includes(query);
-        if (!matchLocal && !matchTerca && !matchPosicao) return false;
-      }
       return true;
     });
-  }, [records, selectedPrioridade, searchLocal]);
+  }, [records, selectedPrioridade]);
 
   // ==========================================
   // BLOCO 1: RESUMO GERAL (COUNTA / COUNTIF)
@@ -280,6 +272,18 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
     return list.sort((a, b) => a.dataRaw.localeCompare(b.dataRaw));
   }, [filteredRecords]);
 
+  // Totais consolidados para exibição centralizada no Bloco 4
+  const totaisPeriodos = useMemo(() => {
+    return analisePeriodos.reduce(
+      (acc, curr) => ({
+        total: acc.total + curr.total,
+        concluidas: acc.concluidas + curr.concluidas,
+        pendentes: acc.pendentes + curr.pendentes,
+      }),
+      { total: 0, concluidas: 0, pendentes: 0 }
+    );
+  }, [analisePeriodos]);
+
   // Se estiver carregando inicialmente sem registros
   if (records.length === 0 && isLoading) {
     return (
@@ -325,75 +329,38 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
   }
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-300">
-      {/* BARRA SUPERIOR DE FILTROS DO DASHBOARD */}
-      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="p-2 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400">
-            <BarChart3 className="w-5 h-5" />
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-              Painel de Análise Consolidada
-            </h3>
-            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-cyan-100 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-400 border border-cyan-300/40 dark:border-cyan-800/40">
-              {filteredRecords.length} de {records.length} goteiras
-            </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-              • métricas computadas dinâmicas com base no apontamento do galpão
-            </span>
-          </div>
-        </div>
-
-        {/* Filtros rápidos */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative min-w-[180px]">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Buscar Local / Terça..."
-              value={searchLocal}
-              onChange={e => setSearchLocal(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/30"
-            />
-          </div>
-
-          <select
-            value={selectedPrioridade}
-            onChange={e => setSelectedPrioridade(e.target.value)}
-            className="px-3 py-1.5 text-xs rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500/30"
-          >
-            <option value="TODOS">Todas as Prioridades</option>
-            <option value="Urgente">Urgente</option>
-            <option value="Alta">Alta</option>
-            <option value="Média">Média</option>
-            <option value="Baixa">Baixa</option>
-          </select>
-
-          {(selectedPrioridade !== 'TODOS' || searchLocal) && (
-            <button
-              onClick={() => {
-                setSelectedPrioridade('TODOS');
-                setSearchLocal('');
-              }}
-              className="text-xs text-rose-500 hover:text-rose-600 px-2 py-1 font-medium hover:underline transition-all"
-            >
-              Limpar Filtros
-            </button>
-          )}
-        </div>
-      </div>
-
+    <div className="space-y-6">
       {/* ========================================================= */}
       {/* BLOCO 1: RESUMO GERAL (COUNTA / COUNTIF)                   */}
       {/* ========================================================= */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
             <span className="w-2.5 h-2.5 rounded-full bg-cyan-500 ring-4 ring-cyan-500/20"></span>
             <h2 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-slate-100">
               Bloco 1: Resumo Geral da Instalação
             </h2>
+          </div>
+
+          {/* Filtro por Prioridade: Todas | Urgente | Alta | Média | Baixa */}
+          <div className="flex items-center gap-1 bg-white/80 dark:bg-slate-900/80 p-1 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex-wrap">
+            {(['TODOS', 'Urgente', 'Alta', 'Média', 'Baixa'] as const).map(p => {
+              const isSelected = selectedPrioridade === p;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setSelectedPrioridade(p)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    isSelected
+                      ? 'bg-cyan-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {p === 'TODOS' ? 'Todas' : p}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -563,8 +530,8 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
               </span>
             </div>
 
-            {/* Gráfico de Barras Agrupadas / Empilhadas */}
-            <div className="h-[280px] w-full mt-2">
+            {/* Gráfico de Barras Agrupadas / Empilhadas - Altura Otimizada */}
+            <div className="h-[190px] w-full mt-2">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={top10Locais}
@@ -612,44 +579,45 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
             </div>
           </div>
 
-          {/* Tabela Resumo Rápido dos Top Locais */}
+          {/* Tabela Resumo Rápido dos Top Locais (Cabeçalhos e Dados Centralizados) */}
           <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
             <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
+              <table className="w-full text-xs">
                 <thead>
-                  <tr className="text-slate-400 font-semibold border-b border-slate-100 dark:border-slate-800">
-                    <th className="pb-2">Pos. / Local</th>
-                    <th className="pb-2 text-center">Total</th>
-                    <th className="pb-2 text-center text-emerald-600">Concluídos</th>
-                    <th className="pb-2 text-center text-rose-600">Pendentes</th>
-                    <th className="pb-2 text-center">Taxa Resolução</th>
-                    <th className="pb-2 text-right">Ação</th>
+                  <tr className="text-slate-400 font-semibold border-b border-slate-100 dark:border-slate-800 text-[11px] uppercase tracking-wider">
+                    <th className="pb-2 text-center w-16">Posição</th>
+                    <th className="pb-2 text-center">Local</th>
+                    <th className="pb-2 text-center w-14">Total</th>
+                    <th className="pb-2 text-center text-emerald-600 w-20">Concluído</th>
+                    <th className="pb-2 text-center w-28">Taxa de Redução</th>
+                    <th className="pb-2 text-center w-20">Ação</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                   {top10Locais.slice(0, 5).map((item, idx) => (
                     <tr key={item.local} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
-                      <td className="py-2.5 font-medium text-slate-800 dark:text-slate-200 flex items-center gap-2">
-                        <span className="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center font-bold text-[10px] text-slate-500">
+                      <td className="py-2 text-center">
+                        <span className="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 inline-flex items-center justify-center font-bold text-[10px] text-slate-500 mx-auto">
                           {idx + 1}
                         </span>
-                        {item.local}
                       </td>
-                      <td className="py-2.5 text-center font-bold text-slate-700 dark:text-slate-300">
+                      <td className="py-2 text-center">
+                        <div className="max-h-[2.8rem] overflow-y-auto leading-tight text-center font-medium text-slate-800 dark:text-slate-200 line-clamp-2 px-1">
+                          {item.local}
+                        </div>
+                      </td>
+                      <td className="py-2 text-center font-bold text-slate-700 dark:text-slate-300">
                         {item.total}
                       </td>
-                      <td className="py-2.5 text-center font-semibold text-emerald-600 dark:text-emerald-400">
+                      <td className="py-2 text-center font-semibold text-emerald-600 dark:text-emerald-400">
                         {item.concluidas}
                       </td>
-                      <td className="py-2.5 text-center font-semibold text-rose-600 dark:text-rose-400">
-                        {item.pendentes}
-                      </td>
-                      <td className="py-2.5 text-center">
-                        <div className="flex items-center justify-center gap-2">
+                      <td className="py-2 text-center">
+                        <div className="flex items-center justify-center gap-1.5">
                           <span className="font-semibold text-slate-700 dark:text-slate-300">
                             {item.taxaResolucao}%
                           </span>
-                          <div className="w-12 bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden">
+                          <div className="w-10 bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden">
                             <div
                               className="bg-emerald-500 h-full rounded-full"
                               style={{ width: `${item.taxaResolucao}%` }}
@@ -657,10 +625,10 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                           </div>
                         </div>
                       </td>
-                      <td className="py-2.5 text-right">
+                      <td className="py-2 text-center">
                         <button
                           onClick={() => onNavigateToRegistro(item.local)}
-                          className="px-2 py-1 rounded-lg text-[11px] font-medium bg-cyan-50 dark:bg-cyan-950/50 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 transition-all"
+                          className="px-2 py-1 rounded-lg text-[11px] font-medium bg-cyan-50 dark:bg-cyan-950/50 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 transition-all cursor-pointer"
                         >
                           Ver no Mapa
                         </button>
@@ -673,29 +641,29 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
           </div>
         </div>
 
-        {/* DISTRIBUIÇÃO POR STATUS & EFICIÊNCIA (4 COLS) */}
+        {/* DISTRIBUIÇÃO POR STATUS & EFICIÊNCIA (4 COLS) - Acompanha Redução Compacta */}
         <div className="lg:col-span-4 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-sm flex flex-col justify-between">
           <div>
-            <div className="flex items-center gap-2 mb-2">
+            <div className="flex items-center gap-2 mb-1">
               <span className="w-2.5 h-2.5 rounded-full bg-cyan-500 ring-4 ring-cyan-500/20"></span>
               <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
                 Proporção de Status
               </h3>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">
               Divisão proporcional do estado das avarias no telhado
             </p>
 
-            <div className="h-[210px] w-full flex items-center justify-center">
+            <div className="h-[185px] w-full flex items-center justify-center">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
                     data={statusPieData}
                     cx="50%"
                     cy="50%"
-                    innerRadius={55}
-                    outerRadius={85}
-                    paddingAngle={4}
+                    innerRadius={50}
+                    outerRadius={75}
+                    paddingAngle={3}
                     dataKey="value"
                   >
                     {statusPieData.map((entry, index) => (
@@ -710,11 +678,12 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                       color: '#f8fafc',
                       fontSize: '12px'
                     }}
-                    formatter={(val: number) => [`${val} ocorrências`, 'Total']}
+                    formatter={(val: number) => [`${val} goteiras`, 'Total']}
                   />
                 </PieChart>
               </ResponsiveContainer>
             </div>
+          </div>
 
             {/* Legenda Customizada */}
             <div className="space-y-2 mt-2">
@@ -755,44 +724,28 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                 </div>
               </div>
             </div>
-          </div>
 
-          <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-center">
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              💡 Dica: Planeje os reparos em dias sem chuva para garantir segurança em altura.
-            </p>
+            <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-center">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                💡 Dica: Planeje os reparos em dias sem chuva para garantir segurança em altura.
+              </p>
+            </div>
           </div>
         </div>
-      </div>
 
       {/* ========================================================= */}
       {/* BLOCO 3: LOCAIS COM PENDÊNCIAS ABERTAS                     */}
       {/* ========================================================= */}
       <section className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-sm space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-500 ring-4 ring-rose-500/20"></span>
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                Bloco 3: Locais com Pendências Abertas
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400">
-                  {locaisComPendencias.length} locais críticos
-                </span>
-              </h3>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Filtro ativo por COUNTIFS Local + Status="Pendente" para atuação prioritária imediata da equipe
-            </p>
-          </div>
-
+        <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => onNavigateToRegistro(undefined, 'Pendente')}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 transition-all border border-rose-200 dark:border-rose-800/40"
-            >
-              <AlertTriangle className="w-3.5 h-3.5" />
-              Ver Todas as {resumoGeral.pendentes} Pendências
-            </button>
+            <span className="w-2.5 h-2.5 rounded-full bg-rose-500 ring-4 ring-rose-500/20"></span>
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              Bloco 3: Locais com Pendências Abertas
+              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400">
+                {locaisComPendencias.length} locais críticos
+              </span>
+            </h3>
           </div>
         </div>
 
@@ -917,24 +870,42 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
       {/* ========================================================= */}
       <section className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-sm space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/20"></span>
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                Bloco 4: Análise por Período de Manutenção
-              </h3>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Agrupamento cronológico por datas de inspeção e intervenção, volume atendido e técnicos envolvidos
-            </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/20"></span>
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              Bloco 4: Análise por Período de Manutenção
+            </h3>
+            <span className="text-xs text-slate-400 dark:text-slate-500 hidden sm:inline">•</span>
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Agrupamento cronológico por data
+            </span>
           </div>
-          <span className="text-xs font-semibold px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-            {analisePeriodos.length} levas registradas
+          <span className="text-xs font-semibold px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 self-start sm:self-auto">
+            {analisePeriodos.length} períodos registrados
           </span>
         </div>
 
         {analisePeriodos.length > 0 ? (
           <>
+            {/* Totais do Gráfico Centralizados */}
+            <div className="flex flex-wrap items-center justify-center gap-4 pt-1">
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200/60 dark:border-blue-800/40 shadow-2xs">
+                <span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Volume Total:</span>
+                <span className="text-xs font-bold text-blue-600 dark:text-blue-400">{totaisPeriodos.total}</span>
+              </div>
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/60 dark:border-emerald-800/40 shadow-2xs">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Volume Concluído:</span>
+                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{totaisPeriodos.concluidas}</span>
+              </div>
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200/60 dark:border-rose-800/40 shadow-2xs">
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Volume Pendente:</span>
+                <span className="text-xs font-bold text-rose-600 dark:text-rose-400">{totaisPeriodos.pendentes}</span>
+              </div>
+            </div>
+
             {/* Gráfico de Evolução por Período */}
             <div className="h-[260px] w-full">
               <ResponsiveContainer width="100%" height="100%">
@@ -969,8 +940,8 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                   />
                   <Legend
                     verticalAlign="top"
-                    align="right"
-                    wrapperStyle={{ paddingBottom: '10px', fontSize: '12px' }}
+                    align="center"
+                    wrapperStyle={{ paddingBottom: '12px', fontSize: '12px' }}
                     formatter={(value) => {
                       if (value === 'concluidas') return 'Concluídos';
                       if (value === 'pendentes') return 'Pendentes';
@@ -1005,17 +976,17 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
               </ResponsiveContainer>
             </div>
 
-            {/* Tabela Detalhada por Período e Técnicos Envolvidos (com Scroll Vertical de ~3 linhas e Linhas Estilo Excel) */}
+            {/* Tabela Detalhada por Período e Técnicos Envolvidos (com Scroll Vertical e Linhas Estilo Excel) */}
             <div className="overflow-x-auto max-h-[195px] overflow-y-auto custom-scrollbar border border-slate-300 dark:border-slate-700 rounded-xl shadow-xs">
               <table className="w-full text-xs text-left border-collapse">
                 <thead className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold uppercase tracking-wider sticky top-0 z-10 border-b border-slate-300 dark:border-slate-700">
                   <tr>
-                    <th className="py-2.5 px-4 border-r border-slate-300 dark:border-slate-700">Data da Leva</th>
+                    <th className="py-2.5 px-4 text-center border-r border-slate-300 dark:border-slate-700">Data de Registro</th>
                     <th className="py-2.5 px-3 text-center border-r border-slate-300 dark:border-slate-700">Volume Total</th>
                     <th className="py-2.5 px-3 text-center text-emerald-600 border-r border-slate-300 dark:border-slate-700">Concluídas</th>
                     <th className="py-2.5 px-3 text-center text-rose-600 border-r border-slate-300 dark:border-slate-700">Pendentes</th>
                     <th className="py-2.5 px-3 text-center text-blue-600 border-r border-slate-300 dark:border-slate-700">Em Andamento</th>
-                    <th className="py-2.5 px-4 border-r border-slate-300 dark:border-slate-700">Técnicos Envolvidos</th>
+                    <th className="py-2.5 px-4 text-center border-r border-slate-300 dark:border-slate-700">Técnicos Envolvidos</th>
                     <th className="py-2.5 px-3 text-center">Eficácia</th>
                   </tr>
                 </thead>
@@ -1024,9 +995,11 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                     const perc = p.total > 0 ? Math.round((p.concluidas / p.total) * 100) : 0;
                     return (
                       <tr key={p.dataRaw} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
-                        <td className="py-2.5 px-4 font-semibold text-slate-800 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800 flex items-center gap-2">
-                          <Calendar className="w-3.5 h-3.5 text-cyan-600" />
-                          {p.data}
+                        <td className="py-2.5 px-4 font-semibold text-slate-800 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800 text-center">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <Calendar className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
+                            <span>{p.data}</span>
+                          </div>
                         </td>
                         <td className="py-2.5 px-3 text-center font-bold text-slate-700 dark:text-slate-300 border-r border-slate-200 dark:border-slate-800">
                           {p.total}
@@ -1040,8 +1013,8 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                         <td className="py-2.5 px-3 text-center font-semibold text-blue-600 dark:text-blue-400 border-r border-slate-200 dark:border-slate-800">
                           {p.emAndamento}
                         </td>
-                        <td className="py-2.5 px-4 text-slate-600 dark:text-slate-300 border-r border-slate-200 dark:border-slate-800">
-                          <div className="flex flex-wrap gap-1">
+                        <td className="py-2.5 px-4 text-center text-slate-600 dark:text-slate-300 border-r border-slate-200 dark:border-slate-800">
+                          <div className="flex flex-wrap items-center justify-center gap-1">
                             {p.tecnicos.length > 0 ? (
                               p.tecnicos.map((t, idx) => (
                                 <span

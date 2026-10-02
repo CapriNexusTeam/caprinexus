@@ -47,7 +47,6 @@ export const ControleGoteirasModuleView: React.FC = () => {
   const [editingRecord, setEditingRecord] = useState<GoteiraRecord | null>(null);
   const [isImportarModalOpen, setIsImportarModalOpen] = useState(false);
   const [isNovoChuvaModalOpen, setIsNovoChuvaModalOpen] = useState(false);
-  const [isFabOpen, setIsFabOpen] = useState(false);
 
   // Filtros aplicados quando navega do Dashboard para o Registro
   const [dashboardPreFilterLocal, setDashboardPreFilterLocal] = useState<string | undefined>();
@@ -664,77 +663,39 @@ export const ControleGoteirasModuleView: React.FC = () => {
         </div>
       </ModuleContainer>
 
-      {/* Botão de Ação Rápida Flutuante (FAB) fixado no canto inferior direito */}
-      <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3 print:hidden">
-        {/* Menu Suspenso com 2 Ações Rápidas */}
-        {isFabOpen && (
-          <>
-            <div 
-              className="fixed inset-0 z-40 bg-slate-950/20 backdrop-blur-[2px] transition-opacity" 
-              onClick={() => setIsFabOpen(false)}
-            />
-            <div className="relative z-50 flex flex-col items-end gap-2.5 animate-in fade-in slide-in-from-bottom-3 duration-200">
-              {/* Opção 1: Nova Goteira */}
-              <button
-                type="button"
-                onClick={() => {
-                  setIsFabOpen(false);
-                  setEditingRecord(null);
-                  setIsNovoModalOpen(true);
-                }}
-                className="flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-bold text-xs shadow-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition-all group cursor-pointer"
-              >
-                <span className="font-extrabold text-slate-900 dark:text-white">Nova Goteira</span>
-                <div className="w-8 h-8 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 flex items-center justify-center group-hover:scale-110 transition-transform">
-                  <Droplets size={16} />
-                </div>
-              </button>
-
-              {/* Opção 2: Novo Apontamento de Chuva */}
-              <button
-                type="button"
-                onClick={() => {
-                  setIsFabOpen(false);
-                  setIsNovoChuvaModalOpen(true);
-                }}
-                className="flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-bold text-xs shadow-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition-all group cursor-pointer"
-              >
-                <span className="font-extrabold text-slate-900 dark:text-white">Novo Apontamento de Chuva</span>
-                <div className="w-8 h-8 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center group-hover:scale-110 transition-transform">
-                  <CloudRain size={16} />
-                </div>
-              </button>
-
-              {/* Opção 3: Nova Sugestão */}
-              <button
-                type="button"
-                onClick={() => {
-                  setIsFabOpen(false);
-                  setActiveTab('sugestoes');
-                }}
-                className="flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-bold text-xs shadow-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition-all group cursor-pointer"
-              >
-                <span className="font-extrabold text-slate-900 dark:text-white">Nova Sugestão</span>
-                <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center group-hover:scale-110 transition-transform">
-                  <Lightbulb size={16} />
-                </div>
-              </button>
-            </div>
-          </>
-        )}
-
-        {/* Botão Principal Circular FAB (+) */}
+      {/* Botão de Ação Rápida Flutuante (+) Contextual e Direto */}
+      <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 print:hidden">
         <button
           type="button"
-          onClick={() => setIsFabOpen(prev => !prev)}
-          aria-label="Ações Rápidas"
-          className={`w-14 h-14 rounded-full flex items-center justify-center shadow-2xl transition-all duration-300 active:scale-90 cursor-pointer ${
-            isFabOpen
-              ? 'bg-slate-800 text-white rotate-45 shadow-slate-900/40 ring-4 ring-slate-700/50'
-              : 'bg-gradient-to-tr from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white shadow-cyan-500/30 hover:shadow-cyan-500/50 ring-4 ring-cyan-500/20 hover:scale-105'
+          onClick={() => {
+            if (activeTab === 'registro_goteiras' && registroSubTab === 'pluviometro') {
+              setIsNovoChuvaModalOpen(true);
+            } else if (activeTab === 'sugestoes') {
+              setActiveTab('sugestoes');
+            } else {
+              setEditingRecord(null);
+              setIsNovoModalOpen(true);
+            }
+          }}
+          aria-label={
+            activeTab === 'registro_goteiras' && registroSubTab === 'pluviometro'
+              ? 'Novo Apontamento de Chuva'
+              : 'Registrar Nova Goteira'
+          }
+          title={
+            activeTab === 'registro_goteiras' && registroSubTab === 'pluviometro'
+              ? 'Novo Apontamento de Chuva'
+              : 'Registrar Nova Goteira'
+          }
+          className={`w-14 h-14 rounded-full flex items-center justify-center shadow-2xl transition-all duration-300 active:scale-90 cursor-pointer text-white ring-4 hover:scale-105 ${
+            activeTab === 'registro_goteiras' && registroSubTab === 'pluviometro'
+              ? 'bg-blue-600 hover:bg-blue-500 shadow-blue-500/30 hover:shadow-blue-500/50 ring-blue-500/20'
+              : activeTab === 'sugestoes'
+              ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-500/30 hover:shadow-amber-500/50 ring-amber-500/20'
+              : 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-500/30 hover:shadow-emerald-500/50 ring-emerald-500/20'
           }`}
         >
-          <Plus size={28} className="transition-transform duration-300" />
+          <Plus size={30} className="stroke-[2.5]" />
         </button>
       </div>
 

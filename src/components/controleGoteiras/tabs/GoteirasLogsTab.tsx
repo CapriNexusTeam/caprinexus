@@ -292,12 +292,12 @@ export const GoteirasLogsTab: React.FC<GoteirasLogsTabProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs border border-slate-300 dark:border-slate-700">
             <thead>
-              <tr className="bg-slate-100 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
-                <th className="py-2.5 px-4 w-44 border-r border-slate-300 dark:border-slate-700">Data / Hora</th>
-                <th className="py-2.5 px-4 w-32 border-r border-slate-300 dark:border-slate-700">Ação</th>
-                <th className="py-2.5 px-4 w-72 border-r border-slate-300 dark:border-slate-700">Evento / Título</th>
-                <th className="py-2.5 px-4 border-r border-slate-300 dark:border-slate-700">Detalhes</th>
-                <th className="py-2.5 px-4 w-44">Usuário</th>
+              <tr className="bg-slate-100 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider text-center">
+                <th className="py-2.5 px-4 w-44 text-center border-r border-slate-300 dark:border-slate-700">Data / Hora</th>
+                <th className="py-2.5 px-4 w-32 text-center border-r border-slate-300 dark:border-slate-700">Ação</th>
+                <th className="py-2.5 px-4 w-72 text-center border-r border-slate-300 dark:border-slate-700">Evento / Título</th>
+                <th className="py-2.5 px-4 text-center border-r border-slate-300 dark:border-slate-700">Detalhes</th>
+                <th className="py-2.5 px-4 w-44 text-center">Usuário</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -314,14 +314,16 @@ export const GoteirasLogsTab: React.FC<GoteirasLogsTabProps> = ({
                     key={log.id} 
                     className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors"
                   >
-                    <td className="py-2.5 px-4 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap border-r border-slate-200 dark:border-slate-800">
-                      <div className="flex items-center gap-1.5">
+                    <td className="py-2.5 px-4 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap border-r border-slate-200 dark:border-slate-800 text-center">
+                      <div className="flex items-center justify-center gap-1.5">
                         <Clock size={12} className="text-slate-400" />
                         <span>{formatDateTime(log.dataHora)}</span>
                       </div>
                     </td>
-                    <td className="py-2.5 px-4 whitespace-nowrap border-r border-slate-200 dark:border-slate-800">
-                      {renderAcaoBadge(log.acao)}
+                    <td className="py-2.5 px-4 whitespace-nowrap border-r border-slate-200 dark:border-slate-800 text-center">
+                      <div className="flex justify-center">
+                        {renderAcaoBadge(log.acao)}
+                      </div>
                     </td>
                     <td className="py-2.5 px-4 font-semibold text-slate-800 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800">
                       {log.titulo}
@@ -329,8 +331,8 @@ export const GoteirasLogsTab: React.FC<GoteirasLogsTabProps> = ({
                     <td className="py-2.5 px-4 text-slate-600 dark:text-slate-300 font-mono text-[11px] leading-relaxed border-r border-slate-200 dark:border-slate-800">
                       {log.detalhes || '-'}
                     </td>
-                    <td className="py-2.5 px-4 whitespace-nowrap text-slate-600 dark:text-slate-400">
-                      <div className="flex items-center gap-1.5">
+                    <td className="py-2.5 px-4 whitespace-nowrap text-slate-600 dark:text-slate-400 text-center">
+                      <div className="flex items-center justify-center gap-1.5">
                         <User size={13} className="text-slate-400" />
                         <span className="font-medium text-xs">{log.usuario || 'Sistema'}</span>
                       </div>

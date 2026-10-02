@@ -538,16 +538,6 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
               </>
             )}
           </div>
-
-          {/* Botão Principal: Nova Goteira */}
-          <button
-            type="button"
-            onClick={onOpenNovoModal}
-            className="px-3.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 active:scale-95 text-xs font-black text-white transition flex items-center gap-1.5 shadow-sm shadow-cyan-600/20 cursor-pointer whitespace-nowrap"
-          >
-            <Plus size={15} />
-            <span>Nova Goteira</span>
-          </button>
         </div>
       </div>
 
@@ -601,7 +591,7 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                 <th className="p-2.5 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Prioridade</th>
                 <th className="p-2.5 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Verificação</th>
                 <th className="p-2.5 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Manutenção</th>
-                <th className="p-2.5 whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Registrado Por</th>
+                <th className="p-2.5 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Registrado Por</th>
                 <th className="p-2.5 whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Técnicos</th>
                 <th className="p-2.5 whitespace-nowrap">Observações</th>
               </tr>
@@ -770,8 +760,8 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                       </td>
 
                       {/* Registrado Por */}
-                      <td className="p-2 whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800">
-                        <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-300 font-medium text-[11px]">
+                      <td className="p-2 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800">
+                        <div className="flex items-center justify-center gap-1.5 text-slate-700 dark:text-slate-300 font-medium text-[11px]">
                           <User size={12} className="text-cyan-500 shrink-0" />
                           <span className="truncate max-w-[110px]" title={r.criadoPor || 'Sistema'}>
                             {r.criadoPor || 'Sistema'}

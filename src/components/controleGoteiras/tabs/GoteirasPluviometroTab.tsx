@@ -853,7 +853,7 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
       {subVisao === 'registros' && (
         <div className="space-y-6">
           
-          {/* Barra de Ações: Botão Novo Registro + Gráfico */}
+          {/* Barra de Título */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
@@ -863,18 +863,6 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
                 Lançamento manual de pluviômetros físicos de tubo ou estação digital local
               </p>
             </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setEditingRecord(null);
-                setIsModalOpen(true);
-              }}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700 text-white font-bold text-xs shadow-md shadow-blue-500/20 active:scale-95 transition flex items-center gap-2 cursor-pointer self-start sm:self-auto"
-            >
-              <Plus size={16} />
-              <span>Novo Apontamento de Chuva (mm)</span>
-            </button>
           </div>
 
           {/* Gráfico de Volume Diário de Chuva (Recharts) */}
