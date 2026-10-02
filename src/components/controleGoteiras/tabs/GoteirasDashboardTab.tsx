@@ -1,7 +1,7 @@
 // src/components/controleGoteiras/tabs/GoteirasDashboardTab.tsx
 // Aba Oficial de Painel de Análise e Métricas do Controle de Goteiras
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useRef, useLayoutEffect } from 'react';
 import {
   CloudRain,
   CheckCircle2,
@@ -88,6 +88,42 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
       return true;
     });
   }, [records, selectedPrioridade]);
+
+  // Medição dinâmica da largura da barra de rolagem para alinhamento 100% perfeito de colunas (Excel)
+  const [bloco2ScrollWidth, setBloco2ScrollWidth] = useState<number>(17);
+  const [bloco4ScrollWidth, setBloco4ScrollWidth] = useState<number>(17);
+  const bloco2BodyRef = useRef<HTMLDivElement>(null);
+  const bloco4BodyRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const updateScrollWidths = () => {
+      if (bloco2BodyRef.current) {
+        const sw2 = bloco2BodyRef.current.offsetWidth - bloco2BodyRef.current.clientWidth;
+        if (sw2 >= 0) setBloco2ScrollWidth(sw2);
+      }
+      if (bloco4BodyRef.current) {
+        const sw4 = bloco4BodyRef.current.offsetWidth - bloco4BodyRef.current.clientWidth;
+        if (sw4 >= 0) setBloco4ScrollWidth(sw4);
+      }
+    };
+
+    updateScrollWidths();
+    window.addEventListener('resize', updateScrollWidths);
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => {
+        updateScrollWidths();
+      });
+      if (bloco2BodyRef.current) ro.observe(bloco2BodyRef.current);
+      if (bloco4BodyRef.current) ro.observe(bloco4BodyRef.current);
+    }
+
+    return () => {
+      window.removeEventListener('resize', updateScrollWidths);
+      if (ro) ro.disconnect();
+    };
+  }, [filteredRecords]);
 
   // ==========================================
   // BLOCO 1: RESUMO GERAL (COUNTA / COUNTIF)
@@ -582,30 +618,34 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
               <div className="overflow-x-auto">
                 <div className="min-w-[680px]">
                   {/* Cabeçalho Fixo 100% Imóvel - O scroll não passa por aqui */}
-                  <div className="pr-[6px] grid grid-cols-[80px_minmax(180px,1fr)_75px_105px_155px_115px] items-center text-slate-700 dark:text-slate-200 font-extrabold uppercase tracking-wider text-[11px] bg-slate-200 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700 select-none">
-                    <div className="py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
+                  <div 
+                    style={{ paddingRight: `${bloco2ScrollWidth}px` }}
+                    className="grid grid-cols-[80px_minmax(180px,1fr)_75px_105px_155px_115px] items-center text-slate-700 dark:text-slate-200 font-extrabold uppercase tracking-wider text-[11px] bg-slate-200 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700 select-none"
+                  >
+                    <div className="min-w-0 py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
                       Posição
                     </div>
-                    <div className="py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
+                    <div className="min-w-0 py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
                       Local
                     </div>
-                    <div className="py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
+                    <div className="min-w-0 py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
                       Total
                     </div>
-                    <div className="py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700 text-emerald-700 dark:text-emerald-400">
+                    <div className="min-w-0 py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700 text-emerald-700 dark:text-emerald-400">
                       Concluído
                     </div>
-                    <div className="py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
+                    <div className="min-w-0 py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
                       Taxa de Redução
                     </div>
-                    <div className="py-2.5 px-2 text-center whitespace-nowrap">
+                    <div className="min-w-0 py-2.5 px-2 text-center whitespace-nowrap">
                       Ação
                     </div>
                   </div>
 
                   {/* Área Rolável de Registros - O Scroll Fica Somente Aqui Dentro */}
                   <div 
-                    className="max-h-[180px] overflow-y-scroll [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.4)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/40 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/70 [&::-webkit-scrollbar-thumb]:rounded-full divide-y divide-slate-300 dark:divide-slate-700"
+                    ref={bloco2BodyRef}
+                    className="max-h-[180px] overflow-y-scroll divide-y divide-slate-300 dark:divide-slate-700"
                     style={{ overscrollBehavior: 'contain' }}
                   >
                     {top10Locais.map((item, idx) => (
@@ -613,19 +653,19 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                         key={item.local}
                         className="grid grid-cols-[80px_minmax(180px,1fr)_75px_105px_155px_115px] items-center text-xs odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30 transition-colors"
                       >
-                        <div className="py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700 font-semibold text-slate-600 dark:text-slate-400 text-xs">
+                        <div className="min-w-0 py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700 font-semibold text-slate-600 dark:text-slate-400 text-xs">
                           {idx + 1}
                         </div>
-                        <div className="py-2.5 px-3 text-left whitespace-nowrap border-r border-slate-300 dark:border-slate-700 overflow-hidden font-bold text-slate-800 dark:text-slate-200 truncate" title={item.local}>
+                        <div className="min-w-0 py-2.5 px-3 text-left whitespace-nowrap border-r border-slate-300 dark:border-slate-700 overflow-hidden font-bold text-slate-800 dark:text-slate-200 truncate" title={item.local}>
                           {item.local}
                         </div>
-                        <div className="py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700 font-extrabold text-slate-800 dark:text-slate-200">
+                        <div className="min-w-0 py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700 font-extrabold text-slate-800 dark:text-slate-200">
                           {item.total}
                         </div>
-                        <div className="py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700 font-bold text-emerald-600 dark:text-emerald-400">
+                        <div className="min-w-0 py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700 font-bold text-emerald-600 dark:text-emerald-400">
                           {item.concluidas}
                         </div>
-                        <div className="py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
+                        <div className="min-w-0 py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
                           <div className="flex items-center justify-center gap-2 whitespace-nowrap">
                             <span className="font-bold text-slate-700 dark:text-slate-300 text-xs w-9 text-right">
                               {item.taxaResolucao}%
@@ -638,7 +678,7 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                             </div>
                           </div>
                         </div>
-                        <div className="py-2.5 px-2 text-center whitespace-nowrap">
+                        <div className="min-w-0 py-2.5 px-2 text-center whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => onNavigateToRegistro(item.local)}
@@ -983,33 +1023,37 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
               <div className="overflow-x-auto">
                 <div className="min-w-[960px]">
                   {/* Cabeçalho Fixo 100% Imóvel - O scroll não passa por aqui */}
-                  <div className="pr-[6px] grid grid-cols-[160px_110px_110px_110px_110px_minmax(220px,1fr)_110px] items-center text-slate-700 dark:text-slate-200 font-extrabold uppercase tracking-wider text-[11px] bg-slate-200 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700 select-none">
-                    <div className="py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
+                  <div 
+                    style={{ paddingRight: `${bloco4ScrollWidth}px` }}
+                    className="grid grid-cols-[160px_110px_110px_110px_110px_minmax(220px,1fr)_110px] items-center text-slate-700 dark:text-slate-200 font-extrabold uppercase tracking-wider text-[11px] bg-slate-200 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700 select-none"
+                  >
+                    <div className="min-w-0 py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
                       Data de Registro
                     </div>
-                    <div className="py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
+                    <div className="min-w-0 py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
                       Volume Total
                     </div>
-                    <div className="py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700 text-emerald-700 dark:text-emerald-400">
+                    <div className="min-w-0 py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700 text-emerald-700 dark:text-emerald-400">
                       Concluídas
                     </div>
-                    <div className="py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700 text-rose-700 dark:text-rose-400">
+                    <div className="min-w-0 py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700 text-rose-700 dark:text-rose-400">
                       Pendentes
                     </div>
-                    <div className="py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700 text-blue-700 dark:text-blue-400">
+                    <div className="min-w-0 py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700 text-blue-700 dark:text-blue-400">
                       Em Andamento
                     </div>
-                    <div className="py-2.5 px-4 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
+                    <div className="min-w-0 py-2.5 px-4 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
                       Técnicos Envolvidos
                     </div>
-                    <div className="py-2.5 px-3 text-center whitespace-nowrap">
+                    <div className="min-w-0 py-2.5 px-3 text-center whitespace-nowrap">
                       Eficácia
                     </div>
                   </div>
 
                   {/* Área Rolável de Registros - O Scroll Fica Somente Aqui Dentro */}
                   <div 
-                    className="max-h-[190px] overflow-y-scroll [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.4)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/40 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/70 [&::-webkit-scrollbar-thumb]:rounded-full divide-y divide-slate-300 dark:divide-slate-700"
+                    ref={bloco4BodyRef}
+                    className="max-h-[190px] overflow-y-scroll divide-y divide-slate-300 dark:divide-slate-700"
                     style={{ overscrollBehavior: 'contain' }}
                   >
                     {analisePeriodos.map(p => {
@@ -1019,25 +1063,25 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                           key={p.dataRaw} 
                           className="grid grid-cols-[160px_110px_110px_110px_110px_minmax(220px,1fr)_110px] items-center text-xs odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30 transition-colors"
                         >
-                          <div className="py-2.5 px-3 font-bold text-slate-800 dark:text-slate-200 border-r border-slate-300 dark:border-slate-700 text-center whitespace-nowrap">
+                          <div className="min-w-0 py-2.5 px-3 font-bold text-slate-800 dark:text-slate-200 border-r border-slate-300 dark:border-slate-700 text-center whitespace-nowrap">
                             <div className="flex items-center justify-center gap-1.5">
                               <Calendar className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
                               <span className="font-mono">{p.data}</span>
                             </div>
                           </div>
-                          <div className="py-2.5 px-3 text-center font-extrabold text-slate-800 dark:text-slate-200 border-r border-slate-300 dark:border-slate-700 whitespace-nowrap">
+                          <div className="min-w-0 py-2.5 px-3 text-center font-extrabold text-slate-800 dark:text-slate-200 border-r border-slate-300 dark:border-slate-700 whitespace-nowrap">
                             {p.total}
                           </div>
-                          <div className="py-2.5 px-3 text-center font-bold text-emerald-600 dark:text-emerald-400 border-r border-slate-300 dark:border-slate-700 whitespace-nowrap">
+                          <div className="min-w-0 py-2.5 px-3 text-center font-bold text-emerald-600 dark:text-emerald-400 border-r border-slate-300 dark:border-slate-700 whitespace-nowrap">
                             {p.concluidas}
                           </div>
-                          <div className="py-2.5 px-3 text-center font-bold text-rose-600 dark:text-rose-400 border-r border-slate-300 dark:border-slate-700 whitespace-nowrap">
+                          <div className="min-w-0 py-2.5 px-3 text-center font-bold text-rose-600 dark:text-rose-400 border-r border-slate-300 dark:border-slate-700 whitespace-nowrap">
                             {p.pendentes}
                           </div>
-                          <div className="py-2.5 px-3 text-center font-bold text-blue-600 dark:text-blue-400 border-r border-slate-300 dark:border-slate-700 whitespace-nowrap">
+                          <div className="min-w-0 py-2.5 px-3 text-center font-bold text-blue-600 dark:text-blue-400 border-r border-slate-300 dark:border-slate-700 whitespace-nowrap">
                             {p.emAndamento}
                           </div>
-                          <div className="py-2.5 px-4 text-center text-slate-600 dark:text-slate-300 border-r border-slate-300 dark:border-slate-700">
+                          <div className="min-w-0 py-2.5 px-4 text-center text-slate-600 dark:text-slate-300 border-r border-slate-300 dark:border-slate-700">
                             <div className="flex flex-wrap items-center justify-center gap-1">
                               {p.tecnicos.length > 0 ? (
                                 p.tecnicos.map((t, idx) => (
@@ -1056,7 +1100,7 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                               )}
                             </div>
                           </div>
-                          <div className="py-2.5 px-3 text-center whitespace-nowrap">
+                          <div className="min-w-0 py-2.5 px-3 text-center whitespace-nowrap">
                             <span className={`px-2.5 py-0.5 rounded-full text-xs font-black ${
                               perc >= 70 
                                 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' 
