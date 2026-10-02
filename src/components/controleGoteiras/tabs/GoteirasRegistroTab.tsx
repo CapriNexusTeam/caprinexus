@@ -177,13 +177,16 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
-  // Lista única de locais para o dropdown de filtros
+  // Lista única de locais para o dropdown de filtros (garante Peixinho como último item - Item 1)
   const locaisUnicos = useMemo(() => {
     const set = new Set<string>();
     records.forEach(r => {
-      if (r.localRua) set.add(r.localRua);
+      if (r.localRua && r.localRua.trim()) set.add(r.localRua.trim());
     });
-    return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const list = Array.from(set);
+    const peixinhos = list.filter(l => l.toLowerCase().includes('peixinho')).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const normais = list.filter(l => !l.toLowerCase().includes('peixinho')).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    return [...normais, ...peixinhos];
   }, [records]);
 
   // Registros Filtrados e Ordenados por ID (Padrão: Decrescente)
@@ -577,7 +580,7 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
           className="hidden md:block overflow-x-auto max-h-[520px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full relative"
           style={{ overscrollBehavior: 'contain' }}
         >
-          <table className="min-w-[1200px] w-full text-left border-collapse text-xs border border-slate-300 dark:border-slate-700">
+          <table className="min-w-[1200px] w-full text-left border-separate border-spacing-0 text-xs border border-slate-300 dark:border-slate-700">
             <colgroup>
               <col className="w-12" />
               <col className="w-20" />
@@ -592,9 +595,9 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
               <col className="w-40" />
               <col className="min-w-[180px]" />
             </colgroup>
-            <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-800 shadow-xs">
-              <tr className="border-b-2 border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold uppercase tracking-wider text-[11px]">
-                <th className="p-2.5 text-center shrink-0 border-r border-slate-300 dark:border-slate-700">
+            <thead className="sticky top-0 z-20 shadow-xs">
+              <tr className="bg-slate-200/95 dark:bg-slate-800/95 text-slate-700 dark:text-slate-200 font-extrabold uppercase tracking-wider text-[11px]">
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center shrink-0 border-r border-b-2 border-slate-300 dark:border-slate-600">
                   <input
                     type="checkbox"
                     checked={paginatedRecords.length > 0 && paginatedRecords.every(r => selectedIds.has(r.id))}
@@ -604,7 +607,7 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                 </th>
                 <th 
                   onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
-                  className="p-2.5 text-center cursor-pointer hover:text-cyan-600 transition select-none group border-r border-slate-300 dark:border-slate-700"
+                  className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center cursor-pointer hover:text-cyan-600 transition select-none group border-r border-b-2 border-slate-300 dark:border-slate-600"
                   title="Clique para alternar ordenação por ID (Decrescente / Crescente)"
                 >
                   <span className="inline-flex items-center justify-center gap-1 font-bold">
@@ -616,34 +619,34 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                     )}
                   </span>
                 </th>
-                <th className="p-2.5 text-center border-r border-slate-300 dark:border-slate-700 leading-tight">
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-r border-b-2 border-slate-300 dark:border-slate-600 leading-tight">
                   <span className="block">Local / Rua</span>
                 </th>
-                <th className="p-2.5 text-center border-r border-slate-300 dark:border-slate-700 leading-tight">
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-r border-b-2 border-slate-300 dark:border-slate-600 leading-tight">
                   <span className="block">Nº da Terça</span>
                 </th>
-                <th className="p-2.5 text-center border-r border-slate-300 dark:border-slate-700 leading-tight">
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-r border-b-2 border-slate-300 dark:border-slate-600 leading-tight">
                   <span className="block">Posição</span>
                 </th>
-                <th className="p-2.5 text-center border-r border-slate-300 dark:border-slate-700 leading-tight">
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-r border-b-2 border-slate-300 dark:border-slate-600 leading-tight">
                   <span className="block">Status</span>
                 </th>
-                <th className="p-2.5 text-center border-r border-slate-300 dark:border-slate-700 leading-tight">
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-r border-b-2 border-slate-300 dark:border-slate-600 leading-tight">
                   <span className="block">Prioridade</span>
                 </th>
-                <th className="p-2.5 text-center border-r border-slate-300 dark:border-slate-700 leading-tight">
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-r border-b-2 border-slate-300 dark:border-slate-600 leading-tight">
                   <span className="block">Verificação Técnica</span>
                 </th>
-                <th className="p-2.5 text-center border-r border-slate-300 dark:border-slate-700 leading-tight">
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-r border-b-2 border-slate-300 dark:border-slate-600 leading-tight">
                   <span className="block">Manutenção</span>
                 </th>
-                <th className="p-2.5 text-center border-r border-slate-300 dark:border-slate-700 leading-tight">
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-r border-b-2 border-slate-300 dark:border-slate-600 leading-tight">
                   <span className="block">Registrado por</span>
                 </th>
-                <th className="p-2.5 text-center border-r border-slate-300 dark:border-slate-700 leading-tight">
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-r border-b-2 border-slate-300 dark:border-slate-600 leading-tight">
                   <span className="block">Técnicos</span>
                 </th>
-                <th className="p-2.5 text-center leading-tight">
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-b-2 border-slate-300 dark:border-slate-600 leading-tight">
                   <span className="block">Observações</span>
                 </th>
               </tr>

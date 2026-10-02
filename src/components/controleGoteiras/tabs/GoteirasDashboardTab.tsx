@@ -135,8 +135,11 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
       taxaResolucao: counts.total > 0 ? Math.round((counts.concluidas / counts.total) * 100) : 0
     }));
 
-    // Ordena pelo maior total de goteiras e pega os 10 primeiros
-    return list.sort((a, b) => b.total - a.total).slice(0, 10);
+    // Ordena pelo maior total de goteiras e pega os 10 primeiros, garantindo Peixinho como último item (Item 1)
+    const sorted = list.sort((a, b) => b.total - a.total).slice(0, 10);
+    const peixinho = sorted.filter(i => i.local.toLowerCase().includes('peixinho'));
+    const semPeixinho = sorted.filter(i => !i.local.toLowerCase().includes('peixinho'));
+    return [...semPeixinho, ...peixinho];
   }, [filteredRecords]);
 
   // ==========================================
@@ -573,22 +576,22 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
             </div>
           </div>
 
-          {/* Tabela Resumo Rápido dos Locais - Estilo Planilha com Linhas Nítidas e Scroll Interno Exclusivo e Isolado */}
+          {/* Tabela Resumo Rápido dos Locais - Estilo Planilha Completa (Excel) com Linhas Nítidas e Scroll Interno Isolado */}
           <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800">
-            <div className="border border-slate-300 dark:border-slate-700 rounded-xl overflow-hidden shadow-xs bg-white dark:bg-slate-900">
+            <div className="border-2 border-slate-300 dark:border-slate-600 rounded-xl overflow-hidden shadow-xs bg-white dark:bg-slate-900">
               <div className="overflow-x-auto">
                 <div className="min-w-[660px]">
-                  {/* Cabeçalho Fixo Estilo Planilha - Nítido e Destacado */}
+                  {/* Cabeçalho Fixo Estilo Planilha - Centralizado e Delimitado (Item 2) */}
                   <div className="grid grid-cols-[76px_minmax(180px,1fr)_66px_96px_140px_104px] items-center text-slate-700 dark:text-slate-200 font-extrabold text-[11px] uppercase tracking-wider bg-slate-200/90 dark:bg-slate-800 border-b-2 border-slate-300 dark:border-slate-600 py-2.5">
                     <div className="py-0.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Posição</div>
-                    <div className="py-0.5 px-3 text-left whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Local</div>
+                    <div className="py-0.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Local</div>
                     <div className="py-0.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Total</div>
                     <div className="py-0.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600 text-emerald-700 dark:text-emerald-400">Concluído</div>
                     <div className="py-0.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Taxa de Redução</div>
                     <div className="py-0.5 px-2 text-center whitespace-nowrap">Ação</div>
                   </div>
 
-                  {/* Corpo Rolável com Divisórias Horizontais e Verticais Estilo Planilha */}
+                  {/* Corpo Rolável com Grade Completa: Bordas Horizontais e Verticais Estilo Excel */}
                   <div 
                     className="max-h-[180px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full"
                     style={{ overscrollBehavior: 'contain' }}
@@ -596,25 +599,24 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                     {top10Locais.map((item, idx) => (
                       <div 
                         key={item.local} 
-                        className="grid grid-cols-[76px_minmax(180px,1fr)_66px_96px_140px_104px] items-center text-xs border-b border-slate-300 dark:border-slate-700/80 odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30 transition-colors"
+                        className="grid grid-cols-[76px_minmax(180px,1fr)_66px_96px_140px_104px] items-center text-xs border-b border-slate-300 dark:border-slate-700 odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30 transition-colors"
                       >
-                        <div className="py-2 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700/80">
-                          <span className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-750 inline-flex items-center justify-center font-black text-[10px] text-slate-700 dark:text-slate-300 mx-auto border border-slate-300/80 dark:border-slate-650">
-                            {idx + 1}º
-                          </span>
+                        {/* Posição simples sem badge exagerado (Item 2) */}
+                        <div className="py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700 font-semibold text-slate-600 dark:text-slate-400 text-xs">
+                          {idx + 1}
                         </div>
-                        <div className="py-2 px-3 text-left whitespace-nowrap border-r border-slate-300 dark:border-slate-700/80 overflow-hidden">
+                        <div className="py-2.5 px-3 text-left whitespace-nowrap border-r border-slate-300 dark:border-slate-700 overflow-hidden">
                           <span className="font-bold text-slate-800 dark:text-slate-200 block truncate" title={item.local}>
                             {item.local}
                           </span>
                         </div>
-                        <div className="py-2 px-2 text-center whitespace-nowrap font-extrabold text-slate-800 dark:text-slate-200 border-r border-slate-300 dark:border-slate-700/80">
+                        <div className="py-2.5 px-2 text-center whitespace-nowrap font-extrabold text-slate-800 dark:text-slate-200 border-r border-slate-300 dark:border-slate-700">
                           {item.total}
                         </div>
-                        <div className="py-2 px-2 text-center whitespace-nowrap font-bold text-emerald-600 dark:text-emerald-400 border-r border-slate-300 dark:border-slate-700/80">
+                        <div className="py-2.5 px-2 text-center whitespace-nowrap font-bold text-emerald-600 dark:text-emerald-400 border-r border-slate-300 dark:border-slate-700">
                           {item.concluidas}
                         </div>
-                        <div className="py-2 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700/80">
+                        <div className="py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">
                           <div className="flex items-center justify-center gap-2 whitespace-nowrap">
                             <span className="font-bold text-slate-700 dark:text-slate-300 text-xs w-9 text-right">
                               {item.taxaResolucao}%
@@ -627,7 +629,7 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                             </div>
                           </div>
                         </div>
-                        <div className="py-2 px-2 text-center whitespace-nowrap">
+                        <div className="py-2.5 px-2 text-center whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => onNavigateToRegistro(item.local)}
@@ -967,22 +969,22 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
               </ResponsiveContainer>
             </div>
 
-            {/* Tabela Detalhada por Período - Estilo Planilha com Linhas Nítidas e Scroll Interno Exclusivo e Isolado */}
-            <div className="border border-slate-300 dark:border-slate-700 rounded-xl overflow-hidden shadow-xs bg-white dark:bg-slate-900">
+            {/* Tabela Detalhada por Período - Estilo Planilha Completa (Excel) com Linhas Nítidas e Maior Espaçamento (Item 3) */}
+            <div className="border-2 border-slate-300 dark:border-slate-600 rounded-xl overflow-hidden shadow-xs bg-white dark:bg-slate-900">
               <div className="overflow-x-auto">
-                <div className="min-w-[820px]">
-                  {/* Cabeçalho Fixo Estilo Planilha - Nítido e Destacado */}
-                  <div className="grid grid-cols-[140px_96px_96px_96px_110px_minmax(180px,1fr)_96px] items-center text-slate-700 dark:text-slate-200 font-extrabold uppercase tracking-wider text-[11px] bg-slate-200/90 dark:bg-slate-800 border-b-2 border-slate-300 dark:border-slate-600 py-2.5">
+                <div className="min-w-[960px]">
+                  {/* Cabeçalho Fixo Estilo Planilha - Nítido, Destacado e com Mais Espaço */}
+                  <div className="grid grid-cols-[160px_110px_110px_110px_130px_minmax(220px,1fr)_110px] items-center text-slate-700 dark:text-slate-200 font-extrabold uppercase tracking-wider text-[11px] bg-slate-200/90 dark:bg-slate-800 border-b-2 border-slate-300 dark:border-slate-600 py-3">
                     <div className="py-0.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Data de Registro</div>
-                    <div className="py-0.5 px-2 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Volume Total</div>
-                    <div className="py-0.5 px-2 text-center whitespace-nowrap text-emerald-700 dark:text-emerald-400 border-r border-slate-300 dark:border-slate-600">Concluídas</div>
-                    <div className="py-0.5 px-2 text-center whitespace-nowrap text-rose-700 dark:text-rose-400 border-r border-slate-300 dark:border-slate-600">Pendentes</div>
-                    <div className="py-0.5 px-2 text-center whitespace-nowrap text-blue-700 dark:text-blue-400 border-r border-slate-300 dark:border-slate-600">Em Andamento</div>
-                    <div className="py-0.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Técnicos Envolvidos</div>
-                    <div className="py-0.5 px-2 text-center whitespace-nowrap">Eficácia</div>
+                    <div className="py-0.5 px-3 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Volume Total</div>
+                    <div className="py-0.5 px-3 text-center whitespace-nowrap text-emerald-700 dark:text-emerald-400 border-r border-slate-300 dark:border-slate-600">Concluídas</div>
+                    <div className="py-0.5 px-3 text-center whitespace-nowrap text-rose-700 dark:text-rose-400 border-r border-slate-300 dark:border-slate-600">Pendentes</div>
+                    <div className="py-0.5 px-3 text-center whitespace-nowrap text-blue-700 dark:text-blue-400 border-r border-slate-300 dark:border-slate-600">Em Andamento</div>
+                    <div className="py-0.5 px-4 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-600">Técnicos Envolvidos</div>
+                    <div className="py-0.5 px-3 text-center whitespace-nowrap">Eficácia</div>
                   </div>
 
-                  {/* Corpo Rolável com Divisórias Horizontais e Verticais Estilo Planilha */}
+                  {/* Corpo Rolável com Grade Completa: Bordas Horizontais e Verticais Delimitadas */}
                   <div 
                     className="max-h-[190px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full"
                     style={{ overscrollBehavior: 'contain' }}
@@ -992,27 +994,27 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                       return (
                         <div 
                           key={p.dataRaw} 
-                          className="grid grid-cols-[140px_96px_96px_96px_110px_minmax(180px,1fr)_96px] items-center text-xs border-b border-slate-300 dark:border-slate-700/80 odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30 transition-colors"
+                          className="grid grid-cols-[160px_110px_110px_110px_130px_minmax(220px,1fr)_110px] items-center text-xs border-b border-slate-300 dark:border-slate-700 odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30 transition-colors"
                         >
-                          <div className="py-2 px-3 font-bold text-slate-800 dark:text-slate-200 border-r border-slate-300 dark:border-slate-700/80 text-center">
+                          <div className="py-2.5 px-3 font-bold text-slate-800 dark:text-slate-200 border-r border-slate-300 dark:border-slate-700 text-center">
                             <div className="flex items-center justify-center gap-1.5">
                               <Calendar className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
                               <span className="whitespace-nowrap font-mono">{p.data}</span>
                             </div>
                           </div>
-                          <div className="py-2 px-2 text-center font-extrabold text-slate-800 dark:text-slate-200 border-r border-slate-300 dark:border-slate-700/80">
+                          <div className="py-2.5 px-3 text-center font-extrabold text-slate-800 dark:text-slate-200 border-r border-slate-300 dark:border-slate-700">
                             {p.total}
                           </div>
-                          <div className="py-2 px-2 text-center font-bold text-emerald-600 dark:text-emerald-400 border-r border-slate-300 dark:border-slate-700/80">
+                          <div className="py-2.5 px-3 text-center font-bold text-emerald-600 dark:text-emerald-400 border-r border-slate-300 dark:border-slate-700">
                             {p.concluidas}
                           </div>
-                          <div className="py-2 px-2 text-center font-bold text-rose-600 dark:text-rose-400 border-r border-slate-300 dark:border-slate-700/80">
+                          <div className="py-2.5 px-3 text-center font-bold text-rose-600 dark:text-rose-400 border-r border-slate-300 dark:border-slate-700">
                             {p.pendentes}
                           </div>
-                          <div className="py-2 px-2 text-center font-bold text-blue-600 dark:text-blue-400 border-r border-slate-300 dark:border-slate-700/80">
+                          <div className="py-2.5 px-3 text-center font-bold text-blue-600 dark:text-blue-400 border-r border-slate-300 dark:border-slate-700">
                             {p.emAndamento}
                           </div>
-                          <div className="py-2 px-3 text-center text-slate-600 dark:text-slate-300 border-r border-slate-300 dark:border-slate-700/80">
+                          <div className="py-2.5 px-4 text-center text-slate-600 dark:text-slate-300 border-r border-slate-300 dark:border-slate-700">
                             <div className="flex flex-wrap items-center justify-center gap-1">
                               {p.tecnicos.length > 0 ? (
                                 p.tecnicos.map((t, idx) => (
@@ -1031,8 +1033,8 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                               )}
                             </div>
                           </div>
-                          <div className="py-2 px-2 text-center font-bold text-slate-700 dark:text-slate-300">
-                            <span className={`px-2 py-0.5 rounded-full text-xs font-black ${
+                          <div className="py-2.5 px-3 text-center font-bold text-slate-700 dark:text-slate-300">
+                            <span className={`px-2.5 py-0.5 rounded-full text-xs font-black ${
                               perc >= 70 
                                 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' 
                                 : perc >= 40 

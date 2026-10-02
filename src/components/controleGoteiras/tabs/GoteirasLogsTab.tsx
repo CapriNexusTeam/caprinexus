@@ -395,21 +395,21 @@ export const GoteirasLogsTab: React.FC<GoteirasLogsTabProps> = ({
         </div>
       </div>
 
-      {/* Tabela de Logs com Scroll Interno Isolado e 30 por página (Item 6) */}
+      {/* Tabela de Logs com Scroll Interno Isolado, Cabeçalho Fixo e 30 por página (Item 10) */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-300 dark:border-slate-700 shadow-xs overflow-hidden">
         <div 
-          className="overflow-x-auto max-h-[560px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full relative"
+          className="overflow-x-auto max-h-[460px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full relative"
           style={{ overscrollBehavior: 'contain' }}
         >
-          <table className="w-full text-left border-collapse text-xs border border-slate-300 dark:border-slate-700">
-            <thead className="sticky top-0 z-10 bg-slate-200/90 dark:bg-slate-800 shadow-xs">
-              <tr className="bg-slate-200/90 dark:bg-slate-800 border-b-2 border-slate-300 dark:border-slate-600 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase tracking-wider text-center">
-                <th className="py-2.5 px-3 w-36 text-center border-r border-slate-300 dark:border-slate-600">Data / Hora</th>
-                <th className="py-2.5 px-3 w-28 text-center border-r border-slate-300 dark:border-slate-600">Ação</th>
-                <th className="py-2.5 px-3 w-60 text-center border-r border-slate-300 dark:border-slate-600">Evento</th>
-                <th className="py-2.5 px-3 text-center border-r border-slate-300 dark:border-slate-600">Detalhes</th>
-                <th className="py-2.5 px-3 w-36 text-center border-r border-slate-300 dark:border-slate-600">Usuário</th>
-                <th className="py-2.5 px-2 w-16 text-center">Excluir</th>
+          <table className="w-full text-left border-separate border-spacing-0 text-xs border border-slate-300 dark:border-slate-700">
+            <thead className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
+              <tr>
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 w-36 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 shadow-xs">Data</th>
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 w-28 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 shadow-xs">Ação</th>
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 w-60 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 shadow-xs">Evento</th>
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 shadow-xs">Detalhes</th>
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 w-36 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 shadow-xs">Usuário</th>
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 py-2.5 px-2 w-16 text-center border-b-2 border-slate-300 dark:border-slate-600 shadow-xs">Excluir</th>
               </tr>
             </thead>
             <tbody>

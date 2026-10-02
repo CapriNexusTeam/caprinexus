@@ -165,12 +165,12 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
       if (threeDotsButtonRef.current) {
         const rect = threeDotsButtonRef.current.getBoundingClientRect();
         const menuWidth = 320;
-        let right = Math.max(12, window.innerWidth - rect.right);
-        if (window.innerWidth - right < menuWidth) {
-          right = Math.max(12, window.innerWidth - menuWidth - 12);
-        }
+        const distanceFromRight = window.innerWidth - rect.right;
+        const maxRight = Math.max(8, window.innerWidth - menuWidth - 8);
+        const right = Math.min(Math.max(8, distanceFromRight - 4), maxRight);
+
         setMenuCoords({
-          top: rect.bottom + 8,
+          top: rect.bottom + 6,
           right: right
         });
       }

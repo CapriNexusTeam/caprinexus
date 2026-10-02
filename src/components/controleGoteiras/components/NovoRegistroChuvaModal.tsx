@@ -40,7 +40,7 @@ export const NovoRegistroChuvaModal: React.FC<NovoRegistroChuvaModalProps> = ({
 
   const [data, setData] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [hora, setHora] = useState<string>(() => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
-  const [volumeMm, setVolumeMm] = useState<number | ''>('');
+  const [volumeInput, setVolumeInput] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   useEffect(() => {
@@ -48,12 +48,12 @@ export const NovoRegistroChuvaModal: React.FC<NovoRegistroChuvaModalProps> = ({
       if (editingRecord) {
         setData(editingRecord.data || new Date().toISOString().split('T')[0]);
         setHora(editingRecord.hora || new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
-        setVolumeMm(editingRecord.volumeMm);
+        setVolumeInput(editingRecord.volumeMm !== undefined ? String(editingRecord.volumeMm) : '');
       } else {
         const now = new Date();
         setData(now.toISOString().split('T')[0]);
         setHora(now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
-        setVolumeMm('');
+        setVolumeInput('');
       }
     }
   }, [isOpen, editingRecord]);
@@ -63,7 +63,8 @@ export const NovoRegistroChuvaModal: React.FC<NovoRegistroChuvaModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (volumeMm === '' || Number(volumeMm) < 0) {
+    const parsedVolume = parseFloat(volumeInput.replace(',', '.'));
+    if (!volumeInput.trim() || isNaN(parsedVolume) || parsedVolume < 0) {
       notify.warning('Informe um volume de chuva válido em milímetros (mm).', 'Volume Obrigatório');
       return;
     }
@@ -77,7 +78,7 @@ export const NovoRegistroChuvaModal: React.FC<NovoRegistroChuvaModalProps> = ({
         id: editingRecord ? editingRecord.id : `PLUV-${now.getFullYear()}-${String(proximoNumero).padStart(3, '0')}`,
         data: data || now.toISOString().split('T')[0],
         hora: hora || now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
-        volumeMm: Number(volumeMm),
+        volumeMm: parsedVolume,
         intensidade: editingRecord?.intensidade || 'MODERADA',
         observacoes: editingRecord?.observacoes || '',
         unidade: 'Ourinhos',
@@ -171,11 +172,44 @@ export const NovoRegistroChuvaModal: React.FC<NovoRegistroChuvaModalProps> = ({
             </label>
             <div className="relative flex items-center">
               <input
-                type="number"
-                step="0.1"
-                min="0"
-                value={volumeMm}
-                onChange={(e) => setVolumeMm(e.target.value === '' ? '' : parseFloat(e.target.value))}
+                type="text"
+                inputMode="decimal"
+                value={volumeInput}
+                onKeyDown={(e) => {
+                  // Permite teclas de navegação e controle
+                  if (['Backspace', 'Delete', 'Tab', 'Escape', 'Enter', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+                    return;
+                  }
+                  // Permite atalhos (Ctrl/Cmd + C, V, A, X, Z)
+                  if (e.ctrlKey || e.metaKey) {
+                    return;
+                  }
+                  // Permite apenas um ponto ou vírgula caso ainda não exista no valor
+                  if ((e.key === '.' || e.key === ',') && !volumeInput.includes('.') && !volumeInput.includes(',')) {
+                    return;
+                  }
+                  // Bloqueia qualquer caractere que não seja número 0-9 (impede letras e caracteres inválidos - Item 5)
+                  if (!/^[0-9]$/.test(e.key)) {
+                    e.preventDefault();
+                  }
+                }}
+                onChange={(e) => {
+                  // Sanitização estrita: aceita apenas dígitos e um separador decimal
+                  const raw = e.target.value.replace(/[^0-9.,]/g, '').replace(',', '.');
+                  const parts = raw.split('.');
+                  const clean = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : raw;
+                  setVolumeInput(clean);
+                }}
+                onPaste={(e) => {
+                  e.preventDefault();
+                  const pasted = e.clipboardData.getData('text');
+                  const raw = pasted.replace(/[^0-9.,]/g, '').replace(',', '.');
+                  const parts = raw.split('.');
+                  const clean = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : raw;
+                  if (clean) {
+                    setVolumeInput(clean);
+                  }
+                }}
                 placeholder="Ex: 24.5"
                 required
                 autoFocus

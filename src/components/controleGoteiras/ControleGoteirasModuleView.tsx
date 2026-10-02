@@ -258,13 +258,16 @@ export const ControleGoteirasModuleView: React.FC = () => {
     }
   };
 
-  // Lista de locais e técnicos sugeridos extraídos dos dados existentes
+  // Lista de locais e técnicos sugeridos extraídos dos dados existentes (Peixinho sempre por último - Item 1)
   const locaisSugeridos = useMemo(() => {
     const set = new Set<string>();
     records.forEach(r => {
       if (r.localRua && r.localRua.trim()) set.add(r.localRua.trim());
     });
-    return Array.from(set).sort();
+    const list = Array.from(set);
+    const normais = list.filter(l => !l.toLowerCase().includes('peixinho')).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const peixinhos = list.filter(l => l.toLowerCase().includes('peixinho')).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    return [...normais, ...peixinhos];
   }, [records]);
 
   const tecnicosSugeridos = useMemo(() => {

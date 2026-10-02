@@ -364,76 +364,114 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
   return (
     <div className="space-y-4">
       {/* ========================================================================= */}
-      {/* 1. CARDS DE RESUMO: TODAS | PENDENTES | APLICADAS (Item 8 e 12: Fundo Sólido/Opaco, Sem Destaque Amarelo) */}
+      {/* 1. CARDS DE RESUMO / FILTROS DINÂMICOS: TODAS | PENDENTES | APLICADAS (Item 9) */}
       {/* ========================================================================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
         {/* Card 1: Todas */}
         <div 
           onClick={() => setStatusFilter('TODOS')}
-          className={`p-3.5 rounded-2xl border transition cursor-pointer select-none bg-white dark:bg-slate-900 ${
+          className={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer select-none relative overflow-hidden group shadow-xs ${
             statusFilter === 'TODOS'
-              ? 'border-cyan-500 shadow-sm ring-1 ring-cyan-500/30'
-              : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+              ? 'bg-gradient-to-br from-cyan-500/15 via-cyan-500/5 to-white dark:to-slate-900 border-cyan-500 ring-2 ring-cyan-500/40 shadow-md -translate-y-0.5'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-cyan-300 dark:hover:border-cyan-700/60 hover:shadow-sm hover:-translate-y-0.5'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Todas</span>
-            <div className="w-6 h-6 rounded-lg bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 flex items-center justify-center">
-              <Lightbulb size={13} />
+            <span className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+              Todas as Sugestões
+            </span>
+            <div className={`w-7 h-7 rounded-xl flex items-center justify-center transition-colors ${
+              statusFilter === 'TODOS'
+                ? 'bg-cyan-500 text-white shadow-xs'
+                : 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 group-hover:bg-cyan-500/20'
+            }`}>
+              <Lightbulb size={15} />
             </div>
           </div>
-          <div className="mt-1.5 text-xl font-extrabold text-slate-900 dark:text-white">
-            {sugestoes.length}
+          <div className="mt-2 flex items-baseline justify-between">
+            <div className="text-2xl font-black text-slate-900 dark:text-white">
+              {sugestoes.length}
+            </div>
+            {statusFilter === 'TODOS' ? (
+              <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-700 dark:text-cyan-300">
+                Filtro Ativo
+              </span>
+            ) : (
+              <span className="text-[11px] font-medium text-slate-400">Total registrado</span>
+            )}
           </div>
-          <span className="text-[10px] text-slate-400 block mt-0.5">Total registrado</span>
         </div>
 
-        {/* Card 2: Pendentes (Fundo sólido/opaco, sem borda/animação amarela na lateral - Item 8 e Item 12) */}
+        {/* Card 2: Pendentes */}
         <div 
           onClick={() => setStatusFilter('PENDENTE')}
-          className={`p-3.5 rounded-2xl border transition cursor-pointer select-none bg-white dark:bg-slate-900 ${
+          className={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer select-none relative overflow-hidden group shadow-xs ${
             statusFilter === 'PENDENTE'
-              ? 'border-amber-500 shadow-sm ring-1 ring-amber-500/30'
-              : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+              ? 'bg-gradient-to-br from-amber-500/15 via-amber-500/5 to-white dark:to-slate-900 border-amber-500 ring-2 ring-amber-500/40 shadow-md -translate-y-0.5'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-amber-300 dark:hover:border-amber-700/60 hover:shadow-sm hover:-translate-y-0.5'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
-              <Clock size={13} />
+            <span className="text-xs font-black uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
+              <Clock size={14} />
               Pendentes
             </span>
-            <span className="px-1.5 py-0.2 rounded-md bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
+            <div className={`w-7 h-7 rounded-xl flex items-center justify-center transition-colors ${
+              statusFilter === 'PENDENTE'
+                ? 'bg-amber-500 text-white shadow-xs'
+                : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 group-hover:bg-amber-500/20'
+            }`}>
+              <Clock size={15} />
+            </div>
+          </div>
+          <div className="mt-2 flex items-baseline justify-between">
+            <div className="text-2xl font-black text-amber-600 dark:text-amber-400">
               {totalPendentes}
-            </span>
+            </div>
+            {statusFilter === 'PENDENTE' ? (
+              <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300">
+                Filtro Ativo
+              </span>
+            ) : (
+              <span className="text-[11px] font-medium text-slate-400">Aguardando aplicação</span>
+            )}
           </div>
-          <div className="mt-1.5 text-xl font-extrabold text-amber-600 dark:text-amber-400">
-            {totalPendentes}
-          </div>
-          <span className="text-[10px] text-slate-400 block mt-0.5">Aguardando aplicação</span>
         </div>
 
         {/* Card 3: Aplicadas */}
         <div 
           onClick={() => setStatusFilter('APLICADO')}
-          className={`p-3.5 rounded-2xl border transition cursor-pointer select-none bg-white dark:bg-slate-900 ${
+          className={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer select-none relative overflow-hidden group shadow-xs ${
             statusFilter === 'APLICADO'
-              ? 'border-emerald-500 shadow-sm ring-1 ring-emerald-500/30'
-              : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+              ? 'bg-gradient-to-br from-emerald-500/15 via-emerald-500/5 to-white dark:to-slate-900 border-emerald-500 ring-2 ring-emerald-500/40 shadow-md -translate-y-0.5'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-700/60 hover:shadow-sm hover:-translate-y-0.5'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
-              <CheckCircle2 size={13} />
+            <span className="text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+              <CheckCircle2 size={14} />
               Aplicadas
             </span>
-            <span className="px-1.5 py-0.2 rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold">
+            <div className={`w-7 h-7 rounded-xl flex items-center justify-center transition-colors ${
+              statusFilter === 'APLICADO'
+                ? 'bg-emerald-500 text-white shadow-xs'
+                : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 group-hover:bg-emerald-500/20'
+            }`}>
+              <CheckCircle2 size={15} />
+            </div>
+          </div>
+          <div className="mt-2 flex items-baseline justify-between">
+            <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
               {totalAplicadas}
-            </span>
+            </div>
+            {statusFilter === 'APLICADO' ? (
+              <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-800 dark:text-emerald-300">
+                Filtro Ativo
+              </span>
+            ) : (
+              <span className="text-[11px] font-medium text-slate-400">Implementadas</span>
+            )}
           </div>
-          <div className="mt-1.5 text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
-            {totalAplicadas}
-          </div>
-          <span className="text-[10px] text-slate-400 block mt-0.5">Implementadas</span>
         </div>
       </div>
 
@@ -492,18 +530,18 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
       </div>
 
       {/* ========================================================================= */}
-      {/* 3. TABELA DE SUGESTÕES (Item 10: Cabeçalhos Centralizados, Menores e com Divisórias) */}
+      {/* 3. TABELA DE SUGESTÕES (Item 9: ~6 Visíveis Inicialmente, Cabeçalho Fixo, Scroll Isolado) */}
       {/* ========================================================================= */}
       <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl shadow-xs overflow-hidden">
         {/* Desktop / Tablet Table com Scroll Interno Isolado */}
         <div 
-          className="hidden sm:block overflow-x-auto max-h-[480px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full relative"
+          className="hidden sm:block overflow-x-auto max-h-[355px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full relative"
           style={{ overscrollBehavior: 'contain' }}
         >
-          <table className="w-full text-left border-collapse border border-slate-300 dark:border-slate-700">
-            <thead className="bg-slate-200/90 dark:bg-slate-800 border-b-2 border-slate-300 dark:border-slate-600 text-[11px] font-extrabold uppercase text-slate-700 dark:text-slate-200 tracking-wider sticky top-0 z-10 shadow-xs">
+          <table className="w-full text-left border-separate border-spacing-0 border border-slate-300 dark:border-slate-700">
+            <thead className="text-[11px] font-extrabold uppercase text-slate-700 dark:text-slate-200 tracking-wider">
               <tr>
-                <th className="p-2.5 w-10 text-center border-r border-slate-300 dark:border-slate-600">
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 w-10 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 shadow-xs">
                   <input
                     type="checkbox"
                     checked={paginatedSugestoes.length > 0 && paginatedSugestoes.every(s => selectedIds.includes(s.id))}
@@ -512,22 +550,22 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                     aria-label="Selecionar todas"
                   />
                 </th>
-                <th className="p-2.5 w-36 text-center border-r border-slate-300 dark:border-slate-600">
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 w-36 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 shadow-xs">
                   Data
                 </th>
-                <th className="p-2.5 w-36 text-center border-r border-slate-300 dark:border-slate-600">
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 w-36 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 shadow-xs">
                   Usuário
                 </th>
-                <th className="p-2.5 text-center border-r border-slate-300 dark:border-slate-600">
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 shadow-xs">
                   Sugestão
                 </th>
-                <th className="p-2.5 w-44 text-center border-r border-slate-300 dark:border-slate-600">
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 w-44 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 shadow-xs">
                   Onde se Aplica
                 </th>
-                <th className="p-2.5 w-32 text-center border-r border-slate-300 dark:border-slate-600">
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 w-32 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 shadow-xs">
                   Status
                 </th>
-                <th className="p-2.5 w-24 text-center">
+                <th className="sticky top-0 z-20 bg-slate-200 dark:bg-slate-800 p-2.5 w-24 text-center border-b-2 border-slate-300 dark:border-slate-600 shadow-xs">
                   Ações
                 </th>
               </tr>
@@ -658,7 +696,7 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
 
         {/* Mobile View: Cards Compactos com Divisórias Claras e Scroll Interno */}
         <div 
-          className="sm:hidden divide-y divide-slate-200 dark:divide-slate-800 max-h-[480px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full"
+          className="sm:hidden divide-y divide-slate-200 dark:divide-slate-800 max-h-[355px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full"
           style={{ overscrollBehavior: 'contain' }}
         >
           {paginatedSugestoes.length === 0 ? (
