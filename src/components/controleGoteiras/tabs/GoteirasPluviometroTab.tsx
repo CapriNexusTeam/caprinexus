@@ -43,12 +43,14 @@ import {
   PrevisaoClimaAtual, 
   PrevisaoClimaDia, 
   CruzamentoChuvaGoteiraItem,
-  IntensidadeChuva
+  IntensidadeChuva,
+  GoteiraLogAcao
 } from '../types';
 import { weatherService, LocalizacaoUnidade, DEFAULT_LOCALIZACAO, WeatherProvider } from '../../../services/weatherService';
 import { weatherAlertService } from '../../../services/weatherAlertService';
 import { NovoRegistroChuvaModal } from '../components/NovoRegistroChuvaModal';
 import { GoteirasAlertasWhatsAppModal } from '../components/GoteirasAlertasWhatsAppModal';
+import { GoteirasSenhaModal } from '../components/GoteirasSenhaModal';
 import { OutlookCalendarView } from '../../common/OutlookCalendar/OutlookCalendarView';
 import { OutlookCalendarEvent, OutlookCalendarCategory } from '../../common/OutlookCalendar/types';
 import { useNotify } from '../../../context/NotificationContext';
@@ -73,6 +75,7 @@ interface GoteirasPluviometroTabProps {
   onUpdatePluv: (id: string, registro: Partial<PluviometroRegistro>) => Promise<void>;
   onDeletePluv: (id: string) => Promise<void>;
   isLoadingPluv?: boolean;
+  onRegistrarLog?: (acao: GoteiraLogAcao, titulo: string, goteiraId?: string, detalhes?: any) => Promise<void>;
 }
 
 type SubVisaoPluv = 'registros' | 'previsao' | 'cruzamento';
@@ -83,7 +86,8 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
   onAddPluv,
   onUpdatePluv,
   onDeletePluv,
-  isLoadingPluv = false
+  isLoadingPluv = false,
+  onRegistrarLog
 }) => {
   const { notify } = useNotify();
 
@@ -93,6 +97,33 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
   // Modal de Apontamento
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<PluviometroRegistro | null>(null);
+
+  // Modal de Senha Mestre de Autorização
+  const [senhaModalConfig, setSenhaModalConfig] = useState<{
+    isOpen: boolean;
+    acaoNome: string;
+    descricao?: string;
+    onSuccess: () => void | Promise<void>;
+  }>({
+    isOpen: false,
+    acaoNome: '',
+    onSuccess: () => {}
+  });
+
+  // Formatador amigável de duração de chuva (horas decimais -> horas e minutos)
+  const formatarDuracaoChuva = (horas?: number): string => {
+    if (horas === undefined || horas === null || isNaN(horas) || horas <= 0) return '—';
+    const totalMinutos = Math.round(horas * 60);
+    if (totalMinutos < 60) {
+      return `${totalMinutos} min`;
+    }
+    const h = Math.floor(totalMinutos / 60);
+    const m = totalMinutos % 60;
+    if (m === 0) {
+      return `${h}h`;
+    }
+    return `${h}h ${m}min`;
+  };
 
   // Estados de Previsão Meteorológica com carga instantânea (0ms)
   const [provedorClima, setProvedorClima] = useState<WeatherProvider>(() => weatherService.getProvider());
@@ -892,94 +923,145 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
                 <p className="text-xs">Clique no botão acima para registrar a primeira medição de precipitação em milímetros.</p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
-                  <thead className="bg-slate-50 dark:bg-slate-800/80 text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
-                    <tr>
-                      <th className="px-4 py-3">Data / Hora</th>
-                      <th className="px-4 py-3">Volume Medido</th>
-                      <th className="px-4 py-3">Intensidade</th>
-                      <th className="px-4 py-3">Duração</th>
-                      <th className="px-4 py-3">Goteiras Notadas</th>
-                      <th className="px-4 py-3">Observações</th>
-                      <th className="px-4 py-3">Responsável</th>
-                      <th className="px-4 py-3 text-right">Ações</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {registrosPluv.map((reg) => {
-                      const intensidadeBadge: Record<IntensidadeChuva, { label: string; bg: string }> = {
-                        FRACA: { label: 'Fraca / Garoa', bg: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' },
-                        MODERADA: { label: 'Moderada', bg: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300' },
-                        FORTE: { label: 'Forte', bg: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' },
-                        TEMPESTADE: { label: 'Tempestade', bg: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300' }
-                      };
-                      const badge = intensidadeBadge[reg.intensidade] || intensidadeBadge.MODERADA;
+              <>
+                {/* Visualização Desktop: Tabela com Linhas de Grade Estilo Excel */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs border border-slate-300 dark:border-slate-700">
+                    <thead className="bg-slate-100 dark:bg-slate-800 text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 border-b border-slate-300 dark:border-slate-700">
+                      <tr>
+                        <th className="px-4 py-2.5 border-r border-slate-300 dark:border-slate-700">Data / Hora</th>
+                        <th className="px-4 py-2.5 border-r border-slate-300 dark:border-slate-700">Volume Medido</th>
+                        <th className="px-4 py-2.5 border-r border-slate-300 dark:border-slate-700">Intensidade</th>
+                        <th className="px-4 py-2.5 border-r border-slate-300 dark:border-slate-700">Duração</th>
+                        <th className="px-4 py-2.5 border-r border-slate-300 dark:border-slate-700">Observações</th>
+                        <th className="px-4 py-2.5 border-r border-slate-300 dark:border-slate-700">Responsável</th>
+                        <th className="px-4 py-2.5 text-right">Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                      {registrosPluv.map((reg) => {
+                        const intensidadeBadge: Record<IntensidadeChuva, { label: string; bg: string }> = {
+                          FRACA: { label: 'Fraca / Garoa', bg: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' },
+                          MODERADA: { label: 'Moderada', bg: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300' },
+                          FORTE: { label: 'Forte', bg: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' },
+                          TEMPESTADE: { label: 'Tempestade', bg: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300' }
+                        };
+                        const badge = intensidadeBadge[reg.intensidade] || intensidadeBadge.MODERADA;
 
-                      return (
-                        <tr key={reg.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition">
-                          <td className="px-4 py-3 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
-                            {reg.data.split('-').reverse().join('/')} {reg.hora ? `às ${reg.hora}` : ''}
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            <span className="font-mono font-black text-sm text-blue-600 dark:text-blue-400">
-                              {reg.volumeMm} mm
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${badge.bg}`}>
-                              {badge.label}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            {reg.duracaoHoras ? `${reg.duracaoHoras}h` : '—'}
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            {reg.goteirasNotadas !== undefined && reg.goteirasNotadas !== null ? (
-                              <span className={`font-bold ${Number(reg.goteirasNotadas) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400'}`}>
-                                {reg.goteirasNotadas} {reg.goteirasNotadas === 1 ? 'goteira' : 'goteiras'}
+                        return (
+                          <tr key={reg.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition">
+                            <td className="px-4 py-2.5 font-semibold text-slate-900 dark:text-white whitespace-nowrap border-r border-slate-200 dark:border-slate-800">
+                              {reg.data.split('-').reverse().join('/')} {reg.hora ? `às ${reg.hora}` : ''}
+                            </td>
+                            <td className="px-4 py-2.5 whitespace-nowrap border-r border-slate-200 dark:border-slate-800">
+                              <span className="font-mono font-black text-sm text-blue-600 dark:text-blue-400">
+                                {reg.volumeMm} mm
                               </span>
-                            ) : '—'}
-                          </td>
-                          <td className="px-4 py-3 max-w-xs truncate" title={reg.observacoes}>
-                            {reg.observacoes || '—'}
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            {reg.responsavel}
-                          </td>
-                          <td className="px-4 py-3 text-right whitespace-nowrap">
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingRecord(reg);
-                                  setIsModalOpen(true);
-                                }}
-                                className="p-1 text-slate-400 hover:text-blue-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-                                title="Editar medição"
-                              >
-                                <Edit3 size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (window.confirm(`Excluir a medição de ${reg.volumeMm}mm do dia ${reg.data}?`)) {
-                                    onDeletePluv(reg.id);
-                                  }
-                                }}
-                                className="p-1 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950 transition"
-                                title="Excluir medição"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            </td>
+                            <td className="px-4 py-2.5 whitespace-nowrap border-r border-slate-200 dark:border-slate-800">
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${badge.bg}`}>
+                                {badge.label}
+                              </span>
+                            </td>
+                            <td className="px-4 py-2.5 whitespace-nowrap border-r border-slate-200 dark:border-slate-800 font-medium text-slate-700 dark:text-slate-300">
+                              {formatarDuracaoChuva(reg.duracaoHoras)}
+                            </td>
+                            <td className="px-4 py-2.5 max-w-xs truncate border-r border-slate-200 dark:border-slate-800" title={reg.observacoes}>
+                              {reg.observacoes || '—'}
+                            </td>
+                            <td className="px-4 py-2.5 whitespace-nowrap border-r border-slate-200 dark:border-slate-800">
+                              {reg.responsavel}
+                            </td>
+                            <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSenhaModalConfig({
+                                      isOpen: true,
+                                      acaoNome: 'Editar Medição Pluviométrica',
+                                      descricao: `Informe a senha de autorização para alterar o registro de ${reg.volumeMm}mm do dia ${reg.data.split('-').reverse().join('/')}.`,
+                                      onSuccess: () => {
+                                        setEditingRecord(reg);
+                                        setIsModalOpen(true);
+                                      }
+                                    });
+                                  }}
+                                  className="p-1 text-slate-400 hover:text-blue-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                                  title="Editar medição (Requer Senha)"
+                                >
+                                  <Edit3 size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSenhaModalConfig({
+                                      isOpen: true,
+                                      acaoNome: 'Excluir Medição Pluviométrica',
+                                      descricao: `Informe a senha de autorização para excluir a medição de ${reg.volumeMm}mm do dia ${reg.data.split('-').reverse().join('/')}.`,
+                                      onSuccess: async () => {
+                                        await onDeletePluv(reg.id);
+                                        notify.success(`Medição de ${reg.volumeMm}mm excluída com sucesso.`);
+                                      }
+                                    });
+                                  }}
+                                  className="p-1 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950 transition cursor-pointer"
+                                  title="Excluir medição (Requer Senha)"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Visualização Mobile: Cards Compactos de Leitura Segura */}
+                <div className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800">
+                  {registrosPluv.map((reg) => {
+                    const intensidadeBadge: Record<IntensidadeChuva, { label: string; bg: string }> = {
+                      FRACA: { label: 'Fraca / Garoa', bg: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' },
+                      MODERADA: { label: 'Moderada', bg: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300' },
+                      FORTE: { label: 'Forte', bg: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' },
+                      TEMPESTADE: { label: 'Tempestade', bg: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300' }
+                    };
+                    const badge = intensidadeBadge[reg.intensidade] || intensidadeBadge.MODERADA;
+
+                    return (
+                      <div key={reg.id} className="p-4 space-y-2 bg-white dark:bg-slate-900">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white text-xs">
+                            <Calendar size={13} className="text-blue-500" />
+                            <span>{reg.data.split('-').reverse().join('/')} {reg.hora ? `às ${reg.hora}` : ''}</span>
+                          </div>
+                          <span className="font-mono font-black text-sm text-blue-600 dark:text-blue-400">
+                            {reg.volumeMm} mm
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${badge.bg}`}>
+                            {badge.label}
+                          </span>
+                          <span className="text-slate-500 dark:text-slate-400">
+                            Duração: <strong className="text-slate-700 dark:text-slate-200">{formatarDuracaoChuva(reg.duracaoHoras)}</strong>
+                          </span>
+                        </div>
+                        {reg.observacoes && (
+                          <p className="text-xs text-slate-600 dark:text-slate-300 italic bg-slate-50 dark:bg-slate-800/50 p-2 rounded-xl">
+                            "{reg.observacoes}"
+                          </p>
+                        )}
+                        <div className="text-[11px] text-slate-400 flex items-center justify-between pt-1">
+                          <span>Responsável: <strong className="text-slate-600 dark:text-slate-300">{reg.responsavel}</strong></span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
             )}
           </div>
 
@@ -1921,6 +2003,27 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
         }}
         editingRecord={editingRecord}
         proximoNumero={registrosPluv.length + 1}
+      />
+
+      {/* ========================================================================= */}
+      {/* MODAL DE AUTORIZAÇÃO POR SENHA MESTRE */}
+      {/* ========================================================================= */}
+      <GoteirasSenhaModal
+        isOpen={senhaModalConfig.isOpen}
+        onClose={() => setSenhaModalConfig(prev => ({ ...prev, isOpen: false }))}
+        onSuccess={senhaModalConfig.onSuccess}
+        acaoNome={senhaModalConfig.acaoNome}
+        descricao={senhaModalConfig.descricao}
+        onLogTentativa={(sucesso, acaoNome) => {
+          if (onRegistrarLog) {
+            onRegistrarLog(
+              'SEGURANCA',
+              `${sucesso ? 'Acesso autorizado com senha mestre' : 'Tentativa de senha INCORRETA'}: ${acaoNome}`,
+              undefined,
+              { sucesso, modulo: 'Pluviometria e Clima' }
+            );
+          }
+        }}
       />
     </div>
   );

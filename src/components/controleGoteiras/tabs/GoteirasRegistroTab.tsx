@@ -29,7 +29,8 @@ import {
   Download
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { GoteiraRecord, GoteiraStatus, GoteiraPrioridade } from '../types';
+import { GoteiraRecord, GoteiraStatus, GoteiraPrioridade, GoteiraLogAcao } from '../types';
+import { GoteirasSenhaModal } from '../components/GoteirasSenhaModal';
 import { useNotify } from '../../../context/NotificationContext';
 
 interface GoteirasRegistroTabProps {
@@ -44,6 +45,7 @@ interface GoteirasRegistroTabProps {
   isLoading?: boolean;
   initialLocalFilter?: string;
   initialStatusFilter?: string;
+  onRegistrarLog?: (acao: GoteiraLogAcao, titulo: string, goteiraId?: string, detalhes?: any) => Promise<void>;
 }
 
 export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
@@ -57,7 +59,8 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
   onBatchSetStatus,
   isLoading = false,
   initialLocalFilter,
-  initialStatusFilter
+  initialStatusFilter,
+  onRegistrarLog
 }) => {
   const { notify } = useNotify();
 
@@ -70,6 +73,30 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
   const [prioridadeFilter, setPrioridadeFilter] = useState<'TODAS' | GoteiraPrioridade>('TODAS');
   const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
   const [isPlanilhaMenuOpen, setIsPlanilhaMenuOpen] = useState(false);
+
+  // Modal de Senha Mestre de Autorização
+  const [senhaModalConfig, setSenhaModalConfig] = useState<{
+    isOpen: boolean;
+    acaoNome: string;
+    descricao?: string;
+    onSuccess: () => void | Promise<void>;
+  }>({
+    isOpen: false,
+    acaoNome: '',
+    onSuccess: () => {}
+  });
+
+  // Helper para formatação de data no padrão brasileiro (DD/MM/YYYY)
+  const formatarDataBR = (dateStr?: string): string => {
+    if (!dateStr || dateStr === '-') return '-';
+    if (/^\d{2}\/\d{2}\/\d{4}$/.test(dateStr)) return dateStr;
+    const parts = dateStr.split('T')[0].split('-');
+    if (parts.length === 3 && parts[0].length === 4) {
+      const [y, m, d] = parts;
+      return `${d}/${m}/${y}`;
+    }
+    return dateStr;
+  };
 
   // Exportação oficial para Excel (.xlsx) da base de dados de goteiras
   const handleExportExcel = () => {
@@ -474,7 +501,14 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                     type="button"
                     onClick={() => {
                       setIsPlanilhaMenuOpen(false);
-                      if (onOpenImportarModal) onOpenImportarModal();
+                      setSenhaModalConfig({
+                        isOpen: true,
+                        acaoNome: 'Importar Planilha Excel',
+                        descricao: 'Informe a senha de autorização do módulo para importar dados de planilha.',
+                        onSuccess: () => {
+                          if (onOpenImportarModal) onOpenImportarModal();
+                        }
+                      });
                     }}
                     className="w-full px-3 py-2 text-left text-xs font-bold flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 transition cursor-pointer"
                   >
@@ -486,7 +520,14 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                     type="button"
                     onClick={() => {
                       setIsPlanilhaMenuOpen(false);
-                      handleExportExcel();
+                      setSenhaModalConfig({
+                        isOpen: true,
+                        acaoNome: 'Exportar Base de Dados',
+                        descricao: 'Informe a senha de autorização do módulo para exportar a base de dados de goteiras para Excel.',
+                        onSuccess: () => {
+                          handleExportExcel();
+                        }
+                      });
                     }}
                     className="w-full px-3 py-2 text-left text-xs font-bold flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 transition cursor-pointer"
                   >
@@ -511,25 +552,27 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
       </div>
 
       {/* 4. TABELA PRINCIPAL TBLGOTEIRAS */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl overflow-hidden shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs table-fixed">
+      <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-3xl overflow-hidden shadow-xs">
+        {/* Visualização Desktop: Tabela com Linhas de Grade Estilo Excel */}
+        <div className="hidden md:block overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs table-fixed border border-slate-300 dark:border-slate-700">
             <colgroup>
               <col className="w-10" />
               <col className="w-16" />
+              <col className="w-[13%]" />
+              <col className="w-20" />
               <col className="w-[14%]" />
-              <col className="w-24" />
-              <col className="w-[19%]" />
               <col className="w-28" />
               <col className="w-20" />
               <col className="w-24" />
               <col className="w-24" />
-              <col className="w-[14%]" />
-              <col className="w-[17%]" />
+              <col className="w-28" />
+              <col className="w-[12%]" />
+              <col className="w-[15%]" />
             </colgroup>
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-850 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px]">
-                <th className="p-3 text-center shrink-0">
+              <tr className="border-b border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold uppercase tracking-wider text-[11px]">
+                <th className="p-2.5 text-center shrink-0 border-r border-slate-300 dark:border-slate-700">
                   <input
                     type="checkbox"
                     checked={paginatedRecords.length > 0 && paginatedRecords.every(r => selectedIds.has(r.id))}
@@ -539,7 +582,7 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                 </th>
                 <th 
                   onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
-                  className="p-3 text-center cursor-pointer hover:text-cyan-600 transition select-none group whitespace-nowrap"
+                  className="p-2.5 text-center cursor-pointer hover:text-cyan-600 transition select-none group whitespace-nowrap border-r border-slate-300 dark:border-slate-700"
                   title="Clique para alternar ordenação por ID (Decrescente / Crescente)"
                 >
                   <span className="inline-flex items-center justify-center gap-1 font-bold">
@@ -551,28 +594,29 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                     )}
                   </span>
                 </th>
-                <th className="p-3 whitespace-nowrap">Local / Rua</th>
-                <th className="p-3 text-center whitespace-nowrap">Nº Terça</th>
-                <th className="p-3 whitespace-nowrap">Posição</th>
-                <th className="p-3 text-center whitespace-nowrap">Status</th>
-                <th className="p-3 text-center whitespace-nowrap">Prioridade</th>
-                <th className="p-3 text-center whitespace-nowrap">Verificação</th>
-                <th className="p-3 text-center whitespace-nowrap">Manutenção</th>
-                <th className="p-3 whitespace-nowrap">Técnicos</th>
-                <th className="p-3 whitespace-nowrap">Observações</th>
+                <th className="p-2.5 whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Local / Rua</th>
+                <th className="p-2.5 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Nº Terça</th>
+                <th className="p-2.5 whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Posição</th>
+                <th className="p-2.5 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Status</th>
+                <th className="p-2.5 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Prioridade</th>
+                <th className="p-2.5 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Verificação</th>
+                <th className="p-2.5 text-center whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Manutenção</th>
+                <th className="p-2.5 whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Registrado Por</th>
+                <th className="p-2.5 whitespace-nowrap border-r border-slate-300 dark:border-slate-700">Técnicos</th>
+                <th className="p-2.5 whitespace-nowrap">Observações</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {isLoading ? (
                 <tr>
-                  <td colSpan={11} className="p-10 text-center text-slate-400">
+                  <td colSpan={12} className="p-10 text-center text-slate-400">
                     <div className="w-8 h-8 rounded-full border-2 border-cyan-500 border-t-transparent animate-spin mx-auto mb-2" />
                     <span>Carregando base de goteiras...</span>
                   </td>
                 </tr>
               ) : paginatedRecords.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="p-12 text-center text-slate-400">
+                  <td colSpan={12} className="p-12 text-center text-slate-400">
                     <CloudRain size={36} className="mx-auto mb-2 text-slate-300 dark:text-slate-700" />
                     <p className="font-bold text-sm text-slate-600 dark:text-slate-300">Nenhuma goteira encontrada</p>
                     <p className="text-xs text-slate-400 mt-1">
@@ -584,15 +628,24 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                       <div className="mt-4 flex items-center justify-center gap-3">
                         <button
                           type="button"
-                          onClick={onOpenImportarModal}
-                          className="px-4 py-2 bg-cyan-600 text-white rounded-xl font-bold text-xs hover:bg-cyan-700 transition"
+                          onClick={() => {
+                            setSenhaModalConfig({
+                              isOpen: true,
+                              acaoNome: 'Importar Planilha Excel',
+                              descricao: 'Informe a senha de autorização do módulo para importar dados da planilha.',
+                              onSuccess: () => {
+                                if (onOpenImportarModal) onOpenImportarModal();
+                              }
+                            });
+                          }}
+                          className="px-4 py-2 bg-cyan-600 text-white rounded-xl font-bold text-xs hover:bg-cyan-700 transition cursor-pointer"
                         >
                           Importar Planilha (.xlsx)
                         </button>
                         <button
                           type="button"
                           onClick={onOpenNovoModal}
-                          className="px-4 py-2 bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-xl font-bold text-xs hover:bg-slate-300 transition"
+                          className="px-4 py-2 bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-xl font-bold text-xs hover:bg-slate-300 transition cursor-pointer"
                         >
                           + Cadastrar Manualmente
                         </button>
@@ -612,7 +665,7 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                       }`}
                     >
                       {/* Checkbox de Seleção */}
-                      <td className="p-2.5 text-center shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <td className="p-2 text-center shrink-0 border-r border-b border-slate-200 dark:border-slate-800" onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
                           checked={isSelected}
@@ -622,12 +675,12 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                       </td>
 
                       {/* ID */}
-                      <td className="p-2.5 text-center font-mono font-black text-cyan-700 dark:text-cyan-400 whitespace-nowrap">
+                      <td className="p-2 text-center font-mono font-black text-cyan-700 dark:text-cyan-400 whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800">
                         {formatGoteiraId(r.id)}
                       </td>
 
                       {/* Local / Rua */}
-                      <td className="p-2.5 font-bold text-slate-900 dark:text-white break-words">
+                      <td className="p-2 font-bold text-slate-900 dark:text-white break-words border-r border-b border-slate-200 dark:border-slate-800">
                         <div className="flex items-start gap-1">
                           <MapPin size={12} className="text-cyan-500 shrink-0 mt-0.5" />
                           <span className="leading-snug">{r.localRua}</span>
@@ -635,17 +688,17 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                       </td>
 
                       {/* Nº Terça */}
-                      <td className="p-2.5 font-semibold text-slate-700 dark:text-slate-300 text-center whitespace-nowrap">
+                      <td className="p-2 font-semibold text-slate-700 dark:text-slate-300 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800">
                         {r.numeroTerca || '-'}
                       </td>
 
                       {/* Quadrado / Posição (quebra de linha automática) */}
-                      <td className="p-2.5 text-slate-600 dark:text-slate-400 break-words leading-snug">
+                      <td className="p-2 text-slate-600 dark:text-slate-400 break-words leading-snug border-r border-b border-slate-200 dark:border-slate-800">
                         {r.quadradoPosicao || '-'}
                       </td>
 
                       {/* Status */}
-                      <td className="p-2.5 text-center whitespace-nowrap">
+                      <td className="p-2 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800">
                         <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold ${
                           r.status === 'Concluído'
                             ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
@@ -661,7 +714,7 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                       </td>
 
                       {/* Prioridade */}
-                      <td className="p-2.5 text-center whitespace-nowrap">
+                      <td className="p-2 text-center whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800">
                         <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
                           r.prioridade === 'Urgente'
                             ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
@@ -675,27 +728,37 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                         </span>
                       </td>
 
-                      {/* Data Verificação */}
-                      <td className="p-2.5 text-center font-mono text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                        {r.dataVerificacao || '-'}
+                      {/* Data Verificação (Formatada BR DD/MM/YYYY) */}
+                      <td className="p-2 text-center font-mono text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800">
+                        {formatarDataBR(r.dataVerificacao)}
                       </td>
 
-                      {/* Data Manutenção */}
-                      <td className="p-2.5 text-center font-mono text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                      {/* Data Manutenção (Formatada BR DD/MM/YYYY) */}
+                      <td className="p-2 text-center font-mono text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800">
                         {r.dataManutencao ? (
-                          <span className="text-emerald-600 dark:text-emerald-400 font-bold">{r.dataManutencao}</span>
+                          <span className="text-emerald-600 dark:text-emerald-400 font-bold">{formatarDataBR(r.dataManutencao)}</span>
                         ) : (
                           <span className="text-slate-400 italic">Pendente</span>
                         )}
                       </td>
 
+                      {/* Registrado Por */}
+                      <td className="p-2 whitespace-nowrap border-r border-b border-slate-200 dark:border-slate-800">
+                        <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-300 font-medium text-[11px]">
+                          <User size={12} className="text-cyan-500 shrink-0" />
+                          <span className="truncate max-w-[110px]" title={r.criadoPor || 'Sistema'}>
+                            {r.criadoPor || 'Sistema'}
+                          </span>
+                        </div>
+                      </td>
+
                       {/* Técnicos (quebra de linha automática) */}
-                      <td className="p-2.5 text-slate-700 dark:text-slate-300 break-words leading-snug">
+                      <td className="p-2 text-slate-700 dark:text-slate-300 break-words leading-snug border-r border-b border-slate-200 dark:border-slate-800">
                         {(r.tecnicos && r.tecnicos.length > 0) ? r.tecnicos.join(', ') : <span className="text-slate-400 italic">Não informado</span>}
                       </td>
 
                       {/* Observações (quebra de linha automática) */}
-                      <td className="p-2.5 text-slate-600 dark:text-slate-400 break-words leading-snug">
+                      <td className="p-2 text-slate-600 dark:text-slate-400 break-words leading-snug border-b border-slate-200 dark:border-slate-800">
                         {r.observacoes || <span className="text-slate-400 italic">-</span>}
                       </td>
                     </tr>
@@ -704,6 +767,90 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Visualização Mobile: Cards Compactos de Leitura Segura */}
+        <div className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800">
+          {paginatedRecords.length === 0 ? (
+            <div className="p-8 text-center text-slate-400">
+              <CloudRain size={32} className="mx-auto mb-2 text-slate-300 dark:text-slate-700" />
+              <p className="text-xs font-semibold">Nenhuma goteira encontrada nos filtros.</p>
+            </div>
+          ) : (
+            paginatedRecords.map((r) => (
+              <div key={r.id} className="p-3.5 space-y-2 bg-white dark:bg-slate-900">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono font-black text-xs text-cyan-600 dark:text-cyan-400">
+                    {formatGoteiraId(r.id)}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      r.status === 'Concluído'
+                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : r.status === 'Em Andamento'
+                        ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+                        : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                    }`}>
+                      {r.status}
+                    </span>
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                      r.prioridade === 'Urgente'
+                        ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                        : r.prioridade === 'Alta'
+                        ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                        : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                    }`}>
+                      {r.prioridade}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center gap-1 font-bold text-slate-900 dark:text-white text-xs">
+                    <MapPin size={13} className="text-cyan-500" />
+                    <span>{r.localRua}</span>
+                    {r.numeroTerca && <span className="text-slate-400">· Terça {r.numeroTerca}</span>}
+                  </div>
+                  {r.quadradoPosicao && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Posição: {r.quadradoPosicao}
+                    </p>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 dark:bg-slate-850 p-2 rounded-xl">
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Verificação:</span>
+                    <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">
+                      {formatarDataBR(r.dataVerificacao)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Manutenção:</span>
+                    <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">
+                      {r.dataManutencao ? formatarDataBR(r.dataManutencao) : 'Pendente'}
+                    </span>
+                  </div>
+                </div>
+
+                {r.observacoes && (
+                  <p className="text-xs text-slate-600 dark:text-slate-300 italic bg-slate-50 dark:bg-slate-850/50 p-2 rounded-xl">
+                    "{r.observacoes}"
+                  </p>
+                )}
+
+                <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800">
+                  <span className="flex items-center gap-1">
+                    <User size={12} className="text-cyan-500" />
+                    <span>Registrado por: <strong className="text-slate-600 dark:text-slate-300">{r.criadoPor || 'Sistema'}</strong></span>
+                  </span>
+                  {r.tecnicos && r.tecnicos.length > 0 && (
+                    <span className="truncate max-w-[120px]">Técnicos: {r.tecnicos.join(', ')}</span>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
         </div>
 
         {/* Paginação */}
@@ -738,9 +885,9 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
         )}
       </div>
 
-      {/* 5. BARRA DE AÇÕES NO RODAPÉ (BARRA FLUTUANTE ACIONADA PELOS CHECKBOXES) */}
+      {/* 5. BARRA DE AÇÕES NO RODAPÉ (BARRA FLUTUANTE ACIONADA PELOS CHECKBOXES - DESKTOP APENAS) */}
       {selectedIds.size > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-[94%] max-w-3xl bg-slate-900/95 dark:bg-slate-950/95 text-white backdrop-blur-xl border border-cyan-500/40 rounded-2xl p-3 sm:p-4 shadow-2xl shadow-cyan-950/50 flex flex-wrap items-center justify-between gap-3 animate-in slide-in-from-bottom-5 duration-300">
+        <div className="hidden md:flex fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-[94%] max-w-3xl bg-slate-900/95 dark:bg-slate-950/95 text-white backdrop-blur-xl border border-cyan-500/40 rounded-2xl p-3 sm:p-4 shadow-2xl shadow-cyan-950/50 flex-wrap items-center justify-between gap-3 animate-in slide-in-from-bottom-5 duration-300">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center font-black text-xs border border-cyan-500/30 shrink-0">
               {selectedIds.size}
@@ -752,7 +899,7 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                   : `${selectedIds.size} goteiras selecionadas`}
               </span>
               <span className="text-[10px] text-cyan-300/80">
-                Ações no rodapé para os itens selecionados
+                Ações no rodapé para os itens selecionados (Requer autorização com senha)
               </span>
             </div>
           </div>
@@ -762,9 +909,18 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
             {selectedIds.size === 1 && selectedSingleRecord && (
               <button
                 type="button"
-                onClick={() => onOpenEditarModal(selectedSingleRecord)}
+                onClick={() => {
+                  setSenhaModalConfig({
+                    isOpen: true,
+                    acaoNome: `Editar Goteira #${selectedSingleRecord.id}`,
+                    descricao: 'Informe a senha de autorização do módulo para editar os dados da goteira.',
+                    onSuccess: () => {
+                      onOpenEditarModal(selectedSingleRecord);
+                    }
+                  });
+                }}
                 className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-sm cursor-pointer active:scale-95"
-                title="Editar os dados da goteira selecionada"
+                title="Editar os dados da goteira selecionada (Requer Senha)"
               >
                 <Edit2 size={14} />
                 <span>Editar</span>
@@ -774,9 +930,19 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
             {/* Marcar como Concluída(s) */}
             <button
               type="button"
-              onClick={handleBatchConcluir}
+              onClick={() => {
+                setSenhaModalConfig({
+                  isOpen: true,
+                  acaoNome: `Concluir ${selectedIds.size} goteira(s)`,
+                  descricao: `Informe a senha de autorização do módulo para marcar ${selectedIds.size} goteira(s) como Concluída(s).`,
+                  onSuccess: async () => {
+                    await handleBatchConcluir();
+                    notify.success(`${selectedIds.size} goteira(s) marcada(s) como Concluída(s)!`);
+                  }
+                });
+              }}
               className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-sm cursor-pointer active:scale-95"
-              title="Marcar goteira(s) como Concluído"
+              title="Marcar goteira(s) como Concluído (Requer Senha)"
             >
               <CheckCircle2 size={14} />
               <span>Concluir</span>
@@ -785,9 +951,19 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
             {/* Reabrir como Pendente(s) */}
             <button
               type="button"
-              onClick={handleBatchReabrir}
+              onClick={() => {
+                setSenhaModalConfig({
+                  isOpen: true,
+                  acaoNome: `Reabrir ${selectedIds.size} goteira(s)`,
+                  descricao: `Informe a senha de autorização do módulo para reabrir ${selectedIds.size} goteira(s) como Pendente(s).`,
+                  onSuccess: async () => {
+                    await handleBatchReabrir();
+                    notify.success(`${selectedIds.size} goteira(s) reaberta(s) como Pendente(s)!`);
+                  }
+                });
+              }}
               className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-sm cursor-pointer active:scale-95"
-              title="Reabrir goteira(s) como Pendente"
+              title="Reabrir goteira(s) como Pendente (Requer Senha)"
             >
               <Clock size={14} />
               <span>Reabrir Pendente</span>
@@ -796,9 +972,18 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
             {/* Excluir */}
             <button
               type="button"
-              onClick={handleBatchDeleteAction}
+              onClick={() => {
+                setSenhaModalConfig({
+                  isOpen: true,
+                  acaoNome: `Excluir ${selectedIds.size} goteira(s)`,
+                  descricao: `Informe a senha de autorização do módulo para excluir definitivamente ${selectedIds.size} goteira(s).`,
+                  onSuccess: async () => {
+                    await handleBatchDeleteAction();
+                  }
+                });
+              }}
               className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-sm cursor-pointer active:scale-95"
-              title="Excluir goteira(s) selecionada(s)"
+              title="Excluir goteira(s) selecionada(s) (Requer Senha)"
             >
               <Trash2 size={14} />
               <span>Excluir</span>
@@ -816,6 +1001,27 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
           </div>
         </div>
       )}
+
+      {/* ========================================================================= */}
+      {/* MODAL DE AUTORIZAÇÃO POR SENHA MESTRE */}
+      {/* ========================================================================= */}
+      <GoteirasSenhaModal
+        isOpen={senhaModalConfig.isOpen}
+        onClose={() => setSenhaModalConfig(prev => ({ ...prev, isOpen: false }))}
+        onSuccess={senhaModalConfig.onSuccess}
+        acaoNome={senhaModalConfig.acaoNome}
+        descricao={senhaModalConfig.descricao}
+        onLogTentativa={(sucesso, acaoNome) => {
+          if (onRegistrarLog) {
+            onRegistrarLog(
+              'SEGURANCA',
+              `${sucesso ? 'Acesso autorizado com senha mestre' : 'Tentativa de senha INCORRETA'}: ${acaoNome}`,
+              undefined,
+              { sucesso, modulo: 'Registro de Goteiras' }
+            );
+          }
+        }}
+      />
 
     </div>
   );

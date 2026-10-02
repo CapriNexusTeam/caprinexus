@@ -135,6 +135,13 @@ export const GoteirasLogsTab: React.FC<GoteirasLogsTabProps> = ({
             Pluviômetro
           </span>
         );
+      case 'SEGURANCA':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-400 border border-purple-200 dark:border-purple-800">
+            <Lock size={11} />
+            Segurança
+          </span>
+        );
       default:
         return (
           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
@@ -238,6 +245,7 @@ export const GoteirasLogsTab: React.FC<GoteirasLogsTabProps> = ({
                 <option value="IMPORTACAO">Ação: Importação Excel</option>
                 <option value="EXPORTACAO">Ação: Exportação Excel</option>
                 <option value="PLUVIOMETRO">Ação: Pluviômetro</option>
+                <option value="SEGURANCA">Ação: Segurança / Senha</option>
               </select>
               <ChevronDown size={14} className="absolute right-3 text-slate-400 pointer-events-none" />
             </div>
@@ -279,20 +287,20 @@ export const GoteirasLogsTab: React.FC<GoteirasLogsTabProps> = ({
         </div>
       </div>
 
-      {/* Tabela de Logs */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+      {/* Tabela de Logs (Linhas Estilo Excel) */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-300 dark:border-slate-700 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <table className="w-full text-left border-collapse text-xs border border-slate-300 dark:border-slate-700">
             <thead>
-              <tr className="bg-slate-50/80 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                <th className="py-3 px-4 w-44">Data / Hora</th>
-                <th className="py-3 px-4 w-32">Ação</th>
-                <th className="py-3 px-4 w-72">Evento / Título</th>
-                <th className="py-3 px-4">Detalhes</th>
-                <th className="py-3 px-4 w-44">Usuário</th>
+              <tr className="bg-slate-100 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+                <th className="py-2.5 px-4 w-44 border-r border-slate-300 dark:border-slate-700">Data / Hora</th>
+                <th className="py-2.5 px-4 w-32 border-r border-slate-300 dark:border-slate-700">Ação</th>
+                <th className="py-2.5 px-4 w-72 border-r border-slate-300 dark:border-slate-700">Evento / Título</th>
+                <th className="py-2.5 px-4 border-r border-slate-300 dark:border-slate-700">Detalhes</th>
+                <th className="py-2.5 px-4 w-44">Usuário</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {paginatedLogs.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-slate-400 text-xs">
@@ -304,24 +312,24 @@ export const GoteirasLogsTab: React.FC<GoteirasLogsTabProps> = ({
                 paginatedLogs.map((log) => (
                   <tr 
                     key={log.id} 
-                    className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors"
+                    className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors"
                   >
-                    <td className="py-3 px-4 font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                    <td className="py-2.5 px-4 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap border-r border-slate-200 dark:border-slate-800">
                       <div className="flex items-center gap-1.5">
                         <Clock size={12} className="text-slate-400" />
                         <span>{formatDateTime(log.dataHora)}</span>
                       </div>
                     </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
+                    <td className="py-2.5 px-4 whitespace-nowrap border-r border-slate-200 dark:border-slate-800">
                       {renderAcaoBadge(log.acao)}
                     </td>
-                    <td className="py-3 px-4 font-semibold text-slate-800 dark:text-slate-200">
+                    <td className="py-2.5 px-4 font-semibold text-slate-800 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800">
                       {log.titulo}
                     </td>
-                    <td className="py-3 px-4 text-slate-600 dark:text-slate-300 font-mono text-[11px] leading-relaxed">
+                    <td className="py-2.5 px-4 text-slate-600 dark:text-slate-300 font-mono text-[11px] leading-relaxed border-r border-slate-200 dark:border-slate-800">
                       {log.detalhes || '-'}
                     </td>
-                    <td className="py-3 px-4 whitespace-nowrap text-slate-600 dark:text-slate-400">
+                    <td className="py-2.5 px-4 whitespace-nowrap text-slate-600 dark:text-slate-400">
                       <div className="flex items-center gap-1.5">
                         <User size={13} className="text-slate-400" />
                         <span className="font-medium text-xs">{log.usuario || 'Sistema'}</span>

@@ -133,7 +133,8 @@ export type GoteiraLogAcao =
   | 'EXCLUSAO' 
   | 'IMPORTACAO' 
   | 'EXPORTACAO' 
-  | 'PLUVIOMETRO';
+  | 'PLUVIOMETRO'
+  | 'SEGURANCA';
 
 export interface GoteiraLog {
   id: string;

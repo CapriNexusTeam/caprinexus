@@ -13,7 +13,9 @@ import {
   FileText,
   MapPin,
   Hash,
-  Grid
+  Grid,
+  CheckCircle2,
+  Plus
 } from 'lucide-react';
 import { GoteiraRecord, GoteiraStatus, GoteiraPrioridade } from '../types';
 
@@ -41,7 +43,7 @@ export const NovaGoteiraModal: React.FC<NovaGoteiraModalProps> = ({
   const [quadrado, setQuadrado] = useState('');
   const [posicao, setPosicao] = useState('');
   const [status, setStatus] = useState<GoteiraStatus>('Pendente');
-  const [prioridade, setPrioridade] = useState<GoteiraPrioridade>('Média');
+  const [prioridade, setPrioridade] = useState<GoteiraPrioridade>('Alta');
   const [dataVerificacao, setDataVerificacao] = useState('');
   const [dataSolicitacao, setDataSolicitacao] = useState('');
   const [dataManutencao, setDataManutencao] = useState('');
@@ -49,8 +51,11 @@ export const NovaGoteiraModal: React.FC<NovaGoteiraModalProps> = ({
   const [observacoes, setObservacoes] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showContinuarPrompt, setShowContinuarPrompt] = useState(false);
+  const [ultimoIdCadastrado, setUltimoIdCadastrado] = useState<string>('');
 
   useEffect(() => {
+    setShowContinuarPrompt(false);
     if (editingRecord) {
       setLocalRua(editingRecord.localRua || '');
       setNumeroTerca(editingRecord.numeroTerca || '');
@@ -66,7 +71,7 @@ export const NovaGoteiraModal: React.FC<NovaGoteiraModalProps> = ({
       }
 
       setStatus(editingRecord.status || 'Pendente');
-      setPrioridade(editingRecord.prioridade || 'Média');
+      setPrioridade(editingRecord.prioridade || 'Alta');
       setDataVerificacao(editingRecord.dataVerificacao || '');
       setDataSolicitacao(editingRecord.dataSolicitacao || '');
       setDataManutencao(editingRecord.dataManutencao || '');
@@ -79,7 +84,7 @@ export const NovaGoteiraModal: React.FC<NovaGoteiraModalProps> = ({
       setQuadrado('');
       setPosicao('');
       setStatus('Pendente');
-      setPrioridade('Média');
+      setPrioridade('Alta');
       setDataVerificacao(today);
       setDataSolicitacao(today);
       setDataManutencao('');
@@ -132,13 +137,28 @@ export const NovaGoteiraModal: React.FC<NovaGoteiraModalProps> = ({
       };
 
       await onSave(payload);
-      onClose();
+      if (editingRecord) {
+        onClose();
+      } else {
+        const idSalvo = payload.id || String(proximoNumero);
+        setUltimoIdCadastrado(idSalvo);
+        setShowContinuarPrompt(true);
+      }
     } catch (err: any) {
       console.error('Erro ao salvar goteira:', err);
       setErrorMsg(err?.message || 'Erro ao gravar dados no servidor.');
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleAdicionarOutra = () => {
+    setNumeroTerca('');
+    setQuadrado('');
+    setPosicao('');
+    setObservacoes('');
+    setPrioridade('Alta');
+    setShowContinuarPrompt(false);
   };
 
   const formatNumericId = (val: string | undefined): string => {
@@ -187,14 +207,47 @@ export const NovaGoteiraModal: React.FC<NovaGoteiraModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition"
+            className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition cursor-pointer"
           >
             <X size={18} />
           </button>
         </div>
 
-        {/* Formulário */}
-        <form onSubmit={handleSubmit} className="p-5 sm:p-6 overflow-y-auto space-y-4 custom-scrollbar flex-1">
+        {/* Conteúdo: Pergunta de Adicionar Outra ou Formulário */}
+        {showContinuarPrompt ? (
+          <div className="p-8 sm:p-10 flex flex-col items-center justify-center text-center space-y-5 animate-scale-in">
+            <div className="w-16 h-16 rounded-3xl bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 flex items-center justify-center shadow-lg shadow-emerald-500/10">
+              <CheckCircle2 size={38} className="animate-bounce" />
+            </div>
+            <div className="space-y-1.5 max-w-sm">
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                Goteira #{ultimoIdCadastrado} Cadastrada!
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                O apontamento foi registrado com sucesso. Deseja adicionar outra goteira agora?
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row items-center gap-3 pt-2 w-full max-w-xs sm:max-w-sm">
+              <button
+                type="button"
+                onClick={handleAdicionarOutra}
+                className="w-full sm:flex-1 px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-black text-xs shadow-md shadow-cyan-600/30 flex items-center justify-center gap-2 active:scale-95 transition cursor-pointer"
+              >
+                <Plus size={16} />
+                <span>Sim, Nova Goteira</span>
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full sm:flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs transition cursor-pointer"
+              >
+                Não, Concluir
+              </button>
+            </div>
+          </div>
+        ) : (
+          /* Formulário */
+          <form onSubmit={handleSubmit} className="p-5 sm:p-6 overflow-y-auto space-y-4 custom-scrollbar flex-1">
           
           {errorMsg && (
             <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 flex items-center gap-2 text-xs text-rose-700 dark:text-rose-300">
@@ -408,6 +461,7 @@ export const NovaGoteiraModal: React.FC<NovaGoteiraModalProps> = ({
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

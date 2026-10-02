@@ -499,6 +499,7 @@ export const ControleGoteirasModuleView: React.FC = () => {
               isLoading={isLoading}
               initialLocalFilter={dashboardPreFilterLocal}
               initialStatusFilter={dashboardPreFilterStatus}
+              onRegistrarLog={registrarLog}
             />
           )}
 
@@ -510,6 +511,7 @@ export const ControleGoteirasModuleView: React.FC = () => {
               onUpdatePluv={handleUpdatePluv}
               onDeletePluv={handleDeletePluv}
               isLoadingPluv={isLoadingPluv}
+              onRegistrarLog={registrarLog}
             />
           )}
 
