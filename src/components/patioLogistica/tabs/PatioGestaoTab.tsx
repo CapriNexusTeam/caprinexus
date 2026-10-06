@@ -274,7 +274,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
   }, [veiculos, filtroStatus, filtroOperacao, busca]);
 
   return (
-    <div className="space-y-6">
+    <div className="w-full min-w-0 space-y-6">
       {/* Top Banner Operacional & Métricas */}
       <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs">
@@ -395,7 +395,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
             return (
               <div
                 key={veiculo.id}
-                className={`bg-white dark:bg-slate-900 border rounded-2xl p-5 shadow-xs transition-all relative overflow-hidden ${
+                className={`w-full min-w-0 bg-white dark:bg-slate-900 border rounded-2xl p-5 shadow-xs transition-all relative overflow-hidden ${
                   veiculo.bloqueado
                     ? 'border-rose-300 dark:border-rose-900/70 ring-1 ring-rose-500/20'
                     : veiculo.status === 'Finalizado'
@@ -408,9 +408,9 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
                   <div className="absolute top-0 left-0 bottom-0 w-2 bg-rose-500" />
                 )}
 
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="flex w-full min-w-0 flex-col lg:flex-row lg:items-center justify-between gap-4">
                   {/* Bloco 1: Placa Mercosul + Motorista + Operação */}
-                  <div className="flex items-start gap-4">
+                  <div className="flex min-w-0 flex-1 items-start gap-4">
                     {/* Placa Estilo Mercosul Oficial */}
                     <div className="shrink-0 w-32 border-2 border-slate-800 dark:border-slate-200 rounded-lg overflow-hidden bg-white shadow-xs">
                       <div className="bg-blue-700 text-white text-[9px] font-black uppercase text-center py-0.5 tracking-widest flex items-center justify-between px-2">
@@ -422,7 +422,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
                       </div>
                     </div>
 
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-base font-black text-slate-900 dark:text-white">
                           {veiculo.motorista}
@@ -449,7 +449,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-xs text-slate-500 dark:text-slate-400">
                         <span>Transportadora: <strong className="text-slate-700 dark:text-slate-200">{veiculo.transportadora}</strong></span>
                         {veiculo.cavalo && <span>Cavalo: {veiculo.cavalo}</span>}
                         {veiculo.tipoCafe && <span>Carga: {veiculo.tipoCafe}</span>}
@@ -527,8 +527,8 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
                 </div>
 
                 {/* Stepper de Etapas do Fluxo */}
-                <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center justify-between gap-1 overflow-x-auto pb-1">
+                <div className="mt-5 w-full min-w-0 pt-4 border-t border-slate-100 dark:border-slate-800">
+                  <div className="flex w-full min-w-0 items-center justify-between gap-1 overflow-x-auto pb-1">
                     {ETAPAS_ORDEM.slice(0, 5).map((etapa, eIdx) => {
                       const isPassada = etapaAtualIdx > eIdx;
                       const isAtual = etapaAtualIdx === eIdx;
@@ -565,7 +565,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
 
                 {/* Galeria de Fotos em Miniatura do Veículo */}
                 {veiculo.fotos.length > 0 && (
-                  <div className="mt-3 flex items-center gap-2 overflow-x-auto pt-2">
+                  <div className="mt-3 flex w-full min-w-0 items-center gap-2 overflow-x-auto pt-2">
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0">
                       Evidências ({veiculo.fotos.length}):
                     </span>
