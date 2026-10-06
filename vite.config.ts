@@ -69,6 +69,14 @@ export default defineConfig({
   server: {
     port: 3000,
     host: '0.0.0.0',
+    watch: {
+      ignored: [
+        '**/.849C9593*',
+        '**/.849C9593*/**',
+        '**/backups/**',
+        '**/scratch/**',
+      ],
+    },
   },
   define: {
     __TALOS_BUILD_ID__: JSON.stringify(BUILD_ID),

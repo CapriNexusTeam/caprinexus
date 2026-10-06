@@ -6,7 +6,10 @@ import {
   MovimentacaoArmazem,
   ParametrosConfig,
   QuadroLagData,
-  RuaArmazem
+  RuaArmazem,
+  ChecklistOperacionalLogistica,
+  OperacaoPatio,
+  StatusOperacaoPatio
 } from './types';
 import {
   DEFAULT_PARAMETROS,
@@ -21,6 +24,8 @@ import { MapaArmazemTab } from './tabs/MapaArmazemTab';
 import { MovimentacoesTab } from './tabs/MovimentacoesTab';
 import { ParametrosTab } from './tabs/ParametrosTab';
 import { LeiaMeTab } from './tabs/LeiaMeTab';
+import { ChecklistsAcessoTab } from './tabs/ChecklistsAcessoTab';
+import { GestaoPatioTab } from './tabs/GestaoPatioTab';
 import {
 
   LayoutDashboard,
@@ -32,19 +37,22 @@ import {
   BookOpen,
   Warehouse,
   Boxes,
-  RotateCcw
+  ClipboardCheck,
+  Truck
 } from 'lucide-react';
 
 const STORAGE_KEYS = {
   RUAS: 'capricornio_lag_ruas_v1',
   CONFIG: 'capricornio_lag_config_v1',
   MOVIMENTACOES: 'capricornio_lag_movimentacoes_v1',
-  QUADRO_LAG: 'capricornio_lag_quadro_v1'
+  QUADRO_LAG: 'capricornio_lag_quadro_v1',
+  CHECKLISTS: 'capricornio_lag_checklists_v1',
+  OPERACOES_PATIO: 'capricornio_lag_operacoes_patio_v1'
 };
 
 export const LogisticaArmazemModuleView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'controle_ruas' | 'resumo_setores' | 'mapa' | 'movimentacoes' | 'parametros' | 'leia_me'
+    'dashboard' | 'controle_ruas' | 'resumo_setores' | 'mapa' | 'movimentacoes' | 'checklists' | 'gestao_patio' | 'parametros' | 'leia_me'
   >('dashboard');
 
   // Estado das Ruas (255 posições)
@@ -94,6 +102,26 @@ export const LogisticaArmazemModuleView: React.FC = () => {
     return INITIAL_QUADRO_LAG;
   });
 
+  const [checklists, setChecklists] = useState<ChecklistOperacionalLogistica[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.CHECKLISTS);
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.error('Erro ao carregar checklists:', e);
+    }
+    return [];
+  });
+
+  const [operacoesPatio, setOperacoesPatio] = useState<OperacaoPatio[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.OPERACOES_PATIO);
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.error('Erro ao carregar operações de pátio:', e);
+    }
+    return [];
+  });
+
   // Persistência no LocalStorage
   useEffect(() => {
     try {
@@ -126,6 +154,22 @@ export const LogisticaArmazemModuleView: React.FC = () => {
       console.error('Erro ao salvar quadro LAG:', e);
     }
   }, [quadroLag]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.CHECKLISTS, JSON.stringify(checklists));
+    } catch (e) {
+      console.error('Erro ao salvar checklists:', e);
+    }
+  }, [checklists]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.OPERACOES_PATIO, JSON.stringify(operacoesPatio));
+    } catch (e) {
+      console.error('Erro ao salvar operações de pátio:', e);
+    }
+  }, [operacoesPatio]);
 
   // Manipuladores de Estado
   const handleUpdateRua = (updatedRua: RuaArmazem) => {
@@ -177,12 +221,26 @@ export const LogisticaArmazemModuleView: React.FC = () => {
     }
   };
 
+  const handleSalvarChecklist = (checklist: ChecklistOperacionalLogistica) => {
+    setChecklists(prev => [checklist, ...prev]);
+  };
+
+  const handleAdicionarOperacaoPatio = (operacao: OperacaoPatio) => {
+    setOperacoesPatio(prev => [operacao, ...prev]);
+  };
+
+  const handleAtualizarStatusPatio = (id: string, status: StatusOperacaoPatio) => {
+    setOperacoesPatio(prev => prev.map(operacao => operacao.id === id ? { ...operacao, status } : operacao));
+  };
+
   const tabsConfig = [
     { id: 'dashboard', label: 'Dashboard LAG', icon: LayoutDashboard },
     { id: 'controle_ruas', label: 'Controle de Ruas (255)', icon: Table },
     { id: 'resumo_setores', label: 'Resumo por Setores', icon: PieChart },
     { id: 'mapa', label: 'Mapa do Armazém', icon: Map },
     { id: 'movimentacoes', label: 'Movimentações', icon: ArrowLeftRight },
+    { id: 'checklists', label: 'Checklists por Acesso', icon: ClipboardCheck },
+    { id: 'gestao_patio', label: 'Gestão de Pátio', icon: Truck },
     { id: 'parametros', label: 'Parâmetros e Fórmulas', icon: Settings },
     { id: 'leia_me', label: 'Leia-me (Documentação)', icon: BookOpen }
   ];
@@ -265,6 +323,21 @@ export const LogisticaArmazemModuleView: React.FC = () => {
             onAddMovimentacao={handleAddMovimentacao}
             onDeleteMovimentacao={handleDeleteMovimentacao}
             onClearMovimentacoes={handleClearMovimentacoes}
+          />
+        )}
+
+        {activeTab === 'checklists' && (
+          <ChecklistsAcessoTab
+            registros={checklists}
+            onSalvar={handleSalvarChecklist}
+          />
+        )}
+
+        {activeTab === 'gestao_patio' && (
+          <GestaoPatioTab
+            operacoes={operacoesPatio}
+            onAdicionar={handleAdicionarOperacaoPatio}
+            onAtualizarStatus={handleAtualizarStatusPatio}
           />
         )}
 

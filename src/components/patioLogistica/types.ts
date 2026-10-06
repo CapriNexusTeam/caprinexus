@@ -1,0 +1,124 @@
+export type TipoOperacaoPatio = 
+  | 'Recebimento Próprio'
+  | 'Recebimento Terceiros'
+  | 'Expedição Mercado Interno'
+  | 'Expedição Contêiner';
+
+export type StatusEtapaPatio = 
+  | 'Portaria'
+  | 'Balança'
+  | 'Armazém'
+  | 'Qualidade'
+  | 'Liberação'
+  | 'Finalizado';
+
+export type ForracaoStatus = 'Sim' | 'Não' | 'Pendente';
+
+export interface FotoEvidencia {
+  id: string;
+  tipo: 'frente' | 'lateral' | 'lacre' | 'carga' | 'inspecao' | 'documento' | 'outro';
+  url: string;
+  descricao: string;
+  data: string;
+}
+
+export interface VeiculoPatio {
+  id: string;
+  placa: string;
+  cavalo?: string;
+  carreta?: string;
+  motorista: string;
+  cpf?: string;
+  whatsapp?: string;
+  transportadora: string;
+  origem?: string;
+  destino?: string;
+  operacao: TipoOperacaoPatio;
+  tipoCafe?: string;
+  forracao: ForracaoStatus;
+  embarcadorExigeValidacao: boolean;
+  embarcadorAprovado?: boolean;
+  doca?: string;
+  status: StatusEtapaPatio;
+  bloqueado: boolean;
+  motivoBloqueio?: string;
+  dataEntrada: string;
+  horaEntrada: string;
+  dataSaida?: string;
+  horaSaida?: string;
+  fotos: FotoEvidencia[];
+  checklistsConcluidos: Record<string, boolean>;
+  observacoes?: string;
+  criadoEm: string;
+}
+
+export type PerfilAcessoChecklist = 
+  | 'portaria'
+  | 'balanca'
+  | 'armazem'
+  | 'qualidade'
+  | 'logistica';
+
+export interface ItemChecklistConfig {
+  id: string;
+  texto: string;
+  bloqueante: boolean;
+  orientacao?: string;
+}
+
+export interface RespostaChecklist {
+  aprovado: boolean;
+  observacao?: string;
+}
+
+export interface RegistroChecklistAcesso {
+  id: string;
+  acesso: PerfilAcessoChecklist;
+  veiculoId?: string;
+  placa?: string;
+  motorista?: string;
+  data: string;
+  responsavel: string;
+  respostas: Record<string, RespostaChecklist>;
+  bloqueanteReprovado: boolean;
+  concluido: boolean;
+  observacaoGeral?: string;
+  fotos: FotoEvidencia[];
+  criadoEm: string;
+}
+
+export interface DocumentacaoEmbarque {
+  id: string;
+  movementType: 'Entry / Entrada' | 'Exit / Saída';
+  contract: string;
+  reference: string;
+  booking: string;
+  vessel: string;
+  destination: string;
+  oic: string;
+  container: string;
+  temporarySeal: string;
+  finalSeal: string;
+  truck: string;
+  trailer: string;
+  quantity: number | '';
+  unit: string;
+  netWeight: number | '';
+  carrier: string;
+  driver: string;
+  location: string;
+  date: string;
+  customerEmail: string;
+  containerChecklist: Record<string, boolean>;
+  photos: FotoEvidencia[];
+  criadoEm: string;
+}
+
+export interface CadastroMotoristaHistorico {
+  placa: string;
+  motorista: string;
+  cpf?: string;
+  whatsapp?: string;
+  transportadora?: string;
+  ultimaVisita: string;
+}

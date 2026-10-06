@@ -99,6 +99,13 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
+    id: 'patio_logistica',
+    label: 'Pátio e Logística',
+    category: 'Operações',
+    description: 'Controle de pátio CapriFlow, fila de veículos, checklists por acesso e documentação de embarque',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
     id: 'produtividade_operacional',
     label: 'Produtividade Operacional',
     category: 'Operações',
@@ -233,6 +240,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'classificacao_registro',
     'classificacao_fila',
     'logistica_armazem',
+    'patio_logistica',
     'produtividade_operacional',
     'logistica_balanca',
     'consumo_glp',
@@ -303,6 +311,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'classificacao_registro',
     'classificacao_fila',
     'logistica_armazem',
+    'patio_logistica',
     'produtividade_operacional',
     'logistica_balanca',
     'welcome',

@@ -103,6 +103,38 @@ export interface MovimentacaoArmazem {
   dataRegistro: string;
 }
 
+export type AcessoChecklistLogistica =
+  | 'recebimento_patio'
+  | 'armazem_lag'
+  | 'expedicao'
+  | 'supervisao';
+
+export interface ChecklistOperacionalLogistica {
+  id: string;
+  acesso: AcessoChecklistLogistica;
+  data: string;
+  responsavel: string;
+  itens: Record<string, boolean>;
+  observacao?: string;
+  criadoEm: string;
+}
+
+export type StatusOperacaoPatio = 'Agendado' | 'Aguardando' | 'Em operação' | 'Finalizado';
+
+export interface OperacaoPatio {
+  id: string;
+  data: string;
+  horario: string;
+  placa: string;
+  motorista: string;
+  operacao: 'Recebimento' | 'Expedição';
+  doca: string;
+  status: StatusOperacaoPatio;
+  carga?: string;
+  observacao?: string;
+  criadoEm: string;
+}
+
 // Dados do Quadro LAG (Logística do Armazém - Anexo)
 export interface PrevisaoDiariaLAG {
   dataAtualizacao: string; // Ex: "26/08/2026 15:01"
@@ -159,4 +191,3 @@ export interface SemanaMovimentacaoMes {
 }
 
 export type QuadroLagData = PrevisaoDiariaLAG;
-

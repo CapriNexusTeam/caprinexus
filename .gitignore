@@ -32,3 +32,8 @@ scratch/
 # Database daily backup dumps (saved in OneDrive)
 backups/*.json
 backups/*.xlsx
+
+# Cloud and OS temp lock files
+.*-*-*-*
+.849C9593*
+public/version-*.json

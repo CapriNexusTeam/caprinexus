@@ -345,6 +345,7 @@ export const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
   { view: 'movimentacao_carga', label: 'Movimentação de Carga', icon: <Truck size={18} />, group: 'operacoes_armazem' },
   { view: 'cafe_terceiros', label: 'Café de Terceiros', icon: <Layers size={18} />, group: 'operacoes_armazem' },
   { view: 'logistica_armazem', label: 'Logística Armazém', icon: <Warehouse size={18} />, group: 'operacoes_armazem' },
+  { view: 'patio_logistica', label: 'Pátio e Logística', icon: <Truck size={18} />, group: 'operacoes_armazem' },
   { view: 'consumo_glp', label: 'Consumo de Gás GLP', icon: <Flame size={18} />, group: 'operacoes_armazem' },
   { view: 'produtividade_operacional', label: 'Produtividade Operacional', icon: <TrendingUp size={18} />, group: 'operacoes_armazem' },
 
