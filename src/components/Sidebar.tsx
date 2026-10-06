@@ -353,7 +353,6 @@ export const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
   { view: 'classificacao_fila', label: 'Fila de Maquinação', icon: <Layers size={18} />, group: 'operacoes_classificacao' },
 
   // Operações Balança
-  { view: 'logistica_balanca', label: 'Logística Balança', icon: <Scale size={18} />, group: 'operacoes_balanca' },
   { view: 'patio_logistica', label: 'Pátio e Logística', icon: <Truck size={18} />, group: 'operacoes_balanca' },
 
   // Manutenção e Qualidade (ordem homologada)

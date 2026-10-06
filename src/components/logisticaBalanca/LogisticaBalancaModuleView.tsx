@@ -5,7 +5,7 @@ import React, { useState } from 'react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import { ModuleTabNav, TabItem } from '../ModuleTabNav';
-import { Scale, Truck } from 'lucide-react';
+import { Truck } from 'lucide-react';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
@@ -25,7 +25,7 @@ export type BalancaTabKey = 'logistica_balanca' | 'controle_lotes' | 'patio_logi
 export const LogisticaBalancaModuleView: React.FC = () => {
   const { notify } = useNotify();
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<BalancaTabKey>('controle_lotes');
+  const [activeTab, setActiveTab] = useState<BalancaTabKey>('patio_logistica');
 
   // Modais de Controle de Lotes
   const [isNovoModalOpen, setIsNovoModalOpen] = useState(false);
@@ -85,8 +85,6 @@ export const LogisticaBalancaModuleView: React.FC = () => {
   };
 
   const tabs: TabItem[] = [
-    { id: 'logistica_balanca', label: 'Logística Balança', icon: Truck },
-    { id: 'controle_lotes', label: 'Controle de Lotes', icon: Scale, badge: records.length },
     { id: 'patio_logistica', label: 'Pátio e Logística (CapriFlow)', icon: Truck },
   ];
 
@@ -106,11 +104,11 @@ export const LogisticaBalancaModuleView: React.FC = () => {
       <ModuleContainer className="relative z-10">
         {/* Top Banner do Módulo Homologado */}
         <ModuleBanner
-          title="OPERAÇÕES BALANÇA • CONTROLE DE LOTES"
-          subtitle="Aferição de pesagens, conferência de quebras/acréscimos e logística rodoviária de embarques."
-          badgeText="Balança Rodoviária & Armazém"
-          icon={<Scale size={24} />}
-          themeColor="indigo"
+          title="PÁTIO E LOGÍSTICA • CAPRIFLOW"
+          subtitle="Gerenciamento de pátio, fila de caminhões, checklists e documentação de embarque."
+          badgeText="CapriFlow Integrado"
+          icon={<Truck size={24} />}
+          themeColor="teal"
           backgroundImage="/logistica_balanca_bg.jpg?v=1"
         />
 
