@@ -27,72 +27,83 @@ export const CHECKLIST_CONFIGS_BY_ROLE: Record<
 > = {
   portaria: {
     titulo: 'Checklist da Portaria',
-    subtitulo: 'Identificação, integridade física externa e liberação de entrada',
-    descricao: 'Conferência visual primária na chegada do veículo. Fotos de frente, laterais e placa são mandatórias.',
-    dicaFotos: 'Registre fotos da frente com a placa legível, laterais da carreta e do lacre de chegada.',
+    subtitulo: 'Identificação, condições externas e liberação de entrada',
+    descricao: 'Conferência visual primária na chegada do veículo. Fotos da frente, lateral, traseira, lacre, tanque, eixos e parabarro são exigidas.',
+    dicaFotos: 'Registre fotos da frente com a placa legível, laterais, traseira, lacre e detalhes do veículo.',
     temaCor: 'amber',
     itens: [
-      { id: 'p_limpo', texto: 'Veículo e carreta estão limpos e sem resíduos contaminantes?', bloqueante: true, orientacao: 'O assoalho deve estar isento de impurezas, odores ou terra.' },
-      { id: 'p_estrutura', texto: 'A estrutura física e lona/baú estão em boas condições?', bloqueante: true, orientacao: 'Sem furos na lona, sem ripas quebradas e com travas operacionais.' },
-      { id: 'p_forracao', texto: 'O veículo possui forração de proteção adequada?', bloqueante: false, orientacao: 'Se não possuir forração e a operação exigir, marcar como Pendente.' },
-      { id: 'p_embarcador', texto: 'A operação possui exigência expressa do embarcador?', bloqueante: false, orientacao: 'Verificar se o cliente do café impôs vistoria prévia.' },
-      { id: 'p_documentos', texto: 'CNH do motorista e CRLV do veículo estão regulares?', bloqueante: true, orientacao: 'Conferir documento físico ou CNH digital válida.' }
+      { id: 'frente', texto: 'Foto frontal do veículo registrada', bloqueante: true, obrigatorio: true, exigeFoto: true, tipoResposta: 'boolean', orientacao: 'Foto com placa legível e cabine frontal.' },
+      { id: 'lateral', texto: 'Foto lateral do veículo registrada', bloqueante: true, obrigatorio: true, exigeFoto: true, tipoResposta: 'boolean', orientacao: 'Foto completa da lateral da carroceria/carreta.' },
+      { id: 'traseira', texto: 'Foto traseira do veículo registrada', bloqueante: true, obrigatorio: true, exigeFoto: true, tipoResposta: 'boolean', orientacao: 'Foto traseira mostrando placa e para-choque.' },
+      { id: 'lacre', texto: 'Lacre e condição externa registrados', bloqueante: true, obrigatorio: true, exigeFoto: true, tipoResposta: 'boolean', orientacao: 'Foto do lacre de chegada e condições externas.' },
+      { id: 'tanque', texto: 'Foto do tanque de combustível registrada', bloqueante: true, obrigatorio: true, exigeFoto: true, tipoResposta: 'boolean', orientacao: 'Foto do tanque e ausência de vazamento.' },
+      { id: 'eixos', texto: 'Foto dos eixos registrada', bloqueante: true, obrigatorio: true, exigeFoto: true, tipoResposta: 'boolean', orientacao: 'Foto do conjunto de rodagem e eixos.' },
+      { id: 'parabarro', texto: 'Foto do parabarro registrada', bloqueante: true, obrigatorio: true, exigeFoto: true, tipoResposta: 'boolean', orientacao: 'Foto do parabarro e conservação traseira.' },
+      { id: 'vazamento_oleo', texto: 'Há vazamento de óleo?', bloqueante: false, obrigatorio: true, exigeFoto: false, tipoResposta: 'boolean', orientacao: 'Seletor Conforme (Não há vazamento) ou Não Conforme (Há vazamento).' },
+      { id: 'precisa_limpeza', texto: 'O veículo precisa de limpeza?', bloqueante: false, obrigatorio: true, exigeFoto: false, tipoResposta: 'boolean', orientacao: 'Indicar se a carroceria necessita de varrição/limpeza.' },
+      { id: 'forracao_portaria', texto: 'O caminhão está com forração?', bloqueante: false, obrigatorio: true, exigeFoto: false, tipoResposta: 'select', opcoes: ['Sim', 'Não'], orientacao: 'Selecione se já possui forração na portaria.' },
+      { id: 'embarcador_portaria', texto: 'Há acompanhamento de embarcador?', bloqueante: false, obrigatorio: true, exigeFoto: false, tipoResposta: 'select', opcoes: ['Sim', 'Não'], orientacao: 'Indique se o cliente acompanhará a vistoria.' },
+      { id: 'validacao_amostra_portaria', texto: 'O embarcador exige validação do café pela Classificação?', bloqueante: false, obrigatorio: true, exigeFoto: false, tipoResposta: 'select', opcoes: ['Sim', 'Não'], orientacao: 'Determina direcionamento para laboratório da Qualidade.' },
+      { id: 'observacoes', texto: 'Observações da Portaria', bloqueante: false, obrigatorio: false, exigeFoto: false, tipoResposta: 'text', orientacao: 'Descreva ocorrências ou observações da portaria.' }
     ]
   },
   balanca: {
     titulo: 'Checklist da Balança',
-    subtitulo: 'Pesagens, conferência de tara, peso bruto e emissão de ticket',
-    descricao: 'Controle metrológico obrigatório na entrada e na saída para apuração do peso líquido.',
+    subtitulo: 'Pesagens e liberação para saída',
+    descricao: 'Conferência metrológica oficial de pesagem e vinculação do ticket de entrada e saída.',
     dicaFotos: 'Anexe comprovante do ticket de pesagem emitido ou display da balança.',
     temaCor: 'cyan',
     itens: [
-      { id: 'b_posicionamento', texto: 'Veículo está 100% posicionado sobre a plataforma da balança?', bloqueante: true, orientacao: 'Nenhuma roda pode estar fora do trilho da balança.' },
-      { id: 'b_motorista_fora', texto: 'Motorista desceu da cabine antes da captura do peso?', bloqueante: true, orientacao: 'Procedimento padrão de segurança e pesagem metrológica.' },
-      { id: 'b_tara_registrada', texto: 'A tara inicial do veículo foi capturada e gravada no sistema?', bloqueante: true, orientacao: 'Obrigatório para cálculo correto do peso líquido.' },
-      { id: 'b_diferenca_peso', texto: 'Variação em relação à NF dentro da tolerância permitida (0,2%)?', bloqueante: false, orientacao: 'Caso extrapole, comunicar a supervisão de logística.' },
-      { id: 'b_ticket_impresso', texto: 'Ticket da balança emitido e assinado pelo operador?', bloqueante: false, orientacao: 'Entregar via física ao motorista ou arquivar digitalmente.' }
+      { id: 'placa', texto: 'Placa e veículo conferidos na balança', bloqueante: true, obrigatorio: true, exigeFoto: false, tipoResposta: 'boolean', orientacao: 'Veículo 100% sobre a balança e conferência visual da placa.' },
+      { id: 'peso', texto: 'Peso registrado e compatível', bloqueante: true, obrigatorio: true, exigeFoto: false, tipoResposta: 'boolean', orientacao: 'Captura da tara ou peso bruto confirmada no visor.' },
+      { id: 'comprovante', texto: 'Comprovante da pesagem anexado (Ticket)', bloqueante: true, obrigatorio: true, exigeFoto: true, tipoResposta: 'boolean', orientacao: 'Foto nítida do ticket oficial impresso pela balança.' },
+      { id: 'divergencia', texto: 'Pesagem sem divergência', bloqueante: true, obrigatorio: true, exigeFoto: false, tipoResposta: 'boolean', orientacao: 'Conferência se o peso bate com a margem tolerada da NF.' },
+      { id: 'observacoes', texto: 'Observações da Balança', bloqueante: false, obrigatorio: false, exigeFoto: false, tipoResposta: 'text', orientacao: 'Notas ou justificativas de eventuais desvios de pesagem.' }
     ]
   },
   armazem: {
     titulo: 'Checklist do Armazém',
-    subtitulo: 'Inspeção interna de contêiner, docas, forração e estufagem',
-    descricao: 'Conferência técnica no momento do carregamento ou descarga dentro do armazém LAG.',
-    dicaFotos: 'Fotos do contêiner vazio, forração interna instalada, 50% carregado e 100% carregado com lacre.',
+    subtitulo: 'Doca, carregamento e evidências da movimentação',
+    descricao: 'Inspeção interna do contêiner, forração, integridade de doca e registro da estufagem.',
+    dicaFotos: 'Registre fotos da doca, contêiner limpo, piso e estufagem/carga.',
     temaCor: 'teal',
     itens: [
-      { id: 'a_doca_definida', texto: 'Doca de operação liberada, calçada e sinalizada?', bloqueante: true, orientacao: 'Uso obrigatório de calços nas rodas e trava de segurança.' },
-      { id: 'a_inspecao_interna', texto: 'Inspeção interna do contêiner/baú aprovada (sem odores ou furos)?', bloqueante: true, orientacao: 'Teste da luz: fechar as portas para verificar feixes solares.' },
-      { id: 'a_forracao_instalada', texto: 'Forração de papelão/kraft ou filme térmico instalada conforme padrão?', bloqueante: true, orientacao: 'Obrigatório para cargas destinadas à exportação.' },
-      { id: 'a_estufagem_conferida', texto: 'Quantidade de sacas/big bags conferida com o mapa de carga?', bloqueante: true, orientacao: 'Conferência física de contagem antes do fechamento.' },
-      { id: 'a_lacre_aplicado', texto: 'Lacre provisório/definitivo colocado e número verificado?', bloqueante: true, orientacao: 'Digitar o número do lacre no sistema com foto comprobatória.' }
+      { id: 'estrutura', texto: 'Estrutura do contêiner sem avarias', bloqueante: true, obrigatorio: true, exigeFoto: false, tipoResposta: 'boolean', orientacao: 'Paredes sem furos, teto estanque e travas operacionais.' },
+      { id: 'limpeza', texto: 'Interior limpo, seco e sem odores', bloqueante: true, obrigatorio: true, exigeFoto: true, tipoResposta: 'boolean', orientacao: 'Foto obrigatória do contêiner vazio e seco.' },
+      { id: 'piso', texto: 'Piso em boas condições', bloqueante: true, obrigatorio: true, exigeFoto: true, tipoResposta: 'boolean', orientacao: 'Foto do assoalho do contêiner sem pregos, lascas ou umidade.' },
+      { id: 'carga', texto: 'Carga, quantidade e acondicionamento conferidos', bloqueante: true, obrigatorio: true, exigeFoto: true, tipoResposta: 'boolean', orientacao: 'Foto da forração kraft e da carga devidamente estufada.' },
+      { id: 'observacoes', texto: 'Observações do Armazém', bloqueante: false, obrigatorio: false, exigeFoto: false, tipoResposta: 'text', orientacao: 'Doca utilizada, lacres provisórios ou ocorrências na estufagem.' }
     ]
   },
   qualidade: {
     titulo: 'Checklist da Qualidade',
-    subtitulo: 'Amostragem de café, classificação, umidade e laudo QUALILAB',
-    descricao: 'Garante que os lotes de café recebidos ou expedidos atendem às especificações técnicas.',
-    dicaFotos: 'Foto da amostra coletada na sonda com identificação do lote e resultado do umidímetro.',
+    subtitulo: 'Classificação, validação de amostra e registro de ocorrência',
+    descricao: 'Amostragem de café na sonda, umidade, impurezas e aprovação sensorial e física.',
+    dicaFotos: 'Registre evidências da amostra, laudo ou da classificação quando necessário.',
     temaCor: 'emerald',
     itens: [
-      { id: 'q_amostra_coletada', texto: 'Amostra composta coletada em conformidade com a norma?', bloqueante: true, orientacao: 'Amostragem representativa com furador em camadas distintas.' },
-      { id: 'q_umidade_aprovada', texto: 'Teor de umidade dentro da faixa padrão (10,5% a 12,0%)?', bloqueante: true, orientacao: 'Grãos acima de 12,5% são automaticamente bloqueados.' },
-      { id: 'q_defeitos_peneira', texto: 'Contagem de defeitos e peneira compatíveis com o contrato?', bloqueante: true, orientacao: 'Classificação física realizada na mesa de prova.' },
-      { id: 'q_sem_contaminacao', texto: 'Amostra isenta de grãos ardidos, mofo, terra ou odores estranhos?', bloqueante: true, orientacao: 'Não conformidade impeditiva de descarga imediata.' },
-      { id: 'q_laudo_liberado', texto: 'Laudo técnico gerado e assinado pelo classificador?', bloqueante: false, orientacao: 'Registrado no módulo de Classificação do CAPRI NEXUS.' }
+      { id: 'condicao', texto: 'Condição da carga aprovada', bloqueante: true, obrigatorio: true, exigeFoto: true, tipoResposta: 'boolean', orientacao: 'Foto da amostra coletada ou do padrão de grão inspecionado.' },
+      { id: 'contaminacao', texto: 'Sem contaminação, umidade ou odor', bloqueante: true, obrigatorio: true, exigeFoto: true, tipoResposta: 'boolean', orientacao: 'Foto do teste de umidade ou ausência de grãos ardidos/mofo.' },
+      { id: 'aprovacao_amostra', texto: 'Amostra validada pelo embarcador', bloqueante: true, obrigatorio: true, exigeFoto: false, tipoResposta: 'select', opcoes: ['Não se aplica', 'Pendente', 'Validado'], orientacao: 'Se o cliente exigiu, selecionar Validado antes de prosseguir.' },
+      { id: 'liberacao', texto: 'Carga liberada pela Qualidade', bloqueante: true, obrigatorio: true, exigeFoto: false, tipoResposta: 'boolean', orientacao: 'Liberação expressa para descarregar ou estufar.' },
+      { id: 'observacoes', texto: 'Parecer da Qualidade', bloqueante: false, obrigatorio: false, exigeFoto: false, tipoResposta: 'text', orientacao: 'Laudo de peneira, defeitos e notas sensoriais da prova.' }
     ]
   },
   logistica: {
     titulo: 'Checklist da Logística',
-    subtitulo: 'Conferência documental, exigências de embarcador e liberação final',
-    descricao: 'Etapa que valida o faturamento, nota fiscal, booking, lacres e gera a liberação para saída do pátio.',
-    dicaFotos: 'Anexe cópia da nota fiscal emitida, romaneio assinado ou documento do embarcador.',
+    subtitulo: 'Documentação, embarcador e requisitos da operação',
+    descricao: 'Conferência de documentação fiscal, liberação do embarcador, booking e forração.',
+    dicaFotos: 'Registre documentos fiscais ou evidências exigidas pelo embarcador.',
     temaCor: 'indigo',
     itens: [
-      { id: 'l_nf_emitida', texto: 'Nota fiscal e manifesto eletrônico (MDF-e) emitidos e autorizados?', bloqueante: true, orientacao: 'Conferir chave de acesso no portal da SEFAZ.' },
-      { id: 'l_booking_conferido', texto: 'Número do booking e armador conferidos com o porto de destino?', bloqueante: true, orientacao: 'Válido para exportação de contêineres marítimos.' },
-      { id: 'l_embarcador_ok', texto: 'Autorização formal do embarcador confirmada (se exigida)?', bloqueante: true, orientacao: 'Liberação expressa do cliente para saída da carga.' },
-      { id: 'l_etapas_anteriores', texto: 'Todas as etapas anteriores (Portaria, Balança, Armazém, Qualidade) aprovadas?', bloqueante: true, orientacao: 'Nenhum item bloqueante pode estar pendente.' },
-      { id: 'l_canhoto_assinado', texto: 'Canhoto da NF ou romaneio de carga assinado pelo motorista?', bloqueante: false, orientacao: 'Comprovante legal de entrega/saída arquivado na base.' }
+      { id: 'referencia', texto: 'Referência, reserva e operação conferidas', bloqueante: true, obrigatorio: true, exigeFoto: false, tipoResposta: 'boolean', orientacao: 'Validação da instrução de embarque e reserva de booking.' },
+      { id: 'destino', texto: 'Destino e transportadora conferidos', bloqueante: true, obrigatorio: true, exigeFoto: false, tipoResposta: 'boolean', orientacao: 'Conferência de endereço de entrega e dados do transportador.' },
+      { id: 'forracao', texto: 'Situação da forração do caminhão conferida', bloqueante: true, obrigatorio: true, exigeFoto: false, tipoResposta: 'select', opcoes: ['Não se aplica', 'Pendente', 'Validada'], orientacao: 'Se marcada como Pendente, bloqueia a saída da Logística.' },
+      { id: 'embarcador', texto: 'A operação terá acompanhamento de embarcador?', bloqueante: true, obrigatorio: true, exigeFoto: false, tipoResposta: 'select', opcoes: ['Não', 'Sim'], orientacao: 'Se Sim, a aprovação do caminhão e da carga são bloqueantes.' },
+      { id: 'validacao_amostra', texto: 'O embarcador exige validação de café/amostra pela Classificação?', bloqueante: false, obrigatorio: true, exigeFoto: false, tipoResposta: 'select', opcoes: ['Não', 'Sim'], orientacao: 'Indicar necessidade de laudo da mesa de prova.' },
+      { id: 'aprovacao_caminhao', texto: 'Condição do caminhão validada pelo embarcador', bloqueante: true, obrigatorio: true, exigeFoto: false, tipoResposta: 'select', opcoes: ['Não se aplica', 'Pendente', 'Validado'], orientacao: 'Liberação formal do veículo pelo cliente.' },
+      { id: 'documentos', texto: 'Documentos compatíveis com o atendimento (NF / CT-e / Romaneio)', bloqueante: true, obrigatorio: true, exigeFoto: true, tipoResposta: 'boolean', orientacao: 'Foto obrigatória do documento fiscal, romaneio ou canhoto.' },
+      { id: 'observacoes', texto: 'Observações da Logística', bloqueante: false, obrigatorio: false, exigeFoto: false, tipoResposta: 'text', orientacao: 'Observações comerciais, fiscais ou instruções portuárias.' }
     ]
   }
 };

@@ -63,11 +63,17 @@ export interface ItemChecklistConfig {
   id: string;
   texto: string;
   bloqueante: boolean;
+  obrigatorio?: boolean;
+  exigeFoto?: boolean;
+  tipoResposta?: 'boolean' | 'select' | 'text';
+  opcoes?: string[];
   orientacao?: string;
 }
 
 export interface RespostaChecklist {
-  aprovado: boolean;
+  aprovado?: boolean;
+  valorTexto?: string;
+  fotos?: FotoEvidencia[];
   observacao?: string;
 }
 

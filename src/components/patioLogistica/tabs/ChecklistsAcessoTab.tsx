@@ -1,29 +1,31 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   ClipboardCheck,
-  ShieldCheck,
   CheckCircle2,
   XCircle,
   AlertTriangle,
   Camera,
   Truck,
-  User,
-  Clock,
-  ChevronRight,
   FileText,
-  Search,
-  Filter,
-  Layers,
   Scale,
   Warehouse,
-  Sparkles
+  Sparkles,
+  Trash2,
+  ZoomIn,
+  X,
+  Upload,
+  Link as LinkIcon,
+  Video,
+  Check,
+  AlertCircle
 } from 'lucide-react';
 import {
   PerfilAcessoChecklist,
   VeiculoPatio,
   RegistroChecklistAcesso,
   FotoEvidencia,
-  RespostaChecklist
+  RespostaChecklist,
+  ItemChecklistConfig
 } from '../types';
 import { CHECKLIST_CONFIGS_BY_ROLE } from '../constants';
 
@@ -42,12 +44,48 @@ const ACESSOS_LISTA: Array<{
   setor: string;
   icon: any;
 }> = [
-  { id: 'portaria', label: 'Portaria', setor: 'Entrada & Segurança Externa', icon: Truck },
-  { id: 'balanca', label: 'Balança', setor: 'Pesagens & Tara Metrológica', icon: Scale },
-  { id: 'armazem', label: 'Armazém LAG', setor: 'Docas, Contêiner & Estufagem', icon: Warehouse },
-  { id: 'qualidade', label: 'Qualidade', setor: 'Amostras & Classificação QUALILAB', icon: Sparkles },
+  { id: 'portaria', label: 'Portaria', setor: 'Entrada & Condições Externas', icon: Truck },
+  { id: 'balanca', label: 'Balança', setor: 'Pesagens & Liberação', icon: Scale },
+  { id: 'armazem', label: 'Armazém', setor: 'Doca, Contêiner & Movimentação', icon: Warehouse },
+  { id: 'qualidade', label: 'Qualidade', setor: 'Classificação & Validação', icon: Sparkles },
   { id: 'logistica', label: 'Logística', setor: 'Documentação & Embarcador', icon: FileText }
 ];
+
+// Comprime imagem para Base64 leve visando persistência segura no LocalStorage
+const comprimirImagemBase64 = (file: File): Promise<string> => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let width = img.width;
+        let height = img.height;
+        const maxDim = 1200;
+        if (width > height && width > maxDim) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else if (height > maxDim) {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', 0.8));
+        } else {
+          resolve((e.target?.result as string) || '');
+        }
+      };
+      img.onerror = () => resolve((e.target?.result as string) || '');
+      img.src = (e.target?.result as string) || '';
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+};
 
 export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
   veiculos,
@@ -66,10 +104,28 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
   const [responsavel, setResponsavel] = useState<string>('Operador Local');
   const [respostas, setRespostas] = useState<Record<string, RespostaChecklist>>({});
   const [observacaoGeral, setObservacaoGeral] = useState<string>('');
-  const [fotoUrl, setFotoUrl] = useState<string>('');
-  const [fotoDescricao, setFotoDescricao] = useState<string>('');
   const [fotosLocais, setFotosLocais] = useState<FotoEvidencia[]>([]);
   const [filtroHistorico, setFiltroHistorico] = useState<string>('todos');
+
+  // Input de link rápido para item específico
+  const [linkModalItem, setLinkModalItem] = useState<{ id: string; titulo: string } | null>(null);
+  const [linkInputUrl, setLinkInputUrl] = useState<string>('');
+
+  // Câmera ao vivo
+  const [cameraAberta, setCameraAberta] = useState<boolean>(false);
+  const [cameraItemAlvo, setCameraItemAlvo] = useState<{ id: string; titulo: string } | null>(null);
+  const [cameraErro, setCameraErro] = useState<string>('');
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const nativeCameraInputRef = useRef<HTMLInputElement | null>(null);
+  const [itemUploadAlvo, setItemUploadAlvo] = useState<string | null>(null);
+
+  // Zoom / Lightbox
+  const [fotoZoom, setFotoZoom] = useState<FotoEvidencia | null>(null);
+
+  // Mensagem de validação
+  const [erroValidacao, setErroValidacao] = useState<string>('');
 
   // Ao selecionar um veículo da fila
   const handleSelecionarVeiculo = (id: string) => {
@@ -81,50 +137,299 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
     }
   };
 
-  const handleToggleResposta = (itemId: string, aprovado: boolean) => {
+  // Alteração de resposta de item booleano
+  const handleToggleRespostaBoolean = (item: ItemChecklistConfig, aprovado: boolean) => {
     setRespostas(prev => ({
       ...prev,
-      [itemId]: {
+      [item.id]: {
+        ...prev[item.id],
         aprovado,
-        observacao: prev[itemId]?.observacao || ''
+        valorTexto: aprovado ? 'Sim' : 'Não'
       }
     }));
   };
 
-  const handleAdicionarFotoEvidencia = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!fotoUrl.trim()) return;
+  // Alteração de resposta de item select
+  const handleSelectResposta = (item: ItemChecklistConfig, valor: string) => {
+    // Determinar se conta como aprovado
+    let aprovado = true;
+    if (valor === 'Pendente') {
+      aprovado = false;
+    } else if (item.bloqueante && valor === 'Não') {
+      aprovado = false;
+    }
 
-    const nova: FotoEvidencia = {
-      id: `chk_foto_${Date.now()}`,
+    setRespostas(prev => ({
+      ...prev,
+      [item.id]: {
+        ...prev[item.id],
+        aprovado,
+        valorTexto: valor
+      }
+    }));
+  };
+
+  // Alteração de resposta de item texto
+  const handleTextResposta = (item: ItemChecklistConfig, texto: string) => {
+    setRespostas(prev => ({
+      ...prev,
+      [item.id]: {
+        ...prev[item.id],
+        aprovado: true,
+        valorTexto: texto
+      }
+    }));
+  };
+
+  // Abrir câmera ao vivo
+  const abrirCamera = async (itemId: string, titulo: string) => {
+    setCameraItemAlvo({ id: itemId, titulo });
+    setCameraErro('');
+    setCameraAberta(true);
+
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error('Navegador não suporta captura direta. Utilize a câmera do celular ou arquivo.');
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } },
+        audio: false
+      });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+    } catch (err: any) {
+      console.warn('Erro ao abrir câmera:', err);
+      setCameraErro(
+        err.name === 'NotAllowedError'
+          ? 'Permissão de acesso à câmera negada. Conceda permissão ou escolha uma foto da galeria.'
+          : err.message || 'Câmera indisponível no dispositivo.'
+      );
+    }
+  };
+
+  // Fechar câmera
+  const fecharCamera = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(t => t.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraAberta(false);
+    setCameraItemAlvo(null);
+    setCameraErro('');
+  };
+
+  // Capturar foto da câmera ao vivo
+  const capturarFotoCamera = () => {
+    if (!videoRef.current || !cameraItemAlvo) return;
+    const video = videoRef.current;
+    if (!video.videoWidth || !video.videoHeight) return;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+
+    const novaFoto: FotoEvidencia = {
+      id: `foto_${cameraItemAlvo.id}_${Date.now()}`,
       tipo: 'inspecao',
-      url: fotoUrl.trim(),
-      descricao: fotoDescricao.trim() || `Evidência - ${configAtual.titulo}`,
+      url: dataUrl,
+      descricao: `${cameraItemAlvo.titulo} - ${new Date().toLocaleTimeString('pt-BR')}`,
       data: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
     };
 
-    setFotosLocais(prev => [...prev, nova]);
-    setFotoUrl('');
-    setFotoDescricao('');
+    adicionarFotoAoItem(cameraItemAlvo.id, novaFoto);
+    fecharCamera();
+  };
+
+  // Disparar input de arquivo para item específico
+  const abrirUploadArquivo = (itemId: string) => {
+    setItemUploadAlvo(itemId);
+    if (fileInputRef.current) {
+      fileInputRef.current.click();
+    }
+  };
+
+  // Tratar arquivos selecionados
+  const handleArquivosSelecionados = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0 || !itemUploadAlvo) return;
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      try {
+        const base64 = await comprimirImagemBase64(file);
+        const itemConfig = configAtual.itens.find(it => it.id === itemUploadAlvo);
+        const titulo = itemConfig?.texto || 'Evidência Fotográfica';
+
+        const novaFoto: FotoEvidencia = {
+          id: `foto_${itemUploadAlvo}_${Date.now()}_${i}`,
+          tipo: 'inspecao',
+          url: base64,
+          descricao: `${titulo} (${file.name})`,
+          data: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+        };
+        adicionarFotoAoItem(itemUploadAlvo, novaFoto);
+      } catch (err) {
+        console.error('Erro ao processar imagem:', err);
+      }
+    }
+
+    e.target.value = '';
+    setItemUploadAlvo(null);
+  };
+
+  // Tratar câmera nativa mobile
+  const handleCameraNativaFoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0 || !cameraItemAlvo) return;
+
+    const file = files[0];
+    try {
+      const base64 = await comprimirImagemBase64(file);
+      const novaFoto: FotoEvidencia = {
+        id: `foto_${cameraItemAlvo.id}_${Date.now()}`,
+        tipo: 'inspecao',
+        url: base64,
+        descricao: `${cameraItemAlvo.titulo} (Captura mobile)`,
+        data: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+      };
+      adicionarFotoAoItem(cameraItemAlvo.id, novaFoto);
+      fecharCamera();
+    } catch (err) {
+      console.error('Erro na câmera nativa:', err);
+    }
+    e.target.value = '';
+  };
+
+  // Adicionar foto ao item
+  const adicionarFotoAoItem = (itemId: string, foto: FotoEvidencia) => {
+    if (itemId === 'geral') {
+      setFotosLocais(prev => [...prev, foto]);
+      return;
+    }
+
+    setRespostas(prev => {
+      const respAtual = prev[itemId] || { aprovado: true };
+      const fotosAtuais = respAtual.fotos || [];
+      return {
+        ...prev,
+        [itemId]: {
+          ...respAtual,
+          aprovado: respAtual.aprovado !== undefined ? respAtual.aprovado : true,
+          fotos: [...fotosAtuais, foto]
+        }
+      };
+    });
+  };
+
+  // Remover foto de um item
+  const removerFotoDoItem = (itemId: string, fotoId: string) => {
+    if (itemId === 'geral') {
+      setFotosLocais(prev => prev.filter(f => f.id !== fotoId));
+      return;
+    }
+
+    setRespostas(prev => {
+      const respAtual = prev[itemId];
+      if (!respAtual) return prev;
+      return {
+        ...prev,
+        [itemId]: {
+          ...respAtual,
+          fotos: (respAtual.fotos || []).filter(f => f.id !== fotoId)
+        }
+      };
+    });
+  };
+
+  // Confirmar adição de link
+  const handleConfirmarLink = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!linkModalItem || !linkInputUrl.trim()) return;
+
+    const novaFoto: FotoEvidencia = {
+      id: `foto_link_${linkModalItem.id}_${Date.now()}`,
+      tipo: 'inspecao',
+      url: linkInputUrl.trim(),
+      descricao: `${linkModalItem.titulo} (Link externo)`,
+      data: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+    };
+
+    adicionarFotoAoItem(linkModalItem.id, novaFoto);
+    setLinkModalItem(null);
+    setLinkInputUrl('');
   };
 
   // Verificação de itens bloqueantes reprovados
   const bloqueanteReprovado = useMemo(() => {
     return configAtual.itens.some(item => {
-      if (item.bloqueante && respostas[item.id] && !respostas[item.id].aprovado) {
+      if (item.bloqueante && respostas[item.id] && respostas[item.id].aprovado === false) {
         return true;
       }
       return false;
     });
   }, [configAtual, respostas]);
 
-  const todosRespondidos = useMemo(() => {
-    return configAtual.itens.every(item => respostas[item.id] !== undefined);
+  // Verificação de itens que exigem fotos pendentes
+  const itensComFotoPendente = useMemo(() => {
+    return configAtual.itens.filter(item => {
+      if (!item.exigeFoto) return false;
+      const resp = respostas[item.id];
+      return !resp || !resp.fotos || resp.fotos.length === 0;
+    });
   }, [configAtual, respostas]);
 
+  // Contagem de itens preenchidos
+  const totalRespondidos = useMemo(() => {
+    return configAtual.itens.filter(item => {
+      const r = respostas[item.id];
+      if (!r) return false;
+      if (item.exigeFoto && (!r.fotos || r.fotos.length === 0)) return false;
+      if (item.tipoResposta === 'text') return (r.valorTexto || '').trim().length > 0;
+      return r.aprovado !== undefined || (r.valorTexto || '').trim().length > 0;
+    }).length;
+  }, [configAtual, respostas]);
+
+  // Salvar checklist
   const handleSalvar = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!responsavel.trim() || !placaManual.trim()) return;
+    setErroValidacao('');
+
+    if (!placaManual.trim()) {
+      setErroValidacao('Informe a placa do veículo.');
+      return;
+    }
+    if (!responsavel.trim()) {
+      setErroValidacao('Informe o nome do responsável pelo checklist.');
+      return;
+    }
+
+    // Validar se há itens obrigatórios com foto faltando
+    if (itensComFotoPendente.length > 0) {
+      setErroValidacao(
+        `Existem ${itensComFotoPendente.length} item(ns) com foto obrigatória pendente: ${itensComFotoPendente
+          .map(i => i.texto)
+          .join(', ')}.`
+      );
+      return;
+    }
+
+    // Coletar todas as fotos de todos os itens + fotos gerais
+    const todasFotos: FotoEvidencia[] = [...fotosLocais];
+    Object.values(respostas).forEach(resp => {
+      if (resp.fotos && resp.fotos.length > 0) {
+        todasFotos.push(...resp.fotos);
+      }
+    });
 
     const agora = new Date();
     const registro: RegistroChecklistAcesso = {
@@ -137,9 +442,9 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
       responsavel: responsavel.trim(),
       respostas,
       bloqueanteReprovado,
-      concluido: todosRespondidos,
+      concluido: totalRespondidos >= configAtual.itens.filter(i => i.obrigatorio).length,
       observacaoGeral: observacaoGeral.trim() || undefined,
-      fotos: fotosLocais,
+      fotos: todasFotos,
       criadoEm: agora.toISOString()
     };
 
@@ -149,6 +454,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
     setRespostas({});
     setObservacaoGeral('');
     setFotosLocais([]);
+    setErroValidacao('');
   };
 
   // Histórico filtrado para o acesso selecionado
@@ -165,6 +471,24 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Hidden File Inputs */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        onChange={handleArquivosSelecionados}
+        className="hidden"
+      />
+      <input
+        ref={nativeCameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        onChange={handleCameraNativaFoto}
+        className="hidden"
+      />
+
       {/* Seletor de Acessos Operacionais Separados */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         {ACESSOS_LISTA.map(acesso => {
@@ -185,9 +509,11 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
             >
               <div className="flex items-center justify-between">
                 <Icon size={22} className={isAtivo ? 'text-white' : 'text-teal-600 dark:text-teal-400'} />
-                <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
-                  isAtivo ? 'bg-teal-700 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
-                }`}>
+                <span
+                  className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
+                    isAtivo ? 'bg-teal-700 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                  }`}
+                >
                   {totalSalvos} salvos
                 </span>
               </div>
@@ -211,6 +537,9 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
               <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-md bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300">
                 Acesso Exclusivo · {configAtual.titulo}
               </span>
+              <span className="text-[10px] font-bold text-slate-400">
+                Padrão Oficial CapriFlow
+              </span>
             </div>
             <h2 className="text-xl font-black text-slate-900 dark:text-white mt-1">
               {configAtual.subtitulo}
@@ -220,16 +549,32 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
             </p>
           </div>
 
-          {bloqueanteReprovado && (
-            <div className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs font-bold animate-pulse">
-              <AlertTriangle size={16} />
-              Atenção: Item bloqueante reprovado impede a liberação!
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {bloqueanteReprovado && (
+              <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs font-bold animate-pulse">
+                <AlertTriangle size={15} />
+                Item bloqueante reprovado impede liberação
+              </div>
+            )}
+            {itensComFotoPendente.length > 0 && (
+              <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-900 text-amber-700 dark:text-amber-300 text-xs font-bold">
+                <Camera size={15} />
+                {itensComFotoPendente.length} foto(s) obrigatória(s) pendente(s)
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Formulário de Preenchimento */}
         <form onSubmit={handleSalvar} className="mt-6 space-y-6">
+          {/* Mensagem de Erro de Validação */}
+          {erroValidacao && (
+            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs font-bold flex items-center gap-2">
+              <AlertCircle size={18} className="shrink-0" />
+              <span>{erroValidacao}</span>
+            </div>
+          )}
+
           {/* Vínculo de Veículo e Responsável */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800">
             <div>
@@ -279,16 +624,23 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
             </div>
           </div>
 
-          {/* Itens do Checklist */}
-          <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Itens Obrigatórios de Conferência
-            </h3>
+          {/* Lista de Itens do Checklist */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                Itens de Conferência · {configAtual.titulo}
+              </h3>
+              <span className="text-xs text-slate-400">
+                {totalRespondidos} de {configAtual.itens.length} itens concluídos
+              </span>
+            </div>
 
             {configAtual.itens.map((item, idx) => {
-              const resposta = respostas[item.id];
-              const isAprovado = resposta?.aprovado === true;
-              const isReprovado = resposta?.aprovado === false;
+              const resp = respostas[item.id];
+              const fotosDoItem = resp?.fotos || [];
+              const temFotos = fotosDoItem.length > 0;
+              const isReprovado = resp?.aprovado === false;
+              const isAprovado = resp?.aprovado === true;
 
               return (
                 <div
@@ -297,25 +649,43 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
                     isReprovado && item.bloqueante
                       ? 'border-rose-300 dark:border-rose-900 bg-rose-50/40 dark:bg-rose-950/20'
                       : isAprovado
-                      ? 'border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/20 dark:bg-emerald-950/10'
+                      ? 'border-emerald-200 dark:border-emerald-900/40 bg-emerald-50/15 dark:bg-emerald-950/10'
+                      : item.exigeFoto && !temFotos
+                      ? 'border-amber-200 dark:border-amber-900/40 bg-amber-50/10 dark:bg-amber-950/5'
                       : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
                   }`}
                 >
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                    {/* Descrição e Metadados do Item */}
                     <div className="flex-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-black flex items-center justify-center">
                           {idx + 1}
                         </span>
                         <h4 className="text-sm font-bold text-slate-900 dark:text-white">
                           {item.texto}
                         </h4>
+
                         {item.bloqueante && (
                           <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300">
                             Bloqueante
                           </span>
                         )}
+
+                        {item.exigeFoto && (
+                          <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 flex items-center gap-1">
+                            <Camera size={11} />
+                            Exige Foto
+                          </span>
+                        )}
+
+                        {item.obrigatorio && (
+                          <span className="text-[10px] font-bold text-slate-400">
+                            · Obrigatório
+                          </span>
+                        )}
                       </div>
+
                       {item.orientacao && (
                         <p className="text-xs text-slate-400 mt-1 pl-7">
                           {item.orientacao}
@@ -323,81 +693,245 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
                       )}
                     </div>
 
-                    {/* Botões de Decisão Sim / Não */}
-                    <div className="flex items-center gap-2 shrink-0 pl-7 md:pl-0">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleResposta(item.id, true)}
-                        className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                          isAprovado
-                            ? 'bg-emerald-600 text-white shadow-xs'
-                            : 'border border-slate-200 dark:border-slate-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        <CheckCircle2 size={16} />
-                        Sim / Conforme
-                      </button>
+                    {/* Controles de Resposta Baseado no Tipo */}
+                    <div className="shrink-0 pl-7 md:pl-0">
+                      {/* Tipo: Select */}
+                      {item.tipoResposta === 'select' && item.opcoes && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {item.opcoes.map(opcao => {
+                            const isSelected = resp?.valorTexto === opcao;
+                            const isOpcaoPendente = opcao === 'Pendente';
+                            const isOpcaoNao = opcao === 'Não';
 
-                      <button
-                        type="button"
-                        onClick={() => handleToggleResposta(item.id, false)}
-                        className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                          isReprovado
-                            ? 'bg-rose-600 text-white shadow-xs'
-                            : 'border border-slate-200 dark:border-slate-700 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        <XCircle size={16} />
-                        Não / Não Conforme
-                      </button>
+                            return (
+                              <button
+                                key={opcao}
+                                type="button"
+                                onClick={() => handleSelectResposta(item, opcao)}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                                  isSelected
+                                    ? isOpcaoPendente || (item.bloqueante && isOpcaoNao)
+                                      ? 'bg-rose-600 text-white shadow-xs'
+                                      : 'bg-teal-600 text-white shadow-xs'
+                                    : 'border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                }`}
+                              >
+                                {opcao}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* Tipo: Boolean */}
+                      {(!item.tipoResposta || item.tipoResposta === 'boolean') && (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleRespostaBoolean(item, true)}
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                              isAprovado
+                                ? 'bg-emerald-600 text-white shadow-xs'
+                                : 'border border-slate-200 dark:border-slate-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            <CheckCircle2 size={15} />
+                            Sim / Conforme
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleToggleRespostaBoolean(item, false)}
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                              isReprovado
+                                ? 'bg-rose-600 text-white shadow-xs'
+                                : 'border border-slate-200 dark:border-slate-700 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            <XCircle size={15} />
+                            Não / Não Conforme
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Tipo: Text */}
+                      {item.tipoResposta === 'text' && (
+                        <input
+                          type="text"
+                          placeholder="Digite a observação..."
+                          value={resp?.valorTexto || ''}
+                          onChange={e => handleTextResposta(item, e.target.value)}
+                          className="w-full md:w-64 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+                        />
+                      )}
                     </div>
                   </div>
+
+                  {/* SLOT EXCLUSIVO DE FOTO PARA ITENS QUE EXIGEM FOTO */}
+                  {item.exigeFoto && (
+                    <div className="mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800 pl-0 md:pl-7">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`text-[11px] font-bold px-2.5 py-1 rounded-lg flex items-center gap-1.5 ${
+                              temFotos
+                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                            }`}
+                          >
+                            {temFotos ? (
+                              <>
+                                <Check size={13} />
+                                {fotosDoItem.length} foto(s) registrada(s)
+                              </>
+                            ) : (
+                              <>
+                                <AlertTriangle size={13} />
+                                Foto obrigatória pendente
+                              </>
+                            )}
+                          </span>
+                          <span className="text-[11px] text-slate-400">
+                            Evidência fotográfica para este item
+                          </span>
+                        </div>
+
+                        {/* Botões de Ação de Foto para o Item */}
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => abrirCamera(item.id, item.texto)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition cursor-pointer"
+                          >
+                            <Camera size={14} />
+                            Tirar Foto
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => abrirUploadArquivo(item.id)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
+                          >
+                            <Upload size={14} />
+                            Galeria / Arquivo
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLinkModalItem({ id: item.id, titulo: item.texto });
+                              setLinkInputUrl('');
+                            }}
+                            className="p-1.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-700 transition cursor-pointer"
+                            title="Inserir link URL"
+                          >
+                            <LinkIcon size={14} />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Miniaturas de Fotos do Item */}
+                      {temFotos && (
+                        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 pt-2">
+                          {fotosDoItem.map(f => (
+                            <div
+                              key={f.id}
+                              className="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 aspect-video bg-slate-950"
+                            >
+                              <img
+                                src={f.url}
+                                alt={f.descricao}
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                              />
+
+                              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setFotoZoom(f)}
+                                  className="p-1.5 rounded-lg bg-white/80 hover:bg-white text-slate-900 transition"
+                                  title="Visualizar em tamanho real"
+                                >
+                                  <ZoomIn size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => removerFotoDoItem(item.id, f.id)}
+                                  className="p-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white transition"
+                                  title="Remover foto"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}
           </div>
 
-          {/* Registro de Fotos e Evidências deste Checklist */}
+          {/* Registro Opcional de Fotos Gerais do Setor */}
           <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/20 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
                   <Camera size={16} className="text-teal-600" />
-                  Evidências Fotográficas do Setor
+                  Galeria Geral de Evidências do Setor
                 </h4>
                 <p className="text-xs text-slate-400 mt-0.5">{configAtual.dicaFotos}</p>
               </div>
-            </div>
 
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                type="url"
-                placeholder="Cole a URL da foto (https://...)"
-                value={fotoUrl}
-                onChange={e => setFotoUrl(e.target.value)}
-                className="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
-              />
-              <input
-                type="text"
-                placeholder="Legenda da foto"
-                value={fotoDescricao}
-                onChange={e => setFotoDescricao(e.target.value)}
-                className="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
-              />
-              <button
-                type="button"
-                onClick={handleAdicionarFotoEvidencia}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold shrink-0"
-              >
-                Anexar Foto
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => abrirCamera('geral', `Evidência Geral - ${configAtual.titulo}`)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition cursor-pointer"
+                >
+                  <Camera size={14} />
+                  Câmera
+                </button>
+                <button
+                  type="button"
+                  onClick={() => abrirUploadArquivo('geral')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
+                >
+                  <Upload size={14} />
+                  Galeria
+                </button>
+              </div>
             </div>
 
             {fotosLocais.length > 0 && (
-              <div className="flex items-center gap-2 overflow-x-auto pt-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 pt-2">
                 {fotosLocais.map(f => (
-                  <div key={f.id} className="w-20 h-16 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 relative shrink-0">
-                    <img src={f.url} alt={f.descricao} className="w-full h-full object-cover" />
+                  <div
+                    key={f.id}
+                    className="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 aspect-video bg-slate-950"
+                  >
+                    <img
+                      src={f.url}
+                      alt={f.descricao}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                    />
+                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setFotoZoom(f)}
+                        className="p-1.5 rounded-lg bg-white/80 hover:bg-white text-slate-900 transition"
+                      >
+                        <ZoomIn size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removerFotoDoItem('geral', f.id)}
+                        className="p-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white transition"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -407,7 +941,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
           {/* Observações Gerais */}
           <div>
             <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-              Observações e Tratativas do Setor
+              Observações e Ocorrências da Etapa
             </label>
             <textarea
               rows={2}
@@ -419,15 +953,20 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
           </div>
 
           {/* Botão de Salvar Checklist */}
-          <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
             <span className="text-xs text-slate-400">
-              {Object.keys(respostas).length} de {configAtual.itens.length} itens respondidos.
+              {totalRespondidos} de {configAtual.itens.length} itens respondidos.
+              {itensComFotoPendente.length > 0 && (
+                <span className="text-amber-500 font-bold ml-2">
+                  ({itensComFotoPendente.length} foto(s) obrigatória(s) pendente(s))
+                </span>
+              )}
             </span>
 
             <button
               type="submit"
-              disabled={!placaManual.trim() || !responsavel.trim()}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-black shadow-sm transition"
+              disabled={!placaManual.trim() || !responsavel.trim() || itensComFotoPendente.length > 0}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-black shadow-sm transition cursor-pointer"
             >
               <CheckCircle2 size={16} />
               Gravar Checklist Localmente
@@ -464,23 +1003,27 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
             historicoFiltrado.map(reg => (
               <div
                 key={reg.id}
-                className="p-4 rounded-xl border border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 flex items-center justify-between gap-4"
+                className="p-4 rounded-xl border border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-black text-sm text-slate-900 dark:text-white">
                       {reg.placa}
                     </span>
-                    <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
-                      reg.bloqueanteReprovado
-                        ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
-                        : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                    }`}>
+                    <span
+                      className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
+                        reg.bloqueanteReprovado
+                          ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+                          : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                      }`}
+                    >
                       {reg.bloqueanteReprovado ? 'Não Conforme / Bloqueado' : 'Conforme / Aprovado'}
                     </span>
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Responsável: {reg.responsavel} · Data: {new Date(`${reg.data}T12:00:00`).toLocaleDateString('pt-BR')} às {new Date(reg.criadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                    Responsável: {reg.responsavel} · Data:{' '}
+                    {new Date(`${reg.data}T12:00:00`).toLocaleDateString('pt-BR')} às{' '}
+                    {new Date(reg.criadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                   </p>
                   {reg.observacaoGeral && (
                     <p className="text-xs text-slate-400 mt-1 italic">
@@ -489,14 +1032,197 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
                   )}
                 </div>
 
-                <div className="text-right text-xs text-slate-400 shrink-0">
-                  <span>{reg.fotos.length} fotos anexadas</span>
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className="text-xs text-slate-400">
+                    {reg.fotos.length} foto(s) anexada(s)
+                  </span>
+
+                  {reg.fotos.length > 0 && (
+                    <div className="flex items-center -space-x-2">
+                      {reg.fotos.slice(0, 3).map((f, i) => (
+                        <button
+                          key={f.id || i}
+                          type="button"
+                          onClick={() => setFotoZoom(f)}
+                          className="w-8 h-8 rounded-lg overflow-hidden border-2 border-white dark:border-slate-900 cursor-pointer hover:scale-110 transition-transform"
+                        >
+                          <img src={f.url} alt="Foto" className="w-full h-full object-cover" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             ))
           )}
         </div>
       </div>
+
+      {/* MODAL CÂMERA AO VIVO */}
+      {cameraAberta && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs">
+          <div className="bg-slate-900 text-white rounded-3xl max-w-xl w-full overflow-hidden border border-slate-700 shadow-2xl flex flex-col">
+            <div className="flex items-center justify-between p-4 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <Video size={18} className="text-teal-400" />
+                <h3 className="text-sm font-black truncate">
+                  {cameraItemAlvo?.titulo || 'Captura de Evidência'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={fecharCamera}
+                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="relative bg-black flex items-center justify-center min-h-[300px] max-h-[60vh] overflow-hidden">
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className="w-full h-full object-contain"
+              />
+
+              {cameraErro && (
+                <div className="absolute inset-0 p-6 flex flex-col items-center justify-center text-center bg-slate-900/90 space-y-3">
+                  <AlertTriangle size={32} className="text-amber-400" />
+                  <p className="text-xs text-slate-300 max-w-xs">{cameraErro}</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (nativeCameraInputRef.current) nativeCameraInputRef.current.click();
+                    }}
+                    className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold"
+                  >
+                    Abrir Câmera do Celular
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="p-4 bg-slate-950 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  if (nativeCameraInputRef.current) nativeCameraInputRef.current.click();
+                }}
+                className="px-3 py-2 rounded-xl border border-slate-700 text-xs font-bold text-slate-300 hover:bg-slate-800"
+              >
+                Câmera do Aparelho
+              </button>
+
+              <button
+                type="button"
+                onClick={capturarFotoCamera}
+                disabled={!!cameraErro}
+                className="px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white text-xs font-black shadow-lg flex items-center gap-2 cursor-pointer"
+              >
+                <Camera size={16} />
+                Capturar Foto
+              </button>
+
+              <button
+                type="button"
+                onClick={fecharCamera}
+                className="px-3 py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL INSERÇÃO DE LINK URL */}
+      {linkModalItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
+          <form
+            onSubmit={handleConfirmarLink}
+            className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-800 shadow-xl space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <LinkIcon size={16} className="text-teal-600" />
+                Vincular URL de Imagem
+              </h3>
+              <button
+                type="button"
+                onClick={() => setLinkModalItem(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-500">
+              Item: <strong>{linkModalItem.titulo}</strong>
+            </p>
+
+            <input
+              type="url"
+              required
+              placeholder="https://exemplo.com/foto.jpg"
+              value={linkInputUrl}
+              onChange={e => setLinkInputUrl(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+            />
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setLinkModalItem(null)}
+                className="px-3 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold"
+              >
+                Anexar Foto
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL ZOOM / LIGHTBOX */}
+      {fotoZoom && (
+        <div
+          onClick={() => setFotoZoom(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-sm cursor-zoom-out"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="relative max-w-4xl max-h-[90vh] bg-slate-950 rounded-2xl overflow-hidden border border-slate-800 shadow-2xl flex flex-col"
+          >
+            <div className="flex items-center justify-between p-3 bg-slate-900/80 border-b border-slate-800 text-white">
+              <span className="text-xs font-bold truncate max-w-md">
+                {fotoZoom.descricao} · {fotoZoom.data}
+              </span>
+              <button
+                type="button"
+                onClick={() => setFotoZoom(null)}
+                className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-center overflow-auto p-2 max-h-[80vh]">
+              <img
+                src={fotoZoom.url}
+                alt={fotoZoom.descricao}
+                className="max-h-[75vh] w-auto object-contain rounded-lg"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
