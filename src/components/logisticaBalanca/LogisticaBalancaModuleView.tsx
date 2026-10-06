@@ -5,7 +5,7 @@ import React, { useState } from 'react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import { ModuleTabNav, TabItem } from '../ModuleTabNav';
-import { Truck } from 'lucide-react';
+import { Scale, Truck } from 'lucide-react';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
@@ -18,14 +18,13 @@ import { ControleLotesTab } from './tabs/ControleLotesTab';
 
 // Modais
 import { NovoControleLoteModal } from './components/NovoControleLoteModal';
-import { PatioLogisticaModuleView } from '../patioLogistica/PatioLogisticaModuleView';
 
-export type BalancaTabKey = 'logistica_balanca' | 'controle_lotes' | 'patio_logistica';
+export type BalancaTabKey = 'logistica_balanca' | 'controle_lotes';
 
 export const LogisticaBalancaModuleView: React.FC = () => {
   const { notify } = useNotify();
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<BalancaTabKey>('patio_logistica');
+  const [activeTab, setActiveTab] = useState<BalancaTabKey>('controle_lotes');
 
   // Modais de Controle de Lotes
   const [isNovoModalOpen, setIsNovoModalOpen] = useState(false);
@@ -85,7 +84,8 @@ export const LogisticaBalancaModuleView: React.FC = () => {
   };
 
   const tabs: TabItem[] = [
-    { id: 'patio_logistica', label: 'Pátio e Logística (CapriFlow)', icon: Truck },
+    { id: 'logistica_balanca', label: 'Logística Balança', icon: Truck },
+    { id: 'controle_lotes', label: 'Controle de Lotes', icon: Scale, badge: records.length },
   ];
 
   return (
@@ -104,11 +104,11 @@ export const LogisticaBalancaModuleView: React.FC = () => {
       <ModuleContainer className="relative z-10">
         {/* Top Banner do Módulo Homologado */}
         <ModuleBanner
-          title="PÁTIO E LOGÍSTICA • CAPRIFLOW"
-          subtitle="Gerenciamento de pátio, fila de caminhões, checklists e documentação de embarque."
-          badgeText="CapriFlow Integrado"
-          icon={<Truck size={24} />}
-          themeColor="teal"
+          title="OPERAÇÕES BALANÇA • CONTROLE DE LOTES"
+          subtitle="Aferição de pesagens, conferência de quebras/acréscimos e logística rodoviária de embarques."
+          badgeText="Balança Rodoviária & Armazém"
+          icon={<Scale size={24} />}
+          themeColor="indigo"
           backgroundImage="/logistica_balanca_bg.jpg?v=1"
         />
 
@@ -143,9 +143,6 @@ export const LogisticaBalancaModuleView: React.FC = () => {
             />
           )}
 
-          {activeTab === 'patio_logistica' && (
-            <PatioLogisticaModuleView embedMode />
-          )}
         </div>
       </ModuleContainer>
 
