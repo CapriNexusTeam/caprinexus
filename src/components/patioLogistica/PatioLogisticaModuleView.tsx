@@ -27,7 +27,11 @@ import { ChecklistsAcessoTab } from './tabs/ChecklistsAcessoTab';
 import { DocumentacaoEmbarqueTab } from './tabs/DocumentacaoEmbarqueTab';
 import { RegrasFluxoTab } from './tabs/RegrasFluxoTab';
 
-export const PatioLogisticaModuleView: React.FC = () => {
+interface PatioLogisticaModuleViewProps {
+  embedMode?: boolean;
+}
+
+export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> = ({ embedMode }) => {
   const [activeTab, setActiveTab] = useState<'patio' | 'checklists' | 'documentacao' | 'regras'>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_PATIO_KEYS.ACTIVE_TAB);
@@ -226,6 +230,59 @@ export const PatioLogisticaModuleView: React.FC = () => {
     { id: 'regras', label: 'Regras do Fluxo Piloto', icon: BookOpen }
   ];
 
+  const renderContent = () => (
+    <>
+      <ModuleTabs
+        tabs={tabsConfig}
+        activeTab={activeTab}
+        onChange={tabId => {
+          setActiveTab(tabId as any);
+          setVeiculoPreSelecionado(null);
+        }}
+        themeColor="teal"
+      />
+
+      <div className="mt-4">
+        {activeTab === 'patio' && (
+          <PatioGestaoTab
+            veiculos={veiculos}
+            motoristasHistorico={motoristas}
+            onAdicionarVeiculo={handleAdicionarVeiculo}
+            onAtualizarVeiculo={handleAtualizarVeiculo}
+            onRemoverVeiculo={handleRemoverVeiculo}
+            onRegistrarMotorista={handleRegistrarMotorista}
+            onNavegarParaChecklist={handleNavegarParaChecklist}
+          />
+        )}
+
+        {activeTab === 'checklists' && (
+          <ChecklistsAcessoTab
+            veiculos={veiculos}
+            checklistsSalvos={checklists}
+            acessoAtivo={acessoChecklist}
+            onSelecionarAcesso={setAcessoChecklist}
+            onSalvarChecklist={handleSalvarChecklist}
+            veiculoPreSelecionado={veiculoPreSelecionado}
+          />
+        )}
+
+        {activeTab === 'documentacao' && (
+          <DocumentacaoEmbarqueTab
+            documentos={documentos}
+            onSalvarDocumento={handleSalvarDocumento}
+            onExcluirDocumento={handleExcluirDocumento}
+          />
+        )}
+
+        {activeTab === 'regras' && <RegrasFluxoTab />}
+      </div>
+    </>
+  );
+
+  if (embedMode) {
+    return <div className="space-y-4">{renderContent()}</div>;
+  }
+
   return (
     <div className="relative min-h-screen">
       {/* Background Exclusivo do Módulo (35% Opacidade Homologado) */}
@@ -250,52 +307,7 @@ export const PatioLogisticaModuleView: React.FC = () => {
           backgroundImage="/movimentacao_carga_bg.jpg?v=1"
         />
 
-        {/* Abas do Módulo */}
-        <ModuleTabs
-          tabs={tabsConfig}
-          activeTab={activeTab}
-          onChange={tabId => {
-            setActiveTab(tabId as any);
-            setVeiculoPreSelecionado(null);
-          }}
-          themeColor="teal"
-        />
-
-        {/* Conteúdo da Aba Ativa */}
-        <div>
-          {activeTab === 'patio' && (
-            <PatioGestaoTab
-              veiculos={veiculos}
-              motoristasHistorico={motoristas}
-              onAdicionarVeiculo={handleAdicionarVeiculo}
-              onAtualizarVeiculo={handleAtualizarVeiculo}
-              onRemoverVeiculo={handleRemoverVeiculo}
-              onRegistrarMotorista={handleRegistrarMotorista}
-              onNavegarParaChecklist={handleNavegarParaChecklist}
-            />
-          )}
-
-          {activeTab === 'checklists' && (
-            <ChecklistsAcessoTab
-              veiculos={veiculos}
-              checklistsSalvos={checklists}
-              acessoAtivo={acessoChecklist}
-              onSelecionarAcesso={setAcessoChecklist}
-              onSalvarChecklist={handleSalvarChecklist}
-              veiculoPreSelecionado={veiculoPreSelecionado}
-            />
-          )}
-
-          {activeTab === 'documentacao' && (
-            <DocumentacaoEmbarqueTab
-              documentos={documentos}
-              onSalvarDocumento={handleSalvarDocumento}
-              onExcluirDocumento={handleExcluirDocumento}
-            />
-          )}
-
-          {activeTab === 'regras' && <RegrasFluxoTab />}
-        </div>
+        {renderContent()}
       </ModuleContainer>
     </div>
   );

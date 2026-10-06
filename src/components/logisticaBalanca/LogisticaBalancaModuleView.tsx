@@ -18,8 +18,9 @@ import { ControleLotesTab } from './tabs/ControleLotesTab';
 
 // Modais
 import { NovoControleLoteModal } from './components/NovoControleLoteModal';
+import { PatioLogisticaModuleView } from '../patioLogistica/PatioLogisticaModuleView';
 
-export type BalancaTabKey = 'logistica_balanca' | 'controle_lotes';
+export type BalancaTabKey = 'logistica_balanca' | 'controle_lotes' | 'patio_logistica';
 
 export const LogisticaBalancaModuleView: React.FC = () => {
   const { notify } = useNotify();
@@ -86,6 +87,7 @@ export const LogisticaBalancaModuleView: React.FC = () => {
   const tabs: TabItem[] = [
     { id: 'logistica_balanca', label: 'Logística Balança', icon: Truck },
     { id: 'controle_lotes', label: 'Controle de Lotes', icon: Scale, badge: records.length },
+    { id: 'patio_logistica', label: 'Pátio e Logística (CapriFlow)', icon: Truck },
   ];
 
   return (
@@ -141,6 +143,10 @@ export const LogisticaBalancaModuleView: React.FC = () => {
               onDeleteRecord={handleDeleteRecord}
               isLoading={isLoading}
             />
+          )}
+
+          {activeTab === 'patio_logistica' && (
+            <PatioLogisticaModuleView embedMode />
           )}
         </div>
       </ModuleContainer>

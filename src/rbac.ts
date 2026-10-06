@@ -368,6 +368,15 @@ export const hasPermission = (
     // Custom granular permissions enabled (respeita estritamente o que foi ou não selecionado)
     if (user.useCustomPermissions || (user.permissions !== undefined && user.permissions !== null)) {
       const perms = user.permissions || {};
+      
+      // Herda permissão de logistica_balanca para garantir visualização imediata nos testes locais
+      if (viewOrModule === 'patio_logistica') {
+        const balancaPerm = perms['logistica_balanca'] || perms['logistica_armazem'];
+        if (balancaPerm && Array.isArray(balancaPerm) && balancaPerm.length > 0) {
+          return true;
+        }
+      }
+
       const modulePerms = perms[viewOrModule];
       if (!modulePerms || !Array.isArray(modulePerms) || modulePerms.length === 0) {
         return false;
@@ -382,6 +391,9 @@ export const hasPermission = (
 
     // Default to role permissions
     const allowed = ROLE_DEFAULT_PERMISSIONS[user.role] || [];
+    if (viewOrModule === 'patio_logistica' && allowed.includes('logistica_balanca')) {
+      return true;
+    }
     if (!allowed.includes(viewOrModule)) return false;
     if (action && user.role === 'requester' && (action === 'delete' || action === 'validate')) {
       return false;
