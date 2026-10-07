@@ -43,6 +43,8 @@ const ETAPAS_ORDEM: StatusEtapaPatio[] = [
   'Finalizado'
 ];
 
+export type FiltroEtapaPill = 'todos' | 'portaria' | 'logistica' | 'qualidade' | 'armazem' | 'balanca' | 'finalizados';
+
 export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
   veiculos,
   motoristasHistorico,
@@ -55,6 +57,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
   const [busca, setBusca] = useState('');
   const [filtroOperacao, setFiltroOperacao] = useState<string>('todos');
   const [filtroStatus, setFiltroStatus] = useState<string>('ativos');
+  const [filtroPill, setFiltroPill] = useState<FiltroEtapaPill>('todos');
   const [modalNovoAberto, setModalNovoAberto] = useState(false);
   const [fotoModal, setFotoModal] = useState<FotoEvidencia | null>(null);
   const [modalFotoVeiculoId, setModalFotoVeiculoId] = useState<string | null>(null);
@@ -245,12 +248,40 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
     return { total, ativos, bloqueados, naPortaria, emOperacao, liberados, finalizados };
   }, [veiculos]);
 
+  // Contagens por etapa para a barra de filtros
+  const contagensEtapas = useMemo(() => {
+    const portaria = veiculos.filter(v => v.status === 'Portaria').length;
+    const logistica = veiculos.filter(v => v.status === 'Liberação').length;
+    const qualidade = veiculos.filter(v => v.status === 'Qualidade').length;
+    const armazem = veiculos.filter(v => v.status === 'Armazém').length;
+    const balanca = veiculos.filter(v => v.status === 'Balança').length;
+    const finalizados = veiculos.filter(v => v.status === 'Finalizado').length;
+
+    return { portaria, logistica, qualidade, armazem, balanca, finalizados };
+  }, [veiculos]);
+
   // Filtragem da lista
   const veiculosFiltrados = useMemo(() => {
     return veiculos.filter(v => {
-      // Filtro de status
-      if (filtroStatus === 'ativos' && v.status === 'Finalizado') return false;
-      if (filtroStatus === 'finalizados' && v.status !== 'Finalizado') return false;
+      // Filtro pelas abas/pills de etapa
+      if (filtroPill === 'todos') {
+        if (filtroStatus === 'ativos' && v.status === 'Finalizado') return false;
+        if (filtroStatus === 'finalizados' && v.status !== 'Finalizado') return false;
+      } else if (filtroPill === 'portaria') {
+        if (v.status !== 'Portaria') return false;
+      } else if (filtroPill === 'logistica') {
+        if (v.status !== 'Liberação') return false;
+      } else if (filtroPill === 'qualidade') {
+        if (v.status !== 'Qualidade') return false;
+      } else if (filtroPill === 'armazem') {
+        if (v.status !== 'Armazém') return false;
+      } else if (filtroPill === 'balanca') {
+        if (v.status !== 'Balança') return false;
+      } else if (filtroPill === 'finalizados') {
+        if (v.status !== 'Finalizado') return false;
+      }
+
+      // Filtro de bloqueados (se selecionado via dropdown)
       if (filtroStatus === 'bloqueados' && (!v.bloqueado || v.status === 'Finalizado')) return false;
 
       // Filtro de operação
@@ -271,65 +302,132 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
 
       return true;
     });
-  }, [veiculos, filtroStatus, filtroOperacao, busca]);
+  }, [veiculos, filtroPill, filtroStatus, filtroOperacao, busca]);
 
   return (
     <div className="w-full min-w-0 space-y-6">
       {/* Top Banner Operacional & Métricas */}
       <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs">
+        <button
+          type="button"
+          onClick={() => {
+            setFiltroPill('todos');
+            setFiltroStatus('ativos');
+          }}
+          className={`bg-white dark:bg-slate-900 border text-left rounded-2xl p-4 shadow-xs transition-all cursor-pointer ${
+            filtroPill === 'todos' && filtroStatus === 'ativos'
+              ? 'border-teal-500 ring-2 ring-teal-500/20'
+              : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+          }`}
+        >
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total no Pátio</span>
           <div className="flex items-baseline justify-between mt-2">
             <span className="text-3xl font-black text-slate-900 dark:text-white">{stats.ativos}</span>
             <Truck className="text-teal-600 dark:text-teal-400" size={22} />
           </div>
           <span className="text-xs text-slate-400 mt-1 block">Veículos em trânsito</span>
-        </div>
+        </button>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs">
+        <button
+          type="button"
+          onClick={() => {
+            setFiltroPill('portaria');
+            setFiltroStatus('ativos');
+          }}
+          className={`bg-white dark:bg-slate-900 border text-left rounded-2xl p-4 shadow-xs transition-all cursor-pointer ${
+            filtroPill === 'portaria'
+              ? 'border-amber-500 ring-2 ring-amber-500/20'
+              : 'border-slate-200 dark:border-slate-800 hover:border-amber-300 dark:hover:border-amber-900/60'
+          }`}
+        >
           <span className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Na Portaria</span>
           <div className="flex items-baseline justify-between mt-2">
             <span className="text-3xl font-black text-amber-600 dark:text-amber-400">{stats.naPortaria}</span>
             <Clock className="text-amber-500" size={22} />
           </div>
           <span className="text-xs text-slate-400 mt-1 block">Aguardando checklist</span>
-        </div>
+        </button>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs">
+        <button
+          type="button"
+          onClick={() => {
+            setFiltroPill('armazem');
+            setFiltroStatus('ativos');
+          }}
+          className={`bg-white dark:bg-slate-900 border text-left rounded-2xl p-4 shadow-xs transition-all cursor-pointer ${
+            filtroPill === 'armazem' || filtroPill === 'balanca'
+              ? 'border-sky-500 ring-2 ring-sky-500/20'
+              : 'border-slate-200 dark:border-slate-800 hover:border-sky-300 dark:hover:border-sky-900/60'
+          }`}
+        >
           <span className="text-[11px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">Em Operação</span>
           <div className="flex items-baseline justify-between mt-2">
             <span className="text-3xl font-black text-sky-600 dark:text-sky-400">{stats.emOperacao}</span>
             <RefreshCw className="text-sky-500" size={22} />
           </div>
           <span className="text-xs text-slate-400 mt-1 block">Docas & Balança</span>
-        </div>
+        </button>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs">
+        <button
+          type="button"
+          onClick={() => {
+            setFiltroPill('logistica');
+            setFiltroStatus('ativos');
+          }}
+          className={`bg-white dark:bg-slate-900 border text-left rounded-2xl p-4 shadow-xs transition-all cursor-pointer ${
+            filtroPill === 'logistica'
+              ? 'border-emerald-500 ring-2 ring-emerald-500/20'
+              : 'border-slate-200 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-900/60'
+          }`}
+        >
           <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Prontos / Liberação</span>
           <div className="flex items-baseline justify-between mt-2">
             <span className="text-3xl font-black text-emerald-600 dark:text-emerald-400">{stats.liberados}</span>
             <CheckCircle2 className="text-emerald-500" size={22} />
           </div>
           <span className="text-xs text-slate-400 mt-1 block">Aguardando saída</span>
-        </div>
+        </button>
 
-        <div className={`bg-white dark:bg-slate-900 border rounded-2xl p-4 shadow-xs ${stats.bloqueados > 0 ? 'border-rose-300 dark:border-rose-900/60 bg-rose-50/30' : 'border-slate-200 dark:border-slate-800'}`}>
+        <button
+          type="button"
+          onClick={() => {
+            setFiltroStatus('bloqueados');
+          }}
+          className={`border text-left rounded-2xl p-4 shadow-xs transition-all cursor-pointer ${
+            filtroStatus === 'bloqueados'
+              ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/40 dark:bg-rose-950/30'
+              : stats.bloqueados > 0
+              ? 'border-rose-300 dark:border-rose-900/60 bg-rose-50/30 dark:bg-slate-900 hover:border-rose-400'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300'
+          }`}
+        >
           <span className="text-[11px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">Bloqueados</span>
           <div className="flex items-baseline justify-between mt-2">
             <span className="text-3xl font-black text-rose-600 dark:text-rose-400">{stats.bloqueados}</span>
             <ShieldAlert className="text-rose-500" size={22} />
           </div>
           <span className="text-xs text-rose-500/80 mt-1 block">Com travas operacionais</span>
-        </div>
+        </button>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs">
+        <button
+          type="button"
+          onClick={() => {
+            setFiltroPill('finalizados');
+            setFiltroStatus('finalizados');
+          }}
+          className={`bg-white dark:bg-slate-900 border text-left rounded-2xl p-4 shadow-xs transition-all cursor-pointer ${
+            filtroPill === 'finalizados' || filtroStatus === 'finalizados'
+              ? 'border-slate-600 dark:border-slate-400 ring-2 ring-slate-400/20'
+              : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+          }`}
+        >
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Finalizados</span>
           <div className="flex items-baseline justify-between mt-2">
             <span className="text-3xl font-black text-slate-700 dark:text-slate-300">{stats.finalizados}</span>
             <CheckCircle2 className="text-slate-400" size={22} />
           </div>
           <span className="text-xs text-slate-400 mt-1 block">Cargas concluídas</span>
-        </div>
+        </button>
       </div>
 
       {/* Barra de Filtros e Ações */}
@@ -360,7 +458,12 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
 
           <select
             value={filtroStatus}
-            onChange={e => setFiltroStatus(e.target.value)}
+            onChange={e => {
+              const val = e.target.value;
+              setFiltroStatus(val);
+              if (val === 'ativos') setFiltroPill('todos');
+              if (val === 'finalizados') setFiltroPill('finalizados');
+            }}
             className="py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500"
           >
             <option value="ativos">Apenas Ativos no Pátio</option>
@@ -377,6 +480,84 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
         >
           <Plus size={18} />
           Nova Entrada no Pátio
+        </button>
+      </div>
+
+      {/* Barra de Abas / Filtros por Etapa (Padrão Homologado CapriFlow) */}
+      <div className="bg-slate-900/60 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-2.5 shadow-xs flex items-center gap-2 overflow-x-auto scrollbar-thin">
+        <button
+          type="button"
+          onClick={() => {
+            setFiltroPill('todos');
+            if (filtroStatus === 'finalizados' || filtroStatus === 'bloqueados') setFiltroStatus('ativos');
+          }}
+          className={`px-4 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer shrink-0 ${
+            filtroPill === 'todos' && filtroStatus !== 'bloqueados'
+              ? 'bg-[#4a2434] text-white border border-[#753b52] shadow-xs'
+              : 'bg-slate-100 dark:bg-[#151720]/80 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800/90 hover:border-slate-300 dark:hover:border-slate-700'
+          }`}
+        >
+          Pátio inteiro
+        </button>
+
+        {[
+          { id: 'portaria' as const, label: 'Portaria', count: contagensEtapas.portaria },
+          { id: 'logistica' as const, label: 'Logística', count: contagensEtapas.logistica },
+          { id: 'qualidade' as const, label: 'Qualidade', count: contagensEtapas.qualidade },
+          { id: 'armazem' as const, label: 'Armazém', count: contagensEtapas.armazem },
+          { id: 'balanca' as const, label: 'Balança', count: contagensEtapas.balanca }
+        ].map(item => {
+          const isAtivo = filtroPill === item.id && filtroStatus !== 'bloqueados';
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setFiltroPill(item.id);
+                if (filtroStatus === 'finalizados' || filtroStatus === 'bloqueados') setFiltroStatus('ativos');
+              }}
+              className={`px-3.5 py-2 rounded-xl text-sm font-semibold transition-all inline-flex items-center gap-2 cursor-pointer shrink-0 ${
+                isAtivo
+                  ? 'bg-[#4a2434] text-white border border-[#753b52] shadow-xs'
+                  : 'bg-slate-100 dark:bg-[#151720]/80 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800/90 hover:border-slate-300 dark:hover:border-slate-700'
+              }`}
+            >
+              <span>{item.label}</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+                  isAtivo
+                    ? 'bg-white/20 text-white'
+                    : 'bg-slate-200 dark:bg-[#282b3a] text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700/80'
+                }`}
+              >
+                {item.count}
+              </span>
+            </button>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={() => {
+            setFiltroPill('finalizados');
+            setFiltroStatus('finalizados');
+          }}
+          className={`px-3.5 py-2 rounded-xl text-sm font-semibold transition-all inline-flex items-center gap-2 cursor-pointer shrink-0 ${
+            filtroPill === 'finalizados'
+              ? 'border-2 border-emerald-500 bg-emerald-700/40 text-emerald-100 font-bold shadow-xs shadow-emerald-500/20'
+              : 'border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-950/40'
+          }`}
+        >
+          <span className="font-bold">✓ Finalizados</span>
+          <span
+            className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+              filtroPill === 'finalizados'
+                ? 'bg-emerald-500/30 text-emerald-100'
+                : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40'
+            }`}
+          >
+            {contagensEtapas.finalizados}
+          </span>
         </button>
       </div>
 
