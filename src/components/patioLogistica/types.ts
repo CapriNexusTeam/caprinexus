@@ -95,6 +95,7 @@ export interface RegistroChecklistAcesso {
 
 export interface DocumentacaoEmbarque {
   id: string;
+  status?: 'rascunho' | 'finalizado';
   movementType: 'Entry / Entrada' | 'Exit / Saída';
   contract: string;
   reference: string;

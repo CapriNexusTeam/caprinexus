@@ -196,7 +196,13 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
   };
 
   const handleSalvarDocumento = (doc: DocumentacaoEmbarque) => {
-    setDocumentos(prev => [doc, ...prev]);
+    setDocumentos(prev => {
+      const existe = prev.some(d => d.id === doc.id);
+      if (existe) {
+        return prev.map(d => (d.id === doc.id ? doc : d));
+      }
+      return [doc, ...prev];
+    });
   };
 
   const handleExcluirDocumento = (id: string) => {

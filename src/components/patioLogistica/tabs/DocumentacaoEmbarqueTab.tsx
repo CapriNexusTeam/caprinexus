@@ -27,7 +27,10 @@ import {
   Copy,
   ExternalLink,
   Send,
-  Share2
+  Share2,
+  FolderOpen,
+  FolderArchive,
+  BookmarkCheck
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { useData } from '../../../context/DataContext';
@@ -161,6 +164,11 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
   const [textoEasy, setTextoEasy] = useState('');
   const [mensagemImportacao, setMensagemImportacao] = useState('');
   const [modalImpressao, setModalImpressao] = useState<DocumentacaoEmbarque | null>(null);
+
+  // Estados para Gestão de Salvos (Rascunhos e Finalizados)
+  const [abaSalvosAtiva, setAbaSalvosAtiva] = useState<'rascunhos' | 'finalizados'>('rascunhos');
+  const [docEmEdicaoId, setDocEmEdicaoId] = useState<string | null>(null);
+  const [statusEmEdicao, setStatusEmEdicao] = useState<'rascunho' | 'finalizado'>('rascunho');
 
   // Estados de importação de PDF
   const [pdfCarregando, setPdfCarregando] = useState(false);
@@ -306,7 +314,8 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
 
   // Helper para montar um DocumentacaoEmbarque a partir do formulário atual
   const getDocumentoAtualForm = (): DocumentacaoEmbarque => ({
-    id: `doc_${Date.now()}`,
+    id: docEmEdicaoId || `doc_${Date.now()}`,
+    status: statusEmEdicao,
     movementType,
     contract,
     reference,
@@ -746,16 +755,97 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
     });
   };
 
-  // Salvar Documentação de Embarque
-  const handleSalvar = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!container.trim()) {
-      alert('Informe o número do contêiner.');
+  // Formatar data para exibição amigável DD/MM/AAAA
+  const formatarDataBr = (dataIso?: string) => {
+    if (!dataIso) return '';
+    if (dataIso.includes('/')) return dataIso;
+    const parts = dataIso.split('-');
+    if (parts.length === 3) {
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+    return dataIso;
+  };
+
+  // Carregar documento salvo no formulário (Open / Abrir)
+  const handleAbrirDocumento = (doc: DocumentacaoEmbarque) => {
+    setDocEmEdicaoId(doc.id);
+    setStatusEmEdicao(doc.status || 'rascunho');
+    setMovementType(doc.movementType || 'Exit / Saída');
+    setContract(doc.contract || '');
+    setReference(doc.reference || '');
+    setBooking(doc.booking || '');
+    setVessel(doc.vessel || '');
+    setDestination(doc.destination || '');
+    setOic(doc.oic || '');
+    setContainer(doc.container || '');
+    setTemporarySeal(doc.temporarySeal || '');
+    setFinalSeal(doc.finalSeal || '');
+    setTruck(doc.truck || '');
+    setTrailer(doc.trailer || '');
+    setQuantity(doc.quantity !== undefined && doc.quantity !== null ? doc.quantity : '');
+    setUnit(doc.unit || 'Bags / Sacas');
+    setNetWeight(doc.netWeight !== undefined && doc.netWeight !== null ? doc.netWeight : '');
+    setCarrier(doc.carrier || '');
+    setDriver(doc.driver || '');
+    setLocation(doc.location || 'Ourinhos - SP');
+    setDate(doc.date || new Date().toISOString().slice(0, 10));
+    setCustomerEmail(doc.customerEmail || '');
+    setRespostasContainer(doc.containerChecklist || {});
+    setComments(doc.comments || '');
+    if (doc.checkerName) setCheckerName(doc.checkerName);
+    if (doc.driverSignName) setDriverSignName(doc.driverSignName);
+    setFotos(doc.photos || []);
+
+    const nomeRef = doc.contract || doc.reference || doc.container || 'Embarque';
+    mostrarToast(`📂 Embarque "${nomeRef}" aberto no formulário!`);
+
+    const elForm = document.getElementById('form-documentacao-embarque');
+    if (elForm) {
+      elForm.scrollIntoView({ behavior: 'smooth' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  // Limpar formulário para iniciar um novo embarque do zero
+  const handleLimparFormulario = () => {
+    setDocEmEdicaoId(null);
+    setStatusEmEdicao('rascunho');
+    setContract('');
+    setReference('');
+    setBooking('');
+    setVessel('');
+    setDestination('');
+    setOic('');
+    setContainer('');
+    setTemporarySeal('');
+    setFinalSeal('');
+    setTruck('');
+    setTrailer('');
+    setQuantity('');
+    setNetWeight('');
+    setCarrier('');
+    setDriver('');
+    setCustomerEmail('');
+    setComments('');
+    setFotos([]);
+    setRespostasContainer({});
+    setDate(new Date().toISOString().slice(0, 10));
+    mostrarToast('Formulário limpo para novo embarque.');
+  };
+
+  // Salvar Documentação de Embarque (como Rascunho ou Finalizado)
+  const handleSalvarComStatus = (novoStatus: 'rascunho' | 'finalizado') => {
+    const identificador = container.trim() || contract.trim() || reference.trim() || booking.trim();
+    if (!identificador) {
+      alert('Por favor, informe ao menos o Contêiner, Contrato, Referência ou Reserva antes de salvar.');
       return;
     }
 
+    const docId = docEmEdicaoId || `doc_${Date.now()}`;
     const novoDoc: DocumentacaoEmbarque = {
-      id: `doc_${Date.now()}`,
+      id: docId,
+      status: novoStatus,
       movementType,
       contract: contract.trim(),
       reference: reference.trim(),
@@ -785,30 +875,34 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
     };
 
     onSalvarDocumento(novoDoc);
+    setDocEmEdicaoId(docId);
+    setStatusEmEdicao(novoStatus);
 
-    // Limpar formulário
-    setContract('');
-    setReference('');
-    setBooking('');
-    setVessel('');
-    setDestination('');
-    setOic('');
-    setContainer('');
-    setTemporarySeal('');
-    setFinalSeal('');
-    setTruck('');
-    setTrailer('');
-    setQuantity('');
-    setNetWeight('');
-    setCarrier('');
-    setDriver('');
-    setCustomerEmail('');
-    setComments('');
-    setFotos([]);
-    setRespostasContainer({});
-    setMensagemImportacao('Documentação de embarque salva com sucesso no armazenamento local!');
-    setTimeout(() => setMensagemImportacao(''), 5000);
+    if (novoStatus === 'rascunho') {
+      setAbaSalvosAtiva('rascunhos');
+      mostrarToast('💾 Rascunho salvo com sucesso na aba Rascunhos!');
+    } else {
+      setAbaSalvosAtiva('finalizados');
+      mostrarToast('✓ Embarque finalizado com sucesso na aba Finalizados!');
+    }
   };
+
+  // Submissão padrão do formulário finaliza o documento
+  const handleSalvar = (e: React.FormEvent) => {
+    e.preventDefault();
+    handleSalvarComStatus('finalizado');
+  };
+
+  // Listas filtradas de Documentos Salvos
+  const docsRascunhos = React.useMemo(() => {
+    return (documentos || []).filter(d => (d.status || 'rascunho') === 'rascunho');
+  }, [documentos]);
+
+  const docsFinalizados = React.useMemo(() => {
+    return (documentos || []).filter(d => d.status === 'finalizado');
+  }, [documentos]);
+
+  const docsAtuais = abaSalvosAtiva === 'rascunhos' ? docsRascunhos : docsFinalizados;
 
   return (
     <div className="space-y-6">
@@ -853,6 +947,19 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const el = document.getElementById('secao-salvos-embarque');
+              if (el) el.scrollIntoView({ behavior: 'smooth' });
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-purple-50 dark:bg-purple-950/60 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 text-xs font-black hover:bg-purple-100 transition cursor-pointer"
+            title="Ir para a seção de Rascunhos e Finalizados Salvos"
+          >
+            <FolderArchive size={15} />
+            Salvos <small className="font-normal opacity-80">({documentos.length})</small>
+          </button>
+
           <button
             type="button"
             onClick={() => handleExportarPdfOficial()}
@@ -1194,8 +1301,34 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
         </div>
       )}
 
+      {/* BANNER DE EDIÇÃO DE DOCUMENTO ABERTO */}
+      {docEmEdicaoId && (
+        <div className="bg-pink-500/10 dark:bg-pink-950/40 border border-pink-500/30 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-center gap-3">
+            <span className="w-2.5 h-2.5 rounded-full bg-pink-500 animate-pulse"></span>
+            <div>
+              <p className="text-xs font-bold text-pink-700 dark:text-pink-300">
+                Você está editando o documento salvo:{' '}
+                <strong className="underline font-mono">{contract || reference || container || 'Embarque'}</strong>
+              </p>
+              <p className="text-[11px] text-pink-600/80 dark:text-pink-400/80">
+                Status atual: <span className="uppercase font-bold tracking-wider">{statusEmEdicao}</span>
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleLimparFormulario}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer self-start sm:self-auto shadow-xs active:scale-95"
+            title="Limpar formulário e iniciar um novo embarque"
+          >
+            ➕ Iniciar Novo Embarque (Limpar)
+          </button>
+        </div>
+      )}
+
       {/* FORMULÁRIO PRINCIPAL DE DOCUMENTAÇÃO */}
-      <form onSubmit={handleSalvar} className="space-y-6">
+      <form id="form-documentacao-embarque" onSubmit={handleSalvar} className="space-y-6">
         {/* SEÇÃO 01: SHIPMENT DATA / DADOS DO EMBARQUE */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xs space-y-6">
           <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
@@ -1792,103 +1925,200 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
             </button>
 
             <button
-              type="submit"
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black shadow-md transition cursor-pointer"
+              type="button"
+              onClick={() => handleSalvarComStatus('rascunho')}
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#342436] hover:bg-[#453047] text-pink-200 border border-pink-900/40 text-xs font-bold shadow-xs transition cursor-pointer active:scale-95"
+              title="Salvar alterações como Rascunho na aba Rascunhos"
+            >
+              <FileText size={15} className="text-pink-400" />
+              Salvar Rascunho
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSalvarComStatus('finalizado')}
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-md transition cursor-pointer active:scale-95"
+              title="Finalizar este embarque e mover para a aba Finalizados"
             >
               <CheckCircle2 size={16} />
-              Salvar Documento
+              Finalizar Embarque
             </button>
           </div>
         </div>
       </form>
 
-      {/* DOCUMENTAÇÕES SALVAS LOCALMENTE */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xs space-y-4">
-        <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-          <FileCheck size={18} className="text-teal-600" />
-          Documentações Registradas ({documentos.length})
-        </h3>
+      {/* SEÇÃO DE SALVOS: RASCUNHOS E FINALIZADOS */}
+      <div id="secao-salvos-embarque" className="bg-[#1b1422] dark:bg-[#130d1a] border border-[#36233a] dark:border-pink-950/40 rounded-3xl p-6 shadow-xl space-y-5 text-white">
+        {/* Abas Rascunhos / Finalizados com Estilo CapriFlow */}
+        <div className="flex items-center gap-8 border-b border-white/10 dark:border-pink-950/50 pb-2 text-sm">
+          <button
+            type="button"
+            onClick={() => setAbaSalvosAtiva('rascunhos')}
+            className={`relative pb-2 transition cursor-pointer flex items-center gap-2 ${
+              abaSalvosAtiva === 'rascunhos'
+                ? 'text-pink-500 font-bold'
+                : 'text-slate-400 hover:text-slate-200 font-semibold'
+            }`}
+          >
+            <span>Rascunhos</span>
+            {docsRascunhos.length > 0 && (
+              <span className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
+                abaSalvosAtiva === 'rascunhos' ? 'bg-pink-500/20 text-pink-300' : 'bg-white/10 text-slate-400'
+              }`}>
+                {docsRascunhos.length}
+              </span>
+            )}
+            {abaSalvosAtiva === 'rascunhos' && (
+              <span className="absolute -bottom-[9px] left-0 right-0 h-0.5 bg-pink-500 rounded-full" />
+            )}
+          </button>
 
-        {documentos.length === 0 ? (
-          <p className="text-xs text-slate-400 py-6 text-center">
-            Nenhum documento de embarque registrado localmente.
-          </p>
+          <button
+            type="button"
+            onClick={() => setAbaSalvosAtiva('finalizados')}
+            className={`relative pb-2 transition cursor-pointer flex items-center gap-2 ${
+              abaSalvosAtiva === 'finalizados'
+                ? 'text-pink-500 font-bold'
+                : 'text-slate-400 hover:text-slate-200 font-semibold'
+            }`}
+          >
+            <span>Finalizados</span>
+            {docsFinalizados.length > 0 && (
+              <span className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
+                abaSalvosAtiva === 'finalizados' ? 'bg-pink-500/20 text-pink-300' : 'bg-white/10 text-slate-400'
+              }`}>
+                {docsFinalizados.length}
+              </span>
+            )}
+            {abaSalvosAtiva === 'finalizados' && (
+              <span className="absolute -bottom-[9px] left-0 right-0 h-0.5 bg-pink-500 rounded-full" />
+            )}
+          </button>
+        </div>
+
+        {/* Lista de Registros Salvos */}
+        {docsAtuais.length === 0 ? (
+          <div className="py-12 text-center text-slate-400 text-xs">
+            Nenhum documento {abaSalvosAtiva === 'rascunhos' ? 'em rascunho' : 'finalizado'} no momento.
+          </div>
         ) : (
           <div className="space-y-3">
-            {documentos.map(doc => (
-              <div
-                key={doc.id}
-                className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-teal-400 dark:hover:border-teal-600 flex flex-col md:flex-row md:items-center justify-between gap-4 transition"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-black text-sm text-teal-600 dark:text-teal-400">
-                      {doc.container || 'SEM CONTÊINER'}
-                    </span>
-                    <span className="text-[10px] font-bold bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
-                      {doc.movementType}
-                    </span>
-                    {doc.booking && (
-                      <span className="text-[10px] font-mono text-slate-500">
-                        Booking: {doc.booking}
+            {docsAtuais.map(doc => {
+              const tituloCard = doc.contract || doc.reference || doc.container || 'Sem Identificação';
+              const isRascunho = (doc.status || 'rascunho') === 'rascunho';
+
+              return (
+                <div
+                  key={doc.id}
+                  className={`rounded-2xl border p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition shadow-xs ${
+                    docEmEdicaoId === doc.id
+                      ? 'border-pink-500 bg-[#25192c] ring-1 ring-pink-500/30'
+                      : 'border-[#332238] dark:border-pink-950/40 bg-[#1c1424] hover:border-[#4d3054]'
+                  }`}
+                >
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="font-black text-white text-base tracking-tight truncate">
+                        {tituloCard}
+                      </h4>
+                      <span
+                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                          isRascunho
+                            ? 'bg-[#3d192c] text-[#f472b6] border border-[#501e38]'
+                            : 'bg-[#143224] text-[#4ade80] border border-[#1b4d35]'
+                        }`}
+                      >
+                        {isRascunho ? 'Rascunho' : 'Finalizado'}
                       </span>
-                    )}
-                    {doc.contract && (
-                      <span className="text-[10px] font-mono text-slate-500">
-                        Contrato: {doc.contract}
-                      </span>
-                    )}
+                      {docEmEdicaoId === doc.id && (
+                        <span className="text-[10px] font-bold text-amber-300 bg-amber-500/20 px-2 py-0.5 rounded-full border border-amber-500/30">
+                          ● Aberto no Formulário
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="text-xs text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1 font-normal">
+                      <span>Data {formatarDataBr(doc.date)}</span>
+                      <span>·</span>
+                      <span>{doc.movementType || 'Exit / Saída'}</span>
+                      {doc.reference && (
+                        <>
+                          <span>·</span>
+                          <span>Referência {doc.reference}</span>
+                        </>
+                      )}
+                      {doc.booking && (
+                        <>
+                          <span>·</span>
+                          <span>Reserva {doc.booking}</span>
+                        </>
+                      )}
+                      {doc.container && (
+                        <>
+                          <span>·</span>
+                          <span>Contêiner {doc.container}</span>
+                        </>
+                      )}
+                      {doc.photos && doc.photos.length > 0 && (
+                        <>
+                          <span>·</span>
+                          <span className="text-pink-400 font-semibold">{doc.photos.length} foto(s)</span>
+                        </>
+                      )}
+                    </p>
                   </div>
-                  <p className="text-xs text-slate-500 mt-1">
-                    Navio: <strong>{doc.vessel || 'N/A'}</strong> · Destino: <strong>{doc.destination || 'N/A'}</strong> · Qtd: <strong>{doc.quantity} {doc.unit}</strong> ({doc.netWeight} kg)
-                    {doc.photos && doc.photos.length > 0 && (
-                      <span className="ml-2 font-semibold text-rose-500">· {doc.photos.length} fotos</span>
-                    )}
-                  </p>
+
+                  <div className="flex items-center gap-2.5 shrink-0 self-end md:self-center">
+                    <button
+                      type="button"
+                      onClick={() => handleAbrirDocumento(doc)}
+                      className="px-5 py-2 rounded-xl bg-[#2e1d32] hover:bg-[#3d2743] text-pink-100 font-bold text-xs transition cursor-pointer active:scale-95 border border-pink-900/30 flex items-center gap-1.5 shadow-xs"
+                      title="Abrir este documento no formulário acima"
+                    >
+                      <FolderOpen size={14} className="text-pink-300" />
+                      <span>Open / Abrir</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`Deseja realmente excluir "${tituloCard}"?`)) {
+                          onExcluirDocumento(doc.id);
+                          if (docEmEdicaoId === doc.id) {
+                            handleLimparFormulario();
+                          }
+                        }
+                      }}
+                      className="px-5 py-2 rounded-xl bg-[#ffebee] hover:bg-[#ffcdd2] text-[#c62828] font-bold text-xs transition cursor-pointer active:scale-95 flex items-center gap-1.5 shadow-xs"
+                      title="Excluir este documento"
+                    >
+                      <Trash2 size={14} />
+                      <span>Excluir</span>
+                    </button>
+
+                    {/* Ações Rápidas de Exportação / Envio */}
+                    <button
+                      type="button"
+                      onClick={() => handleExportarPdfOficial(doc)}
+                      disabled={gerandoPdf}
+                      className="p-2 rounded-xl bg-[#2e1d32] hover:bg-[#3d2743] text-slate-300 hover:text-white transition cursor-pointer"
+                      title="Baixar PDF Oficial"
+                    >
+                      <Download size={14} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleAbrirModalOutlook(doc)}
+                      className="p-2 rounded-xl bg-indigo-900/60 hover:bg-indigo-800 text-indigo-200 transition cursor-pointer"
+                      title="Enviar p/ Outlook"
+                    >
+                      <Mail size={14} />
+                    </button>
+                  </div>
                 </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => handleExportarPdfOficial(doc)}
-                    disabled={gerandoPdf}
-                    className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 text-xs font-bold transition cursor-pointer flex items-center gap-1.5"
-                    title="Baixar PDF Oficial Padrão Capricornio (com Folha Timbrada e Páginas de Fotos)"
-                  >
-                    <Download size={15} />
-                    <span className="hidden sm:inline">Baixar PDF</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleAbrirModalOutlook(doc)}
-                    className="p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition cursor-pointer flex items-center gap-1.5"
-                    title="Enviar por E-mail (Outlook) com PDF e Assinatura Digital"
-                  >
-                    <Mail size={15} />
-                    <span className="hidden sm:inline">Outlook</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setModalImpressao(doc)}
-                    className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
-                    title="Visualizar documento em tela"
-                  >
-                    <Printer size={15} />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onExcluirDocumento(doc.id)}
-                    className="p-2.5 rounded-xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
-                    title="Excluir documento"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
