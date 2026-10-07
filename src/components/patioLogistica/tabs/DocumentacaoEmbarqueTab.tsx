@@ -681,16 +681,6 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
             Export PDF <small className="font-normal opacity-80">(Padrão Capricornio)</small>
           </button>
 
-          <button
-            type="button"
-            onClick={() => handleAbrirModalOutlook()}
-            disabled={gerandoPdf}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-xs transition cursor-pointer disabled:opacity-50"
-            title="Enviar e-mail para o Outlook com assunto, corpo e assinatura preparados"
-          >
-            <Mail size={15} />
-            Outlook <small className="font-normal opacity-80">(E-mail)</small>
-          </button>
 
           <button
             type="button"
