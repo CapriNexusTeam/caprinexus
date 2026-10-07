@@ -36,10 +36,13 @@ import {
   sanitizeFileName
 } from '../capriPdfGenerator';
 import {
+  getAllSignatures,
   getUserSignature,
+  saveUserSignature,
   prepareOutlookEmail,
   copySignatureToClipboard,
-  DEFAULT_OFFICIAL_SIGNATURE
+  DEFAULT_OFFICIAL_SIGNATURE,
+  UserSignatureRecord
 } from '../signatureService';
 import { DocumentacaoEmbarque, FotoEvidencia } from '../types';
 import { parseTextoEasy } from '../constants';
@@ -209,8 +212,40 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
   const [assinaturaCopiada, setAssinaturaCopiada] = useState(false);
   const [toastMensagem, setToastMensagem] = useState('');
 
-  // Assinatura digital ativa vinculada ao usuário logado ou benchmark oficial (Luis Henrique)
-  const assinaturaAtiva = getUserSignature(user?.email || user?.username);
+  // Gestão Dinâmica de Assinaturas (qualquer operador pode subir e selecionar sua própria assinatura)
+  const [assinaturasMap, setAssinaturasMap] = useState<Record<string, UserSignatureRecord>>(() => getAllSignatures());
+  const [selectedSigKey, setSelectedSigKey] = useState<string>(() => {
+    const userKey = (user?.email || user?.username || 'luis.santos@capricorniocoffees.com.br').toLowerCase();
+    const map = getAllSignatures();
+    return map[userKey] ? userKey : 'luis.santos@capricorniocoffees.com.br';
+  });
+
+  const assinaturaAtiva = assinaturasMap[selectedSigKey] || getUserSignature(selectedSigKey);
+
+  const handleUploadAssinaturaModal = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      alert('Selecione uma imagem válida (PNG ou JPEG).');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const dataUrl = ev.target?.result as string;
+      if (dataUrl) {
+        const userIdentifier = (user?.email || user?.username || `usuario_${Date.now()}`).toLowerCase();
+        const nomePessoa = user?.username || user?.email || 'Minha Assinatura';
+        const cargoPessoa = user?.cargo || user?.specialty || 'Logística & Exportação';
+        saveUserSignature(userIdentifier, dataUrl, nomePessoa, cargoPessoa);
+        const novoMapa = getAllSignatures();
+        setAssinaturasMap(novoMapa);
+        setSelectedSigKey(userIdentifier);
+        mostrarToast(`✓ Assinatura digital cadastrada com sucesso para ${nomePessoa}!`);
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
 
   const mostrarToast = (msg: string) => {
     setToastMensagem(msg);
@@ -1766,16 +1801,46 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
               </p>
             </div>
 
-            {/* Card de Assinatura Digital do Usuário */}
+            {/* Card de Assinatura Digital do Usuário (Permite a cada um colocar a sua) */}
             <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-950/40 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 uppercase tracking-wider">
-                  <FileCheck size={14} className="text-rose-500" />
-                  Assinatura Digital Vinculada
-                </span>
-                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                  <Check size={13} /> Pronta para o Outlook
-                </span>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2 border-b border-slate-200/80 dark:border-slate-800">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 uppercase tracking-wider">
+                    <FileCheck size={14} className="text-rose-500" />
+                    Assinatura Digital Vinculada
+                  </span>
+
+                  {/* Seletor de Assinatura para qualquer colaborador escolher a sua */}
+                  <select
+                    value={selectedSigKey}
+                    onChange={(e) => setSelectedSigKey(e.target.value)}
+                    className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-indigo-500 max-w-[220px]"
+                    title="Selecione qual assinatura utilizar"
+                  >
+                    {Object.entries(assinaturasMap).map(([key, sig]) => (
+                      <option key={key} value={key}>
+                        {sig.fullName} {sig.roleDescription ? `(${sig.roleDescription})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs cursor-pointer transition active:scale-95">
+                    <Upload size={13} />
+                    <span>Subir Minha Assinatura</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={handleUploadAssinaturaModal}
+                      className="hidden"
+                    />
+                  </label>
+
+                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                    <Check size={13} /> Pronta p/ Outlook
+                  </span>
+                </div>
               </div>
 
               {/* Preview da Imagem da Assinatura */}
