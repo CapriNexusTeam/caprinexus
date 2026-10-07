@@ -12,7 +12,8 @@ import {
   Check, 
   Layers,
   Crown,
-  KeyRound
+  KeyRound,
+  Wrench
 } from 'lucide-react';
 import { Card, Spinner } from '../../ui';
 import { AppUser, UserRole, UserPermissions, PermissionAction } from '../../../types';
@@ -28,21 +29,13 @@ export interface UserEditModalProps {
 
 const BASE_ACTIONS: { id: PermissionAction; label: string }[] = [
   { id: 'view', label: 'Visualizar' },
-  { id: 'create', label: 'Criar' },
-  { id: 'edit', label: 'Editar' },
-  { id: 'delete', label: 'Excluir' },
 ];
 
 const getModuleActions = (modId: string): { id: PermissionAction; label: string }[] => {
   if (modId === 'horas_extras') {
     return [
-      ...BASE_ACTIONS,
-      { id: 'validate', label: 'Validar (RH)' }
-    ];
-  }
-  if (modId === 'dashboard') {
-    return [
-      { id: 'view', label: 'Visualizar' }
+      { id: 'view', label: 'Visualizar' },
+      { id: 'validate', label: 'Validar' }
     ];
   }
   return BASE_ACTIONS;
@@ -66,11 +59,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
     const defaults: UserPermissions = {};
     const allowedModules = ROLE_DEFAULT_PERMISSIONS[r] || [];
     allowedModules.forEach((mod) => {
-      if (mod === 'dashboard') {
-        defaults[mod] = ['view'];
-        return;
-      }
-      const actions: PermissionAction[] = ['view', 'create', 'edit', 'delete'];
+      const actions: PermissionAction[] = ['view'];
       if (mod === 'horas_extras' && r === 'admin') {
         actions.push('validate');
       }
@@ -190,11 +179,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
   const handleSelectAllModules = () => {
     const all: UserPermissions = {};
     SYSTEM_MODULES.forEach((m) => {
-      if (m.id === 'dashboard') {
-        all[m.id] = ['view'];
-        return;
-      }
-      const actions: PermissionAction[] = ['view', 'create', 'edit', 'delete'];
+      const actions: PermissionAction[] = ['view'];
       if (m.id === 'horas_extras') {
         actions.push('validate');
       }
@@ -469,21 +454,21 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                       </button>
                     </div>
 
-                    <div className={`grid gap-1.5 ${isHe ? 'grid-cols-2 sm:grid-cols-5' : mod.id === 'dashboard' ? 'grid-cols-1' : 'grid-cols-4'}`}>
+                    <div className={`grid gap-1.5 ${isHe ? 'grid-cols-2' : 'grid-cols-1'}`}>
                       {moduleActions.map((action) => {
                         const isChecked = modulePerms.includes(action.id);
                         const isValidate = action.id === 'validate';
                         return (
                           <label
                             key={action.id}
-                            className={`flex flex-col items-center justify-center p-1.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-all ${
+                            className={`flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-bold cursor-pointer transition-all ${
                               isChecked
                                 ? isValidate
                                   ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200 shadow-xs'
                                   : 'bg-amber-500/15 border-amber-500/40 text-amber-200'
                                 : 'bg-slate-900/60 border-slate-800 text-slate-500 hover:border-slate-700'
                             }`}
-                            title={isValidate ? 'Permissão estrita para validar e aprovar horas extras pelo setor de RH' : undefined}
+                            title={isValidate ? 'Permissão específica para validar e homologar horas extras' : undefined}
                           >
                             <input
                               type="checkbox"
@@ -491,12 +476,14 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                               onChange={() => handlePermissionChange(mod.id, action.id)}
                               className="sr-only"
                             />
-                            <span className="flex items-center gap-1">
-                              {isValidate && <ShieldCheck size={11} className={isChecked ? 'text-emerald-400' : 'text-slate-500'} />}
+                            <span className="flex items-center gap-1.5">
+                              {isValidate && <ShieldCheck size={13} className={isChecked ? 'text-emerald-400' : 'text-slate-500'} />}
                               {action.label}
                             </span>
-                            {isChecked && (
-                              <Check size={11} className={`mt-0.5 ${isValidate ? 'text-emerald-400' : 'text-amber-400'}`} />
+                            {isChecked ? (
+                              <Check size={13} className={isValidate ? 'text-emerald-400' : 'text-amber-400'} />
+                            ) : (
+                              <Square size={13} className="text-slate-600" />
                             )}
                           </label>
                         );
@@ -509,10 +496,17 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                       </p>
                     )}
 
+                    {mod.id === 'em_revisao' && (
+                      <p className="text-[10px] text-slate-400 mt-2 flex items-center gap-1">
+                        <Wrench size={10} className="text-amber-400" />
+                        <span className="text-amber-400/90 font-medium">Módulo Em Revisão:</span> concede acesso ao painel de triagem e recebimento de módulos sob revisão.
+                      </p>
+                    )}
+
                     {isHe && (
                       <p className="text-[10px] text-slate-400 mt-2 flex items-center gap-1">
                         <Lock size={10} className="text-emerald-400" />
-                        <span className="text-emerald-400/90 font-semibold">Apenas quem tiver a opção "Validar (RH)" ativada</span> conseguirá validar os lançamentos de horas extras no sistema.
+                        <span className="text-emerald-400/90 font-semibold">Apenas quem tiver a opção "Validar" ativada</span> conseguirá validar os lançamentos de horas extras no sistema.
                       </p>
                     )}
                   </div>

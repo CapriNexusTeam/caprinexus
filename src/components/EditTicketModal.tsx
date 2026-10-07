@@ -172,11 +172,11 @@ const EditTicketModal: React.FC<EditTicketModalProps> = ({ isOpen, onClose, tick
 
     const handleDelete = async () => {
         if (!canDelete) return;
-        if (window.confirm(`Tem certeza que deseja mover a OS-${String(ticket.ticketNumber).padStart(4, '0')} para a lixeira?`)) {
+        if (window.confirm(`Tem certeza que deseja excluir definitivamente a OS-${String(ticket.ticketNumber).padStart(4, '0')} do banco de dados?\n\nEsta ação é irreversível.`)) {
             setIsSaving(true);
             try {
                 await deleteTicket(ticket.id);
-                logAction('delete_ticket', { ticketId: ticket.id, ticketNumber: ticket.ticketNumber });
+                logAction('delete_ticket', { ticketId: ticket.id, ticketNumber: ticket.ticketNumber, motivo: 'Exclusão definitiva permanente' });
                 onClose();
             } catch (error) {
                 console.error("Failed to delete ticket", error);

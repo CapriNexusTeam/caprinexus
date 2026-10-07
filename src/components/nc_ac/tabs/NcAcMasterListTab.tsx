@@ -194,7 +194,7 @@ export const NcAcMasterListTab: React.FC<NcAcMasterListTabProps> = ({
   // Direct individual row delete handler
   const handleSingleRowDelete = (e: React.MouseEvent, r: NcAcRecord) => {
     e.stopPropagation();
-    if (window.confirm(`Deseja realmente excluir a ocorrência ${r.numRegistro} (${r.descricaoDesvio || r.atividade}) e movê-la para a Lixeira?`)) {
+    if (window.confirm(`Deseja realmente excluir definitivamente a ocorrência ${r.numRegistro} (${r.descricaoDesvio || r.atividade}) do banco de dados?`)) {
       onDeleteRecord(r.id);
       setSelectedIds(prev => prev.filter(id => id !== r.id));
     }
@@ -204,7 +204,7 @@ export const NcAcMasterListTab: React.FC<NcAcMasterListTabProps> = ({
   const handleBatchDeleteTrigger = () => {
     if (selectedIds.length === 0) return;
     const count = selectedIds.length;
-    if (window.confirm(`Deseja realmente excluir as ${count} ocorrências selecionadas e movê-las para a Lixeira do sistema?`)) {
+    if (window.confirm(`Deseja realmente excluir definitivamente as ${count} ocorrências selecionadas do banco de dados?`)) {
       if (onBatchDeleteRecords) {
         onBatchDeleteRecords(selectedIds);
       } else {
@@ -774,7 +774,7 @@ export const NcAcMasterListTab: React.FC<NcAcMasterListTabProps> = ({
               type="button"
               onClick={handleBatchDeleteTrigger}
               className="px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-600 active:bg-rose-800 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-md shadow-rose-700/30"
-              title="Excluir e mover para a Lixeira do TALOS"
+              title="Excluir definitivamente do banco de dados"
             >
               <Trash2 size={13} />
               <span>{selectedIds.length === 1 ? 'Excluir' : `Excluir (${selectedIds.length})`}</span>

@@ -48,41 +48,10 @@ export const isRhUser = (user: any): boolean => {
   // Administrador master sempre tem acesso completo
   if (user.role === 'admin') return true;
 
-  // 1. Permissões granulares customizadas (RBAC prioritário):
-  // Se o colaborador possui configuração de ações para Horas Extras,
-  // a permissão de validação depende estritamente da ação 'validate' estar habilitada.
-  if (user.permissions && user.permissions['horas_extras']) {
+  // Permissão estrita definida na Gestão de Usuários (RBAC):
+  // Apenas quem possui a ação 'validate' explicitamente configurada para horas_extras pode validar.
+  if (user.permissions && Array.isArray(user.permissions['horas_extras'])) {
     return user.permissions['horas_extras'].includes('validate');
-  }
-
-  // 2. Departamento: Administrativo/RH ou texto contendo RH / Recursos Humanos
-  const dept = String(user.departamento || '').toLowerCase();
-  if (dept.includes('rh') || dept.includes('recursos humanos') || dept === 'administrativo/rh') {
-    return true;
-  }
-
-  // 3. Cargo ou função do RH / Gestão de Pessoas / DP
-  const cargo = String(user.cargo || user.specialty || '').toLowerCase();
-  if (
-    cargo.includes('rh') || 
-    cargo.includes('recursos humanos') || 
-    cargo.includes('departamento pessoal') || 
-    cargo.includes('gestão de pessoas') ||
-    cargo.includes('gestao de pessoas')
-  ) {
-    return true;
-  }
-
-  // 4. Perfil / Role explícito
-  const role = String(user.role || '').toLowerCase();
-  if (role === 'rh' || role === 'control') {
-    return true;
-  }
-
-  // 5. Email corporativo do setor de RH
-  const email = String(user.email || '').toLowerCase();
-  if (email.startsWith('rh@') || email.includes('recursoshumanos') || email.includes('rh.')) {
-    return true;
   }
 
   return false;

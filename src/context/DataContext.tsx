@@ -139,8 +139,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     };
 
-    // Subscrição da Lixeira Central (Recycle Bin)
-    unsubs.push(firebaseService.getRecycleBinSubscription(setRecycledItems));
+    // Subscrição da Lixeira desativada (módulo removido conforme diretriz global)
+    setRecycledItems([]);
 
     // Inscrição de usuários para todo o sistema (seleção central de colaboradores e operadores)
     unsubs.push(firebaseService.getUsersSubscription(d => { 

@@ -353,7 +353,7 @@ export const NcAcKanbanTab: React.FC<NcAcKanbanTabProps> = ({
                             <button
                               type="button"
                               onClick={() => {
-                                if (window.confirm(`Deseja realmente excluir a ocorrência ${r.numRegistro} e movê-la para a Lixeira?`)) {
+                                if (window.confirm(`Deseja realmente excluir definitivamente a ocorrência ${r.numRegistro} do banco de dados?`)) {
                                   onDeleteRecord(r.id);
                                 }
                               }}

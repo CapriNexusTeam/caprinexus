@@ -20,7 +20,6 @@ export const PRELOAD_IMAGES: string[] = [
   '/plano_acao_bg.jpg?v=1',
   '/log_sistema_bg.jpg?v=1',
   '/usuarios_bg.jpg?v=1',
-  '/lixeira_bg.jpg?v=1',
   '/absenteismo_rh_bg.jpg?v=1',
   '/absenteismo_rh_bg.jpg?v=2',
   '/controle_goteiras_bg.jpg?v=1',

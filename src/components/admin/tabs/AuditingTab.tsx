@@ -117,7 +117,8 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
       case 'update_user_role':
         return `Alterou a permissão de ${log.details?.email || '-'} para ${log.details?.role || '-'}.`;
       case 'delete_user':
-        return `Moveu o usuário ${log.details?.email || '-'} para a Lixeira.`;
+      case 'batch_delete_user':
+        return `Excluiu definitivamente o usuário ${log.details?.username || log.details?.email || '-'}.`;
       case 'delete_ticket':
         return `Excluiu a OS-${String(log.details?.ticketNumber || '').padStart(4, '0')}.`;
       default:

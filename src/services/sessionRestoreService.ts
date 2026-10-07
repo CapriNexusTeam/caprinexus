@@ -46,7 +46,6 @@ export const MODULE_FRIENDLY_NAMES: Record<string, string> = {
   auditing: 'Log do Sistema',
   backup: 'Backup e Restauração do Sistema',
   user_management: 'Usuários e Permissões',
-  recycle_bin: 'Lixeira do Sistema',
   notifications: 'Central de Notificações'
 };
 

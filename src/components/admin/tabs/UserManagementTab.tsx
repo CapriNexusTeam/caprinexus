@@ -20,7 +20,8 @@ import {
   RotateCcw,
   Copy,
   Check,
-  Sparkles
+  Sparkles,
+  ArrowUpDown
 } from 'lucide-react';
 import { Card, Spinner, Badge, Button } from '../../ui';
 import { AppUser, UserRole } from '../../../types';
@@ -59,6 +60,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
   const [selectedUser, setSelectedUser] = useState<AppUser | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'ALL' | UserRole>('ALL');
+  const [sortOrder, setSortOrder] = useState<'ALPHA' | 'NEWEST' | 'OLDEST'>('ALPHA');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -134,9 +136,33 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     return { total, admins, manutencao, activeCount };
   }, [users]);
 
-  // Filtragem de usuários
+  // Filtragem e ordenação de usuários
   const filteredUsers = useMemo(() => {
-    return users.filter((u) => {
+    const userIndexMap = new Map<string, number>();
+    users.forEach((u, i) => userIndexMap.set(u.id, i));
+
+    const getUserTimestamp = (u: AppUser, originalIndex: number): number => {
+      const anyU = u as any;
+      if (anyU.createdAt) {
+        if (typeof anyU.createdAt === 'string') {
+          const ms = new Date(anyU.createdAt).getTime();
+          if (!isNaN(ms)) return ms;
+        }
+        if (typeof anyU.createdAt?.toMillis === 'function') return anyU.createdAt.toMillis();
+        if (anyU.createdAt?.seconds) return anyU.createdAt.seconds * 1000;
+        if (anyU.createdAt instanceof Date) return anyU.createdAt.getTime();
+      }
+      if (u.dataAdmissao) {
+        const ms = new Date(u.dataAdmissao).getTime();
+        if (!isNaN(ms)) return ms;
+      }
+      if (u.id && !isNaN(Number(u.id)) && Number(u.id) > 1000000) {
+        return Number(u.id);
+      }
+      return originalIndex;
+    };
+
+    const list = users.filter((u) => {
       if (roleFilter !== 'ALL' && u.role !== roleFilter) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -146,7 +172,25 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       }
       return true;
     });
-  }, [users, roleFilter, searchQuery]);
+
+    return list.sort((a, b) => {
+      if (sortOrder === 'ALPHA') {
+        const nameA = (a.username || a.email || '').toLowerCase();
+        const nameB = (b.username || b.email || '').toLowerCase();
+        return nameA.localeCompare(nameB, 'pt-BR', { sensitivity: 'base' });
+      }
+      const idxA = userIndexMap.get(a.id) ?? 0;
+      const idxB = userIndexMap.get(b.id) ?? 0;
+      const timeA = getUserTimestamp(a, idxA);
+      const timeB = getUserTimestamp(b, idxB);
+
+      if (sortOrder === 'NEWEST') {
+        return timeB - timeA;
+      }
+      // 'OLDEST'
+      return timeA - timeB;
+    });
+  }, [users, roleFilter, searchQuery, sortOrder]);
 
   const handleOpenCreate = () => {
     setSelectedUser(null);
@@ -272,7 +316,8 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           permissions: data.permissions || {},
           useCustomPermissions: true,
           password: data.password || '0000',
-          forcePasswordChange: data.forcePasswordChange !== undefined ? data.forcePasswordChange : true
+          forcePasswordChange: data.forcePasswordChange !== undefined ? data.forcePasswordChange : true,
+          createdAt: data.createdAt || new Date().toISOString()
         };
 
         const createdUser = await firebaseService.addUser(newUserData);
@@ -308,14 +353,30 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
   };
 
   const handleDeleteUser = async (user: AppUser) => {
-    if (!window.confirm(`Tem certeza que deseja mover o usuário "${user.username || user.email}" para a Lixeira?`)) {
+    if (!window.confirm(`Tem certeza que deseja excluir definitivamente o colaborador "${user.username || user.email}" do banco de dados?\n\nEsta ação é permanente e irreversível.`)) {
       return;
     }
 
     try {
       await firebaseService.deleteUser(user.id);
-      logAction?.('delete_user', { email: user.email, userId: user.id });
-      addNotification?.(`Usuário ${user.email} movido para a Lixeira.`, 'info');
+
+      // Limpeza de cache local de contas
+      try {
+        const raw = localStorage.getItem('talos_registered_accounts_v2');
+        if (raw) {
+          const accounts = JSON.parse(raw);
+          const updated = accounts.filter((a: any) => a.user?.id !== user.id && a.user?.email !== user.email);
+          localStorage.setItem('talos_registered_accounts_v2', JSON.stringify(updated));
+        }
+      } catch (_) {}
+
+      logAction?.('delete_user', {
+        email: user.email,
+        username: user.username,
+        userId: user.id,
+        motivo: 'Exclusão definitiva permanente do banco de dados'
+      });
+      addNotification?.(`Colaborador ${user.username || user.email} excluído definitivamente do banco de dados.`, 'info');
       setSelectedIds((prev) => {
         const copy = new Set(prev);
         copy.delete(user.id);
@@ -346,7 +407,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
   const handleBatchDelete = async () => {
     if (selectedIds.size === 0) return;
-    if (!window.confirm(`Deseja mover os ${selectedIds.size} usuários selecionados para a Lixeira?`)) {
+    if (!window.confirm(`Deseja excluir definitivamente os ${selectedIds.size} colaboradores selecionados do banco de dados?\n\nEsta ação é permanente e irreversível.`)) {
       return;
     }
 
@@ -357,9 +418,26 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         const target = users.find((u) => u.id === id);
         if (target && target.email.toLowerCase() !== 'wilian@capricorniocoffees.com.br') {
           await firebaseService.deleteUser(id);
+          logAction?.('batch_delete_user', {
+            email: target.email,
+            username: target.username,
+            userId: id,
+            motivo: 'Exclusão definitiva em lote'
+          });
         }
       }
-      addNotification?.(`${selectedIds.size} usuários movidos para a Lixeira.`, 'info');
+
+      // Limpeza de cache local de contas
+      try {
+        const raw = localStorage.getItem('talos_registered_accounts_v2');
+        if (raw) {
+          const accounts = JSON.parse(raw);
+          const updated = accounts.filter((a: any) => !selectedIds.has(a.user?.id) && !selectedIds.has(a.user?.email));
+          localStorage.setItem('talos_registered_accounts_v2', JSON.stringify(updated));
+        }
+      } catch (_) {}
+
+      addNotification?.(`${selectedIds.size} colaboradores excluídos definitivamente do banco de dados.`, 'info');
       setSelectedIds(new Set());
     } catch (e: any) {
       console.error(e);
@@ -483,6 +561,21 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                   {label}
                 </option>
               ))}
+            </select>
+          </div>
+
+          {/* Ordenação da Lista */}
+          <div className="flex items-center gap-2 shrink-0">
+            <ArrowUpDown size={15} className="text-slate-400 hidden sm:block" />
+            <select
+              value={sortOrder}
+              onChange={(e) => setSortOrder(e.target.value as 'ALPHA' | 'NEWEST' | 'OLDEST')}
+              className="px-3 py-2 text-xs font-bold rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
+              title="Critério de ordenação da visualização"
+            >
+              <option value="ALPHA">Ordem alfabética (A - Z)</option>
+              <option value="NEWEST">Mais novo → mais antigo</option>
+              <option value="OLDEST">Mais antigo → mais novo</option>
             </select>
           </div>
         </div>
@@ -638,7 +731,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                             type="button"
                             onClick={() => handleDeleteUser(user)}
                             className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                            title="Mover para a lixeira"
+                            title="Excluir colaborador definitivamente"
                           >
                             <Trash2 size={15} />
                           </button>

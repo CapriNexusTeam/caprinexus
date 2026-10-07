@@ -333,6 +333,7 @@ export type AppModule =
   | 'auditing'
   | 'backup'
   | 'user_management'
+  | 'em_revisao'
   | 'recycle_bin'
   | 'notifications'
   | 'welcome'

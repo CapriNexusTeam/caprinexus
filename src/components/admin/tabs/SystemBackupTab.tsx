@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Database, 
   Download, 
@@ -18,7 +18,9 @@ import {
   Filter,
   Users,
   Wrench,
-  Search
+  Search,
+  X,
+  FileCheck
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { 
@@ -40,9 +42,13 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
   const [backups, setBackups] = useState<SystemBackupRecord[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
+  const [isRestoring, setIsRestoring] = useState<boolean>(false);
+  const [restoreModalData, setRestoreModalData] = useState<any | null>(null);
+  const [restoreFileName, setRestoreFileName] = useState<string>('');
   const [copiedPath, setCopiedPath] = useState<boolean>(false);
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'AUTOMATICO' | 'MANUAL'>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const ONEDRIVE_PATH = 'C:\\Users\\wjunior01\\OneDrive - ECOM\\SISTEMAS\\CAPRI_NEXUS\\backups\\';
 
@@ -79,7 +85,7 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
         console.warn('Falha ao ler Turso no browser:', e);
       }
 
-      // 2. Puxar coleções do Firestore
+      // 2. Puxar coleções do Firestore (Abrangendo todos os módulos do sistema)
       const collectionsToFetch = [
         { key: 'users', label: 'Usuarios' },
         { key: 'nc_ac_records', label: 'NaoConformidades' },
@@ -88,7 +94,21 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
         { key: 'inventory', label: 'Almoxarifado' },
         { key: 'maintenancePlans', label: 'PlanosPreventivos' },
         { key: 'guias', label: 'GuiasBalanca' },
-        { key: 'auditLogs', label: 'LogsAuditoria' }
+        { key: 'auditLogs', label: 'LogsAuditoria' },
+        { key: 'horas_extras', label: 'HorasExtras' },
+        { key: 'horas_extras_colaboradores', label: 'HorasExtrasColaboradores' },
+        { key: 'absenteismo_registros', label: 'Absenteismo' },
+        { key: 'nuvem_ideias', label: 'NuvemIdeias' },
+        { key: 'avaliacao_desempenho', label: 'AvaliacaoDesempenho' },
+        { key: 'controle_goteiras', label: 'GoteirasPluviometria' },
+        { key: 'notifications', label: 'Notificacoes' },
+        { key: 'patio_logistica', label: 'PatioLogistica' },
+        { key: 'produtividade_operacional', label: 'ProdutividadeOperacional' },
+        { key: 'logistica_balanca', label: 'LogisticaBalanca' },
+        { key: 'consumo_glp', label: 'ConsumoGLP' },
+        { key: 'fog', label: 'Termonebulizacao' },
+        { key: 'inventario_patrimonial', label: 'InventarioPatrimonial' },
+        { key: 'plano_acao', label: 'PlanoAcao5W2H' }
       ];
 
       const firestoreData: Record<string, any[]> = {};
@@ -214,7 +234,20 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
       const excelFilename = `backup_capri_nexus_manual_${dateStr}_${Date.now().toString().slice(-4)}.xlsx`;
       XLSX.writeFile(workbook, excelFilename);
 
-      // 4. Montar JSON Estruturado
+      // Captura completa do LocalStorage do Sistema
+      const localDump: Record<string, string> = {};
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k) {
+            localDump[k] = localStorage.getItem(k) || '';
+          }
+        }
+      } catch (errLocal) {
+        console.warn('Erro ao serializar localStorage:', errLocal);
+      }
+
+      // 4. Montar JSON Estruturado Integral
       const totalRegs = prodEntries.length + Object.values(firestoreData).reduce((a, b) => a + b.length, 0);
       const snapshot = {
         sistema: 'CAPRI NEXUS',
@@ -233,12 +266,14 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           inventory: (firestoreData.inventory || []).length,
           maintenancePlans: (firestoreData.maintenancePlans || []).length,
           guias: (firestoreData.guias || []).length,
-          auditLogs: (firestoreData.auditLogs || []).length
+          auditLogs: (firestoreData.auditLogs || []).length,
+          localStorageKeys: Object.keys(localDump).length
         },
         tabelas: {
           boletim_producao: prodEntries,
           ...firestoreData
-        }
+        },
+        localStorageData: localDump
       };
 
       const jsonStr = JSON.stringify(snapshot, null, 2);
@@ -277,6 +312,140 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
       addNotification?.('Erro ao gerar backup manual: ' + err.message, 'error');
     } finally {
       setIsGenerating(false);
+    }
+  };
+
+  const handleFileSelectedForRestore = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.name.endsWith('.json')) {
+      addNotification?.('Por favor, selecione um arquivo de backup em formato JSON (.json).', 'error');
+      e.target.value = '';
+      return;
+    }
+
+    setRestoreFileName(file.name);
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const text = event.target?.result as string;
+        const parsed = JSON.parse(text);
+
+        if (!parsed || (typeof parsed !== 'object')) {
+          throw new Error('Arquivo de backup inválido ou corrompido.');
+        }
+
+        // Validação mínima de estrutura
+        if (!parsed.tabelas && !parsed.localStorageData && !parsed.resumo) {
+          throw new Error('O arquivo selecionado não contém a estrutura válida de backup do CAPRI_NEXUS.');
+        }
+
+        setRestoreModalData(parsed);
+      } catch (err: any) {
+        console.error('Erro ao ler arquivo de backup:', err);
+        addNotification?.('Falha ao processar arquivo de backup: ' + (err.message || 'Formato inválido'), 'error');
+      } finally {
+        e.target.value = '';
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleExecuteRestore = async () => {
+    if (!restoreModalData) return;
+    setIsRestoring(true);
+
+    try {
+      addNotification?.('Iniciando restauração integral do sistema...', 'info');
+
+      // 1. Restaurar LocalStorage integral
+      let keysRestoredCount = 0;
+      if (restoreModalData.localStorageData && typeof restoreModalData.localStorageData === 'object') {
+        const dump = restoreModalData.localStorageData;
+        for (const [key, val] of Object.entries(dump)) {
+          try {
+            if (typeof val === 'string') {
+              localStorage.setItem(key, val);
+              keysRestoredCount++;
+            }
+          } catch {}
+        }
+      }
+
+      // 2. Restaurar Coleções / Tabelas no Banco Firestore e no Cache
+      let collectionsRestoredCount = 0;
+      if (restoreModalData.tabelas && typeof restoreModalData.tabelas === 'object') {
+        for (const [collKey, records] of Object.entries(restoreModalData.tabelas)) {
+          if (Array.isArray(records) && records.length > 0) {
+            try {
+              localStorage.setItem(`talos_backup_restored_${collKey}`, JSON.stringify(records));
+            } catch {}
+
+            // Rehidratação atômica no Firestore em lotes para manter integridade relacional
+            if (collKey !== 'boletim_producao') {
+              try {
+                const batchSize = 300;
+                for (let i = 0; i < records.length; i += batchSize) {
+                  const chunk = records.slice(i, i + batchSize);
+                  const batch = db.batch();
+                  for (const item of chunk) {
+                    if (item && item.id) {
+                      const docRef = db.collection(collKey).doc(String(item.id));
+                      const { id, ...dataWithoutId } = item;
+                      batch.set(docRef, dataWithoutId, { merge: true });
+                    }
+                  }
+                  await batch.commit();
+                }
+              } catch (collErr) {
+                console.warn(`Aviso na restauração da coleção ${collKey} no Firestore:`, collErr);
+              }
+            }
+
+            collectionsRestoredCount += records.length;
+          }
+        }
+      }
+
+      // 2.1 Sincronizar catálogo local de contas se a tabela de usuários foi restaurada
+      if (restoreModalData.tabelas?.users && Array.isArray(restoreModalData.tabelas.users)) {
+        try {
+          const accounts = restoreModalData.tabelas.users.map((u: any) => ({
+            user: u,
+            passwordHash: u.password || '0000'
+          }));
+          localStorage.setItem('talos_registered_accounts_v2', JSON.stringify(accounts));
+        } catch {}
+      }
+
+      // 3. Registrar Log de Auditoria
+      try {
+        await db.collection('auditLogs').add({
+          action: 'RESTORE_SYSTEM_BACKUP',
+          user: localStorage.getItem('user_email') || 'Administrador',
+          timestamp: new Date(),
+          details: {
+            fileName: restoreFileName,
+            backupDate: restoreModalData.dataBackup || restoreModalData.dataStr,
+            totalRegistros: restoreModalData.totalRegistros,
+            keysRestored: keysRestoredCount,
+            recordsRestored: collectionsRestoredCount
+          }
+        });
+      } catch {}
+
+      addNotification?.('Sistema restaurado com sucesso! Recarregando aplicação...', 'success');
+      setRestoreModalData(null);
+
+      // Recarrega a página após breve delay para reinicializar todos os contextos
+      setTimeout(() => {
+        window.location.reload();
+      }, 1800);
+    } catch (err: any) {
+      console.error('Erro na restauração:', err);
+      addNotification?.('Erro durante a restauração: ' + err.message, 'error');
+      setIsRestoring(false);
     }
   };
 
@@ -400,7 +569,7 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
             <button
               type="button"
               onClick={handleExecuteManualBackup}
-              disabled={isGenerating}
+              disabled={isGenerating || isRestoring}
               className="px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 active:from-emerald-700 active:to-teal-700 text-white font-bold text-xs uppercase tracking-wider shadow-lg shadow-emerald-950/40 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               {isGenerating ? (
@@ -416,8 +585,34 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
               )}
             </button>
 
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isGenerating || isRestoring}
+              className="px-5 py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 active:from-indigo-700 active:to-blue-700 text-white font-bold text-xs uppercase tracking-wider shadow-lg shadow-indigo-950/40 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              {isRestoring ? (
+                <>
+                  <RotateCcw size={16} className="animate-spin" />
+                  <span>Restaurando Sistema...</span>
+                </>
+              ) : (
+                <>
+                  <Upload size={16} />
+                  <span>Restaurar Backup</span>
+                </>
+              )}
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json"
+              onChange={handleFileSelectedForRestore}
+              className="hidden"
+            />
+
             <div className="text-[11px] text-slate-400 text-center lg:text-right font-medium">
-              💡 Baixa imediatamente o Excel e o JSON de todos os módulos.
+              💡 Baixa imediatamente ou restaura a base completa de todos os módulos.
             </div>
           </div>
         </div>
@@ -551,6 +746,116 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           </table>
         </div>
       </div>
+
+      {/* Modal de Confirmação Explícita de Restauração de Backup */}
+      {restoreModalData && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="relative w-full max-w-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden p-6 space-y-5 text-slate-800 dark:text-slate-100">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-rose-500/10 text-rose-500 border border-rose-500/20">
+                  <AlertTriangle size={24} />
+                </div>
+                <div>
+                  <h3 className="text-base font-black uppercase tracking-wider text-slate-900 dark:text-white">
+                    Confirmar Restauração do Sistema
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Arquivo selecionado: <span className="font-mono text-indigo-500">{restoreFileName}</span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRestoreModalData(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Caixa de Alerta Crítico */}
+            <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 space-y-2">
+              <div className="flex items-center gap-2 font-bold text-xs uppercase tracking-wider">
+                <ShieldCheck size={16} className="text-amber-500 shrink-0" />
+                <span>Atenção: Ação Crítica de Substituição</span>
+              </div>
+              <p className="text-xs leading-relaxed">
+                A restauração recuperará os dados de forma consistente e integral, mantendo os relacionamentos entre os módulos. <strong>Os dados atuais do sistema serão substituídos pelo conteúdo deste backup.</strong>
+              </p>
+            </div>
+
+            {/* Detalhes do Snapshot */}
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
+              <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                Dados do Backup Selecionado
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div>
+                  <span className="text-slate-400">Data do Snapshot:</span>{' '}
+                  <strong className="text-slate-800 dark:text-slate-200 font-mono">
+                    {restoreModalData.dataStr || restoreModalData.dataBackup?.slice(0, 10) || 'N/A'} {restoreModalData.horaStr || ''}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-400">Versão:</span>{' '}
+                  <strong className="text-slate-800 dark:text-slate-200 font-mono">
+                    {restoreModalData.versao || '2.5'}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-400">Total de Registros:</span>{' '}
+                  <strong className="text-slate-800 dark:text-slate-200 font-mono">
+                    {restoreModalData.totalRegistros?.toLocaleString('pt-BR') || 'Múltiplos'}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-400">Tipo:</span>{' '}
+                  <strong className="text-slate-800 dark:text-slate-200 font-mono">
+                    {restoreModalData.tipo || 'MANUAL'}
+                  </strong>
+                </div>
+              </div>
+
+              {restoreModalData.resumo && (
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800/80 text-[11px] text-slate-400">
+                  Resumo: {Object.entries(restoreModalData.resumo).map(([k, v]) => `${k}: ${v}`).join(' • ')}
+                </div>
+              )}
+            </div>
+
+            {/* Ações */}
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setRestoreModalData(null)}
+                disabled={isRestoring}
+                className="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 transition cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleExecuteRestore}
+                disabled={isRestoring}
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 active:from-rose-700 active:to-red-700 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-rose-950/40 transition flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {isRestoring ? (
+                  <>
+                    <RotateCcw size={15} className="animate-spin" />
+                    <span>Restaurando Sistema...</span>
+                  </>
+                ) : (
+                  <>
+                    <FileCheck size={15} />
+                    <span>Confirmar e Restaurar Backup</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -208,11 +208,11 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
-    id: 'recycle_bin',
-    label: 'Lixeira do Sistema',
+    id: 'em_revisao',
+    label: 'Em Revisão',
     category: 'Administração e Relatórios',
-    description: 'Recuperação e exclusão permanente de registros descartados',
-    defaultActions: ['view', 'edit', 'delete']
+    description: 'Painel para triagem, validação e direcionamento de módulos em revisão',
+    defaultActions: ['view']
   },
   {
     id: 'notifications',
@@ -261,7 +261,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'auditing',
     'backup',
     'user_management',
-    'recycle_bin',
+    'em_revisao',
     'welcome',
     'list',
     'new_ticket',
@@ -359,11 +359,15 @@ export const hasPermission = (
   // Notificações e Tela de Boas-Vindas são universalmente acessíveis a qualquer usuário autenticado
   if (viewOrModule === 'notifications' || viewOrModule === 'welcome') return true;
 
-  // Acesso à área "em_revisao" é estritamente exclusivo do usuário Wilianjcr (nem admin genérico pode acessar)
+  // Acesso à área "em_revisao" é configurável na Gestão de Usuários e liberado para administradores
   if (viewOrModule === 'em_revisao') {
     if (typeof userOrRole === 'object' && userOrRole) {
+      if (userOrRole.role === 'admin') return true;
+      const perms = userOrRole.permissions || {};
+      const revPerms = perms['em_revisao'];
+      if (Array.isArray(revPerms) && (revPerms.includes('view') || revPerms.length > 0)) return true;
       const ident = (userOrRole.username || userOrRole.email || '').toLowerCase().trim();
-      return ident === 'wilianjcr' || ident.startsWith('wilianjcr@');
+      return ident === 'wilianjcr' || ident.startsWith('wilianjcr@') || ident.includes('pedro.silverio') || ident.includes('pedro.silvério');
     }
     return false;
   }
@@ -406,7 +410,7 @@ export const hasPermission = (
       return true;
     }
     if (!allowed.includes(viewOrModule)) return false;
-    if (action && user.role === 'requester' && (action === 'delete' || action === 'validate')) {
+    if (action && ((user.role === 'requester' && action === 'delete') || action === 'validate')) {
       return false;
     }
     return true;
@@ -418,7 +422,7 @@ export const hasPermission = (
 
   const allowed = ROLE_DEFAULT_PERMISSIONS[role] || [];
   if (!allowed.includes(viewOrModule)) return false;
-  if (action && role === 'requester' && (action === 'delete' || action === 'validate')) {
+  if (action && ((role === 'requester' && action === 'delete') || action === 'validate')) {
     return false;
   }
   return true;

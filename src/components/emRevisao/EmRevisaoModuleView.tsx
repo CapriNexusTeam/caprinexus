@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useUI } from '../../context/UIContext';
 import { useNotify } from '../../context/NotificationContext';
@@ -6,12 +6,12 @@ import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import { 
   ItemEmRevisao, 
-  isUserWilianjcr, 
   isUserAuthorizedForRevisao,
-  getRevisorInfo,
+  getRevisorVisualTheme,
   getStoredItensEmRevisao, 
   syncItensEmRevisao, 
-  restaurarDaRevisao 
+  restaurarDaRevisao,
+  alterarResponsavelRevisao
 } from '../../services/revisaoService';
 import { 
   Wrench, 
@@ -24,7 +24,8 @@ import {
   User, 
   Info,
   Calendar,
-  Sparkles
+  Sparkles,
+  UserCheck
 } from 'lucide-react';
 
 export const EmRevisaoModuleView: React.FC = () => {
@@ -33,11 +34,34 @@ export const EmRevisaoModuleView: React.FC = () => {
   const { notify } = useNotify();
 
   const isAuthorized = isUserAuthorizedForRevisao(user);
-  const userIdent = user?.username || user?.email || 'Wilianjcr';
+  const userIdent = user?.username || user?.email || 'Wilian JCR';
 
   const [itens, setItens] = useState<ItemEmRevisao[]>(() => getStoredItensEmRevisao());
   const [loading, setLoading] = useState<boolean>(true);
   const [restaurandoId, setRestaurandoId] = useState<string | null>(null);
+  const [editingResponsavelId, setEditingResponsavelId] = useState<string | null>(null);
+
+  // Lista dinâmica de revisores autorizados para reatribuição
+  const revisoresList = useMemo(() => {
+    const list = ['Wilian JCR', 'Pedro Silvério'];
+    try {
+      const rawUsers = localStorage.getItem('talos_users_cache');
+      if (rawUsers) {
+        const parsed = JSON.parse(rawUsers);
+        if (Array.isArray(parsed)) {
+          parsed.forEach((u: any) => {
+            if (u.status !== 'Inativo' && (u.role === 'admin' || (u.permissions && u.permissions['em_revisao']))) {
+              const name = u.username || u.displayName || u.email;
+              if (name && !list.includes(name)) {
+                list.push(name);
+              }
+            }
+          });
+        }
+      }
+    } catch {}
+    return list;
+  }, []);
 
   const loadData = useCallback(async () => {
     if (!isAuthorized) {
@@ -64,7 +88,11 @@ export const EmRevisaoModuleView: React.FC = () => {
       setItens(getStoredItensEmRevisao());
     };
     window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
+    window.addEventListener('talos_revisao_updated', handleStorageChange);
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('talos_revisao_updated', handleStorageChange);
+    };
   }, []);
 
   const handleRestaurar = async (item: ItemEmRevisao) => {
@@ -80,7 +108,6 @@ export const EmRevisaoModuleView: React.FC = () => {
         title: 'Revisão Concluída',
         message: `O módulo "${item.label}" foi restaurado com sucesso para ${item.origem}.`
       });
-      // Dispara evento customizado para a Sidebar atualizar em tempo real
       window.dispatchEvent(new Event('talos_revisao_updated'));
     } catch (err: any) {
       notify.error({
@@ -92,11 +119,28 @@ export const EmRevisaoModuleView: React.FC = () => {
     }
   };
 
+  const handleReassignResponsavel = async (itemId: string, novoResponsavel: string) => {
+    try {
+      const updated = await alterarResponsavelRevisao(itemId, novoResponsavel, userIdent);
+      setItens(updated);
+      setEditingResponsavelId(null);
+      notify.success({
+        title: 'Responsável Atualizado',
+        message: `Item direcionado para ${novoResponsavel}.`
+      });
+    } catch (err: any) {
+      notify.error({
+        title: 'Erro',
+        message: err.message || 'Não foi possível alterar o responsável.'
+      });
+    }
+  };
+
   const handleInspecionar = (item: ItemEmRevisao) => {
     setView(item.viewKey);
   };
 
-  // Bloqueio de segurança estrito: Somente administradores autorizados (Wilian JCR e Pedro Silvério)
+  // Bloqueio de segurança estrito: Somente usuários autorizados
   if (!isAuthorized) {
     return (
       <div className="relative min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
@@ -111,7 +155,7 @@ export const EmRevisaoModuleView: React.FC = () => {
             Acesso Não Autorizado
           </h2>
           <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-            Esta área é de acesso estritamente reservado aos administradores homologados (Wilian JCR & Pedro Silvério). Seu perfil atual não possui autorização para consultar os itens em revisão.
+            Esta área é de acesso reservado aos colaboradores com permissão específica configurada na Gestão de Usuários.
           </p>
           <button
             type="button"
@@ -124,6 +168,9 @@ export const EmRevisaoModuleView: React.FC = () => {
       </div>
     );
   }
+
+  // Agrupamento de responsáveis únicos ativos para exibição nos cards
+  const responsaveisAtivos = Array.from(new Set(itens.map(i => i.responsavel || i.enviadoPor || 'Wilian JCR')));
 
   return (
     <div className="relative min-h-screen">
@@ -142,8 +189,8 @@ export const EmRevisaoModuleView: React.FC = () => {
         {/* Banner Oficial do Módulo */}
         <ModuleBanner
           title="Em Revisão"
-          subtitle="Área exclusiva para triagem, validação e refinamento de módulos antes da permanência no sistema"
-          badgeText="Acesso Exclusivo • Wilianjcr & Pedro Silvério"
+          subtitle="Área de governança para triagem, validação e refinamento de módulos com direcionamento por colaborador"
+          badgeText="Acesso Controlado • Gestão de Revisões"
           icon={<Wrench size={24} />}
           themeColor="amber"
           backgroundImage="/welcome_hero_bg.jpg?v=1"
@@ -168,15 +215,21 @@ export const EmRevisaoModuleView: React.FC = () => {
           <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between">
             <div>
               <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-                Usuários Responsáveis
+                Responsáveis Ativos
               </span>
               <div className="text-sm font-black text-slate-900 dark:text-white mt-1.5 flex items-center gap-1.5 flex-wrap">
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[11px] font-mono font-bold">
-                  [W] Wilian
-                </span>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-[11px] font-mono font-bold">
-                  [P] Pedro
-                </span>
+                {responsaveisAtivos.length === 0 ? (
+                  <span className="text-xs text-slate-400 font-normal">Nenhum</span>
+                ) : (
+                  responsaveisAtivos.map(resp => {
+                    const th = getRevisorVisualTheme(resp);
+                    return (
+                      <span key={resp} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono font-bold ${th.badgeBg} ${th.badgeText} ${th.badgeBorder}`}>
+                        [{th.iniciais}] {th.nome}
+                      </span>
+                    );
+                  })
+                )}
               </div>
             </div>
             <div className="w-12 h-12 rounded-xl bg-blue-500/15 text-blue-500 flex items-center justify-center border border-blue-500/25">
@@ -242,87 +295,131 @@ export const EmRevisaoModuleView: React.FC = () => {
                 Nenhum Item Sob Revisão no Momento
               </h3>
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
-                Para isolar um módulo ou aba que necessite de revisão, passe o mouse sobre qualquer item na barra lateral ou em <strong>Favoritos</strong> e clique no ícone da chave de ferramenta (🔧).
+                Para direcionar um módulo ou aba para revisão, passe o mouse sobre o item na barra lateral e clique no ícone da chave de ferramenta (🔧) para escolher o colaborador responsável.
               </p>
             </div>
           ) : (
             <div className="divide-y divide-slate-200 dark:divide-slate-800">
-              {itens.map(item => (
-                <div 
-                  key={item.id} 
-                  className="p-4 sm:p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors flex flex-col md:flex-row md:items-center justify-between gap-4"
-                >
-                  <div className="space-y-1.5 min-w-0">
-                    <div className="flex items-center gap-2.5 flex-wrap">
-                      {/* Marca d'água de quem está revisando: [W] ou [P] */}
-                      {(() => {
-                        const revInfo = getRevisorInfo(item.enviadoPor);
-                        return (
-                          <span 
-                            title={`Módulo sob revisão de ${revInfo.nome}`}
-                            className={`w-7 h-7 rounded-lg flex items-center justify-center font-mono font-black text-xs border shadow-xs select-none ${revInfo.badgeBg} ${revInfo.badgeText} ${revInfo.badgeBorder}`}
+              {itens.map(item => {
+                const theme = getRevisorVisualTheme(item.responsavel || item.enviadoPor);
+                const isEditingThis = editingResponsavelId === item.id;
+
+                return (
+                  <div 
+                    key={item.id} 
+                    className={`p-4 sm:p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors flex flex-col md:flex-row md:items-center justify-between gap-4 border-l-4 ${theme.cardBorder}`}
+                  >
+                    <div className="space-y-2 min-w-0 flex-1">
+                      {/* Linha 1: Avatar, Nome do Módulo e Badges */}
+                      <div className="flex items-center gap-3 flex-wrap">
+                        {/* Avatar com cor do Responsável */}
+                        <div 
+                          title={`Responsável designado: ${theme.nome}`}
+                          className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-xs font-black shadow-md select-none ${theme.avatarBg}`}
+                        >
+                          {theme.iniciais}
+                        </div>
+
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="p-1 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                              <Wrench size={14} />
+                            </span>
+                            <h4 className="text-base font-black text-slate-900 dark:text-white truncate">
+                              {item.label}
+                            </h4>
+                            <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-[10px] font-bold uppercase tracking-wider">
+                              Origem: {item.origem}
+                            </span>
+                            <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-[10px] font-black uppercase tracking-wider flex items-center gap-1">
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                              Em Revisão
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Linha 2: Destaque Visual do Responsável Designado */}
+                      <div className="flex items-center gap-2 flex-wrap pt-1">
+                        <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-xl text-xs font-bold border shadow-xs ${theme.badgeBg} ${theme.badgeText} ${theme.badgeBorder}`}>
+                          <UserCheck size={14} />
+                          <span>Este item foi direcionado para: <strong className="font-black text-sm">{theme.nome}</strong></span>
+                        </div>
+
+                        {/* Alterar Responsável */}
+                        {isEditingThis ? (
+                          <div className="flex items-center gap-1.5 animate-in fade-in">
+                            <select
+                              defaultValue={item.responsavel || item.enviadoPor || 'Wilian JCR'}
+                              onChange={(e) => handleReassignResponsavel(item.id, e.target.value)}
+                              className="px-2 py-1 rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-200 cursor-pointer"
+                            >
+                              {revisoresList.map((r) => (
+                                <option key={r} value={r}>
+                                  {r}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => setEditingResponsavelId(null)}
+                              className="px-2 py-1 text-[11px] text-slate-400 hover:text-white rounded bg-slate-800 transition"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setEditingResponsavelId(item.id)}
+                            className="text-[11px] font-bold text-slate-400 hover:text-amber-500 underline transition cursor-pointer"
+                            title="Alterar o colaborador responsável por esta revisão"
                           >
-                            {revInfo.initial}
-                          </span>
-                        );
-                      })()}
+                            Alterar responsável
+                          </button>
+                        )}
+                      </div>
 
-                      <span className="p-1.5 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
-                        <Wrench size={16} />
-                      </span>
-                      <h4 className="text-base font-black text-slate-900 dark:text-white truncate">
-                        {item.label}
-                      </h4>
-                      <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-[11px] font-bold uppercase tracking-wider">
-                        Origem: {item.origem}
-                      </span>
-                      <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-[10px] font-black uppercase tracking-wider flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-                        Em Revisão
-                      </span>
+                      {/* Linha 3: Metadados */}
+                      <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400 font-medium">
+                        <span className="flex items-center gap-1">
+                          <Calendar size={13} className="opacity-70" />
+                          Enviado em {new Date(item.dataEnvio).toLocaleDateString('pt-BR')} às {new Date(item.dataEnvio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                        {item.enviadoPor && item.enviadoPor !== item.responsavel && (
+                          <span className="text-[11px] text-slate-400">
+                            (Enviado originalmente por: {item.enviadoPor})
+                          </span>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400 font-medium">
-                      <span className="flex items-center gap-1">
-                        <Calendar size={13} className="opacity-70" />
-                        Enviado em {new Date(item.dataEnvio).toLocaleDateString('pt-BR')} às {new Date(item.dataEnvio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-                      </span>
-                      {(() => {
-                        const revInfo = getRevisorInfo(item.enviadoPor);
-                        return (
-                          <span className="flex items-center gap-1">
-                            <User size={13} className="opacity-70" />
-                            Responsável: <strong className={revInfo.badgeText}>{revInfo.nome}</strong> ({revInfo.initial})
-                          </span>
-                        );
-                      })()}
+                    {/* Botões de Ação */}
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleInspecionar(item)}
+                        className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                        title="Abrir o módulo em tela cheia para testes e inspeção"
+                      >
+                        <ExternalLink size={14} />
+                        <span>Abrir para Teste</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={restaurandoId === item.id}
+                        onClick={() => handleRestaurar(item)}
+                        className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-md shadow-emerald-600/25 transition cursor-pointer"
+                        title="Concluir a revisão e devolver o item para sua localização original"
+                      >
+                        <RotateCcw size={14} className={restaurandoId === item.id ? 'animate-spin' : ''} />
+                        <span>Restaurar Item</span>
+                      </button>
                     </div>
                   </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleInspecionar(item)}
-                      className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
-                      title="Abrir o módulo em tela cheia para testes e inspeção"
-                    >
-                      <ExternalLink size={14} />
-                      <span>Abrir para Teste</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={restaurandoId === item.id}
-                      onClick={() => handleRestaurar(item)}
-                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-md shadow-emerald-600/25 transition cursor-pointer"
-                      title="Concluir a revisão e devolver o item para sua localização original"
-                    >
-                      <RotateCcw size={14} className={restaurandoId === item.id ? 'animate-spin' : ''} />
-                      <span>Restaurar Item</span>
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

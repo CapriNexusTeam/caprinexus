@@ -46,7 +46,6 @@ const AvaliacaoDesempenhoModuleView = lazyRetry(() => import('./components/avali
 const ClassificacaoRegistroModuleView = lazyRetry(() => import('./components/classificacao/ClassificacaoRegistroModuleView').then(m => ({ default: m.ClassificacaoRegistroModuleView })), 'ClassificacaoRegistroModuleView');
 const FilaMaquinacaoModuleView = lazyRetry(() => import('./components/classificacao/FilaMaquinacaoModuleView').then(m => ({ default: m.FilaMaquinacaoModuleView })), 'FilaMaquinacaoModuleView');
 const ProdutividadeOperacionalModuleView = lazyRetry(() => import('./components/produtividadeOperacional/ProdutividadeOperacionalModuleView').then(m => ({ default: m.ProdutividadeOperacionalModuleView })), 'ProdutividadeOperacionalModuleView');
-const RecycleBinView = lazyRetry(() => import('./components/RecycleBinView'), 'RecycleBinView');
 const AssetsOperationView = lazyRetry(() => import('./components/AssetsOperationView'), 'AssetsOperationView');
 const FichaDigitalAtivoPublicView = lazyRetry(() => import('./components/inventarioPatrimonial/pages/FichaDigitalAtivoPublicView').then(m => ({ default: m.FichaDigitalAtivoPublicView })), 'FichaDigitalAtivoPublicView');
 const FogPublicCalendarView = lazyRetry(() => import('./components/fog/pages/FogPublicCalendarView').then(m => ({ default: m.FogPublicCalendarView })), 'FogPublicCalendarView');
@@ -278,7 +277,6 @@ const App: React.FC = () => {
         <Route path="/auditing" element={<ProtectedRoute requiredView="auditing"><AuditingView logs={auditLogs} isLoading={dataLoading} goBack={goBack} canGoBack={canGoBack} userRole={user.role} logAction={logAction} loadMore={() => loadMore('auditLogs')} hasMore={hasMore('auditLogs')} addNotification={addNotification} /></ProtectedRoute>} />
         <Route path="/backup" element={<ProtectedRoute requiredView="backup"><BackupView addNotification={addNotification} /></ProtectedRoute>} />
         <Route path="/user_management" element={<ProtectedRoute requiredView="user_management"><UserManagementView users={users} isLoading={dataLoading} goBack={goBack} canGoBack={canGoBack} logAction={logAction} addNotification={addNotification} loadMore={() => loadMore('users')} hasMore={hasMore('users')} /></ProtectedRoute>} />
-        <Route path="/recycle_bin" element={<ProtectedRoute requiredView="recycle_bin"><RecycleBinView items={recycledItems} isLoading={dataLoading} goBack={goBack} canGoBack={canGoBack} logAction={logAction} /></ProtectedRoute>} />
         <Route path="/reports" element={<ProtectedRoute requiredView="reports"><ReportsView goBack={goBack} canGoBack={canGoBack} userRole={user.role} logAction={logAction} /></ProtectedRoute>} />
         <Route path="/projects" element={<ProtectedRoute requiredView="projects"><ProjectsView user={user} users={users} goBack={goBack} canGoBack={canGoBack} logAction={logAction} addNotification={addNotification} projects={projects} /></ProtectedRoute>} />
         <Route path="/boletim_producao" element={<ProtectedRoute requiredView="boletim_producao"><BoletimView boletins={boletins} goBack={goBack} canGoBack={canGoBack} logAction={logAction} addNotification={addNotification} /></ProtectedRoute>} />

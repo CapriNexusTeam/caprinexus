@@ -140,8 +140,7 @@ export const RetroDesktop: React.FC<RetroDesktopProps> = ({
       items: filterPermitted([
         { view: 'user_management', name: 'Usuários e Permissões.exe', description: 'Gestão de acessos', icon: <RetroUsersIcon size={32} /> },
         { view: 'auditing', name: 'Log do Sistema.exe', description: 'Trilha de auditoria', icon: <RetroFileDocIcon size={32} /> },
-        { view: 'backup', name: 'Backup e Restauração.exe', description: 'Cópias de segurança', icon: <RetroComputerIcon size={32} /> },
-        { view: 'recycle_bin', name: 'Lixeira do Sistema.exe', description: 'Itens excluídos', icon: <RetroRecycleBinIcon size={32} /> },
+        { view: 'backup', name: 'Backup e Restauração.exe', description: 'Cópias de segurança', icon: <RetroComputerIcon size={32} /> }
       ])
     }
   ];
@@ -221,27 +220,7 @@ export const RetroDesktop: React.FC<RetroDesktopProps> = ({
           </div>
         ))}
 
-        {/* 🗑️ Lixeira */}
-        <div 
-          className={`w-[78px] flex flex-col items-center text-center p-1.5 cursor-pointer rounded-xs ${
-            selectedIcon === 'trash' 
-              ? 'bg-[#000080] text-white outline-1 outline-dotted outline-[#ffffff]' 
-              : 'hover:bg-[#000080]/30 text-white'
-          }`}
-          onClick={(e) => {
-            e.stopPropagation();
-            setSelectedIcon('trash');
-            onNavigate('recycle_bin');
-          }}
-          title="Lixeira do Sistema"
-        >
-          <RetroRecycleBinIcon size={34} />
-          <span 
-            className="text-[11px] font-sans mt-1 leading-tight tracking-tight drop-shadow-[1px_1px_1px_#000000]"
-          >
-            Lixeira
-          </span>
-        </div>
+
 
       </div>
 

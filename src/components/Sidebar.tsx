@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { LayoutDashboard, Users, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp } from 'lucide-react';
 import { UserRole, View, AppUser } from '../types';
 import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
@@ -8,6 +9,7 @@ import {
   isUserWilianjcr, 
   isUserAuthorizedForRevisao,
   getRevisorInfo,
+  getRevisorVisualTheme,
   getStoredItensEmRevisao, 
   syncItensEmRevisao, 
   moverParaRevisao, 
@@ -376,8 +378,7 @@ export const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
   // Administração
   { view: 'user_management', label: 'Usuários e Permissões', icon: <Users size={18} />, group: 'admin' },
   { view: 'auditing', label: 'Log do Sistema', icon: <Shield size={18} />, group: 'admin' },
-  { view: 'backup', label: 'Backup e Restauração do Sistema', icon: <Database size={18} />, group: 'admin' },
-  { view: 'recycle_bin', label: 'Lixeira do Sistema', icon: <Trash2 size={18} />, group: 'admin' }
+  { view: 'backup', label: 'Backup e Restauração do Sistema', icon: <Database size={18} />, group: 'admin' }
 ];
 
 const Sidebar: React.FC<SidebarProps> = ({ 
@@ -407,10 +408,34 @@ const Sidebar: React.FC<SidebarProps> = ({
     const currentUserIdentifier = (user?.username || user?.email || userEmail || user?.id || 'default').toLowerCase().trim();
     const storageKey = `talos_favorites_${currentUserIdentifier}`;
 
-    // Itens em revisão (Exclusivo Wilianjcr)
+    // Itens em revisão
     const [itensEmRevisao, setItensEmRevisao] = useState<ItemEmRevisao[]>(() => {
       return isWilian ? getStoredItensEmRevisao() : [];
     });
+    const [revisaoModalTarget, setRevisaoModalTarget] = useState<{ item: MenuItemConfig; groupName: string } | null>(null);
+    const [selectedRevisor, setSelectedRevisor] = useState<string>('Wilian JCR');
+
+    // Lista dinâmica de revisores autorizados
+    const revisoresList = React.useMemo(() => {
+      const list = ['Wilian JCR', 'Pedro Silvério'];
+      try {
+        const rawUsers = localStorage.getItem('talos_users_cache');
+        if (rawUsers) {
+          const parsed = JSON.parse(rawUsers);
+          if (Array.isArray(parsed)) {
+            parsed.forEach((u: any) => {
+              if (u.status !== 'Inativo' && (u.role === 'admin' || (u.permissions && u.permissions['em_revisao']))) {
+                const name = u.username || u.displayName || u.email;
+                if (name && !list.includes(name)) {
+                  list.push(name);
+                }
+              }
+            });
+          }
+        }
+      } catch {}
+      return list;
+    }, []);
 
     React.useEffect(() => {
       if (!isWilian) return;
@@ -640,21 +665,27 @@ const Sidebar: React.FC<SidebarProps> = ({
         });
     }, [favorites, itemMap, userOrRole, itensEmRevisao]);
 
-    // Ação para Wilianjcr mover um item para a área de revisão
-    const handleMoveToReview = async (item: MenuItemConfig, groupName: string, e: React.MouseEvent) => {
+    // Ação para usuário autorizado direcionar um item para revisão
+    const handleMoveToReview = (item: MenuItemConfig, groupName: string, e: React.MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
       if (!isWilian) return;
+      setSelectedRevisor(user?.username || 'Wilian JCR');
+      setRevisaoModalTarget({ item, groupName });
+    };
 
-      const confirmed = window.confirm(
-        `Deseja mover o item "${item.label}" para a área "Em Revisão"?\n\n` +
-        `O item sairá temporariamente de "${groupName}" e ficará centralizado na aba exclusiva "Em Revisão" até ser restaurado.`
-      );
-      if (!confirmed) return;
-
+    const handleConfirmMoveToReview = async () => {
+      if (!revisaoModalTarget) return;
       try {
-        const updated = await moverParaRevisao(item.view, item.label, groupName, currentUserIdentifier);
+        const updated = await moverParaRevisao(
+          revisaoModalTarget.item.view,
+          revisaoModalTarget.item.label,
+          revisaoModalTarget.groupName,
+          currentUserIdentifier,
+          selectedRevisor
+        );
         setItensEmRevisao(updated);
+        setRevisaoModalTarget(null);
       } catch (err: any) {
         alert(err?.message || 'Erro ao mover item para revisão.');
       }
@@ -901,17 +932,17 @@ const Sidebar: React.FC<SidebarProps> = ({
                 itensEmRevisao.map((revItem) => {
                   const itemCfg = itemMap.get(revItem.viewKey);
                   const icon = itemCfg?.icon || <Layers size={18} />;
-                  const revInfo = getRevisorInfo(revItem.enviadoPor);
+                  const theme = getRevisorVisualTheme(revItem.responsavel || revItem.enviadoPor);
                   return (
                     <NavItem
                       key={`rev-${revItem.id}`}
                       icon={icon}
                       reviewWatermark={
                         <span
-                          title={`Em revisão por ${revInfo.nome}`}
-                          className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-black border shadow-xs tracking-tight select-none ${revInfo.badgeBg} ${revInfo.badgeText} ${revInfo.badgeBorder}`}
+                          title={`Em revisão por ${theme.nome}`}
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-black border shadow-xs tracking-tight select-none ${theme.badgeBg} ${theme.badgeText} ${theme.badgeBorder}`}
                         >
-                          {revInfo.initial}
+                          {theme.iniciais}
                         </span>
                       }
                       label={revItem.label}
@@ -1083,7 +1114,77 @@ const Sidebar: React.FC<SidebarProps> = ({
             ))}
           </AccordionGroup>
         </nav>
-    </div>
+
+        {/* Modal para Escolha de Revisor ao Enviar para Revisão */}
+        {revisaoModalTarget && typeof document !== 'undefined' && createPortal(
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+            <div className="relative w-full max-w-md bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-2xl shadow-2xl p-6 space-y-4 text-slate-800 dark:text-slate-100">
+              <div className="flex items-center gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+                <div className="p-2.5 rounded-xl bg-amber-500/15 text-amber-500 border border-amber-500/30">
+                  <Wrench size={22} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white">
+                    Direcionar para Revisão
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Item: <strong className="text-slate-900 dark:text-white">{revisaoModalTarget.item.label}</strong>
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                    Origem do Módulo
+                  </label>
+                  <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-medium">
+                    {revisaoModalTarget.groupName}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                    Selecione o Colaborador Responsável:
+                  </label>
+                  <select
+                    value={selectedRevisor}
+                    onChange={(e) => setSelectedRevisor(e.target.value)}
+                    className="w-full p-2.5 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer text-slate-800 dark:text-slate-200"
+                  >
+                    {revisoresList.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    O item receberá a identidade visual e etiqueta personalizada deste colaborador.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setRevisaoModalTarget(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white bg-slate-800 transition cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmMoveToReview}
+                  className="px-5 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md shadow-amber-500/20 transition cursor-pointer"
+                >
+                  Confirmar Envio
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+      </div>
     );
 };
 

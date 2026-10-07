@@ -21,7 +21,6 @@ const VALID_VIEWS: View[] = [
   'preventive_maintenance',
   'reports',
   'projects',
-  'recycle_bin',
   'guias',
   'new_guia',
   'boletim_producao',
