@@ -23,6 +23,14 @@ export type QualilabStatus = 'Não Iniciado' | 'Em Andamento' | 'Concluído' | '
 
 export type QualilabPeriodoFiltro = 'diario' | 'semanal' | 'mensal';
 
+export type QualilabSubTab = 
+  | 'dashboard' 
+  | 'apontamento' 
+  | 'registro' 
+  | 'cadastros' 
+  | 'sugestoes' 
+  | 'logs';
+
 export interface QualilabApontamento {
   id: string;
   dataEntrada: string;           // YYYY-MM-DD
@@ -64,4 +72,67 @@ export interface QualilabDiaEvolucao {
   data: string; // DD/MM ou YYYY-MM-DD
   entradas: number;
   entregas: number;
+}
+
+// --- SUGESTÕES EXCLUSIVAS DO REGISTRO OPERACIONAL ---
+export type QualilabSugestaoStatus = 'PENDENTE' | 'APLICADO';
+
+export interface QualilabSugestao {
+  id: string;
+  sugestao: string;
+  ondeSeAplica: string;
+  status: QualilabSugestaoStatus;
+  criadoPor: string;
+  data: string; // DD/MM/YYYY
+  hora: string; // HH:mm
+  dataHoraIso: string;
+  atualizadoEm?: string;
+  atualizadoPor?: string;
+}
+
+export const QUALILAB_ONDE_SE_APLICA_PRESETS: string[] = [
+  'Dashboard QUALILAB',
+  'Coleta e Apontamento',
+  'Tabela de Registros',
+  'Central de Apoio / Cadastros',
+  'Classificação Física',
+  'Torra e Cupping',
+  'Laudos e Resultados Técnicos',
+  'Geral do Registro Operacional'
+];
+
+// --- LOGS EXCLUSIVOS DO REGISTRO OPERACIONAL ---
+export type QualilabLogAcao = 
+  | 'CRIACAO' 
+  | 'EDICAO' 
+  | 'STATUS' 
+  | 'EXCLUSAO' 
+  | 'IMPORTACAO' 
+  | 'SUGESTAO' 
+  | 'CADASTRO';
+
+export interface QualilabLog {
+  id: string;
+  dataHora: string;
+  usuario: string;
+  acao: QualilabLogAcao;
+  titulo: string;
+  detalhes?: string;
+}
+
+// --- NOTIFICAÇÕES EXCLUSIVAS DO REGISTRO OPERACIONAL ---
+export type QualilabNotificacaoTipo = 'SUGESTAO' | 'REGISTRO' | 'AVISO' | 'CADASTRO';
+
+export interface QualilabNotificacaoItem {
+  id: string;
+  tipo: QualilabNotificacaoTipo;
+  titulo: string;
+  detalhes: string;
+  subdetalhes?: string;
+  dataHora: string;
+  timestamp: number;
+  targetSubTab?: QualilabSubTab;
+  lida?: boolean;
+  lidaPor?: string[];
+  criadoEm?: string;
 }

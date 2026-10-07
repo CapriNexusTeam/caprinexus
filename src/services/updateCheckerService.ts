@@ -130,6 +130,14 @@ class UpdateCheckerService {
     };
   }
 
+  public get isUpdateAvailable(): boolean {
+    return this.hasDetectedUpdate;
+  }
+
+  public get versionInfo(): RemoteVersionInfo | null {
+    return this.detectedVersionInfo;
+  }
+
   public async checkForUpdates(): Promise<boolean> {
     if (this.hasDetectedUpdate) return true;
 

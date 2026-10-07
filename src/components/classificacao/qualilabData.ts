@@ -366,3 +366,101 @@ export const saveStoredQualilabResponsaveis = (data: string[]) => {
     localStorage.setItem(QUALILAB_RESPONSAVEIS_KEY, JSON.stringify(data));
   } catch (_) {}
 };
+
+export const QUALILAB_SUGESTOES_KEY = 'talos_qualilab_sugestoes_v1';
+export const QUALILAB_LOGS_KEY = 'talos_qualilab_logs_v1';
+export const QUALILAB_NOTIFICACOES_KEY = 'talos_qualilab_notificacoes_v1';
+
+export const INITIAL_QUALILAB_SUGESTOES: any[] = [
+  {
+    id: 'sug-ql-001',
+    sugestao: 'Inserir indicador automático de umidade da amostra ao apontar prova sensorial de fechamento.',
+    ondeSeAplica: 'Laudos e Resultados Técnicos',
+    status: 'APLICADO',
+    criadoPor: 'Jaciel Magalhães',
+    data: '02/10/2026',
+    hora: '10:15',
+    dataHoraIso: '2026-10-02T13:15:00.000Z'
+  },
+  {
+    id: 'sug-ql-002',
+    sugestao: 'Padronizar etiqueta de lote especial com código de barras para agilizar bipagem na mesa de cupping.',
+    ondeSeAplica: 'Torra e Cupping',
+    status: 'PENDENTE',
+    criadoPor: 'Ana Flávia',
+    data: '05/10/2026',
+    hora: '14:40',
+    dataHoraIso: '2026-10-05T17:40:00.000Z'
+  }
+];
+
+export const loadStoredQualilabSugestoes = (): any[] => {
+  try {
+    const raw = localStorage.getItem(QUALILAB_SUGESTOES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch (_) {}
+  return INITIAL_QUALILAB_SUGESTOES;
+};
+
+export const saveStoredQualilabSugestoes = (data: any[]) => {
+  try {
+    localStorage.setItem(QUALILAB_SUGESTOES_KEY, JSON.stringify(data));
+  } catch (_) {}
+};
+
+export const INITIAL_QUALILAB_LOGS: any[] = [
+  {
+    id: 'log-ql-001',
+    dataHora: '2026-10-05T17:40:00.000Z',
+    usuario: 'Ana Flávia',
+    acao: 'SUGESTAO',
+    titulo: 'Nova Sugestão de Melhoria Criada',
+    detalhes: 'Padronizar etiqueta de lote especial com código de barras'
+  },
+  {
+    id: 'log-ql-002',
+    dataHora: '2026-10-06T09:12:00.000Z',
+    usuario: 'Marcos Lima',
+    acao: 'CRIACAO',
+    titulo: 'Lote de Classificação Física Cadastrado',
+    detalhes: 'Lote LOT-2026-CF99 • Fornecedor: Cooperativa Regional'
+  }
+];
+
+export const loadStoredQualilabLogs = (): any[] => {
+  try {
+    const raw = localStorage.getItem(QUALILAB_LOGS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch (_) {}
+  return INITIAL_QUALILAB_LOGS;
+};
+
+export const saveStoredQualilabLogs = (data: any[]) => {
+  try {
+    localStorage.setItem(QUALILAB_LOGS_KEY, JSON.stringify(data));
+  } catch (_) {}
+};
+
+export const loadStoredQualilabNotificacoes = (): any[] => {
+  try {
+    const raw = localStorage.getItem(QUALILAB_NOTIFICACOES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (_) {}
+  return [];
+};
+
+export const saveStoredQualilabNotificacoes = (data: any[]) => {
+  try {
+    localStorage.setItem(QUALILAB_NOTIFICACOES_KEY, JSON.stringify(data));
+  } catch (_) {}
+};
+

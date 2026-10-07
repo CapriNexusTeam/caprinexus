@@ -1,8 +1,13 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   QualilabApontamento, 
   QualilabCategoria, 
-  QualilabStatus 
+  QualilabStatus,
+  QualilabSubTab,
+  QualilabSugestao,
+  QualilabLog,
+  QualilabLogAcao,
+  QualilabNotificacaoItem
 } from '../qualilabTypes';
 import { 
   loadStoredQualilabApontamentos, 
@@ -11,33 +16,69 @@ import {
   saveStoredQualilabSubtipos,
   loadStoredQualilabResponsaveis,
   saveStoredQualilabResponsaveis,
+  loadStoredQualilabSugestoes,
+  saveStoredQualilabSugestoes,
+  loadStoredQualilabLogs,
+  saveStoredQualilabLogs,
+  loadStoredQualilabNotificacoes,
+  saveStoredQualilabNotificacoes,
   SETORES_PADRAO_INICIAIS
 } from '../qualilabData';
 import { QualilabDashboardTab } from './QualilabDashboardTab';
+import { QualilabColetaApontamentoTab } from './QualilabColetaApontamentoTab';
 import { QualilabApontamentoTab } from './QualilabApontamentoTab';
 import { QualilabCadastrosTab } from './QualilabCadastrosTab';
+import { QualilabSugestoesTab } from './QualilabSugestoesTab';
+import { QualilabLogsTab } from './QualilabLogsTab';
+import { QualilabNotificacoesPopover } from '../components/QualilabNotificacoesPopover';
+import { NovaQualilabSugestaoModal } from '../components/NovaQualilabSugestaoModal';
+import { ApontamentoModal } from '../components/ApontamentoModal';
 import { useFirestoreCollection } from '../../../hooks/useFirestoreCollection';
 import { useNotify } from '../../../context/NotificationContext';
+import { useAuth } from '../../../context/AuthContext';
 import { 
   LayoutDashboard, 
+  PlusCircle, 
   TableProperties, 
   Settings2, 
+  Lightbulb, 
+  FileText, 
   Coffee, 
-  Activity, 
-  CheckCircle2, 
-  Clock, 
-  AlertTriangle 
+  Plus, 
+  ChevronDown,
+  Sparkles
 } from 'lucide-react';
-
-export type QualilabSubTab = 'dashboard' | 'apontamento' | 'cadastros';
 
 export const ClassificacaoRegistroTab: React.FC = () => {
   const { notify } = useNotify();
+  const { user } = useAuth();
+  const currentUserName = user?.username || user?.email?.split('@')[0] || 'Operador';
 
   // Sub-aba ativa (Inicia no Dashboard QUALILAB)
   const [subTab, setSubTab] = useState<QualilabSubTab>('dashboard');
 
-  // Firestore sync para os Apontamentos
+  // Modais de Ação Rápida disparados pelo botão + Contextual
+  const [isModalNovaSugestaoOpen, setIsModalNovaSugestaoOpen] = useState(false);
+  const [isModalNovoApontamentoOpen, setIsModalNovoApontamentoOpen] = useState(false);
+  const [isPlusMenuOpen, setIsPlusMenuOpen] = useState(false);
+  const plusMenuRef = useRef<HTMLDivElement>(null);
+
+  // Fecha o menu de escolha ao clicar fora
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (plusMenuRef.current && !plusMenuRef.current.contains(e.target as Node)) {
+        setIsPlusMenuOpen(false);
+      }
+    };
+    if (isPlusMenuOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isPlusMenuOpen]);
+
+  // 1. Conexão Firestore: Apontamentos
   const {
     data: firestoreApontamentos,
     addDoc: firestoreAddDoc,
@@ -49,7 +90,6 @@ export const ClassificacaoRegistroTab: React.FC = () => {
     orderDirection: 'desc'
   });
 
-  // Base local com fallback
   const [localApontamentos, setLocalApontamentos] = useState<QualilabApontamento[]>(() => 
     loadStoredQualilabApontamentos()
   );
@@ -61,14 +101,12 @@ export const ClassificacaoRegistroTab: React.FC = () => {
     return localApontamentos;
   }, [firestoreApontamentos, localApontamentos]);
 
-  // Sincroniza fallback local
   useEffect(() => {
     if (apontamentos.length > 0) {
       saveStoredQualilabApontamentos(apontamentos);
     }
   }, [apontamentos]);
 
-  // Auto-recuperação/persistência: se o Firestore estiver vazio mas existirem apontamentos locais válidos, faz upload para o Firestore
   useEffect(() => {
     if ((!firestoreApontamentos || firestoreApontamentos.length === 0) && localApontamentos.length > 0) {
       if (firestoreBatchAdd) {
@@ -77,22 +115,114 @@ export const ClassificacaoRegistroTab: React.FC = () => {
     }
   }, [firestoreApontamentos, localApontamentos, firestoreBatchAdd]);
 
-  // Subtipos
+  // 2. Conexão Firestore: Sugestões Exclusivas
+  const {
+    data: firestoreSugestoes,
+    addDoc: firestoreAddSugestao,
+    updateDoc: firestoreUpdateSugestaoDoc,
+    deleteDoc: firestoreDeleteSugestaoDoc
+  } = useFirestoreCollection<QualilabSugestao>('qualilab_sugestoes', {
+    orderByField: 'dataHoraIso',
+    orderDirection: 'desc'
+  });
+
+  const [localSugestoes, setLocalSugestoes] = useState<QualilabSugestao[]>(() => 
+    loadStoredQualilabSugestoes()
+  );
+
+  const sugestoes = useMemo<QualilabSugestao[]>(() => {
+    if (firestoreSugestoes && firestoreSugestoes.length > 0) {
+      return firestoreSugestoes;
+    }
+    return localSugestoes;
+  }, [firestoreSugestoes, localSugestoes]);
+
+  useEffect(() => {
+    saveStoredQualilabSugestoes(sugestoes);
+  }, [sugestoes]);
+
+  // 3. Conexão Firestore: Logs Exclusivos
+  const {
+    data: firestoreLogs,
+    addDoc: firestoreAddLog,
+    batchAdd: firestoreBatchAddLogs
+  } = useFirestoreCollection<QualilabLog>('qualilab_logs', {
+    orderByField: 'dataHora',
+    orderDirection: 'desc'
+  });
+
+  const [localLogs, setLocalLogs] = useState<QualilabLog[]>(() => 
+    loadStoredQualilabLogs()
+  );
+
+  const logs = useMemo<QualilabLog[]>(() => {
+    if (firestoreLogs && firestoreLogs.length > 0) {
+      return firestoreLogs;
+    }
+    return localLogs;
+  }, [firestoreLogs, localLogs]);
+
+  useEffect(() => {
+    saveStoredQualilabLogs(logs);
+  }, [logs]);
+
+  // 4. Conexão Firestore: Notificações Exclusivas
+  const {
+    data: firestoreNotificacoes,
+    addDoc: firestoreAddNotificacao,
+    deleteDoc: firestoreDeleteNotificacao
+  } = useFirestoreCollection<QualilabNotificacaoItem>('qualilab_notificacoes', {
+    orderByField: 'dataHora',
+    orderDirection: 'desc'
+  });
+
+  const [localNotificacoes, setLocalNotificacoes] = useState<QualilabNotificacaoItem[]>(() => 
+    loadStoredQualilabNotificacoes()
+  );
+
+  const notificacoes = useMemo<QualilabNotificacaoItem[]>(() => {
+    if (firestoreNotificacoes && firestoreNotificacoes.length > 0) {
+      return firestoreNotificacoes;
+    }
+    return localNotificacoes;
+  }, [firestoreNotificacoes, localNotificacoes]);
+
+  useEffect(() => {
+    saveStoredQualilabNotificacoes(notificacoes);
+  }, [notificacoes]);
+
+  // Subtipos e Responsáveis
   const [subtipos, setSubtipos] = useState<string[]>(() => loadStoredQualilabSubtipos());
   useEffect(() => {
     saveStoredQualilabSubtipos(subtipos);
   }, [subtipos]);
 
-  // Responsáveis
   const [responsaveis, setResponsaveis] = useState<string[]>(() => loadStoredQualilabResponsaveis());
   useEffect(() => {
     saveStoredQualilabResponsaveis(responsaveis);
   }, [responsaveis]);
 
-  // Contadores para os badges das sub-abas
-  const totalPendentes = useMemo(() => {
-    return apontamentos.filter(a => a.status !== 'Concluído').length;
-  }, [apontamentos]);
+  // REGISTRADOR DE LOG CENTRAL DO MÓDULO
+  const handleRegistrarLog = (acao: QualilabLogAcao, titulo: string, detalhes?: string) => {
+    const id = `log-ql-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
+    const novoLog: QualilabLog = {
+      id,
+      dataHora: new Date().toISOString(),
+      usuario: currentUserName,
+      acao,
+      titulo,
+      detalhes
+    };
+
+    setLocalLogs(prev => [novoLog, ...prev]);
+    firestoreAddLog(novoLog, id).catch(console.warn);
+  };
+
+  const handleClearLogs = () => {
+    setLocalLogs([]);
+    saveStoredQualilabLogs([]);
+    notify.success('Histórico de logs do Registro Operacional limpo com sucesso.');
+  };
 
   // HANDLERS DE APONTAMENTO
   const handleAddApontamento = async (item: Omit<QualilabApontamento, 'id'>) => {
@@ -108,6 +238,13 @@ export const ClassificacaoRegistroTab: React.FC = () => {
       await firestoreAddDoc(novo, id);
     } catch (_) {}
 
+    // Registra Log
+    handleRegistrarLog(
+      'CRIACAO',
+      `Novo Lote/Amostra Apontado: ${novo.loteRef}`,
+      `Categoria: ${novo.categoria} (${novo.subtipo}) • Resp: ${novo.responsavel} • Setor: ${novo.setor}`
+    );
+
     notify.success({
       title: 'Tarefa Registrada',
       message: `Apontamento de ${novo.categoria} para lote ${novo.loteRef} inserido com sucesso!`
@@ -120,6 +257,12 @@ export const ClassificacaoRegistroTab: React.FC = () => {
       await firestoreUpdateDoc(item.id, item);
     } catch (_) {}
 
+    handleRegistrarLog(
+      'EDICAO',
+      `Apontamento Atualizado: ${item.loteRef}`,
+      `Status: ${item.status} • Resp: ${item.responsavel}`
+    );
+
     notify.success({
       title: 'Apontamento Atualizado',
       message: `Lote ${item.loteRef} atualizado (${item.status}).`
@@ -127,10 +270,19 @@ export const ClassificacaoRegistroTab: React.FC = () => {
   };
 
   const handleDeleteApontamento = async (id: string) => {
+    const itemTarget = apontamentos.find(a => a.id === id);
     setLocalApontamentos(prev => prev.filter(a => a.id !== id));
     try {
       await firestoreDeleteDoc(id);
     } catch (_) {}
+
+    if (itemTarget) {
+      handleRegistrarLog(
+        'EXCLUSAO',
+        `Apontamento Excluído: ${itemTarget.loteRef}`,
+        `Categoria: ${itemTarget.categoria} • Fornecedor: ${itemTarget.fornecedorCliente}`
+      );
+    }
 
     notify.info({
       title: 'Apontamento Removido',
@@ -156,15 +308,78 @@ export const ClassificacaoRegistroTab: React.FC = () => {
       }
     } catch (_) {}
 
+    handleRegistrarLog(
+      'IMPORTACAO',
+      `Importação em Lote Concluída`,
+      `${comId.length} apontamentos importados via planilha`
+    );
+
     notify.success({
       title: 'Importação Concluída',
       message: `${comId.length} apontamentos importados para o QUALILAB!`
     });
   };
 
+  // HANDLERS DE SUGESTÕES
+  const handleAddSugestao = async (nova: Omit<QualilabSugestao, 'id'> & { id?: string }) => {
+    const id = nova.id || `sug-ql-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
+    const sugestaoItem: QualilabSugestao = {
+      ...nova,
+      id
+    };
+
+    setLocalSugestoes(prev => [sugestaoItem, ...prev]);
+    try {
+      await firestoreAddSugestao(sugestaoItem, id);
+    } catch (_) {}
+  };
+
+  const handleUpdateSugestao = async (id: string, updates: Partial<QualilabSugestao>) => {
+    setLocalSugestoes(prev => prev.map(s => s.id === id ? { ...s, ...updates } : s));
+    try {
+      await firestoreUpdateSugestaoDoc(id, updates);
+    } catch (_) {}
+  };
+
+  const handleDeleteSugestao = async (id: string) => {
+    setLocalSugestoes(prev => prev.filter(s => s.id !== id));
+    try {
+      await firestoreDeleteSugestaoDoc(id);
+    } catch (_) {}
+  };
+
+  const handleBatchDeleteSugestoes = async (ids: string[]) => {
+    const setIds = new Set(ids);
+    setLocalSugestoes(prev => prev.filter(s => !setIds.has(s.id)));
+    for (const id of ids) {
+      try {
+        await firestoreDeleteSugestaoDoc(id);
+      } catch (_) {}
+    }
+  };
+
+  // HANDLERS DE NOTIFICAÇÕES
+  const handleDeleteNotificacao = async (id: string) => {
+    setLocalNotificacoes(prev => prev.filter(n => n.id !== id));
+    try {
+      await firestoreDeleteNotificacao(id);
+    } catch (_) {}
+  };
+
+  const handleClearNotificacoes = async () => {
+    setLocalNotificacoes([]);
+    saveStoredQualilabNotificacoes([]);
+    for (const n of notificacoes) {
+      try {
+        await firestoreDeleteNotificacao(n.id);
+      } catch (_) {}
+    }
+  };
+
   // HANDLERS DE CADASTROS (Subtipos e Responsáveis)
   const handleAddSubtipo = (novo: string) => {
     setSubtipos(prev => [...prev, novo]);
+    handleRegistrarLog('CADASTRO', 'Novo Subtipo Adicionado', `Subtipo: "${novo}"`);
     notify.success({
       title: 'Subtipo Adicionado',
       message: `Subtipo "${novo}" disponível para seleção.`
@@ -173,6 +388,7 @@ export const ClassificacaoRegistroTab: React.FC = () => {
 
   const handleRemoveSubtipo = (nome: string) => {
     setSubtipos(prev => prev.filter(s => s !== nome));
+    handleRegistrarLog('CADASTRO', 'Subtipo Removido', `Subtipo: "${nome}"`);
     notify.info({
       title: 'Subtipo Removido',
       message: `Subtipo "${nome}" removido dos cadastros.`
@@ -181,6 +397,7 @@ export const ClassificacaoRegistroTab: React.FC = () => {
 
   const handleAddResponsavel = (novo: string) => {
     setResponsaveis(prev => [...prev, novo]);
+    handleRegistrarLog('CADASTRO', 'Novo Responsável Cadastrado', `Colaborador: "${novo}"`);
     notify.success({
       title: 'Colaborador Cadastrado',
       message: `${novo} integrado à equipe do laboratório.`
@@ -189,87 +406,267 @@ export const ClassificacaoRegistroTab: React.FC = () => {
 
   const handleRemoveResponsavel = (nome: string) => {
     setResponsaveis(prev => prev.filter(r => r !== nome));
+    handleRegistrarLog('CADASTRO', 'Responsável Removido', `Colaborador: "${nome}"`);
     notify.info({
       title: 'Colaborador Removido',
       message: `${nome} removido da lista ativa.`
     });
   };
 
+  // Contadores para os badges das sub-abas
+  const totalPendentes = useMemo(() => {
+    return apontamentos.filter(a => a.status !== 'Concluído').length;
+  }, [apontamentos]);
+
+  const totalSugestoesPendentes = useMemo(() => {
+    return sugestoes.filter(s => s.status === 'PENDENTE').length;
+  }, [sugestoes]);
+
+  // Disparo contextual do botão +
+  const handleContextualPlusClick = () => {
+    switch (subTab) {
+      case 'dashboard':
+        setIsPlusMenuOpen(prev => !prev);
+        break;
+      case 'apontamento':
+        // No formulário de apontamento, foca ou abre modal
+        setIsModalNovoApontamentoOpen(true);
+        break;
+      case 'registro':
+        setIsModalNovoApontamentoOpen(true);
+        break;
+      case 'cadastros':
+        // Rola até o formulário de cadastro ou notifica
+        notify.info('Utilize os campos abaixo para cadastrar novos subtipos ou responsáveis.');
+        break;
+      case 'sugestoes':
+        setIsModalNovaSugestaoOpen(true);
+        break;
+      case 'logs':
+        notify.info('Os registros de log são gerados automaticamente pelas ações do sistema.');
+        break;
+    }
+  };
+
   return (
     <div className="space-y-6">
-      {/* Sub-Navegação QUALILAB */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md p-2 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
-        <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
-          {/* Sub-Aba: Dashboard Qualilab */}
+      {/* Sub-Navegação Oficial com 6 Abas + Botão Contextual + Notificações */}
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md p-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        {/* Menu das 6 Abas */}
+        <div className="flex items-center gap-1.5 overflow-x-auto w-full lg:w-auto pb-1 lg:pb-0">
+          {/* Aba 1: Dashboard */}
           <button
             type="button"
             onClick={() => setSubTab('dashboard')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+            className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer select-none ${
               subTab === 'dashboard'
-                ? 'bg-[#0b2545] text-white shadow-md shadow-blue-900/30'
+                ? 'bg-[#0b2545] text-white shadow-md shadow-blue-900/30 font-black'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
             <LayoutDashboard size={15} />
-            <span>Dashboard QUALILAB</span>
+            <span>Dashboard</span>
           </button>
 
-          {/* Sub-Aba: Apontamento de Tarefas */}
+          {/* Aba 2: Apontamento (Coleta Rápida) */}
           <button
             type="button"
             onClick={() => setSubTab('apontamento')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+            className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer select-none ${
               subTab === 'apontamento'
-                ? 'bg-[#0b2545] text-white shadow-md shadow-blue-900/30'
+                ? 'bg-[#0b2545] text-white shadow-md shadow-blue-900/30 font-black'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <PlusCircle size={15} />
+            <span>Apontamento</span>
+          </button>
+
+          {/* Aba 3: Registro (Tabela Geral de Registros) */}
+          <button
+            type="button"
+            onClick={() => setSubTab('registro')}
+            className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer select-none ${
+              subTab === 'registro'
+                ? 'bg-[#0b2545] text-white shadow-md shadow-blue-900/30 font-black'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
             <TableProperties size={15} />
-            <span>Apontamento (Registro)</span>
+            <span>Registro</span>
             {totalPendentes > 0 && (
               <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full font-bold ${
-                subTab === 'apontamento' ? 'bg-amber-400 text-slate-950' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
+                subTab === 'registro' ? 'bg-amber-400 text-slate-950' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
               }`}>
                 {totalPendentes}
               </span>
             )}
           </button>
 
-          {/* Sub-Aba: Cadastros de Apoio */}
+          {/* Aba 4: Central de Apoio (Cadastros) */}
           <button
             type="button"
             onClick={() => setSubTab('cadastros')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+            className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer select-none ${
               subTab === 'cadastros'
-                ? 'bg-[#0b2545] text-white shadow-md shadow-blue-900/30'
+                ? 'bg-[#0b2545] text-white shadow-md shadow-blue-900/30 font-black'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
             <Settings2 size={15} />
-            <span>Cadastros de Apoio</span>
+            <span>Central de Apoio</span>
+          </button>
+
+          {/* Aba 5: Sugestões */}
+          <button
+            type="button"
+            onClick={() => setSubTab('sugestoes')}
+            className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer select-none ${
+              subTab === 'sugestoes'
+                ? 'bg-[#0b2545] text-white shadow-md shadow-blue-900/30 font-black'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Lightbulb size={15} />
+            <span>Sugestões</span>
+            {totalSugestoesPendentes > 0 && (
+              <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full font-bold ${
+                subTab === 'sugestoes' ? 'bg-amber-400 text-slate-950' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
+              }`}>
+                {totalSugestoesPendentes}
+              </span>
+            )}
+          </button>
+
+          {/* Aba 6: Log */}
+          <button
+            type="button"
+            onClick={() => setSubTab('logs')}
+            className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer select-none ${
+              subTab === 'logs'
+                ? 'bg-[#0b2545] text-white shadow-md shadow-blue-900/30 font-black'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <FileText size={15} />
+            <span>Log</span>
+            {logs.length > 0 && (
+              <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full font-bold ${
+                subTab === 'logs' ? 'bg-blue-300 text-slate-950' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+              }`}>
+                {logs.length}
+              </span>
+            )}
           </button>
         </div>
 
-        {/* Indicador de Status do Módulo */}
-        <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 text-xs text-slate-600 dark:text-slate-400">
-          <Coffee size={13} className="text-blue-600" />
-          <span>7 Categorias Fixas Homologadas</span>
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+        {/* Lado Direito: Botão + Contextual & Notificações Exclusivas */}
+        <div className="flex items-center justify-end gap-2 shrink-0">
+          {/* Botão + Contextual */}
+          <div className="relative" ref={plusMenuRef}>
+            <button
+              type="button"
+              onClick={handleContextualPlusClick}
+              className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/20 transition-all cursor-pointer select-none"
+              title={
+                subTab === 'dashboard'
+                  ? 'Escolher o que deseja cadastrar'
+                  : subTab === 'sugestoes'
+                  ? 'Nova Sugestão de Melhoria'
+                  : 'Novo Apontamento / Lote'
+              }
+            >
+              <Plus size={16} />
+              <span className="hidden sm:inline">
+                {subTab === 'sugestoes' ? 'Nova Sugestão' : 'Novo Registro'}
+              </span>
+              {subTab === 'dashboard' && <ChevronDown size={13} className="opacity-80" />}
+            </button>
+
+            {/* Menu Suspenso de Escolha no Dashboard */}
+            {isPlusMenuOpen && subTab === 'dashboard' && (
+              <div className="absolute right-0 top-full mt-2 w-56 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-2 z-50 text-xs animate-in fade-in zoom-in-95 select-none">
+                <div className="text-[10px] font-bold uppercase text-slate-400 px-2 py-1">
+                  O que deseja registrar?
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsPlusMenuOpen(false);
+                    setSubTab('apontamento');
+                  }}
+                  className="w-full text-left p-2 rounded-xl hover:bg-amber-50 dark:hover:bg-slate-800 flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-200 transition"
+                >
+                  <Coffee size={14} className="text-amber-500" />
+                  <span>Novo Apontamento / Amostra</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsPlusMenuOpen(false);
+                    setIsModalNovaSugestaoOpen(true);
+                  }}
+                  className="w-full text-left p-2 rounded-xl hover:bg-amber-50 dark:hover:bg-slate-800 flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-200 transition"
+                >
+                  <Lightbulb size={14} className="text-purple-500" />
+                  <span>Nova Sugestão de Melhoria</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsPlusMenuOpen(false);
+                    setSubTab('cadastros');
+                  }}
+                  className="w-full text-left p-2 rounded-xl hover:bg-amber-50 dark:hover:bg-slate-800 flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-200 transition"
+                >
+                  <Settings2 size={14} className="text-blue-500" />
+                  <span>Novo Cadastro de Apoio</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Sino de Notificações Exclusivo do Registro Operacional */}
+          <QualilabNotificacoesPopover
+            notificacoesDb={localNotificacoes}
+            sugestoes={localSugestoes}
+            apontamentos={apontamentos}
+            logs={localLogs}
+            onDeleteNotificacao={handleDeleteNotificacao}
+            onClearNotificacoes={handleClearNotificacoes}
+            onNavigateToTab={(tab) => setSubTab(tab)}
+          />
         </div>
       </div>
 
       {/* Renderização da Sub-Aba Selecionada */}
       <div>
+        {/* Aba 1: Dashboard */}
         {subTab === 'dashboard' && (
           <QualilabDashboardTab
             apontamentos={apontamentos}
             subtipos={subtipos}
             responsaveis={responsaveis}
-            onNavigateToApontamento={() => setSubTab('apontamento')}
+            onNavigateToApontamento={() => setSubTab('registro')}
           />
         )}
 
+        {/* Aba 2: Apontamento (Coleta Rápida) */}
         {subTab === 'apontamento' && (
+          <QualilabColetaApontamentoTab
+            apontamentos={apontamentos}
+            subtipos={subtipos}
+            responsaveis={responsaveis}
+            onAddApontamento={handleAddApontamento}
+            onNavigateToRegistro={() => setSubTab('registro')}
+          />
+        )}
+
+        {/* Aba 3: Registro (Tabela Geral de Registros com Filtros e Exportação) */}
+        {subTab === 'registro' && (
           <QualilabApontamentoTab
             apontamentos={apontamentos}
             subtipos={subtipos}
@@ -281,6 +678,7 @@ export const ClassificacaoRegistroTab: React.FC = () => {
           />
         )}
 
+        {/* Aba 4: Central de Apoio (Cadastros) */}
         {subTab === 'cadastros' && (
           <QualilabCadastrosTab
             subtipos={subtipos}
@@ -293,7 +691,47 @@ export const ClassificacaoRegistroTab: React.FC = () => {
             onRemoveResponsavel={handleRemoveResponsavel}
           />
         )}
+
+        {/* Aba 5: Sugestões */}
+        {subTab === 'sugestoes' && (
+          <QualilabSugestoesTab
+            sugestoes={sugestoes}
+            onAddSugestao={handleAddSugestao}
+            onUpdateSugestao={handleUpdateSugestao}
+            onDeleteSugestao={handleDeleteSugestao}
+            onBatchDeleteSugestoes={handleBatchDeleteSugestoes}
+            onRegistrarLog={handleRegistrarLog}
+          />
+        )}
+
+        {/* Aba 6: Log */}
+        {subTab === 'logs' && (
+          <QualilabLogsTab
+            logs={logs}
+            onClearLogs={handleClearLogs}
+          />
+        )}
       </div>
+
+      {/* Modal de Nova Sugestão */}
+      <NovaQualilabSugestaoModal
+        isOpen={isModalNovaSugestaoOpen}
+        onClose={() => setIsModalNovaSugestaoOpen(false)}
+        onSave={handleAddSugestao}
+        onRegistrarLog={handleRegistrarLog}
+      />
+
+      {/* Modal de Novo Apontamento */}
+      <ApontamentoModal
+        isOpen={isModalNovoApontamentoOpen}
+        onClose={() => setIsModalNovoApontamentoOpen(false)}
+        onSave={(data) => {
+          handleAddApontamento(data);
+          setIsModalNovoApontamentoOpen(false);
+        }}
+        subtiposDisponiveis={subtipos}
+        responsaveisDisponiveis={responsaveis}
+      />
     </div>
   );
 };
