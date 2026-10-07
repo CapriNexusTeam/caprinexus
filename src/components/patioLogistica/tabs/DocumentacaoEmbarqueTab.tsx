@@ -194,19 +194,8 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
   const galeriaInputRef = useRef<HTMLInputElement | null>(null);
   const cameraNativaInputRef = useRef<HTMLInputElement | null>(null);
 
-  // 03. Container checklist for loading
-  const [respostasContainer, setRespostasContainer] = useState<Record<string, 'SIM' | 'NÃO'>>({
-    check_clean_residues: 'NÃO',
-    check_clean_odor: 'NÃO',
-    check_clean_oil: 'NÃO',
-    check_structure_holes: 'NÃO',
-    check_structure_seals: 'SIM',
-    check_structure_rings: 'SIM',
-    check_structure_vents: 'SIM',
-    check_final_approved: 'SIM',
-    check_final_lining: 'SIM',
-    check_corrugated_lining: 'SIM'
-  });
+  // 03. Container checklist for loading (inicia tudo desmarcado para preenchimento manual)
+  const [respostasContainer, setRespostasContainer] = useState<Record<string, 'SIM' | 'NÃO'>>({});
   const [comments, setComments] = useState('');
   const [checkerName, setCheckerName] = useState('Pedro Fonseca');
   const [driverSignName, setDriverSignName] = useState('Conforme motorista do embarque');
@@ -556,12 +545,17 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
     e.target.value = '';
   };
 
-  // Tratar resposta do Checklist de Contêiner (SIM / NÃO)
+  // Tratar resposta do Checklist de Contêiner (SIM / NÃO) com suporte a desmarcar
   const handleToggleRespostaContainer = (id: string, valor: 'SIM' | 'NÃO') => {
-    setRespostasContainer(prev => ({
-      ...prev,
-      [id]: valor
-    }));
+    setRespostasContainer(prev => {
+      const next = { ...prev };
+      if (next[id] === valor) {
+        delete next[id]; // Permite desmarcar ao clicar novamente
+      } else {
+        next[id] = valor;
+      }
+      return next;
+    });
   };
 
   // Salvar Documentação de Embarque
@@ -623,6 +617,7 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
     setCustomerEmail('');
     setComments('');
     setFotos([]);
+    setRespostasContainer({});
     setMensagemImportacao('Documentação de embarque salva com sucesso no armazenamento local!');
     setTimeout(() => setMensagemImportacao(''), 5000);
   };
