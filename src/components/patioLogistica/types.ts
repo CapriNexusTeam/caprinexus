@@ -115,7 +115,10 @@ export interface DocumentacaoEmbarque {
   location: string;
   date: string;
   customerEmail: string;
-  containerChecklist: Record<string, boolean>;
+  containerChecklist: Record<string, any>;
+  comments?: string;
+  checkerName?: string;
+  driverSignName?: string;
   photos: FotoEvidencia[];
   criadoEm: string;
 }

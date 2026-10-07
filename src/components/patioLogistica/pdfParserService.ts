@@ -1,0 +1,437 @@
+import * as pdfjsLib from 'pdfjs-dist';
+
+export interface PdfExtractedRecord {
+  fileId: string;
+  name: string;
+  fileSize: number;
+  contract: string;
+  reference: string;
+  booking: string;
+  vessel: string;
+  destination: string;
+  oic: string;
+  container: string;
+  temporarySeal: string;
+  finalSeal: string;
+  truck: string;
+  trailer: string;
+  quantity: number | null;
+  unit: string;
+  netWeight: number | null;
+  carrier: string;
+  driver: string;
+  movementType: 'Entry / Entrada' | 'Exit / Saída' | '';
+  date: string;
+  location: string;
+  scanned: boolean;
+  sourceType?: string;
+}
+
+export interface PdfGroupSummary {
+  id: string;
+  title: string;
+  contract: string;
+  container: string;
+  booking: string;
+  totalQuantity: number;
+  totalNetWeight: number;
+  files: Array<{ name: string; size: number }>;
+  fields: Partial<PdfExtractedRecord>;
+}
+
+// Configurar worker seguro
+if (typeof window !== 'undefined' && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+}
+
+function normalizeKey(value: any): string {
+  return String(value || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+}
+
+function normalizeEasy(value: any): string {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function vehiclePlate(value: any): string {
+  const match = String(value || '')
+    .toUpperCase()
+    .match(/\b([A-Z]{3}[0-9][A-Z0-9][0-9]{2}|[A-Z]{3}-?\d{4})\b/);
+  return match ? match[1].replace('-', '') : '';
+}
+
+function sealCode(value: any): string {
+  const tokens = String(value || '').toUpperCase().match(/\b[A-Z0-9][A-Z0-9-]{2,19}\b/g) || [];
+  return tokens.find(token => /\d/.test(token) && !vehiclePlate(token)) || '';
+}
+
+function parsePdfNumber(value: any): number | null {
+  const raw = String(value || '').replace(/[^0-9,.-]/g, '');
+  if (!raw) return null;
+  const comma = raw.lastIndexOf(',');
+  const dot = raw.lastIndexOf('.');
+  let normalized = raw;
+  if (comma >= 0 && dot >= 0) {
+    if (comma > dot) {
+      normalized = raw.replace(/\./g, '').replace(',', '.');
+    } else {
+      normalized = raw.replace(/,/g, '');
+    }
+  } else if (comma >= 0) {
+    normalized = raw.replace(',', '.');
+  } else if (dot >= 0) {
+    const dotsCount = (raw.match(/\./g) || []).length;
+    if (dotsCount > 1) {
+      const lastDotIndex = raw.lastIndexOf('.');
+      const fraction = raw.slice(lastDotIndex + 1);
+      const mainPart = raw.slice(0, lastDotIndex).replace(/\./g, '');
+      normalized = `${mainPart}.${fraction}`;
+    } else {
+      normalized = raw;
+    }
+  }
+  const num = Number(normalized);
+  return Number.isFinite(num) ? num : null;
+}
+
+function firstPdfMatch(text: string, labels: string[], maxLength = 90): string {
+  const escaped = [...labels]
+    .sort((a, b) => b.length - a.length)
+    .map(label => label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|');
+  const expression = new RegExp(`\\b(?:${escaped})\\b\\s*[:#=\\-]?\\s*([^\\n]{1,${maxLength}})`, 'i');
+  const match = text.match(expression);
+  if (!match) return '';
+  return match[1].trim().replace(/\s{2,}.*/, '');
+}
+
+function labeledPdfValue(text: string, labels: string[], maxLength = 90): string {
+  const direct = firstPdfMatch(text, labels, maxLength);
+  if (direct) return direct;
+  const labelPattern = [...labels]
+    .sort((a, b) => b.length - a.length)
+    .map(label => label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|');
+  const lines = String(text || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  for (let index = 0; index < lines.length; index += 1) {
+    if (!new RegExp(`^(?:${labelPattern})\\s*[:#=\\-]?\\s*$`, 'i').test(lines[index])) continue;
+    const next = lines[index + 1] || '';
+    if (next) return next.slice(0, maxLength).trim();
+  }
+  return '';
+}
+
+function pdfDateToIso(value: any): string {
+  const match = String(value || '').match(/(\d{2})[/.\-](\d{2})[/.\-](20\d{2})/);
+  if (!match) return '';
+  const first = Number(match[1]);
+  const second = Number(match[2]);
+  const month = second > 12 ? first : second;
+  const day = second > 12 ? second : first;
+  if (month < 1 || month > 12 || day < 1 || day > 31) return '';
+  return `${match[3]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+// Analisador especializado para Romaneio de Saída
+function parseRomaneioSaida(name: string, text: string): PdfExtractedRecord | null {
+  const cleanText = String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (!/Romaneio\s+de\s+Saida/i.test(cleanText)) return null;
+
+  const lines = cleanText.split(/\r?\n/).map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const lineValue = (label: string) => {
+    const line = lines.find(item => new RegExp(`^${label}\\b`, 'i').test(item));
+    return line ? line.replace(new RegExp(`^${label}\\s*`, 'i'), '').trim() : '';
+  };
+
+  const vehicleHeader = lines.findIndex(line => /Cavalo\s+Carreta.*Container\s+OIC/i.test(line));
+  const vehicleLine = vehicleHeader >= 0 ? (lines[vehicleHeader + 1] || '') : '';
+  const vehiclePattern = /([A-Z]{3}[0-9][A-Z0-9][0-9]{2}|[A-Z]{3}-?\d{4})\s+(?:([A-Z]{3}[0-9][A-Z0-9][0-9]{2}|[A-Z]{3}-?\d{4})\s+)?([A-Z]{4})\s*(\d{6}-?\d)\s+(\d{4})\b/i;
+  const vehicleMatch = vehicleLine.match(vehiclePattern) || cleanText.match(vehiclePattern);
+  const containerFallback = cleanText.match(/\b([A-Z]{4})\s*(\d{6}-?\d)\b/i);
+  const oicFallback = containerFallback
+    ? cleanText.slice((containerFallback.index || 0) + containerFallback[0].length).match(/\b(\d{4})\b/)?.[1] || ''
+    : '';
+
+  const booking = cleanText.match(/\bBooking\s+([A-Z0-9.-]+)/i)?.[1] || '';
+  const contract = cleanText.match(/Pedido\s+de\s+Venda\s+([A-Z0-9/.-]+)/i)?.[1]
+    || cleanText.match(/\b(?:Contrato|Contract)\s*[:#=\-]?\s*([0-9]{3}\/[0-9]{4}\/[0-9]{4})\b/i)?.[1]
+    || cleanText.match(/\b([0-9]{3}\/[0-9]{4}\/[0-9]{4})\b/)?.[1] || '';
+
+  const vesselBooking = cleanText.match(/\bNavio\s+(.+?)\s+Booking\s+[A-Z0-9.-]+/i);
+  const vessel = vesselBooking?.[1]?.trim() || lineValue('Navio').replace(/\s+Booking\b.*$/i, '').trim();
+
+  const totalMatch = cleanText.match(/\bTotais\s+(\d+(?:[.,]\d+)?)\s+([\d.]+,\d{2})\s+Peso\s+Bruto/i);
+  const weightText = cleanText.match(/Peso\s+L[i\uFFFD]qu?do\s+Caf[\uFFFD]e\s+([\d.,]+)/i)?.[1] || totalMatch?.[2] || '';
+  const driverMatch = cleanText.match(/Confirmo\s+que\s+acompanhei[\s\S]{0,180}?\n\s*([A-Za-z ]{5,})\s*\n\s*(\d{11})/i);
+
+  const vehicleEnd = vehicleMatch ? (vehicleMatch.index || 0) + vehicleMatch[0].length : 0;
+  const sealArea = vehicleLine.slice(vehicleEnd);
+  const sealCodes = sealArea.match(/\b[A-Z]{1,5}-?\d{3,}\b/gi) || [];
+  const finalSeal = sealCodes[0] || '';
+  const temporarySeal = sealCodes[1] || '';
+
+  return {
+    fileId: `pdf_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    name,
+    fileSize: 0,
+    contract,
+    reference: '',
+    booking,
+    vessel,
+    destination: lineValue('Destino'),
+    oic: vehicleMatch?.[5] || oicFallback,
+    container: vehicleMatch
+      ? `${vehicleMatch[3]}${vehicleMatch[4]}`.replace(/-/g, '').toUpperCase()
+      : containerFallback
+      ? `${containerFallback[1]}${containerFallback[2]}`.replace(/-/g, '').toUpperCase()
+      : '',
+    temporarySeal: temporarySeal.toUpperCase(),
+    finalSeal: finalSeal.toUpperCase(),
+    truck: (vehicleMatch?.[1] || '').replace('-', '').toUpperCase(),
+    trailer: (vehicleMatch?.[2] || '').replace('-', '').toUpperCase(),
+    quantity: parsePdfNumber(totalMatch?.[1]),
+    unit: 'Bags / Sacas',
+    netWeight: parsePdfNumber(weightText),
+    carrier: lineValue('Nome Transportadora'),
+    driver: driverMatch?.[1]?.trim().replace(/\b\w/g, (l: string) => l.toUpperCase()) || '',
+    movementType: 'Exit / Saída',
+    date: pdfDateToIso(lineValue('Data Estufagem')),
+    location: 'Ourinhos - SP',
+    scanned: false,
+    sourceType: 'Romaneio de Saída'
+  };
+}
+
+// Analisador genérico para Danfe, Contratos, Booking e Certificados
+export function parsePdfRecord(name: string, text: string): PdfExtractedRecord {
+  const romaneio = parseRomaneioSaida(name, text);
+  if (romaneio) return romaneio;
+
+  // 1. Contrato
+  let contract = labeledPdfValue(text, [
+    'CONTRACT / CONTRATO', 'CONTRATO / CONTRACT', 'CONTRATO DE VENDA',
+    'Nº CONTRATO', 'CONTRATO Nº', 'CONTRATO', 'CONTRACT', 'PEDIDO / CONTRATO', 'CT'
+  ]);
+  if (!contract) {
+    contract = text.match(/\b(?:CONTRATO|CONTRACT)\s*[:#=\-]?\s*([0-9A-Za-z/.\-]+)/i)?.[1] || '';
+  }
+  if (!contract) {
+    contract = text.match(/\b(\d{3}\/\d{4}\/\d{4})\b/)?.[1] || '';
+  }
+  if (!contract) {
+    contract = name.match(/(?:contrato|ct)[-_ ]?([0-9A-Za-z/.\-]+)/i)?.[1] || '';
+  }
+
+  // 2. Referência
+  let reference = labeledPdfValue(text, [
+    'REFERENCE / REFERÊNCIA', 'REFERÊNCIA / REFERENCE', 'REFERÊNCIA', 'REFERENCE', 'PROCESSO', 'REF.'
+  ]);
+  if (!reference || normalizeKey(reference) === normalizeKey(contract)) {
+    reference = text.match(/\b(432\d{9})\b/)?.[1] || '';
+  }
+
+  // 3. Booking
+  const booking = firstPdfMatch(text, [
+    'BOOKING / RESERVA', 'RESERVA / BOOKING', 'RESERVA', 'BOOKING', 'BOOKING NUMBER', 'RESERVA DE EMBARQUE'
+  ]);
+
+  // 4. Navio
+  const vessel = firstPdfMatch(text, [
+    'VESSEL / NAVIO', 'NAVIO / VESSEL', 'NAVIO', 'VESSEL', 'SHIP', 'EMBARCAÇÃO'
+  ]);
+
+  // 5. Destino
+  const destination = firstPdfMatch(text, [
+    'DESTINATION / DESTINO', 'DESTINO / DESTINATION', 'DESTINO', 'DESTINATION', 'PORTO DE DESTINO', 'PORTO DESTINO'
+  ]);
+
+  // 6. Contêiner
+  let container = text.match(/\b([A-Z]{4}\s?\d{7})\b/i)?.[1]?.replace(/\s/g, '').toUpperCase() || '';
+  if (!container) {
+    container = firstPdfMatch(text, [
+      'CONTAINER / CONTÊINER', 'CONTÊINER / CONTAINER', 'CONTÊINER', 'CONTAINER', 'CNTR'
+    ]);
+  }
+
+  // 7. Lacres
+  const temporarySeal = sealCode(labeledPdfValue(text, [
+    'TEMPORARY SEAL / LACRE PROVISÓRIO', 'TEMPORARY SEAL', 'LACRE PROVISÓRIO', 'LACRE TEMP'
+  ]));
+  let finalSeal = sealCode(labeledPdfValue(text, [
+    'FINAL SEAL / LACRE DEFINITIVO', 'FINAL SEAL', 'LACRE DEFINITIVO', 'LACRE'
+  ]));
+  if (!finalSeal) {
+    finalSeal = sealCode(text.match(/(?<!provis[oó]rio\s)(?<!prov\.\s)\b(?:lacre|seal)\b\s*[:#=\-]\s*([A-Za-z0-9\-]+)/i)?.[1] || '');
+  }
+
+  // 8. Placas
+  let truck = vehiclePlate(labeledPdfValue(text, [
+    'TRUCK / CAVALO', 'CAVALO / TRUCK', 'PLACA DO VEÍCULO', 'PLACA CAVALO', 'CAVALO', 'TRUCK'
+  ]));
+  if (!truck) {
+    const plateMatch = text.match(/\b([A-Z]{3}[0-9][A-Z0-9][0-9]{2}|[A-Z]{3}-\d{4})\b/i);
+    if (plateMatch && normalizeKey(plateMatch[1]) !== normalizeKey(container)) {
+      truck = vehiclePlate(plateMatch[1]);
+    }
+  }
+  const trailer = vehiclePlate(labeledPdfValue(text, [
+    'TRAILER / CARRETA', 'CARRETA / TRAILER', 'PLACA CARRETA', 'CARRETA', 'TRAILER', 'REBOQUE'
+  ]));
+
+  // 9. Quantidade e Peso
+  let quantityText = firstPdfMatch(text, [
+    'QUANTITY / QUANTIDADE', 'QUANTIDADE / QUANTITY', 'QUANTIDADE', 'QUANTITY', 'QTD VOLUMES', 'QTD', 'VOLUMES'
+  ]);
+  let weightText = firstPdfMatch(text, [
+    'NET WEIGHT / PESO LÍQUIDO', 'PESO LÍQUIDO / NET WEIGHT', 'PESO LÍQUIDO', 'PESO LIQUIDO', 'PESO LIQ', 'NET WEIGHT'
+  ]);
+
+  let netWeight = parsePdfNumber(weightText);
+  if (netWeight != null && netWeight > 0 && netWeight < 500) {
+    netWeight *= 1000;
+  }
+
+  // 10. Atores
+  const carrier = firstPdfMatch(text, [
+    'CARRIER / TRANSPORTADORA', 'TRANSPORTADORA / CARRIER', 'TRANSPORTADORA', 'CARRIER', 'RAZÃO SOCIAL'
+  ]);
+  const driver = firstPdfMatch(text, [
+    'DRIVER / MOTORISTA', 'MOTORISTA / DRIVER', 'MOTORISTA', 'DRIVER', 'CONDUTOR'
+  ]);
+  const oic = firstPdfMatch(text, ['OIC / ICO', 'OIC', 'CERTIFICADO OIC', 'ICO']);
+
+  // 11. Movimentação e Data
+  const movementRaw = firstPdfMatch(text, [
+    'MOVEMENT TYPE / TIPO DE MOVIMENTAÇÃO', 'MOVEMENT TYPE', 'TIPO DE MOVIMENTAÇÃO', 'TIPO DE MOVIMENTO'
+  ]);
+  const normMovement = normalizeEasy(movementRaw);
+  const movementType: 'Entry / Entrada' | 'Exit / Saída' | '' =
+    normMovement.includes('saida') || normMovement.includes('exit')
+      ? 'Exit / Saída'
+      : normMovement.includes('entrada') || normMovement.includes('entry')
+      ? 'Entry / Entrada'
+      : '';
+
+  const dateMatch = text.match(/\b(20\d{2}[-/.]\d{2}[-/.]\d{2})\b/) || text.match(/\b(\d{2})[-/.](\d{2})[-/.](20\d{2})\b/);
+  let date = '';
+  if (dateMatch) {
+    if (dateMatch[1] && dateMatch[1].startsWith('20')) {
+      date = dateMatch[1].replace(/[./]/g, '-');
+    } else if (dateMatch[2] && dateMatch[3]) {
+      date = `${dateMatch[3]}-${dateMatch[2]}-${dateMatch[1]}`;
+    }
+  }
+
+  return {
+    fileId: `pdf_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    name,
+    fileSize: 0,
+    contract,
+    reference,
+    booking,
+    vessel,
+    destination,
+    oic,
+    container,
+    temporarySeal,
+    finalSeal,
+    truck,
+    trailer,
+    quantity: parsePdfNumber(quantityText),
+    unit: 'Bags / Sacas',
+    netWeight,
+    carrier,
+    driver,
+    movementType,
+    date,
+    location: 'Ourinhos - SP',
+    scanned: text.replace(/\s/g, '').length < 30
+  };
+}
+
+// Extrai o texto completo de um arquivo PDF
+export async function extractTextFromPdf(file: File): Promise<string> {
+  const bytes = await file.arrayBuffer();
+  try {
+    const doc = await pdfjsLib.getDocument({ data: new Uint8Array(bytes) }).promise;
+    let fullText = '';
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i);
+      const content = await page.getTextContent();
+      const pageText = content.items.map((item: any) => item.str || '').join(' ');
+      fullText += pageText + '\n';
+    }
+    return fullText;
+  } catch (err) {
+    console.warn('Fallback para extração em texto puro:', err);
+    const latin1 = new TextDecoder('latin1').decode(bytes);
+    const textPieces = latin1.match(/\(([^)]+)\)\s*Tj/g) || [];
+    return textPieces.map(t => t.replace(/[()Tj]/g, '').trim()).join(' ');
+  }
+}
+
+// Agrupa e soma múltiplos PDFs (ex: NFs que compõem o mesmo contrato)
+export function groupPdfRecords(records: PdfExtractedRecord[]): PdfGroupSummary[] {
+  if (!records.length) return [];
+  const groups: PdfGroupSummary[] = [];
+
+  records.forEach(rec => {
+    let matched = groups.find(g => {
+      if (rec.contract && g.contract && normalizeKey(rec.contract) === normalizeKey(g.contract)) return true;
+      if (rec.booking && g.booking && normalizeKey(rec.booking) === normalizeKey(g.booking)) return true;
+      if (rec.container && g.container && normalizeKey(rec.container) === normalizeKey(g.container)) return true;
+      return false;
+    });
+
+    if (!matched && groups.length === 1) {
+      const g = groups[0];
+      const semConflito =
+        (!rec.contract || !g.contract || normalizeKey(rec.contract) === normalizeKey(g.contract)) &&
+        (!rec.container || !g.container || normalizeKey(rec.container) === normalizeKey(g.container));
+      if (semConflito) matched = g;
+    }
+
+    if (!matched) {
+      matched = {
+        id: `group_${Date.now()}_${groups.length}`,
+        title: rec.contract ? `Contrato ${rec.contract}` : rec.container ? `Contêiner ${rec.container}` : rec.name,
+        contract: rec.contract,
+        container: rec.container,
+        booking: rec.booking,
+        totalQuantity: 0,
+        totalNetWeight: 0,
+        files: [],
+        fields: { ...rec }
+      };
+      groups.push(matched);
+    }
+
+    matched.files.push({ name: rec.name, size: rec.fileSize });
+    matched.totalQuantity += rec.quantity || 0;
+    matched.totalNetWeight += rec.netWeight || 0;
+
+    // Mesclar campos não vazios
+    const f = matched.fields;
+    if (!f.contract && rec.contract) f.contract = rec.contract;
+    if (!f.reference && rec.reference) f.reference = rec.reference;
+    if (!f.booking && rec.booking) f.booking = rec.booking;
+    if (!f.vessel && rec.vessel) f.vessel = rec.vessel;
+    if (!f.destination && rec.destination) f.destination = rec.destination;
+    if (!f.oic && rec.oic) f.oic = rec.oic;
+    if (!f.container && rec.container) f.container = rec.container;
+    if (!f.temporarySeal && rec.temporarySeal) f.temporarySeal = rec.temporarySeal;
+    if (!f.finalSeal && rec.finalSeal) f.finalSeal = rec.finalSeal;
+    if (!f.truck && rec.truck) f.truck = rec.truck;
+    if (!f.trailer && rec.trailer) f.trailer = rec.trailer;
+    if (!f.carrier && rec.carrier) f.carrier = rec.carrier;
+    if (!f.driver && rec.driver) f.driver = rec.driver;
+    if (!f.movementType && rec.movementType) f.movementType = rec.movementType;
+    if (!f.date && rec.date) f.date = rec.date;
+  });
+
+  return groups;
+}
