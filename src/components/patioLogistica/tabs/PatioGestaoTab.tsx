@@ -528,7 +528,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
 
                 {/* Stepper de Etapas do Fluxo */}
                 <div className="mt-5 w-full min-w-0 pt-4 border-t border-slate-100 dark:border-slate-800">
-                  <div className="flex w-full min-w-0 items-center justify-between gap-1 overflow-x-auto pb-1">
+                  <div className="flex w-full min-w-0 items-center justify-between gap-1 overflow-x-auto py-3 px-2">
                     {ETAPAS_ORDEM.slice(0, 5).map((etapa, eIdx) => {
                       const isPassada = etapaAtualIdx > eIdx;
                       const isAtual = etapaAtualIdx === eIdx;
@@ -539,16 +539,22 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
                           className="flex-1 flex flex-col items-center min-w-[70px] group cursor-pointer"
                           onClick={() => onNavegarParaChecklist && onNavegarParaChecklist(veiculo, etapa.toLowerCase())}
                         >
-                          <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-black transition-all ${
+                          <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-all ${
                             isPassada
                               ? 'bg-teal-600 text-white'
                               : isAtual
-                              ? 'ring-4 ring-teal-500/20 bg-teal-600 text-white scale-110 shadow-sm'
+                              ? 'ring-4 ring-teal-500/25 bg-teal-600 text-white scale-110 shadow-md'
                               : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
                           }`}>
-                            {isPassada ? <CheckCircle2 size={16} /> : eIdx + 1}
+                            {isPassada ? (
+                              <CheckCircle2 size={16} className="shrink-0" />
+                            ) : (
+                              <span className="leading-none text-xs font-bold flex items-center justify-center select-none">
+                                {eIdx + 1}
+                              </span>
+                            )}
                           </div>
-                          <span className={`text-[10px] mt-1.5 font-bold uppercase tracking-wider text-center ${
+                          <span className={`text-[10px] mt-2 font-bold uppercase tracking-wider text-center ${
                             isAtual
                               ? 'text-teal-600 dark:text-teal-400 font-black'
                               : isPassada

@@ -659,7 +659,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
                     {/* Descrição e Metadados do Item */}
                     <div className="flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-black flex items-center justify-center">
+                        <span className="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold shrink-0 flex items-center justify-center leading-none select-none">
                           {idx + 1}
                         </span>
                         <h4 className="text-sm font-bold text-slate-900 dark:text-white">
