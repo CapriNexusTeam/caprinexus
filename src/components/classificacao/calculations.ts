@@ -1,4 +1,26 @@
 import { GuiaRebeneficio, ProducaoApontamento, SimuladorNovoClienteResultado, SimuladorConsultaGuiaResultado } from './types';
+import { 
+  avancarDiasProdutivos, 
+  calcularDataDisponivelInicio, 
+  obterProximoDiaProdutivo, 
+  isDiaProdutivo,
+  obterInfoDiaCalendario,
+  getFeriadosEPontosDoAno,
+  CONFIGURACAO_CALENDARIO_PADRAO,
+  ConfiguracaoCalendarioPCP,
+  CalendarioDiaInfo
+} from './calendarioProdutivo';
+
+export { 
+  avancarDiasProdutivos, 
+  calcularDataDisponivelInicio, 
+  obterProximoDiaProdutivo, 
+  isDiaProdutivo,
+  obterInfoDiaCalendario,
+  getFeriadosEPontosDoAno,
+  CONFIGURACAO_CALENDARIO_PADRAO
+};
+export type { ConfiguracaoCalendarioPCP, CalendarioDiaInfo };
 
 /**
  * Adiciona dias corridos a uma data no formato YYYY-MM-DD
@@ -518,15 +540,18 @@ export function formatarTempoDias(dias: number): string {
 /**
  * SIMULADOR 1 — Novo Cliente / Novo Volume
  * Input: Quantidade de Sacas a Enviar
- * Regras:
- * - Data Disponível para Iniciar → hoje + (fila atual ÷ produção média)
- * - Dias Estimados de Processamento dessa guia → sacas novas ÷ produção média
- * - Data Estimada de Término → hoje + ((fila atual + sacas novas) ÷ produção média)
+ * Regras Homologadas (Dias Úteis Reais):
+ * - Produção média diária real da aba Produtividade Diária
+ * - Somente dias úteis de produção (segunda a sexta, pulando feriados)
+ * - Data Disponível para Iniciar: se a fila terminar na sexta ou em feriado/fds, avança automaticamente para o próximo dia útil
+ * - Tempo de Maquinação: calculado em dias úteis reais
+ * - Data Estimada de Término: avança a partir da data de início estritamente pelos dias úteis produtivos
  */
 export function calcularSimuladorNovoCliente(
   sacasNovas: number,
   guias: GuiaRebeneficio[],
-  producaoMediaPersonalizada?: number
+  producaoMediaPersonalizada?: number,
+  configCalendario: ConfiguracaoCalendarioPCP = CONFIGURACAO_CALENDARIO_PADRAO
 ): SimuladorNovoClienteResultado {
   const producaoMedia = producaoMediaPersonalizada && producaoMediaPersonalizada > 0
     ? producaoMediaPersonalizada
@@ -535,53 +560,66 @@ export function calcularSimuladorNovoCliente(
   const filaAtualSacas = calcularFilaAtualSacas(guias);
   const hoje = getHojeStr();
 
+  // Data disponível para iniciar respeitando rigorosamente o calendário de dias úteis e feriados
+  const infoInicio = calcularDataDisponivelInicio(filaAtualSacas, producaoMedia, hoje, configCalendario);
+  const dataDisponivelInicio = infoInicio.dataInicio;
+  const diasAguardandoInicio = infoInicio.diasEsperaUteis;
+
   if (producaoMedia <= 0 || sacasNovas <= 0) {
     return {
       sacasNovas,
       producaoMedia: Math.max(1, producaoMedia),
       filaAtualSacas,
-      diasAguardandoInicio: 0,
-      dataDisponivelInicio: hoje,
+      diasAguardandoInicio,
+      dataDisponivelInicio,
       diasProcessamento: 0,
-      dataEstimadaTermino: hoje
+      dataEstimadaTermino: dataDisponivelInicio,
+      tipoCalendario: 'dias_uteis',
+      feriadosConsiderados: true,
+      diasTotais: diasAguardandoInicio,
+      tempoTotalFormatado: formatarTempoDias(diasAguardandoInicio)
     };
   }
 
-  // Dias até zerar a fila atual antes de iniciar o novo cliente
-  const diasAguardandoInicio = filaAtualSacas / producaoMedia;
-  const dataDisponivelInicio = somarDias(hoje, diasAguardandoInicio);
+  // Dias úteis de maquinação do novo volume
+  const diasProcessamento = Math.round((sacasNovas / producaoMedia) * 10) / 10;
 
-  // Dias de maquinação do novo volume
-  const diasProcessamento = sacasNovas / producaoMedia;
+  // Prazo total em dias úteis = dias aguardando na fila + dias de processamento
+  const diasTotais = Math.round((diasAguardandoInicio + diasProcessamento) * 10) / 10;
 
-  // Data final estimada de entrega
-  const diasTotais = diasAguardandoInicio + diasProcessamento;
-  const dataEstimadaTermino = somarDias(hoje, diasTotais);
+  // Data final estimada calculada a partir de dataDisponivelInicio avançando pelos dias úteis produtivos
+  const dataEstimadaTermino = avancarDiasProdutivos(dataDisponivelInicio, diasProcessamento, configCalendario);
 
   return {
     sacasNovas,
     producaoMedia,
     filaAtualSacas,
-    diasAguardandoInicio: Math.round(diasAguardandoInicio * 10) / 10,
+    diasAguardandoInicio,
     dataDisponivelInicio,
-    diasProcessamento: Math.round(diasProcessamento * 10) / 10,
-    dataEstimadaTermino
+    diasProcessamento,
+    dataEstimadaTermino,
+    tipoCalendario: 'dias_uteis',
+    feriadosConsiderados: true,
+    diasTotais,
+    tempoTotalFormatado: formatarTempoDias(diasTotais)
   };
 }
 
 /**
  * SIMULADOR 2 — Consulta de Guia na Fila
  * Input: Número da Guia
- * Regras Estritas:
- * - Consulta APENAS guias que ainda fazem parte da fila ativa (Em execução, Pendente, Pausado)
- * - NUNCA retorna ou lista guias Concluídas ou Canceladas
- * - Tempo Total = tempo de espera na fila + tempo necessário para processar a própria guia
- * - Data Estimada de Término = hoje + diasTotais (matematicamente coerente)
+ * Regras Homologadas (Dias Úteis Reais):
+ * - Consulta APENAS guias da fila ativa (Em execução, Pendente, Pausado)
+ * - NUNCA retorna Concluídas ou Canceladas
+ * - Tempo Total = tempo de espera na fila + tempo de processamento da própria guia (em dias úteis)
+ * - Apresentação simplificada: 1 dia, 1,5 dias, 2 dias, etc.
+ * - Data Estimada de Término = avança pelos dias úteis produtivos a partir de hoje
  */
 export function calcularSimuladorConsultaGuia(
   termoBuscaGuia: string,
   guias: GuiaRebeneficio[],
-  producaoMediaPersonalizada?: number
+  producaoMediaPersonalizada?: number,
+  configCalendario: ConfiguracaoCalendarioPCP = CONFIGURACAO_CALENDARIO_PADRAO
 ): SimuladorConsultaGuiaResultado | null {
   if (!termoBuscaGuia || !termoBuscaGuia.trim()) return null;
 
@@ -620,12 +658,21 @@ export function calcularSimuladorConsultaGuia(
   const sacasDaGuia = Number(guia.quantidadeSacas) || 0;
   const safeProdMedia = Math.max(1, producaoMedia);
 
-  const diasAteInicio = sacasNaFrente / safeProdMedia;
-  const diasProcessamento = sacasDaGuia / safeProdMedia;
+  // Dias úteis de espera até a guia entrar em máquina
+  const diasAteInicio = Math.round((sacasNaFrente / safeProdMedia) * 10) / 10;
+
+  // Dias úteis de processamento da própria guia
+  const diasProcessamento = Math.round((sacasDaGuia / safeProdMedia) * 10) / 10;
   
-  // Tempo Total = espera na fila + tempo de processamento da própria guia
-  const diasTotais = (sacasNaFrente + sacasDaGuia) / safeProdMedia;
-  const dataEstimadaTermino = somarDias(hoje, Math.max(1, Math.ceil(diasTotais)));
+  // Tempo Total em dias úteis = espera na fila + tempo de processamento da própria guia
+  const diasTotais = Math.round(((sacasNaFrente + sacasDaGuia) / safeProdMedia) * 10) / 10;
+
+  // Data Estimada de Término calculada estritamente em dias úteis de produção
+  const dataEstimadaTermino = avancarDiasProdutivos(
+    hoje, 
+    (sacasNaFrente + sacasDaGuia) / safeProdMedia, 
+    configCalendario
+  );
 
   return {
     guia,
@@ -633,21 +680,24 @@ export function calcularSimuladorConsultaGuia(
     totalGuiasNaFila: filaAtiva.length,
     sacasNaFrente,
     sacasDaGuia,
-    diasAteInicio: Math.round(diasAteInicio * 10) / 10,
-    diasProcessamento: Math.round(diasProcessamento * 10) / 10,
-    diasTotais: Math.round(diasTotais * 10) / 10,
+    diasAteInicio,
+    diasProcessamento,
+    diasTotais,
     dataEstimadaTermino,
-    tempoTotalFormatado: formatarTempoDias(diasTotais)
+    tempoTotalFormatado: formatarTempoDias(diasTotais),
+    tipoCalendario: 'dias_uteis',
+    feriadosConsiderados: true
   };
 }
 
 /**
  * Calcula o mapa de previsão de término para todas as guias ativas na fila,
- * funcionando como um espelho exato do cálculo de previsão da consulta de guia.
+ * utilizando exatamente a mesma regra central de dias úteis produtivos e feriados.
  */
 export function calcularMapaPrevisoesFila(
   guias: GuiaRebeneficio[],
-  mediaProducaoDiaria: number = 800
+  mediaProducaoDiaria: number = 800,
+  configCalendario: ConfiguracaoCalendarioPCP = CONFIGURACAO_CALENDARIO_PADRAO
 ): Map<string, string> {
   const guiasAtivas = obterGuiasOrdenadasNaFila(guias);
   const safeMedia = Math.max(1, mediaProducaoDiaria);
@@ -659,7 +709,7 @@ export function calcularMapaPrevisoesFila(
     const sacasDaGuia = Number(guia.quantidadeSacas) || 0;
     const sacasTotais = sacasAcumuladas + sacasDaGuia;
     const diasTotais = sacasTotais / safeMedia;
-    const dataEstimada = somarDias(hoje, Math.max(1, Math.ceil(diasTotais)));
+    const dataEstimada = avancarDiasProdutivos(hoje, diasTotais, configCalendario);
     mapa.set(guia.id, dataEstimada);
     sacasAcumuladas += sacasDaGuia;
   }
@@ -669,22 +719,23 @@ export function calcularMapaPrevisoesFila(
 
 /**
  * Calcula a Previsão Estimada de Término de uma Guia baseada na sua posição real na fila
- * e no volume das guias que estão à sua frente.
+ * e no volume das guias que estão à sua frente, respeitando o calendário produtivo.
  */
 export function calcularPrevisaoTerminoAutomatica(
   guia: { quantidadeSacas: number; dataInicioProcessamento?: string; ordem?: number; status?: string; id?: string },
   guias: GuiaRebeneficio[],
-  mediaProducaoDiaria: number = 800
+  mediaProducaoDiaria: number = 800,
+  configCalendario: ConfiguracaoCalendarioPCP = CONFIGURACAO_CALENDARIO_PADRAO
 ): string {
   const hoje = getHojeStr();
   const safeMedia = mediaProducaoDiaria > 0 ? mediaProducaoDiaria : 800;
   const qtdSacas = Number(guia.quantidadeSacas) || 0;
 
-  // Se já estiver em execução: data de início ou hoje + dias para processar a quantidade
+  // Se já estiver em execução: data de início ou hoje + dias úteis para processar a quantidade
   if (guia.status === 'Em execução') {
     const dataInicio = guia.dataInicioProcessamento || hoje;
-    const dias = Math.max(1, Math.ceil(qtdSacas / safeMedia));
-    return somarDias(dataInicio, dias);
+    const dias = qtdSacas / safeMedia;
+    return avancarDiasProdutivos(dataInicio, dias, configCalendario);
   }
 
   // Se estiver pendente ou pausada: usa a fila ativa ordenada
@@ -701,7 +752,7 @@ export function calcularPrevisaoTerminoAutomatica(
   }
 
   const diasTotais = (sacasNaFrente + qtdSacas) / safeMedia;
-  return somarDias(hoje, Math.max(1, Math.ceil(diasTotais)));
+  return avancarDiasProdutivos(hoje, diasTotais, configCalendario);
 }
 
 /**

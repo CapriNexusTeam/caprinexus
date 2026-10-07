@@ -11,8 +11,10 @@ import {
   formatarTempoDias,
   getHojeStr,
   somarDias,
+  avancarDiasProdutivos,
   obterGuiasOrdenadasNaFila
 } from '../calculations';
+import { CalendarioFeriadosModal } from '../components/CalendarioFeriadosModal';
 import { 
   Calculator, 
   TrendingUp, 
@@ -37,6 +39,9 @@ interface PcpDashboardTabProps {
 }
 
 export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontamentos = [], onNavigateToFila }) => {
+  // Controle de abertura do modal de visualização do calendário de feriados
+  const [modalFeriadosAberto, setModalFeriadosAberto] = useState(false);
+
   // Média Oficial Calculada dos últimos 30 dias com base EXCLUSIVAMENTE nos apontamentos da aba "Produtividade do Dia"
   const dadosMediaOficial = useMemo(() => {
     return calcularMediaProducao30DiasOficial(apontamentos);
@@ -52,14 +57,15 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
   const sacasPendentes = useMemo(() => guiasPendentes.reduce((acc, g) => acc + (Number(g.quantidadeSacas) || 0), 0), [guiasPendentes]);
   const sacasEmExecucao = useMemo(() => guiasEmExecucao.reduce((acc, g) => acc + (Number(g.quantidadeSacas) || 0), 0), [guiasEmExecucao]);
 
-  // Dias para zerar fila atual
+  // Dias úteis para zerar fila atual
   const diasParaZerarFila = useMemo(() => {
     if (producaoMediaOficial <= 0) return 0;
     return Math.round((filaAtualSacas / producaoMediaOficial) * 10) / 10;
   }, [filaAtualSacas, producaoMediaOficial]);
 
+  // Data em que a fila estará livre considerando estritamente dias úteis e feriados
   const dataFilaLivre = useMemo(() => {
-    return somarDias(getHojeStr(), diasParaZerarFila);
+    return avancarDiasProdutivos(getHojeStr(), diasParaZerarFila);
   }, [diasParaZerarFila]);
 
   // ----------------------------------------------------
@@ -266,12 +272,35 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
         </div>
       </div>
 
-      {/* 2. OS DOIS SIMULADORES EM DESTAQUE */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 w-full min-w-0 items-start">
+      {/* 2. OS DOIS SIMULADORES EM DESTAQUE COM CÁLCULO EM DIAS ÚTEIS */}
+      <div className="space-y-3">
+        {/* Barra de Status do Calendário Produtivo com Botão para Visualização Oficial de Feriados */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-xs">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300/50 font-bold text-[11px]">
+              <CheckCircle2 size={12} />
+              Cálculo em Dias Úteis Ativo
+            </span>
+            <span className="text-slate-600 dark:text-slate-400 font-medium">
+              Simulações consideram produção de segunda a sexta, desconsiderando fins de semana e feriados oficiais.
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setModalFeriadosAberto(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/60 border border-amber-200/80 dark:border-amber-800/60 transition-colors cursor-pointer shrink-0"
+          >
+            <Calendar size={13} />
+            Consultar Calendário de Feriados
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 w-full min-w-0 items-start">
         {/* ============================================================ */}
         {/* SIMULADOR 1 — NOVO CLIENTE / ENTRADA DE LOTE */}
         {/* ============================================================ */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-xs flex flex-col justify-between w-full min-w-0 max-w-full overflow-hidden h-[570px] min-h-[570px] max-h-[570px]">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-xs flex flex-col justify-between w-full min-w-0 max-w-full overflow-hidden h-[595px] min-h-[595px] max-h-[595px]">
           {/* Cabeçalho Padronizado e Centralizado */}
           <div className="h-[76px] min-h-[76px] max-h-[76px] flex flex-col items-center justify-center text-center">
             <div className="flex items-center justify-center gap-2 mb-1">
@@ -283,7 +312,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
               </h3>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 text-center mt-1">
-              Calcule a data de início e término estimado com base na fila atual.
+              Calcule a data de início e término estimado com base na fila atual e dias úteis.
             </p>
           </div>
 
@@ -344,7 +373,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
           </div>
 
           {/* Resultados do Simulador 1 com Altura Fixa Reservada */}
-          <div className="p-3.5 sm:p-4 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-900/50 space-y-3.5 sm:space-y-4 flex flex-col justify-between h-[315px] min-h-[315px] max-h-[315px] overflow-hidden">
+          <div className="p-3.5 sm:p-4 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-900/50 space-y-3 flex flex-col justify-between h-[340px] min-h-[340px] max-h-[340px] overflow-hidden">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 text-xs">
               {/* Data Início */}
               <div className="p-3 sm:p-3.5 bg-white dark:bg-slate-900 rounded-xl border border-amber-200/60 dark:border-amber-900/40 shadow-xs flex flex-col justify-between">
@@ -355,7 +384,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                   {formatarDataBr(sim1Resultado.dataDisponivelInicio)}
                 </div>
                 <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                  (após {sim1Resultado.diasAguardandoInicio} {sim1Resultado.diasAguardandoInicio === 1 ? 'dia' : 'dias'} de fila)
+                  (após {sim1Resultado.diasAguardandoInicio} {sim1Resultado.diasAguardandoInicio === 1 ? 'dia útil' : 'dias úteis'} de fila)
                 </span>
               </div>
 
@@ -365,14 +394,32 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                   Tempo de Maquinação
                 </span>
                 <div className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 font-mono leading-none my-1">
-                  {typeof sim1Sacas === 'number' && sim1Sacas > 0 ? `${sim1Resultado.diasProcessamento} dias` : '-'}
+                  {typeof sim1Sacas === 'number' && sim1Sacas > 0 ? `${sim1Resultado.diasProcessamento} ${sim1Resultado.diasProcessamento === 1 ? 'dia útil' : 'dias úteis'}` : '-'}
                 </div>
                 <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
                   {typeof sim1Sacas === 'number' && sim1Sacas > 0
-                    ? `(${sim1Sacas.toLocaleString('pt-BR')} sc ÷ ${producaoMediaOficial} sc/dia)`
+                    ? `(${sim1Sacas.toLocaleString('pt-BR')} sc ÷ ${producaoMediaOficial} sc/dia útil)`
                     : 'Aguardando volume'}
                 </span>
               </div>
+            </div>
+
+            {/* Metadados Homologados de Dias Úteis e Feriados (Requisito 11) */}
+            <div className="flex items-center justify-between text-[11px] text-amber-900/80 dark:text-amber-200/90 font-medium px-2.5 py-1.5 bg-white/80 dark:bg-slate-900/80 rounded-lg border border-amber-300/60 dark:border-amber-900/50">
+              <span className="flex items-center gap-1">
+                <span>Produção média:</span>
+                <strong className="font-mono font-bold text-amber-700 dark:text-amber-400">{producaoMediaOficial.toLocaleString('pt-BR')} sc/dia</strong>
+              </span>
+              <span>•</span>
+              <span className="flex items-center gap-1">
+                <span>Calendário:</span>
+                <strong className="font-bold text-slate-700 dark:text-slate-300">Dias úteis</strong>
+              </span>
+              <span>•</span>
+              <span className="flex items-center gap-1">
+                <span>Feriados:</span>
+                <strong className="font-bold text-emerald-600 dark:text-emerald-400">Considerados</strong>
+              </span>
             </div>
 
             {/* Data Estimada de Término & Prazo Total */}
@@ -391,7 +438,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                 <div className="text-xs uppercase font-black tracking-wider text-amber-100">Prazo Total:</div>
                 <div className="font-mono text-xl sm:text-2xl font-black text-white leading-tight">
                   {typeof sim1Sacas === 'number' && sim1Sacas > 0
-                    ? `${(sim1Resultado.diasAguardandoInicio + sim1Resultado.diasProcessamento).toFixed(1)} dias`
+                    ? `${(sim1Resultado.diasAguardandoInicio + sim1Resultado.diasProcessamento).toFixed(1)} dias úteis`
                     : '-'}
                 </div>
               </div>
@@ -402,7 +449,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
         {/* ============================================================ */}
         {/* SIMULADOR 2 — CONSULTA DE GUIA NA FILA */}
         {/* ============================================================ */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-xs flex flex-col justify-between w-full min-w-0 max-w-full overflow-hidden h-[570px] min-h-[570px] max-h-[570px]">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-xs flex flex-col justify-between w-full min-w-0 max-w-full overflow-hidden h-[595px] min-h-[595px] max-h-[595px]">
           {/* Cabeçalho Padronizado e Centralizado */}
           <div className="h-[76px] min-h-[76px] max-h-[76px] flex flex-col items-center justify-center text-center">
             <div className="flex items-center justify-center gap-2 mb-1">
@@ -414,7 +461,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
               </h3>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 text-center mt-1">
-              Localize uma guia e acompanhe o volume à frente e a previsão de entrega.
+              Localize uma guia e acompanhe o volume à frente e a previsão em dias úteis.
             </p>
           </div>
 
@@ -467,9 +514,9 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
             </div>
           </div>
 
-          {/* Resultado da Consulta da Guia com Espaço Fixo Reservado de 315px (sem expansão dinâmica) */}
+          {/* Resultado da Consulta da Guia com Espaço Fixo Reservado de 340px */}
           {sim2Resultado ? (
-            <div className="p-3.5 sm:p-4 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/80 dark:border-indigo-900/50 flex flex-col justify-between h-[315px] min-h-[315px] max-h-[315px] overflow-hidden">
+            <div className="p-3.5 sm:p-4 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/80 dark:border-indigo-900/50 flex flex-col justify-between h-[340px] min-h-[340px] max-h-[340px] overflow-hidden">
               {/* Dados da Guia */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                 <div className="p-2 sm:p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 col-span-2 min-w-0">
@@ -522,9 +569,27 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                     {sim2Resultado.sacasNaFrente.toLocaleString('pt-BR')} sacas
                   </div>
                   <span className="text-[11px] text-slate-500 font-medium">
-                    (~{formatarTempoDias(sim2Resultado.diasAteInicio)} de espera na fila)
+                    (~{formatarTempoDias(sim2Resultado.diasAteInicio)} de espera útil na fila)
                   </span>
                 </div>
+              </div>
+
+              {/* Metadados Homologados de Dias Úteis e Feriados (Requisito 11) */}
+              <div className="flex items-center justify-between text-[11px] text-indigo-900/80 dark:text-indigo-200/90 font-medium px-2.5 py-1.5 bg-white/80 dark:bg-slate-900/80 rounded-lg border border-indigo-300/60 dark:border-indigo-900/50">
+                <span className="flex items-center gap-1">
+                  <span>Produção média:</span>
+                  <strong className="font-mono font-bold text-indigo-700 dark:text-indigo-400">{producaoMediaOficial.toLocaleString('pt-BR')} sc/dia</strong>
+                </span>
+                <span>•</span>
+                <span className="flex items-center gap-1">
+                  <span>Calendário:</span>
+                  <strong className="font-bold text-slate-700 dark:text-slate-300">Dias úteis</strong>
+                </span>
+                <span>•</span>
+                <span className="flex items-center gap-1">
+                  <span>Feriados:</span>
+                  <strong className="font-bold text-emerald-600 dark:text-emerald-400">Considerados</strong>
+                </span>
               </div>
 
               {/* Previsão Término da Guia */}
@@ -543,43 +608,71 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                     {sim2Resultado.tempoTotalFormatado || formatarTempoDias(sim2Resultado.diasTotais)}
                   </div>
                   <div className="text-[10px] opacity-80 mt-0.5">
-                    (espera + processamento)
+                    (espera útil + processamento)
                   </div>
                 </div>
               </div>
             </div>
           ) : !sim2GuiaTerm || !sim2GuiaTerm.trim() ? (
-            <div className="p-6 text-center bg-slate-50/70 dark:bg-slate-800/40 rounded-xl border border-dashed border-slate-300 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 flex flex-col items-center justify-center h-[315px] min-h-[315px] max-h-[315px] overflow-hidden">
-              <div className="p-3.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 mb-3 shadow-xs">
-                <Search size={26} />
+            <div className="p-5 text-center bg-slate-50/70 dark:bg-slate-800/40 rounded-xl border border-dashed border-slate-300 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 flex flex-col items-center justify-between h-[340px] min-h-[340px] max-h-[340px] overflow-hidden">
+              <div className="flex flex-col items-center justify-center my-auto">
+                <div className="p-3 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 mb-2.5 shadow-xs">
+                  <Search size={24} />
+                </div>
+                <h4 className="text-sm font-black text-slate-800 dark:text-slate-200 uppercase tracking-wide">
+                  Nenhuma guia selecionada para consulta
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm leading-relaxed">
+                  Digite o número ou selecione uma guia ativa na lista acima para visualizar o depositante, quantidade de sacas, posição na fila e previsão em dias úteis.
+                </p>
               </div>
-              <h4 className="text-sm font-black text-slate-800 dark:text-slate-200 uppercase tracking-wide">
-                Nenhuma guia selecionada para consulta
-              </h4>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 max-w-sm leading-relaxed">
-                Digite o número ou selecione uma guia ativa na lista acima para visualizar o depositante, quantidade de sacas, posição na fila e previsão de entrega.
-              </p>
+
+              <div className="w-full flex items-center justify-between text-[11px] text-indigo-900/80 dark:text-indigo-200/90 font-medium px-2.5 py-1.5 bg-white/80 dark:bg-slate-900/80 rounded-lg border border-indigo-300/60 dark:border-indigo-900/50">
+                <span className="flex items-center gap-1">
+                  <span>Produção média:</span>
+                  <strong className="font-mono font-bold text-indigo-700 dark:text-indigo-400">{producaoMediaOficial.toLocaleString('pt-BR')} sc/dia</strong>
+                </span>
+                <span>•</span>
+                <span className="flex items-center gap-1">
+                  <span>Calendário:</span>
+                  <strong className="font-bold text-slate-700 dark:text-slate-300">Dias úteis</strong>
+                </span>
+                <span>•</span>
+                <span className="flex items-center gap-1">
+                  <span>Feriados:</span>
+                  <strong className="font-bold text-emerald-600 dark:text-emerald-400">Considerados</strong>
+                </span>
+              </div>
             </div>
           ) : (
-            <div className="p-6 text-center bg-rose-50/40 dark:bg-rose-950/20 rounded-xl border border-dashed border-rose-300 dark:border-rose-900/50 text-slate-500 dark:text-slate-400 flex flex-col items-center justify-center h-[315px] min-h-[315px] max-h-[315px] overflow-hidden">
-              <div className="p-3.5 rounded-full bg-rose-500/10 text-rose-500 mb-2.5 shadow-xs">
-                <Search size={26} />
+            <div className="p-5 text-center bg-rose-50/40 dark:bg-rose-950/20 rounded-xl border border-dashed border-rose-300 dark:border-rose-900/50 text-slate-500 dark:text-slate-400 flex flex-col items-center justify-between h-[340px] min-h-[340px] max-h-[340px] overflow-hidden">
+              <div className="flex flex-col items-center justify-center my-auto">
+                <div className="p-3 rounded-full bg-rose-500/10 text-rose-500 mb-2 shadow-xs">
+                  <Search size={24} />
+                </div>
+                <h4 className="text-sm font-black text-rose-600 dark:text-rose-400 uppercase tracking-wide">
+                  Guia "{sim2GuiaTerm}" não encontrada na fila ativa
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm leading-relaxed">
+                  A consulta exibe apenas guias ativas (Em execução, Pendente e Pausada). Verifique o número digitado ou selecione na lista suspensa.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSim2GuiaTerm('')}
+                  className="mt-3 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                >
+                  Limpar busca
+                </button>
               </div>
-              <h4 className="text-sm font-black text-rose-600 dark:text-rose-400 uppercase tracking-wide">
-                Guia "{sim2GuiaTerm}" não encontrada na fila ativa
-              </h4>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm leading-relaxed">
-                A consulta exibe apenas guias ativas (Em execução, Pendente e Pausada). Verifique o número digitado ou selecione na lista suspensa.
-              </p>
-              <button
-                type="button"
-                onClick={() => setSim2GuiaTerm('')}
-                className="mt-3 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-              >
-                Limpar busca
-              </button>
+
+              <div className="w-full flex items-center justify-between text-[11px] text-rose-900/80 dark:text-rose-200/90 font-medium px-2.5 py-1.5 bg-white/80 dark:bg-slate-900/80 rounded-lg border border-rose-300/60 dark:border-rose-900/50">
+                <span>Calendário: <strong>Dias úteis</strong></span>
+                <span>•</span>
+                <span>Feriados: <strong>Considerados</strong></span>
+              </div>
             </div>
           )}
+        </div>
         </div>
       </div>
 
@@ -617,7 +710,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                 sacasAteAqui += Number(guiasAtivas[k].quantidadeSacas) || 0;
               }
               const diasTermino = producaoMediaOficial > 0 ? (sacasAteAqui / producaoMediaOficial) : 0;
-              const dataTermino = somarDias(getHojeStr(), diasTermino);
+              const dataTermino = avancarDiasProdutivos(getHojeStr(), diasTermino);
 
               return (
                 <div
@@ -650,7 +743,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                     </div>
 
                     <div className="text-right min-w-[85px]">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase block">Prev. Término</span>
+                      <span className="text-[10px] font-bold text-slate-400 uppercase block">Prev. Término (Útil)</span>
                       <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
                         {formatarDataBr(dataTermino)}
                       </span>
@@ -662,6 +755,12 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
           </div>
         )}
       </div>
+
+      {/* Modal Informativo e Homologado de Feriados & Calendário Produtivo */}
+      <CalendarioFeriadosModal
+        isOpen={modalFeriadosAberto}
+        onClose={() => setModalFeriadosAberto(false)}
+      />
     </div>
   );
 };

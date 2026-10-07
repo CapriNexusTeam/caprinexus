@@ -103,6 +103,10 @@ export interface SimuladorNovoClienteResultado {
   dataDisponivelInicio: string;
   diasProcessamento: number;
   dataEstimadaTermino: string;
+  tipoCalendario?: 'dias_uteis';
+  feriadosConsiderados?: boolean;
+  diasTotais?: number;
+  tempoTotalFormatado?: string;
 }
 
 export interface SimuladorConsultaGuiaResultado {
@@ -116,6 +120,8 @@ export interface SimuladorConsultaGuiaResultado {
   diasTotais: number;
   dataEstimadaTermino: string;
   tempoTotalFormatado?: string;
+  tipoCalendario?: 'dias_uteis';
+  feriadosConsiderados?: boolean;
 }
 
 export interface ReorderDetalhe {
