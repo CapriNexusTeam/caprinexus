@@ -5,7 +5,7 @@ import React, { useState } from 'react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import { ModuleTabNav, TabItem } from '../ModuleTabNav';
-import { Scale, Truck } from 'lucide-react';
+import { Scale, Truck, Box } from 'lucide-react';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
@@ -15,11 +15,12 @@ import { MOCK_CONTROLE_LOTES } from './mockData';
 // Tabs
 import { PesagensBalancaTab } from './tabs/PesagensBalancaTab';
 import { ControleLotesTab } from './tabs/ControleLotesTab';
+import { CalculadoraPaletizacaoTab } from './tabs/CalculadoraPaletizacaoTab';
 
 // Modais
 import { NovoControleLoteModal } from './components/NovoControleLoteModal';
 
-export type BalancaTabKey = 'logistica_balanca' | 'controle_lotes';
+export type BalancaTabKey = 'logistica_balanca' | 'controle_lotes' | 'paletizacao';
 
 export const LogisticaBalancaModuleView: React.FC = () => {
   const { notify } = useNotify();
@@ -86,6 +87,7 @@ export const LogisticaBalancaModuleView: React.FC = () => {
   const tabs: TabItem[] = [
     { id: 'logistica_balanca', label: 'Logística Balança', icon: Truck },
     { id: 'controle_lotes', label: 'Controle de Lotes', icon: Scale, badge: records.length },
+    { id: 'paletizacao', label: 'Calculadora de Paletização', icon: Box },
   ];
 
   return (
@@ -143,6 +145,9 @@ export const LogisticaBalancaModuleView: React.FC = () => {
             />
           )}
 
+          {activeTab === 'paletizacao' && (
+            <CalculadoraPaletizacaoTab />
+          )}
         </div>
       </ModuleContainer>
 

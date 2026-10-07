@@ -1,0 +1,1394 @@
+// src/components/logisticaBalanca/tabs/CalculadoraPaletizacaoTab.tsx
+// Calculadora de Paletização de Café • Padrão Homologado Capricornio Coffees
+// Inspirado na solução oficial de Wilian Junior (https://wilianjcr.github.io/Calculadora-de-paletiza-o/)
+
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {
+  Box,
+  Layers,
+  Scale,
+  Truck,
+  Printer,
+  Copy,
+  Share2,
+  Check,
+  AlertCircle,
+  RefreshCw,
+  Trash2,
+  Sliders,
+  ChevronDown,
+  CheckCircle2,
+  ArrowRight,
+  Download,
+  Info,
+  SlidersHorizontal,
+  History,
+  FileSpreadsheet
+} from 'lucide-react';
+import { useAuth } from '../../../context/AuthContext';
+import { useNotify } from '../../../context/NotificationContext';
+
+// Alturas oficiais por lastro (cm) para sacas 30kg (até 8 camadas) e 60kg (até 5 camadas)
+const ALTURAS_PADRAO_CM: Record<30 | 60, number[]> = {
+  30: [0, 28, 46, 64, 82, 99, 117, 135, 153],
+  60: [0, 34, 54, 75, 95, 116]
+};
+
+export interface ModeloPalete {
+  id: string;
+  name: string;
+  width: number;       // metros (ex: 1.20)
+  length: number;      // metros (ex: 1.00)
+  palletHeight: number;// metros (ex: 0.13)
+  weight: number;      // kg (ex: 25)
+  cap30: number;       // sacas (ex: 40)
+  height30: number;    // metros (ex: 1.53)
+  cap60: number;       // sacas (ex: 10)
+  height60: number;    // metros (ex: 1.16)
+}
+
+const MODELO_PADRAO_CAPRICORNIO: ModeloPalete = {
+  id: 'padrao',
+  name: 'Padrão Capricornio (1,20 × 1,00 m)',
+  width: 1.20,
+  length: 1.00,
+  palletHeight: 0.13,
+  weight: 25,
+  cap30: 40,
+  height30: 1.53,
+  cap60: 10,
+  height60: 1.16
+};
+
+export interface CalculoPaletizacaoRecord {
+  code: string;
+  date: string;
+  dateText: string;
+  pedido: string;      // Contrato
+  cliente: string;
+  placa: string;
+  responsavel: string;
+  conferidoPor: string;
+  observacoes: string;
+  type: 30 | 60;       // Tipo da saca
+  q: number;           // Quantidade de sacas
+  usarVacuo: boolean;
+  vacuumQty: number;   // Quantidade de caixas a vácuo
+  vacuumUnit: 10 | 12; // 10 ou 12 kg
+  vacuumWeight: number;
+  totalPositions: number;
+  cap: number;
+  full: number;        // Paletes completos
+  rem: number;         // Sobra
+  total: number;       // Total de paletes necessários
+  last: number;        // Posições no último palete
+  per: number;         // Sacas por lastro completo
+  layers: number;      // Camadas no último palete
+  lastLayer: number;   // Volumes no último lastro
+  lastSacks: number;
+  lastVacuum: number;
+  h: number;           // Altura em cm
+  sacksWeight: number; // Peso das sacas
+  palletWeight: number;// Peso dos paletes de madeira
+  grossWeight: number; // Peso bruto total
+  generatedBy: string;
+  model: ModeloPalete;
+}
+
+const STORAGE_PALETES_MODELS = 'capri_nexus_paletes_models';
+const STORAGE_PALETES_HISTORICO = 'capri_nexus_paletes_history';
+
+export const CalculadoraPaletizacaoTab: React.FC = () => {
+  const { user } = useAuth();
+  const { notify } = useNotify();
+
+  // Sub-visão interna: 'calculadora' | 'comparador' | 'modelos' | 'historico'
+  const [subVisao, setSubVisao] = useState<'calculadora' | 'comparador' | 'modelos' | 'historico'>('calculadora');
+
+  // Modelos de palete cadastrados
+  const [modelos, setModelos] = useState<ModeloPalete[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_PALETES_MODELS);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (_) {}
+    return [MODELO_PADRAO_CAPRICORNIO];
+  });
+
+  const [selectedModelId, setSelectedModelId] = useState<string>('padrao');
+  const activeModel = useMemo(() => {
+    return modelos.find(m => m.id === selectedModelId) || MODELO_PADRAO_CAPRICORNIO;
+  }, [modelos, selectedModelId]);
+
+  // Histórico de cálculos
+  const [historico, setHistorico] = useState<CalculoPaletizacaoRecord[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_PALETES_HISTORICO);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (_) {}
+    return [];
+  });
+
+  // Campos do Formulário da Operação
+  const [pedido, setPedido] = useState('');
+  const [cliente, setCliente] = useState('');
+  const [placa, setPlaca] = useState('');
+  const [responsavel, setResponsavel] = useState(() => user?.username || 'Pedro Silvério');
+  const [conferidoPor, setConferidoPor] = useState('Wilian Junior');
+  const [observacoes, setObservacoes] = useState('');
+
+  // Carga
+  const [tipoSaca, setTipoSaca] = useState<30 | 60>(30);
+  const [quantidadeSacas, setQuantidadeSacas] = useState<number | ''>(400);
+
+  // Vácuo
+  const [usarVacuo, setUsarVacuo] = useState(false);
+  const [quantidadeVacuo, setQuantidadeVacuo] = useState<number | ''>(0);
+  const [pesoVacuo, setPesoVacuo] = useState<10 | 12>(10);
+
+  // Resultado do cálculo ativo
+  const [resultadoAtivo, setResultadoAtivo] = useState<CalculoPaletizacaoRecord | null>(null);
+
+  // Estado da ferramenta de comparação (30kg vs 60kg)
+  const [compararPesoKg, setCompararPesoKg] = useState<number | ''>(12000);
+
+  // Filtro de busca do histórico
+  const [buscaHistorico, setBuscaHistorico] = useState('');
+
+  // Persistir modelos e histórico no LocalStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_PALETES_MODELS, JSON.stringify(modelos));
+    } catch (_) {}
+  }, [modelos]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_PALETES_HISTORICO, JSON.stringify(historico));
+    } catch (_) {}
+  }, [historico]);
+
+  // Helper para calcular altura com base no modelo
+  const calcularAltura = (type: 30 | 60, layers: number, model: ModeloPalete): number => {
+    if (model.id === 'padrao') {
+      const lista = ALTURAS_PADRAO_CM[type];
+      return lista[Math.min(layers, lista.length - 1)] || lista[lista.length - 1];
+    }
+    const per = type === 30 ? 5 : 2;
+    const cap = type === 30 ? model.cap30 : model.cap60;
+    const full = type === 30 ? model.height30 : model.height60;
+    const maxLayers = Math.ceil(cap / per);
+    const base = model.palletHeight;
+    return Math.round((base + (full - base) * (layers / maxLayers)) * 100);
+  };
+
+  // Função principal de cálculo da paletização
+  const executarCalculo = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+
+    const q = Number(quantidadeSacas);
+    if (!Number.isInteger(q) || q < 1) {
+      notify.error('Informe uma quantidade inteira de sacas maior que zero.');
+      return;
+    }
+
+    const vQty = usarVacuo ? Number(quantidadeVacuo) || 0 : 0;
+    const vUnit = pesoVacuo;
+    const vWeight = vQty * vUnit;
+
+    const cap = tipoSaca === 30 ? activeModel.cap30 : activeModel.cap60;
+    const totalPositions = q + vQty;
+
+    const full = Math.floor(totalPositions / cap);
+    const rem = totalPositions % cap;
+    const total = full + (rem ? 1 : 0);
+    const last = rem || cap;
+
+    const per = tipoSaca === 30 ? 5 : 2;
+    const layers = Math.ceil(last / per);
+    const lastLayer = last % per || per;
+
+    const lastVacuum = Math.min(vQty, last);
+    const lastSacks = last - lastVacuum;
+
+    const calcH = Math.max(calcularAltura(tipoSaca, layers, activeModel), lastVacuum ? 54 : 0);
+
+    const sacksWeight = q * tipoSaca;
+    const palletWeight = total * activeModel.weight;
+    const grossWeight = sacksWeight + vWeight + palletWeight;
+
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const code = `CAP-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+
+    const novoCalculo: CalculoPaletizacaoRecord = {
+      code,
+      date: now.toISOString(),
+      dateText: now.toLocaleString('pt-BR'),
+      pedido: pedido.trim() || 'Não informado',
+      cliente: cliente.trim() || 'Não informado',
+      placa: placa.trim().toUpperCase() || 'Não informado',
+      responsavel: responsavel.trim() || (user?.username || 'Operador Balança'),
+      conferidoPor: conferidoPor.trim() || 'Não informado',
+      observacoes: observacoes.trim() || 'Não informado',
+      type: tipoSaca,
+      q,
+      usarVacuo,
+      vacuumQty: vQty,
+      vacuumUnit: vUnit,
+      vacuumWeight: vWeight,
+      totalPositions,
+      cap,
+      full,
+      rem,
+      total,
+      last,
+      per,
+      layers,
+      lastLayer,
+      lastSacks,
+      lastVacuum,
+      h: calcH,
+      sacksWeight,
+      palletWeight,
+      grossWeight,
+      generatedBy: user?.username || user?.email || 'Operador Balança',
+      model: { ...activeModel }
+    };
+
+    setResultadoAtivo(novoCalculo);
+    setHistorico(prev => [novoCalculo, ...prev.filter(h => h.code !== novoCalculo.code)].slice(0, 100));
+    notify.success(`Plano de paletização gerado: ${total} palete(s) calculado(s)!`);
+
+    // Rolagem suave para o resultado
+    setTimeout(() => {
+      const el = document.getElementById('resultado-paletizacao');
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+    }, 100);
+  };
+
+  // Texto formatado para WhatsApp e Clipboard
+  const gerarResumoTexto = (d: CalculoPaletizacaoRecord): string => {
+    const complete = d.rem ? d.full : Math.max(0, d.total - 1);
+    const last = d.rem || d.cap;
+    const situation = d.rem
+      ? (d.total === 1 ? `1 palete incompleto com ${last} volumes` : `${complete} palete(s) completo(s) e 1 com ${last} volumes`)
+      : `${d.total} palete(s) completo(s)`;
+
+    return `📦 *CAPRICORNIO COFFEES • PLANO DE PALETIZAÇÃO*\n` +
+      `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
+      `🏷️ *Código:* ${d.code}\n` +
+      `📄 *Contrato:* ${d.pedido}\n` +
+      `🏢 *Cliente:* ${d.cliente}\n` +
+      `🚛 *Veículo/Placa:* ${d.placa}\n\n` +
+      `☕ *Sacas:* ${d.q.toLocaleString('pt-BR')} de ${d.type} kg\n` +
+      (d.vacuumQty ? `📦 *Caixas a Vácuo:* ${d.vacuumQty} de ${d.vacuumUnit} kg (${d.vacuumWeight.toLocaleString('pt-BR')} kg)\n` : '') +
+      `🪵 *Paletização:* ${situation}\n` +
+      `📐 *Último Palete:* ${d.layers} camada(s) · ${(d.h / 100).toFixed(2).replace('.', ',')} m\n` +
+      `⚖️ *Peso das Sacas:* ${d.sacksWeight.toLocaleString('pt-BR')} kg\n` +
+      (d.vacuumQty ? `📦 *Peso Vácuo:* ${d.vacuumWeight.toLocaleString('pt-BR')} kg\n` : '') +
+      `🪵 *Peso Paletes:* ${d.palletWeight.toLocaleString('pt-BR')} kg (${d.total} × ${d.model.weight} kg)\n` +
+      `✅ *PESO BRUTO TOTAL:* ${d.grossWeight.toLocaleString('pt-BR')} kg (${(d.grossWeight / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} t)\n\n` +
+      `👤 *Responsável:* ${d.responsavel}\n` +
+      `🔍 *Conferido por:* ${d.conferidoPor}\n` +
+      `⏱️ *Emissão:* ${d.dateText}\n` +
+      `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
+      `_Calculadora Integrada CapriNexus • Balança & Armazém_`;
+  };
+
+  const handleCopiarResumo = async () => {
+    if (!resultadoAtivo) return;
+    const texto = gerarResumoTexto(resultadoAtivo);
+    try {
+      await navigator.clipboard.writeText(texto);
+      notify.success('Resumo do plano copiado para a área de transferência!');
+    } catch {
+      notify.error('Não foi possível copiar automaticamente.');
+    }
+  };
+
+  const handleCompartilharWhatsApp = () => {
+    if (!resultadoAtivo) return;
+    const texto = gerarResumoTexto(resultadoAtivo);
+    window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleLimparFormulario = () => {
+    setPedido('');
+    setCliente('');
+    setPlaca('');
+    setObservacoes('');
+    setQuantidadeSacas(400);
+    setUsarVacuo(false);
+    setQuantidadeVacuo(0);
+    setResultadoAtivo(null);
+    notify.info('Campos limpos para novo cálculo.');
+  };
+
+  const handleRestaurarHistorico = (item: CalculoPaletizacaoRecord) => {
+    setPedido(item.pedido === 'Não informado' ? '' : item.pedido);
+    setCliente(item.cliente === 'Não informado' ? '' : item.cliente);
+    setPlaca(item.placa === 'Não informado' ? '' : item.placa);
+    setResponsavel(item.responsavel);
+    setConferidoPor(item.conferidoPor === 'Não informado' ? '' : item.conferidoPor);
+    setObservacoes(item.observacoes === 'Não informado' ? '' : item.observacoes);
+    setTipoSaca(item.type);
+    setQuantidadeSacas(item.q);
+    setUsarVacuo(item.usarVacuo);
+    setQuantidadeVacuo(item.vacuumQty);
+    setPesoVacuo(item.vacuumUnit);
+    setSelectedModelId(item.model?.id || 'padrao');
+    setResultadoAtivo(item);
+    setSubVisao('calculadora');
+    notify.success(`Cálculo ${item.code} carregado com sucesso!`);
+  };
+
+  // Cálculo de comparação de 30kg vs 60kg para um peso alvo
+  const resultadoComparacao = useMemo(() => {
+    const kg = Number(compararPesoKg) || 0;
+    if (kg <= 0) return null;
+
+    const calcAlternativa = (type: 30 | 60) => {
+      const cap = type === 30 ? activeModel.cap30 : activeModel.cap60;
+      const bags = Math.ceil(kg / type);
+      const pallets = Math.ceil(bags / cap);
+      const productWeight = bags * type;
+      const gross = productWeight + pallets * activeModel.weight;
+      return {
+        type,
+        bags,
+        pallets,
+        productWeight,
+        palletWeight: pallets * activeModel.weight,
+        gross
+      };
+    };
+
+    const alt30 = calcAlternativa(30);
+    const alt60 = calcAlternativa(60);
+
+    const melhor = alt30.pallets <= alt60.pallets ? alt30 : alt60;
+
+    return { alt30, alt60, melhor, pesoAlvo: kg };
+  }, [compararPesoKg, activeModel]);
+
+  return (
+    <div className="space-y-6">
+      {/* Top Banner de Apresentação da Calculadora */}
+      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 border border-indigo-900/40 rounded-3xl p-6 text-white shadow-xl relative overflow-hidden">
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="space-y-1.5 max-w-2xl">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-xs font-bold uppercase tracking-wider">
+              <Box size={14} className="text-indigo-400" />
+              Logística & Balança · Planejamento de Cargas
+            </div>
+            <h2 className="text-2xl font-black tracking-tight text-white">
+              Calculadora de <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-300 via-pink-300 to-rose-300">Paletização de Café</span>
+            </h2>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Cálculo técnico imediato de paletes, lastros/camadas, cubagem, altura oficial e peso bruto para expedição e conferência na balança rodoviária.
+            </p>
+          </div>
+
+          {/* Stats Rápidos Oficiais */}
+          <div className="grid grid-cols-3 gap-2.5 sm:gap-3 bg-white/5 border border-white/10 rounded-2xl p-3 shrink-0">
+            <div className="text-center p-2 rounded-xl bg-slate-800/50">
+              <span className="block text-[11px] font-bold text-slate-300">1,20 × 1,00 m</span>
+              <span className="text-[10px] text-slate-400 font-medium">Palete: 25 kg</span>
+            </div>
+            <div className="text-center p-2 rounded-xl bg-indigo-950/60 border border-indigo-500/20">
+              <span className="block text-xs font-black text-indigo-300">40 sacas</span>
+              <span className="text-[10px] text-slate-300 font-medium">30 kg (8 lastros)</span>
+            </div>
+            <div className="text-center p-2 rounded-xl bg-rose-950/60 border border-rose-500/20">
+              <span className="block text-xs font-black text-rose-300">10 sacas</span>
+              <span className="text-[10px] text-slate-300 font-medium">60 kg (5 lastros)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Sub-navegação Interna da Calculadora */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-2 shadow-xs">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setSubVisao('calculadora')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+              subVisao === 'calculadora'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Box size={14} />
+            <span>Calculadora</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubVisao('comparador')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+              subVisao === 'comparador'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Scale size={14} />
+            <span>Comparar 30 vs 60 kg</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubVisao('modelos')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+              subVisao === 'modelos'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <SlidersHorizontal size={14} />
+            <span>Modelos de Palete ({modelos.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubVisao('historico')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+              subVisao === 'historico'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <History size={14} />
+            <span>Histórico ({historico.length})</span>
+          </button>
+        </div>
+
+        {/* Seletor Ativo de Modelo de Palete */}
+        <div className="flex items-center gap-2 pr-1">
+          <span className="text-[11px] font-bold text-slate-400">Modelo:</span>
+          <select
+            value={selectedModelId}
+            onChange={e => setSelectedModelId(e.target.value)}
+            className="text-xs font-semibold px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-indigo-500"
+          >
+            {modelos.map(m => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* ========================================================= */}
+      {/* VISÃO 1: CALCULADORA PRINCIPAL                            */}
+      {/* ========================================================= */}
+      {subVisao === 'calculadora' && (
+        <div className="space-y-6">
+          <form onSubmit={executarCalculo} className="space-y-6">
+            {/* SEÇÃO 01: DADOS DA OPERAÇÃO */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xs space-y-4">
+              <div className="flex items-center gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <span className="w-7 h-7 rounded-lg bg-indigo-100 dark:bg-indigo-950/80 text-indigo-600 dark:text-indigo-400 text-xs font-black flex items-center justify-center">
+                  01
+                </span>
+                <div>
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                    Dados da Operação <small className="text-slate-400 font-normal">/ Identificação na Balança</small>
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Preenchimento prático para composição do ticket e laudo de expedição.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Contrato / Pedido
+                  </label>
+                  <input
+                    type="text"
+                    value={pedido}
+                    onChange={e => setPedido(e.target.value)}
+                    placeholder="Ex.: CT-24081"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Cliente / Destinatário
+                  </label>
+                  <input
+                    type="text"
+                    value={cliente}
+                    onChange={e => setCliente(e.target.value)}
+                    placeholder="Ex.: Torrefação Paulista"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Placa do Veículo
+                  </label>
+                  <input
+                    type="text"
+                    value={placa}
+                    onChange={e => setPlaca(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7))}
+                    placeholder="Ex.: BRA2E19"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Responsável
+                  </label>
+                  <input
+                    type="text"
+                    value={responsavel}
+                    onChange={e => setResponsavel(e.target.value)}
+                    placeholder="Nome do operador"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Conferido por
+                  </label>
+                  <input
+                    type="text"
+                    value={conferidoPor}
+                    onChange={e => setConferidoPor(e.target.value)}
+                    placeholder="Nome do conferente"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* SEÇÃO 02: CARGA & EMBALAGEM */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xs space-y-6">
+              <div className="flex items-center gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <span className="w-7 h-7 rounded-lg bg-pink-100 dark:bg-pink-950/80 text-pink-600 dark:text-pink-400 text-xs font-black flex items-center justify-center">
+                  02
+                </span>
+                <div>
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                    Configuração da Carga <small className="text-slate-400 font-normal">/ Tipo de Embalagem & Quantidade</small>
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Defina o tipo de saca e o volume a ser paletizado.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {/* Seleção do Tipo de Saca (30kg ou 60kg) */}
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    Escolha o Padrão da Saca:
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setTipoSaca(30)}
+                      className={`p-4 rounded-2xl border text-left transition relative cursor-pointer ${
+                        tipoSaca === 30
+                          ? 'border-indigo-500 bg-indigo-50/40 dark:bg-indigo-950/40 ring-2 ring-indigo-500/20'
+                          : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-lg font-black text-indigo-600 dark:text-indigo-400">30 kg</span>
+                        {tipoSaca === 30 && <Check size={16} className="text-indigo-600 dark:text-indigo-400" />}
+                      </div>
+                      <b className="text-xs text-slate-800 dark:text-slate-200 block">Saca de 30 kg</b>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                        40 sacas · 8 camadas (5 por lastro)
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setTipoSaca(60)}
+                      className={`p-4 rounded-2xl border text-left transition relative cursor-pointer ${
+                        tipoSaca === 60
+                          ? 'border-indigo-500 bg-indigo-50/40 dark:bg-indigo-950/40 ring-2 ring-indigo-500/20'
+                          : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-lg font-black text-rose-600 dark:text-rose-400">60 kg</span>
+                        {tipoSaca === 60 && <Check size={16} className="text-rose-600 dark:text-rose-400" />}
+                      </div>
+                      <b className="text-xs text-slate-800 dark:text-slate-200 block">Saca de 60 kg</b>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                        10 sacas · 5 camadas (2 por lastro)
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Número de Sacas */}
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    Número Total de Sacas:
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={quantidadeSacas}
+                      onChange={e => setQuantidadeSacas(e.target.value === '' ? '' : Math.max(1, parseInt(e.target.value) || 0))}
+                      placeholder="Ex.: 400"
+                      className="w-full text-lg font-black px-4 py-3 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-indigo-500"
+                    />
+                    <span className="absolute right-4 top-3.5 text-xs font-bold text-slate-400 uppercase">
+                      sacas
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Peso de café correspondente: <strong>{((Number(quantidadeSacas) || 0) * tipoSaca).toLocaleString('pt-BR')} kg</strong>
+                  </p>
+                </div>
+              </div>
+
+              {/* OPÇÃO DE CARGA MISTA COM CAIXAS A VÁCUO */}
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-4">
+                <label className="inline-flex items-center gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={usarVacuo}
+                    onChange={e => setUsarVacuo(e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                  />
+                  <div>
+                    <b className="text-xs text-slate-800 dark:text-slate-200 block">
+                      Adicionar Caixas a Vácuo (Carga Mista)
+                    </b>
+                    <span className="text-[11px] text-slate-400 block">
+                      Cada caixa a vácuo (23,5 × 23,5 × 41 cm) ocupa uma posição no último palete.
+                    </span>
+                  </div>
+                </label>
+
+                {usarVacuo && (
+                  <div className="p-4 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-900/40 grid grid-cols-1 sm:grid-cols-2 gap-4 animate-fadeIn">
+                    <div>
+                      <label className="block text-xs font-bold text-indigo-900 dark:text-indigo-200 mb-1.5">
+                        Peso da Caixa a Vácuo:
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPesoVacuo(10)}
+                          className={`p-2.5 rounded-xl border text-center text-xs font-bold transition cursor-pointer ${
+                            pesoVacuo === 10
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          10 kg <small className="font-normal opacity-80">(Deitada)</small>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPesoVacuo(12)}
+                          className={`p-2.5 rounded-xl border text-center text-xs font-bold transition cursor-pointer ${
+                            pesoVacuo === 12
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          12 kg <small className="font-normal opacity-80">(Deitada)</small>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-indigo-900 dark:text-indigo-200 mb-1.5">
+                        Quantidade de Caixas a Vácuo:
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={quantidadeVacuo}
+                        onChange={e => setQuantidadeVacuo(e.target.value === '' ? '' : parseInt(e.target.value) || 0)}
+                        placeholder="Ex.: 10"
+                        className="w-full px-3 py-2 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-800 text-xs font-bold"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Botões de Ação do Cálculo */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={handleLimparFormulario}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 text-xs font-bold transition cursor-pointer"
+                >
+                  Limpar Campos
+                </button>
+
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-lg shadow-indigo-600/20 transition cursor-pointer active:scale-95"
+                >
+                  <span>Calcular Paletes</span>
+                  <ArrowRight size={16} />
+                </button>
+              </div>
+            </div>
+          </form>
+
+          {/* ========================================================= */}
+          {/* RESULTADO DETALHADO DO CÁLCULO                            */}
+          {/* ========================================================= */}
+          {resultadoAtivo && (
+            <div id="resultado-paletizacao" className="space-y-6 pt-2 animate-fadeIn">
+              {/* Header do Resultado & Ações de Exportação */}
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
+                      Plano Concluído
+                    </span>
+                    <span className="text-xs font-mono text-slate-400">
+                      Cód: <strong>{resultadoAtivo.code}</strong>
+                    </span>
+                  </div>
+                  <h3 className="text-xl font-black text-slate-900 dark:text-white mt-1">
+                    Plano Técnico de Paletização
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {resultadoAtivo.dateText} · Gerado por <strong>{resultadoAtivo.generatedBy}</strong>
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopiarResumo}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
+                    title="Copiar texto formatado"
+                  >
+                    <Copy size={14} />
+                    <span>Copiar Resumo</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCompartilharWhatsApp}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer shadow-xs"
+                    title="Enviar dados direto pelo WhatsApp"
+                  >
+                    <Share2 size={14} />
+                    <span>WhatsApp</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer shadow-xs"
+                    title="Imprimir laudo"
+                  >
+                    <Printer size={14} />
+                    <span>Imprimir</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Informações da Operação */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 bg-slate-50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 text-xs">
+                <div>
+                  <span className="block text-[10px] uppercase font-bold text-slate-400">Contrato</span>
+                  <strong className="text-slate-900 dark:text-white">{resultadoAtivo.pedido}</strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase font-bold text-slate-400">Cliente</span>
+                  <strong className="text-slate-900 dark:text-white truncate block">{resultadoAtivo.cliente}</strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase font-bold text-slate-400">Veículo</span>
+                  <strong className="text-slate-900 dark:text-white font-mono">{resultadoAtivo.placa}</strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase font-bold text-slate-400">Responsável</span>
+                  <strong className="text-slate-900 dark:text-white">{resultadoAtivo.responsavel}</strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase font-bold text-slate-400">Conferido por</span>
+                  <strong className="text-slate-900 dark:text-white">{resultadoAtivo.conferidoPor}</strong>
+                </div>
+              </div>
+
+              {/* Grid com 5 Cards de Métricas Principais */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+                <div className="p-5 rounded-2xl bg-indigo-600 text-white shadow-md space-y-1">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-200 block">
+                    Total Necessário
+                  </span>
+                  <span className="text-3xl font-black block leading-none">
+                    {resultadoAtivo.total}
+                  </span>
+                  <span className="text-xs font-medium text-indigo-100 block">
+                    {resultadoAtivo.total === 1 ? 'palete' : 'paletes'}
+                  </span>
+                </div>
+
+                <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-1">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                    Paletes Completos
+                  </span>
+                  <span className="text-2xl font-black text-slate-900 dark:text-white block leading-none">
+                    {resultadoAtivo.full}
+                  </span>
+                  <span className="text-xs text-slate-500 block">
+                    {resultadoAtivo.cap} sacas cada
+                  </span>
+                </div>
+
+                <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-1">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                    Último Palete
+                  </span>
+                  <span className="text-2xl font-black text-slate-900 dark:text-white block leading-none">
+                    {resultadoAtivo.last}
+                  </span>
+                  <span className="text-xs text-slate-500 block">
+                    {resultadoAtivo.vacuumQty ? `${resultadoAtivo.lastSacks} sacas + ${resultadoAtivo.lastVacuum} vácuo` : `sacas de ${resultadoAtivo.type} kg`}
+                  </span>
+                </div>
+
+                <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-1">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                    Peso das Sacas
+                  </span>
+                  <span className="text-2xl font-black text-slate-900 dark:text-white block leading-none">
+                    {resultadoAtivo.sacksWeight.toLocaleString('pt-BR')}
+                  </span>
+                  <span className="text-xs text-slate-500 block">
+                    kg de café
+                  </span>
+                </div>
+
+                <div className="p-5 rounded-2xl bg-slate-900 text-white dark:bg-slate-800 shadow-xs space-y-1">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-rose-300 block">
+                    Peso Bruto Total
+                  </span>
+                  <span className="text-2xl font-black text-rose-400 block leading-none">
+                    {resultadoAtivo.grossWeight.toLocaleString('pt-BR')}
+                  </span>
+                  <span className="text-xs text-slate-300 block">
+                    kg · {(resultadoAtivo.grossWeight / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} toneladas
+                  </span>
+                </div>
+              </div>
+
+              {/* Equação de Peso Balança */}
+              <div className="p-4 rounded-2xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <span>Sacas: <strong className="text-slate-900 dark:text-white">{resultadoAtivo.sacksWeight.toLocaleString('pt-BR')} kg</strong></span>
+                {resultadoAtivo.vacuumQty > 0 && (
+                  <>
+                    <span className="text-slate-400">+</span>
+                    <span>Vácuo: <strong className="text-slate-900 dark:text-white">{resultadoAtivo.vacuumWeight.toLocaleString('pt-BR')} kg</strong></span>
+                  </>
+                )}
+                <span className="text-slate-400">+</span>
+                <span>{resultadoAtivo.total} paletes ({resultadoAtivo.model.weight} kg cada): <strong className="text-slate-900 dark:text-white">{resultadoAtivo.palletWeight.toLocaleString('pt-BR')} kg</strong></span>
+                <span className="text-slate-400">=</span>
+                <span className="text-indigo-600 dark:text-indigo-400 font-black">
+                  Peso Bruto Total: {resultadoAtivo.grossWeight.toLocaleString('pt-BR')} kg
+                </span>
+              </div>
+
+              {/* Aviso Operacional de Ocupação do Último Palete */}
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className={`w-2.5 h-2.5 rounded-full ${resultadoAtivo.rem ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+                    <strong className="text-xs text-slate-800 dark:text-slate-200">
+                      {resultadoAtivo.rem ? 'Palete Incompleto na Operação' : 'Carga 100% Completa (Sem Sobra)'}
+                    </strong>
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    O último palete contém <strong>{resultadoAtivo.last} de {resultadoAtivo.cap} posições</strong> ocupadas ({Math.round((resultadoAtivo.last / resultadoAtivo.cap) * 100)}%).
+                    {resultadoAtivo.rem > 0 && ` Há ${resultadoAtivo.cap - resultadoAtivo.last} posições vagas.`}
+                  </p>
+                </div>
+
+                <div className="w-full sm:w-48 space-y-1">
+                  <div className="w-full bg-slate-200 dark:bg-slate-700 h-2.5 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        resultadoAtivo.rem ? 'bg-amber-500' : 'bg-emerald-500'
+                      }`}
+                      style={{ width: `${Math.round((resultadoAtivo.last / resultadoAtivo.cap) * 100)}%` }}
+                    />
+                  </div>
+                  <span className="text-[10px] text-slate-400 block text-right font-bold">
+                    {Math.round((resultadoAtivo.last / resultadoAtivo.cap) * 100)}% de ocupação
+                  </span>
+                </div>
+              </div>
+
+              {/* DIAGRAMA VISUAL TÉCNICO DO PALETE (Esquema com Estilo Gráfico) */}
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xs space-y-6">
+                <div>
+                  <h4 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                    <Layers size={18} className="text-indigo-600" />
+                    Esquema Técnico de Empilhamento
+                  </h4>
+                  <p className="text-xs text-slate-500">
+                    Estrutura de camadas (lastros) acomodadas sobre o estrado de madeira.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Card do Palete Completo (se houver) */}
+                  {resultadoAtivo.full > 0 && (
+                    <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5 bg-slate-50/50 dark:bg-slate-800/20 space-y-4">
+                      <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
+                        <div>
+                          <span className="text-[10px] font-bold text-slate-400 uppercase">Esquema Técnico</span>
+                          <h5 className="text-xs font-black text-slate-800 dark:text-slate-200">
+                            Palete Completo Representativo
+                          </h5>
+                        </div>
+                        {resultadoAtivo.full > 1 && (
+                          <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 text-xs font-black">
+                            × {resultadoAtivo.full} iguais
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Stack de Camadas */}
+                      <div className="flex items-end justify-center gap-4 py-4 min-h-[190px]">
+                        {/* Régua de Altura */}
+                        <div className="flex flex-col justify-between h-[150px] border-r-2 border-dashed border-indigo-400 pr-2 text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                          <span>{(resultadoAtivo.type === 30 ? resultadoAtivo.model.height30 : resultadoAtivo.model.height60).toFixed(2).replace('.', ',')} m</span>
+                          <span className="text-slate-400">0 m</span>
+                        </div>
+
+                        {/* Palete e Camadas */}
+                        <div className="w-56 space-y-1">
+                          {Array.from({ length: resultadoAtivo.type === 30 ? 8 : 5 }).map((_, idx) => (
+                            <div
+                              key={idx}
+                              className={`h-4 rounded-md flex items-center justify-around px-1 text-[9px] font-bold text-white shadow-xs ${
+                                resultadoAtivo.type === 30 ? 'bg-indigo-600' : 'bg-rose-600'
+                              }`}
+                            >
+                              {Array.from({ length: resultadoAtivo.type === 30 ? 5 : 2 }).map((__, bIdx) => (
+                                <span key={bIdx} className="bg-white/20 px-1.5 rounded">
+                                  {resultadoAtivo.type}kg
+                                </span>
+                              ))}
+                            </div>
+                          ))}
+
+                          {/* Estrado de Madeira */}
+                          <div className="pt-1">
+                            <div className="h-2 bg-amber-800 rounded-sm"></div>
+                            <div className="flex justify-between px-2 pt-0.5">
+                              <span className="w-3 h-2 bg-amber-900 rounded-xs"></span>
+                              <span className="w-3 h-2 bg-amber-900 rounded-xs"></span>
+                              <span className="w-3 h-2 bg-amber-900 rounded-xs"></span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-4 gap-2 text-center text-[11px] pt-2 border-t border-slate-200 dark:border-slate-800">
+                        <div>
+                          <b className="block text-slate-800 dark:text-slate-200">{resultadoAtivo.cap}</b>
+                          <span className="text-[10px] text-slate-400">sacas</span>
+                        </div>
+                        <div>
+                          <b className="block text-slate-800 dark:text-slate-200">{resultadoAtivo.type === 30 ? 8 : 5}</b>
+                          <span className="text-[10px] text-slate-400">camadas</span>
+                        </div>
+                        <div>
+                          <b className="block text-slate-800 dark:text-slate-200">{(resultadoAtivo.cap * resultadoAtivo.type).toLocaleString('pt-BR')} kg</b>
+                          <span className="text-[10px] text-slate-400">sacas</span>
+                        </div>
+                        <div>
+                          <b className="block text-slate-800 dark:text-slate-200">{((resultadoAtivo.cap * resultadoAtivo.type) + resultadoAtivo.model.weight).toLocaleString('pt-BR')} kg</b>
+                          <span className="text-[10px] text-slate-400">bruto</span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Card do Último Palete (se houver resto ou se for apenas 1 palete) */}
+                  {(resultadoAtivo.rem > 0 || resultadoAtivo.full === 0) && (
+                    <div className="border border-amber-300 dark:border-amber-900/40 rounded-2xl p-5 bg-amber-50/20 dark:bg-amber-950/10 space-y-4">
+                      <div className="flex items-center justify-between pb-2 border-b border-amber-200 dark:border-amber-900/30">
+                        <div>
+                          <span className="text-[10px] font-bold text-amber-500 uppercase">Esquema Técnico</span>
+                          <h5 className="text-xs font-black text-slate-800 dark:text-slate-200">
+                            Último Palete ({resultadoAtivo.last} volumes)
+                          </h5>
+                        </div>
+                        <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 text-xs font-black">
+                          Incompleto
+                        </span>
+                      </div>
+
+                      {/* Stack do Último Palete */}
+                      <div className="flex items-end justify-center gap-4 py-4 min-h-[190px]">
+                        {/* Régua de Altura */}
+                        <div className="flex flex-col justify-between h-[150px] border-r-2 border-dashed border-amber-400 pr-2 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                          <span>{(resultadoAtivo.h / 100).toFixed(2).replace('.', ',')} m</span>
+                          <span className="text-slate-400">0 m</span>
+                        </div>
+
+                        {/* Palete e Camadas com sobra */}
+                        <div className="w-56 space-y-1">
+                          {Array.from({ length: resultadoAtivo.layers }).map((_, idx) => {
+                            const isTop = idx === 0; // Topo
+                            return (
+                              <div
+                                key={idx}
+                                className={`h-4 rounded-md flex items-center justify-around px-1 text-[9px] font-bold text-white shadow-xs ${
+                                  isTop ? 'bg-amber-600' : (resultadoAtivo.type === 30 ? 'bg-indigo-600' : 'bg-rose-600')
+                                }`}
+                              >
+                                {isTop ? (
+                                  <span className="bg-white/20 px-1.5 rounded">
+                                    {resultadoAtivo.lastLayer} de {resultadoAtivo.per} volumes
+                                  </span>
+                                ) : (
+                                  Array.from({ length: resultadoAtivo.per }).map((__, bIdx) => (
+                                    <span key={bIdx} className="bg-white/20 px-1.5 rounded">
+                                      {resultadoAtivo.type}kg
+                                    </span>
+                                  ))
+                                )}
+                              </div>
+                            );
+                          })}
+
+                          {/* Estrado de Madeira */}
+                          <div className="pt-1">
+                            <div className="h-2 bg-amber-800 rounded-sm"></div>
+                            <div className="flex justify-between px-2 pt-0.5">
+                              <span className="w-3 h-2 bg-amber-900 rounded-xs"></span>
+                              <span className="w-3 h-2 bg-amber-900 rounded-xs"></span>
+                              <span className="w-3 h-2 bg-amber-900 rounded-xs"></span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-4 gap-2 text-center text-[11px] pt-2 border-t border-amber-200 dark:border-amber-900/30">
+                        <div>
+                          <b className="block text-slate-800 dark:text-slate-200">{resultadoAtivo.last}</b>
+                          <span className="text-[10px] text-slate-400">volumes</span>
+                        </div>
+                        <div>
+                          <b className="block text-slate-800 dark:text-slate-200">{resultadoAtivo.layers}</b>
+                          <span className="text-[10px] text-slate-400">camadas</span>
+                        </div>
+                        <div>
+                          <b className="block text-slate-800 dark:text-slate-200">{(resultadoAtivo.lastSacks * resultadoAtivo.type + resultadoAtivo.lastVacuum * resultadoAtivo.vacuumUnit).toLocaleString('pt-BR')} kg</b>
+                          <span className="text-[10px] text-slate-400">produtos</span>
+                        </div>
+                        <div>
+                          <b className="block text-slate-800 dark:text-slate-200">{(resultadoAtivo.lastSacks * resultadoAtivo.type + resultadoAtivo.lastVacuum * resultadoAtivo.vacuumUnit + resultadoAtivo.model.weight).toLocaleString('pt-BR')} kg</b>
+                          <span className="text-[10px] text-slate-400">bruto</span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* VISÃO 2: COMPARADOR 30 KG VS 60 KG                        */}
+      {/* ========================================================= */}
+      {subVisao === 'comparador' && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xs space-y-6">
+          <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <span className="text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                Otimização Logística
+              </span>
+              <h3 className="text-base font-black text-slate-900 dark:text-white mt-0.5">
+                30 kg ou 60 kg? Comparativo de Eficiência de Carga
+              </h3>
+              <p className="text-xs text-slate-500">
+                Compare as duas embalagens para o mesmo peso total de café e escolha a opção mais econômica em frete e paletes.
+              </p>
+            </div>
+          </div>
+
+          <div className="max-w-md">
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+              Peso Desejado da Carga (kg de café):
+            </label>
+            <div className="relative">
+              <input
+                type="number"
+                min={1}
+                step={60}
+                value={compararPesoKg}
+                onChange={e => setCompararPesoKg(e.target.value === '' ? '' : parseInt(e.target.value) || 0)}
+                placeholder="Ex.: 12000"
+                className="w-full text-base font-bold px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+              />
+              <span className="absolute right-4 top-3 text-xs font-bold text-slate-400">
+                kg
+              </span>
+            </div>
+          </div>
+
+          {resultadoComparacao && (
+            <div className="space-y-4 pt-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Opção 30 kg */}
+                <div className={`p-5 rounded-2xl border transition ${
+                  resultadoComparacao.melhor.type === 30
+                    ? 'border-emerald-500 bg-emerald-50/20 dark:bg-emerald-950/20 ring-1 ring-emerald-500/30'
+                    : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40'
+                }`}>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-lg font-black text-indigo-600 dark:text-indigo-400">Sacas de 30 kg</span>
+                    {resultadoComparacao.melhor.type === 30 && (
+                      <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-500 text-white">
+                        Mais Eficiente
+                      </span>
+                    )}
+                  </div>
+                  <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
+                    <p>Total de Sacas: <strong>{resultadoComparacao.alt30.bags.toLocaleString('pt-BR')} sacas</strong></p>
+                    <p>Paletes Necessários: <strong className="text-indigo-600 dark:text-indigo-400 text-sm">{resultadoComparacao.alt30.pallets} paletes</strong></p>
+                    <p>Peso dos Paletes: <strong>{resultadoComparacao.alt30.palletWeight.toLocaleString('pt-BR')} kg</strong></p>
+                    <p className="pt-2 border-t border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white">
+                      Peso Bruto Total: <strong>{resultadoComparacao.alt30.gross.toLocaleString('pt-BR')} kg</strong>
+                    </p>
+                  </div>
+                </div>
+
+                {/* Opção 60 kg */}
+                <div className={`p-5 rounded-2xl border transition ${
+                  resultadoComparacao.melhor.type === 60
+                    ? 'border-emerald-500 bg-emerald-50/20 dark:bg-emerald-950/20 ring-1 ring-emerald-500/30'
+                    : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40'
+                }`}>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-lg font-black text-rose-600 dark:text-rose-400">Sacas de 60 kg</span>
+                    {resultadoComparacao.melhor.type === 60 && (
+                      <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-500 text-white">
+                        Mais Eficiente
+                      </span>
+                    )}
+                  </div>
+                  <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
+                    <p>Total de Sacas: <strong>{resultadoComparacao.alt60.bags.toLocaleString('pt-BR')} sacas</strong></p>
+                    <p>Paletes Necessários: <strong className="text-rose-600 dark:text-rose-400 text-sm">{resultadoComparacao.alt60.pallets} paletes</strong></p>
+                    <p>Peso dos Paletes: <strong>{resultadoComparacao.alt60.palletWeight.toLocaleString('pt-BR')} kg</strong></p>
+                    <p className="pt-2 border-t border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white">
+                      Peso Bruto Total: <strong>{resultadoComparacao.alt60.gross.toLocaleString('pt-BR')} kg</strong>
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/40 text-xs text-indigo-900 dark:text-indigo-200 flex items-center gap-2">
+                <Info size={16} className="shrink-0 text-indigo-500" />
+                <span>
+                  Para {resultadoComparacao.pesoAlvo.toLocaleString('pt-BR')} kg de café, a alternativa que ocupa menos paletes e otimiza a carreta é <strong>{resultadoComparacao.melhor.type} kg</strong> ({resultadoComparacao.melhor.pallets} paletes).
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* VISÃO 3: MODELOS DE PALETE                                */}
+      {/* ========================================================= */}
+      {subVisao === 'modelos' && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xs space-y-6">
+          <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <span className="text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                Padrões Operacionais
+              </span>
+              <h3 className="text-base font-black text-slate-900 dark:text-white mt-0.5">
+                Modelos e Especificações de Palete
+              </h3>
+              <p className="text-xs text-slate-500">
+                Cadastre e selecione padrões especiais utilizados por clientes, armazéns portuários ou exportação.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {modelos.map(m => (
+              <div
+                key={m.id}
+                className={`p-4 rounded-2xl border transition space-y-2 ${
+                  m.id === selectedModelId
+                    ? 'border-indigo-500 bg-indigo-50/20 dark:bg-indigo-950/20'
+                    : 'border-slate-200 dark:border-slate-800'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <strong className="text-sm text-slate-900 dark:text-white">{m.name}</strong>
+                  {m.id === 'padrao' ? (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                      Oficial
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setModelos(prev => prev.filter(item => item.id !== m.id))}
+                      className="text-rose-500 hover:text-rose-700 p-1"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </div>
+
+                <div className="text-xs text-slate-500 space-y-1">
+                  <p>Dimensões: <strong>{m.width.toFixed(2).replace('.', ',')} × {m.length.toFixed(2).replace('.', ',')} m</strong> · Tara: <strong>{m.weight} kg</strong></p>
+                  <p>Sacas 30 kg: <strong>{m.cap30} sacas</strong> (Altura: {m.height30.toFixed(2).replace('.', ',')} m)</p>
+                  <p>Sacas 60 kg: <strong>{m.cap60} sacas</strong> (Altura: {m.height60.toFixed(2).replace('.', ',')} m)</p>
+                </div>
+
+                {m.id !== selectedModelId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedModelId(m.id);
+                      notify.success(`Modelo "${m.name}" selecionado como ativo!`);
+                    }}
+                    className="w-full py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 transition"
+                  >
+                    Usar este modelo
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* VISÃO 4: HISTÓRICO DE CÁLCULOS                            */}
+      {/* ========================================================= */}
+      {subVisao === 'historico' && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xs space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <span className="text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                Memória da Balança
+              </span>
+              <h3 className="text-base font-black text-slate-900 dark:text-white mt-0.5">
+                Histórico de Cálculos Recentes ({historico.length})
+              </h3>
+              <p className="text-xs text-slate-500">
+                Consulte e restaure planos operacionais calculados nesta estação de trabalho.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={buscaHistorico}
+                onChange={e => setBuscaHistorico(e.target.value)}
+                placeholder="Buscar por código, placa, contrato..."
+                className="text-xs px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200"
+              />
+              {historico.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (window.confirm('Deseja realmente limpar todo o histórico de cálculos?')) {
+                      setHistorico([]);
+                      notify.info('Histórico apagado.');
+                    }
+                  }}
+                  className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition"
+                  title="Limpar histórico"
+                >
+                  <Trash2 size={16} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {historico.length === 0 ? (
+            <div className="py-12 text-center text-slate-400 text-xs">
+              Nenhum cálculo registrado ainda. Realize uma paletização na aba "Calculadora" para alimentar o histórico.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {historico
+                .filter(item => {
+                  const termo = buscaHistorico.toLowerCase();
+                  return (
+                    item.code.toLowerCase().includes(termo) ||
+                    item.pedido.toLowerCase().includes(termo) ||
+                    item.cliente.toLowerCase().includes(termo) ||
+                    item.placa.toLowerCase().includes(termo)
+                  );
+                })
+                .map((item) => (
+                  <div
+                    key={item.code}
+                    className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-600 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-bold text-xs text-indigo-600 dark:text-indigo-400">
+                          {item.code}
+                        </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800">
+                          {item.q} sacas ({item.type} kg)
+                        </span>
+                        {item.placa !== 'Não informado' && (
+                          <span className="text-[10px] font-mono bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 px-1.5 py-0.5 rounded font-bold">
+                            {item.placa}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        {item.dateText} · <strong>{item.total} palete(s)</strong> · {item.grossWeight.toLocaleString('pt-BR')} kg bruto · Cliente: {item.cliente}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleRestaurarHistorico(item)}
+                      className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition self-end sm:self-auto cursor-pointer"
+                    >
+                      Abrir Plano
+                    </button>
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
