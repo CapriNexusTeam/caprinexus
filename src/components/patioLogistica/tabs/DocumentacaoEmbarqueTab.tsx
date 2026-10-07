@@ -1752,18 +1752,20 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-300 font-medium">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              Assinatura: <strong className="text-slate-900 dark:text-white">{assinaturaAtiva.fullName}</strong>
+              <span className={`w-2 h-2 rounded-full ${assinaturaAtiva ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`}></span>
+              Assinatura: <strong className="text-slate-900 dark:text-white">{assinaturaAtiva?.fullName || 'Nenhuma vinculada'}</strong>
             </div>
-            <button
-              type="button"
-              onClick={handleCopiarAssinaturaManual}
-              className="text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition cursor-pointer flex items-center gap-1"
-              title="Copiar imagem da assinatura digital para colar com Ctrl+V"
-            >
-              {assinaturaCopiada ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
-              <span>{assinaturaCopiada ? 'Copiada!' : 'Copiar Assinatura'}</span>
-            </button>
+            {assinaturaAtiva && (
+              <button
+                type="button"
+                onClick={handleCopiarAssinaturaManual}
+                className="text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition cursor-pointer flex items-center gap-1"
+                title="Copiar imagem da assinatura digital para colar com Ctrl+V"
+              >
+                {assinaturaCopiada ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+                <span>{assinaturaCopiada ? 'Copiada!' : 'Copiar Assinatura'}</span>
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -2237,7 +2239,7 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
                     >
                       {Object.entries(assinaturasMap).map(([key, sig]) => (
                         <option key={key} value={key}>
-                          {sig.fullName} {sig.roleDescription ? `(${sig.roleDescription})` : ''}
+                          {sig?.fullName || key} {sig?.roleDescription ? `(${sig.roleDescription})` : ''}
                         </option>
                       ))}
                     </select>
@@ -2274,14 +2276,14 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
                   <div className="bg-white rounded-xl p-2.5 border border-slate-200 dark:border-slate-800 shadow-xs max-w-md mx-auto">
                     <img
                       src={assinaturaAtiva.signatureUrl}
-                      alt={`Assinatura de ${assinaturaAtiva.fullName}`}
+                      alt={`Assinatura de ${assinaturaAtiva?.fullName || ''}`}
                       className="w-full h-auto object-contain max-h-[110px] mx-auto rounded"
                     />
                   </div>
 
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between text-[11px] text-slate-500 gap-2 pt-1">
                     <span>
-                      Colaborador: <strong className="text-slate-800 dark:text-slate-200">{assinaturaAtiva.fullName}</strong>
+                      Colaborador: <strong className="text-slate-800 dark:text-slate-200">{assinaturaAtiva?.fullName || ''}</strong>
                       {assinaturaAtiva.roleDescription && ` (${assinaturaAtiva.roleDescription})`}
                     </span>
                     <div className="flex items-center gap-3">
