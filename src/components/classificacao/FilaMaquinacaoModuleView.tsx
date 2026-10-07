@@ -1,9 +1,21 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
-import { GuiaRebeneficio, GuiaStatus, ProducaoApontamento, FilaLog, FilaLogAcao, ReorderDetalhe } from './types';
+import { 
+  GuiaRebeneficio, 
+  GuiaStatus, 
+  ProducaoApontamento, 
+  FilaLog, 
+  FilaLogAcao, 
+  ReorderDetalhe,
+  FilaSugestao,
+  FilaNotificacaoItem,
+  FilaNotificacaoTipo,
+  FilaSubTab
+} from './types';
 import { loadStoredGuias, saveStoredGuias, isMockGuia } from './mockData';
 import { FilaMaquinacaoTab } from './tabs/FilaMaquinacaoTab';
+import { FilaNotificacoesPopover } from './components/FilaNotificacoesPopover';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
@@ -13,6 +25,8 @@ import { Layers } from 'lucide-react';
 
 const STORAGE_KEY_PRODUCAO = 'talos_rebeneficio_producao_v2';
 const STORAGE_KEY_LOGS = 'talos_rebeneficio_logs_v1';
+const STORAGE_KEY_SUGESTOES = 'talos_rebeneficio_sugestoes_v1';
+const STORAGE_KEY_NOTIFICACOES = 'talos_rebeneficio_notificacoes_v1';
 
 function loadStoredApontamentos(): ProducaoApontamento[] {
   try {
@@ -30,6 +44,40 @@ function loadStoredApontamentos(): ProducaoApontamento[] {
 function saveStoredApontamentos(apontamentos: ProducaoApontamento[]) {
   try {
     localStorage.setItem(STORAGE_KEY_PRODUCAO, JSON.stringify(apontamentos));
+  } catch (_) {}
+}
+
+function loadStoredSugestoes(): FilaSugestao[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_SUGESTOES);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (_) {}
+  return [];
+}
+
+function saveStoredSugestoes(sugestoes: FilaSugestao[]) {
+  try {
+    localStorage.setItem(STORAGE_KEY_SUGESTOES, JSON.stringify(sugestoes));
+  } catch (_) {}
+}
+
+function loadStoredNotificacoes(): FilaNotificacaoItem[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_NOTIFICACOES);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (_) {}
+  return [];
+}
+
+function saveStoredNotificacoes(notifs: FilaNotificacaoItem[]) {
+  try {
+    localStorage.setItem(STORAGE_KEY_NOTIFICACOES, JSON.stringify(notifs));
   } catch (_) {}
 }
 
@@ -75,6 +123,27 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     orderDirection: 'desc'
   });
 
+  // 4. Conexão Firestore: Sugestões Exclusivas da Fila
+  const {
+    data: firestoreSugestoes,
+    addDoc: firestoreAddSugestao,
+    updateDoc: firestoreUpdateSugestao,
+    deleteDoc: firestoreDeleteSugestao
+  } = useFirestoreCollection<FilaSugestao>('rebeneficio_sugestoes', {
+    orderByField: 'dataHoraIso',
+    orderDirection: 'desc'
+  });
+
+  // 5. Conexão Firestore: Notificações Exclusivas da Fila
+  const {
+    data: firestoreNotificacoes,
+    addDoc: firestoreAddNotificacao,
+    deleteDoc: firestoreDeleteNotificacao
+  } = useFirestoreCollection<FilaNotificacaoItem>('rebeneficio_notificacoes', {
+    orderByField: 'timestamp',
+    orderDirection: 'desc'
+  });
+
   // Base local de guias (sem dados de demonstração fictícios)
   const [localGuias, setLocalGuias] = useState<GuiaRebeneficio[]>(() => loadStoredGuias());
 
@@ -90,6 +159,15 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       return [];
     }
   });
+
+  // Base local de sugestões exclusivas da Fila
+  const [localSugestoes, setLocalSugestoes] = useState<FilaSugestao[]>(() => loadStoredSugestoes());
+
+  // Base local de notificações exclusivas da Fila
+  const [localNotificacoes, setLocalNotificacoes] = useState<FilaNotificacaoItem[]>(() => loadStoredNotificacoes());
+
+  // Sub-aba ativa na Fila de Maquinação
+  const [currentSubTab, setCurrentSubTab] = useState<FilaSubTab>('pcp_dashboard');
 
   // Limpeza proativa de qualquer mock antigo residual do Firestore e LocalStorage
   useEffect(() => {
@@ -135,6 +213,20 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     }
   }, [firestoreLogs]);
 
+  useEffect(() => {
+    if (firestoreSugestoes && firestoreSugestoes.length > 0) {
+      setLocalSugestoes(firestoreSugestoes);
+      saveStoredSugestoes(firestoreSugestoes);
+    }
+  }, [firestoreSugestoes]);
+
+  useEffect(() => {
+    if (firestoreNotificacoes && firestoreNotificacoes.length > 0) {
+      setLocalNotificacoes(firestoreNotificacoes);
+      saveStoredNotificacoes(firestoreNotificacoes);
+    }
+  }, [firestoreNotificacoes]);
+
   // Guias consolidadas: estritamente dados reais ordenados pelo número de ordem da fila (Reação 0ms)
   const guias = useMemo<GuiaRebeneficio[]>(() => {
     const list = localGuias
@@ -159,6 +251,9 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
 
   // Logs consolidados (Reação 0ms)
   const logs = localLogs;
+
+  // Sugestões consolidadas da Fila
+  const sugestoes = localSugestoes;
 
   // Persistência local de guias reais
   useEffect(() => {
@@ -197,6 +292,133 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     setLocalLogs(prev => [newLog, ...prev]);
     try {
       firestoreAddLog(newLog, newLog.id);
+    } catch (_) {}
+  };
+
+  // Helper oficial para disparar notificações exclusivas do módulo de Fila
+  const dispararNotificacao = async (
+    tipo: FilaNotificacaoTipo,
+    titulo: string,
+    detalhes: string,
+    targetSubTab?: FilaSubTab,
+    subdetalhes?: string
+  ) => {
+    try {
+      const now = new Date();
+      const id = `notif-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+      const dia = String(now.getDate()).padStart(2, '0');
+      const mes = String(now.getMonth() + 1).padStart(2, '0');
+      const ano = now.getFullYear();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+
+      const item: FilaNotificacaoItem = {
+        id,
+        tipo,
+        titulo,
+        detalhes,
+        subdetalhes,
+        dataHora: `${dia}/${mes}/${ano} — ${hh}:${mm}`,
+        timestamp: Date.now(),
+        targetSubTab: targetSubTab || 'sequencia_fila',
+        lida: false,
+        criadoEm: now.toISOString()
+      };
+
+      setLocalNotificacoes(prev => [item, ...prev]);
+      saveStoredNotificacoes([item, ...localNotificacoes]);
+      try {
+        await firestoreAddNotificacao(item, id);
+      } catch (_) {}
+    } catch (e) {
+      console.warn('Erro ao disparar notificação na Fila:', e);
+    }
+  };
+
+  // Handlers para Sugestões
+  const handleAddSugestao = async (sugestaoData: Omit<FilaSugestao, 'id'> & { id?: string }) => {
+    const id = sugestaoData.id || `sug-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+    const newSug: FilaSugestao = {
+      ...sugestaoData,
+      id
+    };
+
+    setLocalSugestoes(prev => [newSug, ...prev]);
+    saveStoredSugestoes([newSug, ...localSugestoes]);
+    try {
+      await firestoreAddSugestao(newSug, id);
+    } catch (_) {}
+
+    dispararNotificacao(
+      'SUGESTAO',
+      'Nova Sugestão Registrada',
+      `"${newSug.sugestao.substring(0, 50)}${newSug.sugestao.length > 50 ? '...' : ''}"`,
+      'sugestoes',
+      `Onde: ${newSug.ondeSeAplica} • Autor: ${newSug.criadoPor}`
+    );
+  };
+
+  const handleUpdateSugestao = async (id: string, updates: Partial<FilaSugestao>) => {
+    setLocalSugestoes(prev => {
+      const updated = prev.map(s => s.id === id ? { ...s, ...updates } : s);
+      saveStoredSugestoes(updated);
+      return updated;
+    });
+
+    try {
+      await firestoreUpdateSugestao(id, updates);
+    } catch (_) {}
+  };
+
+  const handleDeleteSugestao = async (id: string) => {
+    setLocalSugestoes(prev => {
+      const updated = prev.filter(s => s.id !== id);
+      saveStoredSugestoes(updated);
+      return updated;
+    });
+
+    try {
+      await firestoreDeleteSugestao(id);
+    } catch (_) {}
+  };
+
+  const handleBatchDeleteSugestoes = async (ids: string[]) => {
+    setLocalSugestoes(prev => {
+      const updated = prev.filter(s => !ids.includes(s.id));
+      saveStoredSugestoes(updated);
+      return updated;
+    });
+
+    try {
+      for (const id of ids) {
+        await firestoreDeleteSugestao(id);
+      }
+    } catch (_) {}
+  };
+
+  const handleDeleteNotificacao = async (id: string) => {
+    setLocalNotificacoes(prev => {
+      const updated = prev.filter(n => n.id !== id);
+      saveStoredNotificacoes(updated);
+      return updated;
+    });
+
+    try {
+      await firestoreDeleteNotificacao(id);
+    } catch (_) {}
+  };
+
+  const handleClearNotificacoes = async () => {
+    const ids = localNotificacoes.map(n => n.id);
+    setLocalNotificacoes([]);
+    try {
+      localStorage.removeItem(STORAGE_KEY_NOTIFICACOES);
+    } catch (_) {}
+
+    try {
+      for (const id of ids) {
+        await firestoreDeleteNotificacao(id);
+      }
     } catch (_) {}
   };
 
@@ -340,20 +562,44 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       return;
     }
 
-    setLocalGuias(prev => prev.map(g => g.id === updatedGuia.id ? updatedGuia : g));
+    let finalGuia: GuiaRebeneficio = {
+      ...updatedGuia,
+      atualizadoEm: new Date().toISOString()
+    };
+
+    if (finalGuia.status === 'Concluído') {
+      if (!finalGuia.concluidaEm) {
+        finalGuia.concluidaEm = new Date().toISOString();
+      }
+      if (!finalGuia.dataTermino) {
+        finalGuia.dataTermino = getHojeStr();
+      }
+    }
+
+    setLocalGuias(prev => prev.map(g => g.id === finalGuia.id ? finalGuia : g));
     try {
-      await firestoreUpdateDoc(updatedGuia.id, updatedGuia);
+      await firestoreUpdateDoc(finalGuia.id, finalGuia);
     } catch (_) {}
 
     registrarLog(
       'EDICAO',
-      `Guia ${updatedGuia.numeroGuia} atualizada`,
-      `Depositante: ${updatedGuia.depositante}, Sacas: ${updatedGuia.quantidadeSacas}, Status: ${updatedGuia.status}`
+      `Guia ${finalGuia.numeroGuia} atualizada`,
+      `Depositante: ${finalGuia.depositante}, Sacas: ${finalGuia.quantidadeSacas}, Status: ${finalGuia.status}`
     );
+
+    if (finalGuia.status === 'Concluído' && guiaAnterior?.status !== 'Concluído') {
+      dispararNotificacao(
+        'GUIA',
+        `Guia #${finalGuia.numeroGuia} Concluída`,
+        `${finalGuia.depositante} • ${finalGuia.quantidadeSacas.toLocaleString('pt-BR')} sacas finalizadas.`,
+        'sequencia_fila',
+        `Concluída por ${currentUserName}`
+      );
+    }
 
     notify.success({
       title: 'Guia Atualizada',
-      message: `Guia ${updatedGuia.numeroGuia} atualizada com sucesso!`
+      message: `Guia ${finalGuia.numeroGuia} atualizada com sucesso!`
     });
   };
 
@@ -389,6 +635,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     let updatedDataInicio = guiaAlvo.dataInicioProcessamento;
     let updatedPrevisao = guiaAlvo.previsaoTermino;
     let updatedDataTermino = guiaAlvo.dataTermino;
+    let updatedConcluidaEm = guiaAlvo.concluidaEm;
 
     // Se mudou para Em execução: define dataInicio se não houver e calcula previsão se não houver
     if (newStatus === 'Em execução') {
@@ -405,9 +652,14 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       }
     }
 
-    // Se mudou para Concluído: define dataTermino se não houver
-    if (newStatus === 'Concluído' && !updatedDataTermino) {
-      updatedDataTermino = getHojeStr();
+    // Se mudou para Concluído: define dataTermino se não houver e carimba data/hora ISO da conclusão
+    if (newStatus === 'Concluído') {
+      if (!updatedDataTermino) {
+        updatedDataTermino = getHojeStr();
+      }
+      updatedConcluidaEm = new Date().toISOString();
+    } else {
+      updatedConcluidaEm = undefined;
     }
 
     const updated: GuiaRebeneficio = {
@@ -416,6 +668,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       dataInicioProcessamento: updatedDataInicio,
       previsaoTermino: updatedPrevisao,
       dataTermino: updatedDataTermino,
+      concluidaEm: updatedConcluidaEm,
       atualizadoEm: new Date().toISOString()
     };
 
@@ -426,6 +679,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
         dataInicioProcessamento: updatedDataInicio || null,
         previsaoTermino: updatedPrevisao || null,
         dataTermino: updatedDataTermino || null, 
+        concluidaEm: updatedConcluidaEm || null,
         atualizadoEm: updated.atualizadoEm 
       });
     } catch (_) {}
@@ -435,6 +689,24 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       `Status da guia ${guiaAlvo.numeroGuia} alterado para "${newStatus}"`,
       `Depositante: ${guiaAlvo.depositante}${newStatus === 'Concluído' && updatedDataTermino ? ` (Término: ${updatedDataTermino})` : newStatus === 'Em execução' && updatedPrevisao ? ` (Prev. Término: ${updatedPrevisao})` : ''}`
     );
+
+    // Dispara notificação no módulo
+    if (newStatus === 'Concluído') {
+      dispararNotificacao(
+        'GUIA',
+        `Guia #${guiaAlvo.numeroGuia} Concluída`,
+        `${guiaAlvo.depositante} • ${guiaAlvo.quantidadeSacas.toLocaleString('pt-BR')} sacas finalizadas.`,
+        'sequencia_fila',
+        `Concluída por ${currentUserName}`
+      );
+    } else if (newStatus === 'Em execução') {
+      dispararNotificacao(
+        'FILA',
+        `Guia #${guiaAlvo.numeroGuia} Em Execução`,
+        `Maquinação iniciada para ${guiaAlvo.depositante} (${guiaAlvo.quantidadeSacas.toLocaleString('pt-BR')} sacas).`,
+        'sequencia_fila'
+      );
+    }
 
     notify.success({
       title: 'Status Atualizado',
@@ -471,6 +743,16 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
         ? `Guia ${detalheMovimento.guiaNumero} agora está na posição #${detalheMovimento.toPos}.`
         : 'A sequência da fila de maquinação foi atualizada com sucesso.'
     });
+
+    if (detalheMovimento) {
+      dispararNotificacao(
+        'FILA',
+        `Guia #${detalheMovimento.guiaNumero} Reordenada`,
+        `Posição alterada de #${detalheMovimento.fromPos} para #${detalheMovimento.toPos} (${detalheMovimento.depositante}).`,
+        'sequencia_fila',
+        `Responsável: ${currentUserName}`
+      );
+    }
 
     // 3. Persistência assíncrona em background: atualiza CIRURGICAMENTE apenas os documentos
     // cuja ordem efetivamente mudou (ao invés de atualizar 989 documentos a cada clique)
@@ -654,21 +936,33 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       </div>
 
       <ModuleContainer className="relative z-10 p-3 sm:p-5 lg:p-7 space-y-6 max-w-[1600px] mx-auto min-h-screen text-slate-800 dark:text-slate-200">
-        {/* Banner Oficial do Módulo */}
+        {/* Banner Oficial do Módulo com Sino de Notificações Exclusivo no Cabeçalho */}
         <ModuleBanner
           title="FILA DE MAQUINAÇÃO"
           subtitle=""
           icon={<Layers size={24} className="text-white" />}
           themeColor="amber"
           backgroundImage="/roasted_coffee_beans.jpg?v=1"
+          actions={
+            <FilaNotificacoesPopover
+              notificacoesDb={localNotificacoes}
+              sugestoes={localSugestoes}
+              guias={guias}
+              logs={logs}
+              onDeleteNotificacao={handleDeleteNotificacao}
+              onClearNotificacoes={handleClearNotificacoes}
+              onNavigateToTab={(tab) => setCurrentSubTab(tab)}
+            />
+          }
         />
 
-        {/* Visualização da Fila de Maquinação (PCP, Sequência, Produtividade Diária e Logs) */}
+        {/* Visualização da Fila de Maquinação (PCP, Sequência, Produtividade Diária, Sugestões e Logs) */}
         <div className="w-full">
           <FilaMaquinacaoTab
             guias={guias}
             apontamentos={apontamentos}
             logs={logs}
+            sugestoes={localSugestoes}
             onAddGuia={handleAddGuia}
             onBatchAddGuias={handleBatchAddGuias}
             onUpdateGuia={handleUpdateGuia}
@@ -678,8 +972,15 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
             onAddApontamento={handleAddApontamento}
             onUpdateApontamento={handleUpdateApontamento}
             onDeleteApontamento={handleDeleteApontamento}
+            onAddSugestao={handleAddSugestao}
+            onUpdateSugestao={handleUpdateSugestao}
+            onDeleteSugestao={handleDeleteSugestao}
+            onBatchDeleteSugestoes={handleBatchDeleteSugestoes}
+            onRegistrarLog={registrarLog}
             onClearLogs={handleClearLogs}
             currentUser={currentUserName}
+            activeSubTab={currentSubTab}
+            onSubTabChange={setCurrentSubTab}
           />
         </div>
       </ModuleContainer>

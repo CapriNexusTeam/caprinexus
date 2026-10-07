@@ -703,3 +703,38 @@ export function calcularPrevisaoTerminoAutomatica(
   const diasTotais = (sacasNaFrente + qtdSacas) / safeMedia;
   return somarDias(hoje, Math.max(1, Math.ceil(diasTotais)));
 }
+
+/**
+ * Formatação brasileira padronizada de Data e Hora: DD/MM/AAAA — HH:mm
+ */
+export function formatarDataHoraBR(data?: string, hora?: string): string {
+  if (!data && !hora) return '-';
+  
+  let dataFormatada = data || '';
+  if (data && data.includes('T')) {
+    try {
+      const d = new Date(data);
+      if (!isNaN(d.getTime())) {
+        const dia = String(d.getDate()).padStart(2, '0');
+        const mes = String(d.getMonth() + 1).padStart(2, '0');
+        const ano = d.getFullYear();
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mm = String(d.getMinutes()).padStart(2, '0');
+        return `${dia}/${mes}/${ano} — ${hh}:${mm}`;
+      }
+    } catch {}
+  }
+
+  if (dataFormatada.includes('-')) {
+    const parts = dataFormatada.split('-');
+    if (parts.length === 3 && parts[0].length === 4) {
+      dataFormatada = `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0]}`;
+    }
+  }
+
+  const horaFormatada = hora ? (hora.length > 5 ? hora.slice(0, 5) : hora) : '';
+  if (dataFormatada && horaFormatada) {
+    return `${dataFormatada} — ${horaFormatada}`;
+  }
+  return dataFormatada || horaFormatada || '-';
+}

@@ -1,0 +1,163 @@
+// src/components/classificacao/components/FilaSenhaModal.tsx
+// Modal de Confirmação por Senha de Segurança para Módulo de Fila de Maquinação
+
+import React, { useState } from 'react';
+import { Lock, X, Eye, EyeOff, AlertCircle } from 'lucide-react';
+
+interface FilaSenhaModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSuccess: () => void | Promise<void>;
+  acaoNome: string;
+  descricao?: string;
+  onLogTentativa?: (sucesso: boolean, acaoNome: string) => void;
+}
+
+export const FILA_SECURITY_PASSWORD = '3Amcfrenadacg';
+
+export const FilaSenhaModal: React.FC<FilaSenhaModalProps> = ({
+  isOpen,
+  onClose,
+  onSuccess,
+  acaoNome,
+  descricao = 'Esta ação exige confirmação da senha de autorização da Fila de Maquinação.',
+  onLogTentativa
+}) => {
+  const [senhaInput, setSenhaInput] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [isVerifying, setIsVerifying] = useState(false);
+
+  if (!isOpen) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErro(null);
+
+    if (!senhaInput.trim()) {
+      setErro('Por favor, informe a senha de autorização.');
+      return;
+    }
+
+    setIsVerifying(true);
+
+    if (senhaInput === FILA_SECURITY_PASSWORD) {
+      if (onLogTentativa) {
+        onLogTentativa(true, acaoNome);
+      }
+      setSenhaInput('');
+      setErro(null);
+      setIsVerifying(false);
+      onClose();
+      await onSuccess();
+    } else {
+      if (onLogTentativa) {
+        onLogTentativa(false, acaoNome);
+      }
+      setErro('Senha incorreta! Ação não autorizada.');
+      setIsVerifying(false);
+    }
+  };
+
+  const handleClose = () => {
+    setSenhaInput('');
+    setErro(null);
+    onClose();
+  };
+
+  return (
+    <div 
+      className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) handleClose();
+      }}
+    >
+      <div 
+        className="relative w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto animate-scale-in"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Cabeçalho */}
+        <div className="bg-gradient-to-r from-slate-900 via-slate-850 to-slate-900 dark:from-slate-950 dark:to-slate-900 p-5 text-white flex items-center justify-between border-b border-slate-800">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0">
+              <Lock size={20} />
+            </div>
+            <div>
+              <h3 className="text-base font-black text-white tracking-tight">
+                Autorização de Segurança
+              </h3>
+              <p className="text-[11px] text-amber-400 font-mono font-bold truncate max-w-[220px]">
+                {acaoNome}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleClose}
+            className="p-1.5 rounded-full hover:bg-white/10 text-slate-400 hover:text-white transition cursor-pointer"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Formulário */}
+        <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4">
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            {descricao}
+          </p>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              Digite a Senha *
+            </label>
+            <div className="relative flex items-center">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                autoFocus
+                value={senhaInput}
+                onChange={(e) => {
+                  setSenhaInput(e.target.value);
+                  if (erro) setErro(null);
+                }}
+                placeholder="Informe a senha de segurança"
+                className="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition"
+                tabIndex={-1}
+              >
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+          </div>
+
+          {erro && (
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 flex items-center gap-2 text-xs text-rose-700 dark:text-rose-300">
+              <AlertCircle size={15} className="shrink-0" />
+              <span>{erro}</span>
+            </div>
+          )}
+
+          <div className="pt-2 flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={handleClose}
+              className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={isVerifying}
+              className="px-5 py-2.5 rounded-xl text-xs font-black text-white bg-amber-600 hover:bg-amber-500 shadow-md shadow-amber-600/25 transition cursor-pointer disabled:opacity-50"
+            >
+              {isVerifying ? 'Validando...' : 'Confirmar'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

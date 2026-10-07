@@ -18,13 +18,14 @@ export interface GuiaRebeneficio {
   observacoes?: string;
   necessarioLimparLinha?: boolean; // Flag de segurança operacional: Necessário limpar a linha para receber este lote
   ordem?: number;               // Sequência ordenada na fila de maquinação
+  concluidaEm?: string;         // Data/Hora ISO exata da conclusão para ordenação decrescente em Concluídas
   criadoEm?: string;
   atualizadoEm?: string;
 }
 
-export type FilaSubTab = 'pcp_dashboard' | 'sequencia_fila' | 'produtividade' | 'logs';
+export type FilaSubTab = 'pcp_dashboard' | 'sequencia_fila' | 'produtividade' | 'sugestoes' | 'logs';
 
-export type FilaLogAcao = 'CRIACAO' | 'EDICAO' | 'STATUS' | 'ORDEM' | 'EXCLUSAO' | 'PRODUCAO' | 'IMPORTACAO';
+export type FilaLogAcao = 'CRIACAO' | 'EDICAO' | 'STATUS' | 'ORDEM' | 'EXCLUSAO' | 'PRODUCAO' | 'IMPORTACAO' | 'SUGESTAO';
 
 export interface FilaLog {
   id: string;
@@ -33,6 +34,40 @@ export interface FilaLog {
   acao: FilaLogAcao;
   titulo: string;
   detalhes?: string;
+}
+
+// --- SUGESTÕES EXCLUSIVAS DA FILA DE MAQUINAÇÃO ---
+export type SugestaoStatus = 'PENDENTE' | 'APLICADO';
+
+export interface FilaSugestao {
+  id: string;
+  sugestao: string;
+  ondeSeAplica: string;
+  status: SugestaoStatus;
+  criadoPor: string;
+  data: string; // DD/MM/YYYY
+  hora: string; // HH:mm
+  dataHoraIso: string;
+  atualizadoEm?: string;
+  atualizadoPor?: string;
+}
+
+// --- NOTIFICAÇÕES EXCLUSIVAS DA FILA DE MAQUINAÇÃO ---
+export type FilaNotificacaoTipo = 'SUGESTAO' | 'FILA' | 'GUIA' | 'AVISO' | 'PRODUCAO';
+export type NotificacaoFrequencia = 'Nunca' | 'Periodica' | 'Instantanea';
+
+export interface FilaNotificacaoItem {
+  id: string;
+  tipo: FilaNotificacaoTipo;
+  titulo: string;
+  detalhes: string;
+  subdetalhes?: string;
+  dataHora: string;
+  timestamp: number;
+  targetSubTab?: FilaSubTab;
+  lida?: boolean;
+  lidaPor?: string[];
+  criadoEm?: string;
 }
 
 export type TipoProducaoApontamento = 'Própria' | 'Terceiro';

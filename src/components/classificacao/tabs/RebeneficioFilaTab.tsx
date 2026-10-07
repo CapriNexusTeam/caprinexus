@@ -2,7 +2,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import { GuiaRebeneficio, GuiaStatus, ReorderDetalhe, ProducaoApontamento } from '../types';
 import { GuiaModal } from '../components/GuiaModal';
-import { formatarDataBr, somarDias, getHojeStr, parseExcelDate, calcularMediaProducao30DiasOficial, normalizarDataParaIso, calcularMapaPrevisoesFila } from '../calculations';
+import { formatarDataBr, formatarDataHoraBR, somarDias, getHojeStr, parseExcelDate, calcularMediaProducao30DiasOficial, normalizarDataParaIso, calcularMapaPrevisoesFila } from '../calculations';
 import { 
   Plus, 
   Search, 
@@ -148,6 +148,19 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       return matchSearch && matchStatus;
     });
 
+    // Regra Oficial Itens 5-9: Na aba "Concluído", a ordenação é rigorosamente decrescente pela
+    // data/hora real de conclusão (concluidaEm), com a guia recém-concluída no topo (posição 1 da página 1).
+    if (statusFilter === 'Concluído') {
+      return [...list].sort((a, b) => {
+        const timeA = a.concluidaEm || (a.dataTermino ? `${a.dataTermino}T23:59:59` : '') || a.atualizadoEm || a.criadoEm || '';
+        const timeB = b.concluidaEm || (b.dataTermino ? `${b.dataTermino}T23:59:59` : '') || b.atualizadoEm || b.criadoEm || '';
+        if (timeA !== timeB) {
+          return timeB.localeCompare(timeA); // Mais recente primeiro
+        }
+        return (b.ordem ?? 0) - (a.ordem ?? 0);
+      });
+    }
+
     if (sortDataEnvio === 'none') {
       // Ordenação padrão da fila:
       // Guias ativas (Em execução e Pendente) no topo pela ordem oficial da fila,
@@ -164,6 +177,17 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         const prioA = getPrio(a.status);
         const prioB = getPrio(b.status);
         if (prioA !== prioB) return prioA - prioB;
+
+        // Se ambos forem Concluídos, ordenar pela conclusão mais recente no topo
+        const normA = normalizarStatus(a.status);
+        const normB = normalizarStatus(b.status);
+        if (normA === 'Concluído' && normB === 'Concluído') {
+          const timeA = a.concluidaEm || (a.dataTermino ? `${a.dataTermino}T23:59:59` : '') || a.atualizadoEm || a.criadoEm || '';
+          const timeB = b.concluidaEm || (b.dataTermino ? `${b.dataTermino}T23:59:59` : '') || b.atualizadoEm || b.criadoEm || '';
+          if (timeA !== timeB) {
+            return timeB.localeCompare(timeA);
+          }
+        }
 
         const ordA = typeof a.ordem === 'number' ? a.ordem : 999999;
         const ordB = typeof b.ordem === 'number' ? b.ordem : 999999;
@@ -188,6 +212,18 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
   useEffect(() => {
     setCurrentPage(1);
   }, [searchTerm, statusFilter]);
+
+  // Se uma guia for concluída e estivermos na aba Concluído, assegura exibição no topo da página 1
+  const lastTopConcluidaIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (statusFilter === 'Concluído' && filteredGuias.length > 0) {
+      const topId = filteredGuias[0]?.id;
+      if (lastTopConcluidaIdRef.current && lastTopConcluidaIdRef.current !== topId) {
+        setCurrentPage(1);
+      }
+      lastTopConcluidaIdRef.current = topId;
+    }
+  }, [statusFilter, filteredGuias]);
 
   // Paginação calculada
   const totalPages = Math.ceil(filteredGuias.length / pageSize) || 1;
@@ -1076,7 +1112,12 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
 
                       {/* 9. Data Real de Término */}
                       <td className="py-3 px-3 text-center whitespace-nowrap font-mono border-r border-slate-100 dark:border-slate-800/60">
-                        {guia.dataTermino ? (
+                        {guia.concluidaEm ? (
+                          <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-200/60 dark:border-emerald-800/40" title={`Concluída em: ${formatarDataHoraBR(guia.concluidaEm)}`}>
+                            <CheckCircle2 size={12} className="shrink-0" />
+                            {formatarDataHoraBR(guia.concluidaEm)}
+                          </span>
+                        ) : guia.dataTermino ? (
                           <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-200/60 dark:border-emerald-800/40">
                             <CheckCircle2 size={12} className="shrink-0" />
                             {formatarDataBr(guia.dataTermino, guia.numeroGuia)}

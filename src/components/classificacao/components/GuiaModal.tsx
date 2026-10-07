@@ -237,8 +237,16 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
                     }
                   }
 
-                  if (newStatus === 'Concluído' && !updatedDataTermino) {
-                    updatedDataTermino = getHojeStr();
+                  let updatedConcluidaEm = formData.concluidaEm;
+                  if (newStatus === 'Concluído') {
+                    if (!updatedDataTermino) {
+                      updatedDataTermino = getHojeStr();
+                    }
+                    if (!updatedConcluidaEm) {
+                      updatedConcluidaEm = new Date().toISOString();
+                    }
+                  } else {
+                    updatedConcluidaEm = undefined;
                   }
 
                   setFormData({
@@ -246,7 +254,8 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
                     status: newStatus,
                     dataInicioProcessamento: updatedDataInicio,
                     previsaoTermino: updatedPrevisao,
-                    dataTermino: updatedDataTermino
+                    dataTermino: updatedDataTermino,
+                    concluidaEm: updatedConcluidaEm
                   });
                 }}
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none font-semibold"
