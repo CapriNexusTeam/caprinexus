@@ -13,7 +13,14 @@ import {
   Briefcase, 
   Lock,
   Crown,
-  KeyRound
+  KeyRound,
+  Mail,
+  FileCheck,
+  Upload,
+  RotateCcw,
+  Copy,
+  Check,
+  Sparkles
 } from 'lucide-react';
 import { Card, Spinner, Badge, Button } from '../../ui';
 import { AppUser, UserRole } from '../../../types';
@@ -21,6 +28,15 @@ import { ROLE_DISPLAY_NAMES } from '../../../rbac';
 import * as firebaseService from '../../../services/firebaseService';
 import { auth } from '../../../services/firebaseConfig';
 import { UserEditModal } from '../components/UserEditModal';
+import { 
+  getUserSignature, 
+  saveUserSignature, 
+  removeUserSignature, 
+  getEmailTemplate, 
+  saveEmailTemplate, 
+  copySignatureToClipboard,
+  DEFAULT_OFFICIAL_SIGNATURE
+} from '../../patioLogistica/signatureService';
 
 export interface UserManagementTabProps {
   users: AppUser[];
@@ -45,6 +61,65 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
   const [roleFilter, setRoleFilter] = useState<'ALL' | UserRole>('ALL');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Gestão de Assinaturas Digitais e Modelo Outlook (CapriFlow)
+  const [sigUserIdentifier, setSigUserIdentifier] = useState('luis.santos@capricorniocoffees.com.br');
+  const [currentSignature, setCurrentSignature] = useState(() => getUserSignature('luis.santos@capricorniocoffees.com.br'));
+  const [sigCopied, setSigCopied] = useState(false);
+  const [emailTemplate, setEmailTemplate] = useState(() => getEmailTemplate());
+  const [templateSaved, setTemplateSaved] = useState(false);
+
+  const handleSelectSigUser = (identifier: string) => {
+    setSigUserIdentifier(identifier);
+    setCurrentSignature(getUserSignature(identifier));
+  };
+
+  const handleUploadSignature = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      addNotification?.('Selecione uma imagem válida (PNG ou JPEG).', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const dataUrl = event.target?.result as string;
+      if (dataUrl) {
+        const foundUser = users.find(u => u.email === sigUserIdentifier || u.username === sigUserIdentifier);
+        const name = foundUser?.username || foundUser?.email || sigUserIdentifier;
+        saveUserSignature(sigUserIdentifier, dataUrl, name, foundUser?.cargo || foundUser?.specialty);
+        setCurrentSignature(getUserSignature(sigUserIdentifier));
+        addNotification?.(`Assinatura digital salva para ${name}!`, 'success');
+        logAction?.('UPDATE_SIGNATURE', { user: sigUserIdentifier });
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleRestoreOfficialSig = () => {
+    removeUserSignature(sigUserIdentifier);
+    setCurrentSignature(getUserSignature(sigUserIdentifier));
+    addNotification?.('Assinatura oficial de Luis Henrique restaurada!', 'info');
+  };
+
+  const handleCopySigToClipboard = async () => {
+    const success = await copySignatureToClipboard(currentSignature.signatureUrl);
+    if (success) {
+      setSigCopied(true);
+      setTimeout(() => setSigCopied(false), 2500);
+      addNotification?.('Assinatura copiada! Você pode colar (Ctrl+V) diretamente no Outlook.', 'success');
+    } else {
+      addNotification?.('Não foi possível copiar para a área de transferência.', 'error');
+    }
+  };
+
+  const handleSaveTemplate = () => {
+    saveEmailTemplate(emailTemplate);
+    setTemplateSaved(true);
+    setTimeout(() => setTemplateSaved(false), 2500);
+    addNotification?.('Modelo de e-mail do Outlook salvo com sucesso!', 'success');
+  };
 
   // Estatísticas do topo
   const stats = useMemo(() => {
@@ -580,6 +655,179 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
             </Button>
           </div>
         )}
+      </Card>
+
+      {/* Card Oficial: Assinaturas Digitais & Integração Outlook (CapriFlow) */}
+      <Card className="p-5 sm:p-6 bg-white/95 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 shadow-sm rounded-2xl">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-gradient-to-br from-rose-500/20 to-amber-500/20 text-rose-500 dark:text-rose-400 border border-rose-500/30">
+              <Mail size={22} />
+            </div>
+            <div>
+              <h3 className="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                Assinaturas Digitais & Integração Outlook
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                  Padrão CapriFlow
+                </span>
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Cadastre e vincule a assinatura gráfica oficial dos colaboradores para anexação instantânea e preenchimento automático no Outlook.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-slate-500">Usuário Selecionado:</span>
+            <select
+              value={sigUserIdentifier}
+              onChange={(e) => handleSelectSigUser(e.target.value)}
+              className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-rose-500"
+            >
+              <option value="luis.santos@capricorniocoffees.com.br">Luis Henrique (Padrão Oficial Exportação)</option>
+              <option value="default">Assinatura Padrão Geral (Default)</option>
+              {users.map(u => (
+                <option key={u.id} value={u.email || u.username}>
+                  {u.username} ({u.email || u.cargo || 'Colaborador'})
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-5">
+          {/* Coluna Esquerda: Preview da Assinatura & Ações */}
+          <div className="lg:col-span-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+                <FileCheck size={14} className="text-rose-500" />
+                Banner de Assinatura Cadastrado
+              </div>
+              <span className="text-[11px] font-mono text-slate-400">
+                {currentSignature.fullName || sigUserIdentifier}
+              </span>
+            </div>
+
+            {/* Container da Imagem com Checkerboard de Fundo */}
+            <div className="relative group p-4 rounded-xl border-2 border-dashed border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/50 flex flex-col items-center justify-center min-h-[160px] overflow-hidden">
+              {currentSignature.signatureUrl ? (
+                <div className="w-full max-w-md bg-white rounded-lg p-2 shadow-xs border border-slate-200 dark:border-slate-800">
+                  <img
+                    src={currentSignature.signatureUrl}
+                    alt="Assinatura Digital"
+                    className="w-full h-auto object-contain max-h-[140px] mx-auto rounded"
+                  />
+                </div>
+              ) : (
+                <div className="text-center py-6 text-slate-400 text-xs">
+                  Nenhuma imagem de assinatura cadastrada para este usuário.
+                </div>
+              )}
+
+              <div className="mt-3 flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                <Sparkles size={13} className="text-amber-500" />
+                <span>Formato suportado: <strong>PNG transparente ou JPEG</strong> (largura recomendada 600px)</span>
+              </div>
+            </div>
+
+            {/* Ações de Upload, Restauração e Cópia */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs cursor-pointer transition-all active:scale-95">
+                <Upload size={14} />
+                <span>Enviar Nova Assinatura</span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleUploadSignature}
+                  className="hidden"
+                />
+              </label>
+
+              <button
+                type="button"
+                onClick={handleCopySigToClipboard}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all active:scale-95 cursor-pointer ${
+                  sigCopied
+                    ? 'bg-emerald-500 text-white border-emerald-500'
+                    : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                }`}
+                title="Copia a imagem da assinatura para o Clipboard do sistema operacional para colar com Ctrl+V"
+              >
+                {sigCopied ? <Check size={14} /> : <Copy size={14} />}
+                <span>{sigCopied ? 'Assinatura Copiada!' : 'Copiar p/ Clipboard (Ctrl+V)'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleRestoreOfficialSig}
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                title="Restaura a assinatura oficial de Luis Henrique"
+              >
+                <RotateCcw size={13} />
+                <span>Restaurar Oficial</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Coluna Direita: Modelo Padrão de E-mail (Outlook) */}
+          <div className="lg:col-span-6 space-y-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+                <Mail size={14} className="text-rose-500" />
+                Modelo de E-mail para Outlook
+              </span>
+              <span className="text-[10px] px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-mono">
+                Variáveis Automáticas
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                  Assunto do E-mail
+                </label>
+                <input
+                  type="text"
+                  value={emailTemplate.subject}
+                  onChange={(e) => setEmailTemplate({ ...emailTemplate, subject: e.target.value })}
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-rose-500 font-medium"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                  Corpo da Mensagem
+                </label>
+                <textarea
+                  rows={5}
+                  value={emailTemplate.body}
+                  onChange={(e) => setEmailTemplate({ ...emailTemplate, body: e.target.value })}
+                  className="w-full text-xs font-mono px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-rose-500 leading-relaxed resize-y"
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-1 text-[10px] text-slate-500">
+                <span className="font-semibold text-slate-600 dark:text-slate-300">Variáveis:</span>
+                <code className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-rose-600 dark:text-rose-400 font-mono">[referencia]</code>
+                <code className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-rose-600 dark:text-rose-400 font-mono">[reserva]</code>
+                <code className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-rose-600 dark:text-rose-400 font-mono">[conteiner]</code>
+                <code className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-rose-600 dark:text-rose-400 font-mono">[destino]</code>
+                <code className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-rose-600 dark:text-rose-400 font-mono">[navio]</code>
+                <code className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-rose-600 dark:text-rose-400 font-mono">[motorista]</code>
+              </div>
+
+              <div className="pt-2 flex justify-end">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={handleSaveTemplate}
+                  className="bg-rose-600 hover:bg-rose-700 text-white font-bold"
+                >
+                  {templateSaved ? '✓ Modelo Salvo!' : 'Salvar Modelo de E-mail'}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
       </Card>
 
       {/* Modal de Criação / Edição */}

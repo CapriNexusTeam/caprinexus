@@ -21,8 +21,26 @@ import {
   AlertCircle,
   Eye,
   Layers,
-  ArrowRight
+  ArrowRight,
+  Mail,
+  Download,
+  Copy,
+  ExternalLink,
+  Send,
+  Share2
 } from 'lucide-react';
+import { useAuth } from '../../../context/AuthContext';
+import {
+  generateCapricornioChecklistPdf,
+  downloadPdfBlob,
+  sanitizeFileName
+} from '../capriPdfGenerator';
+import {
+  getUserSignature,
+  prepareOutlookEmail,
+  copySignatureToClipboard,
+  DEFAULT_OFFICIAL_SIGNATURE
+} from '../signatureService';
 import { DocumentacaoEmbarque, FotoEvidencia } from '../types';
 import { parseTextoEasy } from '../constants';
 import {
@@ -192,6 +210,163 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
   const [comments, setComments] = useState('');
   const [checkerName, setCheckerName] = useState('Pedro Fonseca');
   const [driverSignName, setDriverSignName] = useState('Conforme motorista do embarque');
+
+  const { user } = useAuth();
+
+  // Estados de PDF & Integração Outlook
+  const [modalOutlookDoc, setModalOutlookDoc] = useState<DocumentacaoEmbarque | null>(null);
+  const [recipientEmailModal, setRecipientEmailModal] = useState('');
+  const [gerandoPdf, setGerandoPdf] = useState(false);
+  const [assinaturaCopiada, setAssinaturaCopiada] = useState(false);
+  const [toastMensagem, setToastMensagem] = useState('');
+
+  // Assinatura digital ativa vinculada ao usuário logado ou benchmark oficial (Luis Henrique)
+  const assinaturaAtiva = getUserSignature(user?.email || user?.username);
+
+  const mostrarToast = (msg: string) => {
+    setToastMensagem(msg);
+    setTimeout(() => setToastMensagem(''), 4500);
+  };
+
+  // Helper para montar um DocumentacaoEmbarque a partir do formulário atual
+  const getDocumentoAtualForm = (): DocumentacaoEmbarque => ({
+    id: `doc_${Date.now()}`,
+    movementType,
+    contract,
+    reference,
+    booking,
+    vessel,
+    destination,
+    oic,
+    container,
+    temporarySeal,
+    finalSeal,
+    truck,
+    trailer,
+    quantity,
+    unit,
+    netWeight,
+    carrier,
+    driver,
+    location,
+    date,
+    customerEmail,
+    containerChecklist: respostasContainer,
+    comments,
+    checkerName,
+    driverSignName,
+    photos: fotos,
+    criadoEm: new Date().toISOString()
+  });
+
+  // Exportar PDF oficial Capricornio (com Folha Timbrada e Páginas de Fotos)
+  const handleExportarPdfOficial = async (docAlvo?: DocumentacaoEmbarque) => {
+    const doc = docAlvo || getDocumentoAtualForm();
+    try {
+      setGerandoPdf(true);
+      const pdfBytes = await generateCapricornioChecklistPdf(doc, doc.photos);
+      const fileName = `Checklist-${sanitizeFileName(doc.reference || doc.container || 'Embarque')}.pdf`;
+      downloadPdfBlob(pdfBytes, fileName);
+      mostrarToast(`✓ PDF oficial padrão Capricornio baixado: ${fileName}`);
+    } catch (err: any) {
+      console.error('Erro ao gerar PDF oficial:', err);
+      alert(`Falha ao gerar o PDF oficial: ${err?.message || err}`);
+    } finally {
+      setGerandoPdf(false);
+    }
+  };
+
+  // Abrir modal de envio para o Outlook
+  const handleAbrirModalOutlook = (docAlvo?: DocumentacaoEmbarque) => {
+    const doc = docAlvo || getDocumentoAtualForm();
+    setModalOutlookDoc(doc);
+    setRecipientEmailModal(doc.customerEmail || '');
+    setAssinaturaCopiada(false);
+  };
+
+  // Enviar para Outlook Web (abre deeplink compose, baixa PDF e copia assinatura)
+  const handleEnviarOutlookWeb = async () => {
+    if (!modalOutlookDoc) return;
+    try {
+      setGerandoPdf(true);
+      // 1. Gera e baixa o PDF oficial
+      const pdfBytes = await generateCapricornioChecklistPdf(modalOutlookDoc, modalOutlookDoc.photos);
+      const fileName = `Checklist-${sanitizeFileName(modalOutlookDoc.reference || modalOutlookDoc.container || 'Embarque')}.pdf`;
+      downloadPdfBlob(pdfBytes, fileName);
+
+      // 2. Copia a assinatura de imagem para a área de transferência
+      const copiou = await copySignatureToClipboard(assinaturaAtiva.signatureUrl);
+      setAssinaturaCopiada(copiou);
+
+      // 3. Monta e abre o Outlook Web
+      const emailInfo = prepareOutlookEmail({
+        recipient: recipientEmailModal || modalOutlookDoc.customerEmail,
+        reference: modalOutlookDoc.reference,
+        booking: modalOutlookDoc.booking,
+        container: modalOutlookDoc.container,
+        destination: modalOutlookDoc.destination,
+        vessel: modalOutlookDoc.vessel,
+        driver: modalOutlookDoc.driver,
+        truck: modalOutlookDoc.truck,
+        senderName: user?.username || assinaturaAtiva.fullName,
+        senderEmail: user?.email || assinaturaAtiva.username
+      });
+
+      window.open(emailInfo.outlookWebUrl, '_blank');
+      mostrarToast('✓ Outlook aberto! PDF baixado e assinatura copiada no clipboard (Ctrl+V).');
+    } catch (err: any) {
+      console.error('Erro ao enviar Outlook:', err);
+      alert(`Falha ao preparar envio: ${err?.message || err}`);
+    } finally {
+      setGerandoPdf(false);
+    }
+  };
+
+  // Enviar para Outlook Desktop (via mailto:)
+  const handleEnviarOutlookDesktop = async () => {
+    if (!modalOutlookDoc) return;
+    try {
+      setGerandoPdf(true);
+      const pdfBytes = await generateCapricornioChecklistPdf(modalOutlookDoc, modalOutlookDoc.photos);
+      const fileName = `Checklist-${sanitizeFileName(modalOutlookDoc.reference || modalOutlookDoc.container || 'Embarque')}.pdf`;
+      downloadPdfBlob(pdfBytes, fileName);
+
+      const copiou = await copySignatureToClipboard(assinaturaAtiva.signatureUrl);
+      setAssinaturaCopiada(copiou);
+
+      const emailInfo = prepareOutlookEmail({
+        recipient: recipientEmailModal || modalOutlookDoc.customerEmail,
+        reference: modalOutlookDoc.reference,
+        booking: modalOutlookDoc.booking,
+        container: modalOutlookDoc.container,
+        destination: modalOutlookDoc.destination,
+        vessel: modalOutlookDoc.vessel,
+        driver: modalOutlookDoc.driver,
+        truck: modalOutlookDoc.truck,
+        senderName: user?.username || assinaturaAtiva.fullName,
+        senderEmail: user?.email || assinaturaAtiva.username
+      });
+
+      window.location.href = emailInfo.mailtoUrl;
+      mostrarToast('✓ Outlook Desktop aberto! PDF baixado e assinatura copiada.');
+    } catch (err: any) {
+      console.error('Erro ao enviar Outlook Desktop:', err);
+      alert(`Falha ao preparar envio: ${err?.message || err}`);
+    } finally {
+      setGerandoPdf(false);
+    }
+  };
+
+  // Copiar assinatura isolada para o Clipboard
+  const handleCopiarAssinaturaManual = async () => {
+    const copiou = await copySignatureToClipboard(assinaturaAtiva.signatureUrl);
+    setAssinaturaCopiada(copiou);
+    if (copiou) {
+      mostrarToast('✓ Assinatura copiada para a área de transferência! Cole com Ctrl+V.');
+    } else {
+      alert('Não foi possível copiar a imagem diretamente para a área de transferência.');
+    }
+  };
 
   // Processar Colagem do Easy
   const handleProcessarEasy = () => {
@@ -497,14 +672,36 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => handleExportarPdfOficial()}
+            disabled={gerandoPdf}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-black hover:bg-rose-100 transition cursor-pointer disabled:opacity-50"
+            title="Exportar PDF oficial com papel timbrado da Capricornio Coffees e fotos"
+          >
+            <Download size={15} />
+            Export PDF <small className="font-normal opacity-80">(Padrão Capricornio)</small>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleAbrirModalOutlook()}
+            disabled={gerandoPdf}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-xs transition cursor-pointer disabled:opacity-50"
+            title="Enviar e-mail para o Outlook com assunto, corpo e assinatura preparados"
+          >
+            <Mail size={15} />
+            Outlook <small className="font-normal opacity-80">(E-mail)</small>
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               setPainelPdfAberto(!painelPdfAberto);
               setPainelEasyAberto(false);
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-pink-50 dark:bg-pink-950/60 border border-pink-200 dark:border-pink-800 text-pink-700 dark:text-pink-300 text-xs font-black hover:bg-pink-100 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-pink-50 dark:bg-pink-950/60 border border-pink-200 dark:border-pink-800 text-pink-700 dark:text-pink-300 text-xs font-black hover:bg-pink-100 transition cursor-pointer"
           >
-            <FileUp size={16} />
-            Import PDFs <small className="font-normal opacity-80">(Importar PDFs)</small>
+            <FileUp size={15} />
+            Import PDFs <small className="font-normal opacity-80">(Importar)</small>
           </button>
 
           <button
@@ -513,10 +710,10 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
               setPainelEasyAberto(!painelEasyAberto);
               setPainelPdfAberto(false);
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-xs font-black hover:bg-indigo-100 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-xs font-black hover:bg-indigo-100 transition cursor-pointer"
           >
-            <ClipboardPaste size={16} />
-            Paste from Easy <small className="font-normal opacity-80">(Colar do Easy)</small>
+            <ClipboardPaste size={15} />
+            Paste from Easy <small className="font-normal opacity-80">(Colar)</small>
           </button>
         </div>
       </div>
@@ -1215,15 +1412,55 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
           </div>
         </div>
 
-        {/* BOTÃO DE SALVAR */}
-        <div className="flex justify-end gap-3 pt-2">
-          <button
-            type="submit"
-            className="inline-flex items-center gap-2 px-8 py-3.5 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black shadow-md transition cursor-pointer"
-          >
-            <CheckCircle2 size={16} />
-            Salvar Documento de Embarque
-          </button>
+        {/* BOTÕES DE AÇÃO: EXPORTAR PDF / ENVIAR OUTLOOK / SALVAR */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-300 font-medium">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              Assinatura: <strong className="text-slate-900 dark:text-white">{assinaturaAtiva.fullName}</strong>
+            </div>
+            <button
+              type="button"
+              onClick={handleCopiarAssinaturaManual}
+              className="text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition cursor-pointer flex items-center gap-1"
+              title="Copiar imagem da assinatura digital para colar com Ctrl+V"
+            >
+              {assinaturaCopiada ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+              <span>{assinaturaCopiada ? 'Copiada!' : 'Copiar Assinatura'}</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleExportarPdfOficial()}
+              disabled={gerandoPdf}
+              className="inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-bold hover:bg-rose-100 transition cursor-pointer disabled:opacity-50"
+              title="Gerar e baixar o PDF oficial com papel timbrado da Capricornio Coffees e todas as páginas de fotos"
+            >
+              <Download size={15} />
+              {gerandoPdf ? 'Gerando PDF...' : 'Gerar PDF Oficial'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleAbrirModalOutlook()}
+              disabled={gerandoPdf}
+              className="inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50"
+              title="Abre o Outlook com assunto e corpo prontos, baixa o PDF e copia a assinatura digital"
+            >
+              <Mail size={15} />
+              Enviar p/ Outlook
+            </button>
+
+            <button
+              type="submit"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black shadow-md transition cursor-pointer"
+            >
+              <CheckCircle2 size={16} />
+              Salvar Documento
+            </button>
+          </div>
         </div>
       </form>
 
@@ -1266,25 +1503,50 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
                   </div>
                   <p className="text-xs text-slate-500 mt-1">
                     Navio: <strong>{doc.vessel || 'N/A'}</strong> · Destino: <strong>{doc.destination || 'N/A'}</strong> · Qtd: <strong>{doc.quantity} {doc.unit}</strong> ({doc.netWeight} kg)
+                    {doc.photos && doc.photos.length > 0 && (
+                      <span className="ml-2 font-semibold text-rose-500">· {doc.photos.length} fotos</span>
+                    )}
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setModalImpressao(doc)}
-                    className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
-                    title="Visualizar documento em papel timbrado"
+                    onClick={() => handleExportarPdfOficial(doc)}
+                    disabled={gerandoPdf}
+                    className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 text-xs font-bold transition cursor-pointer flex items-center gap-1.5"
+                    title="Baixar PDF Oficial Padrão Capricornio (com Folha Timbrada e Páginas de Fotos)"
                   >
-                    <Printer size={16} />
+                    <Download size={15} />
+                    <span className="hidden sm:inline">Baixar PDF</span>
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleAbrirModalOutlook(doc)}
+                    className="p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition cursor-pointer flex items-center gap-1.5"
+                    title="Enviar por E-mail (Outlook) com PDF e Assinatura Digital"
+                  >
+                    <Mail size={15} />
+                    <span className="hidden sm:inline">Outlook</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setModalImpressao(doc)}
+                    className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
+                    title="Visualizar documento em tela"
+                  >
+                    <Printer size={15} />
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => onExcluirDocumento(doc.id)}
-                    className="p-2 rounded-xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                    className="p-2.5 rounded-xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
                     title="Excluir documento"
                   >
-                    <Trash2 size={16} />
+                    <Trash2 size={15} />
                   </button>
                 </div>
               </div>
@@ -1421,19 +1683,43 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-4 border-t border-slate-200">
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-4 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={() => handleExportarPdfOficial(modalImpressao)}
+                disabled={gerandoPdf}
+                className="px-4 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-300 hover:bg-rose-100 text-xs font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                <Download size={14} />
+                Baixar PDF Oficial
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const doc = modalImpressao;
+                  setModalImpressao(null);
+                  handleAbrirModalOutlook(doc);
+                }}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-2 cursor-pointer shadow-xs"
+              >
+                <Mail size={14} />
+                Enviar p/ Outlook
+              </button>
+
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-2"
+                className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-2 cursor-pointer"
               >
                 <Printer size={14} />
                 Imprimir Documento
               </button>
+
               <button
                 type="button"
                 onClick={() => setModalImpressao(null)}
-                className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold"
+                className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer"
               >
                 Fechar
               </button>
@@ -1441,6 +1727,175 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
           </div>
         </div>
       )}
+
+      {/* MODAL OFICIAL: ENVIAR PARA O OUTLOOK (CAPRIFLOW) */}
+      {modalOutlookDoc && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-3xl max-w-2xl w-full max-h-[92vh] overflow-y-auto p-6 md:p-8 space-y-5 shadow-2xl border border-slate-200 dark:border-slate-800">
+            {/* Cabeçalho */}
+            <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-3">
+                <div className="p-3 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                  <Mail size={22} />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-bold flex items-center gap-2">
+                    Enviar Checklist para o Outlook
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                      CapriFlow Oficial
+                    </span>
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    O sistema baixa o PDF timbrado, copia a assinatura digital para a memória e abre seu Outlook pronto!
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalOutlookDoc(null)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Resumo Rápido da Operação */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/60 text-xs">
+              <div>
+                <span className="text-slate-400 block text-[10px] uppercase font-bold">Referência</span>
+                <strong className="font-mono text-slate-800 dark:text-slate-200">{modalOutlookDoc.reference || '-'}</strong>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[10px] uppercase font-bold">Contêiner</span>
+                <strong className="font-mono text-teal-600 dark:text-teal-400">{modalOutlookDoc.container || '-'}</strong>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[10px] uppercase font-bold">Reserva (Booking)</span>
+                <strong className="text-slate-800 dark:text-slate-200">{modalOutlookDoc.booking || '-'}</strong>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[10px] uppercase font-bold">Fotos Anexas</span>
+                <strong className="text-rose-600 dark:text-rose-400">
+                  {modalOutlookDoc.photos?.length || 0} fotos
+                </strong>
+              </div>
+            </div>
+
+            {/* Campo de Destinatário */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                E-mail do Cliente / Destinatário
+              </label>
+              <input
+                type="email"
+                value={recipientEmailModal}
+                onChange={(e) => setRecipientEmailModal(e.target.value)}
+                placeholder="ex: cliente@importadora.com ou traffic@capricorniocoffees.com.br"
+                className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-indigo-500 font-medium"
+              />
+              <p className="text-[11px] text-slate-400">
+                Se preenchido, o campo "Para:" no Outlook será preenchido automaticamente.
+              </p>
+            </div>
+
+            {/* Card de Assinatura Digital do Usuário */}
+            <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-950/40 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 uppercase tracking-wider">
+                  <FileCheck size={14} className="text-rose-500" />
+                  Assinatura Digital Vinculada
+                </span>
+                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                  <Check size={13} /> Pronta para o Outlook
+                </span>
+              </div>
+
+              {/* Preview da Imagem da Assinatura */}
+              <div className="bg-white rounded-xl p-2.5 border border-slate-200 dark:border-slate-800 shadow-xs max-w-md mx-auto">
+                <img
+                  src={assinaturaAtiva.signatureUrl}
+                  alt={`Assinatura de ${assinaturaAtiva.fullName}`}
+                  className="w-full h-auto object-contain max-h-[110px] mx-auto rounded"
+                />
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between text-[11px] text-slate-500 gap-2 pt-1">
+                <span>
+                  Colaborador: <strong className="text-slate-800 dark:text-slate-200">{assinaturaAtiva.fullName}</strong>
+                  {assinaturaAtiva.roleDescription && ` (${assinaturaAtiva.roleDescription})`}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopiarAssinaturaManual}
+                  className="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400 hover:underline font-bold cursor-pointer"
+                >
+                  <Copy size={12} />
+                  {assinaturaCopiada ? 'Assinatura Copiada!' : 'Copiar Apenas Assinatura (Ctrl+V)'}
+                </button>
+              </div>
+            </div>
+
+            {/* Dica de Utilização CapriFlow */}
+            <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/80 text-amber-900 dark:text-amber-200 text-xs space-y-1">
+              <strong className="flex items-center gap-1.5 font-bold">
+                <Sparkles size={14} className="text-amber-600 dark:text-amber-400" />
+                Como funciona o envio:
+              </strong>
+              <p className="text-[11px] leading-relaxed text-amber-800/90 dark:text-amber-300">
+                1. Ao clicar em <strong>Abrir no Outlook</strong>, o CapriNexus <strong>baixa o PDF oficial padrão Capricornio</strong> automaticamente.<br />
+                2. A <strong>assinatura digital é copiada para sua área de transferência</strong>.<br />
+                3. Na janela do Outlook, basta <strong>anexar o PDF baixado</strong> e pressionar <strong>Ctrl+V</strong> para colar a assinatura no corpo da mensagem!
+              </p>
+            </div>
+
+            {/* Ações Finais do Modal */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => handleExportarPdfOficial(modalOutlookDoc)}
+                disabled={gerandoPdf}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Download size={14} />
+                Baixar Apenas PDF
+              </button>
+
+              <div className="flex flex-wrap items-center gap-2 justify-end">
+                <button
+                  type="button"
+                  onClick={handleEnviarOutlookDesktop}
+                  disabled={gerandoPdf}
+                  className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+                  title="Abrir no aplicativo de e-mail Desktop (mailto:)"
+                >
+                  <Send size={14} />
+                  Outlook Desktop
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleEnviarOutlookWeb}
+                  disabled={gerandoPdf}
+                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-md flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
+                  title="Abrir no Outlook Web (Office 365)"
+                >
+                  <ExternalLink size={15} />
+                  {gerandoPdf ? 'Preparando...' : 'Abrir no Outlook Web 🚀'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TOAST FLUTUANTE DE NOTIFICAÇÃO */}
+      {toastMensagem && (
+        <div className="fixed bottom-6 right-6 z-50 max-w-md p-4 rounded-2xl bg-slate-900 text-white shadow-2xl border border-slate-700 text-xs font-bold flex items-center gap-3 animate-bounce">
+          <CheckCircle2 size={20} className="text-emerald-400 shrink-0" />
+          <span>{toastMensagem}</span>
+        </div>
+      )}
     </div>
   );
 };
+

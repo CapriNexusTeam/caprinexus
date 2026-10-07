@@ -16,6 +16,8 @@
     "jspdf-autotable": "^3.8.4",
     "lucide-react": "^0.554.0",
     "motion": "^12.43.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^3.11.174",
     "qrcode": "^1.5.4",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
