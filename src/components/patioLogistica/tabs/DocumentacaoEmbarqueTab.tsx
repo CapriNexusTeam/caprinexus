@@ -30,6 +30,7 @@ import {
   Share2
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
+import { useData } from '../../../context/DataContext';
 import {
   generateCapricornioChecklistPdf,
   downloadPdfBlob,
@@ -42,7 +43,9 @@ import {
   prepareOutlookEmail,
   copySignatureToClipboard,
   DEFAULT_OFFICIAL_SIGNATURE,
-  UserSignatureRecord
+  UserSignatureRecord,
+  getSystemCustomerEmails,
+  SystemCustomerEmail
 } from '../signatureService';
 import { DocumentacaoEmbarque, FotoEvidencia } from '../types';
 import { parseTextoEasy } from '../constants';
@@ -204,6 +207,50 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
   const [driverSignName, setDriverSignName] = useState('Conforme motorista do embarque');
 
   const { user } = useAuth();
+  const { users } = useData();
+
+  // Lista agregada de e-mails do sistema (Departamentos Oficiais, Usuários do Sistema, Clientes e Histórico)
+  const listaEmailsSistema = React.useMemo(() => {
+    const lista: { label: string; email: string; grupo: string }[] = [];
+    const jaAdicionados = new Set<string>();
+
+    const addEmail = (email?: string, label?: string, grupo: string = 'Geral') => {
+      const clean = (email || '').trim().toLowerCase();
+      if (!clean || !clean.includes('@') || jaAdicionados.has(clean)) return;
+      jaAdicionados.add(clean);
+      lista.push({ email: clean, label: label || clean, grupo });
+    };
+
+    // 1. Departamentos Oficiais Capricornio
+    addEmail('traffic@capricorniocoffees.com.br', 'Tráfego & Logística Capricornio', 'Departamentos Oficiais');
+    addEmail('export@capricorniocoffees.com.br', 'Exportação Capricornio Coffees', 'Departamentos Oficiais');
+
+    // 2. E-mail da conta do usuário logado
+    if (user?.email) {
+      addEmail(user.email, `Meu Usuário (${user.username || 'Logado'})`, 'Minha Conta');
+    }
+
+    // 3. Usuários cadastrados no sistema (DataContext)
+    (users || []).forEach(u => {
+      if (u.email) {
+        addEmail(u.email, `${u.username || 'Usuário'} (${(u as any).cargo || u.role || 'Sistema'})`, 'Colaboradores do Sistema');
+      }
+    });
+
+    // 4. Clientes e Parceiros cadastrados
+    getSystemCustomerEmails().forEach(c => {
+      addEmail(c.email, c.name, 'Clientes / Parceiros');
+    });
+
+    // 5. Histórico de embarques
+    (documentos || []).forEach(d => {
+      if (d.customerEmail) {
+        addEmail(d.customerEmail, `Embarque ${d.reference || d.container || 'Doc'}`, 'Histórico de Embarques');
+      }
+    });
+
+    return lista;
+  }, [user, users, documentos]);
 
   // Estados de PDF & Integração Outlook
   const [modalOutlookDoc, setModalOutlookDoc] = useState<DocumentacaoEmbarque | null>(null);
@@ -212,15 +259,19 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
   const [assinaturaCopiada, setAssinaturaCopiada] = useState(false);
   const [toastMensagem, setToastMensagem] = useState('');
 
-  // Gestão Dinâmica de Assinaturas (qualquer operador pode subir e selecionar sua própria assinatura)
+  // Gestão Dinâmica de Assinaturas (começa sem assinatura cadastrada até que o usuário suba a sua)
   const [assinaturasMap, setAssinaturasMap] = useState<Record<string, UserSignatureRecord>>(() => getAllSignatures());
   const [selectedSigKey, setSelectedSigKey] = useState<string>(() => {
-    const userKey = (user?.email || user?.username || 'luis.santos@capricorniocoffees.com.br').toLowerCase();
+    const userKey = (user?.email || user?.username || '').toLowerCase();
     const map = getAllSignatures();
-    return map[userKey] ? userKey : 'luis.santos@capricorniocoffees.com.br';
+    if (userKey && map[userKey]) return userKey;
+    const firstKey = Object.keys(map)[0];
+    return firstKey || '';
   });
 
-  const assinaturaAtiva = assinaturasMap[selectedSigKey] || getUserSignature(selectedSigKey);
+  const assinaturaAtiva = selectedSigKey && assinaturasMap[selectedSigKey]
+    ? assinaturasMap[selectedSigKey]
+    : (selectedSigKey ? getUserSignature(selectedSigKey) : null);
 
   const handleUploadAssinaturaModal = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -235,12 +286,12 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
       if (dataUrl) {
         const userIdentifier = (user?.email || user?.username || `usuario_${Date.now()}`).toLowerCase();
         const nomePessoa = user?.username || user?.email || 'Minha Assinatura';
-        const cargoPessoa = user?.cargo || user?.specialty || 'Logística & Exportação';
+        const cargoPessoa = (user as any)?.cargo || (user as any)?.specialty || 'Logística & Exportação';
         saveUserSignature(userIdentifier, dataUrl, nomePessoa, cargoPessoa);
         const novoMapa = getAllSignatures();
         setAssinaturasMap(novoMapa);
         setSelectedSigKey(userIdentifier);
-        mostrarToast(`✓ Assinatura digital cadastrada com sucesso para ${nomePessoa}!`);
+        mostrarToast(`✓ Assinatura digital vinculada com sucesso para ${nomePessoa}!`);
       }
     };
     reader.readAsDataURL(file);
@@ -304,7 +355,9 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
   const handleAbrirModalOutlook = (docAlvo?: DocumentacaoEmbarque) => {
     const doc = docAlvo || getDocumentoAtualForm();
     setModalOutlookDoc(doc);
-    setRecipientEmailModal(doc.customerEmail || '');
+    // Puxa do sistema: se o doc já possuir e-mail informado usa ele; caso contrário puxa o e-mail oficial do sistema
+    const emailSistema = doc.customerEmail || (listaEmailsSistema[0]?.email || 'traffic@capricorniocoffees.com.br');
+    setRecipientEmailModal(emailSistema);
     setAssinaturaCopiada(false);
   };
 
@@ -318,13 +371,16 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
       const fileName = `Checklist-${sanitizeFileName(modalOutlookDoc.reference || modalOutlookDoc.container || 'Embarque')}.pdf`;
       downloadPdfBlob(pdfBytes, fileName);
 
-      // 2. Copia a assinatura de imagem para a área de transferência
-      const copiou = await copySignatureToClipboard(assinaturaAtiva.signatureUrl);
-      setAssinaturaCopiada(copiou);
+      // 2. Copia a assinatura de imagem para a área de transferência se houver
+      let copiou = false;
+      if (assinaturaAtiva?.signatureUrl) {
+        copiou = await copySignatureToClipboard(assinaturaAtiva.signatureUrl);
+        setAssinaturaCopiada(copiou);
+      }
 
       // 3. Monta e abre o Outlook Web
       const emailInfo = prepareOutlookEmail({
-        recipient: recipientEmailModal || modalOutlookDoc.customerEmail,
+        recipient: recipientEmailModal || modalOutlookDoc.customerEmail || 'traffic@capricorniocoffees.com.br',
         reference: modalOutlookDoc.reference,
         booking: modalOutlookDoc.booking,
         container: modalOutlookDoc.container,
@@ -332,12 +388,15 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
         vessel: modalOutlookDoc.vessel,
         driver: modalOutlookDoc.driver,
         truck: modalOutlookDoc.truck,
-        senderName: user?.username || assinaturaAtiva.fullName,
-        senderEmail: user?.email || assinaturaAtiva.username
+        senderName: user?.username || assinaturaAtiva?.fullName || 'Operador CapriNexus',
+        senderEmail: user?.email || assinaturaAtiva?.username || 'traffic@capricorniocoffees.com.br'
       });
 
       window.open(emailInfo.outlookWebUrl, '_blank');
-      mostrarToast('✓ Outlook aberto! PDF baixado e assinatura copiada no clipboard (Ctrl+V).');
+      mostrarToast(copiou
+        ? '✓ Outlook aberto! PDF baixado e assinatura copiada no clipboard (Ctrl+V).'
+        : '✓ Outlook aberto com dados da operação e PDF baixado com sucesso.'
+      );
     } catch (err: any) {
       console.error('Erro ao enviar Outlook:', err);
       alert(`Falha ao preparar envio: ${err?.message || err}`);
@@ -355,11 +414,14 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
       const fileName = `Checklist-${sanitizeFileName(modalOutlookDoc.reference || modalOutlookDoc.container || 'Embarque')}.pdf`;
       downloadPdfBlob(pdfBytes, fileName);
 
-      const copiou = await copySignatureToClipboard(assinaturaAtiva.signatureUrl);
-      setAssinaturaCopiada(copiou);
+      let copiou = false;
+      if (assinaturaAtiva?.signatureUrl) {
+        copiou = await copySignatureToClipboard(assinaturaAtiva.signatureUrl);
+        setAssinaturaCopiada(copiou);
+      }
 
       const emailInfo = prepareOutlookEmail({
-        recipient: recipientEmailModal || modalOutlookDoc.customerEmail,
+        recipient: recipientEmailModal || modalOutlookDoc.customerEmail || 'traffic@capricorniocoffees.com.br',
         reference: modalOutlookDoc.reference,
         booking: modalOutlookDoc.booking,
         container: modalOutlookDoc.container,
@@ -367,12 +429,15 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
         vessel: modalOutlookDoc.vessel,
         driver: modalOutlookDoc.driver,
         truck: modalOutlookDoc.truck,
-        senderName: user?.username || assinaturaAtiva.fullName,
-        senderEmail: user?.email || assinaturaAtiva.username
+        senderName: user?.username || assinaturaAtiva?.fullName || 'Operador CapriNexus',
+        senderEmail: user?.email || assinaturaAtiva?.username || 'traffic@capricorniocoffees.com.br'
       });
 
       window.location.href = emailInfo.mailtoUrl;
-      mostrarToast('✓ Outlook Desktop aberto! PDF baixado e assinatura copiada.');
+      mostrarToast(copiou
+        ? '✓ Outlook Desktop aberto! PDF baixado e assinatura copiada.'
+        : '✓ Outlook Desktop aberto com dados da operação e PDF baixado.'
+      );
     } catch (err: any) {
       console.error('Erro ao enviar Outlook Desktop:', err);
       alert(`Falha ao preparar envio: ${err?.message || err}`);
@@ -383,6 +448,10 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
 
   // Copiar assinatura isolada para o Clipboard
   const handleCopiarAssinaturaManual = async () => {
+    if (!assinaturaAtiva?.signatureUrl) {
+      alert('Nenhuma assinatura digital cadastrada para copiar. Suba sua assinatura primeiro.');
+      return;
+    }
     const copiou = await copySignatureToClipboard(assinaturaAtiva.signatureUrl);
     setAssinaturaCopiada(copiou);
     if (copiou) {
@@ -1150,16 +1219,39 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-                Client e-mail <small className="text-slate-400 font-normal">E-mail do cliente</small>
-              </label>
-              <input
-                type="email"
-                placeholder="cliente@empresa.com"
-                value={customerEmail}
-                onChange={e => setCustomerEmail(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
-              />
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  Client e-mail <small className="text-slate-400 font-normal">E-mail do cliente</small>
+                </label>
+                <span className="text-[10px] text-rose-600 dark:text-rose-400 font-bold">
+                  Sistema CapriNexus
+                </span>
+              </div>
+              <div className="flex gap-1.5">
+                <input
+                  type="email"
+                  list="lista-emails-sistema-global"
+                  placeholder="traffic@capricorniocoffees.com.br ou selecione"
+                  value={customerEmail}
+                  onChange={e => setCustomerEmail(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+                />
+                <select
+                  onChange={e => {
+                    if (e.target.value) setCustomerEmail(e.target.value);
+                  }}
+                  value=""
+                  className="px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-600 dark:text-slate-300 font-semibold cursor-pointer"
+                  title="Puxar e-mail cadastrado no sistema"
+                >
+                  <option value="">Puxar...</option>
+                  {listaEmailsSistema.map((item, idx) => (
+                    <option key={`form-email-${item.email}-${idx}`} value={item.email}>
+                      {item.email} ({item.label})
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
         </div>
@@ -1784,24 +1876,108 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
               </div>
             </div>
 
-            {/* Campo de Destinatário */}
-            <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                E-mail do Cliente / Destinatário
-              </label>
-              <input
-                type="email"
-                value={recipientEmailModal}
-                onChange={(e) => setRecipientEmailModal(e.target.value)}
-                placeholder="ex: cliente@importadora.com ou traffic@capricorniocoffees.com.br"
-                className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-indigo-500 font-medium"
-              />
-              <p className="text-[11px] text-slate-400">
-                Se preenchido, o campo "Para:" no Outlook será preenchido automaticamente.
-              </p>
+            {/* Campo de Destinatário com Seleção Automática do Sistema */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                  E-mail do Cliente / Destinatário
+                </label>
+                <span className="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold flex items-center gap-1">
+                  Puxado do sistema
+                </span>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <div className="relative flex-1">
+                  <input
+                    type="email"
+                    list="lista-emails-sistema-global"
+                    value={recipientEmailModal}
+                    onChange={(e) => setRecipientEmailModal(e.target.value)}
+                    placeholder="ex: traffic@capricorniocoffees.com.br ou selecione ao lado"
+                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-indigo-500 font-medium"
+                  />
+                  <datalist id="lista-emails-sistema-global">
+                    {listaEmailsSistema.map((item, idx) => (
+                      <option key={`dl-${item.email}-${idx}`} value={item.email}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </datalist>
+                </div>
+
+                {/* Seletor dropdown com todos os e-mails categorizados do sistema */}
+                <select
+                  onChange={(e) => {
+                    if (e.target.value) setRecipientEmailModal(e.target.value);
+                  }}
+                  value=""
+                  className="text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-indigo-500 cursor-pointer"
+                  title="Selecionar e-mail cadastrado no sistema"
+                >
+                  <option value="">+ Puxar do Sistema...</option>
+                  {Object.entries(
+                    listaEmailsSistema.reduce((acc, curr) => {
+                      if (!acc[curr.grupo]) acc[curr.grupo] = [];
+                      acc[curr.grupo].push(curr);
+                      return acc;
+                    }, {} as Record<string, typeof listaEmailsSistema>)
+                  ).map(([grupo, itens]) => (
+                    <optgroup key={grupo} label={grupo}>
+                      {itens.map((item, idx) => (
+                        <option key={`opt-${item.email}-${idx}`} value={item.email}>
+                          {item.email} ({item.label})
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+
+              {/* Botões Rápidos (Pills) com os E-mails Mais Comuns do Sistema */}
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Opções Rápidas:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setRecipientEmailModal('traffic@capricorniocoffees.com.br')}
+                  className={`text-[11px] px-2.5 py-1 rounded-lg border font-medium transition cursor-pointer ${
+                    recipientEmailModal === 'traffic@capricorniocoffees.com.br'
+                      ? 'bg-rose-50 border-rose-300 text-rose-700 dark:bg-rose-950 dark:border-rose-800 dark:text-rose-300 font-bold shadow-xs'
+                      : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  🏢 traffic@capricorniocoffees.com.br
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecipientEmailModal('export@capricorniocoffees.com.br')}
+                  className={`text-[11px] px-2.5 py-1 rounded-lg border font-medium transition cursor-pointer ${
+                    recipientEmailModal === 'export@capricorniocoffees.com.br'
+                      ? 'bg-rose-50 border-rose-300 text-rose-700 dark:bg-rose-950 dark:border-rose-800 dark:text-rose-300 font-bold shadow-xs'
+                      : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  🚢 export@capricorniocoffees.com.br
+                </button>
+                {user?.email && (
+                  <button
+                    type="button"
+                    onClick={() => setRecipientEmailModal(user.email!)}
+                    className={`text-[11px] px-2.5 py-1 rounded-lg border font-medium transition cursor-pointer ${
+                      recipientEmailModal === user.email
+                        ? 'bg-indigo-50 border-indigo-300 text-indigo-700 dark:bg-indigo-950 dark:border-indigo-800 dark:text-indigo-300 font-bold shadow-xs'
+                        : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    👤 Meu E-mail ({user.email})
+                  </button>
+                )}
+              </div>
             </div>
 
-            {/* Card de Assinatura Digital do Usuário (Permite a cada um colocar a sua) */}
+            {/* Card de Assinatura Digital do Usuário (Permite subir a do próprio usuário) */}
             <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-950/40 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2 border-b border-slate-200/80 dark:border-slate-800">
                 <div className="flex flex-wrap items-center gap-2">
@@ -1810,25 +1986,27 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
                     Assinatura Digital Vinculada
                   </span>
 
-                  {/* Seletor de Assinatura para qualquer colaborador escolher a sua */}
-                  <select
-                    value={selectedSigKey}
-                    onChange={(e) => setSelectedSigKey(e.target.value)}
-                    className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-indigo-500 max-w-[220px]"
-                    title="Selecione qual assinatura utilizar"
-                  >
-                    {Object.entries(assinaturasMap).map(([key, sig]) => (
-                      <option key={key} value={key}>
-                        {sig.fullName} {sig.roleDescription ? `(${sig.roleDescription})` : ''}
-                      </option>
-                    ))}
-                  </select>
+                  {/* Seletor de Assinatura caso haja mais de uma cadastrada */}
+                  {Object.keys(assinaturasMap).length > 1 && (
+                    <select
+                      value={selectedSigKey}
+                      onChange={(e) => setSelectedSigKey(e.target.value)}
+                      className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-indigo-500 max-w-[220px]"
+                      title="Selecione qual assinatura utilizar"
+                    >
+                      {Object.entries(assinaturasMap).map(([key, sig]) => (
+                        <option key={key} value={key}>
+                          {sig.fullName} {sig.roleDescription ? `(${sig.roleDescription})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-2">
                   <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs cursor-pointer transition active:scale-95">
                     <Upload size={13} />
-                    <span>Subir Minha Assinatura</span>
+                    <span>{assinaturaAtiva ? 'Trocar Assinatura' : 'Subir Minha Assinatura'}</span>
                     <input
                       type="file"
                       accept="image/png,image/jpeg,image/webp"
@@ -1837,35 +2015,75 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
                     />
                   </label>
 
-                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                    <Check size={13} /> Pronta p/ Outlook
-                  </span>
+                  {assinaturaAtiva ? (
+                    <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                      <Check size={13} /> Pronta p/ Outlook
+                    </span>
+                  ) : (
+                    <span className="text-xs font-semibold text-slate-400 dark:text-slate-500 flex items-center gap-1">
+                      Sem assinatura
+                    </span>
+                  )}
                 </div>
               </div>
 
-              {/* Preview da Imagem da Assinatura */}
-              <div className="bg-white rounded-xl p-2.5 border border-slate-200 dark:border-slate-800 shadow-xs max-w-md mx-auto">
-                <img
-                  src={assinaturaAtiva.signatureUrl}
-                  alt={`Assinatura de ${assinaturaAtiva.fullName}`}
-                  className="w-full h-auto object-contain max-h-[110px] mx-auto rounded"
-                />
-              </div>
+              {/* Preview da Assinatura ou Estado Vazio para upload */}
+              {assinaturaAtiva ? (
+                <>
+                  <div className="bg-white rounded-xl p-2.5 border border-slate-200 dark:border-slate-800 shadow-xs max-w-md mx-auto">
+                    <img
+                      src={assinaturaAtiva.signatureUrl}
+                      alt={`Assinatura de ${assinaturaAtiva.fullName}`}
+                      className="w-full h-auto object-contain max-h-[110px] mx-auto rounded"
+                    />
+                  </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between text-[11px] text-slate-500 gap-2 pt-1">
-                <span>
-                  Colaborador: <strong className="text-slate-800 dark:text-slate-200">{assinaturaAtiva.fullName}</strong>
-                  {assinaturaAtiva.roleDescription && ` (${assinaturaAtiva.roleDescription})`}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleCopiarAssinaturaManual}
-                  className="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400 hover:underline font-bold cursor-pointer"
-                >
-                  <Copy size={12} />
-                  {assinaturaCopiada ? 'Assinatura Copiada!' : 'Copiar Apenas Assinatura (Ctrl+V)'}
-                </button>
-              </div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between text-[11px] text-slate-500 gap-2 pt-1">
+                    <span>
+                      Colaborador: <strong className="text-slate-800 dark:text-slate-200">{assinaturaAtiva.fullName}</strong>
+                      {assinaturaAtiva.roleDescription && ` (${assinaturaAtiva.roleDescription})`}
+                    </span>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={handleCopiarAssinaturaManual}
+                        className="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400 hover:underline font-bold cursor-pointer"
+                      >
+                        <Copy size={12} />
+                        {assinaturaCopiada ? 'Assinatura Copiada!' : 'Copiar Apenas Assinatura (Ctrl+V)'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (selectedSigKey) {
+                            const novoMapa = { ...assinaturasMap };
+                            delete novoMapa[selectedSigKey];
+                            setAssinaturasMap(novoMapa);
+                            setSelectedSigKey('');
+                            mostrarToast('Assinatura desvinculada.');
+                          }
+                        }}
+                        className="text-[11px] text-rose-500 hover:text-rose-700 hover:underline cursor-pointer"
+                        title="Remover esta assinatura"
+                      >
+                        Remover
+                      </button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-5 text-center bg-white/60 dark:bg-slate-900/40">
+                  <div className="w-10 h-10 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto mb-2">
+                    <Upload size={18} />
+                  </div>
+                  <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                    Nenhuma assinatura digital vinculada
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-sm mx-auto mt-0.5 mb-3">
+                    Clique em <strong>"Subir Minha Assinatura"</strong> acima para carregar o seu banner de assinatura oficial (PNG ou JPEG).
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Dica de Utilização CapriFlow */}

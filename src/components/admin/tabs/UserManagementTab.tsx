@@ -63,8 +63,8 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
   const [isDeleting, setIsDeleting] = useState(false);
 
   // Gestão de Assinaturas Digitais e Modelo Outlook (CapriFlow)
-  const [sigUserIdentifier, setSigUserIdentifier] = useState('luis.santos@capricorniocoffees.com.br');
-  const [currentSignature, setCurrentSignature] = useState(() => getUserSignature('luis.santos@capricorniocoffees.com.br'));
+  const [sigUserIdentifier, setSigUserIdentifier] = useState('default');
+  const [currentSignature, setCurrentSignature] = useState(() => getUserSignature('default'));
   const [sigCopied, setSigCopied] = useState(false);
   const [emailTemplate, setEmailTemplate] = useState(() => getEmailTemplate());
   const [templateSaved, setTemplateSaved] = useState(false);
@@ -104,6 +104,10 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
   };
 
   const handleCopySigToClipboard = async () => {
+    if (!currentSignature?.signatureUrl) {
+      addNotification?.('Nenhuma assinatura cadastrada para copiar.', 'info');
+      return;
+    }
     const success = await copySignatureToClipboard(currentSignature.signatureUrl);
     if (success) {
       setSigCopied(true);
@@ -683,8 +687,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
               onChange={(e) => handleSelectSigUser(e.target.value)}
               className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-rose-500"
             >
-              <option value="luis.santos@capricorniocoffees.com.br">Luis Henrique (Padrão Oficial Exportação)</option>
-              <option value="default">Assinatura Padrão Geral (Default)</option>
+              <option value="default">Assinatura Padrão do Sistema (Default)</option>
               {users.map(u => (
                 <option key={u.id} value={u.email || u.username}>
                   {u.username} ({u.email || u.cargo || 'Colaborador'})
@@ -703,13 +706,13 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                 Banner de Assinatura Cadastrado
               </div>
               <span className="text-[11px] font-mono text-slate-400">
-                {currentSignature.fullName || sigUserIdentifier}
+                {currentSignature?.fullName || sigUserIdentifier}
               </span>
             </div>
 
             {/* Container da Imagem com Checkerboard de Fundo */}
             <div className="relative group p-4 rounded-xl border-2 border-dashed border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/50 flex flex-col items-center justify-center min-h-[160px] overflow-hidden">
-              {currentSignature.signatureUrl ? (
+              {currentSignature?.signatureUrl ? (
                 <div className="w-full max-w-md bg-white rounded-lg p-2 shadow-xs border border-slate-200 dark:border-slate-800">
                   <img
                     src={currentSignature.signatureUrl}

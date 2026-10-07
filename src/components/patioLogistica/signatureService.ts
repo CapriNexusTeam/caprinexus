@@ -3,7 +3,7 @@
 
 const SIGNATURES_STORAGE_KEY = 'caprinexus_user_signatures_v1';
 const TEMPLATE_STORAGE_KEY = 'caprinexus_email_template_v1';
-export const DEFAULT_OFFICIAL_SIGNATURE = '/signatures/luis-henrique.png';
+export const DEFAULT_OFFICIAL_SIGNATURE = '';
 
 export interface EmailTemplateConfig {
   subject: string;
@@ -42,45 +42,68 @@ export interface UserSignatureRecord {
 export function getAllSignatures(): Record<string, UserSignatureRecord> {
   try {
     const raw = localStorage.getItem(SIGNATURES_STORAGE_KEY);
-    if (!raw) return getDefaultSignaturesMap();
+    if (!raw) return {};
     const parsed = JSON.parse(raw);
-    return { ...getDefaultSignaturesMap(), ...parsed };
+    const cleaned: Record<string, UserSignatureRecord> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, UserSignatureRecord>)) {
+      // Purga a assinatura mockada antiga para iniciar sem assinatura por padrão
+      if (v?.signatureUrl && !v.signatureUrl.includes('luis-henrique.png')) {
+        cleaned[k] = v;
+      }
+    }
+    return cleaned;
   } catch (err) {
     console.warn('Erro ao carregar assinaturas:', err);
-    return getDefaultSignaturesMap();
+    return {};
   }
 }
 
 function getDefaultSignaturesMap(): Record<string, UserSignatureRecord> {
-  return {
-    'luis.santos@capricorniocoffees.com.br': {
-      username: 'luis.santos@capricorniocoffees.com.br',
-      fullName: 'Luis Henrique',
-      roleDescription: 'Logistics & Export | Logística & Exportação',
-      signatureUrl: DEFAULT_OFFICIAL_SIGNATURE,
-      updatedAt: new Date().toISOString()
-    },
-    'luis': {
-      username: 'luis',
-      fullName: 'Luis Henrique',
-      roleDescription: 'Logistics & Export | Logística & Exportação',
-      signatureUrl: DEFAULT_OFFICIAL_SIGNATURE,
-      updatedAt: new Date().toISOString()
-    },
-    'default': {
-      username: 'default',
-      fullName: 'Luis Henrique (Padrão Oficial)',
-      roleDescription: 'Logistics & Export | Logística & Exportação',
-      signatureUrl: DEFAULT_OFFICIAL_SIGNATURE,
-      updatedAt: new Date().toISOString()
-    }
-  };
+  return {};
+}
+
+export interface SystemCustomerEmail {
+  name: string;
+  email: string;
+  isSystem?: boolean;
+}
+
+const CUSTOMER_EMAILS_STORAGE_KEY = 'caprinexus_system_emails_v1';
+
+export const DEFAULT_SYSTEM_EMAILS: SystemCustomerEmail[] = [
+  { name: 'Tráfego & Logística Capricornio', email: 'traffic@capricorniocoffees.com.br', isSystem: true },
+  { name: 'Exportação Capricornio Coffees', email: 'export@capricorniocoffees.com.br', isSystem: true },
+  { name: 'GreenOak Coffee (Cliente)', email: 'greenoak@coffee.com' },
+  { name: 'Volcafe Santos (Cliente)', email: 'logistica@volcafe.com' },
+  { name: 'Sucafina Brasil (Cliente)', email: 'traffic.br@sucafina.com' }
+];
+
+export function getSystemCustomerEmails(): SystemCustomerEmail[] {
+  try {
+    const raw = localStorage.getItem(CUSTOMER_EMAILS_STORAGE_KEY);
+    if (!raw) return DEFAULT_SYSTEM_EMAILS;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_SYSTEM_EMAILS;
+  } catch {
+    return DEFAULT_SYSTEM_EMAILS;
+  }
+}
+
+export function saveSystemCustomerEmail(item: SystemCustomerEmail): void {
+  try {
+    const list = getSystemCustomerEmails();
+    const filtered = list.filter(c => c.email.toLowerCase() !== item.email.toLowerCase());
+    filtered.push(item);
+    localStorage.setItem(CUSTOMER_EMAILS_STORAGE_KEY, JSON.stringify(filtered));
+  } catch (err) {
+    console.warn('Erro ao salvar e-mail do sistema:', err);
+  }
 }
 
 /**
- * Retorna a assinatura de um usuário específico ou a padrão
+ * Retorna a assinatura de um usuário específico ou null se ainda não houver
  */
-export function getUserSignature(userIdentifier?: string): UserSignatureRecord {
+export function getUserSignature(userIdentifier?: string): UserSignatureRecord | null {
   const map = getAllSignatures();
   const normalized = (userIdentifier || '').trim().toLowerCase();
   
@@ -98,13 +121,11 @@ export function getUserSignature(userIdentifier?: string): UserSignatureRecord {
     if (match) return match;
   }
 
-  return map['default'] || {
-    username: 'default',
-    fullName: 'Luis Henrique',
-    roleDescription: 'Logistics & Export | Logística & Exportação',
-    signatureUrl: DEFAULT_OFFICIAL_SIGNATURE,
-    updatedAt: new Date().toISOString()
-  };
+  if (map['default'] && map['default'].signatureUrl) {
+    return map['default'];
+  }
+
+  return null;
 }
 
 /**
@@ -213,7 +234,8 @@ export async function createPngBlobFromUrl(imageUrl: string, maxWidth: number = 
  * Copia a assinatura de imagem para a área de transferência do sistema
  * Permitindo que o usuário dê Ctrl+V direto no corpo do Outlook!
  */
-export async function copySignatureToClipboard(signatureUrl: string): Promise<boolean> {
+export async function copySignatureToClipboard(signatureUrl?: string): Promise<boolean> {
+  if (!signatureUrl) return false;
   try {
     if (!navigator.clipboard || !window.ClipboardItem) {
       console.warn('ClipboardItem API não suportada neste navegador.');
