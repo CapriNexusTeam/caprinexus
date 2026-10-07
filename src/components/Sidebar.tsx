@@ -6,6 +6,8 @@ import RoleAvatar from './RoleAvatar';
 import { fetchUserFavoritesFromTurso, saveUserFavoritesToTurso } from '../services/tursoService';
 import { 
   isUserWilianjcr, 
+  isUserAuthorizedForRevisao,
+  getRevisorInfo,
   getStoredItensEmRevisao, 
   syncItensEmRevisao, 
   moverParaRevisao, 
@@ -28,6 +30,7 @@ interface NavItemProps {
   canMoveDown?: boolean;
   canReview?: boolean;
   onMoveToReview?: (e: React.MouseEvent) => void;
+  reviewWatermark?: React.ReactNode;
 }
 
 const NavItem: React.FC<NavItemProps> = ({ 
@@ -45,7 +48,8 @@ const NavItem: React.FC<NavItemProps> = ({
   canMoveUp,
   canMoveDown,
   canReview,
-  onMoveToReview
+  onMoveToReview,
+  reviewWatermark
 }) => {
   const hasReorder = Boolean(onMoveUp || onMoveDown);
   const hasWrench = Boolean(canReview && onMoveToReview);
@@ -74,6 +78,9 @@ const NavItem: React.FC<NavItemProps> = ({
         } ${isHighlighted && isActive ? 'ring-2 ring-indigo-500/80 shadow-xs' : ''}`}
       >
         <span className="shrink-0">{icon}</span>
+        {reviewWatermark && (
+          <span className="shrink-0 flex items-center">{reviewWatermark}</span>
+        )}
         <span className="flex-1 text-left uppercase font-semibold text-[11px] tracking-wider truncate">{label}</span>
         {typeof count !== 'undefined' && (
           <span className="text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-200 font-semibold rounded-full px-2 py-0.5 shrink-0">
@@ -124,7 +131,7 @@ const NavItem: React.FC<NavItemProps> = ({
               e.stopPropagation();
               onMoveToReview(e);
             }}
-            title="Mover para Em Revisão (Exclusivo Wilianjcr)"
+            title="Mover para Em Revisão"
             aria-label="Mover para Em Revisão"
             className="opacity-0 group-hover/nav:opacity-100 p-1 rounded-md text-slate-400 dark:text-slate-500 hover:text-amber-500 dark:hover:text-amber-400 hover:bg-amber-100/50 dark:hover:bg-amber-950/40 hover:scale-110 transition-all cursor-pointer"
           >
@@ -392,8 +399,8 @@ const Sidebar: React.FC<SidebarProps> = ({
     const userOrRole = user || userRole;
     const containerRef = React.useRef<HTMLDivElement>(null);
 
-    // Validação exclusiva para o usuário Wilianjcr
-    const isWilian = isUserWilianjcr(user || userEmail || username);
+    // Validação exclusiva para os administradores de revisão (Wilianjcr e Pedro Silvério)
+    const isWilian = isUserAuthorizedForRevisao(user || userEmail || username);
 
     // Chave de persistência de favoritos por usuário
     const currentUserIdentifier = (user?.username || user?.email || userEmail || user?.id || 'default').toLowerCase().trim();
@@ -893,10 +900,19 @@ const Sidebar: React.FC<SidebarProps> = ({
                 itensEmRevisao.map((revItem) => {
                   const itemCfg = itemMap.get(revItem.viewKey);
                   const icon = itemCfg?.icon || <Layers size={18} />;
+                  const revInfo = getRevisorInfo(revItem.enviadoPor);
                   return (
                     <NavItem
                       key={`rev-${revItem.id}`}
                       icon={icon}
+                      reviewWatermark={
+                        <span
+                          title={`Em revisão por ${revInfo.nome}`}
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-black border shadow-xs tracking-tight select-none ${revInfo.badgeBg} ${revInfo.badgeText} ${revInfo.badgeBorder}`}
+                        >
+                          {revInfo.initial}
+                        </span>
+                      }
                       label={revItem.label}
                       isActive={view === revItem.viewKey}
                       isHighlighted={isViewHighlighted(revItem.viewKey)}

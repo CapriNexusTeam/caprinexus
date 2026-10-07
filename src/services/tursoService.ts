@@ -455,9 +455,15 @@ export async function initTursoRevisaoTable(): Promise<void> {
   }
 }
 
-export async function fetchItensEmRevisaoFromTurso(userIdentifier?: string): Promise<any[]> {
+function isRevisaoAdminTurso(userIdentifier?: string): boolean {
   const ident = (userIdentifier || '').toLowerCase().trim();
-  if (ident !== 'wilianjcr' && !ident.startsWith('wilianjcr@')) {
+  const isWilian = ident === 'wilianjcr' || ident === 'wilian' || ident.startsWith('wilianjcr@') || ident.startsWith('wilian@');
+  const isPedro = ident === 'pedro.silverio' || ident === 'pedro.silvério' || ident.startsWith('pedro.silverio@') || ident.startsWith('pedro.silvério@') || ident.includes('pedro');
+  return isWilian || isPedro;
+}
+
+export async function fetchItensEmRevisaoFromTurso(userIdentifier?: string): Promise<any[]> {
+  if (!isRevisaoAdminTurso(userIdentifier)) {
     return [];
   }
   const client = getTursoClient();
@@ -494,8 +500,7 @@ export async function fetchItensEmRevisaoFromTurso(userIdentifier?: string): Pro
 }
 
 export async function saveItemEmRevisaoToTurso(item: any, userIdentifier?: string): Promise<void> {
-  const ident = (userIdentifier || '').toLowerCase().trim();
-  if (ident !== 'wilianjcr' && !ident.startsWith('wilianjcr@')) {
+  if (!isRevisaoAdminTurso(userIdentifier)) {
     return;
   }
   const client = getTursoClient();
@@ -504,6 +509,8 @@ export async function saveItemEmRevisaoToTurso(item: any, userIdentifier?: strin
   await initTursoRevisaoTable();
   const id = item.id || `rev-${item.viewKey}`;
   const now = new Date().toISOString();
+  const cleanId = (userIdentifier || '').toLowerCase();
+  const defaultRevisor = cleanId.includes('pedro') ? 'Pedro Silvério' : 'Wilian JCR';
 
   await client.execute({
     sql: `
@@ -517,7 +524,7 @@ export async function saveItemEmRevisaoToTurso(item: any, userIdentifier?: strin
       item.viewKey,
       item.label,
       item.origem,
-      item.enviadoPor || 'Wilianjcr',
+      item.enviadoPor || defaultRevisor,
       item.dataEnvio || now,
       item.status || 'EM_REVISAO',
       item.observacoes || '',
@@ -529,8 +536,7 @@ export async function saveItemEmRevisaoToTurso(item: any, userIdentifier?: strin
 }
 
 export async function deleteItemEmRevisaoFromTurso(id: string, userIdentifier?: string): Promise<void> {
-  const ident = (userIdentifier || '').toLowerCase().trim();
-  if (ident !== 'wilianjcr' && !ident.startsWith('wilianjcr@')) {
+  if (!isRevisaoAdminTurso(userIdentifier)) {
     return;
   }
   const client = getTursoClient();

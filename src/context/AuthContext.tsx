@@ -38,6 +38,24 @@ export const SERGIO_ADMIN_USER: AppUser = {
   favoriteAssets: [],
 };
 
+export const PEDRO_ADMIN_EMAIL = 'pedro.silverio@capricorniocoffees.com.br';
+export const PEDRO_ADMIN_USERNAME = 'pedro.silvério';
+export const PEDRO_ADMIN_PASS = 'fonsecac137';
+
+export const PEDRO_ADMIN_USER: AppUser = {
+  id: 'user_pedro_silverio',
+  email: PEDRO_ADMIN_EMAIL,
+  username: PEDRO_ADMIN_USERNAME,
+  role: 'admin',
+  specialty: 'Gestão e Revisão Técnica de Sistemas',
+  cargo: 'Administrador de Sistemas & Revisão',
+  departamento: 'Tecnologia da Informação',
+  status: 'Ativo',
+  useCustomPermissions: false,
+  forcePasswordChange: false,
+  favoriteAssets: [],
+};
+
 interface StoredAccount {
   user: AppUser;
   passwordHash: string; // Senha em texto/hash local para validação direta
@@ -86,6 +104,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       {
         user: SERGIO_ADMIN_USER,
         passwordHash: SERGIO_ADMIN_PASS
+      },
+      {
+        user: PEDRO_ADMIN_USER,
+        passwordHash: PEDRO_ADMIN_PASS
       }
     ];
   }, []);
@@ -116,15 +138,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Inicialização de Sessão
   useEffect(() => {
     const initAuth = async () => {
-      // 1. Garante que o administrador mestre esteja no catálogo com credenciais oficiais
+      // 1. Garante que os administradores mestres estejam no catálogo com credenciais oficiais
       let accounts = getStoredAccounts();
       accounts = accounts.filter(a => 
         a.user.email?.toLowerCase() !== MASTER_ADMIN_EMAIL.toLowerCase() && 
         a.user.username?.toLowerCase() !== 'wilian' &&
         a.user.username?.toLowerCase() !== 'wilianjcr' &&
         a.user.email?.toLowerCase() !== SERGIO_ADMIN_EMAIL.toLowerCase() &&
-        a.user.username?.toLowerCase() !== 'sergioti'
+        a.user.username?.toLowerCase() !== 'sergioti' &&
+        a.user.email?.toLowerCase() !== PEDRO_ADMIN_EMAIL.toLowerCase() &&
+        a.user.username?.toLowerCase() !== 'pedro.silvério' &&
+        a.user.username?.toLowerCase() !== 'pedro.silverio'
       );
+      accounts.unshift({
+        user: PEDRO_ADMIN_USER,
+        passwordHash: PEDRO_ADMIN_PASS
+      });
       accounts.unshift({
         user: SERGIO_ADMIN_USER,
         passwordHash: SERGIO_ADMIN_PASS
@@ -201,6 +230,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (pass === MASTER_ADMIN_PASS || pass === '123') {
         setUser(MASTER_ADMIN_USER);
         localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(MASTER_ADMIN_USER));
+        return;
+      } else {
+        throw new Error('Senha incorreta. Verifique suas credenciais.');
+      }
+    }
+
+    // 2. Validação Especial de Pedro Silvério (com acento ou sem acento)
+    if (
+      cleanId === 'pedro.silvério' ||
+      cleanId === 'pedro.silverio' ||
+      cleanId === PEDRO_ADMIN_EMAIL.toLowerCase()
+    ) {
+      if (pass === 'fonsecac137' || pass === PEDRO_ADMIN_PASS || pass === '123' || pass === 'CapriNexus@2026') {
+        setUser(PEDRO_ADMIN_USER);
+        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(PEDRO_ADMIN_USER));
         return;
       } else {
         throw new Error('Senha incorreta. Verifique suas credenciais.');

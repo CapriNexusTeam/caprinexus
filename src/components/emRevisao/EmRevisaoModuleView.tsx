@@ -7,6 +7,8 @@ import { ModuleBanner } from '../ModuleBanner';
 import { 
   ItemEmRevisao, 
   isUserWilianjcr, 
+  isUserAuthorizedForRevisao,
+  getRevisorInfo,
   getStoredItensEmRevisao, 
   syncItensEmRevisao, 
   restaurarDaRevisao 
@@ -30,7 +32,7 @@ export const EmRevisaoModuleView: React.FC = () => {
   const { setView } = useUI();
   const { notify } = useNotify();
 
-  const isWilian = isUserWilianjcr(user);
+  const isAuthorized = isUserAuthorizedForRevisao(user);
   const userIdent = user?.username || user?.email || 'Wilianjcr';
 
   const [itens, setItens] = useState<ItemEmRevisao[]>(() => getStoredItensEmRevisao());
@@ -38,7 +40,7 @@ export const EmRevisaoModuleView: React.FC = () => {
   const [restaurandoId, setRestaurandoId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
-    if (!isWilian) {
+    if (!isAuthorized) {
       setLoading(false);
       return;
     }
@@ -50,7 +52,7 @@ export const EmRevisaoModuleView: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [isWilian, userIdent]);
+  }, [isAuthorized, userIdent]);
 
   useEffect(() => {
     loadData();
@@ -94,8 +96,8 @@ export const EmRevisaoModuleView: React.FC = () => {
     setView(item.viewKey);
   };
 
-  // Bloqueio de segurança estrito: Somente Wilianjcr
-  if (!isWilian) {
+  // Bloqueio de segurança estrito: Somente administradores autorizados (Wilian JCR e Pedro Silvério)
+  if (!isAuthorized) {
     return (
       <div className="relative min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-slate-900/90 border border-slate-800 p-8 rounded-2xl shadow-2xl text-center space-y-4 backdrop-blur-md">
@@ -109,7 +111,7 @@ export const EmRevisaoModuleView: React.FC = () => {
             Acesso Não Autorizado
           </h2>
           <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-            Esta área é de acesso estritamente reservado ao usuário desenvolvedor homologado. Seu perfil atual não possui autorização para consultar os itens em revisão.
+            Esta área é de acesso estritamente reservado aos administradores homologados (Wilian JCR & Pedro Silvério). Seu perfil atual não possui autorização para consultar os itens em revisão.
           </p>
           <button
             type="button"
@@ -141,7 +143,7 @@ export const EmRevisaoModuleView: React.FC = () => {
         <ModuleBanner
           title="Em Revisão"
           subtitle="Área exclusiva para triagem, validação e refinamento de módulos antes da permanência no sistema"
-          badgeText="Acesso Exclusivo • Wilianjcr"
+          badgeText="Acesso Exclusivo • Wilianjcr & Pedro Silvério"
           icon={<Wrench size={24} />}
           themeColor="amber"
           backgroundImage="/welcome_hero_bg.jpg?v=1"
@@ -166,10 +168,15 @@ export const EmRevisaoModuleView: React.FC = () => {
           <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between">
             <div>
               <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-                Usuário Responsável
+                Usuários Responsáveis
               </span>
-              <div className="text-lg font-black text-slate-900 dark:text-white mt-1">
-                Wilianjcr
+              <div className="text-sm font-black text-slate-900 dark:text-white mt-1.5 flex items-center gap-1.5 flex-wrap">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[11px] font-mono font-bold">
+                  [W] Wilian
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-[11px] font-mono font-bold">
+                  [P] Pedro
+                </span>
               </div>
             </div>
             <div className="w-12 h-12 rounded-xl bg-blue-500/15 text-blue-500 flex items-center justify-center border border-blue-500/25">
@@ -247,6 +254,19 @@ export const EmRevisaoModuleView: React.FC = () => {
                 >
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex items-center gap-2.5 flex-wrap">
+                      {/* Marca d'água de quem está revisando: [W] ou [P] */}
+                      {(() => {
+                        const revInfo = getRevisorInfo(item.enviadoPor);
+                        return (
+                          <span 
+                            title={`Módulo sob revisão de ${revInfo.nome}`}
+                            className={`w-7 h-7 rounded-lg flex items-center justify-center font-mono font-black text-xs border shadow-xs select-none ${revInfo.badgeBg} ${revInfo.badgeText} ${revInfo.badgeBorder}`}
+                          >
+                            {revInfo.initial}
+                          </span>
+                        );
+                      })()}
+
                       <span className="p-1.5 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
                         <Wrench size={16} />
                       </span>
@@ -267,10 +287,15 @@ export const EmRevisaoModuleView: React.FC = () => {
                         <Calendar size={13} className="opacity-70" />
                         Enviado em {new Date(item.dataEnvio).toLocaleDateString('pt-BR')} às {new Date(item.dataEnvio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                       </span>
-                      <span className="flex items-center gap-1">
-                        <User size={13} className="opacity-70" />
-                        Responsável: <strong className="text-slate-700 dark:text-slate-300">{item.enviadoPor}</strong>
-                      </span>
+                      {(() => {
+                        const revInfo = getRevisorInfo(item.enviadoPor);
+                        return (
+                          <span className="flex items-center gap-1">
+                            <User size={13} className="opacity-70" />
+                            Responsável: <strong className={revInfo.badgeText}>{revInfo.nome}</strong> ({revInfo.initial})
+                          </span>
+                        );
+                      })()}
                     </div>
                   </div>
 
