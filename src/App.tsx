@@ -26,6 +26,7 @@ const ProjectsView = lazyRetry(() => import('./components/ProjectsView'), 'Proje
 const WelcomeView = lazyRetry(() => import('./components/WelcomeView'), 'WelcomeView'); 
 const BoletimView = lazyRetry(() => import('./components/BoletimView'), 'BoletimView');
 const NcAcView = lazyRetry(() => import('./components/NcAcView'), 'NcAcView');
+const NcAc2View = lazyRetry(() => import('./components/NcAc2View'), 'NcAc2View');
 const AlmoxarifadoModuleView = lazyRetry(() => import('./components/almoxarifado/AlmoxarifadoModuleView').then(m => ({ default: m.AlmoxarifadoModuleView })), 'AlmoxarifadoModuleView');
 const GlpModuleView = lazyRetry(() => import('./components/glp/GlpModuleView').then(m => ({ default: m.GlpModuleView })), 'GlpModuleView');
 const FogModuleView = lazyRetry(() => import('./components/fog/FogModuleView').then(m => ({ default: m.FogModuleView })), 'FogModuleView');
@@ -282,6 +283,7 @@ const App: React.FC = () => {
         <Route path="/projects" element={<ProtectedRoute requiredView="projects"><ProjectsView user={user} users={users} goBack={goBack} canGoBack={canGoBack} logAction={logAction} addNotification={addNotification} projects={projects} /></ProtectedRoute>} />
         <Route path="/boletim_producao" element={<ProtectedRoute requiredView="boletim_producao"><BoletimView boletins={boletins} goBack={goBack} canGoBack={canGoBack} logAction={logAction} addNotification={addNotification} /></ProtectedRoute>} />
         <Route path="/nc_ac" element={<ProtectedRoute requiredView="nc_ac"><NcAcView goBack={goBack} canGoBack={canGoBack} logAction={logAction} addNotification={addNotification} /></ProtectedRoute>} />
+        <Route path="/nc_ac2" element={<ProtectedRoute requiredView="nc_ac2"><NcAc2View currentUser={user} goBack={goBack} canGoBack={canGoBack} logAction={logAction} addNotification={addNotification} /></ProtectedRoute>} />
         <Route path="/almoxarifado" element={<ProtectedRoute requiredView="almoxarifado"><AlmoxarifadoModuleView /></ProtectedRoute>} />
         <Route path="/consumo_glp" element={<ProtectedRoute requiredView="consumo_glp"><GlpModuleView /></ProtectedRoute>} />
         <Route path="/fog" element={<ProtectedRoute requiredView="fog"><FogModuleView /></ProtectedRoute>} />

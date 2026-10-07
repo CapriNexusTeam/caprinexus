@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LayoutDashboard, Users, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Wrench, Building2, ShieldAlert, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp } from 'lucide-react';
+import { LayoutDashboard, Users, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp } from 'lucide-react';
 import { UserRole, View, AppUser } from '../types';
 import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
 import RoleAvatar from './RoleAvatar';
@@ -369,6 +369,7 @@ export const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
   { view: 'inventario_patrimonial', label: 'Registro Patrimonial', icon: <Building2 size={18} />, group: 'manutencao' },
   { view: 'fog', label: 'Termonebulização', icon: <Bug size={18} />, group: 'manutencao' },
   { view: 'nc_ac', label: 'NC/AC', icon: <ShieldAlert size={18} />, group: 'manutencao' },
+  { view: 'nc_ac2', label: 'NC/AC 2 (Integrado)', icon: <ShieldCheck size={18} />, group: 'manutencao' },
   { view: 'plano_acao', label: 'Plano de Ação (5W2H)', icon: <Target size={18} />, group: 'manutencao' },
   { view: 'controle_goteiras', label: 'Pluviometria e Goteiras', icon: <CloudRain size={18} />, group: 'manutencao' },
 

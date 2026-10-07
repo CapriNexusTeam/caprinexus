@@ -164,6 +164,13 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
+    id: 'nc_ac2',
+    label: 'NC/AC 2 (Integrado)',
+    category: 'Manutenção & Qualidade',
+    description: 'Gestão Integrada de Desvios, Ishikawa 6Ms, Pareto, Matriz FMEA e Plano de Ação 5W2H',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
     id: 'plano_acao',
     label: 'Plano de Ação (5W2H)',
     category: 'Manutenção & Qualidade',
@@ -249,6 +256,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'fog',
     'inventario_patrimonial',
     'nc_ac',
+    'nc_ac2',
     'plano_acao',
     'auditing',
     'backup',
@@ -275,6 +283,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'fog',
     'inventario_patrimonial',
     'plano_acao',
+    'nc_ac2',
     'controle_goteiras',
     'consumo_glp',
     'welcome',
@@ -291,6 +300,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'nuvem_ideias',
     'avaliacao_desempenho',
     'nc_ac',
+    'nc_ac2',
     'plano_acao',
     'controle_goteiras',
     'fog',
@@ -322,6 +332,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'nuvem_ideias',
     'ordens_servico',
     'nc_ac',
+    'nc_ac2',
     'welcome',
     'new_ticket',
     'my_tickets'

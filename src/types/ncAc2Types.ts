@@ -1,0 +1,153 @@
+export type NcAc2Type = 'NC/AC' | 'NC' | 'AC' | 'OM';
+
+export type NcAc2Department = 
+  | 'Qualidade'
+  | 'Produção'
+  | 'Manutenção'
+  | 'Logística'
+  | 'Compras'
+  | 'Comercial / Vendas'
+  | 'Engenharia'
+  | 'RH'
+  | 'TI'
+  | 'Financeiro'
+  | 'Operações / Armazém';
+
+export type NcAc2Origin = 'Cliente' | 'Interno' | 'Fornecedor' | 'Auditoria';
+
+export type NcAc2Severity = 'Baixa' | 'Média' | 'Alta' | 'Crítica';
+
+export type NcAc2Disposicao = 
+  | 'Utilizar como está'
+  | 'Retrabalho'
+  | 'Rejeitar'
+  | 'Retornar ao fornecedor'
+  | 'Não aplicável'
+  | 'Outros';
+
+export type NcAc2WorkflowStage = 
+  | 'aberto'
+  | 'analise_causa'
+  | 'plano_5w2h'
+  | 'execucao'
+  | 'validacao_eficacia'
+  | 'encerrada';
+
+export interface NcAc2TeamMember {
+  id: string;
+  nome: string;
+  funcao: string;
+  departamento: string;
+}
+
+// 1. ISHIKAWA (6Ms)
+export interface NcAc2IshikawaData {
+  metodo: string[];
+  maquina: string[];
+  maoDeObra: string[];
+  material: string[];
+  medicao: string[];
+  meioAmbiente: string[];
+  causaRaizConclusiva: string;
+  categoriaPrincipal?: 'Método' | 'Máquina' | 'Mão de Obra' | 'Material' | 'Medição' | 'Meio Ambiente';
+}
+
+// 2. FMEA
+export interface NcAc2FmeaItem {
+  id: string;
+  modoFalha: string;
+  efeitoPotencial: string;
+  causaPotencial: string;
+  severidade: number; // 1 - 10
+  ocorrencia: number; // 1 - 10
+  deteccao: number;   // 1 - 10
+  rpn: number;        // S * O * D (1 - 1000)
+  acaoRecomendada?: string;
+  responsavel?: string;
+}
+
+// 3. PLANO DE AÇÃO 5W2H
+export type Plano5W2HPriority = 'Baixa' | 'Média' | 'Alta' | 'Crítica';
+export type Plano5W2HStatus = 'Não Iniciado' | 'Em Andamento' | 'Concluído' | 'Atrasado';
+
+export interface NcAc2Plano5W2HItem {
+  id: string;
+  what: string;         // O quê
+  why: string;          // Por quê
+  where: string;        // Onde
+  whenStart: string;    // Início (YYYY-MM-DD)
+  whenDeadline: string; // Término / Prazo (YYYY-MM-DD)
+  who: string;          // Quem / Responsável
+  how: string;          // Como / Descrição da Ação
+  howMuch: number;      // Quanto Custa (R$)
+  priority: Plano5W2HPriority;
+  status: Plano5W2HStatus;
+  concluidoEm?: string;
+  observacoes?: string;
+  origemFmeaId?: string; // Vínculo se gerado a partir do FMEA
+}
+
+// 4. VALIDAÇÃO DE EFICÁCIA
+export type NcAc2EficaciaStatus = 'Pendente' | 'Em Análise' | 'Eficaz' | 'Ineficaz';
+
+export interface NcAc2EficaciaData {
+  status: NcAc2EficaciaStatus;
+  dataValidacao?: string;
+  responsavel?: string;
+  parecer?: string;
+  evidencias?: string;
+}
+
+// REGISTRO MESTRE UNIFICADO NCAC 2
+export interface NcAc2Record {
+  id: string;
+  numRegistro: string; // Ex: NC/AC-2026-001
+  tipo: NcAc2Type;
+  dataAbertura: string; // YYYY-MM-DD
+  emitente: string;
+  departamento: NcAc2Department | string;
+  origem: NcAc2Origin;
+  origemEmpresa?: string;
+  gravidade: NcAc2Severity;
+
+  // Seção do Desvio
+  descricaoDesvio: string;
+  onde?: string;
+  quando?: string;
+  quantidadeLoteAfetado?: string;
+  acaoImediataContencao: string;
+
+  // Disposição e Equipe
+  disposicao?: NcAc2Disposicao;
+  disposicaoOutros?: string;
+  disposicaoResponsavel?: string;
+  disposicaoData?: string;
+  equipeEnvolvida?: NcAc2TeamMember[];
+
+  // Sub-estruturas Integradas
+  ishikawa: NcAc2IshikawaData;
+  fmea: NcAc2FmeaItem[];
+  planos5W2H: NcAc2Plano5W2HItem[];
+  eficacia: NcAc2EficaciaData;
+
+  // Status Geral do Fluxo
+  workflowStage: NcAc2WorkflowStage;
+  statusGeral: 'Aberto' | 'Em Andamento' | 'Concluído' | 'Cancelado';
+
+  // Metadados
+  criadoEm: string;
+  atualizadoEm?: string;
+  criadoPor?: string;
+  atualizadoPor?: string;
+}
+
+export type NcAc2SubTab = 
+  | 'dashboard'
+  | 'registro'
+  | 'ishikawa'
+  | 'pareto'
+  | 'fmea'
+  | 'plano5w2h'
+  | 'master_list'
+  | 'kanban'
+  | 'relatorio';
