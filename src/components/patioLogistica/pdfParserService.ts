@@ -39,9 +39,16 @@ export interface PdfGroupSummary {
   fields: Partial<PdfExtractedRecord>;
 }
 
-// Configurar worker seguro
-if (typeof window !== 'undefined' && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+// @ts-ignore
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.js?url';
+
+// Configurar worker seguro (prioriza local do bundle e fallback CDN)
+if (typeof window !== 'undefined') {
+  try {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl || 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  } catch {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
 }
 
 function normalizeKey(value: any): string {
@@ -214,10 +221,11 @@ export function parsePdfRecord(name: string, text: string): PdfExtractedRecord {
   // 1. Contrato
   let contract = labeledPdfValue(text, [
     'CONTRACT / CONTRATO', 'CONTRATO / CONTRACT', 'CONTRATO DE VENDA',
-    'Nº CONTRATO', 'CONTRATO Nº', 'CONTRATO', 'CONTRACT', 'PEDIDO / CONTRATO', 'CT'
+    'Nº CONTRATO', 'CONTRATO Nº', 'CONTRATO', 'CONTRACT', 'PEDIDO / CONTRATO', 'CT',
+    'PEDIDO DE VENDA', 'PEDIDO', 'ORDEM DE VENDA'
   ]);
   if (!contract) {
-    contract = text.match(/\b(?:CONTRATO|CONTRACT)\s*[:#=\-]?\s*([0-9A-Za-z/.\-]+)/i)?.[1] || '';
+    contract = text.match(/\b(?:CONTRATO|CONTRACT|PEDIDO(?:\s+DE\s+VENDA)?|CT|PV)\s*[:#=\-]?\s*([0-9A-Za-z/.\-]+)/i)?.[1] || '';
   }
   if (!contract) {
     contract = text.match(/\b(\d{3}\/\d{4}\/\d{4})\b/)?.[1] || '';
@@ -235,9 +243,12 @@ export function parsePdfRecord(name: string, text: string): PdfExtractedRecord {
   }
 
   // 3. Booking
-  const booking = firstPdfMatch(text, [
-    'BOOKING / RESERVA', 'RESERVA / BOOKING', 'RESERVA', 'BOOKING', 'BOOKING NUMBER', 'RESERVA DE EMBARQUE'
+  let booking = firstPdfMatch(text, [
+    'BOOKING / RESERVA', 'RESERVA / BOOKING', 'RESERVA', 'BOOKING', 'BOOKING NUMBER', 'RESERVA DE EMBARQUE', 'Nº BOOKING', 'BOOKING Nº'
   ]);
+  if (!booking) {
+    booking = text.match(/\b(?:BOOKING|RESERVA)\s*[:#=\-]?\s*([A-Za-z0-9.\-]+)/i)?.[1] || '';
+  }
 
   // 4. Navio
   const vessel = firstPdfMatch(text, [
@@ -250,8 +261,8 @@ export function parsePdfRecord(name: string, text: string): PdfExtractedRecord {
   ]);
 
   // 6. Contêiner
-  let container = text.match(/\b([A-Z]{4}\s?\d{7})\b/i)?.[1]?.replace(/\s/g, '').toUpperCase() || '';
-  if (!container) {
+  let container = text.match(/\b([A-Z]{4}\s?\d{6,7}-?\d?)\b/i)?.[1]?.replace(/[\s-]/g, '').toUpperCase() || '';
+  if (!container || container.length < 10) {
     container = firstPdfMatch(text, [
       'CONTAINER / CONTÊINER', 'CONTÊINER / CONTAINER', 'CONTÊINER', 'CONTAINER', 'CNTR'
     ]);
@@ -270,7 +281,7 @@ export function parsePdfRecord(name: string, text: string): PdfExtractedRecord {
 
   // 8. Placas
   let truck = vehiclePlate(labeledPdfValue(text, [
-    'TRUCK / CAVALO', 'CAVALO / TRUCK', 'PLACA DO VEÍCULO', 'PLACA CAVALO', 'CAVALO', 'TRUCK'
+    'TRUCK / CAVALO', 'CAVALO / TRUCK', 'PLACA DO VEÍCULO', 'PLACA VEICULO', 'PLACA CAVALO', 'CAVALO', 'TRUCK', 'PLACA'
   ]));
   if (!truck) {
     const plateMatch = text.match(/\b([A-Z]{3}[0-9][A-Z0-9][0-9]{2}|[A-Z]{3}-\d{4})\b/i);
@@ -284,11 +295,18 @@ export function parsePdfRecord(name: string, text: string): PdfExtractedRecord {
 
   // 9. Quantidade e Peso
   let quantityText = firstPdfMatch(text, [
-    'QUANTITY / QUANTIDADE', 'QUANTIDADE / QUANTITY', 'QUANTIDADE', 'QUANTITY', 'QTD VOLUMES', 'QTD', 'VOLUMES'
+    'QUANTITY / QUANTIDADE', 'QUANTIDADE / QUANTITY', 'QUANTIDADE', 'QUANTITY', 'QTD VOLUMES', 'QTD', 'VOLUMES', 'QTDE'
   ]);
+  if (!quantityText) {
+    quantityText = text.match(/\b(?:QUANTIDADE|QTD|QTDE|VOLUMES)\s*[:#=\-]?\s*([0-9.,]+)/i)?.[1] || '';
+  }
+
   let weightText = firstPdfMatch(text, [
-    'NET WEIGHT / PESO LÍQUIDO', 'PESO LÍQUIDO / NET WEIGHT', 'PESO LÍQUIDO', 'PESO LIQUIDO', 'PESO LIQ', 'NET WEIGHT'
+    'NET WEIGHT / PESO LÍQUIDO', 'PESO LÍQUIDO / NET WEIGHT', 'PESO LÍQUIDO', 'PESO LIQUIDO', 'PESO LIQ', 'PESO LÍQ', 'NET WEIGHT'
   ]);
+  if (!weightText) {
+    weightText = text.match(/\b(?:PESO\s+L[ÍI]QUIDO|PESO\s+L[ÍI]Q\.?)\s*[:#=\-]?\s*([0-9.,]+)/i)?.[1] || '';
+  }
 
   let netWeight = parsePdfNumber(weightText);
   if (netWeight != null && netWeight > 0 && netWeight < 500) {
@@ -357,7 +375,13 @@ export function parsePdfRecord(name: string, text: string): PdfExtractedRecord {
 export async function extractTextFromPdf(file: File): Promise<string> {
   const bytes = await file.arrayBuffer();
   try {
-    const doc = await pdfjsLib.getDocument({ data: new Uint8Array(bytes) }).promise;
+    const loadingTask = pdfjsLib.getDocument({
+      data: new Uint8Array(bytes),
+      useWorkerFetch: false,
+      isEvalSupported: false,
+      useSystemFonts: true
+    });
+    const doc = await loadingTask.promise;
     let fullText = '';
     for (let i = 1; i <= doc.numPages; i++) {
       const page = await doc.getPage(i);
@@ -368,9 +392,18 @@ export async function extractTextFromPdf(file: File): Promise<string> {
     return fullText;
   } catch (err) {
     console.warn('Fallback para extração em texto puro:', err);
-    const latin1 = new TextDecoder('latin1').decode(bytes);
-    const textPieces = latin1.match(/\(([^)]+)\)\s*Tj/g) || [];
-    return textPieces.map(t => t.replace(/[()Tj]/g, '').trim()).join(' ');
+    try {
+      const latin1 = new TextDecoder('latin1').decode(bytes);
+      const textPieces = latin1.match(/\(([^)]+)\)\s*Tj/g) || [];
+      if (textPieces.length > 0) {
+        return textPieces.map(t => t.replace(/[()Tj]/g, '').trim()).join(' ');
+      }
+      const btEtBlocks = latin1.match(/BT[\s\S]*?ET/g) || [];
+      if (btEtBlocks.length > 0) {
+        return btEtBlocks.join(' ');
+      }
+    } catch (_) {}
+    return '';
   }
 }
 

@@ -167,6 +167,7 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
   const [pdfProgressoTexto, setPdfProgressoTexto] = useState('');
   const [pdfRegistrosExtraidos, setPdfRegistrosExtraidos] = useState<PdfExtractedRecord[]>([]);
   const [pdfGruposResumo, setPdfGruposResumo] = useState<PdfGroupSummary[]>([]);
+  const [arrastandoPdf, setArrastandoPdf] = useState(false);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
 
   // 01. Shipment data
@@ -495,19 +496,29 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
     setTimeout(() => setMensagemImportacao(''), 5000);
   };
 
-  // Ler e processar arquivos PDF
-  const handleSelecionarPdfs = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
+  // Soma total acumulada de todos os PDFs carregados no momento
+  const somaTotalPdfs = React.useMemo(() => {
+    let qtd = 0;
+    let peso = 0;
+    pdfRegistrosExtraidos.forEach(r => {
+      qtd += r.quantity || 0;
+      peso += r.netWeight || 0;
+    });
+    return { qtd, peso };
+  }, [pdfRegistrosExtraidos]);
+
+  // Processar lista de arquivos PDF (suporta múltiplos arquivos e adições sequenciais)
+  const processarArquivosPdf = async (filesList: FileList | File[]) => {
+    if (!filesList || filesList.length === 0) return;
 
     setPdfCarregando(true);
-    setPdfProgressoTexto(`Iniciando leitura de ${files.length} arquivo(s) PDF...`);
+    setPdfProgressoTexto(`Lendo ${filesList.length} arquivo(s) PDF simultaneamente...`);
 
     const novosRegistros: PdfExtractedRecord[] = [];
 
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      setPdfProgressoTexto(`Lendo e interpretando ${i + 1} de ${files.length}: ${file.name}...`);
+    for (let i = 0; i < filesList.length; i++) {
+      const file = filesList[i];
+      setPdfProgressoTexto(`Interpretando ${i + 1} de ${filesList.length}: ${file.name}...`);
       try {
         const text = await extractTextFromPdf(file);
         const record = parsePdfRecord(file.name, text);
@@ -525,12 +536,85 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
     setPdfGruposResumo(grupos);
 
     setPdfCarregando(false);
-    setPdfProgressoTexto(`${novosRegistros.length} PDF(s) interpretado(s) com sucesso!`);
+    setPdfProgressoTexto(`✓ ${todos.length} PDF(s) carregado(s) e interpretado(s) com sucesso! Confira abaixo.`);
+  };
 
-    // Se houver 1 grupo identificado, já pré-carrega automaticamente
-    if (grupos.length === 1) {
-      aplicarGrupoPdfNoFormulario(grupos[0]);
+  // Ler e processar arquivos PDF pelo seletor de arquivos
+  const handleSelecionarPdfs = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files.length > 0) {
+      await processarArquivosPdf(e.target.files);
     }
+    e.target.value = '';
+  };
+
+  // Remover um PDF específico da lista
+  const removerPdfExtraido = (fileId: string) => {
+    const atualizados = pdfRegistrosExtraidos.filter(r => r.fileId !== fileId);
+    setPdfRegistrosExtraidos(atualizados);
+    setPdfGruposResumo(groupPdfRecords(atualizados));
+  };
+
+  // Limpar todos os PDFs carregados
+  const limparPdfsExtraidos = () => {
+    setPdfRegistrosExtraidos([]);
+    setPdfGruposResumo([]);
+    setPdfProgressoTexto('');
+  };
+
+  // Consolidar e aplicar TODOS os PDFs carregados no formulário com soma total automática
+  const aplicarTodosPdfsNoFormulario = () => {
+    if (!pdfRegistrosExtraidos.length) return;
+
+    let somaQtd = 0;
+    let somaPeso = 0;
+    const consolidado: Partial<PdfExtractedRecord> = {};
+
+    pdfRegistrosExtraidos.forEach(rec => {
+      somaQtd += rec.quantity || 0;
+      somaPeso += rec.netWeight || 0;
+
+      if (!consolidado.movementType && rec.movementType) consolidado.movementType = rec.movementType;
+      if (!consolidado.contract && rec.contract) consolidado.contract = rec.contract;
+      if (!consolidado.reference && rec.reference) consolidado.reference = rec.reference;
+      if (!consolidado.booking && rec.booking) consolidado.booking = rec.booking;
+      if (!consolidado.vessel && rec.vessel) consolidado.vessel = rec.vessel;
+      if (!consolidado.destination && rec.destination) consolidado.destination = rec.destination;
+      if (!consolidado.oic && rec.oic) consolidado.oic = rec.oic;
+      if (!consolidado.container && rec.container) consolidado.container = rec.container;
+      if (!consolidado.temporarySeal && rec.temporarySeal) consolidado.temporarySeal = rec.temporarySeal;
+      if (!consolidado.finalSeal && rec.finalSeal) consolidado.finalSeal = rec.finalSeal;
+      if (!consolidado.truck && rec.truck) consolidado.truck = rec.truck;
+      if (!consolidado.trailer && rec.trailer) consolidado.trailer = rec.trailer;
+      if (!consolidado.carrier && rec.carrier) consolidado.carrier = rec.carrier;
+      if (!consolidado.driver && rec.driver) consolidado.driver = rec.driver;
+      if (!consolidado.date && rec.date) consolidado.date = rec.date;
+      if (!consolidado.location && rec.location) consolidado.location = rec.location;
+    });
+
+    if (consolidado.movementType) setMovementType(consolidado.movementType);
+    if (consolidado.contract) setContract(consolidado.contract);
+    if (consolidado.reference) setReference(consolidado.reference);
+    if (consolidado.booking) setBooking(consolidado.booking);
+    if (consolidado.vessel) setVessel(consolidado.vessel);
+    if (consolidado.destination) setDestination(consolidado.destination);
+    if (consolidado.oic) setOic(consolidado.oic);
+    if (consolidado.container) setContainer(consolidado.container);
+    if (consolidado.temporarySeal) setTemporarySeal(consolidado.temporarySeal);
+    if (consolidado.finalSeal) setFinalSeal(consolidado.finalSeal);
+    if (consolidado.truck) setTruck(consolidado.truck);
+    if (consolidado.trailer) setTrailer(consolidado.trailer);
+    if (somaQtd > 0) setQuantity(somaQtd);
+    if (somaPeso > 0) setNetWeight(somaPeso);
+    if (consolidado.carrier) setCarrier(consolidado.carrier);
+    if (consolidado.driver) setDriver(consolidado.driver);
+    if (consolidado.date) setDate(consolidado.date);
+    if (consolidado.location) setLocation(consolidado.location);
+
+    setMensagemImportacao(
+      `✓ Sucesso! ${pdfRegistrosExtraidos.length} PDFs consolidados com sucesso: Total de ${somaQtd} sacas e ${somaPeso.toLocaleString('pt-BR')} kg aplicados no formulário!`
+    );
+    setPainelPdfAberto(false);
+    setTimeout(() => setMensagemImportacao(''), 6500);
   };
 
   // Aplicar campos extraídos do grupo de PDFs no formulário
@@ -829,33 +913,190 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
             </button>
           </div>
 
-          {/* Dropzone de PDFs */}
+          {/* Dropzone Interativa de Múltiplos PDFs com Drag and Drop */}
           <div
             onClick={() => pdfInputRef.current?.click()}
-            className="border-2 border-dashed border-slate-700 hover:border-pink-500 rounded-2xl p-6 text-center cursor-pointer transition bg-slate-950/60 hover:bg-slate-950 flex flex-col items-center justify-center space-y-2"
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setArrastandoPdf(true);
+            }}
+            onDragLeave={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setArrastandoPdf(false);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setArrastandoPdf(false);
+              if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                processarArquivosPdf(e.dataTransfer.files);
+              }
+            }}
+            className={`border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition flex flex-col items-center justify-center space-y-2 select-none ${
+              arrastandoPdf
+                ? 'border-pink-400 bg-pink-950/50 scale-[1.01]'
+                : 'border-slate-700 hover:border-pink-500 bg-slate-950/60 hover:bg-slate-950'
+            }`}
           >
-            <span className="text-3xl">📄</span>
-            <span className="text-sm font-bold text-slate-200">
-              Arraste múltiplos PDFs aqui ou <u className="text-pink-400">clique para selecionar</u>
+            <div className="w-12 h-12 rounded-2xl bg-pink-500/10 border border-pink-500/20 text-pink-400 flex items-center justify-center text-2xl">
+              📄
+            </div>
+            <span className="text-sm font-bold text-slate-100 flex items-center gap-1.5">
+              Arraste múltiplos PDFs aqui ou <u className="text-pink-400 hover:text-pink-300">clique para selecionar</u>
             </span>
-            <span className="text-xs text-slate-400">
-              Suporta múltiplos arquivos · Agrupamento e soma automáticos (Danfe, Romaneios, Contratos)
+            <span className="text-xs text-slate-400 max-w-md">
+              Suporta importar e somar <strong>vários PDFs ao mesmo tempo</strong> (Danfes, NFs, Romaneios, Contratos). Você também pode adicionar novos PDFs a qualquer momento.
+            </span>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-pink-950/80 text-pink-300 border border-pink-800/80 mt-1">
+              ✨ Dica: Você pode selecionar vários arquivos segurando Ctrl ou Shift
             </span>
           </div>
 
           {/* Progresso e Status da Leitura */}
           {pdfProgressoTexto && (
-            <div className="text-xs font-mono py-2 px-3 rounded-xl bg-slate-800 text-pink-300 flex items-center gap-2">
-              {pdfCarregando && <div className="w-2.5 h-2.5 rounded-full bg-pink-400 animate-ping" />}
-              <span>{pdfProgressoTexto}</span>
+            <div className="text-xs font-mono py-2.5 px-3.5 rounded-xl bg-slate-800 border border-slate-700 text-pink-300 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                {pdfCarregando && <div className="w-2.5 h-2.5 rounded-full bg-pink-400 animate-ping" />}
+                <span>{pdfProgressoTexto}</span>
+              </div>
+              {pdfRegistrosExtraidos.length > 0 && !pdfCarregando && (
+                <span className="text-[10px] font-bold text-emerald-400 bg-emerald-950/50 px-2 py-0.5 rounded border border-emerald-800">
+                  {pdfRegistrosExtraidos.length} arquivo(s) prontos
+                </span>
+              )}
             </div>
           )}
 
-          {/* Grupos Identificados para Aplicação Rápida */}
-          {pdfGruposResumo.length > 0 && (
-            <div className="space-y-2 pt-2">
+          {/* PAINEL DE CONSOLIDAÇÃO GERAL DE TODOS OS PDFS */}
+          {pdfRegistrosExtraidos.length > 0 && (
+            <div className="p-4 rounded-2xl bg-gradient-to-r from-pink-950/40 via-slate-900 to-indigo-950/40 border border-pink-500/30 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-pink-400 block">
+                    Consolidação Automática Geral
+                  </span>
+                  <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                    Soma Total de Todos os {pdfRegistrosExtraidos.length} PDFs Carregados
+                  </h4>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => pdfInputRef.current?.click()}
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700 flex items-center gap-1 cursor-pointer transition"
+                    title="Adicionar mais arquivos PDF a esta lista"
+                  >
+                    <FileUp size={13} className="text-pink-400" />
+                    + Adicionar Mais PDFs
+                  </button>
+                  <button
+                    type="button"
+                    onClick={limparPdfsExtraidos}
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-rose-950/50 text-slate-400 hover:text-rose-300 text-xs font-medium border border-slate-700 flex items-center gap-1 cursor-pointer transition"
+                    title="Limpar todos os PDFs importados"
+                  >
+                    <Trash2 size={12} />
+                    Limpar
+                  </button>
+                </div>
+              </div>
+
+              {/* Badges de Totais Acumulados */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-xs">
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Total de Arquivos</span>
+                  <strong className="text-pink-400 text-sm font-mono">{pdfRegistrosExtraidos.length} PDFs</strong>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Quantidade Total (Sacas)</span>
+                  <strong className="text-white text-sm font-mono">
+                    {somaTotalPdfs.qtd > 0 ? `${somaTotalPdfs.qtd.toLocaleString('pt-BR')} sacas` : 'A definir'}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Peso Líquido Total</span>
+                  <strong className="text-emerald-400 text-sm font-mono">
+                    {somaTotalPdfs.peso > 0 ? `${somaTotalPdfs.peso.toLocaleString('pt-BR')} kg` : 'A definir'}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Contêiner / Booking</span>
+                  <strong className="text-teal-400 text-xs font-mono truncate block">
+                    {pdfRegistrosExtraidos.find(r => r.container)?.container || pdfRegistrosExtraidos.find(r => r.booking)?.booking || '-'}
+                  </strong>
+                </div>
+              </div>
+
+              {/* Botão Principal de Aplicação de Todos os PDFs */}
+              <button
+                type="button"
+                onClick={aplicarTodosPdfsNoFormulario}
+                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-pink-600 via-rose-600 to-pink-700 hover:from-pink-500 hover:to-rose-600 text-white text-xs font-black flex items-center justify-center gap-2 shadow-lg shadow-pink-600/20 transition cursor-pointer active:scale-95"
+              >
+                <Check size={16} />
+                <span>
+                  Consolidar e Aplicar Todos os PDFs ({pdfRegistrosExtraidos.length} arquivos · {somaTotalPdfs.qtd} sacas · {somaTotalPdfs.peso.toLocaleString('pt-BR')} kg) no Formulário
+                </span>
+              </button>
+            </div>
+          )}
+
+          {/* LISTA DETALHADA DE CADA PDF CARREGADO */}
+          {pdfRegistrosExtraidos.length > 0 && (
+            <div className="space-y-2 pt-1">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
+                Arquivos Lidos Individualmente ({pdfRegistrosExtraidos.length})
+              </span>
+              <div className="space-y-1.5 max-h-[220px] overflow-y-auto pr-1">
+                {pdfRegistrosExtraidos.map((rec) => (
+                  <div
+                    key={rec.fileId}
+                    className="flex items-center justify-between p-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-xs gap-3 hover:bg-slate-800 transition"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="text-base shrink-0">📄</span>
+                      <div className="min-w-0">
+                        <strong className="text-slate-200 block truncate text-xs" title={rec.name}>
+                          {rec.name}
+                        </strong>
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400 mt-0.5">
+                          {rec.contract && <span>Contrato: <strong className="text-slate-300">{rec.contract}</strong></span>}
+                          {rec.container && <span>Contêiner: <strong className="text-teal-400">{rec.container}</strong></span>}
+                          {rec.booking && <span>Booking: <strong className="text-slate-300">{rec.booking}</strong></span>}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span className="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-pink-300 font-mono text-[11px] font-bold">
+                        {rec.quantity ? `${rec.quantity} sc` : '-'}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-emerald-400 font-mono text-[11px] font-bold">
+                        {rec.netWeight ? `${rec.netWeight.toLocaleString('pt-BR')} kg` : '-'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removerPdfExtraido(rec.fileId)}
+                        className="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-700 transition cursor-pointer"
+                        title="Remover este PDF da lista"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Grupos Identificados para Aplicação Seletiva (caso haja mais de um contrato) */}
+          {pdfGruposResumo.length > 1 && (
+            <div className="space-y-2 pt-2 border-t border-slate-800">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Grupos Identificados ({pdfGruposResumo.length})
+                Ou Aplicar por Grupo de Contrato Específico ({pdfGruposResumo.length})
               </span>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {pdfGruposResumo.map(grupo => (
@@ -872,10 +1113,10 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
                       </div>
                       <div className="grid grid-cols-2 gap-2 mt-2 text-xs text-slate-300">
                         <div>
-                          Quantidade Total: <strong className="text-white">{grupo.totalQuantity} sacas</strong>
+                          Quantidade: <strong className="text-white">{grupo.totalQuantity} sacas</strong>
                         </div>
                         <div>
-                          Peso Líquido Total: <strong className="text-white">{grupo.totalNetWeight} kg</strong>
+                          Peso Líquido: <strong className="text-white">{grupo.totalNetWeight} kg</strong>
                         </div>
                         {grupo.container && (
                           <div className="col-span-2">
@@ -891,7 +1132,7 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
                       className="w-full py-2 px-3 rounded-lg bg-pink-600 hover:bg-pink-500 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer"
                     >
                       <Check size={14} />
-                      Aplicar no Formulário / Apply to Form
+                      Aplicar Apenas Este Grupo
                     </button>
                   </div>
                 ))}
