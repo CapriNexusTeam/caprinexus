@@ -879,23 +879,6 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
                 </h3>
               </div>
             </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setPainelPdfAberto(true)}
-                className="px-3 py-1.5 rounded-xl border border-pink-200 dark:border-pink-900 bg-pink-50 dark:bg-pink-950/50 text-pink-700 dark:text-pink-300 text-xs font-bold hover:bg-pink-100 transition"
-              >
-                Import PDFs <small className="opacity-80">Importar PDFs</small>
-              </button>
-              <button
-                type="button"
-                onClick={() => setPainelEasyAberto(true)}
-                className="px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 text-xs font-bold hover:bg-indigo-100 transition"
-              >
-                Paste from Easy <small className="opacity-80">Colar do Easy</small>
-              </button>
-            </div>
           </div>
 
           {/* Grid com os 20 Campos Oficiais */}
