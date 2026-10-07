@@ -69,9 +69,48 @@ export const FilaNotificacoesPopover: React.FC<FilaNotificacoesPopoverProps> = (
   const [showConfigMenu, setShowConfigMenu] = useState(false);
   const [showConfirmClearModal, setShowConfirmClearModal] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const configMenuRef = useRef<HTMLDivElement>(null);
   const threeDotsButtonRef = useRef<HTMLButtonElement>(null);
   const [menuCoords, setMenuCoords] = useState<{ top: number; right: number } | null>(null);
+  const [popoverCoords, setPopoverCoords] = useState<{ top: number; right: number }>({ top: 80, right: 24 });
+
+  const updatePopoverCoords = () => {
+    if (buttonRef.current) {
+      const rect = buttonRef.current.getBoundingClientRect();
+      const distanceFromRight = window.innerWidth - rect.right;
+      setPopoverCoords({
+        top: rect.bottom + 8,
+        right: Math.max(12, distanceFromRight)
+      });
+    }
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    updatePopoverCoords();
+    const handleScrollOrResize = () => {
+      updatePopoverCoords();
+    };
+    window.addEventListener('resize', handleScrollOrResize);
+    window.addEventListener('scroll', handleScrollOrResize, true);
+    return () => {
+      window.removeEventListener('resize', handleScrollOrResize);
+      window.removeEventListener('scroll', handleScrollOrResize, true);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+        setShowConfigMenu(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
 
   // Chave individual por usuário para salvar a preferência de notificação da Fila
   const userConfigStorageKey = useMemo(() => {
@@ -354,13 +393,20 @@ export const FilaNotificacoesPopover: React.FC<FilaNotificacoesPopoverProps> = (
   };
 
   return (
-    <div className="relative inline-block" ref={popoverRef}>
+    <div className="relative inline-block">
       {/* Botão de Disparo no Cabeçalho (Sino com Badge) */}
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => {
-          setIsOpen(!isOpen);
-          setShowConfigMenu(false);
+          if (!isOpen) {
+            updatePopoverCoords();
+            setIsOpen(true);
+            setShowConfigMenu(false);
+          } else {
+            setIsOpen(false);
+            setShowConfigMenu(false);
+          }
         }}
         className={`relative p-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-center ${
           isOpen
@@ -382,12 +428,34 @@ export const FilaNotificacoesPopover: React.FC<FilaNotificacoesPopoverProps> = (
         )}
       </button>
 
-      {/* Popover Card */}
-      {isOpen && (
-        <div className="absolute right-0 top-full mt-2 w-[340px] sm:w-[420px] max-w-[95vw] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden z-[100] flex flex-col max-h-[80vh] animate-scale-in">
-          {/* Cabeçalho do Popover */}
-          <div className="bg-gradient-to-r from-slate-900 via-slate-850 to-slate-900 dark:from-slate-950 dark:to-slate-900 p-3.5 text-white flex items-center justify-between border-b border-slate-800 shrink-0">
-            <div className="flex items-center gap-2">
+      {/* Popover Card - Renderizado via createPortal diretamente no document.body (na frente de tudo) */}
+      {isOpen && typeof document !== 'undefined' && createPortal(
+        <>
+          {/* Backdrop transparente para capturar cliques fora */}
+          <div 
+            className="fixed inset-0 z-[99990] bg-transparent"
+            onClick={() => {
+              setIsOpen(false);
+              setShowConfigMenu(false);
+            }}
+            aria-hidden="true"
+          />
+
+          <div 
+            ref={popoverRef}
+            style={{
+              top: `${popoverCoords.top}px`,
+              right: `${popoverCoords.right}px`
+            }}
+            className="fixed w-[350px] sm:w-[440px] max-w-[95vw] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden z-[99995] flex flex-col max-h-[80vh] animate-scale-in text-slate-800 dark:text-slate-100"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Central de Notificações da Fila"
+          >
+            {/* Cabeçalho do Popover */}
+            <div className="bg-gradient-to-r from-slate-900 via-slate-850 to-slate-900 dark:from-slate-950 dark:to-slate-900 p-3.5 text-white flex items-center justify-between border-b border-slate-800 shrink-0">
+              <div className="flex items-center gap-2">
               <div className="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30">
                 <Bell size={15} />
               </div>
@@ -560,6 +628,8 @@ export const FilaNotificacoesPopover: React.FC<FilaNotificacoesPopoverProps> = (
             )}
           </div>
         </div>
+        </>,
+        document.body
       )}
 
       {/* Menu de Configuração dos 3 Pontos (⋮) via Portal */}

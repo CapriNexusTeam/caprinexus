@@ -28,6 +28,7 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
     dataInicioProcessamento: '',
     previsaoTermino: '',
     dataTermino: '',
+    concluidaEm: undefined,
     status: 'Pendente',
     observacoes: '',
     necessarioLimparLinha: false
@@ -45,6 +46,7 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
         dataInicioProcessamento: normalizarDataParaIso(editingGuia.dataInicioProcessamento, editingGuia.numeroGuia) || editingGuia.dataInicioProcessamento || '',
         previsaoTermino: normalizarDataParaIso(editingGuia.previsaoTermino, editingGuia.numeroGuia) || editingGuia.previsaoTermino || '',
         dataTermino: normalizarDataParaIso(editingGuia.dataTermino, editingGuia.numeroGuia) || editingGuia.dataTermino || '',
+        concluidaEm: editingGuia.concluidaEm,
         status: editingGuia.status || 'Pendente',
         observacoes: editingGuia.observacoes || '',
         necessarioLimparLinha: Boolean(editingGuia.necessarioLimparLinha)
@@ -59,6 +61,7 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
         dataInicioProcessamento: '',
         previsaoTermino: '',
         dataTermino: '',
+        concluidaEm: undefined,
         status: 'Pendente',
         observacoes: '',
         necessarioLimparLinha: false
@@ -88,15 +91,61 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
       return;
     }
 
-    onSave(formData);
+    let updatedConcluidaEm = formData.concluidaEm;
+    const finalDataTermino = formData.dataTermino ? (normalizarDataParaIso(formData.dataTermino, formData.numeroGuia) || formData.dataTermino) : '';
+    if (formData.status === 'Concluído') {
+      if (finalDataTermino) {
+        if (updatedConcluidaEm && updatedConcluidaEm.includes('T')) {
+          const timePart = updatedConcluidaEm.split('T')[1];
+          updatedConcluidaEm = `${finalDataTermino}T${timePart}`;
+        } else {
+          updatedConcluidaEm = `${finalDataTermino}T12:00:00.000Z`;
+        }
+      } else {
+        if (!updatedConcluidaEm) {
+          updatedConcluidaEm = new Date().toISOString();
+        }
+      }
+    } else {
+      updatedConcluidaEm = undefined;
+    }
+
+    onSave({
+      ...formData,
+      dataTermino: finalDataTermino,
+      concluidaEm: updatedConcluidaEm
+    });
     onClose();
   };
 
   const handleConfirmSaveEditedGuia = () => {
     if (!editingGuia) return;
+
+    let updatedConcluidaEm = formData.concluidaEm ?? editingGuia.concluidaEm;
+    const finalDataTermino = formData.dataTermino ? (normalizarDataParaIso(formData.dataTermino, formData.numeroGuia) || formData.dataTermino) : '';
+
+    if (formData.status === 'Concluído') {
+      if (finalDataTermino) {
+        if (updatedConcluidaEm && updatedConcluidaEm.includes('T')) {
+          const timePart = updatedConcluidaEm.split('T')[1];
+          updatedConcluidaEm = `${finalDataTermino}T${timePart}`;
+        } else {
+          updatedConcluidaEm = `${finalDataTermino}T12:00:00.000Z`;
+        }
+      } else {
+        if (!updatedConcluidaEm) {
+          updatedConcluidaEm = new Date().toISOString();
+        }
+      }
+    } else {
+      updatedConcluidaEm = undefined;
+    }
+
     onSave({
       ...editingGuia,
-      ...formData
+      ...formData,
+      dataTermino: finalDataTermino,
+      concluidaEm: updatedConcluidaEm
     });
     setShowSaveConfirmDialog(false);
     onClose();
@@ -302,7 +351,19 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
               <input
                 type="date"
                 value={formData.dataTermino || ''}
-                onChange={e => setFormData({ ...formData, dataTermino: e.target.value })}
+                onChange={e => {
+                  const val = e.target.value;
+                  let updatedConcl = formData.concluidaEm;
+                  if (val) {
+                    if (updatedConcl && updatedConcl.includes('T')) {
+                      const timePart = updatedConcl.split('T')[1];
+                      updatedConcl = `${val}T${timePart}`;
+                    } else if (formData.status === 'Concluído') {
+                      updatedConcl = `${val}T12:00:00.000Z`;
+                    }
+                  }
+                  setFormData({ ...formData, dataTermino: val, concluidaEm: updatedConcl });
+                }}
                 className={`w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border rounded-lg text-xs outline-none focus:ring-2 ${
                   formData.status === 'Concluído'
                     ? 'border-emerald-500 text-emerald-800 dark:text-emerald-200 font-bold focus:ring-emerald-500'

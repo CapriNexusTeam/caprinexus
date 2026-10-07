@@ -789,3 +789,93 @@ export function formatarDataHoraBR(data?: string, hora?: string): string {
   }
   return dataFormatada || horaFormatada || '-';
 }
+
+/**
+ * Retorna o carimbo ISO ou string ordenável para a conclusão de uma guia.
+ * Se a guia tiver dataTermino definida (ex: '2026-10-01' ou '01/10/2026'),
+ * essa data é estritamente prioritária sobre qualquer carimbo anterior em concluidaEm.
+ */
+export function obterTimeConclusaoGuia(guia: { dataTermino?: string; concluidaEm?: string; atualizadoEm?: string; criadoEm?: string; numeroGuia?: string }): string {
+  const dataIso = guia.dataTermino ? (normalizarDataParaIso(guia.dataTermino, guia.numeroGuia) || guia.dataTermino) : '';
+  if (dataIso) {
+    let hora = '23:59:59';
+    if (guia.concluidaEm && guia.concluidaEm.includes('T')) {
+      const parts = guia.concluidaEm.split('T');
+      if (parts[1]) hora = parts[1];
+    }
+    return `${dataIso}T${hora}`;
+  }
+  return guia.concluidaEm || (guia.atualizadoEm ? `${guia.atualizadoEm}` : '') || guia.criadoEm || '';
+}
+
+/**
+ * Formata a data e hora de término da guia para exibição na tabela.
+ * Se a guia tiver dataTermino especificada manualmente (ex: 01/10/2026),
+ * exibe essa data com a hora de conclusão (se houver em concluidaEm) no formato "DD/MM/AAAA — HH:mm" ou "DD/MM/AAAA".
+ * Se não houver dataTermino explícita mas houver concluidaEm, exibe formatarDataHoraBR(concluidaEm).
+ */
+export function formatarTerminoGuia(guia: { dataTermino?: string; concluidaEm?: string; status?: string; numeroGuia?: string }): string {
+  if (guia.status !== 'Concluído' && !guia.dataTermino && !guia.concluidaEm) {
+    return '-';
+  }
+
+  const dataIso = guia.dataTermino ? (normalizarDataParaIso(guia.dataTermino, guia.numeroGuia) || guia.dataTermino) : '';
+  if (dataIso) {
+    const dataFormatada = formatarDataBr(dataIso, guia.numeroGuia);
+    if (guia.concluidaEm && guia.concluidaEm.includes('T')) {
+      try {
+        const d = new Date(guia.concluidaEm);
+        if (!isNaN(d.getTime())) {
+          const hh = String(d.getHours()).padStart(2, '0');
+          const mm = String(d.getMinutes()).padStart(2, '0');
+          return `${dataFormatada} — ${hh}:${mm}`;
+        }
+      } catch {}
+    }
+    return dataFormatada;
+  }
+
+  if (guia.concluidaEm) {
+    return formatarDataHoraBR(guia.concluidaEm);
+  }
+
+  return '-';
+}
+
+/**
+ * Garante sincronização perfeita entre dataTermino e concluidaEm de uma guia concluída.
+ * Se houver dataTermino, alinha o componente de data de concluidaEm para que coincida exatamente.
+ */
+export function sincronizarConclusaoGuia<T extends { status?: string; dataTermino?: string; concluidaEm?: string; numeroGuia?: string }>(guia: T): T {
+  if (guia.status !== 'Concluído') {
+    return guia;
+  }
+
+  const dataIso = guia.dataTermino ? (normalizarDataParaIso(guia.dataTermino, guia.numeroGuia) || guia.dataTermino) : '';
+  
+  if (dataIso) {
+    let novaConcluidaEm = guia.concluidaEm;
+    if (novaConcluidaEm && novaConcluidaEm.includes('T')) {
+      const timePart = novaConcluidaEm.split('T')[1];
+      novaConcluidaEm = `${dataIso}T${timePart}`;
+    } else {
+      novaConcluidaEm = `${dataIso}T12:00:00.000Z`;
+    }
+    return {
+      ...guia,
+      dataTermino: dataIso,
+      concluidaEm: novaConcluidaEm
+    };
+  }
+
+  // Se tem concluidaEm mas não tem dataTermino:
+  if (guia.concluidaEm) {
+    const datePart = guia.concluidaEm.includes('T') ? guia.concluidaEm.split('T')[0] : guia.concluidaEm.slice(0, 10);
+    return {
+      ...guia,
+      dataTermino: datePart
+    };
+  }
+
+  return guia;
+}

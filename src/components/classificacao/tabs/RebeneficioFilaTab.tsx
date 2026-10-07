@@ -2,7 +2,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import { GuiaRebeneficio, GuiaStatus, ReorderDetalhe, ProducaoApontamento } from '../types';
 import { GuiaModal } from '../components/GuiaModal';
-import { formatarDataBr, formatarDataHoraBR, somarDias, getHojeStr, parseExcelDate, calcularMediaProducao30DiasOficial, normalizarDataParaIso, calcularMapaPrevisoesFila } from '../calculations';
+import { formatarDataBr, formatarDataHoraBR, formatarTerminoGuia, obterTimeConclusaoGuia, somarDias, getHojeStr, parseExcelDate, calcularMediaProducao30DiasOficial, normalizarDataParaIso, calcularMapaPrevisoesFila } from '../calculations';
 import { 
   Plus, 
   Search, 
@@ -152,8 +152,8 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     // data/hora real de conclusão (concluidaEm), com a guia recém-concluída no topo (posição 1 da página 1).
     if (statusFilter === 'Concluído') {
       return [...list].sort((a, b) => {
-        const timeA = a.concluidaEm || (a.dataTermino ? `${a.dataTermino}T23:59:59` : '') || a.atualizadoEm || a.criadoEm || '';
-        const timeB = b.concluidaEm || (b.dataTermino ? `${b.dataTermino}T23:59:59` : '') || b.atualizadoEm || b.criadoEm || '';
+        const timeA = obterTimeConclusaoGuia(a);
+        const timeB = obterTimeConclusaoGuia(b);
         if (timeA !== timeB) {
           return timeB.localeCompare(timeA); // Mais recente primeiro
         }
@@ -182,8 +182,8 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         const normA = normalizarStatus(a.status);
         const normB = normalizarStatus(b.status);
         if (normA === 'Concluído' && normB === 'Concluído') {
-          const timeA = a.concluidaEm || (a.dataTermino ? `${a.dataTermino}T23:59:59` : '') || a.atualizadoEm || a.criadoEm || '';
-          const timeB = b.concluidaEm || (b.dataTermino ? `${b.dataTermino}T23:59:59` : '') || b.atualizadoEm || b.criadoEm || '';
+          const timeA = obterTimeConclusaoGuia(a);
+          const timeB = obterTimeConclusaoGuia(b);
           if (timeA !== timeB) {
             return timeB.localeCompare(timeA);
           }
@@ -411,7 +411,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         'Data de Envio': g.dataEnvio,
         'Data Início Processamento': g.dataInicioProcessamento || '',
         'Previsão de Término': (g.status === 'Concluído' ? (g.previsaoTermino || g.dataTermino || '') : (mapaPrevisoesFila.get(g.id) || g.previsaoTermino || '')),
-        'Data de Término': g.dataTermino || '',
+        'Data de Término': formatarTerminoGuia(g) !== '-' ? formatarTerminoGuia(g) : (g.dataTermino || ''),
         'Status': g.status,
         'Limpar Linha': g.necessarioLimparLinha ? 'SIM' : 'NÃO',
         'Observações': g.observacoes || ''
@@ -1112,19 +1112,21 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
 
                       {/* 9. Data Real de Término */}
                       <td className="py-3 px-3 text-center whitespace-nowrap font-mono border-r border-slate-100 dark:border-slate-800/60">
-                        {guia.concluidaEm ? (
-                          <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-200/60 dark:border-emerald-800/40" title={`Concluída em: ${formatarDataHoraBR(guia.concluidaEm)}`}>
-                            <CheckCircle2 size={12} className="shrink-0" />
-                            {formatarDataHoraBR(guia.concluidaEm)}
-                          </span>
-                        ) : guia.dataTermino ? (
-                          <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-200/60 dark:border-emerald-800/40">
-                            <CheckCircle2 size={12} className="shrink-0" />
-                            {formatarDataBr(guia.dataTermino, guia.numeroGuia)}
-                          </span>
-                        ) : (
-                          <span className="text-slate-400 dark:text-slate-600 font-medium">-</span>
-                        )}
+                        {(() => {
+                          const terminoTxt = formatarTerminoGuia(guia);
+                          if (!terminoTxt || terminoTxt === '-') {
+                            return <span className="text-slate-400 dark:text-slate-600 font-medium">-</span>;
+                          }
+                          return (
+                            <span 
+                              className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-200/60 dark:border-emerald-800/40" 
+                              title={`Concluída em: ${terminoTxt}`}
+                            >
+                              <CheckCircle2 size={12} className="shrink-0" />
+                              {terminoTxt}
+                            </span>
+                          );
+                        })()}
                       </td>
 
                       {/* 10. Status com Dropdown Rápido */}

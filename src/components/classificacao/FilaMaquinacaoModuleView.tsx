@@ -20,7 +20,7 @@ import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../services/firebaseConfig';
-import { getHojeStr, calcularPrevisaoTerminoAutomatica, calcularMetricasApontamentos, calcularMediaProducao30DiasOficial } from './calculations';
+import { getHojeStr, calcularPrevisaoTerminoAutomatica, calcularMetricasApontamentos, calcularMediaProducao30DiasOficial, sincronizarConclusaoGuia, normalizarDataParaIso } from './calculations';
 import { Layers } from 'lucide-react';
 
 const STORAGE_KEY_PRODUCAO = 'talos_rebeneficio_producao_v2';
@@ -231,12 +231,15 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
   const guias = useMemo<GuiaRebeneficio[]>(() => {
     const list = localGuias
       .filter(g => !isMockGuia(g))
-      .map(g => ({
-        ...g,
-        certificado: (g.certificado && g.certificado.trim() !== '' && g.certificado.trim().toLowerCase() !== 'convencional' && g.certificado.trim() !== '-')
-          ? g.certificado.trim()
-          : undefined
-      }));
+      .map(g => {
+        const synced = sincronizarConclusaoGuia(g);
+        return {
+          ...synced,
+          certificado: (synced.certificado && synced.certificado.trim() !== '' && synced.certificado.trim().toLowerCase() !== 'convencional' && synced.certificado.trim() !== '-')
+            ? synced.certificado.trim()
+            : undefined
+        };
+      });
 
     return [...list].sort((a, b) => {
       const ordA = typeof a.ordem === 'number' ? a.ordem : 999999;
@@ -568,12 +571,10 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     };
 
     if (finalGuia.status === 'Concluído') {
-      if (!finalGuia.concluidaEm) {
-        finalGuia.concluidaEm = new Date().toISOString();
-      }
-      if (!finalGuia.dataTermino) {
-        finalGuia.dataTermino = getHojeStr();
-      }
+      finalGuia = sincronizarConclusaoGuia(finalGuia);
+    } else {
+      finalGuia.concluidaEm = undefined;
+      finalGuia.dataTermino = undefined;
     }
 
     setLocalGuias(prev => prev.map(g => g.id === finalGuia.id ? finalGuia : g));
@@ -654,12 +655,25 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
 
     // Se mudou para Concluído: define dataTermino se não houver e carimba data/hora ISO da conclusão
     if (newStatus === 'Concluído') {
+      const hoje = getHojeStr();
+      const agoraIso = new Date().toISOString();
       if (!updatedDataTermino) {
-        updatedDataTermino = getHojeStr();
+        updatedDataTermino = hoje;
+        updatedConcluidaEm = agoraIso;
+      } else {
+        const dataIso = normalizarDataParaIso(updatedDataTermino, guiaAlvo.numeroGuia) || updatedDataTermino;
+        updatedDataTermino = dataIso;
+        if (updatedConcluidaEm && updatedConcluidaEm.includes('T')) {
+          const timePart = updatedConcluidaEm.split('T')[1];
+          updatedConcluidaEm = `${dataIso}T${timePart}`;
+        } else {
+          const timePart = agoraIso.split('T')[1];
+          updatedConcluidaEm = `${dataIso}T${timePart}`;
+        }
       }
-      updatedConcluidaEm = new Date().toISOString();
     } else {
       updatedConcluidaEm = undefined;
+      updatedDataTermino = undefined;
     }
 
     const updated: GuiaRebeneficio = {
