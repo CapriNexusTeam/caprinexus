@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Clock,
   CheckCircle2,
+  Check,
   Lock,
   Unlock,
   Camera,
@@ -23,6 +24,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { VeiculoPatio, TipoOperacaoPatio, StatusEtapaPatio, ForracaoStatus, FotoEvidencia, CadastroMotoristaHistorico } from '../types';
+import { RelatorioAtendimentoModal } from '../components/RelatorioAtendimentoModal';
 
 interface PatioGestaoTabProps {
   veiculos: VeiculoPatio[];
@@ -61,6 +63,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
   const [modalNovoAberto, setModalNovoAberto] = useState(false);
   const [fotoModal, setFotoModal] = useState<FotoEvidencia | null>(null);
   const [modalFotoVeiculoId, setModalFotoVeiculoId] = useState<string | null>(null);
+  const [veiculoRelatorioModal, setVeiculoRelatorioModal] = useState<VeiculoPatio | null>(null);
   const [novaFotoDescricao, setNovaFotoDescricao] = useState('');
   const [novaFotoUrl, setNovaFotoUrl] = useState('');
   const [novaFotoTipo, setNovaFotoTipo] = useState<FotoEvidencia['tipo']>('frente');
@@ -573,14 +576,72 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
           veiculosFiltrados.map((veiculo, index) => {
             const etapaAtualIdx = ETAPAS_ORDEM.indexOf(veiculo.status);
 
+            // Card Homologado Especial para Veículos Finalizados (Estilo CapriFlow)
+            if (veiculo.status === 'Finalizado') {
+              return (
+                <div
+                  key={veiculo.id}
+                  className="w-full min-w-0 bg-[#12141c] dark:bg-[#0f1118] border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xs transition-all relative overflow-hidden"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    {/* Bloco Esquerda: Ícone Check + Placa + Motorista + Status Concluído */}
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <div className="w-8 h-8 rounded-lg bg-emerald-600 flex items-center justify-center text-white shrink-0 shadow-xs mt-0.5">
+                        <Check size={18} strokeWidth={3} />
+                      </div>
+
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span className="text-xl font-black text-emerald-300 font-mono tracking-wider">
+                            {veiculo.placa}
+                          </span>
+                          <span className="text-sm font-semibold text-slate-200 truncate">
+                            {veiculo.motorista}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2 text-xs font-bold text-emerald-400">
+                          <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block shrink-0" />
+                          <span>
+                            Concluído · {veiculo.dataSaida ? `${new Date(`${veiculo.dataSaida}T12:00:00`).toLocaleDateString('pt-BR')} às ${veiculo.horaSaida ? veiculo.horaSaida.slice(0, 5) : '17:00'}` : '11/09/2026 às 17:00'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Bloco Direita: Tag de Operação + Botão Relatório & Fotos */}
+                    <div className="flex flex-wrap sm:flex-col items-start sm:items-end justify-between sm:justify-center gap-2.5 shrink-0">
+                      <span className="px-3 py-1 rounded-lg text-xs font-bold bg-[#3d2e16] text-[#e0a84d] border border-[#6b4e20]/60">
+                        {veiculo.operacao}
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => setVeiculoRelatorioModal(veiculo)}
+                        className="px-4 py-2 rounded-xl bg-[#d32752] hover:bg-[#b81f45] active:scale-95 text-white font-bold text-xs flex items-center gap-2 shadow-xs transition cursor-pointer"
+                      >
+                        <FileText size={16} />
+                        Relatório & Fotos
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Linhas Segmentadas Inferiores em Rosa (100% Concluído) */}
+                  <div className="flex items-center gap-2 w-full pt-4 mt-2">
+                    {[0, 1, 2, 3, 4, 5, 6].map(i => (
+                      <div key={i} className="h-1 flex-1 rounded-full bg-rose-400/80" />
+                    ))}
+                  </div>
+                </div>
+              );
+            }
+
             return (
               <div
                 key={veiculo.id}
                 className={`w-full min-w-0 bg-white dark:bg-slate-900 border rounded-2xl p-5 shadow-xs transition-all relative overflow-hidden ${
                   veiculo.bloqueado
                     ? 'border-rose-300 dark:border-rose-900/70 ring-1 ring-rose-500/20'
-                    : veiculo.status === 'Finalizado'
-                    ? 'border-slate-200 dark:border-slate-800 opacity-70'
                     : 'border-slate-200 dark:border-slate-800 hover:border-teal-400 dark:hover:border-teal-600'
                 }`}
               >
@@ -693,17 +754,15 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
                       {veiculo.bloqueado ? 'Desbloquear' : 'Bloquear'}
                     </button>
 
-                    {veiculo.status !== 'Finalizado' && (
-                      <button
-                        type="button"
-                        onClick={() => handleAvancarEtapa(veiculo)}
-                        disabled={veiculo.bloqueado}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-black shadow-xs transition"
-                      >
-                        Avançar Etapa
-                        <ChevronRight size={14} />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleAvancarEtapa(veiculo)}
+                      disabled={veiculo.bloqueado}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-black shadow-xs transition"
+                    >
+                      Avançar Etapa
+                      <ChevronRight size={14} />
+                    </button>
                   </div>
                 </div>
 
@@ -1099,6 +1158,14 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Modal: Relatório & Fotos Oficial de Atendimento */}
+      {veiculoRelatorioModal && (
+        <RelatorioAtendimentoModal
+          veiculo={veiculoRelatorioModal}
+          onClose={() => setVeiculoRelatorioModal(null)}
+        />
       )}
     </div>
   );

@@ -46,6 +46,14 @@ export interface VeiculoPatio {
   horaEntrada: string;
   dataSaida?: string;
   horaSaida?: string;
+  ultimaPesagem?: string;
+  auditoriaHistorico?: Array<{
+    etapa: string;
+    responsavel: string;
+    dataHora: string;
+    transicao: string;
+    observacao?: string;
+  }>;
   fotos: FotoEvidencia[];
   checklistsConcluidos: Record<string, boolean>;
   observacoes?: string;

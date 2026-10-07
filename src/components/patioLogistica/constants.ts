@@ -295,6 +295,50 @@ export const INITIAL_VEICULOS_PATIO_MOCK: VeiculoPatio[] = [
     checklistsConcluidos: {},
     observacoes: 'Aguardando vistoria externa de forração pela equipe da portaria.',
     criadoEm: new Date(Date.now() - 1800000).toISOString()
+  },
+  {
+    id: 'document-43e725ef-287c-4a28-8f61-5307ff92a896',
+    placa: 'TZT-6A62',
+    cavalo: 'Scania R500',
+    carreta: 'Porta-Contêiner 40 pés',
+    motorista: 'Erick Roberto De Andrade Dias',
+    cpf: '—',
+    whatsapp: '(14) 99182-7722',
+    transportadora: 'TOLIMAN',
+    origem: 'Armazém Ourinhos - Ourinhos/SP',
+    destino: 'Porto de Santos / Exportação',
+    operacao: 'Expedição Contêiner',
+    tipoCafe: 'Café Arábica Especial (Contêiner)',
+    forracao: 'Sim',
+    embarcadorExigeValidacao: true,
+    embarcadorAprovado: true,
+    doca: 'A definir',
+    status: 'Finalizado',
+    bloqueado: false,
+    ultimaPesagem: '19175 kg',
+    dataEntrada: '2026-09-11',
+    horaEntrada: '14:20',
+    dataSaida: '2026-09-11',
+    horaSaida: '17:00:09',
+    fotos: [],
+    checklistsConcluidos: {
+      portaria: true,
+      balanca: true,
+      armazem: true,
+      qualidade: true,
+      logistica: true
+    },
+    auditoriaHistorico: [
+      {
+        etapa: 'Logística',
+        responsavel: 'Luis Henrique dos Santos',
+        dataHora: '11/09/2026, 17:00:09',
+        transicao: 'CHECKLIST_DOCUMENTAL → FINALIZADO',
+        observacao: 'Checklist de embarque concluído por Luis Henrique dos Santos.'
+      }
+    ],
+    observacoes: 'Atendimento concluído com sucesso e lacre validado.',
+    criadoEm: '2026-09-11T14:20:00.000Z'
   }
 ];
 
