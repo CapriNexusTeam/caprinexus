@@ -13,7 +13,18 @@ export type NcAc2Department =
   | 'Financeiro'
   | 'Operações / Armazém';
 
-export type NcAc2Origin = 'Cliente' | 'Interno' | 'Fornecedor' | 'Auditoria';
+export type NcAc2Origin = 
+  | 'Interno'
+  | 'Cliente'
+  | 'Fornecedor'
+  | 'Auditoria'
+  | 'Processo de produção'
+  | 'Reclamação'
+  | 'Devolução'
+  | 'Matéria-prima'
+  | 'Insumo'
+  | 'Empresa/Parceiro'
+  | (string & {});
 
 export type NcAc2Severity = 'Baixa' | 'Média' | 'Alta' | 'Crítica';
 
@@ -23,7 +34,9 @@ export type NcAc2Disposicao =
   | 'Rejeitar'
   | 'Retornar ao fornecedor'
   | 'Não aplicável'
-  | 'Outros';
+  | 'Outro'
+  | 'Outros'
+  | (string & {});
 
 export type NcAc2WorkflowStage = 
   | 'aberto'
@@ -55,15 +68,19 @@ export interface NcAc2IshikawaData {
 // 2. FMEA
 export interface NcAc2FmeaItem {
   id: string;
+  processo?: string;
   modoFalha: string;
   efeitoPotencial: string;
   causaPotencial: string;
+  controlesExistentes?: string;
   severidade: number; // 1 - 10
   ocorrencia: number; // 1 - 10
   deteccao: number;   // 1 - 10
   rpn: number;        // S * O * D (1 - 1000)
   acaoRecomendada?: string;
   responsavel?: string;
+  prazo?: string;
+  status?: 'Não Iniciado' | 'Em Andamento' | 'Concluído';
 }
 
 // 3. PLANO DE AÇÃO 5W2H
@@ -123,16 +140,28 @@ export interface NcAc2Record {
   // Seção do Desvio
   descricaoDesvio: string;
   onde?: string;
+  localEspecifico?: string;
   quando?: string;
   quantidadeLoteAfetado?: string;
+  lote?: string;
+  quantidade?: string;
   acaoImediataContencao: string;
   responsavelInicial?: string;
   evidenciasAnexo?: string;
   prazoInicial?: string;
 
+  // Integração com Registro Patrimonial (Máquinas)
+  envolveMaquina?: boolean;
+  equipamentoId?: string;
+  equipamentoTag?: string;
+  equipamentoNome?: string;
+  tipoFalhaMaquina?: 'Mecânica' | 'Elétrica' | 'Operacional' | 'Outra';
+  descricaoFalhaMaquina?: string;
+
   // Disposição e Equipe
   disposicao?: NcAc2Disposicao;
   disposicaoOutros?: string;
+  disposicaoDescricaoOutro?: string;
   disposicaoResponsavel?: string;
   disposicaoData?: string;
   equipeEnvolvida?: NcAc2TeamMember[];
@@ -181,6 +210,8 @@ export interface NcAc2Setor {
   nome: string;
   ativo: boolean;
   descricao?: string;
+  locais?: string[];
+  localPadrao?: string;
   criadoEm: string;
   atualizadoEm?: string;
 }

@@ -1,8 +1,8 @@
 // src/components/nc_ac2/components/NcAc2NovaOcorrenciaModal.tsx
-// Modal de Abertura Ágil de Ocorrência (Não Conformidade / Ação Corretiva)
-// Design ultra-intuitivo em 30 segundos com opção integrada de gerar O.S. de Manutenção
+// Modal de Abertura Oficial e Integrada da NCAC 2 (Não Conformidade)
+// Totalmente integrado com Cadastros, Registro Patrimonial, O.S. e Lista Mestre
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   X, 
   AlertTriangle, 
@@ -20,16 +20,30 @@ import {
   Wrench,
   ChevronDown,
   ChevronUp,
-  Sparkles
+  Sparkles,
+  MapPin,
+  ExternalLink,
+  ArrowRight,
+  Cpu
 } from 'lucide-react';
 import { 
   NcAc2Record, 
   NcAc2Type, 
   NcAc2Severity, 
   NcAc2Origin,
-  NcAc2Setor
+  NcAc2Disposicao,
+  NcAc2Setor,
+  NcAc2NotificacaoItem
 } from '../../../types/ncAc2Types';
-import { loadStoredNcAc2Setores, addNcAc2Log, criarOsVinculadaNc } from '../../../services/ncAc2Data';
+import { 
+  loadStoredNcAc2Setores, 
+  addNcAc2Log, 
+  criarOsVinculadaNc, 
+  loadPatrimonioEquipamentos,
+  isValidEvidenceUrl,
+  saveStoredNcAc2Notificacoes,
+  loadStoredNcAc2Notificacoes
+} from '../../../services/ncAc2Data';
 
 interface NcAc2NovaOcorrenciaModalProps {
   isOpen: boolean;
@@ -42,6 +56,7 @@ interface NcAc2NovaOcorrenciaModalProps {
     role?: string;
   };
   totalExistingRecords?: number;
+  onNavigateAfterSave?: (tab: 'lista_mestre' | 'analises' | 'plano_5w2h', recordId: string) => void;
 }
 
 export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> = ({
@@ -50,43 +65,99 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   onSave,
   setores,
   currentUser,
-  totalExistingRecords = 0
+  totalExistingRecords = 0,
+  onNavigateAfterSave
 }) => {
   const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
   const hojeStr = new Date().toISOString().split('T')[0];
   const agoraStr = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
-  // Setores ativos para seleção (alimentados da aba Cadastros)
+  // 1. Setores obtidos dinamicamente da aba Cadastros (sem listas fixas)
   const setoresDisponiveis = useMemo(() => {
     const lista = setores && setores.length > 0 ? setores : loadStoredNcAc2Setores();
     const ativos = lista.filter(s => s.ativo);
-    return ativos.length > 0 ? ativos : [{ id: 'setor-padrao', nome: 'Geral', ativo: true, criadoEm: hojeStr }];
+    return ativos.length > 0 ? ativos : [{ id: 'setor-padrao', nome: 'Produção', ativo: true, criadoEm: hojeStr }];
   }, [setores, hojeStr]);
 
-  // Estados dos Campos Essenciais (Abertura Ágil)
+  // 2. Máquinas cadastradas no Registro Patrimonial (sem duplicar cadastros)
+  const equipamentosPatrimonio = useMemo(() => {
+    return loadPatrimonioEquipamentos();
+  }, []);
+
+  // --- ESTADOS DO FORMULÁRIO ---
   const [titulo, setTitulo] = useState('');
   const [descricaoDesvio, setDescricaoDesvio] = useState('');
-  const [departamento, setDepartamento] = useState<string>(() => setoresDisponiveis[0]?.nome || 'Qualidade');
+  const [departamento, setDepartamento] = useState<string>(() => setoresDisponiveis[0]?.nome || 'Produção');
+  const [localEspecifico, setLocalEspecifico] = useState<string>('');
   const [gravidade, setGravidade] = useState<NcAc2Severity>('Média');
-  const [tipo, setTipo] = useState<NcAc2Type>('NC/AC');
+  const [tipo, setTipo] = useState<NcAc2Type>('NC');
   const [responsavelInicial, setResponsavelInicial] = useState(currentUserName);
   const [prazoInicial, setPrazoInicial] = useState('');
-  const [evidenciasAnexo, setEvidenciasAnexo] = useState('');
 
-  // Integração Direta com Manutenção (O.S.)
-  const [gerarOsSimultanea, setGerarOsSimultanea] = useState(false);
-  const [equipamentoOs, setEquipamentoOs] = useState('');
+  // 1.2 Lote e Quantidade separados
+  const [lote, setLote] = useState('');
+  const [quantidade, setQuantidade] = useState('');
 
-  // Acordeão de Campos Complementares (Opcional)
-  const [showAvancado, setShowAvancado] = useState(false);
-  const [onde, setOnde] = useState('');
-  const [quantidadeLoteAfetado, setQuantidadeLoteAfetado] = useState('');
-  const [acaoImediataContencao, setAcaoImediataContencao] = useState('');
+  // 1.3 Ação imediata / Disposição de Contenção com seleção predefinida
+  const [disposicao, setDisposicao] = useState<NcAc2Disposicao>('Retrabalho');
+  const [disposicaoDescricaoOutro, setDisposicaoDescricaoOutro] = useState('');
+
+  // 1.4 Origem do Desvio consolidada
   const [origem, setOrigem] = useState<NcAc2Origin>('Interno');
   const [origemEmpresa, setOrigemEmpresa] = useState('');
 
+  // 1.5 Evidências e Fotos
+  const [evidenciasAnexo, setEvidenciasAnexo] = useState('');
+
+  // 2. Ocorrências envolvendo máquinas (Registro Patrimonial & O.S.)
+  const [envolveMaquina, setEnvolveMaquina] = useState(false);
+  const [selectedEquipamentoTag, setSelectedEquipamentoTag] = useState('');
+  const [tipoFalhaMaquina, setTipoFalhaMaquina] = useState<'Mecânica' | 'Elétrica' | 'Operacional' | 'Outra'>('Mecânica');
+  const [descricaoFalhaMaquina, setDescricaoFalhaMaquina] = useState('');
+  const [gerarOsSimultanea, setGerarOsSimultanea] = useState(false);
+
+  // Acordeão de campos complementares
+  const [showAvancado, setShowAvancado] = useState(true);
+
+  // Estados de controle e feedback
   const [erro, setErro] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [registroSucesso, setRegistroSucesso] = useState<{
+    numRegistro: string;
+    id: string;
+    osNumero?: string;
+  } | null>(null);
+
+  // Setor atual selecionado e seus locais correspondentes
+  const setorAtual = useMemo(() => {
+    return setoresDisponiveis.find(s => s.nome === departamento) || setoresDisponiveis[0];
+  }, [setoresDisponiveis, departamento]);
+
+  const locaisDoSetor = useMemo(() => {
+    return setorAtual?.locais || [];
+  }, [setorAtual]);
+
+  // Atualiza local padrão seguro quando troca de setor
+  useEffect(() => {
+    if (setorAtual?.localPadrao && (!localEspecifico || !locaisDoSetor.includes(localEspecifico))) {
+      setLocalEspecifico(setorAtual.localPadrao);
+    }
+  }, [departamento, setorAtual]);
+
+  // Atualiza dados da máquina selecionada
+  const maquinaSelecionada = useMemo(() => {
+    if (!selectedEquipamentoTag) return null;
+    return equipamentosPatrimonio.find(e => e.tag === selectedEquipamentoTag) || null;
+  }, [equipamentosPatrimonio, selectedEquipamentoTag]);
+
+  // Se selecionou uma máquina e não tinha local específico, preenche com a sala/área da máquina
+  useEffect(() => {
+    if (maquinaSelecionada) {
+      if (!localEspecifico && (maquinaSelecionada.room || maquinaSelecionada.macroArea)) {
+        setLocalEspecifico(maquinaSelecionada.room || maquinaSelecionada.macroArea || '');
+      }
+    }
+  }, [maquinaSelecionada]);
 
   if (!isOpen) return null;
 
@@ -95,423 +166,716 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     setErro(null);
 
     if (!titulo.trim() && !descricaoDesvio.trim()) {
-      setErro('Por favor, informe ao menos o título ou a descrição do desvio.');
+      setErro('Por favor, informe ao menos o título resumido ou a descrição do desvio.');
+      return;
+    }
+
+    if (disposicao === 'Outro' && !disposicaoDescricaoOutro.trim()) {
+      setErro('Por favor, descreva a medida adotada para a opção "Outro" na Ação Imediata/Disposição.');
+      return;
+    }
+
+    if (evidenciasAnexo.trim() && !isValidEvidenceUrl(evidenciasAnexo.trim())) {
+      setErro('O link de evidência deve ser uma URL web válida (iniciando por http://, https:// ou www).');
       return;
     }
 
     setIsSubmitting(true);
 
-    const nextSeq = totalExistingRecords + 1;
-    const numRegistro = `NC/AC-${new Date().getFullYear()}-${String(nextSeq).padStart(3, '0')}`;
-    const id = `ncac2-${Date.now()}`;
-    const nowIso = new Date().toISOString();
+    try {
+      const nextSeq = totalExistingRecords + 1;
+      const numRegistro = `NC/AC-${new Date().getFullYear()}-${String(nextSeq).padStart(3, '0')}`;
+      const id = `ncac2-${Date.now()}`;
+      const nowIso = new Date().toISOString();
 
-    const newRecord: NcAc2Record = {
-      id,
-      numRegistro,
-      titulo: titulo.trim() || `Não Conformidade ${numRegistro}`,
-      tipo,
-      dataAbertura: hojeStr,
-      emitente: currentUserName,
-      departamento: departamento || setoresDisponiveis[0]?.nome || 'Qualidade',
-      origem,
-      origemEmpresa: origemEmpresa.trim() || undefined,
-      gravidade,
-      descricaoDesvio: (descricaoDesvio.trim() || titulo.trim()),
-      onde: onde.trim() || (equipamentoOs.trim() || undefined),
-      quando: `${hojeStr} às ${agoraStr}`,
-      quantidadeLoteAfetado: quantidadeLoteAfetado.trim() || undefined,
-      acaoImediataContencao: acaoImediataContencao.trim(),
-      responsavelInicial: responsavelInicial.trim() || currentUserName,
-      evidenciasAnexo: evidenciasAnexo.trim() || undefined,
-      prazoInicial: prazoInicial || undefined,
-      disposicao: 'Retrabalho',
-      disposicaoResponsavel: responsavelInicial.trim() || currentUserName,
-      disposicaoData: hojeStr,
-      equipeEnvolvida: [
-        {
-          id: '1',
-          nome: currentUserName,
-          funcao: 'Emissor / Responsável Inicial',
-          departamento: departamento || 'Qualidade'
+      // Monta identificação da disposição
+      const acaoImediataTexto = disposicao === 'Outro' 
+        ? disposicaoDescricaoOutro.trim() 
+        : disposicao;
+
+      // Monta string combinada para lote/quantidade preservando compatibilidade
+      const loteQtdStr = [
+        lote.trim() ? `Lote: ${lote.trim()}` : null,
+        quantidade.trim() ? `Qtd: ${quantidade.trim()}` : null
+      ].filter(Boolean).join(' | ');
+
+      const newRecord: NcAc2Record = {
+        id,
+        numRegistro,
+        titulo: titulo.trim() || `Não Conformidade ${numRegistro}`,
+        tipo,
+        dataAbertura: hojeStr,
+        emitente: currentUserName,
+        departamento: departamento || setorAtual?.nome || 'Produção',
+        origem,
+        origemEmpresa: origemEmpresa.trim() || undefined,
+        gravidade,
+        descricaoDesvio: (descricaoDesvio.trim() || titulo.trim()),
+        onde: localEspecifico.trim() || (maquinaSelecionada ? `${maquinaSelecionada.tag} - ${maquinaSelecionada.description}` : undefined),
+        localEspecifico: localEspecifico.trim() || undefined,
+        quando: `${hojeStr} às ${agoraStr}`,
+        quantidadeLoteAfetado: loteQtdStr || undefined,
+        lote: lote.trim() || undefined,
+        quantidade: quantidade.trim() || undefined,
+        acaoImediataContencao: acaoImediataTexto,
+        responsavelInicial: responsavelInicial.trim() || currentUserName,
+        evidenciasAnexo: evidenciasAnexo.trim() || undefined,
+        prazoInicial: prazoInicial || undefined,
+        disposicao,
+        disposicaoOutros: disposicao === 'Outro' ? disposicaoDescricaoOutro.trim() : undefined,
+        disposicaoDescricaoOutro: disposicao === 'Outro' ? disposicaoDescricaoOutro.trim() : undefined,
+        disposicaoResponsavel: responsavelInicial.trim() || currentUserName,
+        disposicaoData: hojeStr,
+        
+        // Vínculo Patrimonial de Máquina
+        envolveMaquina,
+        equipamentoId: maquinaSelecionada?.id,
+        equipamentoTag: maquinaSelecionada?.tag,
+        equipamentoNome: maquinaSelecionada?.description,
+        tipoFalhaMaquina: envolveMaquina ? tipoFalhaMaquina : undefined,
+        descricaoFalhaMaquina: envolveMaquina ? (descricaoFalhaMaquina.trim() || descricaoDesvio.trim()) : undefined,
+
+        equipeEnvolvida: [
+          {
+            id: '1',
+            nome: currentUserName,
+            funcao: 'Emissor / Responsável Inicial',
+            departamento: departamento || 'Produção'
+          }
+        ],
+        ishikawa: {
+          metodo: [],
+          maquina: [],
+          maoDeObra: [],
+          material: [],
+          medicao: [],
+          meioAmbiente: [],
+          causaRaizConclusiva: '',
+          categoriaPrincipal: undefined
+        },
+        fmea: [],
+        planos5W2H: [],
+        eficacia: {
+          status: 'Pendente',
+          parecer: undefined
+        },
+        status: 'ABERTA',
+        workflowStage: 'aberto',
+        statusGeral: 'Aberto',
+        criadoEm: nowIso,
+        atualizadoEm: nowIso,
+        criadoPor: currentUserName
+      };
+
+      // Se marcou para gerar O.S. simultânea de manutenção
+      let numeroOsGerada: string | undefined = undefined;
+      if (envolveMaquina && gerarOsSimultanea && maquinaSelecionada) {
+        try {
+          const osRes = await criarOsVinculadaNc(
+            newRecord,
+            currentUserName,
+            descricaoFalhaMaquina.trim() || descricaoDesvio.trim(),
+            {
+              equipamentoId: maquinaSelecionada.id,
+              equipamentoTag: maquinaSelecionada.tag,
+              equipamentoNome: maquinaSelecionada.description,
+              tipoFalha: tipoFalhaMaquina
+            }
+          );
+          newRecord.osVinculadaId = osRes.id;
+          newRecord.osVinculadaNumero = osRes.numeroOSFormatado;
+          numeroOsGerada = osRes.numeroOSFormatado;
+        } catch (osErr) {
+          console.warn('Erro ao gerar O.S. vinculada:', osErr);
         }
-      ],
-      ishikawa: {
-        metodo: [],
-        maquina: [],
-        maoDeObra: [],
-        material: [],
-        medicao: [],
-        meioAmbiente: [],
-        causaRaizConclusiva: '',
-        categoriaPrincipal: undefined
-      },
-      fmea: [],
-      planos5W2H: [],
-      eficacia: {
-        status: 'Pendente',
-        parecer: undefined
-      },
-      status: 'ABERTA',
-      workflowStage: 'aberto',
-      statusGeral: 'Aberto',
-      criadoEm: nowIso,
-      atualizadoEm: nowIso,
-      criadoPor: currentUserName
-    };
-
-    // Se marcou para gerar O.S. simultânea de manutenção
-    if (gerarOsSimultanea) {
-      try {
-        const osRes = await criarOsVinculadaNc(
-          newRecord,
-          currentUserName,
-          equipamentoOs.trim() || undefined
-        );
-        newRecord.osVinculadaId = osRes.id;
-        newRecord.osVinculadaNumero = osRes.numeroOSFormatado;
-      } catch (osErr) {
-        console.warn('Não foi possível gerar a O.S. automática:', osErr);
       }
+
+      // 3. Persistência prévia garantida
+      onSave(newRecord);
+
+      // Notificação oficial no padrão da NCAC 2
+      const notif: NcAc2NotificacaoItem = {
+        id: `notif-${Date.now()}`,
+        tipo: 'NOVA_NC',
+        titulo: `Não Conformidade Registrada: ${numRegistro}`,
+        detalhes: `${newRecord.titulo} • Setor: ${newRecord.departamento}`,
+        subdetalhes: `Gravidade: ${newRecord.gravidade} | Emitente: ${currentUserName}${numeroOsGerada ? ` | O.S.: ${numeroOsGerada}` : ''}`,
+        dataHora: `${new Date().toLocaleDateString('pt-BR')} ${agoraStr}`,
+        timestamp: Date.now(),
+        lida: false,
+        registroId: newRecord.id,
+        targetTab: 'lista_mestre'
+      };
+      saveStoredNcAc2Notificacoes([notif, ...loadStoredNcAc2Notificacoes()]);
+
+      addNcAc2Log(
+        'Abertura de Ocorrência',
+        `Não Conformidade ${numRegistro} registrada com sucesso`,
+        `Título: "${newRecord.titulo}". Setor: ${newRecord.departamento}. Gravidade: ${newRecord.gravidade}.${numeroOsGerada ? ` O.S. vinculada: ${numeroOsGerada}.` : ''}`,
+        currentUserName,
+        newRecord.id
+      );
+
+      // Exibe a tela de confirmação de registro
+      setRegistroSucesso({
+        numRegistro,
+        id: newRecord.id,
+        osNumero: numeroOsGerada
+      });
+      setIsSubmitting(false);
+
+    } catch (saveError: any) {
+      console.error('Falha ao salvar Não Conformidade:', saveError);
+      setErro(saveError?.message || 'Falha ao registrar ocorrência. Os dados não foram persistidos.');
+      setIsSubmitting(false);
     }
-
-    onSave(newRecord);
-
-    setIsSubmitting(false);
-    onClose();
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-fadeIn overflow-y-auto">
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl max-w-3xl w-full my-6 overflow-hidden animate-scaleIn">
         
-        {/* Cabeçalho do Modal */}
-        <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-emerald-600/10 via-teal-600/5 to-transparent">
-          <div className="flex items-center space-x-3">
-            <div className="p-2.5 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/20">
-              <ShieldAlert className="w-5 h-5" />
+        {/* =================================================================== */}
+        {/* TELA DE CONFIRMAÇÃO DE REGISTRO REALIZADO COM SUCESSO (ITEM 3)     */}
+        {/* =================================================================== */}
+        {registroSucesso ? (
+          <div className="p-8 text-center space-y-6">
+            <div className="w-16 h-16 rounded-3xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 mx-auto flex items-center justify-center shadow-inner">
+              <CheckCircle2 className="w-10 h-10" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-black text-slate-900 dark:text-white">
-                  Abertura Rápida de Não Conformidade
-                </h3>
-                <span className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold px-2 py-0.5 rounded-full border border-emerald-500/20">
-                  Fluxo Ágil SGQ
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Preencha os dados essenciais em segundos. O sistema organiza e guia o fluxo.
+
+            <div className="space-y-2">
+              <span className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-3 py-1 rounded-full border border-emerald-500/20">
+                Registro Mestre Concluído
+              </span>
+              <h3 className="text-xl font-black text-slate-900 dark:text-white">
+                Não Conformidade registrada com sucesso.
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-300 max-w-md mx-auto">
+                A ocorrência foi persistida no sistema e já está disponível em todas as ferramentas da NCAC 2 Integrada.
               </p>
             </div>
-          </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Formulário Ágil */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto text-xs">
-          
-          {erro && (
-            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 flex items-center space-x-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>{erro}</span>
-            </div>
-          )}
-
-          {/* 1. Título do Desvio */}
-          <div>
-            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-              O que aconteceu? (Título Resumido do Desvio) *
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="Ex: Contaminação de lote por pó de café na Moega 03 ou Quebra de correia do elevador"
-              value={titulo}
-              onChange={(e) => setTitulo(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400"
-            />
-          </div>
-
-          {/* 2. Grid de Classificação Rápida */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            
-            {/* Setor */}
-            <div>
-              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Setor / Área Onde Ocorreu *
-              </label>
-              <select
-                value={departamento}
-                onChange={(e) => setDepartamento(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-emerald-700 dark:text-emerald-300"
-              >
-                {setoresDisponiveis.map(setor => (
-                  <option key={setor.id} value={setor.nome}>
-                    {setor.nome}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Gravidade */}
-            <div>
-              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Gravidade / Impacto *
-              </label>
-              <select
-                value={gravidade}
-                onChange={(e) => setGravidade(e.target.value as NcAc2Severity)}
-                className={`w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold ${
-                  gravidade === 'Crítica' ? 'text-rose-600' :
-                  gravidade === 'Alta' ? 'text-orange-600' :
-                  gravidade === 'Média' ? 'text-amber-600' : 'text-emerald-600'
-                }`}
-              >
-                <option value="Baixa">Baixa (Menor / Sem parada)</option>
-                <option value="Média">Média (Moderada)</option>
-                <option value="Alta">Alta (Impacto na operação)</option>
-                <option value="Crítica">Crítica (Interrupção / Risco)</option>
-              </select>
-            </div>
-
-            {/* Tipo */}
-            <div>
-              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Tipo de Registro
-              </label>
-              <select
-                value={tipo}
-                onChange={(e) => setTipo(e.target.value as NcAc2Type)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-medium"
-              >
-                <option value="NC/AC">NC/AC (Não Conformidade + Ação)</option>
-                <option value="NC">NC (Não Conformidade Simples)</option>
-                <option value="AC">AC (Ação Corretiva)</option>
-                <option value="OM">OM (Oportunidade Melhoria)</option>
-              </select>
-            </div>
-          </div>
-
-          {/* 3. Descrição Técnica Objetiva */}
-          <div>
-            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Descrição Detalhada do Desvio
-            </label>
-            <textarea
-              rows={3}
-              placeholder="Descreva de forma simples o desvio observado, sintomas, condições encontradas..."
-              value={descricaoDesvio}
-              onChange={(e) => setDescricaoDesvio(e.target.value)}
-              className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none resize-y"
-            />
-          </div>
-
-          {/* 4. Responsável e Prazo Inicial */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Responsável Inicial pela Condução
-              </label>
-              <input
-                type="text"
-                value={responsavelInicial}
-                onChange={(e) => setResponsavelInicial(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-medium"
-              />
-            </div>
-
-            <div>
-              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Prazo Inicial de Conclusão (Opcional)
-              </label>
-              <input
-                type="date"
-                value={prazoInicial}
-                onChange={(e) => setPrazoInicial(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-mono"
-              />
-            </div>
-          </div>
-
-          {/* 5. VÍNCULO DIRETO: GERAR ORDEM DE SERVIÇO DE MANUTENÇÃO */}
-          <div className={`p-3.5 rounded-2xl border transition-all ${
-            gerarOsSimultanea 
-              ? 'bg-sky-500/10 border-sky-500/30' 
-              : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800'
-          }`}>
-            <label className="flex items-center space-x-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={gerarOsSimultanea}
-                onChange={(e) => setGerarOsSimultanea(e.target.checked)}
-                className="w-4 h-4 rounded text-sky-600 focus:ring-sky-500 cursor-pointer"
-              />
-              <div className="flex items-center gap-2">
-                <Wrench className={`w-4 h-4 ${gerarOsSimultanea ? 'text-sky-600 dark:text-sky-400' : 'text-slate-400'}`} />
-                <span className="font-bold text-slate-900 dark:text-white">
-                  Envolve máquina / quebra mecânica ou elétrica? Gerar Ordem de Serviço (O.S.) automaticamente
-                </span>
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/60 max-w-md mx-auto text-xs space-y-2 text-left">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Identificador / Número:</span>
+                <strong className="font-mono text-sm text-emerald-600 dark:text-emerald-400">{registroSucesso.numRegistro}</strong>
               </div>
-            </label>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Setor:</span>
+                <strong className="text-slate-800 dark:text-slate-200">{departamento}</strong>
+              </div>
+              {localEspecifico && (
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Local Específico:</span>
+                  <strong className="text-slate-800 dark:text-slate-200">{localEspecifico}</strong>
+                </div>
+              )}
+              {registroSucesso.osNumero && (
+                <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-700">
+                  <span className="text-sky-600 dark:text-sky-400 font-bold flex items-center gap-1">
+                    <Wrench size={13} /> Ordem de Serviço Gerada:
+                  </span>
+                  <strong className="font-mono text-sky-600 dark:text-sky-400">{registroSucesso.osNumero}</strong>
+                </div>
+              )}
+            </div>
 
-            {gerarOsSimultanea && (
-              <div className="mt-3 pt-3 border-t border-sky-200 dark:border-sky-800/50 space-y-2 animate-fadeIn">
-                <label className="block font-bold text-sky-900 dark:text-sky-300 text-[11px]">
-                  Qual máquina ou equipamento requer manutenção?
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  if (onNavigateAfterSave) {
+                    onNavigateAfterSave('lista_mestre', registroSucesso.id);
+                  }
+                }}
+                className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <Layers className="w-4 h-4 text-emerald-600" />
+                <span>Ver na Lista Mestre</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  if (onNavigateAfterSave) {
+                    onNavigateAfterSave('analises', registroSucesso.id);
+                  }
+                }}
+                className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-emerald-600/20 transition cursor-pointer"
+              >
+                <span>Iniciar Análise 6M</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        ) : (
+          /* =================================================================== */
+          /* FORMULÁRIO DE REGISTRO DA NÃO CONFORMIDADE                          */
+          /* =================================================================== */
+          <>
+            {/* Cabeçalho do Modal */}
+            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-emerald-600/10 via-teal-600/5 to-transparent">
+              <div className="flex items-center space-x-3">
+                <div className="p-2.5 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/20">
+                  <ShieldAlert className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-base font-black text-slate-900 dark:text-white">
+                      Abertura de Não Conformidade
+                    </h3>
+                    <span className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold px-2 py-0.5 rounded-full border border-emerald-500/20">
+                      NCAC 2 Integrada
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Registro central único: integra Lista Mestre, 6M, Pareto, FMEA e 5W2H.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Formulário */}
+            <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto text-xs">
+              
+              {erro && (
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 flex items-center space-x-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{erro}</span>
+                </div>
+              )}
+
+              {/* 1. Título Resumido do Desvio */}
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Título Resumido da Ocorrência *
                 </label>
                 <input
                   type="text"
-                  placeholder="Ex: Elevador de Canecas 02, Moega 03, Fita Transportadora..."
-                  value={equipamentoOs}
-                  onChange={(e) => setEquipamentoOs(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-sky-300 dark:border-sky-800 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-sky-500 outline-none"
+                  required
+                  placeholder="Ex: Café contaminado por pó residual na moega"
+                  value={titulo}
+                  onChange={(e) => setTitulo(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400"
                 />
-                <p className="text-[10px] text-sky-600 dark:text-sky-400">
-                  ℹ️ Uma nova Ordem de Serviço será gerada e enviada para o módulo de Manutenção com vínculo automático a esta NC.
-                </p>
               </div>
-            )}
-          </div>
 
-          {/* 6. Evidência / Link de Anexo */}
-          <div>
-            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center space-x-1.5">
-              <Paperclip size={13} className="text-emerald-600" />
-              <span>Evidência / Foto / Link de Referência (Opcional)</span>
-            </label>
-            <input
-              type="text"
-              placeholder="Ex: Link da pasta de fotos no drive, laudo laboratorial ou documento..."
-              value={evidenciasAnexo}
-              onChange={(e) => setEvidenciasAnexo(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
-            />
-          </div>
-
-          {/* 7. Acordeão de Campos Complementares */}
-          <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setShowAvancado(!showAvancado)}
-              className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 text-left font-bold text-slate-600 dark:text-slate-300 flex items-center justify-between transition cursor-pointer"
-            >
-              <span className="flex items-center gap-1.5 text-xs">
-                <span>Campos Complementares (Lote, Onde, Contenção Imediata, Origem)</span>
-              </span>
-              {showAvancado ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-            </button>
-
-            {showAvancado && (
-              <div className="p-4 space-y-3 bg-white dark:bg-slate-900/60 border-t border-slate-200 dark:border-slate-800 animate-fadeIn">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">
-                      Lote ou Quantidade Afetada
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Ex: 50 sacas (Lote CE042)"
-                      value={quantidadeLoteAfetado}
-                      onChange={(e) => setQuantidadeLoteAfetado(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">
-                      Local Específico (Onde)
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Ex: Pátio de Descarga, Tulha 04..."
-                      value={onde}
-                      onChange={(e) => setOnde(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none"
-                    />
-                  </div>
+              {/* 1.1 Setor / Departamento & Local Específico do Sistema */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
+                    <Building2 size={13} className="text-emerald-600" />
+                    <span>Setor / Departamento (Cadastros) *</span>
+                  </label>
+                  <select
+                    value={departamento}
+                    onChange={(e) => setDepartamento(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-emerald-700 dark:text-emerald-300"
+                  >
+                    {setoresDisponiveis.map(setor => (
+                      <option key={setor.id} value={setor.nome}>
+                        {setor.nome}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">
-                    Ação Imediata / Disposição de Contenção
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
+                    <MapPin size={13} className="text-emerald-600" />
+                    <span>Local Específico (Cadastrado)</span>
                   </label>
-                  <textarea
-                    rows={2}
-                    placeholder="Qual medida imediata foi tomada para segregar ou conter o problema?"
-                    value={acaoImediataContencao}
-                    onChange={(e) => setAcaoImediataContencao(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none resize-y"
-                  />
+                  {locaisDoSetor.length > 0 ? (
+                    <div className="relative">
+                      <input
+                        type="text"
+                        list="locais-setor-list"
+                        placeholder="Selecione ou digite o local..."
+                        value={localEspecifico}
+                        onChange={(e) => setLocalEspecifico(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
+                      />
+                      <datalist id="locais-setor-list">
+                        {locaisDoSetor.map((loc, idx) => (
+                          <option key={idx} value={loc} />
+                        ))}
+                      </datalist>
+                    </div>
+                  ) : (
+                    <input
+                      type="text"
+                      placeholder="Ex: Pátio de Descarga, Tulha 04..."
+                      value={localEspecifico}
+                      onChange={(e) => setLocalEspecifico(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
+                    />
+                  )}
+                </div>
+              </div>
+
+              {/* Grid de Gravidade, Tipo de NC e Responsável */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {/* Gravidade */}
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Gravidade / Impacto *
+                  </label>
+                  <select
+                    value={gravidade}
+                    onChange={(e) => setGravidade(e.target.value as NcAc2Severity)}
+                    className={`w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold ${
+                      gravidade === 'Crítica' ? 'text-rose-600' :
+                      gravidade === 'Alta' ? 'text-orange-600' :
+                      gravidade === 'Média' ? 'text-amber-600' : 'text-emerald-600'
+                    }`}
+                  >
+                    <option value="Baixa">Baixa (Menor / Sem parada)</option>
+                    <option value="Média">Média (Moderada)</option>
+                    <option value="Alta">Alta (Impacto na operação)</option>
+                    <option value="Crítica">Crítica (Interrupção / Risco)</option>
+                  </select>
                 </div>
 
+                {/* Tipo de NC */}
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Tipo de Ocorrência
+                  </label>
+                  <select
+                    value={tipo}
+                    onChange={(e) => setTipo(e.target.value as NcAc2Type)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-medium"
+                  >
+                    <option value="NC">Não Conformidade (Registro Simples)</option>
+                    <option value="NC/AC">NC/AC (Não Conformidade + Ação)</option>
+                    <option value="AC">AC (Ação Corretiva)</option>
+                    <option value="OM">OM (Oportunidade de Melhoria)</option>
+                  </select>
+                </div>
+
+                {/* Responsável pela Condução */}
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
+                    <User size={13} className="text-emerald-600" />
+                    <span>Responsável pela Condução</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={responsavelInicial}
+                    onChange={(e) => setResponsavelInicial(e.target.value)}
+                    placeholder="Usuário logado"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-medium"
+                  />
+                </div>
+              </div>
+
+              {/* Descrição Detalhada do Desvio */}
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Descrição do Desvio Observado
+                </label>
+                <textarea
+                  rows={3}
+                  placeholder="Descreva detalhadamente a não conformidade, sintomas constatados e impacto inicial..."
+                  value={descricaoDesvio}
+                  onChange={(e) => setDescricaoDesvio(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none resize-y"
+                />
+              </div>
+
+              {/* 1.3 Ação Imediata / Disposição de Contenção (Lista Seletiva + Outro) */}
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">
-                      Origem do Desvio
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Ação Imediata / Disposição da Contenção *
                     </label>
                     <select
-                      value={origem}
-                      onChange={(e) => setOrigem(e.target.value as NcAc2Origin)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none"
+                      value={disposicao}
+                      onChange={(e) => setDisposicao(e.target.value as NcAc2Disposicao)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-slate-800 dark:text-slate-200"
                     >
-                      <option value="Interno">Interno (Processo/Produção)</option>
-                      <option value="Cliente">Cliente (Reclamação/Devolução)</option>
-                      <option value="Fornecedor">Fornecedor (Matéria-prima/Insumo)</option>
-                      <option value="Auditoria">Auditoria (Interna/Certificadora)</option>
+                      <option value="Utilizar como está">Utilizar como está</option>
+                      <option value="Retrabalho">Retrabalho</option>
+                      <option value="Rejeitar">Rejeitar</option>
+                      <option value="Retornar ao fornecedor">Retornar ao fornecedor</option>
+                      <option value="Não aplicável">Não aplicável</option>
+                      <option value="Outro">Outro (especificar)</option>
                     </select>
                   </div>
 
                   <div>
-                    <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">
-                      Empresa / Fornecedor Parceiro
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Prazo Inicial de Conclusão (Opcional)
                     </label>
                     <input
-                      type="text"
-                      placeholder="Ex: Transportadora XYZ, Produtor..."
-                      value={origemEmpresa}
-                      onChange={(e) => setOrigemEmpresa(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none"
+                      type="date"
+                      value={prazoInicial}
+                      onChange={(e) => setPrazoInicial(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-mono"
                     />
                   </div>
                 </div>
+
+                {disposicao === 'Outro' && (
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-700 animate-fadeIn">
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Descreva a Medida de Contenção Adotada *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Especifique a medida de contenção..."
+                      value={disposicaoDescricaoOutro}
+                      onChange={(e) => setDisposicaoDescricaoOutro(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
+                    />
+                  </div>
+                )}
               </div>
-            )}
-          </div>
 
-          {/* Rodapé com Botões */}
-          <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
-            <div className="text-[11px] text-slate-400 hidden sm:block">
-              Emitente: <strong className="text-slate-700 dark:text-slate-300">{currentUserName}</strong>
-            </div>
+              {/* 2. OCORRÊNCIAS ENVOLVENDO MÁQUINAS (INTEGRAÇÃO COM REGISTRO PATRIMONIAL & O.S.) */}
+              <div className={`p-4 rounded-2xl border transition-all ${
+                envolveMaquina 
+                  ? 'bg-sky-500/10 border-sky-500/40' 
+                  : 'bg-slate-50 dark:bg-slate-800/30 border-slate-200 dark:border-slate-800'
+              }`}>
+                <label className="flex items-center space-x-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={envolveMaquina}
+                    onChange={(e) => {
+                      setEnvolveMaquina(e.target.checked);
+                      if (e.target.checked && !gerarOsSimultanea) {
+                        setGerarOsSimultanea(true);
+                      }
+                    }}
+                    className="w-4 h-4 rounded text-sky-600 focus:ring-sky-500 cursor-pointer"
+                  />
+                  <div className="flex items-center gap-2">
+                    <Wrench className={`w-4 h-4 ${envolveMaquina ? 'text-sky-600 dark:text-sky-400' : 'text-slate-400'}`} />
+                    <span className="font-bold text-slate-900 dark:text-white">
+                      A ocorrência envolve máquina ou equipamento cadastrado?
+                    </span>
+                  </div>
+                </label>
 
-            <div className="flex items-center space-x-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold transition cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold shadow-lg shadow-emerald-500/20 flex items-center space-x-2 transition disabled:opacity-50 cursor-pointer"
-              >
-                <Send className="w-4 h-4" />
-                <span>{isSubmitting ? 'Registrando...' : 'Registrar Ocorrência'}</span>
-              </button>
-            </div>
-          </div>
+                {envolveMaquina && (
+                  <div className="mt-3 pt-3 border-t border-sky-200 dark:border-sky-800/60 space-y-3 animate-fadeIn">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-bold text-sky-950 dark:text-sky-200 text-[11px] mb-1">
+                          Equipamento no Registro Patrimonial *
+                        </label>
+                        <select
+                          value={selectedEquipamentoTag}
+                          onChange={(e) => setSelectedEquipamentoTag(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-sky-300 dark:border-sky-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-sky-500 outline-none font-semibold text-slate-800 dark:text-slate-200"
+                        >
+                          <option value="">Selecione o equipamento...</option>
+                          {equipamentosPatrimonio.map(eq => (
+                            <option key={eq.id} value={eq.tag}>
+                              [{eq.tag}] {eq.description} {eq.room ? `(${eq.room})` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-        </form>
+                      <div>
+                        <label className="block font-bold text-sky-950 dark:text-sky-200 text-[11px] mb-1">
+                          Tipo de Falha / Quebra
+                        </label>
+                        <select
+                          value={tipoFalhaMaquina}
+                          onChange={(e) => setTipoFalhaMaquina(e.target.value as any)}
+                          className="w-full px-3 py-2 rounded-xl border border-sky-300 dark:border-sky-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-sky-500 outline-none font-semibold text-slate-800 dark:text-slate-200"
+                        >
+                          <option value="Mecânica">Quebra Mecânica</option>
+                          <option value="Elétrica">Falha Elétrica</option>
+                          <option value="Operacional">Falha Operacional</option>
+                          <option value="Outra">Outra</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block font-bold text-sky-950 dark:text-sky-200 text-[11px] mb-1">
+                        Descrição do Problema na Máquina
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Ex: Travamento da correia transportadora, queima de sensor, folga de eixo..."
+                        value={descricaoFalhaMaquina}
+                        onChange={(e) => setDescricaoFalhaMaquina(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-sky-300 dark:border-sky-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-sky-500 outline-none"
+                      />
+                    </div>
+
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900/80 border border-sky-200 dark:border-sky-800 flex items-center justify-between">
+                      <label className="flex items-center space-x-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={gerarOsSimultanea}
+                          onChange={(e) => setGerarOsSimultanea(e.target.checked)}
+                          className="w-4 h-4 rounded text-sky-600 focus:ring-sky-500 cursor-pointer"
+                        />
+                        <span className="text-xs font-bold text-sky-900 dark:text-sky-300">
+                          Gerar Ordem de Serviço (O.S.) vinculada automaticamente no CMMS
+                        </span>
+                      </label>
+                      <span className="text-[10px] text-sky-600 dark:text-sky-400 font-mono">
+                        Vínculo bidirecional NC ↔ Equipamento ↔ O.S.
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* 1.2 e 1.4 CAMPOS COMPLEMENTARES (LOTE, QUANTIDADE, ORIGEM, EVIDÊNCIAS) */}
+              <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowAvancado(!showAvancado)}
+                  className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 text-left font-bold text-slate-600 dark:text-slate-300 flex items-center justify-between transition cursor-pointer"
+                >
+                  <span className="flex items-center gap-1.5 text-xs">
+                    <Sparkles size={14} className="text-emerald-600" />
+                    <span>Lote, Quantidade, Origem e Evidências</span>
+                  </span>
+                  {showAvancado ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                </button>
+
+                {showAvancado && (
+                  <div className="p-4 space-y-3 bg-white dark:bg-slate-900/60 border-t border-slate-200 dark:border-slate-800 animate-fadeIn">
+                    
+                    {/* 1.2 Lote e Quantidade */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">
+                          Lote Afetado
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Ex: CE042, L-2026-08..."
+                          value={lote}
+                          onChange={(e) => setLote(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">
+                          Quantidade Afetada
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Ex: 50 sacas, 3.000 kg, 2 pallets..."
+                          value={quantidade}
+                          onChange={(e) => setQuantidade(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 1.4 Origem do Desvio Industrial */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">
+                          Origem do Desvio
+                        </label>
+                        <select
+                          value={origem}
+                          onChange={(e) => setOrigem(e.target.value as NcAc2Origin)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none font-semibold text-slate-800 dark:text-slate-200"
+                        >
+                          <option value="Interno">Interno</option>
+                          <option value="Cliente">Cliente</option>
+                          <option value="Fornecedor">Fornecedor</option>
+                          <option value="Auditoria">Auditoria</option>
+                          <option value="Processo de produção">Processo de produção</option>
+                          <option value="Reclamação">Reclamação</option>
+                          <option value="Devolução">Devolução</option>
+                          <option value="Matéria-prima">Matéria-prima</option>
+                          <option value="Insumo">Insumo</option>
+                          <option value="Empresa/Parceiro">Empresa/Parceiro</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">
+                          Empresa / Fornecedor / Parceiro Envolvido
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Ex: Cooperativa Sul, Transportadora..."
+                          value={origemEmpresa}
+                          onChange={(e) => setOrigemEmpresa(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 1.5 Evidências e Fotos */}
+                    <div>
+                      <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1 flex items-center space-x-1.5">
+                        <Paperclip size={13} className="text-emerald-600" />
+                        <span>Link de Evidências / Fotos / Documento (Google Drive, SharePoint, etc.)</span>
+                      </label>
+                      <input
+                        type="url"
+                        placeholder="Ex: https://drive.google.com/drive/folders/... ou link da foto"
+                        value={evidenciasAnexo}
+                        onChange={(e) => setEvidenciasAnexo(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
+                      />
+                      <p className="text-[10px] text-slate-400 mt-1">
+                        ℹ️ Após salvar, o sistema exibirá uma identificação curta clicável ("Ver evidências 🔗").
+                      </p>
+                    </div>
+
+                  </div>
+                )}
+              </div>
+
+              {/* Rodapé com Informação do Emitente e Botões */}
+              <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
+                <div className="text-[11px] text-slate-400 hidden sm:block">
+                  Emitente / Registrado por: <strong className="text-slate-700 dark:text-slate-300">{currentUserName}</strong>
+                </div>
+
+                <div className="flex items-center space-x-2">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold transition cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold shadow-lg shadow-emerald-500/20 flex items-center space-x-2 transition disabled:opacity-50 cursor-pointer"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>{isSubmitting ? 'Registrando...' : 'Registrar Ocorrência'}</span>
+                  </button>
+                </div>
+              </div>
+
+            </form>
+          </>
+        )}
 
       </div>
     </div>

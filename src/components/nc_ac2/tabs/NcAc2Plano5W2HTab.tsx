@@ -525,8 +525,8 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                   {activeRecord.status || 'ABERTA'}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                <strong>Causa Raiz Conclusiva:</strong> {activeRecord.ishikawa?.causaRaizConclusiva || 'Ainda não definida no 6M'}
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 line-clamp-1">
+                <strong>Desvio:</strong> {activeRecord.descricaoDesvio}
               </p>
             </div>
 
@@ -549,7 +549,68 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between text-xs text-slate-500 gap-2">
+          {/* CARD DO STATUS DA ANÁLISE DE CAUSA RAIZ */}
+          {activeRecord.ishikawa?.causaRaizConclusiva ? (
+            <div className="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="space-y-0.5">
+                <span className="text-[10px] uppercase font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+                  <CheckCircle2 size={12} /> Causa Raiz Conclusiva Identificada ({activeRecord.ishikawa.categoriaPrincipal || '6M'})
+                </span>
+                <p className="font-bold text-slate-800 dark:text-slate-200">
+                  "{activeRecord.ishikawa.causaRaizConclusiva}"
+                </p>
+              </div>
+              <div className="flex items-center space-x-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleOpenNewActionModal}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1 shadow-sm transition cursor-pointer"
+                >
+                  <Plus size={13} />
+                  <span>Criar Ação para esta Causa</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('analises')}
+                  className="px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 font-semibold text-xs flex items-center gap-1 transition cursor-pointer"
+                >
+                  <span>Revisar Análise 6M</span>
+                  <ArrowRight size={12} />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="space-y-0.5">
+                <span className="text-[10px] uppercase font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1">
+                  <Clock size={12} /> Investigação de Causa (6M) em Andamento
+                </span>
+                <p className="text-slate-600 dark:text-slate-300">
+                  A causa raiz ainda não foi concluída. Você pode registrar ações imediatas ou investigar o diagrama 6M.
+                </p>
+              </div>
+              <div className="flex items-center space-x-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('analises')}
+                  className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center gap-1 shadow-sm transition cursor-pointer"
+                >
+                  <span>Ir para Análise 6M</span>
+                  <ArrowRight size={12} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenNewActionModal}
+                  className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold text-xs flex items-center gap-1 transition cursor-pointer"
+                >
+                  <Plus size={13} />
+                  <span>Ação Imediata</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between text-xs text-slate-500 gap-2 pt-1">
             <span>Setor Responsável: <strong>{activeRecord.departamento}</strong></span>
             <span>Gravidade: <strong>{activeRecord.gravidade}</strong></span>
             <span>Orçamento Total Previsto: <strong>R$ {contadoresNC.custoTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></span>
@@ -558,7 +619,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
               onClick={() => onNavigateTab('analises')}
               className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline flex items-center space-x-1"
             >
-              <span>Ver Análises 6M / FMEA</span>
+              <span>Ver Matriz FMEA / Pareto</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>

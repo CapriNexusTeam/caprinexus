@@ -21,6 +21,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { NcAc2Record } from '../../../types/ncAc2Types';
+import { isValidEvidenceUrl, formatEvidenceUrl } from '../../../services/ncAc2Data';
 
 interface NcAc2DossieModalProps {
   isOpen: boolean;
@@ -186,7 +187,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
                   <span className="text-slate-400 block text-[10px] font-bold uppercase">Onde Ocorreu</span>
-                  <span className="font-semibold">{record.onde || 'Não especificado'}</span>
+                  <span className="font-semibold">{record.onde || (record.localEspecifico ? `${record.departamento} - ${record.localEspecifico}` : record.departamento) || 'Não especificado'}</span>
                 </div>
                 <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
                   <span className="text-slate-400 block text-[10px] font-bold uppercase">Quando Ocorreu</span>
@@ -194,24 +195,44 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                 </div>
                 <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
                   <span className="text-slate-400 block text-[10px] font-bold uppercase">Lote / Quantidade</span>
-                  <span className="font-semibold">{record.quantidadeLoteAfetado || 'Não aplicável'}</span>
+                  <span className="font-semibold">
+                    {record.lote ? `Lote: ${record.lote}` : ''} {record.quantidade ? `(Qtd: ${record.quantidade})` : ''} 
+                    {!record.lote && !record.quantidade ? (record.quantidadeLoteAfetado || 'Não aplicável') : ''}
+                  </span>
                 </div>
               </div>
 
               {record.acaoImediataContencao && (
                 <div className="p-3.5 rounded-xl bg-blue-500/5 border border-blue-500/20">
                   <span className="font-bold text-blue-700 dark:text-blue-300 block mb-1">
-                    Ação Imediata de Contenção Adotada:
+                    Ação Imediata de Contenção Adotada ({record.disposicao || 'Ação'}):
                   </span>
                   <p className="text-slate-800 dark:text-slate-200 leading-relaxed">
                     {record.acaoImediataContencao}
                   </p>
+                  {record.disposicaoDescricaoOutro && (
+                    <p className="text-slate-600 dark:text-slate-400 text-[11px] mt-1 italic">
+                      Outro detalhe: {record.disposicaoDescricaoOutro}
+                    </p>
+                  )}
                 </div>
               )}
 
               {record.evidenciasAnexo && (
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                  <strong>Evidências / Anexos:</strong> {record.evidenciasAnexo}
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                  <strong>Evidências / Anexos:</strong>
+                  {isValidEvidenceUrl(record.evidenciasAnexo) ? (
+                    <a
+                      href={formatEvidenceUrl(record.evidenciasAnexo)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+                    >
+                      Ver evidências 🔗
+                    </a>
+                  ) : (
+                    <span>{record.evidenciasAnexo}</span>
+                  )}
                 </div>
               )}
             </div>
@@ -268,22 +289,38 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
             </div>
           </div>
 
-          {/* Vínculo com Manutenção (O.S.) */}
-          {record.osVinculadaNumero && (
-            <div className="p-3.5 rounded-xl bg-sky-500/10 border border-sky-500/30 flex items-center justify-between text-xs">
-              <div className="flex items-center space-x-2.5">
-                <Wrench className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+          {/* Vínculo com Manutenção (O.S.) e Equipamento */}
+          {(record.osVinculadaNumero || record.equipamentoTag || record.envolveMaquina) && (
+            <div className="p-3.5 rounded-xl bg-sky-500/10 border border-sky-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="flex items-start sm:items-center space-x-2.5">
+                <Wrench className="w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5 sm:mt-0" />
                 <div>
-                  <span className="font-bold text-sky-900 dark:text-sky-200">
-                    Ordem de Serviço de Manutenção Vinculada:
-                  </span>
-                  <span className="font-mono font-black ml-1.5 text-sky-700 dark:text-sky-300">
-                    {record.osVinculadaNumero}
-                  </span>
+                  <div className="font-bold text-sky-900 dark:text-sky-200 flex items-center gap-2 flex-wrap">
+                    {record.equipamentoTag && (
+                      <span className="font-mono bg-sky-200/60 dark:bg-sky-900/60 text-sky-900 dark:text-sky-200 px-2 py-0.5 rounded">
+                        Máquina: {record.equipamentoTag} {record.equipamentoNome ? `• ${record.equipamentoNome}` : ''}
+                      </span>
+                    )}
+                    {record.tipoFalhaMaquina && (
+                      <span className="text-[10px] bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200 px-1.5 py-0.5 rounded">
+                        Falha {record.tipoFalhaMaquina}
+                      </span>
+                    )}
+                    {record.osVinculadaNumero && (
+                      <span>
+                        Ordem de Serviço: <span className="font-mono font-black text-sky-700 dark:text-sky-300">{record.osVinculadaNumero}</span>
+                      </span>
+                    )}
+                  </div>
+                  {record.descricaoFalhaMaquina && (
+                    <p className="text-[11px] text-sky-800 dark:text-sky-300 mt-1 italic">
+                      {record.descricaoFalhaMaquina}
+                    </p>
+                  )}
                 </div>
               </div>
-              <span className="text-[10px] text-sky-600 dark:text-sky-400 font-bold uppercase bg-sky-500/20 px-2 py-0.5 rounded">
-                Módulo Manutenção Conectado
+              <span className="text-[10px] text-sky-600 dark:text-sky-400 font-bold uppercase bg-sky-500/20 px-2 py-0.5 rounded self-start sm:self-center shrink-0">
+                Manutenção Conectada
               </span>
             </div>
           )}

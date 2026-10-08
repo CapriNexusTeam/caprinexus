@@ -193,27 +193,63 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
 
   const handleAddCause = (category: MType) => {
     const text = newCauseInputs[category].trim();
-    if (!text) return;
-    setIshikawaState(prev => ({
-      ...prev,
-      [category]: [...prev[category], text]
-    }));
+    if (!text || !activeRecord) return;
+    const updatedIshikawa: NcAc2IshikawaData = {
+      ...ishikawaState,
+      [category]: [...(ishikawaState[category] || []), text]
+    };
+    setIshikawaState(updatedIshikawa);
     setNewCauseInputs(prev => ({ ...prev, [category]: '' }));
+
+    // Persistência imediata vinculada à NC ativa
+    const updatedRecord: NcAc2Record = {
+      ...activeRecord,
+      ishikawa: updatedIshikawa,
+      status: activeRecord.status === 'ABERTA' ? 'EM ANÁLISE' : activeRecord.status,
+      workflowStage: activeRecord.workflowStage === 'aberto' ? 'analise_causa' : activeRecord.workflowStage,
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+    onSaveRecord(updatedRecord);
   };
 
   const handleRemoveCause = (category: MType, index: number) => {
-    setIshikawaState(prev => ({
-      ...prev,
-      [category]: prev[category].filter((_, idx) => idx !== index)
-    }));
+    if (!activeRecord) return;
+    const updatedIshikawa: NcAc2IshikawaData = {
+      ...ishikawaState,
+      [category]: (ishikawaState[category] || []).filter((_, idx) => idx !== index)
+    };
+    setIshikawaState(updatedIshikawa);
+
+    const updatedRecord: NcAc2Record = {
+      ...activeRecord,
+      ishikawa: updatedIshikawa,
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+    onSaveRecord(updatedRecord);
   };
 
   const handleSetCausaRaiz = (categoryLabel: any, causeText: string) => {
-    setIshikawaState(prev => ({
-      ...prev,
+    if (!activeRecord) return;
+    const updatedIshikawa: NcAc2IshikawaData = {
+      ...ishikawaState,
       categoriaPrincipal: categoryLabel,
       causaRaizConclusiva: causeText
-    }));
+    };
+    setIshikawaState(updatedIshikawa);
+
+    const updatedRecord: NcAc2Record = {
+      ...activeRecord,
+      ishikawa: updatedIshikawa,
+      status: activeRecord.status === 'ABERTA' ? 'EM ANÁLISE' : activeRecord.status,
+      workflowStage: activeRecord.workflowStage === 'aberto' ? 'analise_causa' : activeRecord.workflowStage,
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+    onSaveRecord(updatedRecord);
+    setSaveSuccessMsg(`Causa Raiz eleita: "${causeText}" (${categoryLabel})`);
+    setTimeout(() => setSaveSuccessMsg(null), 3000);
   };
 
   const handleSaveIshikawa = () => {
@@ -231,7 +267,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     onSaveRecord(updatedRecord);
     addNcAc2Log(
       'Análise de Causa (6M)',
-      `Ishikawa atualizado para ${activeRecord.numRegistro}`,
+      `Ishikawa salvo para ${activeRecord.numRegistro}`,
       `Causa raiz conclusiva: "${ishikawaState.causaRaizConclusiva || 'Não especificada'}" (Categoria: ${ishikawaState.categoriaPrincipal || 'Geral'}).`,
       currentUserName,
       activeRecord.id
@@ -333,7 +369,8 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
       'Mão de Obra': { total: 0, ncs: [] },
       'Material': { total: 0, ncs: [] },
       'Medição': { total: 0, ncs: [] },
-      'Meio Ambiente': { total: 0, ncs: [] }
+      'Meio Ambiente': { total: 0, ncs: [] },
+      'Sem classificação': { total: 0, ncs: [] }
     };
 
     const filteredRecords = records.filter(r => {
@@ -344,34 +381,50 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
 
     filteredRecords.forEach(r => {
       const ishi = r.ishikawa;
-      if (!ishi) return;
+      let teveClassificacao = false;
 
-      const addCategoryOccurrences = (catName: string, items?: string[]) => {
-        if (items && items.length > 0) {
-          counts[catName].total += items.length;
-          if (!counts[catName].ncs.some(x => x.id === r.id)) {
-            counts[catName].ncs.push(r);
+      if (ishi) {
+        const addCategoryOccurrences = (catName: string, items?: string[]) => {
+          if (items && items.length > 0) {
+            counts[catName].total += items.length;
+            teveClassificacao = true;
+            if (!counts[catName].ncs.some(x => x.id === r.id)) {
+              counts[catName].ncs.push(r);
+            }
+          }
+        };
+
+        addCategoryOccurrences('Método', ishi.metodo);
+        addCategoryOccurrences('Máquina', ishi.maquina);
+        addCategoryOccurrences('Mão de Obra', ishi.maoDeObra);
+        addCategoryOccurrences('Material', ishi.material);
+        addCategoryOccurrences('Medição', ishi.medicao);
+        addCategoryOccurrences('Meio Ambiente', ishi.meioAmbiente);
+
+        // Causa raiz identificada confere peso adicional de 2 ocorrências
+        if (ishi.categoriaPrincipal && counts[ishi.categoriaPrincipal]) {
+          counts[ishi.categoriaPrincipal].total += 2;
+          teveClassificacao = true;
+          if (!counts[ishi.categoriaPrincipal].ncs.some(x => x.id === r.id)) {
+            counts[ishi.categoriaPrincipal].ncs.push(r);
           }
         }
-      };
+      }
 
-      addCategoryOccurrences('Método', ishi.metodo);
-      addCategoryOccurrences('Máquina', ishi.maquina);
-      addCategoryOccurrences('Mão de Obra', ishi.maoDeObra);
-      addCategoryOccurrences('Material', ishi.material);
-      addCategoryOccurrences('Medição', ishi.medicao);
-      addCategoryOccurrences('Meio Ambiente', ishi.meioAmbiente);
-
-      // Causa raiz identificada confere peso adicional de 2 ocorrências
-      if (ishi.categoriaPrincipal && counts[ishi.categoriaPrincipal]) {
-        counts[ishi.categoriaPrincipal].total += 2;
-        if (!counts[ishi.categoriaPrincipal].ncs.some(x => x.id === r.id)) {
-          counts[ishi.categoriaPrincipal].ncs.push(r);
+      // Se a ocorrência ainda não possui causas registradas no 6M, contabiliza como "Sem classificação"
+      if (!teveClassificacao) {
+        counts['Sem classificação'].total += 1;
+        if (!counts['Sem classificação'].ncs.some(x => x.id === r.id)) {
+          counts['Sem classificação'].ncs.push(r);
         }
       }
     });
 
-    const sorted = Object.entries(counts)
+    // Exibe apenas categorias que possuem ocorrências (> 0), ou as categorias padrão
+    const comOcorrencias = Object.entries(counts).filter(([_, info]) => info.total > 0);
+    const entradas = comOcorrencias.length > 0 ? comOcorrencias : Object.entries(counts).filter(([cat]) => cat !== 'Sem classificação');
+
+    const sorted = entradas
       .map(([categoria, info]) => ({
         categoria,
         ocorrencias: info.total,
@@ -409,15 +462,19 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
   const [isFmeaModalOpen, setIsFmeaModalOpen] = useState(false);
   const [editingFmeaId, setEditingFmeaId] = useState<string | null>(null);
 
-  // Form de FMEA
+  // Form de FMEA com todos os campos solicitados (Item 7)
+  const [fmeaProcesso, setFmeaProcesso] = useState('');
   const [fmeaModoFalha, setFmeaModoFalha] = useState('');
   const [fmeaEfeito, setFmeaEfeito] = useState('');
   const [fmeaCausa, setFmeaCausa] = useState('');
+  const [fmeaControles, setFmeaControles] = useState('');
   const [fmeaSeveridade, setFmeaSeveridade] = useState<number>(7);
   const [fmeaOcorrencia, setFmeaOcorrencia] = useState<number>(5);
   const [fmeaDeteccao, setFmeaDeteccao] = useState<number>(4);
   const [fmeaAcaoRecomendada, setFmeaAcaoRecomendada] = useState('');
   const [fmeaResponsavel, setFmeaResponsavel] = useState('');
+  const [fmeaPrazo, setFmeaPrazo] = useState('');
+  const [fmeaStatus, setFmeaStatus] = useState<'Não Iniciado' | 'Em Andamento' | 'Concluído'>('Não Iniciado');
 
   useEffect(() => {
     if (activeRecord) {
@@ -431,27 +488,37 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
 
   const handleOpenNewFmeaModal = () => {
     setEditingFmeaId(null);
+    setFmeaProcesso(activeRecord?.departamento || '');
     setFmeaModoFalha('');
     setFmeaEfeito('');
     setFmeaCausa(activeRecord?.ishikawa?.causaRaizConclusiva || '');
+    setFmeaControles('');
     setFmeaSeveridade(7);
     setFmeaOcorrencia(5);
     setFmeaDeteccao(4);
     setFmeaAcaoRecomendada('');
     setFmeaResponsavel(activeRecord?.responsavelInicial || currentUserName);
+    const prazoFuturo = new Date();
+    prazoFuturo.setDate(prazoFuturo.getDate() + 15);
+    setFmeaPrazo(prazoFuturo.toISOString().split('T')[0]);
+    setFmeaStatus('Não Iniciado');
     setIsFmeaModalOpen(true);
   };
 
   const handleOpenEditFmeaModal = (item: NcAc2FmeaItem) => {
     setEditingFmeaId(item.id);
+    setFmeaProcesso(item.processo || activeRecord?.departamento || '');
     setFmeaModoFalha(item.modoFalha);
     setFmeaEfeito(item.efeitoPotencial);
     setFmeaCausa(item.causaPotencial);
+    setFmeaControles(item.controlesExistentes || '');
     setFmeaSeveridade(item.severidade);
     setFmeaOcorrencia(item.ocorrencia);
     setFmeaDeteccao(item.deteccao);
     setFmeaAcaoRecomendada(item.acaoRecomendada || '');
     setFmeaResponsavel(item.responsavel || '');
+    setFmeaPrazo(item.prazo || '');
+    setFmeaStatus(item.status || 'Não Iniciado');
     setIsFmeaModalOpen(true);
   };
 
@@ -469,28 +536,36 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     if (editingFmeaId) {
       updatedList = fmeaList.map(item => item.id === editingFmeaId ? {
         ...item,
+        processo: fmeaProcesso.trim() || undefined,
         modoFalha: fmeaModoFalha.trim(),
         efeitoPotencial: fmeaEfeito.trim(),
         causaPotencial: fmeaCausa.trim(),
+        controlesExistentes: fmeaControles.trim() || undefined,
         severidade: fmeaSeveridade,
         ocorrencia: fmeaOcorrencia,
         deteccao: fmeaDeteccao,
         rpn: calculatedRpn,
         acaoRecomendada: fmeaAcaoRecomendada.trim() || undefined,
-        responsavel: fmeaResponsavel.trim() || undefined
+        responsavel: fmeaResponsavel.trim() || undefined,
+        prazo: fmeaPrazo || undefined,
+        status: fmeaStatus
       } : item);
     } else {
       const newItem: NcAc2FmeaItem = {
         id: `fmea-${Date.now()}`,
+        processo: fmeaProcesso.trim() || undefined,
         modoFalha: fmeaModoFalha.trim(),
         efeitoPotencial: fmeaEfeito.trim(),
         causaPotencial: fmeaCausa.trim(),
+        controlesExistentes: fmeaControles.trim() || undefined,
         severidade: fmeaSeveridade,
         ocorrencia: fmeaOcorrencia,
         deteccao: fmeaDeteccao,
         rpn: calculatedRpn,
         acaoRecomendada: fmeaAcaoRecomendada.trim() || undefined,
-        responsavel: fmeaResponsavel.trim() || undefined
+        responsavel: fmeaResponsavel.trim() || undefined,
+        prazo: fmeaPrazo || undefined,
+        status: fmeaStatus
       };
       updatedList = [...fmeaList, newItem];
     }
@@ -1309,22 +1384,26 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-semibold uppercase text-[10px] tracking-wider">
-                    <th className="py-3 px-4">Modo de Falha</th>
-                    <th className="py-3 px-4">Efeito Potencial</th>
-                    <th className="py-3 px-4">Causa Potencial</th>
-                    <th className="py-3 px-2 text-center" title="Severidade (1 a 10)">S</th>
-                    <th className="py-3 px-2 text-center" title="Ocorrência (1 a 10)">O</th>
-                    <th className="py-3 px-2 text-center" title="Detecção (1 a 10)">D</th>
-                    <th className="py-3 px-4 text-center font-bold">NPR (S×O×D)</th>
-                    <th className="py-3 px-4">Ação Recomendada</th>
-                    <th className="py-3 px-4">Responsável</th>
-                    <th className="py-3 px-4 text-right">Ações</th>
+                    <th className="py-3 px-3">Processo</th>
+                    <th className="py-3 px-3">Modo de Falha</th>
+                    <th className="py-3 px-3">Efeito Potencial</th>
+                    <th className="py-3 px-3">Causa Potencial</th>
+                    <th className="py-3 px-3">Controles Existentes</th>
+                    <th className="py-3 px-1 text-center" title="Severidade (1 a 10)">S</th>
+                    <th className="py-3 px-1 text-center" title="Ocorrência (1 a 10)">O</th>
+                    <th className="py-3 px-1 text-center" title="Detecção (1 a 10)">D</th>
+                    <th className="py-3 px-3 text-center font-bold">NPR (S×O×D)</th>
+                    <th className="py-3 px-3">Ação Recomendada</th>
+                    <th className="py-3 px-3">Responsável</th>
+                    <th className="py-3 px-3">Prazo</th>
+                    <th className="py-3 px-3 text-center">Status</th>
+                    <th className="py-3 px-3 text-right">Ações</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {fmeaList.length === 0 ? (
                     <tr>
-                      <td colSpan={10} className="py-8 text-center text-slate-400 italic">
+                      <td colSpan={14} className="py-8 text-center text-slate-400 italic">
                         Nenhum modo de falha cadastrado para esta ocorrência. Clique em "+ Adicionar Modo de Falha".
                       </td>
                     </tr>
@@ -1345,19 +1424,25 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
 
                         return (
                           <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-                            <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white max-w-[180px]">
+                            <td className="py-3 px-3 font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                              {item.processo || <span className="text-slate-400 italic">-</span>}
+                            </td>
+                            <td className="py-3 px-3 font-semibold text-slate-900 dark:text-white max-w-[160px]">
                               {item.modoFalha}
                             </td>
-                            <td className="py-3 px-4 text-slate-600 dark:text-slate-300 max-w-[200px]">
+                            <td className="py-3 px-3 text-slate-600 dark:text-slate-300 max-w-[180px]">
                               {item.efeitoPotencial}
                             </td>
-                            <td className="py-3 px-4 text-slate-600 dark:text-slate-300 max-w-[200px]">
+                            <td className="py-3 px-3 text-slate-600 dark:text-slate-300 max-w-[180px]">
                               {item.causaPotencial}
                             </td>
-                            <td className="py-3 px-2 text-center font-bold text-slate-700 dark:text-slate-300">{item.severidade}</td>
-                            <td className="py-3 px-2 text-center font-bold text-slate-700 dark:text-slate-300">{item.ocorrencia}</td>
-                            <td className="py-3 px-2 text-center font-bold text-slate-700 dark:text-slate-300">{item.deteccao}</td>
-                            <td className="py-3 px-4 text-center">
+                            <td className="py-3 px-3 text-slate-600 dark:text-slate-300 max-w-[160px]">
+                              {item.controlesExistentes || <span className="text-slate-400 italic">-</span>}
+                            </td>
+                            <td className="py-3 px-1 text-center font-bold text-slate-700 dark:text-slate-300">{item.severidade}</td>
+                            <td className="py-3 px-1 text-center font-bold text-slate-700 dark:text-slate-300">{item.ocorrencia}</td>
+                            <td className="py-3 px-1 text-center font-bold text-slate-700 dark:text-slate-300">{item.deteccao}</td>
+                            <td className="py-3 px-3 text-center">
                               <span className={`inline-block px-2.5 py-1 rounded-lg text-xs font-black shadow-sm ${nprColor}`}>
                                 {item.rpn}
                               </span>
@@ -1365,13 +1450,25 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                                 {isCritico ? 'Crítico' : isAlto ? 'Alto' : isModerado ? 'Moderado' : 'Baixo'}
                               </span>
                             </td>
-                            <td className="py-3 px-4 text-slate-700 dark:text-slate-300 max-w-[220px]">
+                            <td className="py-3 px-3 text-slate-700 dark:text-slate-300 max-w-[200px]">
                               {item.acaoRecomendada || <span className="text-slate-400 italic">Não definida</span>}
                             </td>
-                            <td className="py-3 px-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                            <td className="py-3 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">
                               {item.responsavel || '-'}
                             </td>
-                            <td className="py-3 px-4 text-right whitespace-nowrap space-x-1">
+                            <td className="py-3 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap font-mono">
+                              {item.prazo ? item.prazo.split('-').reverse().join('/') : '-'}
+                            </td>
+                            <td className="py-3 px-3 text-center whitespace-nowrap">
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                item.status === 'Concluído' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' :
+                                item.status === 'Em Andamento' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300' :
+                                'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                              }`}>
+                                {item.status || 'Não Iniciado'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-right whitespace-nowrap space-x-1">
                               <button
                                 type="button"
                                 onClick={() => handleConverterFmeaEm5W2H(item)}
@@ -1420,25 +1517,41 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsFmeaModalOpen(false)}
-                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white"
+                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer"
                   >
                     <X className="w-5 h-5" />
                   </button>
                 </div>
 
-                <form onSubmit={handleSaveFmeaItem} className="p-6 space-y-4 text-xs">
-                  <div>
-                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Modo de Falha Potencial *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Ex: Passagem de pó residual de lote anterior na moega"
-                      value={fmeaModoFalha}
-                      onChange={(e) => setFmeaModoFalha(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-orange-500"
-                    />
+                <form onSubmit={handleSaveFmeaItem} className="p-6 space-y-4 text-xs max-h-[80vh] overflow-y-auto">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Processo / Etapa *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Ex: Recepção e Moega, Torrefação, Beneficiamento..."
+                        value={fmeaProcesso}
+                        onChange={(e) => setFmeaProcesso(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-orange-500 font-semibold"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Modo de Falha Potencial *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Ex: Contaminação cruzada por resíduo anterior"
+                        value={fmeaModoFalha}
+                        onChange={(e) => setFmeaModoFalha(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-orange-500"
+                      />
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1449,7 +1562,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                       <input
                         type="text"
                         required
-                        placeholder="Ex: Reprovação sensorial no cup test"
+                        placeholder="Ex: Reprovação no cup test, perda de lote"
                         value={fmeaEfeito}
                         onChange={(e) => setFmeaEfeito(e.target.value)}
                         className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-orange-500"
@@ -1462,12 +1575,25 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                       </label>
                       <input
                         type="text"
-                        placeholder="Ex: Folga mecânica na guilhotina"
+                        placeholder="Ex: Falha na limpeza de fundo da moega"
                         value={fmeaCausa}
                         onChange={(e) => setFmeaCausa(e.target.value)}
                         className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-orange-500"
                       />
                     </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Controles Existentes
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ex: Inspeção visual de fim de batelada, checklist de higienização"
+                      value={fmeaControles}
+                      onChange={(e) => setFmeaControles(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-orange-500"
+                    />
                   </div>
 
                   {/* Cálculo Automatizado do NPR */}
@@ -1477,7 +1603,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                         Índices de Risco (1 a 10) & Cálculo Automático do NPR
                       </span>
                       <div className="flex items-center space-x-2">
-                        <span className="text-slate-600 dark:text-slate-400 font-semibold">NPR Calculado:</span>
+                        <span className="text-slate-600 dark:text-slate-400 font-semibold">NPR Calculado (S×O×D):</span>
                         <span className="px-3 py-1 rounded-lg bg-orange-600 text-white font-black text-sm">
                           {fmeaCalculatedRpn}
                         </span>
@@ -1529,31 +1655,58 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Ação Recomendada de Mitigação
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ex: Instalar sensor de purga automática e vedação de silicone"
+                      value={fmeaAcaoRecomendada}
+                      onChange={(e) => setFmeaAcaoRecomendada(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-orange-500"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                        Ação Recomendada de Mitigação
+                        Responsável
                       </label>
                       <input
                         type="text"
-                        placeholder="Ex: Instalar vedação de silicone e sensor de curso"
-                        value={fmeaAcaoRecomendada}
-                        onChange={(e) => setFmeaAcaoRecomendada(e.target.value)}
+                        placeholder="Ex: Líder de Produção"
+                        value={fmeaResponsavel}
+                        onChange={(e) => setFmeaResponsavel(e.target.value)}
                         className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-orange-500"
                       />
                     </div>
 
                     <div>
                       <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                        Responsável Recomendado
+                        Prazo
                       </label>
                       <input
-                        type="text"
-                        placeholder="Ex: Equipe de Manutenção"
-                        value={fmeaResponsavel}
-                        onChange={(e) => setFmeaResponsavel(e.target.value)}
-                        className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-orange-500"
+                        type="date"
+                        value={fmeaPrazo}
+                        onChange={(e) => setFmeaPrazo(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none font-mono"
                       />
+                    </div>
+
+                    <div>
+                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Status
+                      </label>
+                      <select
+                        value={fmeaStatus}
+                        onChange={(e) => setFmeaStatus(e.target.value as any)}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none font-semibold"
+                      >
+                        <option value="Não Iniciado">Não Iniciado</option>
+                        <option value="Em Andamento">Em Andamento</option>
+                        <option value="Concluído">Concluído</option>
+                      </select>
                     </div>
                   </div>
 
@@ -1561,13 +1714,13 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                     <button
                       type="button"
                       onClick={() => setIsFmeaModalOpen(false)}
-                      className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold"
+                      className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold cursor-pointer"
                     >
                       Cancelar
                     </button>
                     <button
                       type="submit"
-                      className="px-5 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold shadow-md shadow-orange-600/20"
+                      className="px-5 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold shadow-md shadow-orange-600/20 cursor-pointer"
                     >
                       Salvar Item no FMEA
                     </button>

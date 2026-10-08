@@ -38,7 +38,7 @@ import {
   Wrench
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { addNcAc2Log } from '../../../services/ncAc2Data';
+import { addNcAc2Log, isValidEvidenceUrl, formatEvidenceUrl } from '../../../services/ncAc2Data';
 
 interface NcAc2ListaMestreTabProps {
   records: NcAc2Record[];
@@ -564,6 +564,11 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                                   🛠 {rec.osVinculadaNumero}
                                 </span>
                               )}
+                              {rec.equipamentoTag && (
+                                <span className="inline-flex items-center gap-0.5 text-[9px] font-mono font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1 py-0.2 rounded border border-slate-300/40" title={`Equipamento: ${rec.equipamentoTag} ${rec.equipamentoNome || ''}`}>
+                                  ⚙️ {rec.equipamentoTag}
+                                </span>
+                              )}
                               {rec.emRevisao && (
                                 <span className="inline-flex items-center gap-1 text-[9px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 px-1.5 py-0.2 rounded border border-amber-300/40" title={`Em Revisão por ${rec.revisaoResponsavel || 'Revisor'}`}>
                                   <AlertTriangle className="w-2.5 h-2.5 text-amber-600" />
@@ -578,9 +583,23 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                             >
                               {rec.titulo || rec.descricaoDesvio}
                             </span>
-                            <span className="text-[10px] text-slate-400">
-                              Emitente: {rec.emitente}
-                            </span>
+                            <div className="flex items-center gap-2 text-[10px] text-slate-400 flex-wrap">
+                              <span>Emitente: {rec.emitente}</span>
+                              {rec.evidenciasAnexo && isValidEvidenceUrl(rec.evidenciasAnexo) && (
+                                <>
+                                  <span>•</span>
+                                  <a 
+                                    href={formatEvidenceUrl(rec.evidenciasAnexo)} 
+                                    target="_blank" 
+                                    rel="noopener noreferrer" 
+                                    className="font-bold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-0.5"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    Ver evidências 🔗
+                                  </a>
+                                </>
+                              )}
+                            </div>
                           </div>
                         </td>
 
@@ -589,11 +608,19 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         </td>
 
                         <td className="py-3 px-4 text-slate-700 dark:text-slate-300 whitespace-nowrap font-medium">
-                          {rec.departamento}
+                          <div>{rec.departamento}</div>
+                          {rec.localEspecifico && (
+                            <div className="text-[10px] text-slate-400 font-normal">📍 {rec.localEspecifico}</div>
+                          )}
                         </td>
 
                         <td className="py-3 px-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                          {rec.origem}
+                          <div>{rec.origem}</div>
+                          {(rec.lote || rec.quantidade) && (
+                            <div className="text-[10px] text-slate-400 font-mono">
+                              {rec.lote ? `Lote: ${rec.lote}` : ''} {rec.quantidade ? `(${rec.quantidade})` : ''}
+                            </div>
+                          )}
                         </td>
 
                         <td className="py-3 px-4 text-center">
@@ -709,13 +736,23 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
               filteredRecords.map(rec => (
               <div key={rec.id} className="p-4 space-y-3 text-xs">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <span 
                       onClick={() => onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id)}
                       className="font-mono font-bold text-emerald-600 cursor-pointer hover:underline"
                     >
                       {rec.numRegistro}
                     </span>
+                    {rec.osVinculadaNumero && (
+                      <span className="text-[9px] font-mono font-bold text-sky-700 bg-sky-100 px-1 py-0.2 rounded">
+                        🛠 {rec.osVinculadaNumero}
+                      </span>
+                    )}
+                    {rec.equipamentoTag && (
+                      <span className="text-[9px] font-mono font-bold text-slate-700 bg-slate-100 px-1 py-0.2 rounded">
+                        ⚙️ {rec.equipamentoTag}
+                      </span>
+                    )}
                     {rec.emRevisao && (
                       <span className="text-[9px] font-bold bg-amber-100 text-amber-800 px-1 py-0.2 rounded">
                         Em Revisão
@@ -739,11 +776,25 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                 </p>
 
                 <div className="grid grid-cols-2 gap-2 text-slate-500 text-[11px]">
-                  <span>Setor: <strong>{rec.departamento}</strong></span>
+                  <span>Setor: <strong>{rec.departamento}{rec.localEspecifico ? ` (${rec.localEspecifico})` : ''}</strong></span>
                   <span>Gravidade: <strong>{rec.gravidade}</strong></span>
                   <span>Data: <strong>{rec.dataAbertura ? rec.dataAbertura.split('-').reverse().join('/') : '-'}</strong></span>
                   <span>Eficácia: <strong>{rec.eficacia?.status || 'Pendente'}</strong></span>
                 </div>
+
+                {rec.evidenciasAnexo && isValidEvidenceUrl(rec.evidenciasAnexo) && (
+                  <div className="pt-1">
+                    <a
+                      href={formatEvidenceUrl(rec.evidenciasAnexo)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold text-emerald-600 dark:text-emerald-400 hover:underline text-[11px] inline-flex items-center gap-1"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      Ver evidências 🔗
+                    </a>
+                  </div>
+                )}
 
                 <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                   <button
@@ -833,6 +884,11 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                               🛠 {rec.osVinculadaNumero}
                             </span>
                           )}
+                          {rec.equipamentoTag && (
+                            <span className="text-[9px] font-mono font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded border border-slate-300/30" title={`Equipamento: ${rec.equipamentoTag} ${rec.equipamentoNome || ''}`}>
+                              ⚙️ {rec.equipamentoTag}
+                            </span>
+                          )}
                           <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                             rec.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300' :
                             rec.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800 dark:bg-orange-950/70 dark:text-orange-300' :
@@ -857,15 +913,36 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         {rec.titulo || rec.descricaoDesvio}
                       </h4>
 
-                      {/* Setor */}
-                      <div className="mt-2 text-[11px] text-slate-600 dark:text-slate-300 flex items-center gap-1.5 font-medium">
-                        <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <span className="truncate">{rec.departamento || 'Geral'}</span>
+                      {/* Setor e Link de Evidências */}
+                      <div className="mt-2 text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-between gap-1.5 font-medium">
+                        <div className="flex items-center gap-1.5 truncate">
+                          <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="truncate">{rec.departamento || 'Geral'}{rec.localEspecifico ? ` (${rec.localEspecifico})` : ''}</span>
+                        </div>
+                        {rec.evidenciasAnexo && isValidEvidenceUrl(rec.evidenciasAnexo) && (
+                          <a
+                            href={formatEvidenceUrl(rec.evidenciasAnexo)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-bold text-emerald-600 dark:text-emerald-400 hover:underline text-[10px] shrink-0"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            Evidências 🔗
+                          </a>
+                        )}
                       </div>
                     </div>
 
                     {/* Metadados Resumidos */}
                     <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-1.5 text-[11px]">
+                      {(rec.lote || rec.quantidade) && (
+                        <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+                          <span>Lote / Qtd:</span>
+                          <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                            {rec.lote ? `Lote ${rec.lote}` : ''} {rec.quantidade ? `(Qtd: ${rec.quantidade})` : ''}
+                          </span>
+                        </div>
+                      )}
                       <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
                         <span className="flex items-center gap-1">
                           <User className="w-3 h-3 text-slate-400" />
@@ -980,6 +1057,11 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                                     🛠 {rec.osVinculadaNumero}
                                   </span>
                                 )}
+                                {rec.equipamentoTag && (
+                                  <span className="text-[9px] font-mono font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-700 px-1 py-0.2 rounded border border-slate-300/30" title={`Equipamento: ${rec.equipamentoTag}`}>
+                                    ⚙️ {rec.equipamentoTag}
+                                  </span>
+                                )}
                                 <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold ${
                                   rec.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800' :
                                   rec.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800' :
@@ -1007,8 +1089,20 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                             </p>
 
                             <div className="pt-2 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between text-[10px] text-slate-400">
-                              <span>Setor: <strong>{rec.departamento}</strong></span>
-                              <span>5W2H: <strong>{concluidosPlanos}/{totalPlanos}</strong></span>
+                              <span className="truncate max-w-[120px]" title={rec.departamento}>Setor: <strong>{rec.departamento}</strong></span>
+                              {rec.evidenciasAnexo && isValidEvidenceUrl(rec.evidenciasAnexo) ? (
+                                <a
+                                  href={formatEvidenceUrl(rec.evidenciasAnexo)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  Evidências 🔗
+                                </a>
+                              ) : (
+                                <span>5W2H: <strong>{concluidosPlanos}/{totalPlanos}</strong></span>
+                              )}
                             </div>
 
                             {/* Controles de Movimentação do Kanban (< e >) e Ações com stopPropagation */}
