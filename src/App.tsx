@@ -13,7 +13,7 @@ import { Spinner, NotificationContainer, Button } from './components/ui';
 import EditTicketModal from './components/EditTicketModal';
 import ErrorBoundary from './components/ErrorBoundary';
 import { hasPermission, ROLE_DISPLAY_NAMES } from './rbac';
-import { ShieldAlert } from 'lucide-react';
+import { ShieldAlert, UserPlus, CheckCircle2 } from 'lucide-react';
 import { UpdateNotificationPopup } from './components/UpdateNotificationPopup';
 import { lazyRetry } from './utils/lazyRetry';
 
@@ -53,22 +53,61 @@ const EmRevisaoModuleView = lazyRetry(() => import('./components/emRevisao/EmRev
 
 const ProtectedRoute: React.FC<{ requiredView: string; children: React.ReactNode }> = ({ requiredView, children }) => {
   const { user } = useAuth();
-  const { setView } = useUI();
+  const { setView, addNotification } = useUI();
+  const [solicitado, setSolicitado] = React.useState(false);
 
   if (!user) return null;
   if (requiredView !== 'welcome' && !hasPermission(user, requiredView as any)) {
+    const handleSolicitarAcesso = () => {
+      setSolicitado(true);
+      if (addNotification) {
+        addNotification('Sua solicitação de acesso a este módulo foi registrada e enviada aos administradores.', 'success', 'Solicitação de Acesso');
+      }
+    };
+
     return (
-      <div className="flex flex-col items-center justify-center p-8 sm:p-12 text-center min-h-[60vh]">
-        <div className="w-16 h-16 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 rounded-2xl flex items-center justify-center mb-4 border border-red-200 dark:border-red-800">
+      <div className="flex flex-col items-center justify-center p-6 sm:p-10 text-center min-h-[60vh]">
+        <div className="w-16 h-16 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 rounded-2xl flex items-center justify-center mb-4 border border-red-200 dark:border-red-800 shadow-sm">
           <ShieldAlert size={32} />
         </div>
-        <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100 mb-2">Acesso Não Autorizado</h2>
+        <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100 mb-2">Acesso Restrito</h2>
         <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mb-6 leading-relaxed">
-          Seu perfil ({ROLE_DISPLAY_NAMES[user.role] || user.role}) não possui permissão para visualizar o módulo solicitado.
+          Você não possui permissão para visualizar este módulo no momento.
         </p>
-        <Button onClick={() => setView('welcome')}>
-          Voltar à Tela Inicial
-        </Button>
+
+        {/* Ações: Destaque Prioritário em SOLICITAR ACESSO */}
+        <div className="flex flex-col sm:flex-row items-center gap-3">
+          <button
+            type="button"
+            disabled={solicitado}
+            onClick={handleSolicitarAcesso}
+            className={`px-6 py-3 rounded-2xl font-black text-xs uppercase tracking-wider flex items-center gap-2 shadow-xl transition-all cursor-pointer ${
+              solicitado
+                ? 'bg-emerald-600 text-white shadow-emerald-600/20 cursor-default'
+                : 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 shadow-amber-500/25 active:scale-95'
+            }`}
+          >
+            {solicitado ? (
+              <>
+                <CheckCircle2 size={16} />
+                <span>SOLICITAÇÃO ENVIADA</span>
+              </>
+            ) : (
+              <>
+                <UserPlus size={16} />
+                <span>SOLICITAR ACESSO</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setView('welcome')}
+            className="px-5 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs uppercase tracking-wider transition-all cursor-pointer"
+          >
+            Voltar ao Início
+          </button>
+        </div>
       </div>
     );
   }
