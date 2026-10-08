@@ -28,6 +28,7 @@ import { NovaFilaSugestaoModal } from '../components/NovaFilaSugestaoModal';
 import { formatarDataHoraBR } from '../calculations';
 import { useNotify } from '../../../context/NotificationContext';
 import { useAuth } from '../../../context/AuthContext';
+import { isMasterAdmin } from '../../../rbac';
 
 interface FilaSugestoesTabProps {
   sugestoes: FilaSugestao[];
@@ -165,8 +166,12 @@ export const FilaSugestoesTab: React.FC<FilaSugestoesTabProps> = ({
     }
   };
 
-  // Alterar Status (PENDENTE ↔ APLICADO)
+  // Alterar Status (PENDENTE ↔ APLICADO) - EXCLUSIVO ADM MASTER
   const handleToggleStatus = async (item: FilaSugestao) => {
+    if (!isMasterAdmin(user)) {
+      notify.warning('Apenas o Administrador Master tem autorização para alterar o status das sugestões.');
+      return;
+    }
     const novoStatus: SugestaoStatus = item.status === 'PENDENTE' ? 'APLICADO' : 'PENDENTE';
     try {
       await onUpdateSugestao(item.id, {
@@ -602,13 +607,23 @@ export const FilaSugestoesTab: React.FC<FilaSugestoesTabProps> = ({
                       <td className="py-3 px-3 text-center whitespace-nowrap">
                         <button
                           type="button"
-                          onClick={() => handleToggleStatus(item)}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer border ${
+                          onClick={() => {
+                            if (!isMasterAdmin(user)) {
+                              notify.warning('Apenas o Administrador Master tem autorização para alterar o status das sugestões.');
+                              return;
+                            }
+                            handleToggleStatus(item);
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider transition-all border ${
+                            isMasterAdmin(user)
+                              ? 'cursor-pointer hover:scale-105'
+                              : 'cursor-not-allowed opacity-85'
+                          } ${
                             isAplicada
                               ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25'
                               : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/25'
                           }`}
-                          title="Clique para alternar entre Pendente e Aplicado"
+                          title={isMasterAdmin(user) ? "Clique para alternar entre Pendente e Aplicado" : "Apenas o Administrador Master pode alterar o status da sugestão"}
                         >
                           {isAplicada ? (
                             <>

@@ -23,6 +23,7 @@ import { GoteiraSugestao, SugestaoStatus, GoteiraLogAcao } from '../types';
 import { GoteirasSenhaModal, SENHA_MESTRE_GOTEIRAS } from '../components/GoteirasSenhaModal';
 import { useNotify } from '../../../context/NotificationContext';
 import { useAuth } from '../../../context/AuthContext';
+import { isMasterAdmin } from '../../../rbac';
 
 interface GoteirasSugestoesTabProps {
   sugestoes: GoteiraSugestao[];
@@ -182,8 +183,12 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
     }
   };
 
-  // Alterar Status (PENDENTE ↔ APLICADO)
+  // Alterar Status (PENDENTE ↔ APLICADO) (EXCLUSIVO ADM MASTER)
   const handleToggleStatus = async (item: GoteiraSugestao) => {
+    if (!isMasterAdmin(user)) {
+      notify.warning('Apenas o Administrador Master tem autorização para alterar o status das sugestões.');
+      return;
+    }
     const novoStatus: SugestaoStatus = item.status === 'PENDENTE' ? 'APLICADO' : 'PENDENTE';
     try {
       await onUpdateSugestao(item.id, {
@@ -669,11 +674,19 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                         <td className="p-2 text-center border-b border-r border-slate-300 dark:border-slate-700/80 whitespace-nowrap">
                           <button
                             type="button"
-                            onClick={() => handleToggleStatus(s)}
-                            title="Clique para alternar status (Pendente ↔ Aplicado)"
-                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-bold text-[10px] transition-all cursor-pointer ${
+                            onClick={() => {
+                              if (!isMasterAdmin(user)) {
+                                notify.warning('Apenas o Administrador Master tem autorização para alterar o status das sugestões.');
+                                return;
+                              }
+                              handleToggleStatus(s);
+                            }}
+                            title={isMasterAdmin(user) ? "Clique para alternar status (Pendente ↔ Aplicado)" : "Apenas o Administrador Master pode alterar o status da sugestão"}
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-bold text-[10px] transition-all border ${
+                              isMasterAdmin(user) ? 'cursor-pointer hover:scale-105' : 'cursor-not-allowed opacity-85'
+                            } ${
                               isPendente
-                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
+                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300 dark:border-amber-800'
                                 : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
                             }`}
                           >
@@ -761,10 +774,19 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => handleToggleStatus(s)}
-                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                      onClick={() => {
+                        if (!isMasterAdmin(user)) {
+                          notify.warning('Apenas o Administrador Master tem autorização para alterar o status das sugestões.');
+                          return;
+                        }
+                        handleToggleStatus(s);
+                      }}
+                      title={isMasterAdmin(user) ? "Clique para alternar status (Pendente ↔ Aplicado)" : "Apenas o Administrador Master pode alterar o status da sugestão"}
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                        isMasterAdmin(user) ? 'cursor-pointer hover:scale-105' : 'cursor-not-allowed opacity-85'
+                      } ${
                         isPendente
-                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
+                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300 dark:border-amber-800'
                           : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
                       }`}
                     >

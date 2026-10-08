@@ -435,3 +435,39 @@ export const getModulesForCategory = (category: ModuleCategory): SystemModuleCon
 export const getVisibleModules = (userOrRole: UserRole | AppUser | null | undefined): SystemModuleConfig[] => {
   return SYSTEM_MODULES.filter(m => hasPermission(userOrRole, m.id));
 };
+
+/**
+ * Validação exclusiva do usuário ADM Master / Master Admin (Wilianjcr).
+ * Apenas o Administrador Master possui autorização para ações de controle irrestrito,
+ * como alternar e definir o status de sugestões (Pendente ↔ Aplicado) em todo o sistema.
+ */
+export function isMasterAdmin(userOrIdent?: any): boolean {
+  if (!userOrIdent) return false;
+  if (typeof userOrIdent === 'string') {
+    const clean = userOrIdent.toLowerCase().trim();
+    return (
+      clean === 'wilianjcr' ||
+      clean === 'wilian' ||
+      clean === 'master_wilian_admin' ||
+      clean.startsWith('wilianjcr@') ||
+      clean === 'wilian@capricorniocoffees.com.br' ||
+      clean === 'master' ||
+      clean === 'adm master' ||
+      clean === 'admin master'
+    );
+  }
+  const id = (userOrIdent.id || '').toLowerCase().trim();
+  const username = (userOrIdent.username || '').toLowerCase().trim();
+  const email = (userOrIdent.email || '').toLowerCase().trim();
+  const name = (userOrIdent.name || '').toLowerCase().trim();
+  return (
+    id === 'master_wilian_admin' ||
+    username === 'wilianjcr' ||
+    username === 'wilian' ||
+    email === 'wilian@capricorniocoffees.com.br' ||
+    email.startsWith('wilianjcr@') ||
+    name.includes('wilian') ||
+    userOrIdent.isMaster === true
+  );
+}
+

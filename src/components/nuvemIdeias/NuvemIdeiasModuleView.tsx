@@ -13,6 +13,7 @@ import { useData } from '../../context/DataContext';
 import { useNotify } from '../../context/NotificationContext';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { Lightbulb, LayoutDashboard, PlusCircle, Sparkles } from 'lucide-react';
+import { isMasterAdmin } from '../../rbac';
 
 export const NuvemIdeiasModuleView: React.FC = () => {
   const { user } = useAuth();
@@ -63,8 +64,8 @@ export const NuvemIdeiasModuleView: React.FC = () => {
     }
   }, [loading, firestoreData, ideias]);
 
-  // Permissão de gestão (avaliação gerencial e exclusão)
-  const canManage = user?.role === 'admin' || user?.role === 'control' || user?.role === 'manutencao';
+  // Permissão de gestão (avaliação gerencial e exclusão) - Exclusivo Administrador Master
+  const canManage = isMasterAdmin(user);
 
   // Handler: Submeter Nova Ideia
   const handleCreateIdeia = async (novaIdeia: Omit<NuvemIdeiaItem, 'id' | 'createdAt'>) => {
@@ -96,6 +97,10 @@ export const NuvemIdeiasModuleView: React.FC = () => {
 
   // Handler: Atualizar Ideia (Avaliação gerencial / Ação tomada)
   const handleUpdateIdeia = async (id: string, fields: Partial<NuvemIdeiaItem>) => {
+    if (fields.status && fields.status === 'APLICADA' && !isMasterAdmin(user)) {
+      notify.warning('Apenas o Administrador Master tem autorização para marcar sugestões como aplicadas.');
+      return;
+    }
     try {
       await firestoreUpdateDoc(id, fields);
     } catch (err) {

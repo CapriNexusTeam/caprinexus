@@ -77,69 +77,72 @@ export const UpdateNotificationPopup: React.FC = () => {
 
   return (
     <aside 
-      className="fixed z-[99999] select-none transition-all duration-300 animate-in fade-in slide-in-from-top-3
+      className="fixed z-[99999] select-none pointer-events-auto transition-all duration-300 animate-in fade-in slide-in-from-top-4
         /* Mobile: Centro da tela no rodapé */
         bottom-4 inset-x-3 max-w-sm mx-auto
         /* Desktop: Canto superior direito */
-        sm:bottom-auto sm:inset-x-auto sm:top-5 sm:right-5 sm:mx-0 sm:max-w-md
+        sm:bottom-auto sm:inset-x-auto sm:top-5 sm:right-5 sm:mx-0 sm:max-w-sm
       "
       role="alert"
-      aria-live="polite"
+      aria-live="assertive"
     >
-      <div className="relative flex items-center gap-3 p-3 sm:p-3.5 rounded-2xl bg-slate-900/95 dark:bg-slate-900/95 border border-amber-500/40 shadow-2xl backdrop-blur-md text-slate-100 shadow-black/50">
-        {/* Glow sutil */}
-        <div className="absolute -top-6 -right-6 w-20 h-20 bg-amber-500/20 rounded-full blur-xl pointer-events-none" />
-
-        {/* Ícone Pulsante */}
-        <div className="relative p-2 sm:p-2.5 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/20 shrink-0">
-          <RefreshCw 
-            size={18} 
-            className={isReloading ? "animate-spin text-amber-400" : "animate-[spin_6s_linear_infinite]"} 
-          />
-          <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500"></span>
-          </span>
-        </div>
-
-        {/* Mensagem solicitada: apenas "Nova atualização publicada" */}
-        <div className="flex-1 min-w-0 pr-1">
-          <h4 className="text-xs sm:text-sm font-bold text-slate-100 tracking-tight leading-tight">
-            Nova atualização publicada
-          </h4>
-        </div>
-
-        {/* Botão Atualizar */}
-        <button
-          type="button"
-          onClick={handleApplyUpdate}
-          disabled={isReloading}
-          className="py-2 px-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 active:scale-95 text-slate-950 font-black text-xs shrink-0 flex items-center gap-1.5 shadow-md shadow-amber-500/25 transition-all cursor-pointer disabled:opacity-50"
-        >
-          {isReloading ? (
-            <>
-              <RefreshCw size={12} className="animate-spin text-slate-950" />
-              <span>Atualizando...</span>
-            </>
-          ) : (
-            <>
-              <span>Atualizar</span>
-              <ArrowRight size={13} className="text-slate-950" />
-            </>
-          )}
-        </button>
+      <div className="relative overflow-hidden rounded-2xl bg-slate-900/95 text-white p-4 sm:p-5 border border-slate-700/80 shadow-2xl shadow-black/80 backdrop-blur-xl">
+        {/* Glow sutil de fundo */}
+        <div className="absolute -top-10 -right-10 w-28 h-28 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
+        <div className="absolute -bottom-10 -left-10 w-28 h-28 bg-sky-500/10 rounded-full blur-2xl pointer-events-none" />
 
         {/* Botão de Fechar / Adiar Momentaneamente */}
         <button
           type="button"
           onClick={handlePostpone}
           disabled={isReloading}
-          className="p-1 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800/80 transition-colors cursor-pointer shrink-0"
+          className="absolute top-3 right-3 p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
           title="Adiar momentaneamente (lembrar ao trocar de tela)"
           aria-label="Adiar atualização"
         >
-          <X size={14} />
+          <X size={15} />
         </button>
+
+        <div className="relative z-10 flex items-start gap-3.5 pr-4">
+          {/* Indicador visual de atualização */}
+          <div className="relative w-10 h-10 flex items-center justify-center shrink-0 mt-0.5">
+            <div className="absolute inset-0 rounded-full border border-slate-700/60" />
+            <div className="absolute inset-0 rounded-full border-2 border-t-amber-400 border-r-amber-400/40 border-b-transparent border-l-transparent animate-spin" />
+            <RefreshCw size={15} className={`text-amber-400 ${isReloading ? "animate-spin" : "animate-[spin_6s_linear_infinite]"}`} />
+          </div>
+
+          <div className="flex-1 min-w-0">
+            <h4 className="text-sm font-black text-white tracking-tight">
+              Nova atualização disponível
+            </h4>
+
+            <p className="text-xs text-slate-400 mt-0.5 leading-relaxed font-medium">
+              Uma nova versão foi publicada. Você decide quando atualizar:
+            </p>
+
+            {/* Ação explícita para o usuário realizar a atualização */}
+            <div className="mt-3.5 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleApplyUpdate}
+                disabled={isReloading}
+                className="w-full px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 active:scale-95 text-slate-950 font-black text-xs flex items-center justify-center gap-2 shadow-md shadow-amber-500/25 transition-all cursor-pointer disabled:opacity-70"
+              >
+                {isReloading ? (
+                  <>
+                    <RefreshCw size={14} className="animate-spin text-slate-950" />
+                    <span>Atualizando Sistema...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Atualizar agora</span>
+                    <ArrowRight size={14} className="text-slate-950" />
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </aside>
   );

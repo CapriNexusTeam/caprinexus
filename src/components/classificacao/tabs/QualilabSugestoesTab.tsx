@@ -26,6 +26,7 @@ import { FilaSenhaModal } from '../components/FilaSenhaModal';
 import { NovaQualilabSugestaoModal } from '../components/NovaQualilabSugestaoModal';
 import { useNotify } from '../../../context/NotificationContext';
 import { useAuth } from '../../../context/AuthContext';
+import { isMasterAdmin } from '../../../rbac';
 
 interface QualilabSugestoesTabProps {
   sugestoes: QualilabSugestao[];
@@ -149,8 +150,12 @@ export const QualilabSugestoesTab: React.FC<QualilabSugestoesTabProps> = ({
     }
   };
 
-  // Alternar Status: PENDENTE <-> APLICADO
+  // Alternar Status: PENDENTE <-> APLICADO (EXCLUSIVO ADM MASTER)
   const handleToggleStatus = async (item: QualilabSugestao) => {
+    if (!isMasterAdmin(user)) {
+      notify.warning('Apenas o Administrador Master tem autorização para alterar o status das sugestões.');
+      return;
+    }
     const novoStatus: QualilabSugestaoStatus = item.status === 'PENDENTE' ? 'APLICADO' : 'PENDENTE';
 
     try {
@@ -470,13 +475,23 @@ export const QualilabSugestoesTab: React.FC<QualilabSugestoesTabProps> = ({
                       <td className="py-3 px-3 whitespace-nowrap">
                         <button
                           type="button"
-                          onClick={() => handleToggleStatus(item)}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer select-none ${
+                          onClick={() => {
+                            if (!isMasterAdmin(user)) {
+                              notify.warning('Apenas o Administrador Master tem autorização para alterar o status das sugestões.');
+                              return;
+                            }
+                            handleToggleStatus(item);
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold transition select-none border ${
+                            isMasterAdmin(user)
+                              ? 'cursor-pointer hover:scale-105'
+                              : 'cursor-not-allowed opacity-85'
+                          } ${
                             isAplicada
-                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-200'
-                              : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 hover:bg-amber-200'
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-200'
+                              : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800/60 hover:bg-amber-200'
                           }`}
-                          title={`Clique para marcar como ${isAplicada ? 'Pendente' : 'Aplicado'}`}
+                          title={isMasterAdmin(user) ? `Clique para marcar como ${isAplicada ? 'Pendente' : 'Aplicado'}` : 'Apenas o Administrador Master pode alterar o status da sugestão'}
                         >
                           {isAplicada ? (
                             <>
