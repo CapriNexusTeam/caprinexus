@@ -186,7 +186,7 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
   // Alterar Status (PENDENTE ↔ APLICADO) (EXCLUSIVO ADM MASTER)
   const handleToggleStatus = async (item: GoteiraSugestao) => {
     if (!isMasterAdmin(user)) {
-      notify.warning('Apenas o Administrador Master tem autorização para alterar o status das sugestões.');
+      notify.warning('Apenas o usuário Wilianjcr tem permissão para alterar o status das sugestões.');
       return;
     }
     const novoStatus: SugestaoStatus = item.status === 'PENDENTE' ? 'APLICADO' : 'PENDENTE';
@@ -676,12 +676,12 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                             type="button"
                             onClick={() => {
                               if (!isMasterAdmin(user)) {
-                                notify.warning('Apenas o Administrador Master tem autorização para alterar o status das sugestões.');
+                                notify.warning('Apenas o usuário Wilianjcr tem permissão para alterar o status das sugestões.');
                                 return;
                               }
                               handleToggleStatus(s);
                             }}
-                            title={isMasterAdmin(user) ? "Clique para alternar status (Pendente ↔ Aplicado)" : "Apenas o Administrador Master pode alterar o status da sugestão"}
+                            title={isMasterAdmin(user) ? "Clique para alternar status (Pendente ↔ Aplicado)" : "Apenas o usuário Wilianjcr tem permissão para alterar o status"}
                             className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-bold text-[10px] transition-all border ${
                               isMasterAdmin(user) ? 'cursor-pointer hover:scale-105' : 'cursor-not-allowed opacity-85'
                             } ${
@@ -776,12 +776,12 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                       type="button"
                       onClick={() => {
                         if (!isMasterAdmin(user)) {
-                          notify.warning('Apenas o Administrador Master tem autorização para alterar o status das sugestões.');
+                          notify.warning('Apenas o usuário Wilianjcr tem permissão para alterar o status das sugestões.');
                           return;
                         }
                         handleToggleStatus(s);
                       }}
-                      title={isMasterAdmin(user) ? "Clique para alternar status (Pendente ↔ Aplicado)" : "Apenas o Administrador Master pode alterar o status da sugestão"}
+                      title={isMasterAdmin(user) ? "Clique para alternar status (Pendente ↔ Aplicado)" : "Apenas o usuário Wilianjcr tem permissão para alterar o status"}
                       className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
                         isMasterAdmin(user) ? 'cursor-pointer hover:scale-105' : 'cursor-not-allowed opacity-85'
                       } ${

@@ -153,7 +153,7 @@ export const QualilabSugestoesTab: React.FC<QualilabSugestoesTabProps> = ({
   // Alternar Status: PENDENTE <-> APLICADO (EXCLUSIVO ADM MASTER)
   const handleToggleStatus = async (item: QualilabSugestao) => {
     if (!isMasterAdmin(user)) {
-      notify.warning('Apenas o Administrador Master tem autorização para alterar o status das sugestões.');
+      notify.warning('Apenas o usuário Wilianjcr tem permissão para alterar o status das sugestões.');
       return;
     }
     const novoStatus: QualilabSugestaoStatus = item.status === 'PENDENTE' ? 'APLICADO' : 'PENDENTE';
@@ -477,7 +477,7 @@ export const QualilabSugestoesTab: React.FC<QualilabSugestoesTabProps> = ({
                           type="button"
                           onClick={() => {
                             if (!isMasterAdmin(user)) {
-                              notify.warning('Apenas o Administrador Master tem autorização para alterar o status das sugestões.');
+                              notify.warning('Apenas o usuário Wilianjcr tem permissão para alterar o status das sugestões.');
                               return;
                             }
                             handleToggleStatus(item);
@@ -491,7 +491,7 @@ export const QualilabSugestoesTab: React.FC<QualilabSugestoesTabProps> = ({
                               ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-200'
                               : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800/60 hover:bg-amber-200'
                           }`}
-                          title={isMasterAdmin(user) ? `Clique para marcar como ${isAplicada ? 'Pendente' : 'Aplicado'}` : 'Apenas o Administrador Master pode alterar o status da sugestão'}
+                          title={isMasterAdmin(user) ? `Clique para marcar como ${isAplicada ? 'Pendente' : 'Aplicado'}` : 'Apenas o usuário Wilianjcr tem permissão para alterar o status'}
                         >
                           {isAplicada ? (
                             <>

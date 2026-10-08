@@ -40,7 +40,21 @@ export type GoteirasTabKey = 'painel_analise' | 'registro_goteiras' | 'sugestoes
 export const ControleGoteirasModuleView: React.FC = () => {
   const { notify } = useNotify();
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<GoteirasTabKey>('painel_analise');
+  const [activeTab, setActiveTab] = useState<GoteirasTabKey>(() => {
+    try {
+      const saved = localStorage.getItem('talos_goteiras_subtab');
+      if (saved && ['painel_analise', 'registro_goteiras', 'sugestoes', 'logs'].includes(saved)) {
+        return saved as GoteirasTabKey;
+      }
+    } catch {}
+    return 'painel_analise';
+  });
+
+  React.useEffect(() => {
+    try {
+      localStorage.setItem('talos_goteiras_subtab', activeTab);
+    } catch {}
+  }, [activeTab]);
   const [registroSubTab, setRegistroSubTab] = useState<'goteiras' | 'pluviometro'>('goteiras');
 
   // Modais

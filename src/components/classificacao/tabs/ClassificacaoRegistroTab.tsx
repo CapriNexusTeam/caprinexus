@@ -54,8 +54,22 @@ export const ClassificacaoRegistroTab: React.FC = () => {
   const { user } = useAuth();
   const currentUserName = user?.username || user?.email?.split('@')[0] || 'Operador';
 
-  // Sub-aba ativa (Inicia no Dashboard QUALILAB)
-  const [subTab, setSubTab] = useState<QualilabSubTab>('dashboard');
+  // Sub-aba ativa (recuperada do cache local para não perder ao atualizar a página)
+  const [subTab, setSubTab] = useState<QualilabSubTab>(() => {
+    try {
+      const saved = localStorage.getItem('talos_qualilab_subtab');
+      if (saved && ['dashboard', 'novo', 'cadastros', 'sugestoes', 'logs'].includes(saved)) {
+        return saved as QualilabSubTab;
+      }
+    } catch {}
+    return 'dashboard';
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('talos_qualilab_subtab', subTab);
+    } catch {}
+  }, [subTab]);
 
   // Modais de Ação Rápida disparados pelo botão + Contextual
   const [isModalNovaSugestaoOpen, setIsModalNovaSugestaoOpen] = useState(false);

@@ -57,8 +57,16 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
   activeSubTab,
   onSubTabChange
 }) => {
-  // A dashboard PCP e Simuladores é a primeira visão, conforme especificação
-  const [localSubTab, setLocalSubTab] = useState<FilaSubTab>('pcp_dashboard');
+  // A sub-aba ativa é recuperada do localStorage para garantir persistência após reload/atualização
+  const [localSubTab, setLocalSubTab] = useState<FilaSubTab>(() => {
+    try {
+      const saved = localStorage.getItem('talos_fila_maquinacao_subtab');
+      if (saved && ['pcp_dashboard', 'sequencia', 'produtividade', 'sugestoes', 'logs'].includes(saved)) {
+        return saved as FilaSubTab;
+      }
+    } catch {}
+    return 'pcp_dashboard';
+  });
   const subTab = activeSubTab || localSubTab;
   const [isApresentacaoOpen, setIsApresentacaoOpen] = useState(false);
 

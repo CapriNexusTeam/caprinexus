@@ -169,7 +169,7 @@ export const FilaSugestoesTab: React.FC<FilaSugestoesTabProps> = ({
   // Alterar Status (PENDENTE ↔ APLICADO) - EXCLUSIVO ADM MASTER
   const handleToggleStatus = async (item: FilaSugestao) => {
     if (!isMasterAdmin(user)) {
-      notify.warning('Apenas o Administrador Master tem autorização para alterar o status das sugestões.');
+      notify.warning('Apenas o usuário Wilianjcr tem permissão para alterar o status das sugestões.');
       return;
     }
     const novoStatus: SugestaoStatus = item.status === 'PENDENTE' ? 'APLICADO' : 'PENDENTE';
@@ -609,7 +609,7 @@ export const FilaSugestoesTab: React.FC<FilaSugestoesTabProps> = ({
                           type="button"
                           onClick={() => {
                             if (!isMasterAdmin(user)) {
-                              notify.warning('Apenas o Administrador Master tem autorização para alterar o status das sugestões.');
+                              notify.warning('Apenas o usuário Wilianjcr tem permissão para alterar o status das sugestões.');
                               return;
                             }
                             handleToggleStatus(item);
@@ -623,7 +623,7 @@ export const FilaSugestoesTab: React.FC<FilaSugestoesTabProps> = ({
                               ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25'
                               : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/25'
                           }`}
-                          title={isMasterAdmin(user) ? "Clique para alternar entre Pendente e Aplicado" : "Apenas o Administrador Master pode alterar o status da sugestão"}
+                          title={isMasterAdmin(user) ? "Clique para alternar entre Pendente e Aplicado" : "Apenas o usuário Wilianjcr tem permissão para alterar o status"}
                         >
                           {isAplicada ? (
                             <>

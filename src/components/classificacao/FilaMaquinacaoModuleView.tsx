@@ -27,6 +27,7 @@ const STORAGE_KEY_PRODUCAO = 'talos_rebeneficio_producao_v2';
 const STORAGE_KEY_LOGS = 'talos_rebeneficio_logs_v1';
 const STORAGE_KEY_SUGESTOES = 'talos_rebeneficio_sugestoes_v1';
 const STORAGE_KEY_NOTIFICACOES = 'talos_rebeneficio_notificacoes_v1';
+const STORAGE_KEY_SUBTAB = 'talos_fila_maquinacao_subtab';
 
 function loadStoredApontamentos(): ProducaoApontamento[] {
   try {
@@ -52,28 +53,7 @@ function loadStoredSugestoes(): FilaSugestao[] {
     const raw = localStorage.getItem(STORAGE_KEY_SUGESTOES);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        let mudou = false;
-        const ajustadas = parsed.map((item: FilaSugestao) => {
-          if (
-            item.status === 'PENDENTE' &&
-            item.sugestao &&
-            item.sugestao.toLowerCase().includes('área de visualização na tela do celular')
-          ) {
-            mudou = true;
-            return {
-              ...item,
-              status: 'APLICADO' as const,
-              atualizadoEm: new Date().toISOString()
-            };
-          }
-          return item;
-        });
-        if (mudou) {
-          saveStoredSugestoes(ajustadas);
-        }
-        return ajustadas;
-      }
+      if (Array.isArray(parsed)) return parsed;
     }
   } catch (_) {}
   return [];
@@ -187,8 +167,22 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
   // Base local de notificações exclusivas da Fila
   const [localNotificacoes, setLocalNotificacoes] = useState<FilaNotificacaoItem[]>(() => loadStoredNotificacoes());
 
-  // Sub-aba ativa na Fila de Maquinação
-  const [currentSubTab, setCurrentSubTab] = useState<FilaSubTab>('pcp_dashboard');
+  // Sub-aba ativa na Fila de Maquinação (recuperada do cache local para não perder ao atualizar a página)
+  const [currentSubTab, setCurrentSubTab] = useState<FilaSubTab>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_SUBTAB);
+      if (saved && ['pcp_dashboard', 'sequencia', 'produtividade', 'sugestoes', 'logs'].includes(saved)) {
+        return saved as FilaSubTab;
+      }
+    } catch {}
+    return 'pcp_dashboard';
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_SUBTAB, currentSubTab);
+    } catch {}
+  }, [currentSubTab]);
 
   // Limpeza proativa de qualquer mock antigo residual do Firestore e LocalStorage
   useEffect(() => {
@@ -236,22 +230,10 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
 
   useEffect(() => {
     if (firestoreSugestoes && firestoreSugestoes.length > 0) {
-      firestoreSugestoes.forEach(s => {
-        if (
-          s.status === 'PENDENTE' &&
-          s.sugestao &&
-          s.sugestao.toLowerCase().includes('área de visualização na tela do celular')
-        ) {
-          firestoreUpdateSugestao(s.id, {
-            status: 'APLICADO',
-            atualizadoEm: new Date().toISOString()
-          }).catch(() => {});
-        }
-      });
       setLocalSugestoes(firestoreSugestoes);
       saveStoredSugestoes(firestoreSugestoes);
     }
-  }, [firestoreSugestoes, firestoreUpdateSugestao]);
+  }, [firestoreSugestoes]);
 
   useEffect(() => {
     if (firestoreNotificacoes && firestoreNotificacoes.length > 0) {

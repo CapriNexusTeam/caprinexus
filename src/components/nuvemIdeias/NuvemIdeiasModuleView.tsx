@@ -20,15 +20,22 @@ export const NuvemIdeiasModuleView: React.FC = () => {
   const { users, logAction } = useData();
   const { notify } = useNotify();
 
-  // Sub-aba ativa (Inicia sempre na primeira aba padrão 'dashboard')
-  const [activeTab, setActiveTab] = useState<NuvemTab>('dashboard');
+  // Sub-aba ativa (recuperada do cache local para não perder ao atualizar a página)
+  const [activeTab, setActiveTab] = useState<NuvemTab>(() => {
+    try {
+      const saved = localStorage.getItem('talos_nuvem_ideias_subtab');
+      if (saved && ['dashboard', 'banco', 'nova'].includes(saved)) {
+        return saved as NuvemTab;
+      }
+    } catch {}
+    return 'dashboard';
+  });
 
-  // Expurgar qualquer preferência legada de sub-aba
   useEffect(() => {
     try {
-      localStorage.removeItem('talos_nuvem_ideias_subtab');
+      localStorage.setItem('talos_nuvem_ideias_subtab', activeTab);
     } catch {}
-  }, []);
+  }, [activeTab]);
 
   // Coleção Firestore em tempo real com fallback
   const {
@@ -98,7 +105,7 @@ export const NuvemIdeiasModuleView: React.FC = () => {
   // Handler: Atualizar Ideia (Avaliação gerencial / Ação tomada)
   const handleUpdateIdeia = async (id: string, fields: Partial<NuvemIdeiaItem>) => {
     if (fields.status && fields.status === 'APLICADA' && !isMasterAdmin(user)) {
-      notify.warning('Apenas o Administrador Master tem autorização para marcar sugestões como aplicadas.');
+      notify.warning('Apenas o usuário Wilianjcr tem permissão para marcar sugestões como aplicadas.');
       return;
     }
     try {

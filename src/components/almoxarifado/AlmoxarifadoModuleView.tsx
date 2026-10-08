@@ -45,7 +45,21 @@ type AlmoxarifadoTabKey = 'dashboard' | 'estoque' | 'movimentacoes';
 
 export const AlmoxarifadoModuleView: React.FC = () => {
   const { notify } = useNotify();
-  const [activeTab, setActiveTab] = useState<AlmoxarifadoTabKey>('dashboard');
+  const [activeTab, setActiveTab] = useState<AlmoxarifadoTabKey>(() => {
+    try {
+      const saved = localStorage.getItem('talos_almoxarifado_subtab');
+      if (saved && ['dashboard', 'estoque', 'movimentacoes'].includes(saved)) {
+        return saved as AlmoxarifadoTabKey;
+      }
+    } catch {}
+    return 'dashboard';
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('talos_almoxarifado_subtab', activeTab);
+    } catch {}
+  }, [activeTab]);
 
   // Estados de Dados Conectados ao Firestore
   const [itens, setItens] = useState<AlmoxarifadoItem[]>([]);

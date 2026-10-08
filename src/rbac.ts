@@ -448,6 +448,7 @@ export function isMasterAdmin(userOrIdent?: any): boolean {
     return (
       clean === 'wilianjcr' ||
       clean === 'wilian' ||
+      clean.includes('wilian') ||
       clean === 'master_wilian_admin' ||
       clean.startsWith('wilianjcr@') ||
       clean === 'wilian@capricorniocoffees.com.br' ||
@@ -459,13 +460,14 @@ export function isMasterAdmin(userOrIdent?: any): boolean {
   const id = (userOrIdent.id || '').toLowerCase().trim();
   const username = (userOrIdent.username || '').toLowerCase().trim();
   const email = (userOrIdent.email || '').toLowerCase().trim();
-  const name = (userOrIdent.name || '').toLowerCase().trim();
+  const name = (userOrIdent.name || userOrIdent.displayName || '').toLowerCase().trim();
   return (
     id === 'master_wilian_admin' ||
     username === 'wilianjcr' ||
-    username === 'wilian' ||
+    username.includes('wilian') ||
     email === 'wilian@capricorniocoffees.com.br' ||
     email.startsWith('wilianjcr@') ||
+    email.includes('wilian') ||
     name.includes('wilian') ||
     userOrIdent.isMaster === true
   );
