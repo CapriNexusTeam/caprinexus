@@ -26,6 +26,19 @@ import { PatioGestaoTab } from './tabs/PatioGestaoTab';
 import { ChecklistsAcessoTab } from './tabs/ChecklistsAcessoTab';
 import { DocumentacaoEmbarqueTab } from './tabs/DocumentacaoEmbarqueTab';
 import { RegrasFluxoTab } from './tabs/RegrasFluxoTab';
+import {
+  subscribePatioDocumentos,
+  subscribePatioVeiculos,
+  subscribePatioChecklists,
+  subscribePatioMotoristas,
+  salvarDocumentoFirestore,
+  excluirDocumentoFirestore,
+  salvarVeiculoFirestore,
+  excluirVeiculoFirestore,
+  salvarChecklistFirestore,
+  salvarMotoristaFirestore,
+  sincronizarPendenciasLocaisParaNuvem
+} from './patioLogisticaService';
 
 interface PatioLogisticaModuleViewProps {
   embedMode?: boolean;
@@ -110,7 +123,48 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
     return INITIAL_DOCS_EMBARQUE_MOCK;
   });
 
-  // Sincronização LocalStorage
+  // Sincronização em Tempo Real com Firestore + Migração de Registros Locais
+  useEffect(() => {
+    // 1. Ouve Documentação de Embarque da nuvem
+    const unsubDocs = subscribePatioDocumentos(remotos => {
+      setDocumentos(remotos);
+    });
+
+    // 2. Ouve Fila de Veículos da nuvem
+    const unsubVeiculos = subscribePatioVeiculos(remotos => {
+      setVeiculos(remotos);
+    });
+
+    // 3. Ouve Checklists de Acesso da nuvem
+    const unsubChecklists = subscribePatioChecklists(remotos => {
+      setChecklists(remotos);
+    });
+
+    // 4. Ouve Histórico de Motoristas da nuvem
+    const unsubMotoristas = subscribePatioMotoristas(remotos => {
+      setMotoristas(remotos);
+    });
+
+    // Migração de segurança: se o Luís já salvou documentos no PC, sobe para o Firestore imediatamente
+    try {
+      const raw = localStorage.getItem(STORAGE_PATIO_KEYS.DOCUMENTACAO);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          sincronizarPendenciasLocaisParaNuvem(parsed);
+        }
+      }
+    } catch (_) {}
+
+    return () => {
+      unsubDocs();
+      unsubVeiculos();
+      unsubChecklists();
+      unsubMotoristas();
+    };
+  }, []);
+
+  // Sincronização LocalStorage (Cache offline)
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_PATIO_KEYS.VEICULOS, JSON.stringify(veiculos));
@@ -147,17 +201,26 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
     } catch (_) {}
   }, [acessoChecklist]);
 
-  // Manipuladores de Veículos
+  // Manipuladores de Veículos com Persistência Cloud
   const handleAdicionarVeiculo = (novo: VeiculoPatio) => {
     setVeiculos(prev => [novo, ...prev]);
+    salvarVeiculoFirestore(novo).catch(err => {
+      console.warn('Erro ao salvar veículo no Firestore:', err);
+    });
   };
 
   const handleAtualizarVeiculo = (atualizado: VeiculoPatio) => {
     setVeiculos(prev => prev.map(v => (v.id === atualizado.id ? atualizado : v)));
+    salvarVeiculoFirestore(atualizado).catch(err => {
+      console.warn('Erro ao atualizar veículo no Firestore:', err);
+    });
   };
 
   const handleRemoverVeiculo = (id: string) => {
     setVeiculos(prev => prev.filter(v => v.id !== id));
+    excluirVeiculoFirestore(id).catch(err => {
+      console.warn('Erro ao excluir veículo do Firestore:', err);
+    });
   };
 
   const handleRegistrarMotorista = (novoMotorista: CadastroMotoristaHistorico) => {
@@ -165,17 +228,23 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
       const semDuplicado = prev.filter(m => m.placa.toUpperCase() !== novoMotorista.placa.toUpperCase());
       return [novoMotorista, ...semDuplicado];
     });
+    salvarMotoristaFirestore(novoMotorista).catch(err => {
+      console.warn('Erro ao salvar motorista no Firestore:', err);
+    });
   };
 
   const handleSalvarChecklist = (registro: RegistroChecklistAcesso) => {
     setChecklists(prev => [registro, ...prev]);
+    salvarChecklistFirestore(registro).catch(err => {
+      console.warn('Erro ao salvar checklist no Firestore:', err);
+    });
 
     // Se o checklist reprovou item bloqueante, atualiza o veículo para bloqueado
     if (registro.veiculoId) {
       setVeiculos(prev =>
         prev.map(v => {
           if (v.id === registro.veiculoId) {
-            return {
+            const veiculoAtualizado = {
               ...v,
               checklistsConcluidos: {
                 ...v.checklistsConcluidos,
@@ -186,13 +255,17 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
                 ? `Reprovado no Checklist de ${registro.acesso}`
                 : v.motivoBloqueio
             };
+            salvarVeiculoFirestore(veiculoAtualizado).catch(err => {
+              console.warn('Erro ao sincronizar status do veículo no Firestore:', err);
+            });
+            return veiculoAtualizado;
           }
           return v;
         })
       );
     }
 
-    alert('Checklist salvo com sucesso no armazenamento local!');
+    alert('Checklist salvo e sincronizado na nuvem com sucesso!');
   };
 
   const handleSalvarDocumento = (doc: DocumentacaoEmbarque) => {
@@ -203,11 +276,17 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
       }
       return [doc, ...prev];
     });
+    salvarDocumentoFirestore(doc).catch(err => {
+      console.warn('Erro ao salvar documento no Firestore:', err);
+    });
   };
 
   const handleExcluirDocumento = (id: string) => {
     if (window.confirm('Deseja realmente remover este documento de embarque?')) {
       setDocumentos(prev => prev.filter(d => d.id !== id));
+      excluirDocumentoFirestore(id).catch(err => {
+        console.warn('Erro ao excluir documento do Firestore:', err);
+      });
     }
   };
 

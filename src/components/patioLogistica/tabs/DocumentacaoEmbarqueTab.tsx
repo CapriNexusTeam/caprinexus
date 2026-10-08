@@ -719,25 +719,61 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
     fecharCamera();
   };
 
-  // Adicionar arquivos de imagem da galeria
-  const handleSelecionarGaleria = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Compressão inteligente para evidências fotográficas (garante carregamento veloz e compatibilidade com Firestore)
+  const compressImageFile = (file: File): Promise<string> => {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          let width = img.width;
+          let height = img.height;
+          const maxDim = 1200;
+          if (width > height && width > maxDim) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else if (height > maxDim) {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', 0.8));
+          } else {
+            resolve((e.target?.result as string) || '');
+          }
+        };
+        img.onerror = () => resolve((e.target?.result as string) || '');
+        img.src = (e.target?.result as string) || '';
+      };
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(file);
+    });
+  };
+
+  // Adicionar arquivos de imagem da galeria com compressão automática
+  const handleSelecionarGaleria = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
-    Array.from(files).forEach((file, index) => {
-      const reader = new FileReader();
-      reader.onload = ev => {
+    for (let index = 0; index < files.length; index++) {
+      const file = files[index];
+      const compressedUrl = await compressImageFile(file);
+      if (compressedUrl) {
         const nova: FotoEvidencia = {
           id: `doc_foto_${Date.now()}_${index}`,
           tipo: 'carga',
-          url: (ev.target?.result as string) || '',
+          url: compressedUrl,
           descricao: `Evidência · ${file.name}`,
           data: new Date().toLocaleDateString('pt-BR')
         };
         setFotos(prev => [...prev, nova]);
-      };
-      reader.readAsDataURL(file);
-    });
+      }
+    }
 
     e.target.value = '';
   };
