@@ -589,6 +589,23 @@ export const NcAc2SugestoesTab: React.FC<NcAc2SugestoesTabProps> = ({
         descricao={senhaModalConfig.descricao}
       />
 
+      {/* Botão Flutuante + Nova Sugestão (Canto Inferior Direito - Item 6) */}
+      <div className="fixed bottom-24 sm:bottom-8 right-5 sm:right-7 z-50 flex flex-col items-end gap-2 print:hidden">
+        <button
+          type="button"
+          onClick={() => {
+            setNovoSugestaoTexto('');
+            setNovoOndeSeAplica('');
+            setIsModalNovaSugestaoOpen(true);
+          }}
+          aria-label="Nova Sugestão"
+          className="w-14 h-14 rounded-full flex items-center justify-center shadow-2xl transition-all duration-300 active:scale-90 cursor-pointer text-white ring-4 ring-emerald-500/20 hover:scale-105 z-50 bg-emerald-600 hover:bg-emerald-500 shadow-emerald-500/30 group"
+          title="Nova Sugestão"
+        >
+          <Plus size={30} className="stroke-[2.5]" />
+        </button>
+      </div>
+
     </div>
   );
 };

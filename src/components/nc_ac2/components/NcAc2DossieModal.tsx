@@ -146,6 +146,26 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
             </div>
           </div>
 
+          {/* Condição de Em Revisão (Item 15) */}
+          {record.emRevisao && (
+            <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 flex items-start gap-3 text-xs">
+              <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div>
+                <h4 className="font-bold text-amber-900 dark:text-amber-200">
+                  Ocorrência em Revisão
+                </h4>
+                <p className="text-amber-800 dark:text-amber-300 mt-0.5">
+                  <strong>Responsável:</strong> {record.revisaoResponsavel || 'Não especificado'} {record.revisaoData ? `• ${new Date(record.revisaoData).toLocaleDateString('pt-BR')}` : ''}
+                </p>
+                {record.revisaoMotivo && (
+                  <p className="text-amber-700 dark:text-amber-400 mt-1 italic">
+                    Motivo: "{record.revisaoMotivo}"
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* D1 & D2: Descrição do Desvio & Contenção Imediata */}
           <div className="space-y-4">
             <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5">

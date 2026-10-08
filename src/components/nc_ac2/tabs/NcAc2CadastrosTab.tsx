@@ -276,9 +276,10 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
             type="button"
             onClick={handleOpenNewModal}
             className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold flex items-center space-x-2 shadow-md shadow-emerald-600/20 transition-all cursor-pointer whitespace-nowrap"
+            title="Cadastrar novo setor / departamento"
           >
             <Plus className="w-4 h-4" />
-            <span>+ Novo Setor</span>
+            <span>+ NOVO SETOR</span>
           </button>
         </div>
       </div>
@@ -460,6 +461,20 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
           </div>
         </div>
       )}
+
+      {/* Botão Flutuante + NOVO SETOR (Canto Inferior Direito - Item 7) */}
+      <div className="fixed bottom-24 sm:bottom-8 right-5 sm:right-7 z-50 flex flex-col items-end gap-2 print:hidden">
+        <button
+          type="button"
+          onClick={handleOpenNewModal}
+          aria-label="Novo Setor"
+          className="w-14 h-14 rounded-full flex items-center justify-center shadow-2xl transition-all duration-300 active:scale-90 cursor-pointer text-white ring-4 ring-emerald-500/20 hover:scale-105 z-50 bg-emerald-600 hover:bg-emerald-500 shadow-emerald-500/30 group"
+          title="Novo Setor"
+        >
+          <Plus size={30} className="stroke-[2.5]" />
+        </button>
+      </div>
+
     </div>
   );
 };

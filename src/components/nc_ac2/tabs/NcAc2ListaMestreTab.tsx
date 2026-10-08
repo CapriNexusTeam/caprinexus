@@ -281,6 +281,60 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     }
   };
 
+  // Rótulo da Etapa Atual conforme as 5 Etapas Oficiais (Item 2)
+  const getEtapaLabel = (rec: NcAc2Record): string => {
+    const st = rec.status || 'ABERTA';
+    if (st === 'ABERTA') return 'Etapa 1 — Abertura da Ocorrência';
+    if (st === 'EM ANÁLISE') return 'Etapa 2 — Análise';
+    if (st === 'PLANO DE AÇÃO' || st === 'EM EXECUÇÃO') return 'Etapa 3 — Plano de Ação';
+    if (st === 'AGUARDANDO EFICÁCIA' || st === 'ENCERRADA') return 'Etapa 4 — Encerramento';
+    return 'Etapa 5 — Lista Mestre / Registro';
+  };
+
+  // Alternar Condição de "Em Revisão" (Item 15)
+  const handleToggleRevisao = (record: NcAc2Record) => {
+    if (record.emRevisao) {
+      if (!confirm(`Deseja concluir e remover a condição de revisão da ocorrência ${record.numRegistro}?`)) return;
+      const updatedRecord: NcAc2Record = {
+        ...record,
+        emRevisao: false,
+        revisaoData: undefined,
+        revisaoMotivo: undefined,
+        atualizadoEm: new Date().toISOString(),
+        atualizadoPor: currentUserName
+      };
+      onSaveRecord(updatedRecord);
+      addNcAc2Log(
+        'Revisão Concluída',
+        `Condição de revisão removida da ${record.numRegistro}`,
+        `Revisão finalizada pelo usuário ${currentUserName}. Ocorrência permanece em seu status real.`,
+        currentUserName,
+        record.id
+      );
+    } else {
+      const resp = prompt(`Informe o responsável pela revisão da ocorrência ${record.numRegistro}:`, currentUserName);
+      if (!resp || !resp.trim()) return;
+      const motivo = prompt('Motivo/observações da revisão (opcional):', '') || '';
+      const updatedRecord: NcAc2Record = {
+        ...record,
+        emRevisao: true,
+        revisaoResponsavel: resp.trim(),
+        revisaoMotivo: motivo.trim() || undefined,
+        revisaoData: new Date().toISOString(),
+        atualizadoEm: new Date().toISOString(),
+        atualizadoPor: currentUserName
+      };
+      onSaveRecord(updatedRecord);
+      addNcAc2Log(
+        'Envio para Revisão',
+        `Ocorrência ${record.numRegistro} marcada como Em Revisão`,
+        `Responsável: ${resp.trim()}. Motivo: ${motivo || 'Nenhum'}. Preservado status original (${record.status || 'ABERTA'}).`,
+        currentUserName,
+        record.id
+      );
+    }
+  };
+
   const handleDeleteWithConfirmation = (rec: NcAc2Record) => {
     if (!confirm(`Atenção: Deseja realmente excluir permanentemente a ocorrência ${rec.numRegistro}? Esta ação não pode ser desfeita.`)) {
       return;
@@ -299,44 +353,57 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   return (
     <div className="space-y-6">
       
-      {/* BARRA SUPERIOR: ALTERNÂNCIA [LISTA | KANBAN] + CONTROLES */}
+      {/* BARRA SUPERIOR: ALTERNÂNCIA [LISTA | CARDS | KANBAN] + CONTROLES */}
       <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
         
-        {/* Seletor Oficial: LISTA | KANBAN */}
+        {/* Seletor Oficial com 3 Formas de Visualizar a Mesma Base (Item 9) */}
         <div className="flex items-center space-x-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700">
           <button
             type="button"
             onClick={() => setViewMode('LISTA')}
-            className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+            className={`flex items-center space-x-2 px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               viewMode === 'LISTA'
                 ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             <List className="w-4 h-4" />
-            <span>📋 Lista Mestre</span>
+            <span>LISTA</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setViewMode('CARDS')}
+            className={`flex items-center space-x-2 px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              viewMode === 'CARDS'
+                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Layers className="w-4 h-4" />
+            <span>CARDS</span>
           </button>
 
           <button
             type="button"
             onClick={() => setViewMode('KANBAN')}
-            className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+            className={`flex items-center space-x-2 px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               viewMode === 'KANBAN'
                 ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             <Columns3 className="w-4 h-4" />
-            <span>📌 Kanban</span>
+            <span>KANBAN</span>
           </button>
         </div>
 
-        {/* Botões de Ação Global: Exportar Excel e + Nova Ocorrência */}
+        {/* Botões de Ação Global: Exportar Excel e + NOVA OCORRÊNCIA (Item 5) */}
         <div className="flex items-center space-x-3">
           <button
             type="button"
             onClick={handleExportExcel}
-            className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold flex items-center space-x-2 transition-colors"
+            className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold flex items-center space-x-2 transition-colors cursor-pointer"
             title="Exportar dados filtrados para planilha Excel"
           >
             <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
@@ -346,10 +413,11 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
           <button
             type="button"
             onClick={onOpenNewModal}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold flex items-center space-x-2 shadow-lg shadow-emerald-600/20 transition-all whitespace-nowrap"
+            className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold flex items-center space-x-2 shadow-lg shadow-emerald-600/20 transition-all whitespace-nowrap cursor-pointer"
+            title="Abertura rápida de uma nova ocorrência (mesmo fluxo da Visão Geral)"
           >
             <Plus className="w-4 h-4" />
-            <span>+ Nova Ocorrência</span>
+            <span>+ NOVA OCORRÊNCIA</span>
           </button>
         </div>
       </div>
@@ -480,19 +548,34 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           isSelected ? 'bg-emerald-50/30 dark:bg-emerald-950/20' : ''
                         }`}
                       >
-                        <td className="py-3 px-4 max-w-[240px]">
+                        <td className="py-3 px-4 max-w-[260px]">
                           <div className="flex flex-col">
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() => onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id)}
+                                className="font-mono font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer text-left"
+                                title="Abrir detalhes completos da ocorrência"
+                              >
                                 {rec.numRegistro}
-                              </span>
+                              </button>
                               {rec.osVinculadaNumero && (
                                 <span className="inline-flex items-center gap-0.5 text-[9px] font-mono font-bold text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-950/80 px-1 py-0.2 rounded border border-sky-300/40" title="Ordem de Serviço vinculada">
                                   🛠 {rec.osVinculadaNumero}
                                 </span>
                               )}
+                              {rec.emRevisao && (
+                                <span className="inline-flex items-center gap-1 text-[9px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 px-1.5 py-0.2 rounded border border-amber-300/40" title={`Em Revisão por ${rec.revisaoResponsavel || 'Revisor'}`}>
+                                  <AlertTriangle className="w-2.5 h-2.5 text-amber-600" />
+                                  Em Revisão
+                                </span>
+                              )}
                             </div>
-                            <span className="font-semibold text-slate-900 dark:text-white line-clamp-1">
+                            <span 
+                              onClick={() => onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id)}
+                              className="font-semibold text-slate-900 dark:text-white line-clamp-1 hover:text-emerald-600 dark:hover:text-emerald-400 cursor-pointer transition-colors"
+                              title="Clique para abrir detalhes completos"
+                            >
                               {rec.titulo || rec.descricaoDesvio}
                             </span>
                             <span className="text-[10px] text-slate-400">
@@ -556,6 +639,20 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         </td>
 
                         <td className="py-3 px-4 text-right whitespace-nowrap space-x-1">
+                          {/* Alternar Revisão (Item 15) */}
+                          <button
+                            type="button"
+                            onClick={() => handleToggleRevisao(rec)}
+                            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                              rec.emRevisao 
+                                ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300/50' 
+                                : 'bg-slate-100 dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-amber-950/30 text-slate-500 hover:text-amber-600'
+                            }`}
+                            title={rec.emRevisao ? `Concluir Revisão (Responsável: ${rec.revisaoResponsavel || 'Revisor'})` : 'Colocar ocorrência em Revisão'}
+                          >
+                            <AlertTriangle className="w-3.5 h-3.5" />
+                          </button>
+
                           <button
                             type="button"
                             onClick={() => onSelectRecord(rec.id, 'analises')}
@@ -579,7 +676,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                               type="button"
                               onClick={() => onOpenDossieModal(rec)}
                               className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
-                              title="Visualizar Dossiê 8D / Imprimir"
+                              title="Visualizar Dossiê 8D / Detalhes Completos"
                             >
                               <FileText className="w-3.5 h-3.5" />
                             </button>
@@ -588,7 +685,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           <button
                             type="button"
                             onClick={() => handleDeleteWithConfirmation(rec)}
-                            className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
+                            className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
                             title="Excluir Definitivamente"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -602,7 +699,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             </table>
           </div>
 
-          {/* Cards Mobile */}
+          {/* Cards Mobile na visualização LISTA */}
           <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
             {filteredRecords.length === 0 ? (
               <div className="p-8 text-center text-slate-400 italic text-xs">
@@ -612,7 +709,19 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
               filteredRecords.map(rec => (
               <div key={rec.id} className="p-4 space-y-3 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono font-bold text-emerald-600">{rec.numRegistro}</span>
+                  <div className="flex items-center gap-1.5">
+                    <span 
+                      onClick={() => onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id)}
+                      className="font-mono font-bold text-emerald-600 cursor-pointer hover:underline"
+                    >
+                      {rec.numRegistro}
+                    </span>
+                    {rec.emRevisao && (
+                      <span className="text-[9px] font-bold bg-amber-100 text-amber-800 px-1 py-0.2 rounded">
+                        Em Revisão
+                      </span>
+                    )}
+                  </div>
                   <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                     rec.status === 'ABERTA' ? 'bg-amber-100 text-amber-800' :
                     rec.status === 'ENCERRADA' ? 'bg-emerald-100 text-emerald-800' :
@@ -622,18 +731,29 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                   </span>
                 </div>
 
-                <p className="font-semibold text-slate-900 dark:text-white">
-                  {rec.titulo}
+                <p 
+                  onClick={() => onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id)}
+                  className="font-semibold text-slate-900 dark:text-white cursor-pointer"
+                >
+                  {rec.titulo || rec.descricaoDesvio}
                 </p>
 
                 <div className="grid grid-cols-2 gap-2 text-slate-500 text-[11px]">
                   <span>Setor: <strong>{rec.departamento}</strong></span>
                   <span>Gravidade: <strong>{rec.gravidade}</strong></span>
-                  <span>Data: <strong>{rec.dataAbertura}</strong></span>
+                  <span>Data: <strong>{rec.dataAbertura ? rec.dataAbertura.split('-').reverse().join('/') : '-'}</strong></span>
                   <span>Eficácia: <strong>{rec.eficacia?.status || 'Pendente'}</strong></span>
                 </div>
 
                 <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleRevisao(rec)}
+                    className="p-1.5 rounded-lg bg-amber-50 text-amber-700"
+                    title="Alternar Revisão"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => onSelectRecord(rec.id, 'analises')}
@@ -673,7 +793,133 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       )}
 
       {/* ===================================================================== */}
-      {/* 2. MODO: KANBAN COM AS 6 COLUNAS OFICIAIS                              */}
+      {/* 2. MODO: CARDS (Item 11 da Solicitação Oficial)                       */}
+      {/* ===================================================================== */}
+      {viewMode === 'CARDS' && (
+        <div className="animate-fadeIn">
+          {filteredRecords.length === 0 ? (
+            <div className="p-12 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 text-slate-400 italic text-xs">
+              Nenhuma Não Conformidade encontrada com os filtros aplicados.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              {filteredRecords.map(rec => {
+                const totalPlanos = rec.planos5W2H?.length || 0;
+                const concluidosPlanos = rec.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
+                const responsavel = rec.responsavelInicial || rec.emitente || '-';
+                const prazo = rec.prazoInicial 
+                  ? rec.prazoInicial.split('-').reverse().join('/') 
+                  : rec.dataAbertura 
+                  ? rec.dataAbertura.split('-').reverse().join('/') 
+                  : '-';
+                const etapaAtual = getEtapaLabel(rec);
+
+                return (
+                  <div
+                    key={rec.id}
+                    onClick={() => onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id)}
+                    className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 hover:border-emerald-500/60 shadow-xs hover:shadow-lg transition-all duration-200 flex flex-col justify-between cursor-pointer space-y-3 relative overflow-hidden text-xs"
+                    title="Clique para abrir os detalhes completos da ocorrência"
+                  >
+                    {/* Topo do Card: Número da NC + Badges */}
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <span className="font-mono font-black text-xs text-emerald-600 dark:text-emerald-400 group-hover:underline">
+                          {rec.numRegistro}
+                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                          {rec.osVinculadaNumero && (
+                            <span className="text-[9px] font-mono font-bold text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-950/80 px-1.5 py-0.5 rounded border border-sky-300/30">
+                              🛠 {rec.osVinculadaNumero}
+                            </span>
+                          )}
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            rec.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300' :
+                            rec.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800 dark:bg-orange-950/70 dark:text-orange-300' :
+                            rec.gravidade === 'Média' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
+                            'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                          }`}>
+                            {rec.gravidade}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Badge de Em Revisão (Item 15) */}
+                      {rec.emRevisao && (
+                        <div className="mb-2 p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700/60 flex items-center gap-1.5 text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                          <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                          <span className="truncate">Em Revisão • {rec.revisaoResponsavel || 'Revisor'}</span>
+                        </div>
+                      )}
+
+                      {/* Título da NC */}
+                      <h4 className="font-bold text-xs text-slate-900 dark:text-white line-clamp-2 leading-snug group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                        {rec.titulo || rec.descricaoDesvio}
+                      </h4>
+
+                      {/* Setor */}
+                      <div className="mt-2 text-[11px] text-slate-600 dark:text-slate-300 flex items-center gap-1.5 font-medium">
+                        <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="truncate">{rec.departamento || 'Geral'}</span>
+                      </div>
+                    </div>
+
+                    {/* Metadados Resumidos */}
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-1.5 text-[11px]">
+                      <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+                        <span className="flex items-center gap-1">
+                          <User className="w-3 h-3 text-slate-400" />
+                          Responsável:
+                        </span>
+                        <span className="font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[120px]">
+                          {responsavel}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+                        <span className="flex items-center gap-1">
+                          <Clock className="w-3 h-3 text-slate-400" />
+                          Prazo:
+                        </span>
+                        <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                          {prazo}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+                        <span>Status:</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          rec.status === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
+                          rec.status === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
+                          rec.status === 'PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' :
+                          rec.status === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300' :
+                          rec.status === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300' :
+                          'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                        }`}>
+                          {rec.status || 'ABERTA'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Rodapé: Etapa Atual + Link */}
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
+                      <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 truncate">
+                        {etapaAtual}
+                      </span>
+                      <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 group-hover:translate-x-0.5 transition-transform flex items-center gap-0.5 shrink-0">
+                        Ver detalhes →
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* 3. MODO: KANBAN COM AS 6 COLUNAS OFICIAIS (Itens 12 e 13)               */}
       {/* ===================================================================== */}
       {viewMode === 'KANBAN' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 animate-fadeIn">
@@ -706,7 +952,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                     </span>
                   </div>
 
-                  {/* Cards da Coluna */}
+                  {/* Cards da Coluna com Consulta Direta de Detalhes (Item 12) */}
                   <div className="space-y-3">
                     {recordsInColumn.length === 0 ? (
                       <div className="py-8 text-center text-slate-400 text-[11px] italic">
@@ -720,10 +966,12 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         return (
                           <div 
                             key={rec.id}
-                            className="p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm space-y-2.5 text-xs hover:border-emerald-500/50 transition-all"
+                            onClick={() => onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id)}
+                            className="p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm space-y-2.5 text-xs hover:border-emerald-500/50 hover:shadow-md transition-all cursor-pointer group"
+                            title="Clique para abrir os detalhes completos da ocorrência"
                           >
                             <div className="flex items-center justify-between">
-                              <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-[11px]">
+                              <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-[11px] group-hover:underline">
                                 {rec.numRegistro}
                               </span>
                               <div className="flex items-center gap-1">
@@ -742,8 +990,16 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                               </div>
                             </div>
 
-                            <h6 className="font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug">
-                              {rec.titulo}
+                            {/* Badge de Em Revisão (Item 15) */}
+                            {rec.emRevisao && (
+                              <div className="p-1 rounded bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700/60 flex items-center gap-1 text-[9px] font-bold text-amber-800 dark:text-amber-300">
+                                <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                                <span className="truncate">Em Revisão • {rec.revisaoResponsavel || 'Revisor'}</span>
+                              </div>
+                            )}
+
+                            <h6 className="font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                              {rec.titulo || rec.descricaoDesvio}
                             </h6>
 
                             <p className="text-[11px] text-slate-500 line-clamp-2">
@@ -755,11 +1011,17 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                               <span>5W2H: <strong>{concluidosPlanos}/{totalPlanos}</strong></span>
                             </div>
 
-                            {/* Controles de Movimentação do Kanban (< e >) */}
-                            <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-700">
+                            {/* Controles de Movimentação do Kanban (< e >) e Ações com stopPropagation */}
+                            <div 
+                              className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-700"
+                              onClick={(e) => e.stopPropagation()}
+                            >
                               <button
                                 type="button"
-                                onClick={() => handleMoverAnteriorKanban(rec)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleMoverAnteriorKanban(rec);
+                                }}
                                 disabled={col.status === 'ABERTA'}
                                 className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-700 disabled:opacity-20 cursor-pointer"
                                 title="Mover para fase anterior"
@@ -770,7 +1032,24 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                               <div className="flex items-center space-x-1">
                                 <button
                                   type="button"
-                                  onClick={() => onSelectRecord(rec.id, 'analises')}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleToggleRevisao(rec);
+                                  }}
+                                  className={`p-1 rounded text-[10px] transition cursor-pointer ${
+                                    rec.emRevisao ? 'text-amber-600 font-bold' : 'text-slate-400 hover:text-amber-600'
+                                  }`}
+                                  title={rec.emRevisao ? `Concluir Revisão (${rec.revisaoResponsavel})` : 'Marcar Em Revisão'}
+                                >
+                                  <AlertTriangle className="w-3 h-3" />
+                                </button>
+                                <span className="text-slate-300">•</span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onSelectRecord(rec.id, 'analises');
+                                  }}
                                   className="text-[10px] text-indigo-600 hover:underline font-semibold cursor-pointer"
                                   title="Ver 6M / FMEA"
                                 >
@@ -779,7 +1058,10 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                                 <span className="text-slate-300">•</span>
                                 <button
                                   type="button"
-                                  onClick={() => onSelectRecord(rec.id, 'plano_5w2h')}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onSelectRecord(rec.id, 'plano_5w2h');
+                                  }}
                                   className="text-[10px] text-emerald-600 hover:underline font-semibold cursor-pointer"
                                   title="Ver 5W2H"
                                 >
@@ -790,7 +1072,10 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                                     <span className="text-slate-300">•</span>
                                     <button
                                       type="button"
-                                      onClick={() => onOpenDossieModal(rec)}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        onOpenDossieModal(rec);
+                                      }}
                                       className="text-[10px] text-slate-500 hover:underline font-semibold cursor-pointer"
                                       title="Dossiê 8D"
                                     >
@@ -802,9 +1087,12 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 
                               <button
                                 type="button"
-                                onClick={() => handleMoverProximoKanban(rec)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleMoverProximoKanban(rec);
+                                }}
                                 disabled={col.status === 'ENCERRADA'}
-                                className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-700 disabled:opacity-20"
+                                className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-700 disabled:opacity-20 cursor-pointer"
                                 title="Mover para próxima fase"
                               >
                                 <ChevronRight className="w-3.5 h-3.5" />

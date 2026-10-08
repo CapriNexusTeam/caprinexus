@@ -492,10 +492,11 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
           <button
             type="button"
             onClick={handleOpenNewActionModal}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold flex items-center space-x-2 shadow-lg shadow-emerald-600/20 transition-all whitespace-nowrap"
+            className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold flex items-center space-x-2 shadow-lg shadow-emerald-600/20 transition-all whitespace-nowrap cursor-pointer"
+            title="Criar nova ação 5W2H vinculada à ocorrência"
           >
             <Plus className="w-4 h-4" />
-            <span>+ Nova Ação 5W2H</span>
+            <span>+ NOVA AÇÃO</span>
           </button>
         </div>
       </div>

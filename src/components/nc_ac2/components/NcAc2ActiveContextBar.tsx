@@ -31,6 +31,7 @@ import { criarOsVinculadaNc } from '../../../services/ncAc2Data';
 interface NcAc2ActiveContextBarProps {
   records: NcAc2Record[];
   activeRecord: NcAc2Record | null;
+  activeTab?: NcAc2SubTab;
   onSelectRecord: (id: string, targetTab?: NcAc2SubTab) => void;
   onOpenNewModal: () => void;
   onNavigateTab: (tab: NcAc2SubTab) => void;
@@ -42,6 +43,7 @@ interface NcAc2ActiveContextBarProps {
 export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
   records,
   activeRecord,
+  activeTab,
   onSelectRecord,
   onOpenNewModal,
   onNavigateTab,
@@ -74,14 +76,16 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenNewModal}
-          className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-lg shadow-emerald-500/20 flex items-center space-x-2 transition cursor-pointer shrink-0"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Abrir Primeira Não Conformidade</span>
-        </button>
+        {activeTab !== 'visao_geral' && (
+          <button
+            type="button"
+            onClick={onOpenNewModal}
+            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-lg shadow-emerald-500/20 flex items-center space-x-2 transition cursor-pointer shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Abrir Primeira Não Conformidade</span>
+          </button>
+        )}
       </div>
     );
   }
@@ -93,14 +97,19 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
   const temPlanos = totalPlanos > 0;
   const planosTodosConcluidos = temPlanos && concluidosPlanos === totalPlanos;
   const eficaciaAvaliada = activeRecord.eficacia?.status === 'Eficaz' || activeRecord.eficacia?.status === 'Ineficaz';
-  const isEncerrada = activeRecord.status === 'ENCERRADA';
+  const isEncerrada = activeRecord.status === 'ENCERRADA' || activeRecord.workflowStage === 'encerrada';
 
-  // 5 Etapas Oficiais do Fluxo SGQ
+  // 5 Etapas Oficiais do Fluxo da Ocorrência (Item 2 do Requisito)
+  // Etapa 1 — Abertura da Ocorrência
+  // Etapa 2 — Análise
+  // Etapa 3 — Plano de Ação
+  // Etapa 4 — Encerramento
+  // Etapa 5 — Lista Mestre / Registro
   const etapas = [
     {
       num: '1',
       id: 'abertura',
-      label: 'Abertura',
+      label: 'Abertura da Ocorrência',
       sublabel: activeRecord.dataAbertura ? activeRecord.dataAbertura.split('-').reverse().slice(0, 2).join('/') : 'Iniciada',
       icon: Layers,
       tab: 'lista_mestre' as NcAc2SubTab,
@@ -108,39 +117,39 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
     },
     {
       num: '2',
-      id: 'investigacao',
-      label: 'Causa (6M)',
-      sublabel: temCausaRaiz ? 'Causa Raiz Definida' : 'Em Análise',
+      id: 'analise',
+      label: 'Análise',
+      sublabel: temCausaRaiz ? 'Causa Raiz Concluída' : 'Em Investigação',
       icon: GitFork,
       tab: 'analises' as NcAc2SubTab,
       status: temCausaRaiz ? ('concluido' as const) : ('ativo' as const)
     },
     {
       num: '3',
-      id: 'plano_5w2h',
-      label: 'Plano 5W2H',
-      sublabel: temPlanos ? `${concluidosPlanos}/${totalPlanos} Ações` : 'Sem Ações',
+      id: 'plano_de_acao',
+      label: 'Plano de Ação',
+      sublabel: temPlanos ? `${concluidosPlanos}/${totalPlanos} Ações 5W2H` : 'Sem Ações',
       icon: Target,
       tab: 'plano_5w2h' as NcAc2SubTab,
       status: planosTodosConcluidos ? ('concluido' as const) : temPlanos ? ('ativo' as const) : ('pendente' as const)
     },
     {
       num: '4',
-      id: 'eficacia',
-      label: 'Eficácia',
-      sublabel: activeRecord.eficacia?.status || 'Pendente',
-      icon: ShieldCheck,
+      id: 'encerramento',
+      label: 'Encerramento',
+      sublabel: isEncerrada ? 'Encerrada' : eficaciaAvaliada ? 'Parecer Eficácia' : 'Validação',
+      icon: CheckCircle2,
       tab: 'plano_5w2h' as NcAc2SubTab,
-      status: eficaciaAvaliada ? ('concluido' as const) : planosTodosConcluidos ? ('ativo' as const) : ('pendente' as const)
+      status: isEncerrada ? ('concluido' as const) : eficaciaAvaliada ? ('ativo' as const) : ('pendente' as const)
     },
     {
       num: '5',
-      id: 'encerramento',
-      label: 'Encerramento',
-      sublabel: isEncerrada ? 'Concluída' : 'Em Curso',
-      icon: Check,
+      id: 'lista_mestre',
+      label: 'Lista Mestre / Registro',
+      sublabel: `${records.length} Ocorrências`,
+      icon: FileText,
       tab: 'lista_mestre' as NcAc2SubTab,
-      status: isEncerrada ? ('concluido' as const) : ('pendente' as const)
+      status: 'concluido' as const
     }
   ];
 
@@ -263,6 +272,14 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
                   <span>{activeRecord.osVinculadaNumero}</span>
                 </span>
               )}
+
+              {/* Badge de Ocorrência em Revisão (Item 15) */}
+              {activeRecord.emRevisao && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-300/40 flex items-center gap-1" title={`Ocorrência em Revisão por ${activeRecord.revisaoResponsavel || 'Revisor'}`}>
+                  <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                  <span>Em Revisão • {activeRecord.revisaoResponsavel || 'Revisor'}</span>
+                </span>
+              )}
             </div>
 
             <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate mt-1">
@@ -336,16 +353,18 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
             <span>Dossiê 8D</span>
           </button>
 
-          {/* Botão de Nova NC */}
-          <button
-            type="button"
-            onClick={onOpenNewModal}
-            className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-            title="Abrir Nova Ocorrência"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Nova NC</span>
-          </button>
+          {/* Botão de Nova NC (Centralizado no botão flutuante quando na Visão Geral - Item 1) */}
+          {activeTab !== 'visao_geral' && (
+            <button
+              type="button"
+              onClick={onOpenNewModal}
+              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+              title="Abrir Nova Ocorrência"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Nova NC</span>
+            </button>
+          )}
         </div>
       </div>
 

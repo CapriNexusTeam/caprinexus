@@ -308,6 +308,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             <NcAc2ActiveContextBar
               records={records}
               activeRecord={activeRecord}
+              activeTab={activeTab}
               onSelectRecord={(id, targetTab) => handleSelectRecord(id, targetTab)}
               onOpenNewModal={() => setIsNovaOcorrenciaModalOpen(true)}
               onNavigateTab={(tab) => {

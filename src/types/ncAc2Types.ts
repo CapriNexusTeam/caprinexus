@@ -152,6 +152,12 @@ export interface NcAc2Record {
   osVinculadaId?: string;
   osVinculadaNumero?: string;
 
+  // Condição Complementar de Revisão (Item 15)
+  emRevisao?: boolean;
+  revisaoResponsavel?: string;
+  revisaoData?: string;
+  revisaoMotivo?: string;
+
   // Metadados
   criadoEm: string;
   atualizadoEm?: string;
@@ -181,7 +187,7 @@ export interface NcAc2Setor {
 
 // Sub-visualizações internas
 export type NcAc2AnaliseView = '6M' | 'PARETO' | 'FMEA';
-export type NcAc2ListaView = 'LISTA' | 'KANBAN';
+export type NcAc2ListaView = 'LISTA' | 'CARDS' | 'KANBAN';
 
 // Sugestões exclusivas da NCAC 2
 export interface NcAc2Sugestao {
