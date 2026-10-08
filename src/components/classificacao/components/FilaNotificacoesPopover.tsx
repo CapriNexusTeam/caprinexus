@@ -220,6 +220,7 @@ export const FilaNotificacoesPopover: React.FC<FilaNotificacoesPopoverProps> = (
   useEffect(() => {
     try {
       localStorage.setItem(storageKey, JSON.stringify(readIds));
+      window.dispatchEvent(new Event('capri_nexus_notificacoes_updated'));
     } catch (e) {
       console.warn('Erro ao salvar leituras no localStorage:', e);
     }

@@ -343,13 +343,19 @@ const AccordionGroup: React.FC<AccordionGroupProps> = ({
 
 // ---------------------------------------------------------------------------
 // Cálculo seguro das notificações ativas dos módulos que possuem o recurso
-// (Termonebulização, Pluviometria e Goteiras, Registro Operacional, Fila de Maquinação)
+// (Termonebulização, Pluviometria e Goteiras, Registro Operacional, Fila de Maquinação, NC/AC 2)
 // ---------------------------------------------------------------------------
 function calculateAllNotificationCounts(userId: string): Partial<Record<View, number>> {
   const counts: Partial<Record<View, number>> = {};
+  const safeUserKey = (userId || 'default').replace(/[^a-zA-Z0-9_]/g, '_');
 
   // 1. Termonebulização (FOG)
   try {
+    const readKey = `capri_nexus_read_notifs_fog_${safeUserKey}`;
+    let readIds: string[] = [];
+    const rawRead = localStorage.getItem(readKey);
+    if (rawRead) readIds = JSON.parse(rawRead);
+
     const hojeIso = new Date().toISOString().split('T')[0];
     let apps: any[] = [];
     const cached = localStorage.getItem('capri_nexus_fog_applications_cache_v4');
@@ -360,21 +366,34 @@ function calculateAllNotificationCounts(userId: string): Partial<Record<View, nu
       apps = INITIAL_FOG_APPLICATIONS;
     }
     const hojeTime = new Date(`${hojeIso}T00:00:00`).getTime();
-    const pendencias = apps.filter(app => app.data && app.data < hojeIso && app.status !== 'REALIZADO' && app.status !== 'CANCELADO').length;
+
+    const isFogRead = (id: string, prefix: string) => {
+      return readIds.includes(id) || readIds.includes(`${prefix}_${id}`);
+    };
+
+    const pendencias = apps.filter(app => {
+      if (!app.data || app.data >= hojeIso || app.status === 'REALIZADO' || app.status === 'CANCELADO') return false;
+      return !isFogRead(app.id, 'fog_pend');
+    }).length;
+
     const lembretes = apps.filter(app => {
       if (!app.data || app.status === 'REALIZADO' || app.status === 'CANCELADO') return false;
       const appTime = new Date(`${app.data}T00:00:00`).getTime();
       const diffDias = Math.round((appTime - hojeTime) / (1000 * 60 * 60 * 24));
-      return diffDias >= 0 && diffDias <= 2;
+      if (diffDias < 0 || diffDias > 2) return false;
+      return !isFogRead(app.id, 'fog_lemb');
     }).length;
-    counts.fog = pendencias + lembretes;
+
+    const totalFog = pendencias + lembretes;
+    if (totalFog > 0) {
+      counts.fog = totalFog;
+    }
   } catch {
-    counts.fog = 0;
+    // 0
   }
 
   // 2. Pluviometria e Goteiras
   try {
-    const safeUserKey = (userId || 'default').replace(/[^a-zA-Z0-9_]/g, '_');
     const readKey = `capri_nexus_read_notifs_goteiras_${safeUserKey}`;
     let readIds: string[] = [];
     const rawRead = localStorage.getItem(readKey);
@@ -388,18 +407,23 @@ function calculateAllNotificationCounts(userId: string): Partial<Record<View, nu
     const rawSug = localStorage.getItem('talos_cache_controle_goteiras_sugestoes');
     if (rawSug) sugestoes = JSON.parse(rawSug);
 
-    const pendSug = sugestoes.filter(s => s.status === 'PENDENTE');
-    const unreadDb = notifs.filter(n => !readIds.includes(n.id) && !n.lida).length;
-    const unreadSug = pendSug.filter(s => !readIds.includes(`sug-got-${s.id}`)).length;
+    const isGoteiraSugRead = (id: string) => {
+      return readIds.includes(id) || readIds.includes(`sug_${id}`) || readIds.includes(`sug-got-${id}`) || readIds.includes(`sug-${id}`);
+    };
 
-    counts.controle_goteiras = unreadDb + unreadSug;
+    const pendSug = sugestoes.filter(s => s.status === 'PENDENTE' && !isGoteiraSugRead(s.id)).length;
+    const unreadDb = notifs.filter(n => !readIds.includes(n.id) && !n.lida).length;
+
+    const total = unreadDb + pendSug;
+    if (total > 0) {
+      counts.controle_goteiras = total;
+    }
   } catch {
-    counts.controle_goteiras = 0;
+    // 0
   }
 
   // 3. Registro Operacional (Qualilab)
   try {
-    const safeUserKey = (userId || 'default').replace(/[^a-zA-Z0-9_]/g, '_');
     const readKey = `capri_nexus_read_notifs_qualilab_${safeUserKey}`;
     let readIds: string[] = [];
     const rawRead = localStorage.getItem(readKey);
@@ -413,18 +437,23 @@ function calculateAllNotificationCounts(userId: string): Partial<Record<View, nu
     const rawSug = localStorage.getItem('talos_cache_qualilab_sugestoes');
     if (rawSug) sugestoes = JSON.parse(rawSug);
 
-    const pendSug = sugestoes.filter(s => s.status === 'PENDENTE');
-    const unreadDb = notifs.filter(n => !readIds.includes(n.id) && !n.lida).length;
-    const unreadSug = pendSug.filter(s => !readIds.includes(`sug-ql-${s.id}`)).length;
+    const isQualilabSugRead = (id: string) => {
+      return readIds.includes(id) || readIds.includes(`sug-ql-${id}`) || readIds.includes(`sug_${id}`) || readIds.includes(`sug-${id}`);
+    };
 
-    counts.classificacao_registro = unreadDb + unreadSug;
+    const pendSug = sugestoes.filter(s => s.status === 'PENDENTE' && !isQualilabSugRead(s.id)).length;
+    const unreadDb = notifs.filter(n => !readIds.includes(n.id) && !n.lida).length;
+
+    const total = unreadDb + pendSug;
+    if (total > 0) {
+      counts.classificacao_registro = total;
+    }
   } catch {
-    counts.classificacao_registro = 0;
+    // 0
   }
 
   // 4. Fila de Maquinação
   try {
-    const safeUserKey = (userId || 'default').replace(/[^a-zA-Z0-9_]/g, '_');
     const readKey = `capri_nexus_read_notifs_rebeneficio_${safeUserKey}`;
     let readIds: string[] = [];
     const rawRead = localStorage.getItem(readKey);
@@ -438,13 +467,66 @@ function calculateAllNotificationCounts(userId: string): Partial<Record<View, nu
     const rawSug = localStorage.getItem('talos_cache_rebeneficio_sugestoes');
     if (rawSug) sugestoes = JSON.parse(rawSug);
 
-    const pendSug = sugestoes.filter(s => s.status === 'PENDENTE');
-    const unreadDb = notifs.filter(n => !readIds.includes(n.id) && !n.lida).length;
-    const unreadSug = pendSug.filter(s => !readIds.includes(`sug-fila-${s.id}`)).length;
+    const isFilaSugRead = (id: string) => {
+      return readIds.includes(id) || readIds.includes(`sug-${id}`) || readIds.includes(`sug-fila-${id}`) || readIds.includes(`sug_${id}`);
+    };
 
-    counts.classificacao_fila = unreadDb + unreadSug;
+    const pendSug = sugestoes.filter(s => s.status === 'PENDENTE' && !isFilaSugRead(s.id)).length;
+    const unreadDb = notifs.filter(n => !readIds.includes(n.id) && !n.lida).length;
+
+    const total = unreadDb + pendSug;
+    if (total > 0) {
+      counts.classificacao_fila = total;
+    }
   } catch {
-    counts.classificacao_fila = 0;
+    // 0
+  }
+
+  // 5. NC/AC 2 Integrada
+  try {
+    const readStorageKey = `ncac2_notifs_read_${userId}`;
+    let readIds: string[] = [];
+    const rawRead = localStorage.getItem(readStorageKey);
+    if (rawRead) readIds = JSON.parse(rawRead);
+
+    let rawRecords = localStorage.getItem('talos_ncac2_records');
+    let records: any[] = [];
+    if (rawRecords) records = JSON.parse(rawRecords);
+
+    let rawSug = localStorage.getItem('talos_ncac2_sugestoes');
+    let sugestoes: any[] = [];
+    if (rawSug) sugestoes = JSON.parse(rawSug);
+
+    const hojeStr = new Date().toISOString().split('T')[0];
+    let unreadCount = 0;
+
+    records.forEach(r => {
+      if (r.status === 'ABERTA' && !readIds.includes(`notif-aberta-${r.id}`)) {
+        unreadCount++;
+      }
+      r.planos5W2H?.forEach((p: any) => {
+        if (p.status !== 'Concluído' && p.whenDeadline) {
+          if (p.whenDeadline < hojeStr && !readIds.includes(`notif-atraso-${r.id}-${p.id}`)) {
+            unreadCount++;
+          }
+        }
+      });
+      if ((r.status === 'AGUARDANDO EFICÁCIA' || r.workflowStage === 'validacao_eficacia') && r.eficacia?.status === 'Pendente' && !readIds.includes(`notif-eficacia-${r.id}`)) {
+        unreadCount++;
+      }
+    });
+
+    sugestoes.forEach(s => {
+      if (s.status === 'PENDENTE' && !readIds.includes(`notif-sug-${s.id}`)) {
+        unreadCount++;
+      }
+    });
+
+    if (unreadCount > 0) {
+      counts.nc_ac2 = unreadCount;
+    }
+  } catch {
+    // 0
   }
 
   return counts;

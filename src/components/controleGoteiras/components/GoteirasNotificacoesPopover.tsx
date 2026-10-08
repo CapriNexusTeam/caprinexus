@@ -230,6 +230,7 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
   useEffect(() => {
     try {
       localStorage.setItem(storageKey, JSON.stringify(readIds));
+      window.dispatchEvent(new Event('capri_nexus_notificacoes_updated'));
     } catch (e) {
       console.warn('Erro ao salvar leituras no localStorage:', e);
     }
