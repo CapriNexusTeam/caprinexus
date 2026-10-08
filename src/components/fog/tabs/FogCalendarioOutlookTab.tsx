@@ -219,11 +219,13 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
   // Formulário Enxuto de Novo Agendamento (Permite Múltiplos Serviços de Uma Vez)
   const [newFormData, setNewFormData] = useState<{
     data: string;
+    horaInicio: string;
     tiposServico: FogServiceType[];
     observacoes: string;
   }>({
     data: hojeIso,
-    tiposServico: ['Dedetização — Armazém e Portaria'],
+    horaInicio: '18:00',
+    tiposServico: [],
     observacoes: ''
   });
 
@@ -468,7 +470,8 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
     const targetDate = prefillDate || selectedDateIso || hojeIso;
     setNewFormData({
       data: targetDate,
-      tiposServico: ['Dedetização — Armazém e Portaria'],
+      horaInicio: '18:00',
+      tiposServico: [],
       observacoes: ''
     });
     setIsNewModalOpen(true);
@@ -505,7 +508,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
     }));
   };
 
-  // Salvar Novo Agendamento (Apenas Data, Múltiplos Tipos de Serviço e Observações)
+  // Salvar Novo Agendamento (Apenas Data, Horário, Múltiplos Tipos de Serviço e Observações)
   const handleSaveNewAgendamento = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newFormData.data) return;
@@ -519,6 +522,20 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
     }
 
     const [ano, mes] = newFormData.data.split('-').map(Number);
+    const horaInicioDefinida = newFormData.horaInicio || '18:00';
+
+    // Cálculo estimado da hora de término (2h30min após o início)
+    let horaTerminoCalculada = '20:30';
+    if (horaInicioDefinida && horaInicioDefinida.includes(':')) {
+      const [h, m] = horaInicioDefinida.split(':').map(Number);
+      if (!isNaN(h) && !isNaN(m)) {
+        const totalMin = (h * 60 + m + 150) % (24 * 60);
+        const hEnd = String(Math.floor(totalMin / 60)).padStart(2, '0');
+        const mEnd = String(totalMin % 60).padStart(2, '0');
+        horaTerminoCalculada = `${hEnd}:${mEnd}`;
+      }
+    }
+
     const newApps: Omit<FogApplication, 'id'>[] = newFormData.tiposServico.map(tipo => {
       let galpaoSetor = 'Armazém Geral e Portaria';
       let metodo: FogMethod = 'PULVERIZAÇÃO RESIDUAL';
@@ -537,8 +554,8 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
         tipoServico: tipo,
         galpaoSetor,
         metodo,
-        horaInicio: '18:00',
-        horaTermino: '20:30',
+        horaInicio: horaInicioDefinida,
+        horaTermino: horaTerminoCalculada,
         status: 'AGENDADO',
         observacoes: newFormData.observacoes.trim()
       };
@@ -1405,18 +1422,34 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
             </div>
 
             <form onSubmit={handleSaveNewAgendamento} className="p-5 space-y-4 text-xs">
-              {/* 1. Data da aplicação */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Data da Aplicação *
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={newFormData.data}
-                  onChange={e => setNewFormData(prev => ({ ...prev, data: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-700 focus:border-amber-500 rounded-xl text-sm font-mono font-bold text-slate-900 dark:text-white outline-none"
-                />
+              {/* 1. Data e Horário da aplicação */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
+                    <CalendarDays size={13} className="text-amber-500" />
+                    <span>Data da Aplicação *</span>
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={newFormData.data}
+                    onChange={e => setNewFormData(prev => ({ ...prev, data: e.target.value }))}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-700 focus:border-amber-500 rounded-xl text-sm font-mono font-bold text-slate-900 dark:text-white outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
+                    <Clock size={13} className="text-amber-500" />
+                    <span>Horário do Serviço *</span>
+                  </label>
+                  <input
+                    type="time"
+                    required
+                    value={newFormData.horaInicio}
+                    onChange={e => setNewFormData(prev => ({ ...prev, horaInicio: e.target.value }))}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-700 focus:border-amber-500 rounded-xl text-sm font-mono font-bold text-slate-900 dark:text-white outline-none"
+                  />
+                </div>
               </div>
 
               {/* 2. Tipo de serviço (Permite múltiplos serviços no mesmo agendamento) */}
@@ -1525,7 +1558,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                 >
                   <CalendarDays size={15} />
                   <span>
-                    Agendar {newFormData.tiposServico.length > 0 ? `(${newFormData.tiposServico.length})` : ''}
+                    AGENDAR {newFormData.tiposServico.length > 0 ? `(${newFormData.tiposServico.length})` : ''}
                   </span>
                 </button>
               </div>
