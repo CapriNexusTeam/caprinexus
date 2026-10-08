@@ -28,6 +28,9 @@ import {
   Zap,
   Clock,
   Calendar as CalendarIcon,
+  CalendarDays,
+  FileText,
+  Ban,
   ShieldAlert
 } from 'lucide-react';
 
@@ -286,9 +289,9 @@ export const FogPublicCalendarView: React.FC = () => {
   }, [selectedYear, selectedMonth, applications, feriadosMap, hojeIso, selectedDateIso]);
 
   // Status visual calculado (Requisito 1: apenas pendente após passar a data)
-  const getEventStatusVisual = (app: FogApplication): 'REALIZADO' | 'PENDENTE' | 'AGENDADO' => {
+  const getEventStatusVisual = (app: FogApplication): 'REALIZADO' | 'PENDENTE' | 'AGENDADO' | 'CANCELADO' => {
+    if (app.status === 'CANCELADO') return 'CANCELADO';
     if (app.status === 'REALIZADO') return 'REALIZADO';
-    if (app.status === 'CANCELADO') return 'AGENDADO';
     if (app.data < hojeIso) return 'PENDENTE';
     return 'AGENDADO';
   };
@@ -730,9 +733,11 @@ export const FogPublicCalendarView: React.FC = () => {
                       selectedDateEvents.map(ev => {
                         const tipo = normalizarTipoServico(ev);
                         const cfg = SERVICE_CONFIG[tipo];
-                        const isRealizado = ev.status === 'REALIZADO';
+                        const statusVisual = getEventStatusVisual(ev);
+                        const isRealizado = statusVisual === 'REALIZADO';
+                        const isCancelado = statusVisual === 'CANCELADO';
                         const isUpcoming = isUpcomingApplication(ev, hojeIso);
-                        const isPending = Boolean(ev.data) && ev.data < hojeIso && !isRealizado;
+                        const isPending = statusVisual === 'PENDENTE';
 
                         return (
                           <div
@@ -741,21 +746,36 @@ export const FogPublicCalendarView: React.FC = () => {
                             className={`p-2.5 rounded-xl border text-xs transition-all shadow-xs cursor-pointer hover:scale-[1.01] ${
                               isRealizado
                                 ? `${cfg.bgSolid} ${cfg.textSolid} border ${cfg.borderSolid}`
+                                : isCancelado
+                                ? 'bg-slate-800/90 text-slate-300 border border-dashed border-rose-500/60 opacity-85'
                                 : isPending
                                 ? 'bg-amber-600 text-white border border-amber-400/60'
                                 : `${cfg.bgSolid} ${cfg.textSolid} border ${cfg.borderSolid}`
-                            } ${isUpcoming && !isRealizado ? 'shadow-[0_0_12px_rgba(245,158,11,0.35)] animate-pulse' : ''}`}
+                            } ${isUpcoming && !isRealizado && !isCancelado ? 'shadow-[0_0_12px_rgba(245,158,11,0.35)] animate-pulse' : ''}`}
                           >
                             <div className="flex items-center justify-between gap-1 mb-1">
-                              <span className="font-mono font-bold text-[11px] opacity-90 flex items-center gap-1">
-                                <CalendarIcon size={11} className="opacity-75" />
-                                {ev.data.split('-').reverse().join('/')}
-                              </span>
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono font-bold text-[11px] opacity-90 flex items-center gap-1">
+                                  <CalendarIcon size={11} className="opacity-75" />
+                                  {ev.data.split('-').reverse().join('/')}
+                                </span>
+                                {ev.horaInicio && (
+                                  <span className="font-mono text-[10px] font-bold text-amber-300 flex items-center gap-0.5">
+                                    <Clock size={10} />
+                                    {ev.horaInicio}
+                                  </span>
+                                )}
+                              </div>
 
                               {isRealizado ? (
                                 <span className="inline-flex items-center gap-0.5 text-[9px] font-black uppercase text-emerald-300">
                                   <CheckCircle2 size={11} />
                                   <span>OK</span>
+                                </span>
+                              ) : isCancelado ? (
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-rose-950/80 text-rose-300 border border-rose-500/30 flex items-center gap-0.5">
+                                  <Ban size={9} />
+                                  <span>CANCELADO</span>
                                 </span>
                               ) : isPending ? (
                                 <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-black/40 text-amber-300">
@@ -768,10 +788,16 @@ export const FogPublicCalendarView: React.FC = () => {
                               )}
                             </div>
 
-                            <div className="flex items-center gap-1.5 font-bold text-xs">
+                            <div className={`flex items-center gap-1.5 font-bold text-xs ${isCancelado ? 'line-through text-slate-400' : ''}`}>
                               {renderServiceIcon(tipo, 14)}
                               <span className="truncate">{cfg.label || tipo}</span>
                             </div>
+
+                            {ev.observacoes && (
+                              <div className="mt-1 text-[10px] text-amber-200/90 bg-black/25 px-2 py-1 rounded border border-amber-500/20 italic line-clamp-2">
+                                Obs: {ev.observacoes}
+                              </div>
+                            )}
                           </div>
                         );
                       })
@@ -921,11 +947,20 @@ export const FogPublicCalendarView: React.FC = () => {
                             {dia.events.map(ev => {
                               const tipo = normalizarTipoServico(ev);
                               const cfg = SERVICE_CONFIG[tipo];
-                              const isRealizado = ev.status === 'REALIZADO';
+                              const statusVisual = getEventStatusVisual(ev);
+                              const isRealizado = statusVisual === 'REALIZADO';
+                              const isCancelado = statusVisual === 'CANCELADO';
                               const isUpcoming = isUpcomingApplication(ev, hojeIso);
-                              const isPending = Boolean(ev.data) && ev.data < hojeIso && !isRealizado;
+                              const isPending = statusVisual === 'PENDENTE';
                               const dataFmt = ev.data.split('-').reverse().join('/');
-                              const resumoTooltip = `${cfg.label || tipo}\nData: ${dataFmt}\nStatus: ${isRealizado ? 'Realizado' : isPending ? 'Pendente de Confirmação' : 'Agendado'}${ev.galpaoSetor ? `\nLocal: ${ev.galpaoSetor}` : ''}${ev.horaInicio ? `\nHorário: ${ev.horaInicio} às ${ev.horaTermino || ''}` : ''}`;
+                              const statusLabel = isRealizado
+                                ? 'Realizado'
+                                : isCancelado
+                                ? 'Cancelado'
+                                : isPending
+                                ? 'Pendente de Confirmação'
+                                : 'Agendado';
+                              const resumoTooltip = `${cfg.label || tipo}\nData: ${dataFmt}\nStatus: ${statusLabel}${ev.horaInicio ? `\nHorário: ${ev.horaInicio}${ev.horaTermino ? ` às ${ev.horaTermino}` : ''}` : ''}${ev.galpaoSetor ? `\nLocal: ${ev.galpaoSetor}` : ''}${ev.observacoes ? `\nObs: ${ev.observacoes}` : ''}`;
 
                               return (
                                 <div
@@ -936,21 +971,29 @@ export const FogPublicCalendarView: React.FC = () => {
                                     setSelectedEvent(ev);
                                   }}
                                   title={resumoTooltip}
-                                  className={`w-full max-w-[98%] p-1.5 sm:p-2 rounded-lg text-xs transition-all shadow-md ${cfg.bgSolid} ${cfg.textSolid} border ${cfg.borderSolid} ${
-                                    isUpcoming && !isRealizado
-                                      ? 'shadow-[0_0_10px_rgba(245,158,11,0.35)] animate-pulse' 
-                                      : ''
-                                  } hover:scale-[1.01] hover:brightness-110 cursor-pointer text-center`}
+                                  className={`w-full max-w-[98%] p-1.5 sm:p-2 rounded-lg text-xs transition-all shadow-md ${
+                                    isRealizado
+                                      ? `${cfg.bgSolid} ${cfg.textSolid} border ${cfg.borderSolid}`
+                                      : isCancelado
+                                      ? 'bg-slate-800/90 text-slate-300 border border-dashed border-rose-500/70 opacity-80 hover:opacity-100'
+                                      : isPending
+                                      ? 'bg-amber-600 text-white border border-amber-400/60'
+                                      : `${cfg.bgSolid} ${cfg.textSolid} border ${cfg.borderSolid}`
+                                  } ${isUpcoming && !isRealizado && !isCancelado ? 'shadow-[0_0_10px_rgba(245,158,11,0.35)] animate-pulse' : ''} hover:scale-[1.01] hover:brightness-110 cursor-pointer text-center`}
                                 >
                                   <div className="flex items-center justify-between gap-1 leading-tight">
-                                    <span className="truncate flex items-center justify-center gap-1 font-bold text-[10px] sm:text-[11px] flex-1 text-center">
+                                    <span className={`truncate flex items-center justify-center gap-1 font-bold text-[10px] sm:text-[11px] flex-1 text-center ${isCancelado ? 'line-through text-slate-400' : ''}`}>
                                       {renderServiceIcon(tipo, 11)}
-                                      <span className="truncate">{cfg.label || tipo}</span>
+                                      <span className="truncate">{ev.horaInicio ? `${ev.horaInicio} ` : ''}{cfg.label || tipo}</span>
                                     </span>
 
                                     {isRealizado ? (
                                       <span className="inline-flex items-center gap-0.5 text-[9px] font-black uppercase text-emerald-300 shrink-0" title="Realizado">
                                         <CheckCircle2 size={11} className="text-emerald-300" />
+                                      </span>
+                                    ) : isCancelado ? (
+                                      <span className="text-[8px] sm:text-[9px] font-black uppercase text-rose-300 shrink-0" title="Cancelado">
+                                        CANC
                                       </span>
                                     ) : isUpcoming ? (
                                       <span className="px-1 py-0.2 rounded bg-amber-400 text-slate-950 text-[7px] sm:text-[8px] font-black uppercase tracking-wider shrink-0" title="Aplicação Próxima">
@@ -1032,15 +1075,25 @@ export const FogPublicCalendarView: React.FC = () => {
               {(() => {
                 const tipo = normalizarTipoServico(selectedEvent);
                 const cfg = SERVICE_CONFIG[tipo];
-                const isRealizado = selectedEvent.status === 'REALIZADO';
+                const statusVisual = getEventStatusVisual(selectedEvent);
+                const isRealizado = statusVisual === 'REALIZADO';
+                const isCancelado = statusVisual === 'CANCELADO';
 
                 return (
-                  <div className={`p-5 ${cfg.bgSolid} text-white flex items-start justify-between border-b ${cfg.borderSolid}`}>
+                  <div className={`p-5 ${isCancelado ? 'bg-slate-800 border-rose-900/40' : cfg.bgSolid} text-white flex items-start justify-between border-b ${isCancelado ? 'border-rose-900/40' : cfg.borderSolid}`}>
                     <div>
-                      <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-black/30 text-white/90 inline-block mb-1">
-                        {isRealizado ? '✅ Aplicação Realizada' : (selectedEvent.status === 'PENDENTE' ? '🟠 Pendente de Confirmação' : '🟦 Aplicação Agendada')}
+                      <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded inline-block mb-1 ${
+                        isCancelado 
+                          ? 'bg-rose-500/30 text-rose-300 border border-rose-500/40' 
+                          : 'bg-black/30 text-white/90'
+                      }`}>
+                        {isRealizado 
+                          ? '✅ Aplicação Realizada' 
+                          : isCancelado 
+                          ? '🚫 Aplicação Cancelada' 
+                          : (statusVisual === 'PENDENTE' ? '🟠 Pendente de Confirmação' : '🟦 Aplicação Agendada')}
                       </span>
-                      <h3 className="text-lg font-black leading-tight">
+                      <h3 className={`text-lg font-black leading-tight ${isCancelado ? 'line-through text-slate-300' : ''}`}>
                         {tipo}
                       </h3>
                     </div>
@@ -1057,12 +1110,29 @@ export const FogPublicCalendarView: React.FC = () => {
               })()}
 
               <div className="p-5 space-y-3.5 text-xs">
-                {/* Data da Aplicação */}
-                <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800">
-                  <span className="text-[10px] font-black uppercase text-slate-400 block mb-0.5">Data da Aplicação</span>
-                  <span className="text-sm font-mono font-bold text-white">
-                    {selectedEvent.data.split('-').reverse().join('/')}
-                  </span>
+                {/* Grid: Data da Aplicação e Horário Agendado */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800">
+                    <span className="text-[10px] font-black uppercase text-slate-400 block mb-0.5 flex items-center gap-1">
+                      <CalendarDays size={12} className="text-amber-500" />
+                      Data da Aplicação
+                    </span>
+                    <span className="text-sm font-mono font-bold text-white">
+                      {selectedEvent.data.split('-').reverse().join('/')}
+                    </span>
+                  </div>
+
+                  <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800">
+                    <span className="text-[10px] font-black uppercase text-slate-400 block mb-0.5 flex items-center gap-1">
+                      <Clock size={12} className="text-amber-500" />
+                      Horário Agendado
+                    </span>
+                    <span className="text-sm font-mono font-bold text-amber-400">
+                      {selectedEvent.horaInicio 
+                        ? `${selectedEvent.horaInicio}${selectedEvent.horaTermino ? ` às ${selectedEvent.horaTermino}` : ''}` 
+                        : 'Horário comercial'}
+                    </span>
+                  </div>
                 </div>
 
                 {/* Status */}
@@ -1072,16 +1142,23 @@ export const FogPublicCalendarView: React.FC = () => {
                     <span className={`inline-flex items-center gap-1.5 font-bold text-xs mt-0.5 ${
                       selectedEvent.status === 'REALIZADO'
                         ? 'text-emerald-400'
+                        : selectedEvent.status === 'CANCELADO'
+                        ? 'text-rose-400'
                         : selectedEvent.status === 'PENDENTE'
                         ? 'text-amber-400'
                         : 'text-blue-400'
                     }`}>
                       {selectedEvent.status === 'REALIZADO' && <CheckCircle2 size={14} />}
-                      {selectedEvent.status === 'REALIZADO' ? 'Realizado' : (selectedEvent.status === 'PENDENTE' ? 'Pendente' : 'Agendado')}
+                      {selectedEvent.status === 'CANCELADO' && <Ban size={14} />}
+                      {selectedEvent.status === 'REALIZADO' 
+                        ? 'Realizado' 
+                        : selectedEvent.status === 'CANCELADO' 
+                        ? 'Cancelado' 
+                        : (selectedEvent.status === 'PENDENTE' ? 'Pendente' : 'Agendado')}
                     </span>
                   </div>
 
-                  {isUpcomingApplication(selectedEvent, hojeIso) && selectedEvent.status !== 'REALIZADO' && (
+                  {isUpcomingApplication(selectedEvent, hojeIso) && selectedEvent.status !== 'REALIZADO' && selectedEvent.status !== 'CANCELADO' && (
                     <span className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-black text-[10px] uppercase tracking-wider animate-pulse flex items-center gap-1 shadow-md shadow-amber-400/20">
                       <Zap size={12} />
                       Aplicação Próxima
@@ -1091,9 +1168,12 @@ export const FogPublicCalendarView: React.FC = () => {
 
                 {/* Observações quando existir */}
                 {selectedEvent.observacoes && (
-                  <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800">
-                    <span className="text-[10px] font-black uppercase text-slate-400 block mb-0.5">Observação</span>
-                    <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-wrap">
+                  <div className="p-3.5 bg-amber-950/20 rounded-xl border border-amber-500/30">
+                    <span className="text-[10px] font-black uppercase text-amber-400 block mb-1 flex items-center gap-1">
+                      <FileText size={12} />
+                      Observações do Serviço
+                    </span>
+                    <p className="text-xs text-slate-200 leading-relaxed whitespace-pre-wrap font-medium">
                       {selectedEvent.observacoes}
                     </p>
                   </div>

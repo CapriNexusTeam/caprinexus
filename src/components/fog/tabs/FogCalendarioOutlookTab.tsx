@@ -21,7 +21,11 @@ import {
   Plus,
   MapPin,
   FileText,
-  AlertCircle
+  AlertCircle,
+  Ban,
+  XCircle,
+  RotateCcw,
+  Edit3
 } from 'lucide-react';
 import { FogNotificationCenter } from '../FogNotificationCenter';
 import {
@@ -215,6 +219,10 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [isYearSelectorOpen, setIsYearSelectorOpen] = useState(false);
+  const [isRescheduleMode, setIsRescheduleMode] = useState(false);
+  const [rescheduleDate, setRescheduleDate] = useState<string>(() => hojeIso);
+  const [isEditingObs, setIsEditingObs] = useState(false);
+  const [editObsText, setEditObsText] = useState('');
 
   // Formulário Enxuto de Novo Agendamento (Permite Múltiplos Serviços de Uma Vez)
   const [newFormData, setNewFormData] = useState<{
@@ -590,6 +598,100 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
     });
   };
 
+  // Cancelar Serviço
+  const handleCancelarServico = (app: FogApplication) => {
+    if (isReadOnly) return;
+    const updated: FogApplication = {
+      ...app,
+      status: 'CANCELADO'
+    };
+    onUpdateApplication(updated);
+    setSelectedEvent(updated);
+    notify.warning({
+      title: 'Serviço Cancelado',
+      message: `${normalizarTipoServico(app)} marcado como CANCELADO.`
+    });
+  };
+
+  // Reativar Serviço
+  const handleReativarServico = (app: FogApplication) => {
+    if (isReadOnly) return;
+    const updated: FogApplication = {
+      ...app,
+      status: 'AGENDADO'
+    };
+    onUpdateApplication(updated);
+    setSelectedEvent(updated);
+    notify.info({
+      title: 'Serviço Reativado',
+      message: `${normalizarTipoServico(app)} reativado para AGENDADO.`
+    });
+  };
+
+  // Remarcar Serviço para Nova Data (Cria novo agendamento na nova data e mantém o atual como CANCELADO)
+  const handleRemarcarServico = (app: FogApplication, novaDataIso: string) => {
+    if (isReadOnly || !novaDataIso) return;
+    const [y, m] = novaDataIso.split('-').map(Number);
+
+    // 1. Garante que a aplicação atual permanece gravada como CANCELADA
+    const appCancelada: FogApplication = {
+      ...app,
+      status: 'CANCELADO',
+      observacoes: app.observacoes 
+        ? `${app.observacoes}\n[Remarcado para ${novaDataIso.split('-').reverse().join('/')}]` 
+        : `[Remarcado para ${novaDataIso.split('-').reverse().join('/')}]`
+    };
+    onUpdateApplication(appCancelada);
+
+    // 2. Cria nova aplicação para a nova data
+    const novaApp: Omit<FogApplication, 'id'> = {
+      data: novaDataIso,
+      mes: m,
+      ano: y,
+      tipoServico: app.tipoServico,
+      galpaoSetor: app.galpaoSetor,
+      metodo: app.metodo,
+      horaInicio: app.horaInicio || '18:00',
+      horaTermino: app.horaTermino,
+      status: 'AGENDADO',
+      empresaExecutora: app.empresaExecutora,
+      observacoes: app.observacoes 
+        ? `${app.observacoes} (Remarcado da data ${app.data.split('-').reverse().join('/')})` 
+        : `Remarcado da data ${app.data.split('-').reverse().join('/')}`
+    };
+    onAddApplication(novaApp);
+
+    setIsDetailModalOpen(false);
+    setSelectedEvent(null);
+    setIsRescheduleMode(false);
+
+    // Navega para a data de remarcação
+    setSelectedDateIso(novaDataIso);
+    setSelectedYear(y);
+    setSelectedMonth(m - 1);
+
+    notify.success({
+      title: 'Serviço Remarcado',
+      message: `${normalizarTipoServico(app)} remarcado com sucesso para ${novaDataIso.split('-').reverse().join('/')}!`
+    });
+  };
+
+  // Salvar Observações Editadas no Modal
+  const handleSaveEditedObs = () => {
+    if (!selectedEvent || isReadOnly) return;
+    const updated: FogApplication = {
+      ...selectedEvent,
+      observacoes: editObsText.trim()
+    };
+    onUpdateApplication(updated);
+    setSelectedEvent(updated);
+    setIsEditingObs(false);
+    notify.success({
+      title: 'Observações Salvas',
+      message: 'Observações do serviço atualizadas com sucesso!'
+    });
+  };
+
   // Excluir Agendamento
   const handleDeleteEvent = (appId: string) => {
     if (isReadOnly) return;
@@ -616,10 +718,11 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
 
   // Status visual calculado
   // Requisito 1: Apenas fica PENDENTE DE CONFIRMAÇÃO DEPOIS que a data passar (< hojeIso)
+  // Se cancelado, exibe como CANCELADO
   // Se a data ainda não chegou (hoje ou futuro), permanece apenas como AGENDADO
-  const getEventStatusVisual = (app: FogApplication): 'REALIZADO' | 'PENDENTE' | 'AGENDADO' => {
+  const getEventStatusVisual = (app: FogApplication): 'REALIZADO' | 'PENDENTE' | 'AGENDADO' | 'CANCELADO' => {
+    if (app.status === 'CANCELADO') return 'CANCELADO';
     if (app.status === 'REALIZADO') return 'REALIZADO';
-    if (app.status === 'CANCELADO') return 'AGENDADO';
     if (app.data < hojeIso) return 'PENDENTE';
     return 'AGENDADO';
   };
@@ -841,6 +944,11 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                 <CheckCircle2 size={11} className="text-emerald-500" />
                 <span>Realizado</span>
               </span>
+
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300 font-bold text-[10px] uppercase tracking-wider">
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                <span>Cancelado</span>
+              </span>
             </div>
 
             {/* Central de Notificações Operacionais Integrada (Requisitos 13, 14, 15) */}
@@ -1004,20 +1112,36 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                           className={`p-2.5 rounded-lg text-xs transition-all shadow-xs cursor-pointer hover:scale-[1.01] ${
                             statusVisual === 'REALIZADO'
                               ? `${cfg.bgSolid} ${cfg.textSolid} border ${cfg.borderSolid}`
+                              : statusVisual === 'CANCELADO'
+                              ? 'bg-slate-800/90 text-slate-300 border border-dashed border-rose-500/60 opacity-85'
                               : statusVisual === 'PENDENTE'
                               ? 'bg-amber-600 text-white border border-amber-400/60'
                               : `${cfg.bgSolid} ${cfg.textSolid} border ${cfg.borderSolid}`
-                          } ${isUpcoming && statusVisual !== 'REALIZADO' ? 'shadow-[0_0_12px_rgba(245,158,11,0.35)] animate-pulse' : ''}`}
+                          } ${isUpcoming && statusVisual !== 'REALIZADO' && statusVisual !== 'CANCELADO' ? 'shadow-[0_0_12px_rgba(245,158,11,0.35)] animate-pulse' : ''}`}
                         >
                           <div className="flex items-center justify-between gap-1 mb-1">
-                            <span className="font-mono font-bold text-[11px] opacity-90 flex items-center gap-1">
-                              <CalendarDays size={11} className="opacity-75" />
-                              {ev.data.split('-').reverse().join('/')}
-                            </span>
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono font-bold text-[11px] opacity-90 flex items-center gap-1">
+                                <CalendarDays size={11} className="opacity-75" />
+                                {ev.data.split('-').reverse().join('/')}
+                              </span>
+                              {ev.horaInicio && (
+                                <span className="font-mono text-[10px] font-bold text-amber-300 flex items-center gap-0.5">
+                                  <Clock size={10} />
+                                  {ev.horaInicio}
+                                </span>
+                              )}
+                            </div>
+
                             {statusVisual === 'REALIZADO' ? (
                               <span className="inline-flex items-center gap-0.5 text-[9px] font-black uppercase text-emerald-300">
                                 <CheckCircle2 size={11} />
                                 <span>OK</span>
+                              </span>
+                            ) : statusVisual === 'CANCELADO' ? (
+                              <span className="inline-flex items-center gap-0.5 text-[9px] font-black uppercase text-rose-300 bg-rose-950/80 px-1.5 py-0.5 rounded border border-rose-500/40">
+                                <Ban size={10} />
+                                <span>CANCELADO</span>
                               </span>
                             ) : (
                               <span className="text-[9px] font-black uppercase bg-black/30 px-1.5 py-0.5 rounded text-amber-300">
@@ -1026,10 +1150,16 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                             )}
                           </div>
 
-                          <div className="font-bold text-xs flex items-center gap-1.5">
+                          <div className={`font-bold text-xs flex items-center gap-1.5 ${statusVisual === 'CANCELADO' ? 'line-through text-slate-400' : ''}`}>
                             {renderServiceIcon(tipo, 14, 'shrink-0')}
                             <span className="truncate">{cfg.label || tipo}</span>
                           </div>
+
+                          {ev.observacoes && (
+                            <div className="mt-1.5 text-[10px] text-amber-200/90 bg-black/25 px-2 py-1 rounded border border-amber-500/20 italic line-clamp-2">
+                              Obs: {ev.observacoes}
+                            </div>
+                          )}
                         </div>
                       );
                     })
@@ -1219,7 +1349,14 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                           const statusVisual = getEventStatusVisual(ev);
                           const isUpcoming = isUpcomingApplication(ev, hojeIso);
                           const dataFmt = ev.data.split('-').reverse().join('/');
-                          const resumoTooltip = `Serviço: ${cfg.label || tipo}\nStatus: ${statusVisual === 'REALIZADO' ? 'Realizado' : statusVisual === 'PENDENTE' ? 'Pendente de Confirmação' : 'Agendado'}\nData: ${dataFmt}${ev.galpaoSetor ? `\nLocal: ${ev.galpaoSetor}` : ''}${ev.horaInicio ? `\nHorário: ${ev.horaInicio}${ev.horaTermino ? ` às ${ev.horaTermino}` : ''}` : ''}${ev.empresaExecutora ? `\nPrestador: ${ev.empresaExecutora}` : ''}${ev.observacoes ? `\nObs: ${ev.observacoes}` : ''}`;
+                          const statusLabel = statusVisual === 'REALIZADO'
+                            ? 'Realizado'
+                            : statusVisual === 'CANCELADO'
+                            ? 'Cancelado'
+                            : statusVisual === 'PENDENTE'
+                            ? 'Pendente de Confirmação'
+                            : 'Agendado';
+                          const resumoTooltip = `Serviço: ${cfg.label || tipo}\nStatus: ${statusLabel}\nData: ${dataFmt}${ev.horaInicio ? `\nHorário: ${ev.horaInicio}${ev.horaTermino ? ` às ${ev.horaTermino}` : ''}` : ''}${ev.galpaoSetor ? `\nLocal: ${ev.galpaoSetor}` : ''}${ev.empresaExecutora ? `\nPrestador: ${ev.empresaExecutora}` : ''}${ev.observacoes ? `\nObs: ${ev.observacoes}` : ''}`;
 
                           return (
                             <div
@@ -1233,16 +1370,23 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                               className={`w-full max-w-[170px] px-2 py-1 rounded-md text-[11px] font-semibold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer text-center group/ev hover:brightness-110 active:scale-95 ${
                                 statusVisual === 'REALIZADO'
                                   ? `${cfg.bgSolid} ${cfg.textSolid} border ${cfg.borderSolid}`
+                                  : statusVisual === 'CANCELADO'
+                                  ? 'bg-slate-800/90 text-slate-300 border border-dashed border-rose-500/70 opacity-80 hover:opacity-100'
                                   : statusVisual === 'PENDENTE'
                                   ? 'bg-amber-600 text-white border border-amber-400/60'
                                   : `${cfg.bgSolid} ${cfg.textSolid} border ${cfg.borderSolid}`
-                              } ${isUpcoming && statusVisual !== 'REALIZADO' ? 'shadow-[0_0_10px_rgba(245,158,11,0.35)] animate-pulse' : ''}`}
+                              } ${isUpcoming && statusVisual !== 'REALIZADO' && statusVisual !== 'CANCELADO' ? 'shadow-[0_0_10px_rgba(245,158,11,0.35)] animate-pulse' : ''}`}
                               title={resumoTooltip}
                             >
                               {renderServiceIcon(tipo, 11, 'shrink-0 opacity-90')}
-                              <span className="truncate font-bold text-center">
-                                {cfg.shortLabel || tipo}
+                              <span className={`truncate font-bold text-center ${statusVisual === 'CANCELADO' ? 'line-through text-slate-400' : ''}`}>
+                                {ev.horaInicio ? `${ev.horaInicio} ` : ''}{cfg.shortLabel || tipo}
                               </span>
+                              {statusVisual === 'CANCELADO' && (
+                                <span className="text-[9px] font-black uppercase text-rose-400 shrink-0 no-underline">
+                                  ✕
+                                </span>
+                              )}
                               {statusVisual === 'REALIZADO' && (
                                 <CheckCircle2 size={11} className="shrink-0 text-emerald-300" />
                               )}
@@ -1272,7 +1416,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
     </div>
 
       {/* =========================================================================
-          5. MODAL DE DETALHES DA APLICAÇÃO (CONFORME ESPECIFICAÇÃO DIRETA)
+          5. MODAL DE DETALHES DA APLICAÇÃO (COM HORÁRIO, OBSERVAÇÕES E CANCELAMENTO)
          ========================================================================= */}
       {isDetailModalOpen && selectedEvent && (
         <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
@@ -1283,19 +1427,31 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
               const statusVisual = getEventStatusVisual(selectedEvent);
 
               return (
-                <div className={`p-5 ${cfg.bgSolid} text-white flex items-start justify-between border-b ${cfg.borderSolid}`}>
+                <div className={`p-5 ${statusVisual === 'CANCELADO' ? 'bg-slate-800 border-rose-900/40' : cfg.bgSolid} text-white flex items-start justify-between border-b ${statusVisual === 'CANCELADO' ? 'border-rose-900/40' : cfg.borderSolid}`}>
                   <div>
-                    <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-black/30 text-white/90 inline-block mb-1">
-                      {statusVisual === 'REALIZADO' ? '✅ Aplicação Realizada' : (statusVisual === 'PENDENTE' ? '🟠 Pendente de Confirmação' : '🟦 Aplicação Agendada')}
+                    <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded inline-block mb-1 ${
+                      statusVisual === 'CANCELADO'
+                        ? 'bg-rose-500/30 text-rose-300 border border-rose-500/40'
+                        : 'bg-black/30 text-white/90'
+                    }`}>
+                      {statusVisual === 'REALIZADO' 
+                        ? '✅ Aplicação Realizada' 
+                        : statusVisual === 'CANCELADO' 
+                        ? '🚫 Aplicação Cancelada' 
+                        : (statusVisual === 'PENDENTE' ? '🟠 Pendente de Confirmação' : '🟦 Aplicação Agendada')}
                     </span>
-                    <h3 className="text-lg font-black leading-tight">
+                    <h3 className={`text-lg font-black leading-tight ${statusVisual === 'CANCELADO' ? 'line-through text-slate-300' : ''}`}>
                       {tipo}
                     </h3>
                   </div>
 
                   <button
                     type="button"
-                    onClick={() => setIsDetailModalOpen(false)}
+                    onClick={() => {
+                      setIsDetailModalOpen(false);
+                      setIsRescheduleMode(false);
+                      setIsEditingObs(false);
+                    }}
                     className="p-1 rounded-lg bg-black/20 hover:bg-black/40 text-white transition cursor-pointer"
                   >
                     <X size={18} />
@@ -1304,14 +1460,31 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
               );
             })()}
 
-            <div className="p-5 space-y-3.5 text-xs">
-              {/* Data da Aplicação */}
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
-                <span className="text-[10px] font-bold text-slate-400 uppercase block mb-0.5">
-                  Data da Aplicação
-                </span>
-                <div className="font-mono text-sm font-black text-slate-900 dark:text-white">
-                  {selectedEvent.data.split('-').reverse().join('/')}
+            <div className="p-5 space-y-3.5 text-xs max-h-[70vh] overflow-y-auto">
+              {/* Grid: Data da Aplicação e Horário Agendado */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Data da Aplicação */}
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase block mb-0.5 flex items-center gap-1">
+                    <CalendarDays size={12} className="text-amber-500" />
+                    Data da Aplicação
+                  </span>
+                  <div className="font-mono text-sm font-black text-slate-900 dark:text-white">
+                    {selectedEvent.data.split('-').reverse().join('/')}
+                  </div>
+                </div>
+
+                {/* Horário Agendado */}
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase block mb-0.5 flex items-center gap-1">
+                    <Clock size={12} className="text-amber-500" />
+                    Horário Agendado
+                  </span>
+                  <div className="font-mono text-sm font-black text-amber-600 dark:text-amber-400">
+                    {selectedEvent.horaInicio 
+                      ? `${selectedEvent.horaInicio}${selectedEvent.horaTermino ? ` às ${selectedEvent.horaTermino}` : ''}` 
+                      : 'Horário comercial (A definir)'}
+                  </div>
                 </div>
               </div>
 
@@ -1319,10 +1492,14 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] font-bold text-slate-400 uppercase block mb-0.5">
-                    Status
+                    Status Atual
                   </span>
                   <span className="font-bold text-sm text-slate-900 dark:text-white">
-                    {selectedEvent.status === 'REALIZADO' ? 'Realizado' : (selectedEvent.status === 'PENDENTE' ? 'Pendente' : 'Agendado')}
+                    {selectedEvent.status === 'REALIZADO' 
+                      ? 'Realizado' 
+                      : selectedEvent.status === 'CANCELADO' 
+                      ? 'Cancelado' 
+                      : (selectedEvent.status === 'PENDENTE' ? 'Pendente' : 'Agendado')}
                   </span>
                 </div>
 
@@ -1330,6 +1507,11 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                   <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 text-xs font-black uppercase flex items-center gap-1.5">
                     <CheckCircle2 size={14} />
                     Realizado
+                  </span>
+                ) : selectedEvent.status === 'CANCELADO' ? (
+                  <span className="px-3 py-1 rounded-full bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/40 text-xs font-black uppercase flex items-center gap-1.5">
+                    <Ban size={14} />
+                    Cancelado
                   </span>
                 ) : (
                   <span className={`px-3 py-1 rounded-full text-xs font-black uppercase ${
@@ -1342,15 +1524,102 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                 )}
               </div>
 
-              {/* Observações quando existir */}
-              {selectedEvent.observacoes && (
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
-                    Observação
+              {/* Observações do Serviço ("texto de obg") */}
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <FileText size={13} className="text-amber-500" />
+                    Observações do Serviço
                   </span>
-                  <p className="text-slate-700 dark:text-slate-300 font-medium whitespace-pre-wrap">
+                  {!isReadOnly && !isEditingObs && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditObsText(selectedEvent.observacoes || '');
+                        setIsEditingObs(true);
+                      }}
+                      className="text-[10px] font-bold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1 cursor-pointer"
+                    >
+                      <Edit3 size={11} />
+                      <span>{selectedEvent.observacoes ? 'Editar' : 'Adicionar Obs'}</span>
+                    </button>
+                  )}
+                </div>
+
+                {isEditingObs ? (
+                  <div className="space-y-2 pt-1">
+                    <textarea
+                      rows={3}
+                      value={editObsText}
+                      onChange={e => setEditObsText(e.target.value)}
+                      placeholder="Digite observações sobre o serviço, motivo de remarcação ou detalhes operacionais..."
+                      className="w-full p-2.5 bg-white dark:bg-slate-900 border border-amber-500 rounded-lg text-xs text-slate-900 dark:text-white outline-none"
+                    />
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingObs(false)}
+                        className="px-2.5 py-1 rounded-md text-xs font-medium text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSaveEditedObs}
+                        className="px-3 py-1 rounded-md text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white transition flex items-center gap-1 cursor-pointer"
+                      >
+                        <Check size={12} />
+                        Salvar Obs
+                      </button>
+                    </div>
+                  </div>
+                ) : selectedEvent.observacoes ? (
+                  <p className="text-slate-800 dark:text-slate-200 font-semibold whitespace-pre-wrap text-xs bg-amber-500/5 dark:bg-amber-950/20 p-2.5 rounded-lg border border-amber-500/20">
                     {selectedEvent.observacoes}
                   </p>
+                ) : (
+                  <p className="text-slate-400 dark:text-slate-500 italic text-xs">
+                    Nenhuma observação cadastrada para este serviço.
+                  </p>
+                )}
+              </div>
+
+              {/* Painel de Remarcação (quando acionado) */}
+              {isRescheduleMode && !isReadOnly && (
+                <div className="p-3.5 rounded-xl bg-amber-500/10 dark:bg-amber-950/40 border-2 border-amber-500/60 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-black text-amber-600 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                      <CalendarDays size={14} />
+                      Remarcar para Outro Dia
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setIsRescheduleMode(false)}
+                      className="text-slate-400 hover:text-slate-200 cursor-pointer"
+                    >
+                      <X size={15} />
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                    Escolha a nova data para aplicação. O registro atual de <strong>{selectedEvent.data.split('-').reverse().join('/')}</strong> permanecerá no calendário marcado como <strong>CANCELADO</strong> para fins de histórico.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="date"
+                      required
+                      value={rescheduleDate}
+                      onChange={e => setRescheduleDate(e.target.value)}
+                      className="flex-1 px-3 py-2 bg-white dark:bg-slate-900 border border-amber-500 rounded-lg text-xs font-bold text-slate-900 dark:text-white outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleRemarcarServico(selectedEvent, rescheduleDate)}
+                      className="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-black text-xs uppercase tracking-wider transition flex items-center gap-1.5 shrink-0 shadow-sm cursor-pointer"
+                    >
+                      <Check size={14} />
+                      Confirmar Nova Data
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -1361,7 +1630,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
               )}
             </div>
 
-            <div className="p-4 bg-slate-50 dark:bg-slate-950/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+            <div className="p-4 bg-slate-50 dark:bg-slate-950/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
               {!isReadOnly && (
                 <button
                   type="button"
@@ -1374,24 +1643,68 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                 </button>
               )}
 
-              <div className="flex items-center gap-2 ml-auto">
+              <div className="flex items-center gap-2 ml-auto flex-wrap">
                 <button
                   type="button"
-                  onClick={() => setIsDetailModalOpen(false)}
+                  onClick={() => {
+                    setIsDetailModalOpen(false);
+                    setIsRescheduleMode(false);
+                    setIsEditingObs(false);
+                  }}
                   className="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
                 >
                   Fechar
                 </button>
 
-                {selectedEvent.status !== 'REALIZADO' && !isReadOnly && (
-                  <button
-                    type="button"
-                    onClick={() => handleConfirmarRealizacao(selectedEvent)}
-                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer"
-                  >
-                    <CheckCircle2 size={16} />
-                    <span>Confirmar Realização</span>
-                  </button>
+                {/* Se NÃO estiver cancelado e NÃO estiver realizado: Botão Cancelar e Botão Confirmar */}
+                {selectedEvent.status !== 'CANCELADO' && selectedEvent.status !== 'REALIZADO' && !isReadOnly && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleCancelarServico(selectedEvent)}
+                      className="px-3.5 py-2 bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-400 border border-rose-500/40 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                      title="Marcar este agendamento como Cancelado"
+                    >
+                      <Ban size={15} />
+                      <span>Cancelar Serviço</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleConfirmarRealizacao(selectedEvent)}
+                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition cursor-pointer"
+                    >
+                      <CheckCircle2 size={16} />
+                      <span>Confirmar Realização</span>
+                    </button>
+                  </>
+                )}
+
+                {/* Se estiver CANCELADO: Botão Reativar e Botão Remarcar para Outro Dia */}
+                {selectedEvent.status === 'CANCELADO' && !isReadOnly && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleReativarServico(selectedEvent)}
+                      className="px-3.5 py-2 bg-blue-500/15 hover:bg-blue-500/25 text-blue-600 dark:text-blue-400 border border-blue-500/40 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                      title="Reativar agendamento para o status AGENDADO"
+                    >
+                      <RotateCcw size={15} />
+                      <span>Reativar</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRescheduleDate(hojeIso);
+                        setIsRescheduleMode(prev => !prev);
+                      }}
+                      className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-md shadow-amber-600/30 transition cursor-pointer"
+                    >
+                      <CalendarDays size={16} />
+                      <span>Remarcar para Outro Dia</span>
+                    </button>
+                  </>
                 )}
               </div>
             </div>
