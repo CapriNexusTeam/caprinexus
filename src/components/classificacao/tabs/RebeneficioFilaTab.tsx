@@ -974,15 +974,11 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                             : '!border-y-2 !border-amber-500 bg-amber-50/70 dark:bg-amber-950/30'
                           : ''
                       } ${
-                        isEmExecucao
-                          ? 'bg-amber-50/50 dark:bg-amber-950/20 hover:bg-amber-50/80 dark:hover:bg-amber-950/30'
-                          : isPausado
-                          ? 'bg-sky-50/30 dark:bg-sky-950/20 hover:bg-sky-50/50 dark:hover:bg-sky-950/30'
-                          : isConcluido
-                          ? 'bg-emerald-50/20 dark:bg-emerald-950/10 text-slate-500 hover:bg-emerald-50/40'
+                        isConcluido
+                          ? 'opacity-70 text-slate-500 hover:bg-slate-50/60 dark:hover:bg-slate-800/40'
                           : isCancelado
-                          ? 'bg-rose-50/30 dark:bg-rose-950/20 text-slate-400 hover:bg-rose-50/50'
-                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/40 text-slate-800 dark:text-slate-200'
+                          ? 'opacity-60 text-slate-400 hover:bg-slate-50/60 dark:hover:bg-slate-800/40'
+                          : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40 text-slate-800 dark:text-slate-200'
                       }`}
                     >
                       {/* 1. Fila / Ordem (Drag Handle + Posição + Duas Setas para Alterar Ordem) */}
@@ -1135,23 +1131,23 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                           <select
                             value={guia.status}
                             onChange={e => onStatusChange(guia.id, e.target.value as GuiaStatus)}
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer outline-none transition-all ${
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer outline-none transition-all shadow-xs ${
                               guia.status === 'Em execução'
-                                ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700'
+                                ? 'bg-emerald-500/15 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-400/80 dark:border-emerald-600 font-black shadow-[0_0_8px_rgba(16,185,129,0.2)]'
                                 : guia.status === 'Pausado'
-                                ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-700'
+                                ? 'bg-amber-500/15 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border-amber-400/80 dark:border-amber-600 font-black shadow-[0_0_8px_rgba(245,158,11,0.2)]'
                                 : guia.status === 'Concluído'
-                                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+                                ? 'bg-blue-500/15 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border-blue-400/80 dark:border-blue-600 font-black shadow-[0_0_8px_rgba(59,130,246,0.2)]'
                                 : guia.status === 'Cancelado'
-                                ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400 border-rose-300 dark:border-rose-800'
-                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                ? 'bg-rose-500/15 dark:bg-rose-950/70 text-rose-700 dark:text-rose-400 border-rose-400/80 dark:border-rose-600 font-black shadow-[0_0_8px_rgba(244,63,94,0.2)]'
+                                : 'bg-slate-100 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 font-bold'
                             }`}
                           >
-                            <option value="Pendente">Pendente</option>
-                            <option value="Em execução">Em execução</option>
-                            <option value="Pausado">Pausada</option>
-                            <option value="Concluído">Concluído</option>
-                            <option value="Cancelado">Cancelado</option>
+                            <option value="Pendente" className="bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200">Pendente</option>
+                            <option value="Em execução" className="bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 font-bold">Em execução</option>
+                            <option value="Pausado" className="bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 font-bold">Pausada</option>
+                            <option value="Concluído" className="bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 font-bold">Concluído</option>
+                            <option value="Cancelado" className="bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 font-bold">Cancelado</option>
                           </select>
                         </div>
                       </td>

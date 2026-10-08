@@ -537,7 +537,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                   <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">Status</span>
                   <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
                     sim2Resultado.guia.status === 'Em execução'
-                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700'
                       : sim2Resultado.guia.status === 'Pausado'
                       ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400 border border-amber-300 dark:border-amber-700'
                       : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
