@@ -12,6 +12,7 @@ import {
   Search, 
   Plus, 
   Check, 
+  Copy,
   X, 
   User, 
   AlertCircle,
@@ -71,6 +72,19 @@ export const FilaSugestoesTab: React.FC<FilaSugestoesTabProps> = ({
   const [editingSugestao, setEditingSugestao] = useState<FilaSugestao | null>(null);
   const [editTexto, setEditTexto] = useState('');
   const [editOndeSeAplica, setEditOndeSeAplica] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const handleCopiarSugestao = async (texto: string, id: string) => {
+    try {
+      await navigator.clipboard.writeText(texto);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 2500);
+      notify.success('Sugestão copiada para a área de transferência!');
+    } catch (err) {
+      console.error('Falha ao copiar:', err);
+      notify.error('Não foi possível copiar o texto da sugestão.');
+    }
+  };
 
   // Modal de Senha de Autorização
   const [senhaModalConfig, setSenhaModalConfig] = useState<{
@@ -548,13 +562,27 @@ export const FilaSugestoesTab: React.FC<FilaSugestoesTabProps> = ({
                         </span>
                       </td>
 
-                      {/* Texto da Sugestão */}
+                      {/* Texto da Sugestão com Botão Copiar */}
                       <td className="py-3 px-4">
-                        <p className={`text-slate-800 dark:text-slate-100 font-medium leading-relaxed whitespace-pre-wrap ${
-                          isAplicada ? 'line-through text-slate-400 dark:text-slate-500' : ''
-                        }`}>
-                          {item.sugestao}
-                        </p>
+                        <div className="flex items-start justify-between gap-2">
+                          <p className={`text-slate-800 dark:text-slate-100 font-medium leading-relaxed whitespace-pre-wrap flex-1 ${
+                            isAplicada ? 'line-through text-slate-400 dark:text-slate-500' : ''
+                          }`}>
+                            {item.sugestao}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => handleCopiarSugestao(item.sugestao, item.id)}
+                            className={`p-1.5 rounded-lg border transition cursor-pointer shrink-0 ${
+                              copiedId === item.id
+                                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-amber-600 dark:hover:text-amber-400 border-slate-200/80 dark:border-slate-700 hover:border-amber-500/30'
+                            }`}
+                            title="Copiar sugestão com 1 clique"
+                          >
+                            {copiedId === item.id ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+                          </button>
+                        </div>
                         {item.atualizadoEm && (
                           <span className="text-[10px] text-slate-400 dark:text-slate-500 block mt-1">
                             Editado em {formatarDataHoraBR(item.atualizadoEm)} {item.atualizadoPor ? `por ${item.atualizadoPor}` : ''}
@@ -599,6 +627,14 @@ export const FilaSugestoesTab: React.FC<FilaSugestoesTabProps> = ({
                       {/* Ações */}
                       <td className="py-3 px-3 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleCopiarSugestao(item.sugestao, item.id)}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition cursor-pointer"
+                            title="Copiar texto da sugestão"
+                          >
+                            {copiedId === item.id ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleAbrirEdicao(item)}

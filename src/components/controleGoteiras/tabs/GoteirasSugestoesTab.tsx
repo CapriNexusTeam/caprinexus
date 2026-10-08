@@ -12,6 +12,7 @@ import {
   Search, 
   Plus, 
   Check, 
+  Copy,
   X, 
   User, 
   AlertCircle,
@@ -99,6 +100,19 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
   const [editingSugestao, setEditingSugestao] = useState<GoteiraSugestao | null>(null);
   const [editTexto, setEditTexto] = useState('');
   const [editOndeSeAplica, setEditOndeSeAplica] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const handleCopiarSugestao = async (texto: string, id: string) => {
+    try {
+      await navigator.clipboard.writeText(texto);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 2500);
+      notify.success('Sugestão copiada para a área de transferência!');
+    } catch (err) {
+      console.error('Falha ao copiar:', err);
+      notify.error('Não foi possível copiar o texto da sugestão.');
+    }
+  };
 
 
   // Modal de Senha Mestre de Autorização
@@ -622,9 +636,23 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                           </span>
                         </td>
 
-                        {/* Sugestão */}
+                        {/* Sugestão com Botão de Copiar */}
                         <td className="p-2.5 border-b border-r border-slate-300 dark:border-slate-700/80 font-medium text-slate-900 dark:text-slate-100 text-xs leading-relaxed break-words">
-                          <div className="whitespace-pre-wrap">{s.sugestao}</div>
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="whitespace-pre-wrap flex-1">{s.sugestao}</div>
+                            <button
+                              type="button"
+                              onClick={() => handleCopiarSugestao(s.sugestao, s.id)}
+                              className={`p-1 rounded-lg border transition cursor-pointer shrink-0 ${
+                                copiedId === s.id
+                                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-cyan-600 dark:hover:text-cyan-400 border-slate-200/80 dark:border-slate-700 hover:border-cyan-500/30'
+                              }`}
+                              title="Copiar sugestão com 1 clique"
+                            >
+                              {copiedId === s.id ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+                            </button>
+                          </div>
                           {s.atualizadoEm && (
                             <div className="text-[9px] text-slate-400 mt-0.5 italic">
                               (Editado por {s.atualizadoPor || 'usuário'})
@@ -657,6 +685,14 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                         {/* Ações */}
                         <td className="p-2 text-center whitespace-nowrap border-b border-slate-300 dark:border-slate-700/80">
                           <div className="flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleCopiarSugestao(s.sugestao, s.id)}
+                              title="Copiar texto da sugestão"
+                              className="p-1 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 dark:hover:bg-slate-800 transition cursor-pointer"
+                            >
+                              {copiedId === s.id ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+                            </button>
                             <button
                               type="button"
                               onClick={() => handleAbrirEdicao(s)}
@@ -738,6 +774,15 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                   </div>
 
                   <div className="flex items-center justify-end gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleCopiarSugestao(s.sugestao, s.id)}
+                      className="px-2 py-0.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center gap-1 cursor-pointer"
+                      title="Copiar sugestão"
+                    >
+                      {copiedId === s.id ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
+                      Copiar
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleAbrirEdicao(s)}

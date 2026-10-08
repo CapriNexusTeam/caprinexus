@@ -621,7 +621,7 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
 
       {/* Popover Mobile: montado no Portal do Body com máxima elevação */}
       {isOpen && typeof document !== 'undefined' && createPortal(
-        <div className="sm:hidden fixed inset-0 z-[999999] flex flex-col justify-start p-3 pt-14 pointer-events-auto">
+        <div className="sm:hidden fixed inset-0 z-[999999] flex items-center justify-center p-3 pointer-events-auto">
           <div 
             className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs z-0" 
             onClick={() => {
@@ -630,7 +630,7 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
             }} 
             aria-hidden="true"
           />
-          <div className="relative z-10 w-full max-w-md mx-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh] animate-scale-in">
+          <div className="relative z-10 w-full max-w-sm mx-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-scale-in">
             {renderPopoverContent()}
           </div>
         </div>,

@@ -16,9 +16,12 @@ import {
   Calendar,
   User,
   ShieldCheck,
-  Plus
+  Plus,
+  Copy,
+  Check
 } from 'lucide-react';
 import { IdeiaAvaliacaoModal } from '../components/IdeiaAvaliacaoModal';
+import { useNotify } from '../../../context/NotificationContext';
 
 interface NuvemBancoIdeiasTabProps {
   ideias: NuvemIdeiaItem[];
@@ -37,14 +40,29 @@ export const NuvemBancoIdeiasTab: React.FC<NuvemBancoIdeiasTabProps> = ({
   canManage,
   currentUserName
 }) => {
+  const { notify } = useNotify();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<string>('TODOS');
   const [selectedSetor, setSelectedSetor] = useState<string>('TODOS');
   const [selectedBeneficio, setSelectedBeneficio] = useState<string>('TODOS');
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   
   // Modal de Avaliação / Ação Tomada
   const [selectedIdeiaForEval, setSelectedIdeiaForEval] = useState<NuvemIdeiaItem | null>(null);
+
+  const handleCopiarIdeia = async (item: NuvemIdeiaItem) => {
+    try {
+      const texto = `[${item.setor}] ${item.ideia}\nProblema: ${item.problema}`;
+      await navigator.clipboard.writeText(texto);
+      setCopiedId(item.id);
+      setTimeout(() => setCopiedId(null), 2500);
+      notify.success('Sugestão copiada para a área de transferência!');
+    } catch (err) {
+      console.error('Falha ao copiar ideia:', err);
+      notify.error('Não foi possível copiar a sugestão.');
+    }
+  };
 
   // Filtros aplicados
   const filteredIdeias = useMemo(() => {
@@ -262,10 +280,24 @@ export const NuvemBancoIdeiasTab: React.FC<NuvemBancoIdeiasTabProps> = ({
 
                   {/* Ideia Proposta */}
                   <div className="p-3.5 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/40 space-y-1">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1">
-                      <Lightbulb size={12} />
-                      <span>Ideia / Solução Sugerida</span>
-                    </span>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                        <Lightbulb size={12} />
+                        <span>Ideia / Solução Sugerida</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopiarIdeia(item)}
+                        className={`p-1 rounded-lg border transition cursor-pointer ${
+                          copiedId === item.id
+                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                            : 'bg-white/80 dark:bg-slate-800 text-slate-500 hover:text-amber-600 dark:hover:text-amber-400 border-slate-200/80 dark:border-slate-700'
+                        }`}
+                        title="Copiar sugestão com 1 clique"
+                      >
+                        {copiedId === item.id ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+                      </button>
+                    </div>
                     <p className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-relaxed">
                       {item.ideia}
                     </p>
@@ -306,6 +338,19 @@ export const NuvemBancoIdeiasTab: React.FC<NuvemBancoIdeiasTabProps> = ({
                   </div>
 
                   <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleCopiarIdeia(item)}
+                      className={`p-1.5 rounded-xl border transition cursor-pointer ${
+                        copiedId === item.id
+                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-amber-600 dark:hover:text-amber-400 border-slate-200/80 dark:border-slate-700'
+                      }`}
+                      title="Copiar sugestão com 1 clique"
+                    >
+                      {copiedId === item.id ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
+                    </button>
+
                     {canManage && (
                       <button
                         type="button"
@@ -386,6 +431,14 @@ export const NuvemBancoIdeiasTab: React.FC<NuvemBancoIdeiasTabProps> = ({
                         {item.acaoTomada || '-'}
                       </td>
                       <td className="p-4 whitespace-nowrap text-right space-x-1">
+                        <button
+                          type="button"
+                          onClick={() => handleCopiarIdeia(item)}
+                          className="p-1.5 text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-slate-800 rounded-lg transition-colors inline-flex items-center cursor-pointer"
+                          title="Copiar sugestão com 1 clique"
+                        >
+                          {copiedId === item.id ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
+                        </button>
                         {canManage && (
                           <button
                             type="button"

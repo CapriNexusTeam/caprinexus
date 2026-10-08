@@ -52,7 +52,28 @@ function loadStoredSugestoes(): FilaSugestao[] {
     const raw = localStorage.getItem(STORAGE_KEY_SUGESTOES);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) {
+        let mudou = false;
+        const ajustadas = parsed.map((item: FilaSugestao) => {
+          if (
+            item.status === 'PENDENTE' &&
+            item.sugestao &&
+            item.sugestao.toLowerCase().includes('área de visualização na tela do celular')
+          ) {
+            mudou = true;
+            return {
+              ...item,
+              status: 'APLICADO' as const,
+              atualizadoEm: new Date().toISOString()
+            };
+          }
+          return item;
+        });
+        if (mudou) {
+          saveStoredSugestoes(ajustadas);
+        }
+        return ajustadas;
+      }
     }
   } catch (_) {}
   return [];
@@ -215,10 +236,22 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
 
   useEffect(() => {
     if (firestoreSugestoes && firestoreSugestoes.length > 0) {
+      firestoreSugestoes.forEach(s => {
+        if (
+          s.status === 'PENDENTE' &&
+          s.sugestao &&
+          s.sugestao.toLowerCase().includes('área de visualização na tela do celular')
+        ) {
+          firestoreUpdateSugestao(s.id, {
+            status: 'APLICADO',
+            atualizadoEm: new Date().toISOString()
+          }).catch(() => {});
+        }
+      });
       setLocalSugestoes(firestoreSugestoes);
       saveStoredSugestoes(firestoreSugestoes);
     }
-  }, [firestoreSugestoes]);
+  }, [firestoreSugestoes, firestoreUpdateSugestao]);
 
   useEffect(() => {
     if (firestoreNotificacoes && firestoreNotificacoes.length > 0) {

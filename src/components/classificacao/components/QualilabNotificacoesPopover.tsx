@@ -407,16 +407,32 @@ export const QualilabNotificacoesPopover: React.FC<QualilabNotificacoesPopoverPr
 
       {/* Popover em Portal (Garante sobreposição absoluta sobre toda a tela) */}
       {isOpen && typeof document !== 'undefined' && createPortal(
-        <div 
-          ref={popoverRef}
-          style={{
-            position: 'fixed',
-            top: `${popoverCoords.top}px`,
-            right: `${popoverCoords.right}px`,
-            zIndex: 99999
-          }}
-          className="w-[calc(100vw-1.5rem)] max-w-sm sm:max-w-md bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl shadow-2xl p-4 text-slate-800 dark:text-slate-100 select-none animate-in fade-in zoom-in-95 duration-150 backdrop-blur-md"
-        >
+        <div className="fixed inset-0 z-[99995] pointer-events-none flex items-center justify-center p-3 sm:p-0 sm:block sm:inset-auto">
+          {/* Backdrop para fechar e dar foco */}
+          <div 
+            className="fixed inset-0 z-0 bg-slate-950/65 backdrop-blur-xs sm:bg-transparent pointer-events-auto"
+            onClick={() => {
+              setIsOpen(false);
+              setShowConfigMenu(false);
+            }}
+            aria-hidden="true"
+          />
+
+          <div 
+            ref={popoverRef}
+            style={
+              typeof window !== 'undefined' && window.innerWidth >= 640
+                ? {
+                    position: 'fixed',
+                    top: `${popoverCoords.top}px`,
+                    right: `${popoverCoords.right}px`,
+                    zIndex: 99999
+                  }
+                : undefined
+            }
+            className="relative sm:fixed z-10 w-full max-w-sm sm:max-w-md bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl shadow-2xl p-4 text-slate-800 dark:text-slate-100 select-none animate-in fade-in zoom-in-95 duration-150 backdrop-blur-md pointer-events-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
           {/* Header do Popover */}
           <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-2">
@@ -596,6 +612,7 @@ export const QualilabNotificacoesPopover: React.FC<QualilabNotificacoesPopoverPr
               })
             )}
           </div>
+        </div>
         </div>,
         document.body
       )}

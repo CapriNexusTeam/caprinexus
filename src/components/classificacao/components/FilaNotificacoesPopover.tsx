@@ -430,10 +430,10 @@ export const FilaNotificacoesPopover: React.FC<FilaNotificacoesPopoverProps> = (
 
       {/* Popover Card - Renderizado via createPortal diretamente no document.body (na frente de tudo) */}
       {isOpen && typeof document !== 'undefined' && createPortal(
-        <>
-          {/* Backdrop transparente para capturar cliques fora */}
+        <div className="fixed inset-0 z-[99995] pointer-events-none flex items-center justify-center p-3 sm:p-0 sm:block sm:inset-auto">
+          {/* Backdrop: escuro com blur no mobile, transparente no desktop */}
           <div 
-            className="fixed inset-0 z-[99990] bg-transparent"
+            className="fixed inset-0 z-0 bg-slate-950/65 backdrop-blur-xs sm:bg-transparent pointer-events-auto"
             onClick={() => {
               setIsOpen(false);
               setShowConfigMenu(false);
@@ -443,11 +443,12 @@ export const FilaNotificacoesPopover: React.FC<FilaNotificacoesPopoverProps> = (
 
           <div 
             ref={popoverRef}
-            style={{
-              top: `${popoverCoords.top}px`,
-              right: `${popoverCoords.right}px`
-            }}
-            className="fixed w-[350px] sm:w-[440px] max-w-[95vw] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden z-[99995] flex flex-col max-h-[80vh] animate-scale-in text-slate-800 dark:text-slate-100"
+            style={
+              typeof window !== 'undefined' && window.innerWidth >= 640
+                ? { top: `${popoverCoords.top}px`, right: `${popoverCoords.right}px` }
+                : undefined
+            }
+            className="relative sm:fixed z-10 w-full max-w-sm sm:max-w-none sm:w-[440px] max-h-[85vh] sm:max-h-[80vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col animate-scale-in text-slate-800 dark:text-slate-100 pointer-events-auto"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
@@ -628,21 +629,28 @@ export const FilaNotificacoesPopover: React.FC<FilaNotificacoesPopoverProps> = (
             )}
           </div>
         </div>
-        </>,
+        </div>,
         document.body
       )}
 
       {/* Menu de Configuração dos 3 Pontos (⋮) via Portal */}
       {showConfigMenu && menuCoords && typeof document !== 'undefined' && createPortal(
-        <div
-          ref={configMenuRef}
-          className="fixed z-[100000] w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-3 animate-scale-in"
-          style={{
-            top: `${menuCoords.top}px`,
-            right: `${menuCoords.right}px`
-          }}
-          onClick={(e) => e.stopPropagation()}
-        >
+        <div className="fixed inset-0 z-[100000] pointer-events-none flex items-center justify-center p-4 sm:block sm:inset-auto">
+          <div 
+            className="fixed inset-0 z-0 bg-slate-950/50 sm:bg-transparent pointer-events-auto"
+            onClick={() => setShowConfigMenu(false)}
+            aria-hidden="true"
+          />
+          <div
+            ref={configMenuRef}
+            className="relative sm:fixed z-10 w-full max-w-xs sm:w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-3 animate-scale-in pointer-events-auto"
+            style={
+              typeof window !== 'undefined' && window.innerWidth >= 640
+                ? { top: `${menuCoords.top}px`, right: `${menuCoords.right}px` }
+                : undefined
+            }
+            onClick={(e) => e.stopPropagation()}
+          >
           <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100 dark:border-slate-800">
             <span className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
               <Settings size={14} className="text-amber-500" />
@@ -685,6 +693,7 @@ export const FilaNotificacoesPopover: React.FC<FilaNotificacoesPopoverProps> = (
               );
             })}
           </div>
+        </div>
         </div>,
         document.body
       )}
