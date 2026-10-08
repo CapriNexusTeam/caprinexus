@@ -2,7 +2,7 @@
 // Componente de Calendário e Agenda de Termonebulização (Arquitetura Inspirada no Microsoft Outlook Calendar)
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { FogApplication, FogServiceType } from '../types';
+import { FogApplication, FogServiceType, FogMethod } from '../types';
 import { useNotify } from '../../../context/NotificationContext';
 import { 
   Calendar as CalendarIcon, 
@@ -46,9 +46,44 @@ export {
   getPublicCalendarShareUrl
 };
 
+export const AVAILABLE_SERVICES: {
+  tipo: FogServiceType;
+  label: string;
+  setor: string;
+  activeBorder: string;
+  activeBg: string;
+  dotColor: string;
+}[] = [
+  {
+    tipo: 'Dedetização — Armazém e Portaria',
+    label: 'Dedetização — Armazém e Portaria',
+    setor: 'Armazém Geral e Portaria',
+    activeBorder: 'border-rose-500 dark:border-rose-400',
+    activeBg: 'bg-rose-500/10 dark:bg-rose-950/40',
+    dotColor: 'bg-rose-500'
+  },
+  {
+    tipo: 'Dedetização — Escritório',
+    label: 'Dedetização — Escritório',
+    setor: 'Escritório Administrativo',
+    activeBorder: 'border-sky-500 dark:border-sky-400',
+    activeBg: 'bg-sky-500/10 dark:bg-sky-950/40',
+    dotColor: 'bg-sky-400'
+  },
+  {
+    tipo: 'FOG — Armazém (Termonebulização)',
+    label: 'FOG — Armazém (Termonebulização)',
+    setor: 'Armazém Geral (Termonebulização)',
+    activeBorder: 'border-amber-500 dark:border-amber-400',
+    activeBg: 'bg-amber-500/10 dark:bg-amber-950/40',
+    dotColor: 'bg-amber-500'
+  }
+];
+
 interface FogCalendarioOutlookTabProps {
   applications: FogApplication[];
   onAddApplication: (app: Omit<FogApplication, 'id'>) => void;
+  onBatchAddApplications?: (apps: Omit<FogApplication, 'id'>[]) => void;
   onUpdateApplication: (app: FogApplication) => void;
   onDeleteApplication: (id: string) => void;
   onSelectForPrint?: (app: FogApplication) => void;
@@ -57,6 +92,7 @@ interface FogCalendarioOutlookTabProps {
 export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = ({
   applications,
   onAddApplication,
+  onBatchAddApplications,
   onUpdateApplication,
   onDeleteApplication,
 }) => {
@@ -180,14 +216,14 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
   const [copiedLink, setCopiedLink] = useState(false);
   const [isYearSelectorOpen, setIsYearSelectorOpen] = useState(false);
 
-  // Formulário Enxuto de Novo Agendamento (3 Campos: Data, Tipo de Serviço, Observações)
+  // Formulário Enxuto de Novo Agendamento (Permite Múltiplos Serviços de Uma Vez)
   const [newFormData, setNewFormData] = useState<{
     data: string;
-    tipoServico: FogServiceType;
+    tiposServico: FogServiceType[];
     observacoes: string;
   }>({
     data: hojeIso,
-    tipoServico: 'Dedetização — Armazém e Portaria',
+    tiposServico: ['Dedetização — Armazém e Portaria'],
     observacoes: ''
   });
 
@@ -432,31 +468,87 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
     const targetDate = prefillDate || selectedDateIso || hojeIso;
     setNewFormData({
       data: targetDate,
-      tipoServico: 'Dedetização — Armazém e Portaria',
+      tiposServico: ['Dedetização — Armazém e Portaria'],
       observacoes: ''
     });
     setIsNewModalOpen(true);
   };
 
-  // Salvar Novo Agendamento (Apenas Data, Tipo de Serviço e Observações)
+  // Alternar seleção de tipo de serviço (Multi-seleção)
+  const handleToggleTipoServico = (tipo: FogServiceType) => {
+    setNewFormData(prev => {
+      const exists = prev.tiposServico.includes(tipo);
+      return {
+        ...prev,
+        tiposServico: exists
+          ? prev.tiposServico.filter(t => t !== tipo)
+          : [...prev.tiposServico, tipo]
+      };
+    });
+  };
+
+  const handleSelectAllServicos = () => {
+    setNewFormData(prev => ({
+      ...prev,
+      tiposServico: [
+        'Dedetização — Armazém e Portaria',
+        'Dedetização — Escritório',
+        'FOG — Armazém (Termonebulização)'
+      ]
+    }));
+  };
+
+  const handleClearServicos = () => {
+    setNewFormData(prev => ({
+      ...prev,
+      tiposServico: []
+    }));
+  };
+
+  // Salvar Novo Agendamento (Apenas Data, Múltiplos Tipos de Serviço e Observações)
   const handleSaveNewAgendamento = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newFormData.data) return;
 
-    const [ano, mes] = newFormData.data.split('-').map(Number);
-    const newApp: Omit<FogApplication, 'id'> = {
-      data: newFormData.data,
-      mes,
-      ano,
-      tipoServico: newFormData.tipoServico,
-      galpaoSetor: newFormData.tipoServico.includes('Escritório') ? 'Escritório Administrativo' : 'Armazém Geral e Portaria',
-      horaInicio: '18:00',
-      horaTermino: '20:30',
-      status: 'AGENDADO',
-      observacoes: newFormData.observacoes.trim()
-    };
+    if (newFormData.tiposServico.length === 0) {
+      notify.warning({
+        title: 'Selecione um Serviço',
+        message: 'Por favor, selecione ao menos um tipo de serviço para agendar.'
+      });
+      return;
+    }
 
-    onAddApplication(newApp);
+    const [ano, mes] = newFormData.data.split('-').map(Number);
+    const newApps: Omit<FogApplication, 'id'>[] = newFormData.tiposServico.map(tipo => {
+      let galpaoSetor = 'Armazém Geral e Portaria';
+      let metodo: FogMethod = 'PULVERIZAÇÃO RESIDUAL';
+      if (tipo === 'Dedetização — Escritório') {
+        galpaoSetor = 'Escritório Administrativo';
+        metodo = 'PULVERIZAÇÃO RESIDUAL';
+      } else if (tipo === 'FOG — Armazém (Termonebulização)') {
+        galpaoSetor = 'Armazém Geral (Termonebulização)';
+        metodo = 'TERMONEBULIZAÇÃO (FOG A QUENTE)';
+      }
+
+      return {
+        data: newFormData.data,
+        mes,
+        ano,
+        tipoServico: tipo,
+        galpaoSetor,
+        metodo,
+        horaInicio: '18:00',
+        horaTermino: '20:30',
+        status: 'AGENDADO',
+        observacoes: newFormData.observacoes.trim()
+      };
+    });
+
+    if (onBatchAddApplications) {
+      onBatchAddApplications(newApps);
+    } else {
+      newApps.forEach(app => onAddApplication(app));
+    }
     setIsNewModalOpen(false);
 
     // Seleciona a data recém-agendada
@@ -931,11 +1023,27 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                         Nenhum serviço programado para esta data.
                       </p>
                       {!isReadOnly && (
-                        <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1.5 font-semibold">
-                          Clique em um dia no calendário para agendar.
-                        </p>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenNewAgendamento(selectedDateIso)}
+                          className="mt-2.5 px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-600 dark:text-amber-400 font-bold text-xs transition cursor-pointer inline-flex items-center gap-1.5 shadow-2xs"
+                        >
+                          <Plus size={14} />
+                          <span>Agendar Serviço(s)</span>
+                        </button>
                       )}
                     </div>
+                  )}
+
+                  {!isReadOnly && selectedDateEvents.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenNewAgendamento(selectedDateIso)}
+                      className="w-full mt-2 py-2 px-3 rounded-lg border border-dashed border-amber-500/40 hover:border-amber-500 bg-amber-500/5 hover:bg-amber-500/15 text-amber-600 dark:text-amber-400 font-bold text-xs transition cursor-pointer flex items-center justify-center gap-1.5"
+                    >
+                      <Plus size={14} />
+                      <span>Agendar Outro Serviço</span>
+                    </button>
                   )}
                 </div>
               </div>
@@ -1311,27 +1419,81 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                 />
               </div>
 
-              {/* 2. Tipo de serviço */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Tipo de Serviço *
-                </label>
-                <select
-                  required
-                  value={newFormData.tipoServico}
-                  onChange={e => setNewFormData(prev => ({ ...prev, tipoServico: e.target.value as FogServiceType }))}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-700 focus:border-amber-500 rounded-xl text-xs font-bold text-slate-900 dark:text-white outline-none cursor-pointer"
-                >
-                  <option value="Dedetização — Armazém e Portaria">
-                    Dedetização — Armazém e Portaria
-                  </option>
-                  <option value="Dedetização — Escritório">
-                    Dedetização — Escritório
-                  </option>
-                  <option value="FOG — Armazém (Termonebulização)">
-                    FOG — Armazém (Termonebulização)
-                  </option>
-                </select>
+              {/* 2. Tipo de serviço (Permite múltiplos serviços no mesmo agendamento) */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <span>Serviços a Agendar *</span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                      {newFormData.tiposServico.length} {newFormData.tiposServico.length === 1 ? 'selecionado' : 'selecionados'}
+                    </span>
+                  </label>
+                  <div className="flex items-center gap-2 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={handleSelectAllServicos}
+                      className="text-amber-600 dark:text-amber-400 hover:underline font-bold cursor-pointer"
+                    >
+                      Marcar Todos
+                    </button>
+                    <span className="text-slate-300 dark:text-slate-600">|</span>
+                    <button
+                      type="button"
+                      onClick={handleClearServicos}
+                      className="text-slate-500 dark:text-slate-400 hover:underline font-medium cursor-pointer"
+                    >
+                      Limpar
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2">
+                  {AVAILABLE_SERVICES.map(srv => {
+                    const isSelected = newFormData.tiposServico.includes(srv.tipo);
+                    return (
+                      <div
+                        key={srv.tipo}
+                        onClick={() => handleToggleTipoServico(srv.tipo)}
+                        className={`p-3 rounded-xl border-2 transition-all cursor-pointer flex items-center justify-between select-none ${
+                          isSelected
+                            ? `${srv.activeBorder} ${srv.activeBg} shadow-xs`
+                            : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 hover:bg-slate-100/60 dark:hover:bg-slate-800/80 text-slate-600 dark:text-slate-400'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className={`w-5 h-5 rounded-md border flex items-center justify-center transition-all shrink-0 ${
+                            isSelected
+                              ? 'bg-amber-600 border-amber-600 text-white shadow-xs'
+                              : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900'
+                          }`}>
+                            {isSelected && <Check size={13} strokeWidth={3} />}
+                          </div>
+                          <div className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shrink-0">
+                            {renderServiceIcon(srv.tipo, 16)}
+                          </div>
+                          <div className="min-w-0">
+                            <span className={`text-xs font-bold block truncate ${isSelected ? 'text-slate-900 dark:text-white' : 'text-slate-700 dark:text-slate-300'}`}>
+                              {srv.label}
+                            </span>
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate">
+                              Setor: {srv.setor}
+                            </span>
+                          </div>
+                        </div>
+
+                        {isSelected && (
+                          <span className={`w-2 h-2 rounded-full ${srv.dotColor} shrink-0 animate-pulse`} />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {newFormData.tiposServico.length === 0 && (
+                  <p className="text-[11px] text-rose-500 font-bold mt-1">
+                    * Selecione ao menos 1 serviço para agendar.
+                  </p>
+                )}
               </div>
 
               {/* 3. Observações */}
@@ -1358,9 +1520,13 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black uppercase tracking-wider shadow-md shadow-amber-600/30 transition cursor-pointer"
+                  disabled={newFormData.tiposServico.length === 0}
+                  className="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black uppercase tracking-wider shadow-md shadow-amber-600/30 transition cursor-pointer flex items-center gap-1.5"
                 >
-                  Agendar
+                  <CalendarDays size={15} />
+                  <span>
+                    Agendar {newFormData.tiposServico.length > 0 ? `(${newFormData.tiposServico.length})` : ''}
+                  </span>
                 </button>
               </div>
             </form>

@@ -26,6 +26,7 @@ export const FogModuleView: React.FC = () => {
     applications,
     loading,
     addApplication,
+    batchAddApplications,
     updateApplication,
     deleteApplication,
   } = useTursoFogApplications();
@@ -43,6 +44,15 @@ export const FogModuleView: React.FC = () => {
   const handleAddApplication = async (appData: Omit<FogApplication, 'id'>) => {
     const newApp = await addApplication(appData);
     showToast(`Aplicação registrada para ${newApp.galpaoSetor || 'Armazém'}!`);
+  };
+
+  const handleBatchAddApplications = async (appsData: Omit<FogApplication, 'id'>[]) => {
+    const newApps = await batchAddApplications(appsData);
+    if (newApps.length === 1) {
+      showToast(`Aplicação registrada para ${newApps[0].galpaoSetor || 'Armazém'}!`);
+    } else {
+      showToast(`${newApps.length} aplicações agendadas com sucesso!`);
+    }
   };
 
   const handleUpdateApplication = async (updatedApp: FogApplication) => {
@@ -89,6 +99,7 @@ export const FogModuleView: React.FC = () => {
           <FogCalendarioOutlookTab
             applications={applications}
             onAddApplication={handleAddApplication}
+            onBatchAddApplications={handleBatchAddApplications}
             onUpdateApplication={handleUpdateApplication}
             onDeleteApplication={handleDeleteApplication}
             onSelectForPrint={handleSelectForPrint}

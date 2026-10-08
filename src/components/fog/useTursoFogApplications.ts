@@ -108,6 +108,29 @@ export function useTursoFogApplications(options: { isPublic?: boolean; enabled?:
     return newApp;
   }, []);
 
+  const batchAddApplications = useCallback(async (appsData: Omit<FogApplication, 'id'>[]) => {
+    if (!appsData.length) return [];
+    const newApps: FogApplication[] = appsData.map((data, idx) => ({
+      ...data,
+      id: `fog-${Date.now()}-${idx}-${Math.random().toString(36).substr(2, 4)}`
+    }));
+
+    setApplications(prev => {
+      const updated = [...newApps, ...prev];
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+
+    try {
+      await batchSaveFogApplicationsToTurso(newApps);
+    } catch (err) {
+      console.error('[Turso FOG Hook] Erro ao salvar múltiplos agendamentos no Turso:', err);
+    }
+    return newApps;
+  }, []);
+
   const updateApplication = useCallback(async (updatedApp: FogApplication) => {
     setApplications(prev => {
       const updated = prev.map(a => (a.id === updatedApp.id ? updatedApp : a));
@@ -144,6 +167,7 @@ export function useTursoFogApplications(options: { isPublic?: boolean; enabled?:
     applications,
     loading,
     addApplication,
+    batchAddApplications,
     updateApplication,
     deleteApplication,
     refresh: syncFromTurso
