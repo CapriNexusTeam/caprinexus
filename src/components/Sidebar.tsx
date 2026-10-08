@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { LayoutDashboard, Users, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Bell } from 'lucide-react';
+import { LayoutDashboard, Users, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp } from 'lucide-react';
 import { UserRole, View, AppUser } from '../types';
 import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
 import RoleAvatar from './RoleAvatar';
 import { fetchUserFavoritesFromTurso, saveUserFavoritesToTurso } from '../services/tursoService';
-import { INITIAL_FOG_APPLICATIONS } from './fog/mockData';
 import { 
   isUserWilianjcr, 
   isUserAuthorizedForRevisao,
@@ -25,7 +24,6 @@ interface NavItemProps {
   viewKey?: View;
   onClick: (e: React.MouseEvent) => void;
   count?: number;
-  notificationCount?: number;
   isFavorite?: boolean;
   onToggleFavorite?: (e: React.MouseEvent) => void;
   onMoveUp?: (e: React.MouseEvent) => void;
@@ -45,7 +43,6 @@ const NavItem: React.FC<NavItemProps> = ({
   viewKey, 
   onClick, 
   count,
-  notificationCount,
   isFavorite,
   onToggleFavorite,
   onMoveUp,
@@ -59,11 +56,10 @@ const NavItem: React.FC<NavItemProps> = ({
   const hasReorder = Boolean(onMoveUp || onMoveDown);
   const hasWrench = Boolean(canReview && onMoveToReview);
   const hasFav = Boolean(onToggleFavorite);
-  const hasNotif = Boolean(notificationCount && notificationCount > 0);
 
   const paddingRightClass = hasReorder 
     ? (hasWrench ? 'pr-24' : 'pr-16') 
-    : (hasWrench && hasFav ? 'pr-14' : hasFav || hasWrench ? 'pr-9' : hasNotif ? 'pr-3' : '');
+    : (hasWrench && hasFav ? 'pr-14' : hasFav || hasWrench ? 'pr-9' : '');
 
   return (
     <div className="relative group/nav flex items-center">
@@ -88,15 +84,6 @@ const NavItem: React.FC<NavItemProps> = ({
           <span className="shrink-0 flex items-center">{reviewWatermark}</span>
         )}
         <span className="flex-1 text-left uppercase font-semibold text-[11px] tracking-wider truncate">{label}</span>
-        {hasNotif && (
-          <span 
-            title={`${notificationCount} notificação(ões) ativa(s)`}
-            className="inline-flex items-center gap-1 text-[10px] font-black px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/40 shadow-xs shrink-0 select-none animate-in fade-in"
-          >
-            <Bell size={10} className="fill-amber-500 text-amber-500 animate-pulse" />
-            <span>{notificationCount! > 9 ? '9+' : notificationCount}</span>
-          </span>
-        )}
         {typeof count !== 'undefined' && (
           <span className="text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-200 font-semibold rounded-full px-2 py-0.5 shrink-0">
             {count}
@@ -189,7 +176,6 @@ interface AccordionGroupProps {
   onToggle: () => void;
   children: React.ReactNode;
   badge?: React.ReactNode;
-  notificationCount?: number;
   hasActiveChild?: boolean;
   icon?: React.ReactNode;
   accentColor?: AccentColor;
@@ -273,7 +259,6 @@ const AccordionGroup: React.FC<AccordionGroupProps> = ({
   title, 
   children, 
   badge, 
-  notificationCount,
   isOpen, 
   onToggle,
   hasActiveChild,
@@ -317,15 +302,6 @@ const AccordionGroup: React.FC<AccordionGroupProps> = ({
           </span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          {Boolean(notificationCount && notificationCount > 0) && (
-            <span 
-              title={`${notificationCount} notificação(ões) nesta categoria`}
-              className="inline-flex items-center gap-1 text-[9px] font-black px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/40 shadow-xs"
-            >
-              <Bell size={10} className="fill-amber-500 text-amber-500 animate-pulse" />
-              <span>{notificationCount! > 9 ? '9+' : notificationCount}</span>
-            </span>
-          )}
           {hasActiveChild && !isOpen && (
             <span className={`w-2 h-2 rounded-full ${style.indicatorDot} shadow-xs animate-pulse`} title="Módulo ativo nesta categoria" />
           )}
@@ -340,197 +316,6 @@ const AccordionGroup: React.FC<AccordionGroupProps> = ({
     </div>
   );
 };
-
-// ---------------------------------------------------------------------------
-// Cálculo seguro das notificações ativas dos módulos que possuem o recurso
-// (Termonebulização, Pluviometria e Goteiras, Registro Operacional, Fila de Maquinação, NC/AC 2)
-// ---------------------------------------------------------------------------
-function calculateAllNotificationCounts(userId: string): Partial<Record<View, number>> {
-  const counts: Partial<Record<View, number>> = {};
-  const safeUserKey = (userId || 'default').replace(/[^a-zA-Z0-9_]/g, '_');
-
-  // 1. Termonebulização (FOG)
-  try {
-    const readKey = `capri_nexus_read_notifs_fog_${safeUserKey}`;
-    let readIds: string[] = [];
-    const rawRead = localStorage.getItem(readKey);
-    if (rawRead) readIds = JSON.parse(rawRead);
-
-    const hojeIso = new Date().toISOString().split('T')[0];
-    let apps: any[] = [];
-    const cached = localStorage.getItem('capri_nexus_fog_applications_cache_v4');
-    if (cached) {
-      apps = JSON.parse(cached);
-    }
-    if (!Array.isArray(apps) || apps.length === 0) {
-      apps = INITIAL_FOG_APPLICATIONS;
-    }
-    const hojeTime = new Date(`${hojeIso}T00:00:00`).getTime();
-
-    const isFogRead = (id: string, prefix: string) => {
-      return readIds.includes(id) || readIds.includes(`${prefix}_${id}`);
-    };
-
-    const pendencias = apps.filter(app => {
-      if (!app.data || app.data >= hojeIso || app.status === 'REALIZADO' || app.status === 'CANCELADO') return false;
-      return !isFogRead(app.id, 'fog_pend');
-    }).length;
-
-    const lembretes = apps.filter(app => {
-      if (!app.data || app.status === 'REALIZADO' || app.status === 'CANCELADO') return false;
-      const appTime = new Date(`${app.data}T00:00:00`).getTime();
-      const diffDias = Math.round((appTime - hojeTime) / (1000 * 60 * 60 * 24));
-      if (diffDias < 0 || diffDias > 2) return false;
-      return !isFogRead(app.id, 'fog_lemb');
-    }).length;
-
-    const totalFog = pendencias + lembretes;
-    if (totalFog > 0) {
-      counts.fog = totalFog;
-    }
-  } catch {
-    // 0
-  }
-
-  // 2. Pluviometria e Goteiras
-  try {
-    const readKey = `capri_nexus_read_notifs_goteiras_${safeUserKey}`;
-    let readIds: string[] = [];
-    const rawRead = localStorage.getItem(readKey);
-    if (rawRead) readIds = JSON.parse(rawRead);
-
-    let notifs: any[] = [];
-    const rawNotifs = localStorage.getItem('talos_cache_controle_goteiras_notificacoes');
-    if (rawNotifs) notifs = JSON.parse(rawNotifs);
-
-    let sugestoes: any[] = [];
-    const rawSug = localStorage.getItem('talos_cache_controle_goteiras_sugestoes');
-    if (rawSug) sugestoes = JSON.parse(rawSug);
-
-    const isGoteiraSugRead = (id: string) => {
-      return readIds.includes(id) || readIds.includes(`sug_${id}`) || readIds.includes(`sug-got-${id}`) || readIds.includes(`sug-${id}`);
-    };
-
-    const pendSug = sugestoes.filter(s => s.status === 'PENDENTE' && !isGoteiraSugRead(s.id)).length;
-    const unreadDb = notifs.filter(n => !readIds.includes(n.id) && !n.lida).length;
-
-    const total = unreadDb + pendSug;
-    if (total > 0) {
-      counts.controle_goteiras = total;
-    }
-  } catch {
-    // 0
-  }
-
-  // 3. Registro Operacional (Qualilab)
-  try {
-    const readKey = `capri_nexus_read_notifs_qualilab_${safeUserKey}`;
-    let readIds: string[] = [];
-    const rawRead = localStorage.getItem(readKey);
-    if (rawRead) readIds = JSON.parse(rawRead);
-
-    let notifs: any[] = [];
-    const rawNotifs = localStorage.getItem('talos_cache_qualilab_notificacoes') || localStorage.getItem('talos_qualilab_notificacoes_v1');
-    if (rawNotifs) notifs = JSON.parse(rawNotifs);
-
-    let sugestoes: any[] = [];
-    const rawSug = localStorage.getItem('talos_cache_qualilab_sugestoes');
-    if (rawSug) sugestoes = JSON.parse(rawSug);
-
-    const isQualilabSugRead = (id: string) => {
-      return readIds.includes(id) || readIds.includes(`sug-ql-${id}`) || readIds.includes(`sug_${id}`) || readIds.includes(`sug-${id}`);
-    };
-
-    const pendSug = sugestoes.filter(s => s.status === 'PENDENTE' && !isQualilabSugRead(s.id)).length;
-    const unreadDb = notifs.filter(n => !readIds.includes(n.id) && !n.lida).length;
-
-    const total = unreadDb + pendSug;
-    if (total > 0) {
-      counts.classificacao_registro = total;
-    }
-  } catch {
-    // 0
-  }
-
-  // 4. Fila de Maquinação
-  try {
-    const readKey = `capri_nexus_read_notifs_rebeneficio_${safeUserKey}`;
-    let readIds: string[] = [];
-    const rawRead = localStorage.getItem(readKey);
-    if (rawRead) readIds = JSON.parse(rawRead);
-
-    let notifs: any[] = [];
-    const rawNotifs = localStorage.getItem('talos_cache_rebeneficio_notificacoes') || localStorage.getItem('talos_rebeneficio_notificacoes_v1');
-    if (rawNotifs) notifs = JSON.parse(rawNotifs);
-
-    let sugestoes: any[] = [];
-    const rawSug = localStorage.getItem('talos_cache_rebeneficio_sugestoes');
-    if (rawSug) sugestoes = JSON.parse(rawSug);
-
-    const isFilaSugRead = (id: string) => {
-      return readIds.includes(id) || readIds.includes(`sug-${id}`) || readIds.includes(`sug-fila-${id}`) || readIds.includes(`sug_${id}`);
-    };
-
-    const pendSug = sugestoes.filter(s => s.status === 'PENDENTE' && !isFilaSugRead(s.id)).length;
-    const unreadDb = notifs.filter(n => !readIds.includes(n.id) && !n.lida).length;
-
-    const total = unreadDb + pendSug;
-    if (total > 0) {
-      counts.classificacao_fila = total;
-    }
-  } catch {
-    // 0
-  }
-
-  // 5. NC/AC 2 Integrada
-  try {
-    const readStorageKey = `ncac2_notifs_read_${userId}`;
-    let readIds: string[] = [];
-    const rawRead = localStorage.getItem(readStorageKey);
-    if (rawRead) readIds = JSON.parse(rawRead);
-
-    let rawRecords = localStorage.getItem('talos_ncac2_records');
-    let records: any[] = [];
-    if (rawRecords) records = JSON.parse(rawRecords);
-
-    let rawSug = localStorage.getItem('talos_ncac2_sugestoes');
-    let sugestoes: any[] = [];
-    if (rawSug) sugestoes = JSON.parse(rawSug);
-
-    const hojeStr = new Date().toISOString().split('T')[0];
-    let unreadCount = 0;
-
-    records.forEach(r => {
-      if (r.status === 'ABERTA' && !readIds.includes(`notif-aberta-${r.id}`)) {
-        unreadCount++;
-      }
-      r.planos5W2H?.forEach((p: any) => {
-        if (p.status !== 'Concluído' && p.whenDeadline) {
-          if (p.whenDeadline < hojeStr && !readIds.includes(`notif-atraso-${r.id}-${p.id}`)) {
-            unreadCount++;
-          }
-        }
-      });
-      if ((r.status === 'AGUARDANDO EFICÁCIA' || r.workflowStage === 'validacao_eficacia') && r.eficacia?.status === 'Pendente' && !readIds.includes(`notif-eficacia-${r.id}`)) {
-        unreadCount++;
-      }
-    });
-
-    sugestoes.forEach(s => {
-      if (s.status === 'PENDENTE' && !readIds.includes(`notif-sug-${s.id}`)) {
-        unreadCount++;
-      }
-    });
-
-    if (unreadCount > 0) {
-      counts.nc_ac2 = unreadCount;
-    }
-  } catch {
-    // 0
-  }
-
-  return counts;
-}
 
 export interface SidebarProps {
   userEmail: string;
@@ -915,44 +700,6 @@ const Sidebar: React.FC<SidebarProps> = ({
       });
     }, [userOrRole, itensEmRevisao]);
 
-    // Sincronização em tempo real das notificações operacionais dos módulos com o recurso
-    const [notifCounts, setNotifCounts] = useState<Partial<Record<View, number>>>(() => {
-      return calculateAllNotificationCounts(currentUserIdentifier);
-    });
-
-    React.useEffect(() => {
-      const updateCounts = () => {
-        setNotifCounts(calculateAllNotificationCounts(currentUserIdentifier));
-      };
-
-      updateCounts();
-
-      window.addEventListener('storage', updateCounts);
-      window.addEventListener('capri_nexus_notificacoes_updated', updateCounts);
-      window.addEventListener('talos_revisao_updated', updateCounts);
-
-      const interval = setInterval(updateCounts, 4000);
-
-      return () => {
-        window.removeEventListener('storage', updateCounts);
-        window.removeEventListener('capri_nexus_notificacoes_updated', updateCounts);
-        window.removeEventListener('talos_revisao_updated', updateCounts);
-        clearInterval(interval);
-      };
-    }, [currentUserIdentifier]);
-
-    // Consolidação de notificações por grupo/coluna (AccordionGroup)
-    const getGroupNotificationCount = (groupId: string): number => {
-      if (groupId === 'favoritos') {
-        return favoriteItems.reduce((acc, item) => acc + (notifCounts[item.view] || 0), 0);
-      }
-      if (groupId === 'revisao') {
-        return itensEmRevisao.reduce((acc, item) => acc + (notifCounts[item.viewKey] || 0), 0);
-      }
-      const itemsInGroup = permittedItems.filter(i => i.group === groupId);
-      return itemsInGroup.reduce((acc, item) => acc + (notifCounts[item.view] || 0), 0);
-    };
-
     // Índice do item com foco visual via teclado (inicia null para não circular nenhum item inadvertidamente)
     const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null);
 
@@ -1096,7 +843,6 @@ const Sidebar: React.FC<SidebarProps> = ({
             isOpen={isGroupOpen('favoritos')}
             onToggle={() => toggleGroup('favoritos')}
             hasActiveChild={favoriteItems.some(item => item.view === view)}
-            notificationCount={getGroupNotificationCount('favoritos')}
             badge={
               favoriteItems.length > 0 ? (
                 <span className="inline-flex items-center gap-1 text-[9px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-200/60 dark:bg-amber-900/50 px-2 py-0.5 rounded-full border border-amber-400/40 dark:border-amber-600/40">
@@ -1115,7 +861,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                   isActive={view === item.view}
                   isHighlighted={isViewHighlighted(item.view)}
                   viewKey={item.view}
-                  notificationCount={notifCounts[item.view]}
                   isFavorite={true}
                   onToggleFavorite={(e) => toggleFavorite(item.view, e)}
                   onMoveUp={(e) => moveFavoriteUp(item.view, e)}
@@ -1146,7 +891,6 @@ const Sidebar: React.FC<SidebarProps> = ({
               isOpen={isGroupOpen('revisao') || view === 'em_revisao'}
               onToggle={() => toggleGroup('revisao')}
               hasActiveChild={view === 'em_revisao' || itensEmRevisao.some(item => item.viewKey === view)}
-              notificationCount={getGroupNotificationCount('revisao')}
               badge={
                 <span className={`inline-flex items-center gap-1 text-[9px] font-semibold px-2 py-0.5 rounded-full border ${
                   itensEmRevisao.length > 0 
@@ -1205,7 +949,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                       isActive={view === revItem.viewKey}
                       isHighlighted={isViewHighlighted(revItem.viewKey)}
                       viewKey={revItem.viewKey}
-                      notificationCount={notifCounts[revItem.viewKey]}
                       onClick={(e) => {
                         e.preventDefault();
                         setView(revItem.viewKey);
@@ -1228,7 +971,6 @@ const Sidebar: React.FC<SidebarProps> = ({
             isOpen={isGroupOpen('gestao')}
             onToggle={() => toggleGroup('gestao')}
             hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'gestao' && i.view === view)}
-            notificationCount={getGroupNotificationCount('gestao')}
           >
             {MENU_ITEMS_CONFIG.filter(i => i.group === 'gestao' && hasPermission(userOrRole, i.view) && !itensEmRevisao.some(rev => rev.viewKey === i.view)).map(item => (
               <NavItem
@@ -1238,7 +980,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isActive={view === item.view}
                 isHighlighted={isViewHighlighted(item.view)}
                 viewKey={item.view}
-                notificationCount={notifCounts[item.view]}
                 isFavorite={favorites.includes(item.view)}
                 onToggleFavorite={(e) => toggleFavorite(item.view, e)}
                 canReview={isWilian}
@@ -1255,7 +996,6 @@ const Sidebar: React.FC<SidebarProps> = ({
             isOpen={isGroupOpen('operacoes_armazem')}
             onToggle={() => toggleGroup('operacoes_armazem')}
             hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_armazem' && i.view === view)}
-            notificationCount={getGroupNotificationCount('operacoes_armazem')}
           >
             {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_armazem' && hasPermission(userOrRole, i.view) && !itensEmRevisao.some(rev => rev.viewKey === i.view)).map(item => (
               <NavItem
@@ -1265,7 +1005,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isActive={view === item.view}
                 isHighlighted={isViewHighlighted(item.view)}
                 viewKey={item.view}
-                notificationCount={notifCounts[item.view]}
                 isFavorite={favorites.includes(item.view)}
                 onToggleFavorite={(e) => toggleFavorite(item.view, e)}
                 canReview={isWilian}
@@ -1282,7 +1021,6 @@ const Sidebar: React.FC<SidebarProps> = ({
             isOpen={isGroupOpen('operacoes_classificacao')}
             onToggle={() => toggleGroup('operacoes_classificacao')}
             hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_classificacao' && i.view === view)}
-            notificationCount={getGroupNotificationCount('operacoes_classificacao')}
           >
             {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_classificacao' && hasPermission(userOrRole, i.view) && !itensEmRevisao.some(rev => rev.viewKey === i.view)).map(item => (
               <NavItem
@@ -1292,7 +1030,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isActive={view === item.view}
                 isHighlighted={isViewHighlighted(item.view)}
                 viewKey={item.view}
-                notificationCount={notifCounts[item.view]}
                 isFavorite={favorites.includes(item.view)}
                 onToggleFavorite={(e) => toggleFavorite(item.view, e)}
                 canReview={isWilian}
@@ -1309,7 +1046,6 @@ const Sidebar: React.FC<SidebarProps> = ({
             isOpen={isGroupOpen('operacoes_balanca')}
             onToggle={() => toggleGroup('operacoes_balanca')}
             hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_balanca' && i.view === view)}
-            notificationCount={getGroupNotificationCount('operacoes_balanca')}
           >
             {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_balanca' && hasPermission(userOrRole, i.view) && !itensEmRevisao.some(rev => rev.viewKey === i.view)).map(item => (
               <NavItem
@@ -1319,7 +1055,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isActive={view === item.view}
                 isHighlighted={isViewHighlighted(item.view)}
                 viewKey={item.view}
-                notificationCount={notifCounts[item.view]}
                 isFavorite={favorites.includes(item.view)}
                 onToggleFavorite={(e) => toggleFavorite(item.view, e)}
                 canReview={isWilian}
@@ -1336,7 +1071,6 @@ const Sidebar: React.FC<SidebarProps> = ({
             isOpen={isGroupOpen('manutencao')}
             onToggle={() => toggleGroup('manutencao')}
             hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'manutencao' && i.view === view)}
-            notificationCount={getGroupNotificationCount('manutencao')}
           >
             {MENU_ITEMS_CONFIG.filter(i => i.group === 'manutencao' && hasPermission(userOrRole, i.view) && !itensEmRevisao.some(rev => rev.viewKey === i.view)).map(item => (
               <NavItem
@@ -1346,7 +1080,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isActive={view === item.view}
                 isHighlighted={isViewHighlighted(item.view)}
                 viewKey={item.view}
-                notificationCount={notifCounts[item.view]}
                 isFavorite={favorites.includes(item.view)}
                 onToggleFavorite={(e) => toggleFavorite(item.view, e)}
                 canReview={isWilian}
@@ -1363,7 +1096,6 @@ const Sidebar: React.FC<SidebarProps> = ({
             isOpen={isGroupOpen('admin')}
             onToggle={() => toggleGroup('admin')}
             hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'admin' && i.view === view)}
-            notificationCount={getGroupNotificationCount('admin')}
           >
             {MENU_ITEMS_CONFIG.filter(i => i.group === 'admin' && hasPermission(userOrRole, i.view) && !itensEmRevisao.some(rev => rev.viewKey === i.view)).map(item => (
               <NavItem
@@ -1373,7 +1105,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isActive={view === item.view}
                 isHighlighted={isViewHighlighted(item.view)}
                 viewKey={item.view}
-                notificationCount={notifCounts[item.view]}
                 isFavorite={favorites.includes(item.view)}
                 onToggleFavorite={(e) => toggleFavorite(item.view, e)}
                 canReview={isWilian}
