@@ -1,7 +1,8 @@
 // src/components/nc_ac2/components/NcAc2NovaOcorrenciaModal.tsx
 // Modal Popup para Abertura de Nova Ocorrência (Não Conformidade / Ação Corretiva)
+// Alimentado dinamicamente pelos Setores / Departamentos cadastrados
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { 
   X, 
   AlertTriangle, 
@@ -14,20 +15,23 @@ import {
   Layers, 
   ShieldCheck,
   Clock,
-  Send
+  Send,
+  Paperclip
 } from 'lucide-react';
 import { 
   NcAc2Record, 
   NcAc2Type, 
-  NcAc2Department, 
   NcAc2Severity, 
-  NcAc2Origin 
+  NcAc2Origin,
+  NcAc2Setor
 } from '../../../types/ncAc2Types';
+import { loadStoredNcAc2Setores, addNcAc2Log } from '../../../services/ncAc2Data';
 
 interface NcAc2NovaOcorrenciaModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSave: (record: NcAc2Record) => void;
+  setores?: NcAc2Setor[];
   currentUser?: {
     name?: string;
     email?: string;
@@ -36,24 +40,11 @@ interface NcAc2NovaOcorrenciaModalProps {
   totalExistingRecords?: number;
 }
 
-const DEPARTAMENTOS: NcAc2Department[] = [
-  'Qualidade',
-  'Produção',
-  'Manutenção',
-  'Logística',
-  'Compras',
-  'Comercial / Vendas',
-  'Engenharia',
-  'RH',
-  'TI',
-  'Financeiro',
-  'Operações / Armazém'
-];
-
 export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> = ({
   isOpen,
   onClose,
   onSave,
+  setores,
   currentUser,
   totalExistingRecords = 0
 }) => {
@@ -61,11 +52,19 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   const hojeStr = new Date().toISOString().split('T')[0];
   const agoraStr = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
+  // Setores ativos para seleção (alimentados exclusivamente da aba Cadastros)
+  const setoresDisponiveis = useMemo(() => {
+    const lista = setores && setores.length > 0 ? setores : loadStoredNcAc2Setores();
+    const ativos = lista.filter(s => s.ativo);
+    return ativos.length > 0 ? ativos : [{ id: 'setor-padrao', nome: 'Geral', ativo: true, criadoEm: hojeStr }];
+  }, [setores, hojeStr]);
+
   // Estados do Formulário
   const [tipo, setTipo] = useState<NcAc2Type>('NC/AC');
   const [titulo, setTitulo] = useState('');
   const [dataAbertura, setDataAbertura] = useState(hojeStr);
-  const [departamento, setDepartamento] = useState<NcAc2Department>('Qualidade');
+  const [prazoInicial, setPrazoInicial] = useState('');
+  const [departamento, setDepartamento] = useState<string>(() => setoresDisponiveis[0]?.nome || 'Qualidade');
   const [origem, setOrigem] = useState<NcAc2Origin>('Interno');
   const [origemEmpresa, setOrigemEmpresa] = useState('');
   const [gravidade, setGravidade] = useState<NcAc2Severity>('Média');
@@ -107,7 +106,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
       tipo,
       dataAbertura,
       emitente: currentUserName,
-      departamento,
+      departamento: departamento || setoresDisponiveis[0]?.nome || 'Qualidade',
       origem,
       origemEmpresa: origemEmpresa.trim() || undefined,
       gravidade,
@@ -118,6 +117,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
       acaoImediataContencao: acaoImediataContencao.trim(),
       responsavelInicial: responsavelInicial.trim() || currentUserName,
       evidenciasAnexo: evidenciasAnexo.trim() || undefined,
+      prazoInicial: prazoInicial || undefined,
       disposicao: 'Retrabalho',
       disposicaoResponsavel: responsavelInicial.trim() || currentUserName,
       disposicaoData: dataAbertura,
@@ -126,7 +126,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
           id: '1',
           nome: currentUserName,
           funcao: 'Emissor / Responsável Inicial',
-          departamento
+          departamento: departamento || 'Qualidade'
         }
       ],
       ishikawa: {
@@ -142,7 +142,8 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
       fmea: [],
       planos5W2H: [],
       eficacia: {
-        status: 'Pendente'
+        status: 'Pendente',
+        parecer: undefined
       },
       status: 'ABERTA',
       workflowStage: 'aberto',
@@ -153,39 +154,51 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     };
 
     onSave(newRecord);
+    addNcAc2Log(
+      'Abertura de NC',
+      `Ocorrência ${numRegistro} registrada com sucesso`,
+      `Setor: ${newRecord.departamento}. Gravidade: ${gravidade}. Responsável: ${responsavelInicial}.`,
+      currentUserName,
+      id
+    );
+
     setIsSubmitting(false);
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
-      <div className="relative w-full max-w-4xl max-h-[92vh] flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-fadeIn overflow-y-auto">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-4xl w-full my-8 overflow-hidden animate-scaleIn">
         
         {/* Cabeçalho do Modal */}
-        <div className="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white">
+        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-emerald-600/10 via-teal-600/5 to-transparent">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center backdrop-blur-md">
-              <ShieldAlert className="w-5 h-5 text-white" />
+            <div className="p-2.5 rounded-xl bg-emerald-600 text-white shadow-md shadow-emerald-600/20">
+              <ShieldAlert className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-lg font-bold">Abertura de Nova Ocorrência</h3>
-              <p className="text-xs text-emerald-100">Registro central de Não Conformidade e Ação Corretiva</p>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Abertura de Ocorrência (Não Conformidade)
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Registro oficial de desvio, defeito ou oportunidade de melhoria no fluxo integrado
+              </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
+            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Corpo do Formulário com Scroll Interno */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-6 text-slate-800 dark:text-slate-100 text-sm">
+        {/* Formulário */}
+        <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
           {erro && (
-            <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 flex items-center space-x-3 text-sm">
-              <AlertTriangle className="w-5 h-5 flex-shrink-0" />
+            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-center space-x-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>{erro}</span>
             </div>
           )}
@@ -193,13 +206,13 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
           {/* Seção 1: Identificação Básica */}
           <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-4">
             <h4 className="font-semibold text-slate-900 dark:text-slate-100 text-xs uppercase tracking-wider flex items-center space-x-2">
-              <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>Identificação & Classificação Inicial</span>
+              <FileText className="w-4 h-4 text-emerald-600" />
+              <span>Identificação & Classificação</span>
             </h4>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="md:col-span-2">
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Título Resumido da Ocorrência *
                 </label>
                 <input
@@ -208,18 +221,18 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                   placeholder="Ex: Contaminação de lote por pó de café na Moega 03"
                   value={titulo}
                   onChange={(e) => setTitulo(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-sm"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Tipo de Documento
                 </label>
                 <select
                   value={tipo}
                   onChange={(e) => setTipo(e.target.value as NcAc2Type)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-sm"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs"
                 >
                   <option value="NC/AC">NC/AC (Não Conformidade + Ação Corretiva)</option>
                   <option value="NC">NC (Não Conformidade Simples)</option>
@@ -229,58 +242,57 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Data de Abertura
                 </label>
                 <input
                   type="date"
                   value={dataAbertura}
                   onChange={(e) => setDataAbertura(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-sm"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs font-mono"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                  Setor / Departamento
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Prazo Inicial Tratamento
+                </label>
+                <input
+                  type="date"
+                  value={prazoInicial}
+                  onChange={(e) => setPrazoInicial(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs font-mono"
+                  placeholder="Data limite"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Setor / Departamento *
                 </label>
                 <select
                   value={departamento}
-                  onChange={(e) => setDepartamento(e.target.value as NcAc2Department)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-sm"
+                  onChange={(e) => setDepartamento(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs font-bold text-emerald-700 dark:text-emerald-300"
                 >
-                  {DEPARTAMENTOS.map(dept => (
-                    <option key={dept} value={dept}>{dept}</option>
+                  {setoresDisponiveis.map(setor => (
+                    <option key={setor.id} value={setor.nome}>
+                      {setor.nome}
+                    </option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                  Origem do Desvio
-                </label>
-                <select
-                  value={origem}
-                  onChange={(e) => setOrigem(e.target.value as NcAc2Origin)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-sm"
-                >
-                  <option value="Interno">Interno (Processo/Produção)</option>
-                  <option value="Cliente">Cliente (Reclamação/Devolução)</option>
-                  <option value="Fornecedor">Fornecedor (Matéria-prima/Insumo)</option>
-                  <option value="Auditoria">Auditoria (Interna/Certificadora)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Gravidade / Prioridade
                 </label>
                 <select
                   value={gravidade}
                   onChange={(e) => setGravidade(e.target.value as NcAc2Severity)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-sm font-semibold"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs font-bold"
                 >
                   <option value="Baixa" className="text-emerald-600">Baixa (Menor)</option>
                   <option value="Média" className="text-amber-600">Média (Moderada)</option>
@@ -290,29 +302,45 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                  Cliente / Fornecedor / Empresa Envolvida (Opcional)
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Origem do Desvio
+                </label>
+                <select
+                  value={origem}
+                  onChange={(e) => setOrigem(e.target.value as NcAc2Origin)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs"
+                >
+                  <option value="Interno">Interno (Processo/Produção)</option>
+                  <option value="Cliente">Cliente (Reclamação/Devolução)</option>
+                  <option value="Fornecedor">Fornecedor (Matéria-prima/Insumo)</option>
+                  <option value="Auditoria">Auditoria (Interna/Certificadora)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Empresa / Cliente / Fornecedor (Opcional)
                 </label>
                 <input
                   type="text"
-                  placeholder="Ex: Exportadora Santos & Cia, Armazém Central..."
+                  placeholder="Ex: Armazém Central, Exportadora..."
                   value={origemEmpresa}
                   onChange={(e) => setOrigemEmpresa(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-sm"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Responsável Inicial pela Condução
                 </label>
                 <input
                   type="text"
                   value={responsavelInicial}
                   onChange={(e) => setResponsavelInicial(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-sm"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs"
                 />
               </div>
             </div>
@@ -326,22 +354,22 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
             </h4>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Descrição Clara e Objetiva da Não Conformidade *
               </label>
               <textarea
                 required
                 rows={3}
-                placeholder="Descreva detalhadamente o que aconteceu, o padrão esperado vs o padrão encontrado..."
+                placeholder="Descreva detalhadamente o que aconteceu, o desvio identificado e as condições observadas..."
                 value={descricaoDesvio}
                 onChange={(e) => setDescricaoDesvio(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-sm resize-y"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs resize-y"
               />
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Onde ocorreu? (Local / Máquina)
                 </label>
                 <input
@@ -349,12 +377,12 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                   placeholder="Ex: Linha 2 de Rebenefício / Moega 03"
                   value={onde}
                   onChange={(e) => setOnde(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-sm"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Quando ocorreu? (Data e Horário)
                 </label>
                 <input
@@ -362,12 +390,12 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                   placeholder="Ex: 15/09/2026 às 14:30"
                   value={quando}
                   onChange={(e) => setQuando(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-sm"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Quantidade / Lote Afetado
                 </label>
                 <input
@@ -375,7 +403,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                   placeholder="Ex: 45 sacas (2.700 kg) - Lote CE055"
                   value={quantidadeLoteAfetado}
                   onChange={(e) => setQuantidadeLoteAfetado(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-sm"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs"
                 />
               </div>
             </div>
@@ -385,11 +413,11 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
           <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-4">
             <h4 className="font-semibold text-slate-900 dark:text-slate-100 text-xs uppercase tracking-wider flex items-center space-x-2">
               <ShieldCheck className="w-4 h-4 text-blue-500" />
-              <span>Contenção Imediata & Evidências</span>
+              <span>Contenção Imediata & Evidências / Anexos</span>
             </h4>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Ação Imediata / Disposição de Contenção
               </label>
               <textarea
@@ -397,26 +425,27 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 placeholder="Qual medida foi tomada imediatamente para conter o desvio e isolar o produto afetado?"
                 value={acaoImediataContencao}
                 onChange={(e) => setAcaoImediataContencao(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-sm resize-y"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs resize-y"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                Evidências / Referência de Anexo / Fotos (Link ou descrição)
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center space-x-1.5">
+                <Paperclip size={13} className="text-emerald-600" />
+                <span>Evidência / Anexo (Link de foto, documento, laudo ou referência)</span>
               </label>
               <input
                 type="text"
-                placeholder="Ex: Laudo laboratorial nº 4410, fotos anexadas no ticket ou registro em disco..."
+                placeholder="Ex: Laudo laboratorial nº 4410, fotos salvas no drive ou link de comprovação..."
                 value={evidenciasAnexo}
                 onChange={(e) => setEvidenciasAnexo(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-sm"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs"
               />
             </div>
           </div>
 
           {/* Metadados automáticos informativos */}
-          <div className="flex items-center justify-between text-xs text-slate-400 bg-slate-100 dark:bg-slate-800/60 p-3 rounded-lg border border-slate-200 dark:border-slate-700">
+          <div className="flex flex-wrap items-center justify-between text-xs text-slate-400 bg-slate-100 dark:bg-slate-800/60 p-3 rounded-xl border border-slate-200 dark:border-slate-700 gap-2">
             <span className="flex items-center space-x-1.5">
               <User className="w-3.5 h-3.5 text-slate-500" />
               <span>Emissor: <strong>{currentUserName}</strong></span>
@@ -436,14 +465,14 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-medium transition-colors"
+              className="px-5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold transition-colors cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-semibold shadow-lg shadow-emerald-500/20 flex items-center space-x-2 transition-all disabled:opacity-50"
+              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold shadow-lg shadow-emerald-500/20 flex items-center space-x-2 transition-all disabled:opacity-50 cursor-pointer"
             >
               <Send className="w-4 h-4" />
               <span>{isSubmitting ? 'Registrando...' : 'Registrar Ocorrência'}</span>

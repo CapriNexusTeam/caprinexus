@@ -1,7 +1,7 @@
 // src/components/nc_ac2/NcAc2ModuleView.tsx
 // Módulo Oficial Reestruturado: NCAC 2 Integrada (Gestão Completa de Não Conformidades)
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import ModuleTabNav, { TabItem, resetModuleScroll } from '../ModuleTabNav';
@@ -9,8 +9,7 @@ import {
   NcAc2Record, 
   NcAc2SubTab, 
   NcAc2Sugestao,
-  NcAc2AnaliseView,
-  NcAc2ListaView
+  NcAc2Setor
 } from '../../types/ncAc2Types';
 import { 
   loadStoredNcAc2Records, 
@@ -21,15 +20,19 @@ import {
   loadStoredNcAc2Sugestoes,
   saveStoredNcAc2Sugestoes,
   loadStoredNcAc2Logs,
-  addNcAc2Log
+  clearStoredNcAc2Logs,
+  addNcAc2Log,
+  loadStoredNcAc2Setores,
+  saveStoredNcAc2Setores
 } from '../../services/ncAc2Data';
 
-// 6 Abas Oficiais Reestruturadas
+// 7 Abas Oficiais Reestruturadas
 import { NcAc2VisaoGeralTab } from './tabs/NcAc2VisaoGeralTab';
 import { NcAc2AnalisesTab } from './tabs/NcAc2AnalisesTab';
 import { NcAc2Plano5W2HTab } from './tabs/NcAc2Plano5W2HTab';
 import { NcAc2ListaMestreTab } from './tabs/NcAc2ListaMestreTab';
 import { NcAc2SugestoesTab } from './tabs/NcAc2SugestoesTab';
+import { NcAc2CadastrosTab } from './tabs/NcAc2CadastrosTab';
 import { NcAc2LogTab } from './tabs/NcAc2LogTab';
 
 // Componentes Auxiliares
@@ -43,9 +46,8 @@ import {
   FileSpreadsheet, 
   Lightbulb, 
   FileText, 
-  Plus, 
   ShieldCheck, 
-  Layers
+  Building2
 } from 'lucide-react';
 
 interface NcAc2ModuleViewProps {
@@ -59,12 +61,13 @@ interface NcAc2ModuleViewProps {
 export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser }) => {
   const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
 
-  // Base central única de registros da NCAC 2
+  // Base central única de registros da NCAC 2 (Zero mock, dados 100% reais)
   const [records, setRecords] = useState<NcAc2Record[]>(() => loadStoredNcAc2Records());
   const [sugestoes, setSugestoes] = useState<NcAc2Sugestao[]>(() => loadStoredNcAc2Sugestoes());
   const [logs, setLogs] = useState(() => loadStoredNcAc2Logs());
+  const [setores, setSetores] = useState<NcAc2Setor[]>(() => loadStoredNcAc2Setores());
 
-  // Aba ativa: visao_geral | analises | plano_5w2h | lista_mestre | sugestoes | log
+  // Aba ativa: visao_geral | analises | plano_5w2h | lista_mestre | sugestoes | cadastros | log
   const [activeTab, setActiveTab] = useState<NcAc2SubTab>('visao_geral');
 
   // NC selecionada no contexto
@@ -157,11 +160,11 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
 
   // Filtro disparado por clique nos KPIs da Visão Geral
   const handleFilterNavigateFromKpi = (filterKey: string, filterValue: string) => {
-    if (filterKey === 'status') {
+    if (filterKey === 'status' || filterKey === 'departamento') {
       setFiltroListaMestre(filterValue);
       setActiveTab('lista_mestre');
       resetModuleScroll();
-    } else if (filterKey === 'acoes_atrasadas') {
+    } else if (filterKey === 'acoes_atrasadas' || filterKey === 'planoStatus' || filterKey === 'planoProximo') {
       setActiveTab('plano_5w2h');
       resetModuleScroll();
     }
@@ -193,7 +196,20 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     refreshLogs();
   };
 
-  // Definição das 6 Abas Oficiais
+  // Handlers de Cadastros de Setores
+  const handleSaveSetores = (novosSetores: NcAc2Setor[]) => {
+    setSetores(novosSetores);
+    saveStoredNcAc2Setores(novosSetores);
+    refreshLogs();
+  };
+
+  // Handler de Limpeza de Logs (Protegido por senha)
+  const handleClearLogs = () => {
+    clearStoredNcAc2Logs();
+    setLogs([]);
+  };
+
+  // Definição das 7 Abas Oficiais na ordem homologada
   const tabs: TabItem[] = [
     {
       id: 'visao_geral',
@@ -219,6 +235,11 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       id: 'sugestoes',
       label: 'Sugestões',
       icon: Lightbulb
+    },
+    {
+      id: 'cadastros',
+      label: 'Cadastros',
+      icon: Building2
     },
     {
       id: 'log',
@@ -260,21 +281,11 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                   resetModuleScroll();
                 }}
               />
-
-              {/* Botão + Nova Ocorrência */}
-              <button
-                type="button"
-                onClick={() => setIsNovaOcorrenciaModalOpen(true)}
-                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white text-xs font-bold flex items-center space-x-2 shadow-lg shadow-emerald-500/30 transition-all cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>+ Nova Ocorrência</span>
-              </button>
             </div>
           }
         />
 
-        {/* Navegação Entre as 6 Abas Oficiais */}
+        {/* Navegação Entre as 7 Abas Oficiais */}
         <ModuleTabNav
           tabs={tabs}
           activeTab={activeTab}
@@ -301,7 +312,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
               onSelectRecord={setActiveRecordId}
               onSaveRecord={handleSaveRecord}
               onNavigateTab={(tab) => {
-                setActiveTab(tab);
+                setActiveTab(tab as NcAc2SubTab);
                 resetModuleScroll();
               }}
               currentUser={currentUser}
@@ -315,7 +326,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
               onSelectRecord={setActiveRecordId}
               onSaveRecord={handleSaveRecord}
               onNavigateTab={(tab) => {
-                setActiveTab(tab);
+                setActiveTab(tab as NcAc2SubTab);
                 resetModuleScroll();
               }}
               currentUser={currentUser}
@@ -349,9 +360,19 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             />
           )}
 
+          {activeTab === 'cadastros' && (
+            <NcAc2CadastrosTab
+              setores={setores}
+              records={records}
+              onSaveSetores={handleSaveSetores}
+              currentUser={currentUser}
+            />
+          )}
+
           {activeTab === 'log' && (
             <NcAc2LogTab
               logs={logs}
+              onClearLogs={handleClearLogs}
             />
           )}
         </div>
@@ -360,6 +381,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
         <NcAc2NovaOcorrenciaModal
           isOpen={isNovaOcorrenciaModalOpen}
           onClose={() => setIsNovaOcorrenciaModalOpen(false)}
+          setores={setores}
           onSave={(novaNC) => {
             handleSaveRecord(novaNC);
             addNcAc2Log(
@@ -377,4 +399,5 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     </div>
   );
 };
+
 export default NcAc2ModuleView;

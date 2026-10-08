@@ -181,22 +181,17 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
         <div>
           <h2 className="text-base font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
-            <TrendingUp size={20} className="text-amber-500" />
+            <TrendingUp size={20} className="text-emerald-500" />
             <span>Painel de Controle e Gestão de Desvios</span>
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             Métricas ativas e fluxo integrado da Não Conformidade ({totalRecords} registro{totalRecords === 1 ? '' : 's'} no total)
           </p>
         </div>
-
-        <button
-          type="button"
-          onClick={onOpenNewModal}
-          className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs uppercase tracking-wider shadow-md shadow-amber-500/20 transition-all cursor-pointer flex items-center justify-center gap-2"
-        >
-          <Plus size={16} strokeWidth={3} />
-          <span>Nova Ocorrência</span>
-        </button>
+        <div className="text-xs text-slate-400 flex items-center gap-1.5 font-medium">
+          <ShieldCheck size={16} className="text-emerald-500" />
+          <span>Base 100% Real</span>
+        </div>
       </div>
 
       {/* Grid de 8 KPIs Reais Clicáveis */}
@@ -536,23 +531,42 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
         <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300">
           Distribuição de Ocorrências por Setor
         </h3>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-          {setorDist.map(([dep, count]) => (
-            <button
-              key={dep}
-              type="button"
-              onClick={() => onFilterNavigate('departamento', dep)}
-              className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 hover:border-amber-500 text-left transition cursor-pointer"
-            >
-              <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
-                {dep}
-              </div>
-              <div className="text-lg font-black font-mono text-slate-900 dark:text-white mt-1">
-                {count} <span className="text-[10px] font-normal text-slate-400">NC{count === 1 ? '' : 's'}</span>
-              </div>
-            </button>
-          ))}
-        </div>
+        {setorDist.length === 0 ? (
+          <div className="p-6 text-center text-slate-400 italic text-xs bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+            Nenhuma ocorrência registrada para distribuição setorial.
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+            {setorDist.map(([dep, count]) => (
+              <button
+                key={dep}
+                type="button"
+                onClick={() => onFilterNavigate('departamento', dep)}
+                className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 hover:border-emerald-500 text-left transition cursor-pointer"
+              >
+                <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
+                  {dep}
+                </div>
+                <div className="text-lg font-black font-mono text-slate-900 dark:text-white mt-1">
+                  {count} <span className="text-[10px] font-normal text-slate-400">NC{count === 1 ? '' : 's'}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Botão Flutuante + Nova Ocorrência (Canto Inferior Direito - Padrão Pluviometria / Goteiras) */}
+      <div className="fixed bottom-24 sm:bottom-8 right-5 sm:right-7 z-50 flex flex-col items-end gap-2 print:hidden">
+        <button
+          type="button"
+          onClick={onOpenNewModal}
+          aria-label="Nova Ocorrência"
+          className="w-14 h-14 rounded-full flex items-center justify-center shadow-2xl transition-all duration-300 active:scale-90 cursor-pointer text-white ring-4 ring-emerald-500/20 hover:scale-105 z-50 bg-emerald-600 hover:bg-emerald-500 shadow-emerald-500/30 group"
+          title="Nova Ocorrência"
+        >
+          <Plus size={30} className="stroke-[2.5]" />
+        </button>
       </div>
     </div>
   );

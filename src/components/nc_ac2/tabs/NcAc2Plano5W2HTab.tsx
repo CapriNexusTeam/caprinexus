@@ -112,8 +112,25 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
 
   if (!activeRecord) {
     return (
-      <div className="p-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
-        <p className="text-sm text-slate-500">Nenhuma Não Conformidade disponível para criação de Planos de Ação.</p>
+      <div className="p-12 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+        <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 mx-auto flex items-center justify-center">
+          <Target size={28} />
+        </div>
+        <div>
+          <h3 className="text-base font-bold text-slate-900 dark:text-white">
+            Nenhuma ocorrência disponível para Plano de Ação 5W2H
+          </h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-1">
+            Os Planos de Ação 5W2H e as verificações de eficácia são criados diretamente vinculados às Não Conformidades reais cadastradas no sistema.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => onNavigateTab('visao_geral')}
+          className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition cursor-pointer"
+        >
+          Ir para Visão Geral e Abrir NC
+        </button>
       </div>
     );
   }

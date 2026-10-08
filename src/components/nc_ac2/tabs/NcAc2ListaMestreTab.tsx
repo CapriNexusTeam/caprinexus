@@ -582,7 +582,12 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 
           {/* Cards Mobile */}
           <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
-            {filteredRecords.map(rec => (
+            {filteredRecords.length === 0 ? (
+              <div className="p-8 text-center text-slate-400 italic text-xs">
+                Nenhuma ocorrência encontrada.
+              </div>
+            ) : (
+              filteredRecords.map(rec => (
               <div key={rec.id} className="p-4 space-y-3 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="font-mono font-bold text-emerald-600">{rec.numRegistro}</span>
@@ -630,7 +635,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                   </button>
                 </div>
               </div>
-            ))}
+            )))}
           </div>
 
         </div>

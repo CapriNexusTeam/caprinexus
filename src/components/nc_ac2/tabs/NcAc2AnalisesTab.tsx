@@ -564,13 +564,18 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
             <select
               value={activeRecord?.id || ''}
               onChange={(e) => onSelectRecord(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-xs font-bold focus:ring-2 focus:ring-emerald-500 outline-none max-w-[280px] sm:max-w-md truncate"
+              disabled={records.length === 0}
+              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-xs font-bold focus:ring-2 focus:ring-emerald-500 outline-none max-w-[280px] sm:max-w-md truncate disabled:opacity-60"
             >
-              {records.map(rec => (
-                <option key={rec.id} value={rec.id}>
-                  {rec.numRegistro} - {rec.titulo || rec.descricaoDesvio.slice(0, 35)} ({rec.status || 'ABERTA'})
-                </option>
-              ))}
+              {records.length === 0 ? (
+                <option value="">Nenhuma ocorrência cadastrada</option>
+              ) : (
+                records.map(rec => (
+                  <option key={rec.id} value={rec.id}>
+                    {rec.numRegistro} - {rec.titulo || rec.descricaoDesvio.slice(0, 35)} ({rec.status || 'ABERTA'})
+                  </option>
+                ))
+              )}
             </select>
           </div>
         )}
@@ -610,6 +615,29 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
       {/* ===================================================================== */}
       {/* 1. VISUALIZAÇÃO: 6M (ISHIKAWA)                                        */}
       {/* ===================================================================== */}
+      {currentView === '6M' && !activeRecord && (
+        <div className="p-12 text-center rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 mx-auto flex items-center justify-center">
+            <GitFork size={28} />
+          </div>
+          <div>
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">
+              Nenhuma ocorrência registrada para análise
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-1">
+              Para realizar a análise de causas 6M (Ishikawa), cadastre primeiro uma Não Conformidade real na aba Visão Geral ou Lista Mestre.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('visao_geral')}
+            className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition cursor-pointer"
+          >
+            Ir para Visão Geral e Abrir NC
+          </button>
+        </div>
+      )}
+
       {currentView === '6M' && activeRecord && (
         <div className="space-y-6 animate-fadeIn">
           {saveSuccessMsg && (
@@ -864,12 +892,28 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
             </div>
           </div>
 
-          {/* Gráfico Recharts Interativo */}
-          <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-            <div className="h-80 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart
-                  data={paretoData}
+          {/* Gráfico Recharts Interativo ou Mensagem de Estado Vazio */}
+          {!paretoData.some(p => p.ocorrencias > 0) ? (
+            <div className="p-12 text-center rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 mx-auto flex items-center justify-center">
+                <TrendingUp size={28} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Nenhuma ocorrência registrada para análise de Pareto
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-1">
+                  O gráfico de Pareto 80/20 será alimentado automaticamente conforme ocorrências reais forem cadastradas e tiverem suas causas categorizadas no 6M.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+                <div className="h-80 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <ComposedChart
+                      data={paretoData}
                   margin={{ top: 20, right: 30, left: 0, bottom: 20 }}
                   onClick={(state) => {
                     if (state && state.activeLabel) {
@@ -1103,12 +1147,37 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
               </div>
             </div>
           )}
-        </div>
+        </>
       )}
+    </div>
+  )}
 
       {/* ===================================================================== */}
       {/* 3. VISUALIZAÇÃO: MATRIZ FMEA (NPR = S × O × D CALCULADO AUTOMATICAMENTE) */}
       {/* ===================================================================== */}
+      {currentView === 'FMEA' && !activeRecord && (
+        <div className="p-12 text-center rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-orange-500/10 text-orange-600 dark:text-orange-400 mx-auto flex items-center justify-center">
+            <Flame size={28} />
+          </div>
+          <div>
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">
+              Nenhuma ocorrência registrada para a Matriz FMEA
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-1">
+              Para cadastrar modos de falha, causas potenciais e calcular o NPR na Matriz FMEA, cadastre ou selecione uma Não Conformidade real.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('visao_geral')}
+            className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition cursor-pointer"
+          >
+            Ir para Visão Geral e Abrir NC
+          </button>
+        </div>
+      )}
+
       {currentView === 'FMEA' && activeRecord && (
         <div className="space-y-6 animate-fadeIn">
           

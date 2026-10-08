@@ -128,6 +128,7 @@ export interface NcAc2Record {
   acaoImediataContencao: string;
   responsavelInicial?: string;
   evidenciasAnexo?: string;
+  prazoInicial?: string;
 
   // Disposição e Equipe
   disposicao?: NcAc2Disposicao;
@@ -154,14 +155,25 @@ export interface NcAc2Record {
   atualizadoPor?: string;
 }
 
-// 6 Abas Oficiais Reestruturadas da NCAC 2
+// 7 Abas Oficiais da NCAC 2
 export type NcAc2SubTab = 
   | 'visao_geral'
   | 'analises'
   | 'plano_5w2h'
   | 'lista_mestre'
   | 'sugestoes'
+  | 'cadastros'
   | 'log';
+
+// Cadastro de Setores / Departamentos
+export interface NcAc2Setor {
+  id: string;
+  nome: string;
+  ativo: boolean;
+  descricao?: string;
+  criadoEm: string;
+  atualizadoEm?: string;
+}
 
 // Sub-visualizações internas
 export type NcAc2AnaliseView = '6M' | 'PARETO' | 'FMEA';
