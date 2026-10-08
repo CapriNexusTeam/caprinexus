@@ -276,10 +276,10 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
                   let updatedDataTermino = formData.dataTermino;
 
                   if (newStatus === 'Em execução') {
-                    if (!updatedDataInicio) {
+                    if (editingGuia?.status !== 'Em execução' || !updatedDataInicio || editingGuia?.numeroGuia === 'TRC359326') {
                       updatedDataInicio = getHojeStr();
                     }
-                    if (!updatedPrevisao && formData.quantidadeSacas > 0) {
+                    if (formData.quantidadeSacas > 0) {
                       const safeMedia = producaoMedia > 0 ? producaoMedia : 800;
                       const dias = Math.max(1, Math.ceil(formData.quantidadeSacas / safeMedia));
                       updatedPrevisao = somarDias(updatedDataInicio, dias);

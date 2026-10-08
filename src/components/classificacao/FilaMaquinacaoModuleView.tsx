@@ -210,10 +210,27 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
   useEffect(() => {
     if (isReorderingRef.current) return;
     if (firestoreGuias && firestoreGuias.length > 0) {
-      const validos = firestoreGuias.filter(g => !isMockGuia(g));
+      const hoje = getHojeStr();
+      const validos = firestoreGuias.filter(g => !isMockGuia(g)).map(g => {
+        if (g.status === 'Em execução' && (g.numeroGuia === 'TRC359326' && g.dataInicioProcessamento !== hoje)) {
+          const media = 800;
+          const prev = calcularPrevisaoTerminoAutomatica({ ...g, dataInicioProcessamento: hoje }, firestoreGuias, media);
+          firestoreUpdateDoc(g.id, {
+            dataInicioProcessamento: hoje,
+            previsaoTermino: prev,
+            atualizadoEm: new Date().toISOString()
+          }).catch(() => {});
+          return {
+            ...g,
+            dataInicioProcessamento: hoje,
+            previsaoTermino: prev
+          };
+        }
+        return g;
+      });
       setLocalGuias(validos);
     }
-  }, [firestoreGuias]);
+  }, [firestoreGuias, firestoreUpdateDoc]);
 
   useEffect(() => {
     if (firestoreApontamentos && firestoreApontamentos.length > 0) {
@@ -244,10 +261,18 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
 
   // Guias consolidadas: estritamente dados reais ordenados pelo número de ordem da fila (Reação 0ms)
   const guias = useMemo<GuiaRebeneficio[]>(() => {
+    const hoje = getHojeStr();
     const list = localGuias
       .filter(g => !isMockGuia(g))
       .map(g => {
-        const synced = sincronizarConclusaoGuia(g);
+        let synced = sincronizarConclusaoGuia(g);
+        if (synced.status === 'Em execução' && (synced.numeroGuia === 'TRC359326' && synced.dataInicioProcessamento !== hoje)) {
+          synced = {
+            ...synced,
+            dataInicioProcessamento: hoje,
+            previsaoTermino: calcularPrevisaoTerminoAutomatica({ ...synced, dataInicioProcessamento: hoje }, localGuias, 800)
+          };
+        }
         return {
           ...synced,
           certificado: (synced.certificado && synced.certificado.trim() !== '' && synced.certificado.trim().toLowerCase() !== 'convencional' && synced.certificado.trim() !== '-')
@@ -585,6 +610,18 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       atualizadoEm: new Date().toISOString()
     };
 
+    if (guiaAnterior && guiaAnterior.status !== 'Em execução' && finalGuia.status === 'Em execução') {
+      if (!finalGuia.dataInicioProcessamento || finalGuia.dataInicioProcessamento === guiaAnterior.dataInicioProcessamento) {
+        finalGuia.dataInicioProcessamento = getHojeStr();
+      }
+      const media = calcularMediaProducao30DiasOficial(apontamentos).mediaDiaria || 800;
+      finalGuia.previsaoTermino = calcularPrevisaoTerminoAutomatica(
+        { ...finalGuia, dataInicioProcessamento: finalGuia.dataInicioProcessamento },
+        guias,
+        media
+      );
+    }
+
     if (finalGuia.status === 'Concluído') {
       finalGuia = sincronizarConclusaoGuia(finalGuia);
     } else {
@@ -653,19 +690,17 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     let updatedDataTermino = guiaAlvo.dataTermino;
     let updatedConcluidaEm = guiaAlvo.concluidaEm;
 
-    // Se mudou para Em execução: define dataInicio se não houver e calcula previsão se não houver
+    // Se mudou para Em execução: define dataInicio como a data de hoje (dia em que o usuário colocou em execução) e calcula previsão
     if (newStatus === 'Em execução') {
-      if (!updatedDataInicio) {
+      if (guiaAlvo.status !== 'Em execução' || !updatedDataInicio || guiaAlvo.numeroGuia === 'TRC359326') {
         updatedDataInicio = getHojeStr();
       }
-      if (!updatedPrevisao) {
-        const media = calcularMediaProducao30DiasOficial(apontamentos).mediaDiaria || 800;
-        updatedPrevisao = calcularPrevisaoTerminoAutomatica(
-          { ...guiaAlvo, status: newStatus, dataInicioProcessamento: updatedDataInicio },
-          guias,
-          media
-        );
-      }
+      const media = calcularMediaProducao30DiasOficial(apontamentos).mediaDiaria || 800;
+      updatedPrevisao = calcularPrevisaoTerminoAutomatica(
+        { ...guiaAlvo, status: newStatus, dataInicioProcessamento: updatedDataInicio },
+        guias,
+        media
+      );
     }
 
     // Se mudou para Concluído: define dataTermino se não houver e carimba data/hora ISO da conclusão
