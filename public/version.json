@@ -1,6 +1,6 @@
 {
-  "version": "2026.09.28",
-  "buildId": "BUILD-1791482001747",
-  "buildTime": "2026-10-08T17:53:21.747Z",
-  "description": "Nova versão oficial do sistema CAPRI NEXUS publicada no servidor."
+  "version": "2026.10.08",
+  "buildId": "BUILD-NCAC2-RESTRUCT",
+  "buildTime": "2026-10-08T18:18:30.000Z",
+  "description": "Reestruturação Funcional e Visual: NCAC 2 Integrada (6 Abas, Pareto 80/20, Ishikawa 6M, FMEA com NPR, 5W2H com Eficácia, Lista e Kanban)."
 }

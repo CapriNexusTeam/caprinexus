@@ -1,3 +1,6 @@
+// src/components/nc_ac2/NcAc2ModuleView.tsx
+// Módulo Oficial Reestruturado: NCAC 2 Integrada (Gestão Completa de Não Conformidades)
+
 import React, { useState, useEffect, useMemo } from 'react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
@@ -5,39 +8,44 @@ import ModuleTabNav, { TabItem, resetModuleScroll } from '../ModuleTabNav';
 import { 
   NcAc2Record, 
   NcAc2SubTab, 
-  NcAc2WorkflowStage 
+  NcAc2Sugestao,
+  NcAc2AnaliseView,
+  NcAc2ListaView
 } from '../../types/ncAc2Types';
 import { 
   loadStoredNcAc2Records, 
   saveStoredNcAc2Records, 
   fetchNcAc2FromFirestore, 
   syncNcAc2ToFirestore, 
-  deleteNcAc2FromFirestore 
+  deleteNcAc2FromFirestore,
+  loadStoredNcAc2Sugestoes,
+  saveStoredNcAc2Sugestoes,
+  loadStoredNcAc2Logs,
+  addNcAc2Log
 } from '../../services/ncAc2Data';
 
-// SubTabs Components
-import { NcAc2DashboardTab } from './tabs/NcAc2DashboardTab';
-import { NcAc2RegistroTab } from './tabs/NcAc2RegistroTab';
-import { NcAc2IshikawaTab } from './tabs/NcAc2IshikawaTab';
-import { NcAc2ParetoTab } from './tabs/NcAc2ParetoTab';
-import { NcAc2FmeaTab } from './tabs/NcAc2FmeaTab';
+// 6 Abas Oficiais Reestruturadas
+import { NcAc2VisaoGeralTab } from './tabs/NcAc2VisaoGeralTab';
+import { NcAc2AnalisesTab } from './tabs/NcAc2AnalisesTab';
 import { NcAc2Plano5W2HTab } from './tabs/NcAc2Plano5W2HTab';
-import { NcAc2MasterListTab } from './tabs/NcAc2MasterListTab';
-import { NcAc2KanbanTab } from './tabs/NcAc2KanbanTab';
-import { NcAc2ReportPrintTab } from './tabs/NcAc2ReportPrintTab';
+import { NcAc2ListaMestreTab } from './tabs/NcAc2ListaMestreTab';
+import { NcAc2SugestoesTab } from './tabs/NcAc2SugestoesTab';
+import { NcAc2LogTab } from './tabs/NcAc2LogTab';
+
+// Componentes Auxiliares
+import { NcAc2NovaOcorrenciaModal } from './components/NcAc2NovaOcorrenciaModal';
+import { NcAc2NotificacoesPopover } from './components/NcAc2NotificacoesPopover';
 
 import { 
   LayoutDashboard, 
-  FileText, 
-  GitBranch, 
-  BarChart3, 
-  ShieldAlert, 
-  ListTodo, 
+  GitFork, 
+  Target, 
   FileSpreadsheet, 
-  Columns3, 
-  Printer, 
+  Lightbulb, 
+  FileText, 
   Plus, 
-  ShieldCheck 
+  ShieldCheck, 
+  Layers
 } from 'lucide-react';
 
 interface NcAc2ModuleViewProps {
@@ -49,29 +57,35 @@ interface NcAc2ModuleViewProps {
 }
 
 export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser }) => {
-  const currentUserName = currentUser?.name || 'Gestor da Qualidade';
+  const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
 
-  // Master records state
+  // Base central única de registros da NCAC 2
   const [records, setRecords] = useState<NcAc2Record[]>(() => loadStoredNcAc2Records());
-  const [activeTab, setActiveTab] = useState<NcAc2SubTab>('dashboard');
+  const [sugestoes, setSugestoes] = useState<NcAc2Sugestao[]>(() => loadStoredNcAc2Sugestoes());
+  const [logs, setLogs] = useState(() => loadStoredNcAc2Logs());
+
+  // Aba ativa: visao_geral | analises | plano_5w2h | lista_mestre | sugestoes | log
+  const [activeTab, setActiveTab] = useState<NcAc2SubTab>('visao_geral');
+
+  // NC selecionada no contexto
   const [activeRecordId, setActiveRecordId] = useState<string | null>(() => {
     const initial = loadStoredNcAc2Records();
     return initial[0]?.id || null;
   });
 
-  // Active Record object
-  const activeRecord = useMemo(() => {
-    return records.find(r => r.id === activeRecordId) || records[0] || null;
-  }, [records, activeRecordId]);
+  // Filtro pré-selecionado para a Lista Mestre (ex: ao clicar num KPI da Visão Geral)
+  const [filtroListaMestre, setFiltroListaMestre] = useState<string>('TODOS');
 
-  // Load from Firestore on mount
+  // Modal de Nova Ocorrência
+  const [isNovaOcorrenciaModalOpen, setIsNovaOcorrenciaModalOpen] = useState(false);
+
+  // Sincronização inicial com Firestore
   useEffect(() => {
-    async function loadFirestore() {
+    async function carregarDadosCloud() {
       try {
         const cloudDocs = await fetchNcAc2FromFirestore();
         if (cloudDocs && cloudDocs.length > 0) {
           setRecords(prev => {
-            // merge or replace
             const map = new Map<string, NcAc2Record>();
             prev.forEach(r => map.set(r.id, r));
             cloudDocs.forEach(r => map.set(r.id, r));
@@ -81,29 +95,25 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
           });
         }
       } catch (err) {
-        console.warn('Falha ao sincronizar com Firestore:', err);
+        console.warn('Falha na sincronização de nuvem da NCAC 2:', err);
       }
     }
-    loadFirestore();
+    carregarDadosCloud();
   }, []);
 
-  // Tab change handler with scroll reset
+  // Recarregar logs quando alterados
+  const refreshLogs = () => {
+    setLogs(loadStoredNcAc2Logs());
+  };
+
+  // Troca de aba com reset de scroll
   const handleTabChange = (tabId: string) => {
     setActiveTab(tabId as NcAc2SubTab);
     resetModuleScroll();
+    refreshLogs();
   };
 
-  // Select Record
-  const handleSelectRecord = (idOrRecord: string | NcAc2Record, targetTab?: string) => {
-    const id = typeof idOrRecord === 'string' ? idOrRecord : idOrRecord.id;
-    setActiveRecordId(id);
-    if (targetTab) {
-      setActiveTab(targetTab as NcAc2SubTab);
-      resetModuleScroll();
-    }
-  };
-
-  // Save Record
+  // Salvar/Atualizar Registro na base central
   const handleSaveRecord = (savedRecord: NcAc2Record) => {
     setRecords(prev => {
       const exists = prev.some(r => r.id === savedRecord.id);
@@ -119,9 +129,10 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
 
     setActiveRecordId(savedRecord.id);
     syncNcAc2ToFirestore(savedRecord);
+    refreshLogs();
   };
 
-  // Delete Record
+  // Excluir Registro definitivamente
   const handleDeleteRecord = (id: string) => {
     setRecords(prev => {
       const updated = prev.filter(r => r.id !== id);
@@ -132,223 +143,238 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       return updated;
     });
     deleteNcAc2FromFirestore(id);
+    refreshLogs();
   };
 
-  // Create New Record
-  const handleNewRecord = () => {
-    setActiveRecordId('new');
-    setActiveTab('registro');
-    resetModuleScroll();
+  // Selecionar NC e navegar para aba alvo
+  const handleSelectRecord = (recordId: string, targetTab?: NcAc2SubTab) => {
+    setActiveRecordId(recordId);
+    if (targetTab) {
+      setActiveTab(targetTab);
+      resetModuleScroll();
+    }
   };
 
-  // Update stage from Kanban or workflow
-  const handleUpdateRecordStage = (recordId: string, newStage: NcAc2WorkflowStage) => {
-    const target = records.find(r => r.id === recordId);
-    if (!target) return;
+  // Filtro disparado por clique nos KPIs da Visão Geral
+  const handleFilterNavigateFromKpi = (filterKey: string, filterValue: string) => {
+    if (filterKey === 'status') {
+      setFiltroListaMestre(filterValue);
+      setActiveTab('lista_mestre');
+      resetModuleScroll();
+    } else if (filterKey === 'acoes_atrasadas') {
+      setActiveTab('plano_5w2h');
+      resetModuleScroll();
+    }
+  };
 
-    const updated: NcAc2Record = {
-      ...target,
-      workflowStage: newStage,
-      statusGeral: newStage === 'encerrada' ? 'Concluído' : 'Em Andamento',
-      atualizadoEm: new Date().toISOString(),
-      atualizadoPor: currentUserName
+  // Handlers de Sugestões
+  const handleAddSugestao = (nova: Omit<NcAc2Sugestao, 'id'>) => {
+    const item: NcAc2Sugestao = {
+      ...nova,
+      id: `sug-nc2-${Date.now()}`
     };
-
-    handleSaveRecord(updated);
+    const updated = [item, ...sugestoes];
+    setSugestoes(updated);
+    saveStoredNcAc2Sugestoes(updated);
+    refreshLogs();
   };
 
-  // Tab list definitions with badge counters
-  const totalOpen = useMemo(() => {
-    return records.filter(r => r.statusGeral !== 'Concluído' && r.statusGeral !== 'Cancelado').length;
-  }, [records]);
+  const handleUpdateSugestao = (id: string, updates: Partial<NcAc2Sugestao>) => {
+    const updated = sugestoes.map(s => s.id === id ? { ...s, ...updates } : s);
+    setSugestoes(updated);
+    saveStoredNcAc2Sugestoes(updated);
+    refreshLogs();
+  };
 
-  const total5W2HCount = useMemo(() => {
-    return records.reduce((acc, r) => acc + (r.planos5W2H?.length || 0), 0);
-  }, [records]);
+  const handleDeleteSugestao = (id: string) => {
+    const updated = sugestoes.filter(s => s.id !== id);
+    setSugestoes(updated);
+    saveStoredNcAc2Sugestoes(updated);
+    refreshLogs();
+  };
 
+  // Definição das 6 Abas Oficiais
   const tabs: TabItem[] = [
     {
-      id: 'dashboard',
-      label: 'Visão Geral / KPIs',
+      id: 'visao_geral',
+      label: 'Visão Geral',
       icon: LayoutDashboard
     },
     {
-      id: 'registro',
-      label: 'Registro de Ocorrência',
-      icon: FileText
+      id: 'analises',
+      label: 'Análises',
+      icon: GitFork
     },
     {
-      id: 'ishikawa',
-      label: 'Ishikawa 6Ms',
-      icon: GitBranch
-    },
-    {
-      id: 'pareto',
-      label: 'Pareto 80/20',
-      icon: BarChart3
-    },
-    {
-      id: 'fmea',
-      label: 'Matriz FMEA',
-      icon: ShieldAlert
-    },
-    {
-      id: 'plano5w2h',
+      id: 'plano_5w2h',
       label: 'Plano de Ação 5W2H',
-      icon: ListTodo,
-      badge: total5W2HCount > 0 ? total5W2HCount : undefined
+      icon: Target
     },
     {
-      id: 'master_list',
-      label: 'Lista Mestra',
-      icon: FileSpreadsheet,
-      badge: records.length
+      id: 'lista_mestre',
+      label: 'Lista Mestre',
+      icon: FileSpreadsheet
     },
     {
-      id: 'kanban',
-      label: 'Quadro Kanban',
-      icon: Columns3,
-      badge: totalOpen > 0 ? totalOpen : undefined
+      id: 'sugestoes',
+      label: 'Sugestões',
+      icon: Lightbulb
     },
     {
-      id: 'relatorio',
-      label: 'Laudo / Impressão',
-      icon: Printer
+      id: 'log',
+      label: 'Log',
+      icon: FileText
     }
   ];
 
   return (
     <div className="relative min-h-screen">
-      {/* Background Exclusivo do Módulo (35% Opacidade) conforme AGENTS.md */}
+      {/* Background Homologado Exclusivo do Módulo (35% Opacidade) */}
       <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
         <img 
           src="/nc_ac_bg.jpg?v=1" 
-          alt="Gestão de Não Conformidades Integrada NCAC 2" 
+          alt="Identificação Visual da NCAC 2" 
           className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]"
         />
         <div className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/65"></div>
-        <div className="absolute inset-0 bg-radial from-rose-500/5 via-transparent to-slate-950/70"></div>
+        <div className="absolute inset-0 bg-radial from-emerald-500/5 via-transparent to-slate-950/70"></div>
       </div>
 
       <ModuleContainer className="relative z-10">
-        {/* Module Banner with Action */}
+        {/* Banner Temático Oficial */}
         <ModuleBanner
-          title="NC/AC 2 (Integrado)"
-          subtitle="Ciclo Completo de Qualidade: Desvios, Ishikawa 6Ms, Pareto 80/20, Matriz FMEA e Plano de Ação 5W2H"
-          badgeText={`${records.length} Ocorrências`}
-          icon={<ShieldCheck size={24} />}
-          themeColor="rose"
+          title="NC/AC 2 Integrada"
+          subtitle="Fluxo Completo de Gestão de Não Conformidades: Abertura, Análise de Causa Raiz, Ação 5W2H, Eficácia e Encerramento"
+          themeColor="emerald"
+          icon={<ShieldCheck className="w-8 h-8 text-white" />}
           backgroundImage="/nc_ac_bg.jpg?v=1"
           actions={
-            <button
-              type="button"
-              onClick={handleNewRecord}
-              className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm shadow-rose-600/20 transition-all cursor-pointer"
-            >
-              <Plus size={15} />
-              <span>Nova Ocorrência</span>
-            </button>
+            <div className="flex items-center space-x-3">
+              {/* Popover de Notificações Específicas da NCAC 2 */}
+              <NcAc2NotificacoesPopover
+                records={records}
+                sugestoes={sugestoes}
+                onNavigateToTab={(tab, recId) => {
+                  setActiveTab(tab);
+                  if (recId) setActiveRecordId(recId);
+                  resetModuleScroll();
+                }}
+              />
+
+              {/* Botão + Nova Ocorrência */}
+              <button
+                type="button"
+                onClick={() => setIsNovaOcorrenciaModalOpen(true)}
+                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white text-xs font-bold flex items-center space-x-2 shadow-lg shadow-emerald-500/30 transition-all cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>+ Nova Ocorrência</span>
+              </button>
+            </div>
           }
         />
 
-        {/* Tab Navigation */}
+        {/* Navegação Entre as 6 Abas Oficiais */}
         <ModuleTabNav
           tabs={tabs}
           activeTab={activeTab}
           onChange={handleTabChange}
-          themeColor="rose"
+          themeColor="emerald"
         />
 
-        {/* Active Tab Content */}
-        {activeTab === 'dashboard' && (
-          <NcAc2DashboardTab 
-            records={records}
-            onSelectRecord={(recId, tab) => handleSelectRecord(recId, tab)}
-            onNavigateTab={(tab) => handleTabChange(tab)}
-          />
-        )}
+        {/* Conteúdo Dinâmico Conforme a Aba Selecionada */}
+        <div className="mt-6">
+          {activeTab === 'visao_geral' && (
+            <NcAc2VisaoGeralTab
+              records={records}
+              onOpenNewModal={() => setIsNovaOcorrenciaModalOpen(true)}
+              onFilterNavigate={handleFilterNavigateFromKpi}
+              onSelectRecord={handleSelectRecord}
+              currentUser={currentUser}
+            />
+          )}
 
-        {activeTab === 'registro' && (
-          <NcAc2RegistroTab 
-            records={records}
-            activeRecordId={activeRecordId}
-            onSelectRecord={(id) => handleSelectRecord(id)}
-            onSaveRecord={handleSaveRecord}
-            onNavigateTab={(tab) => handleTabChange(tab)}
-            currentUserName={currentUserName}
-          />
-        )}
+          {activeTab === 'analises' && (
+            <NcAc2AnalisesTab
+              records={records}
+              activeRecordId={activeRecordId}
+              onSelectRecord={setActiveRecordId}
+              onSaveRecord={handleSaveRecord}
+              onNavigateTab={(tab) => {
+                setActiveTab(tab);
+                resetModuleScroll();
+              }}
+              currentUser={currentUser}
+            />
+          )}
 
-        {activeTab === 'ishikawa' && (
-          <NcAc2IshikawaTab 
-            records={records}
-            activeRecordId={activeRecordId}
-            onSelectRecord={(id) => handleSelectRecord(id)}
-            onSaveRecord={handleSaveRecord}
-            onNavigateTab={(tab) => handleTabChange(tab)}
-          />
-        )}
+          {activeTab === 'plano_5w2h' && (
+            <NcAc2Plano5W2HTab
+              records={records}
+              activeRecordId={activeRecordId}
+              onSelectRecord={setActiveRecordId}
+              onSaveRecord={handleSaveRecord}
+              onNavigateTab={(tab) => {
+                setActiveTab(tab);
+                resetModuleScroll();
+              }}
+              currentUser={currentUser}
+            />
+          )}
 
-        {activeTab === 'pareto' && (
-          <NcAc2ParetoTab 
-            records={records}
-            onNavigateTab={(tab) => handleTabChange(tab)}
-          />
-        )}
+          {activeTab === 'lista_mestre' && (
+            <NcAc2ListaMestreTab
+              records={records}
+              activeRecordId={activeRecordId}
+              onSelectRecord={handleSelectRecord}
+              onSaveRecord={handleSaveRecord}
+              onDeleteRecord={handleDeleteRecord}
+              onOpenNewModal={() => setIsNovaOcorrenciaModalOpen(true)}
+              onNavigateTab={(tab) => {
+                setActiveTab(tab);
+                resetModuleScroll();
+              }}
+              initialFilterStatus={filtroListaMestre}
+              currentUser={currentUser}
+            />
+          )}
 
-        {activeTab === 'fmea' && (
-          <NcAc2FmeaTab 
-            records={records}
-            activeRecordId={activeRecordId}
-            onSelectRecord={(id) => handleSelectRecord(id)}
-            onSaveRecord={handleSaveRecord}
-            onNavigateTab={(tab) => handleTabChange(tab)}
-          />
-        )}
+          {activeTab === 'sugestoes' && (
+            <NcAc2SugestoesTab
+              sugestoes={sugestoes}
+              onAddSugestao={handleAddSugestao}
+              onUpdateSugestao={handleUpdateSugestao}
+              onDeleteSugestao={handleDeleteSugestao}
+              currentUser={currentUser}
+            />
+          )}
 
-        {activeTab === 'plano5w2h' && (
-          <NcAc2Plano5W2HTab 
-            records={records}
-            activeRecordId={activeRecordId}
-            onSelectRecord={(id) => handleSelectRecord(id)}
-            onSaveRecord={handleSaveRecord}
-            onNavigateTab={(tab) => handleTabChange(tab)}
-            currentUserName={currentUserName}
-          />
-        )}
+          {activeTab === 'log' && (
+            <NcAc2LogTab
+              logs={logs}
+            />
+          )}
+        </div>
 
-        {activeTab === 'master_list' && (
-          <NcAc2MasterListTab 
-            records={records}
-            activeRecord={activeRecord}
-            onSelectRecord={(rec) => handleSelectRecord(rec.id)}
-            onDeleteRecord={handleDeleteRecord}
-            onNewRecord={handleNewRecord}
-            onSwitchTab={(tab) => handleTabChange(tab)}
-          />
-        )}
-
-        {activeTab === 'kanban' && (
-          <NcAc2KanbanTab 
-            records={records}
-            activeRecord={activeRecord}
-            onSelectRecord={(rec) => handleSelectRecord(rec.id)}
-            onUpdateRecordStage={handleUpdateRecordStage}
-            onSwitchTab={(tab) => handleTabChange(tab)}
-          />
-        )}
-
-        {activeTab === 'relatorio' && (
-          <NcAc2ReportPrintTab 
-            activeRecord={activeRecord}
-            records={records}
-            onSelectRecord={(rec) => handleSelectRecord(rec.id)}
-            onSwitchTab={(tab) => handleTabChange(tab)}
-          />
-        )}
+        {/* Modal de Abertura de Nova Ocorrência */}
+        <NcAc2NovaOcorrenciaModal
+          isOpen={isNovaOcorrenciaModalOpen}
+          onClose={() => setIsNovaOcorrenciaModalOpen(false)}
+          onSave={(novaNC) => {
+            handleSaveRecord(novaNC);
+            addNcAc2Log(
+              'Abertura de NC',
+              `Ocorrência ${novaNC.numRegistro} registrada com sucesso`,
+              `Título: "${novaNC.titulo}". Setor: ${novaNC.departamento}. Gravidade: ${novaNC.gravidade}.`,
+              currentUserName,
+              novaNC.id
+            );
+          }}
+          currentUser={currentUser}
+          totalExistingRecords={records.length}
+        />
       </ModuleContainer>
     </div>
   );
 };
-
 export default NcAc2ModuleView;

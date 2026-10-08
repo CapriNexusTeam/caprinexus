@@ -1,0 +1,1419 @@
+// src/components/nc_ac2/tabs/NcAc2AnalisesTab.tsx
+// Aba Unificada de Análises da NCAC 2 Integrada (6M Ishikawa | Pareto 80/20 | Matriz FMEA)
+
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  NcAc2Record, 
+  NcAc2IshikawaData, 
+  NcAc2FmeaItem, 
+  NcAc2AnaliseView,
+  NcAc2Plano5W2HItem,
+  NcAc2Department
+} from '../../../types/ncAc2Types';
+import { 
+  GitFork, 
+  TrendingUp, 
+  Flame, 
+  Plus, 
+  Trash2, 
+  Save, 
+  ArrowRight, 
+  CheckCircle2, 
+  ShieldAlert, 
+  Settings, 
+  Cpu, 
+  Users, 
+  Box, 
+  Ruler, 
+  Leaf, 
+  Target, 
+  Edit2, 
+  Layers, 
+  AlertTriangle, 
+  Filter, 
+  ExternalLink, 
+  Calendar, 
+  User, 
+  Building2, 
+  X,
+  Zap
+} from 'lucide-react';
+import { 
+  ResponsiveContainer, 
+  ComposedChart, 
+  Bar, 
+  Line, 
+  XAxis, 
+  YAxis, 
+  Tooltip, 
+  CartesianGrid, 
+  Legend, 
+  ReferenceLine 
+} from 'recharts';
+import { addNcAc2Log } from '../../../services/ncAc2Data';
+
+interface NcAc2AnalisesTabProps {
+  records: NcAc2Record[];
+  activeRecordId: string | null;
+  onSelectRecord: (id: string) => void;
+  onSaveRecord: (record: NcAc2Record) => void;
+  onNavigateTab: (tab: 'visao_geral' | 'analises' | 'plano_5w2h' | 'lista_mestre' | 'sugestoes' | 'log') => void;
+  initialView?: NcAc2AnaliseView;
+  currentUser?: {
+    name?: string;
+    email?: string;
+    role?: string;
+  };
+}
+
+type MType = 'metodo' | 'maquina' | 'maoDeObra' | 'material' | 'medicao' | 'meioAmbiente';
+
+const CATEGORIAS_6M: Array<{ 
+  key: MType; 
+  label: string; 
+  icon: React.ReactNode; 
+  color: string; 
+  badgeColor: string;
+  desc: string 
+}> = [
+  { 
+    key: 'metodo', 
+    label: 'Método', 
+    icon: <Settings size={18} />, 
+    color: 'border-indigo-500/30 bg-indigo-500/5', 
+    badgeColor: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/80 dark:text-indigo-300',
+    desc: 'Procedimentos operacionais, instruções de trabalho e rotinas' 
+  },
+  { 
+    key: 'maquina', 
+    label: 'Máquina', 
+    icon: <Cpu size={18} />, 
+    color: 'border-sky-500/30 bg-sky-500/5', 
+    badgeColor: 'bg-sky-100 text-sky-800 dark:bg-sky-950/80 dark:text-sky-300',
+    desc: 'Equipamentos, ferramentas mecânicas, válvulas e sensores' 
+  },
+  { 
+    key: 'maoDeObra', 
+    label: 'Mão de Obra', 
+    icon: <Users size={18} />, 
+    color: 'border-amber-500/30 bg-amber-500/5', 
+    badgeColor: 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300',
+    desc: 'Capacitação, treinamento, atenção, fadiga e comunicação' 
+  },
+  { 
+    key: 'material', 
+    label: 'Material', 
+    icon: <Box size={18} />, 
+    color: 'border-orange-500/30 bg-orange-500/5', 
+    badgeColor: 'bg-orange-100 text-orange-800 dark:bg-orange-950/80 dark:text-orange-300',
+    desc: 'Matéria-prima, café em grão, embalagens, ribbons e insumos' 
+  },
+  { 
+    key: 'medicao', 
+    label: 'Medição', 
+    icon: <Ruler size={18} />, 
+    color: 'border-emerald-500/30 bg-emerald-500/5', 
+    badgeColor: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300',
+    desc: 'Instrumentos, calibrações, gabaritos de leitura e métricas' 
+  },
+  { 
+    key: 'meioAmbiente', 
+    label: 'Meio Ambiente', 
+    icon: <Leaf size={18} />, 
+    color: 'border-teal-500/30 bg-teal-500/5', 
+    badgeColor: 'bg-teal-100 text-teal-800 dark:bg-teal-950/80 dark:text-teal-300',
+    desc: 'Temperatura do armazém, umidade, poeira em suspensão e iluminação' 
+  }
+];
+
+export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
+  records,
+  activeRecordId,
+  onSelectRecord,
+  onSaveRecord,
+  onNavigateTab,
+  initialView = '6M',
+  currentUser
+}) => {
+  const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
+
+  // Sub-aba de análise ativa: '6M' | 'PARETO' | 'FMEA'
+  const [currentView, setCurrentView] = useState<NcAc2AnaliseView>(initialView);
+
+  // Registro ativo para 6M e FMEA
+  const activeRecord = useMemo(() => {
+    if (activeRecordId) {
+      const found = records.find(r => r.id === activeRecordId);
+      if (found) return found;
+    }
+    return records[0] || null;
+  }, [records, activeRecordId]);
+
+  // ---------------------------------------------------------------------------
+  // ESTADOS DO 6M (ISHIKAWA)
+  // ---------------------------------------------------------------------------
+  const [ishikawaState, setIshikawaState] = useState<NcAc2IshikawaData>({
+    metodo: [],
+    maquina: [],
+    maoDeObra: [],
+    material: [],
+    medicao: [],
+    meioAmbiente: [],
+    causaRaizConclusiva: '',
+    categoriaPrincipal: undefined
+  });
+
+  const [newCauseInputs, setNewCauseInputs] = useState<Record<MType, string>>({
+    metodo: '',
+    maquina: '',
+    maoDeObra: '',
+    material: '',
+    medicao: '',
+    meioAmbiente: ''
+  });
+
+  const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (activeRecord?.ishikawa) {
+      setIshikawaState({
+        metodo: activeRecord.ishikawa.metodo || [],
+        maquina: activeRecord.ishikawa.maquina || [],
+        maoDeObra: activeRecord.ishikawa.maoDeObra || [],
+        material: activeRecord.ishikawa.material || [],
+        medicao: activeRecord.ishikawa.medicao || [],
+        meioAmbiente: activeRecord.ishikawa.meioAmbiente || [],
+        causaRaizConclusiva: activeRecord.ishikawa.causaRaizConclusiva || '',
+        categoriaPrincipal: activeRecord.ishikawa.categoriaPrincipal
+      });
+    }
+  }, [activeRecord?.id]);
+
+  const handleAddCause = (category: MType) => {
+    const text = newCauseInputs[category].trim();
+    if (!text) return;
+    setIshikawaState(prev => ({
+      ...prev,
+      [category]: [...prev[category], text]
+    }));
+    setNewCauseInputs(prev => ({ ...prev, [category]: '' }));
+  };
+
+  const handleRemoveCause = (category: MType, index: number) => {
+    setIshikawaState(prev => ({
+      ...prev,
+      [category]: prev[category].filter((_, idx) => idx !== index)
+    }));
+  };
+
+  const handleSetCausaRaiz = (categoryLabel: any, causeText: string) => {
+    setIshikawaState(prev => ({
+      ...prev,
+      categoriaPrincipal: categoryLabel,
+      causaRaizConclusiva: causeText
+    }));
+  };
+
+  const handleSaveIshikawa = () => {
+    if (!activeRecord) return;
+    const updatedRecord: NcAc2Record = {
+      ...activeRecord,
+      ishikawa: ishikawaState,
+      // Se estava apenas aberta, avança o status
+      status: activeRecord.status === 'ABERTA' ? 'EM ANÁLISE' : activeRecord.status,
+      workflowStage: activeRecord.workflowStage === 'aberto' ? 'analise_causa' : activeRecord.workflowStage,
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+
+    onSaveRecord(updatedRecord);
+    addNcAc2Log(
+      'Análise de Causa (6M)',
+      `Ishikawa atualizado para ${activeRecord.numRegistro}`,
+      `Causa raiz conclusiva: "${ishikawaState.causaRaizConclusiva || 'Não especificada'}" (Categoria: ${ishikawaState.categoriaPrincipal || 'Geral'}).`,
+      currentUserName,
+      activeRecord.id
+    );
+
+    setSaveSuccessMsg('Análise 6M (Ishikawa) salva com sucesso!');
+    setTimeout(() => setSaveSuccessMsg(null), 3000);
+  };
+
+  // ---------------------------------------------------------------------------
+  // ESTADOS DO PARETO 80/20
+  // ---------------------------------------------------------------------------
+  const [paretoSetorFilter, setParetoSetorFilter] = useState<string>('TODOS');
+  const [paretoStatusFilter, setParetoStatusFilter] = useState<string>('TODOS');
+  const [selectedParetoCategory, setSelectedParetoCategory] = useState<string | null>(null);
+
+  const paretoData = useMemo(() => {
+    const counts: Record<string, { total: number; ncs: NcAc2Record[] }> = {
+      'Método': { total: 0, ncs: [] },
+      'Máquina': { total: 0, ncs: [] },
+      'Mão de Obra': { total: 0, ncs: [] },
+      'Material': { total: 0, ncs: [] },
+      'Medição': { total: 0, ncs: [] },
+      'Meio Ambiente': { total: 0, ncs: [] }
+    };
+
+    const filteredRecords = records.filter(r => {
+      if (paretoSetorFilter !== 'TODOS' && r.departamento !== paretoSetorFilter) return false;
+      if (paretoStatusFilter !== 'TODOS' && r.status !== paretoStatusFilter) return false;
+      return true;
+    });
+
+    filteredRecords.forEach(r => {
+      const ishi = r.ishikawa;
+      if (!ishi) return;
+
+      const addCategoryOccurrences = (catName: string, items?: string[]) => {
+        if (items && items.length > 0) {
+          counts[catName].total += items.length;
+          if (!counts[catName].ncs.some(x => x.id === r.id)) {
+            counts[catName].ncs.push(r);
+          }
+        }
+      };
+
+      addCategoryOccurrences('Método', ishi.metodo);
+      addCategoryOccurrences('Máquina', ishi.maquina);
+      addCategoryOccurrences('Mão de Obra', ishi.maoDeObra);
+      addCategoryOccurrences('Material', ishi.material);
+      addCategoryOccurrences('Medição', ishi.medicao);
+      addCategoryOccurrences('Meio Ambiente', ishi.meioAmbiente);
+
+      // Causa raiz identificada confere peso adicional de 2 ocorrências
+      if (ishi.categoriaPrincipal && counts[ishi.categoriaPrincipal]) {
+        counts[ishi.categoriaPrincipal].total += 2;
+        if (!counts[ishi.categoriaPrincipal].ncs.some(x => x.id === r.id)) {
+          counts[ishi.categoriaPrincipal].ncs.push(r);
+        }
+      }
+    });
+
+    const sorted = Object.entries(counts)
+      .map(([categoria, info]) => ({
+        categoria,
+        ocorrencias: info.total,
+        records: info.ncs
+      }))
+      .sort((a, b) => b.ocorrencias - a.ocorrencias);
+
+    const grandTotal = sorted.reduce((sum, item) => sum + item.ocorrencias, 0) || 1;
+
+    let acumuladoSoma = 0;
+    return sorted.map(item => {
+      acumuladoSoma += item.ocorrencias;
+      const pct = Math.round((item.ocorrencias / grandTotal) * 100);
+      const pctAcumulado = Math.min(100, Math.round((acumuladoSoma / grandTotal) * 100));
+      return {
+        ...item,
+        percentual: pct,
+        acumulado: pctAcumulado,
+        vital: pctAcumulado <= 80 || (pctAcumulado - pct < 80)
+      };
+    });
+  }, [records, paretoSetorFilter, paretoStatusFilter]);
+
+  // NCs da categoria clicada no Pareto
+  const registrosDaCategoriaPareto = useMemo(() => {
+    if (!selectedParetoCategory) return [];
+    const item = paretoData.find(p => p.categoria === selectedParetoCategory);
+    return item ? item.records : [];
+  }, [paretoData, selectedParetoCategory]);
+
+  // ---------------------------------------------------------------------------
+  // ESTADOS DA MATRIZ FMEA
+  // ---------------------------------------------------------------------------
+  const [fmeaList, setFmeaList] = useState<NcAc2FmeaItem[]>([]);
+  const [isFmeaModalOpen, setIsFmeaModalOpen] = useState(false);
+  const [editingFmeaId, setEditingFmeaId] = useState<string | null>(null);
+
+  // Form de FMEA
+  const [fmeaModoFalha, setFmeaModoFalha] = useState('');
+  const [fmeaEfeito, setFmeaEfeito] = useState('');
+  const [fmeaCausa, setFmeaCausa] = useState('');
+  const [fmeaSeveridade, setFmeaSeveridade] = useState<number>(7);
+  const [fmeaOcorrencia, setFmeaOcorrencia] = useState<number>(5);
+  const [fmeaDeteccao, setFmeaDeteccao] = useState<number>(4);
+  const [fmeaAcaoRecomendada, setFmeaAcaoRecomendada] = useState('');
+  const [fmeaResponsavel, setFmeaResponsavel] = useState('');
+
+  useEffect(() => {
+    if (activeRecord) {
+      setFmeaList(activeRecord.fmea || []);
+    }
+  }, [activeRecord?.id]);
+
+  const fmeaCalculatedRpn = useMemo(() => {
+    return fmeaSeveridade * fmeaOcorrencia * fmeaDeteccao;
+  }, [fmeaSeveridade, fmeaOcorrencia, fmeaDeteccao]);
+
+  const handleOpenNewFmeaModal = () => {
+    setEditingFmeaId(null);
+    setFmeaModoFalha('');
+    setFmeaEfeito('');
+    setFmeaCausa(activeRecord?.ishikawa?.causaRaizConclusiva || '');
+    setFmeaSeveridade(7);
+    setFmeaOcorrencia(5);
+    setFmeaDeteccao(4);
+    setFmeaAcaoRecomendada('');
+    setFmeaResponsavel(activeRecord?.responsavelInicial || currentUserName);
+    setIsFmeaModalOpen(true);
+  };
+
+  const handleOpenEditFmeaModal = (item: NcAc2FmeaItem) => {
+    setEditingFmeaId(item.id);
+    setFmeaModoFalha(item.modoFalha);
+    setFmeaEfeito(item.efeitoPotencial);
+    setFmeaCausa(item.causaPotencial);
+    setFmeaSeveridade(item.severidade);
+    setFmeaOcorrencia(item.ocorrencia);
+    setFmeaDeteccao(item.deteccao);
+    setFmeaAcaoRecomendada(item.acaoRecomendada || '');
+    setFmeaResponsavel(item.responsavel || '');
+    setIsFmeaModalOpen(true);
+  };
+
+  const handleSaveFmeaItem = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeRecord) return;
+    if (!fmeaModoFalha.trim() || !fmeaEfeito.trim()) {
+      alert('Informe o Modo de Falha e o Efeito Potencial.');
+      return;
+    }
+
+    const calculatedRpn = fmeaSeveridade * fmeaOcorrencia * fmeaDeteccao;
+
+    let updatedList: NcAc2FmeaItem[];
+    if (editingFmeaId) {
+      updatedList = fmeaList.map(item => item.id === editingFmeaId ? {
+        ...item,
+        modoFalha: fmeaModoFalha.trim(),
+        efeitoPotencial: fmeaEfeito.trim(),
+        causaPotencial: fmeaCausa.trim(),
+        severidade: fmeaSeveridade,
+        ocorrencia: fmeaOcorrencia,
+        deteccao: fmeaDeteccao,
+        rpn: calculatedRpn,
+        acaoRecomendada: fmeaAcaoRecomendada.trim() || undefined,
+        responsavel: fmeaResponsavel.trim() || undefined
+      } : item);
+    } else {
+      const newItem: NcAc2FmeaItem = {
+        id: `fmea-${Date.now()}`,
+        modoFalha: fmeaModoFalha.trim(),
+        efeitoPotencial: fmeaEfeito.trim(),
+        causaPotencial: fmeaCausa.trim(),
+        severidade: fmeaSeveridade,
+        ocorrencia: fmeaOcorrencia,
+        deteccao: fmeaDeteccao,
+        rpn: calculatedRpn,
+        acaoRecomendada: fmeaAcaoRecomendada.trim() || undefined,
+        responsavel: fmeaResponsavel.trim() || undefined
+      };
+      updatedList = [...fmeaList, newItem];
+    }
+
+    setFmeaList(updatedList);
+    setIsFmeaModalOpen(false);
+
+    const updatedRecord: NcAc2Record = {
+      ...activeRecord,
+      fmea: updatedList,
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+
+    onSaveRecord(updatedRecord);
+    addNcAc2Log(
+      editingFmeaId ? 'Alteração de FMEA' : 'Criação de FMEA',
+      `Matriz FMEA atualizada para ${activeRecord.numRegistro}`,
+      `Modo de falha: "${fmeaModoFalha}". NPR calculado: ${calculatedRpn} (S:${fmeaSeveridade} × O:${fmeaOcorrencia} × D:${fmeaDeteccao}).`,
+      currentUserName,
+      activeRecord.id
+    );
+  };
+
+  const handleDeleteFmeaItem = (itemId: string) => {
+    if (!activeRecord) return;
+    if (!confirm('Deseja realmente remover esta linha de análise FMEA?')) return;
+
+    const updatedList = fmeaList.filter(item => item.id !== itemId);
+    setFmeaList(updatedList);
+
+    const updatedRecord: NcAc2Record = {
+      ...activeRecord,
+      fmea: updatedList,
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+
+    onSaveRecord(updatedRecord);
+    addNcAc2Log(
+      'Exclusão de FMEA',
+      `Item removido do FMEA em ${activeRecord.numRegistro}`,
+      `Linha de ID ${itemId} removida.`,
+      currentUserName,
+      activeRecord.id
+    );
+  };
+
+  // Converter item de FMEA em Ação 5W2H
+  const handleConverterFmeaEm5W2H = (fmeaItem: NcAc2FmeaItem) => {
+    if (!activeRecord) return;
+    const acaoTexto = fmeaItem.acaoRecomendada || `Contenção e mitigação do modo de falha: ${fmeaItem.modoFalha}`;
+    const responsavel = fmeaItem.responsavel || activeRecord.responsavelInicial || currentUserName;
+    const prazoPadrao = new Date();
+    prazoPadrao.setDate(prazoPadrao.getDate() + 15);
+    const prazoStr = prazoPadrao.toISOString().split('T')[0];
+
+    const novaAcao: NcAc2Plano5W2HItem = {
+      id: `5w2h-${Date.now()}`,
+      what: acaoTexto,
+      why: `Mitigar modo de falha com NPR ${fmeaItem.rpn}: ${fmeaItem.efeitoPotencial}`,
+      where: activeRecord.onde || 'Setor / Chão de fábrica',
+      whenStart: new Date().toISOString().split('T')[0],
+      whenDeadline: prazoStr,
+      who: responsavel,
+      how: `Implementar barreiras de controle contra a causa raiz: ${fmeaItem.causaPotencial}`,
+      howMuch: 0,
+      priority: fmeaItem.rpn >= 200 ? 'Crítica' : fmeaItem.rpn >= 120 ? 'Alta' : 'Média',
+      status: 'Não Iniciado',
+      origemFmeaId: fmeaItem.id,
+      observacoes: `Ação gerada a partir da Matriz FMEA (NPR=${fmeaItem.rpn}).`
+    };
+
+    const planosAtuais = activeRecord.planos5W2H || [];
+    const updatedRecord: NcAc2Record = {
+      ...activeRecord,
+      planos5W2H: [...planosAtuais, novaAcao],
+      status: activeRecord.status === 'ABERTA' || activeRecord.status === 'EM ANÁLISE' ? 'PLANO DE AÇÃO' : activeRecord.status,
+      workflowStage: activeRecord.workflowStage === 'aberto' || activeRecord.workflowStage === 'analise_causa' ? 'plano_5w2h' : activeRecord.workflowStage,
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+
+    onSaveRecord(updatedRecord);
+    addNcAc2Log(
+      'Criação de Plano de Ação',
+      `Ação 5W2H convertida do FMEA para ${activeRecord.numRegistro}`,
+      `Ação: "${acaoTexto}" vinculada ao responsável ${responsavel} com prazo ${prazoStr}.`,
+      currentUserName,
+      activeRecord.id
+    );
+
+    alert(`Ação criada com sucesso a partir do FMEA! Redirecionando para o Plano de Ação 5W2H...`);
+    onNavigateTab('plano_5w2h');
+  };
+
+  return (
+    <div className="space-y-6">
+      
+      {/* BARRA SUPERIOR: SELETOR DE FERRAMENTA (6M | PARETO | FMEA) + SELETOR DE NC */}
+      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+        
+        {/* Seletor Interno das 3 Ferramentas Integradas */}
+        <div className="flex items-center space-x-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700">
+          <button
+            type="button"
+            onClick={() => setCurrentView('6M')}
+            className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+              currentView === '6M'
+                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <GitFork className="w-4 h-4" />
+            <span>6M (Ishikawa)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCurrentView('PARETO')}
+            className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+              currentView === 'PARETO'
+                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <TrendingUp className="w-4 h-4" />
+            <span>Pareto 80/20</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCurrentView('FMEA')}
+            className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+              currentView === 'FMEA'
+                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Flame className="w-4 h-4" />
+            <span>Matriz FMEA</span>
+          </button>
+        </div>
+
+        {/* Seletor de NC Ativa (Para 6M e FMEA) */}
+        {currentView !== 'PARETO' && (
+          <div className="flex items-center space-x-3">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              Ocorrência em Análise:
+            </span>
+            <select
+              value={activeRecord?.id || ''}
+              onChange={(e) => onSelectRecord(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-xs font-bold focus:ring-2 focus:ring-emerald-500 outline-none max-w-[280px] sm:max-w-md truncate"
+            >
+              {records.map(rec => (
+                <option key={rec.id} value={rec.id}>
+                  {rec.numRegistro} - {rec.titulo || rec.descricaoDesvio.slice(0, 35)} ({rec.status || 'ABERTA'})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+
+      {/* CARD INFORMATIVO DA NC ATIVA (Para 6M e FMEA) */}
+      {currentView !== 'PARETO' && activeRecord && (
+        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+          <div className="space-y-1">
+            <div className="flex items-center space-x-2">
+              <span className="font-bold text-sm text-slate-900 dark:text-slate-100">
+                {activeRecord.numRegistro}: {activeRecord.titulo}
+              </span>
+              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                activeRecord.status === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' :
+                activeRecord.status === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300' :
+                activeRecord.status === 'PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300' :
+                activeRecord.status === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300' :
+                activeRecord.status === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300' :
+                'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+              }`}>
+                {activeRecord.status || 'ABERTA'}
+              </span>
+            </div>
+            <p className="text-slate-600 dark:text-slate-300 line-clamp-2">
+              <strong>Desvio:</strong> {activeRecord.descricaoDesvio}
+            </p>
+          </div>
+          <div className="flex items-center space-x-4 text-slate-500 dark:text-slate-400 flex-shrink-0">
+            <span>Setor: <strong>{activeRecord.departamento}</strong></span>
+            <span>Gravidade: <strong>{activeRecord.gravidade}</strong></span>
+            <span>Abertura: <strong>{activeRecord.dataAbertura}</strong></span>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* 1. VISUALIZAÇÃO: 6M (ISHIKAWA)                                        */}
+      {/* ===================================================================== */}
+      {currentView === '6M' && activeRecord && (
+        <div className="space-y-6 animate-fadeIn">
+          {saveSuccessMsg && (
+            <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 flex items-center space-x-2 text-sm font-semibold">
+              <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
+              <span>{saveSuccessMsg}</span>
+            </div>
+          )}
+
+          {/* Grid dos 6Ms */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {CATEGORIAS_6M.map(cat => {
+              const causas = ishikawaState[cat.key] || [];
+              const isSelectedRoot = ishikawaState.categoriaPrincipal === cat.label;
+
+              return (
+                <div 
+                  key={cat.key}
+                  className={`p-5 rounded-2xl border transition-all flex flex-col justify-between ${
+                    isSelectedRoot 
+                      ? 'border-emerald-500 shadow-md shadow-emerald-500/10 bg-emerald-50/20 dark:bg-emerald-950/10' 
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+                  }`}
+                >
+                  <div className="space-y-3">
+                    {/* Cabeçalho da Categoria */}
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center space-x-2">
+                        <div className={`p-2 rounded-xl ${cat.badgeColor}`}>
+                          {cat.icon}
+                        </div>
+                        <div>
+                          <h4 className="font-bold text-sm text-slate-900 dark:text-white flex items-center space-x-1.5">
+                            <span>{cat.label}</span>
+                            {isSelectedRoot && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-600 text-white font-extrabold uppercase">
+                                Causa Raiz
+                              </span>
+                            )}
+                          </h4>
+                          <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                            {causas.length} {causas.length === 1 ? 'causa apontada' : 'causas apontadas'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">
+                      {cat.desc}
+                    </p>
+
+                    {/* Lista de Causas Cadastradas */}
+                    <div className="space-y-2 pt-2 min-h-[90px]">
+                      {causas.length === 0 ? (
+                        <p className="text-xs text-slate-400 italic py-2">
+                          Nenhuma causa inserida para {cat.label.toLowerCase()}.
+                        </p>
+                      ) : (
+                        causas.map((causa, idx) => {
+                          const isPrincipal = ishikawaState.causaRaizConclusiva === causa;
+                          return (
+                            <div 
+                              key={idx}
+                              className={`p-2.5 rounded-xl border text-xs flex items-start justify-between gap-2 transition-all ${
+                                isPrincipal 
+                                  ? 'bg-emerald-100/70 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 font-semibold' 
+                                  : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200'
+                              }`}
+                            >
+                              <div className="flex-1">
+                                <p className="leading-snug">{causa}</p>
+                                <div className="mt-1 flex items-center space-x-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSetCausaRaiz(cat.label, causa)}
+                                    className={`text-[10px] flex items-center space-x-1 transition-colors ${
+                                      isPrincipal 
+                                        ? 'text-emerald-700 dark:text-emerald-300 font-bold underline' 
+                                        : 'text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400'
+                                    }`}
+                                  >
+                                    <Target className="w-3 h-3" />
+                                    <span>{isPrincipal ? '★ Causa Raiz Eleita' : 'Definir como Causa Raiz'}</span>
+                                  </button>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveCause(cat.key, idx)}
+                                className="text-slate-400 hover:text-rose-500 p-1 rounded transition-colors"
+                                title="Remover causa"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Input de Nova Causa */}
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 mt-3 flex items-center space-x-2">
+                    <input
+                      type="text"
+                      placeholder={`Nova causa em ${cat.label}...`}
+                      value={newCauseInputs[cat.key]}
+                      onChange={(e) => setNewCauseInputs(prev => ({ ...prev, [cat.key]: e.target.value }))}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddCause(cat.key);
+                        }
+                      }}
+                      className="flex-1 px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-1 focus:ring-emerald-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleAddCause(cat.key)}
+                      className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
+                      title="Adicionar causa"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Painel de Conclusão da Causa Raiz */}
+          <div className="p-6 rounded-2xl bg-gradient-to-br from-emerald-500/10 via-teal-500/5 to-slate-100 dark:from-emerald-950/30 dark:via-slate-900 dark:to-slate-900 border border-emerald-500/30 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                <div className="p-2.5 rounded-xl bg-emerald-600 text-white font-bold">
+                  <Target className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="font-bold text-sm text-slate-900 dark:text-white">
+                    Conclusão da Análise 6M & Causa Raiz Primária
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Sintetize a causa raiz definitiva comprovada pela equipe multidisciplinar para alimentar o Plano 5W2H.
+                  </p>
+                </div>
+              </div>
+
+              {ishikawaState.categoriaPrincipal && (
+                <div className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold flex items-center space-x-1.5">
+                  <span>Categoria Eleita:</span>
+                  <strong>{ishikawaState.categoriaPrincipal}</strong>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Descrição Técnica da Causa Raiz Conclusiva *
+              </label>
+              <textarea
+                rows={2}
+                placeholder="Ex: Folga mecânica na válvula guilhotina associada a desvio no procedimento de liberação de moega..."
+                value={ishikawaState.causaRaizConclusiva}
+                onChange={(e) => setIshikawaState(prev => ({ ...prev, causaRaizConclusiva: e.target.value }))}
+                className="w-full px-4 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+              <div className="text-xs text-slate-500">
+                A causa raiz definida será automaticamente herdada no FMEA e no Plano 5W2H da ocorrência.
+              </div>
+              <div className="flex items-center space-x-3">
+                <button
+                  type="button"
+                  onClick={handleSaveIshikawa}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center space-x-2 shadow-lg shadow-emerald-600/20 transition-all"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>Salvar Análise 6M</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('plano_5w2h')}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold flex items-center space-x-1.5 transition-colors"
+                >
+                  <span>Ir para Plano 5W2H</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* 2. VISUALIZAÇÃO: PARETO 80/20 (INTERATIVO COM FILTROS E DRILL-DOWN)   */}
+      {/* ===================================================================== */}
+      {currentView === 'PARETO' && (
+        <div className="space-y-6 animate-fadeIn">
+          
+          {/* Cabeçalho do Pareto & Filtros Reais */}
+          <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div>
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center space-x-2">
+                <TrendingUp className="w-4 h-4 text-emerald-600" />
+                <span>Gráfico de Pareto 80/20 (Causas Vitais vs Triviais)</span>
+                <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 font-extrabold uppercase">
+                  Alimentado em Tempo Real
+                </span>
+              </h4>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Identifica as 20% das causas responsáveis por 80% dos problemas registrados nas Não Conformidades.
+              </p>
+            </div>
+
+            {/* Filtros do Pareto */}
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center space-x-2">
+                <span className="text-xs text-slate-500">Setor:</span>
+                <select
+                  value={paretoSetorFilter}
+                  onChange={(e) => setParetoSetorFilter(e.target.value)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none"
+                >
+                  <option value="TODOS">Todos os Setores</option>
+                  <option value="Qualidade">Qualidade</option>
+                  <option value="Produção">Produção</option>
+                  <option value="Manutenção">Manutenção</option>
+                  <option value="Logística">Logística</option>
+                  <option value="Compras">Compras</option>
+                  <option value="Operações / Armazém">Operações / Armazém</option>
+                </select>
+              </div>
+
+              <div className="flex items-center space-x-2">
+                <span className="text-xs text-slate-500">Status:</span>
+                <select
+                  value={paretoStatusFilter}
+                  onChange={(e) => setParetoStatusFilter(e.target.value)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none"
+                >
+                  <option value="TODOS">Todos os Status</option>
+                  <option value="ABERTA">Abertas</option>
+                  <option value="EM ANÁLISE">Em Análise</option>
+                  <option value="PLANO DE AÇÃO">Plano de Ação</option>
+                  <option value="EM EXECUÇÃO">Em Execução</option>
+                  <option value="AGUARDANDO EFICÁCIA">Aguardando Eficácia</option>
+                  <option value="ENCERRADA">Encerradas</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Gráfico Recharts Interativo */}
+          <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="h-80 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart
+                  data={paretoData}
+                  margin={{ top: 20, right: 30, left: 0, bottom: 20 }}
+                  onClick={(state) => {
+                    if (state && state.activeLabel) {
+                      setSelectedParetoCategory(String(state.activeLabel));
+                    }
+                  }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
+                  <XAxis 
+                    dataKey="categoria" 
+                    stroke="#94a3b8" 
+                    fontSize={12} 
+                    tickLine={false} 
+                  />
+                  <YAxis 
+                    yAxisId="left" 
+                    stroke="#94a3b8" 
+                    fontSize={11} 
+                    allowDecimals={false}
+                    label={{ value: 'Ocorrências (Qtd)', angle: -90, position: 'insideLeft', offset: 10, fill: '#94a3b8', fontSize: 10 }}
+                  />
+                  <YAxis 
+                    yAxisId="right" 
+                    orientation="right" 
+                    stroke="#10b981" 
+                    domain={[0, 100]} 
+                    fontSize={11}
+                    unit="%"
+                    label={{ value: 'Acumulado (%)', angle: 90, position: 'insideRight', offset: 10, fill: '#10b981', fontSize: 10 }}
+                  />
+                  <Tooltip 
+                    contentStyle={{ 
+                      backgroundColor: '#0f172a', 
+                      borderRadius: '12px', 
+                      borderColor: '#334155',
+                      color: '#fff',
+                      fontSize: '12px'
+                    }}
+                    formatter={(val: any, name: any) => {
+                      if (name === 'Percentual Acumulado') return [`${val}%`, name];
+                      return [val, name];
+                    }}
+                  />
+                  <Legend verticalAlign="top" height={36} wrapperStyle={{ fontSize: '12px' }} />
+                  <ReferenceLine 
+                    yAxisId="right" 
+                    y={80} 
+                    stroke="#ef4444" 
+                    strokeDasharray="4 4" 
+                    label={{ value: 'Limite 80% (Causas Vitais)', fill: '#ef4444', fontSize: 11, position: 'top' }}
+                  />
+                  <Bar 
+                    yAxisId="left" 
+                    dataKey="ocorrencias" 
+                    name="Qtd Ocorrências" 
+                    fill="#3b82f6" 
+                    radius={[8, 8, 0, 0]} 
+                    cursor="pointer"
+                  />
+                  <Line 
+                    yAxisId="right" 
+                    type="monotone" 
+                    dataKey="acumulado" 
+                    name="Percentual Acumulado" 
+                    stroke="#10b981" 
+                    strokeWidth={3}
+                    dot={{ fill: '#10b981', r: 5 }}
+                    activeDot={{ r: 8 }}
+                  />
+                </ComposedChart>
+              </ResponsiveContainer>
+            </div>
+
+            <p className="text-xs text-center text-slate-500 italic">
+              💡 Dica: Clique em qualquer barra ou linha da tabela abaixo para ver os registros detalhados daquela categoria.
+            </p>
+          </div>
+
+          {/* Tabela de Causas Vitais vs Triviais */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {/* Causas Vitais (≤ 80%) */}
+            <div className="p-5 rounded-2xl bg-rose-50/50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/50 space-y-3">
+              <h5 className="font-bold text-xs uppercase tracking-wider text-rose-800 dark:text-rose-300 flex items-center space-x-2">
+                <AlertTriangle className="w-4 h-4 text-rose-600" />
+                <span>Causas Vitais (Foco Prioritário - Até 80%)</span>
+              </h5>
+              <div className="space-y-2">
+                {paretoData.filter(p => p.vital).map(item => (
+                  <div 
+                    key={item.categoria}
+                    onClick={() => setSelectedParetoCategory(item.categoria)}
+                    className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${
+                      selectedParetoCategory === item.categoria
+                        ? 'bg-rose-100 dark:bg-rose-900/40 border-rose-400'
+                        : 'bg-white dark:bg-slate-900 border-rose-100 dark:border-rose-900/30 hover:border-rose-300'
+                    }`}
+                  >
+                    <div>
+                      <span className="font-bold text-xs text-slate-900 dark:text-white">
+                        {item.categoria}
+                      </span>
+                      <p className="text-[11px] text-slate-500">
+                        {item.ocorrencias} ocorrências ({item.percentual}% do total)
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-xs font-extrabold text-rose-600 dark:text-rose-400">
+                        {item.acumulado}% acum.
+                      </span>
+                      <span className="block text-[10px] text-slate-400">Ver NCs →</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Causas Triviais (> 80%) */}
+            <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-3">
+              <h5 className="font-bold text-xs uppercase tracking-wider text-slate-600 dark:text-slate-400 flex items-center space-x-2">
+                <CheckCircle2 className="w-4 h-4 text-slate-500" />
+                <span>Causas Triviais / Secundárias (&gt; 80%)</span>
+              </h5>
+              <div className="space-y-2">
+                {paretoData.filter(p => !p.vital).map(item => (
+                  <div 
+                    key={item.categoria}
+                    onClick={() => setSelectedParetoCategory(item.categoria)}
+                    className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${
+                      selectedParetoCategory === item.categoria
+                        ? 'bg-slate-200 dark:bg-slate-700 border-slate-400'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    <div>
+                      <span className="font-bold text-xs text-slate-900 dark:text-white">
+                        {item.categoria}
+                      </span>
+                      <p className="text-[11px] text-slate-500">
+                        {item.ocorrencias} ocorrências ({item.percentual}%)
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-xs font-bold text-slate-600 dark:text-slate-400">
+                        {item.acumulado}% acum.
+                      </span>
+                      <span className="block text-[10px] text-slate-400">Ver NCs →</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Drill-down: Registros que compõem a categoria selecionada */}
+          {selectedParetoCategory && (
+            <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-500/30 shadow-lg space-y-4 animate-fadeIn">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  <span className="p-2 rounded-lg bg-emerald-600 text-white font-bold text-xs">
+                    {selectedParetoCategory}
+                  </span>
+                  <h5 className="font-bold text-sm text-slate-900 dark:text-white">
+                    Ocorrências que compõem o indicador de "{selectedParetoCategory}" ({registrosDaCategoriaPareto.length} registros)
+                  </h5>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedParetoCategory(null)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                {registrosDaCategoriaPareto.length === 0 ? (
+                  <p className="text-xs text-slate-400 italic">
+                    Nenhum registro específico vinculado no filtro selecionado.
+                  </p>
+                ) : (
+                  registrosDaCategoriaPareto.map(rec => (
+                    <div 
+                      key={rec.id}
+                      className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center space-x-2">
+                          <span className="font-bold text-slate-900 dark:text-white">{rec.numRegistro}</span>
+                          <span className="text-slate-500">•</span>
+                          <span className="font-semibold text-slate-700 dark:text-slate-300">{rec.titulo}</span>
+                          <span className="px-2 py-0.5 rounded text-[10px] bg-slate-200 dark:bg-slate-700 font-bold">
+                            {rec.departamento}
+                          </span>
+                        </div>
+                        <p className="text-slate-600 dark:text-slate-400 line-clamp-1">
+                          {rec.descricaoDesvio}
+                        </p>
+                        {rec.ishikawa?.causaRaizConclusiva && (
+                          <p className="text-emerald-600 dark:text-emerald-400 font-semibold text-[11px]">
+                            Causa Raiz: {rec.ishikawa.causaRaizConclusiva}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center space-x-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectRecord(rec.id);
+                            setCurrentView('6M');
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center space-x-1 transition-colors"
+                        >
+                          <GitFork className="w-3.5 h-3.5" />
+                          <span>Ver 6M</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectRecord(rec.id);
+                            onNavigateTab('plano_5w2h');
+                          }}
+                          className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs transition-colors"
+                        >
+                          <span>Plano 5W2H</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* 3. VISUALIZAÇÃO: MATRIZ FMEA (NPR = S × O × D CALCULADO AUTOMATICAMENTE) */}
+      {/* ===================================================================== */}
+      {currentView === 'FMEA' && activeRecord && (
+        <div className="space-y-6 animate-fadeIn">
+          
+          {/* Cabeçalho da Matriz FMEA */}
+          <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div>
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center space-x-2">
+                <Flame className="w-4 h-4 text-orange-500" />
+                <span>Matriz FMEA - Análise de Modos de Falha e Efeitos</span>
+                <span className="text-[10px] px-2 py-0.5 rounded bg-orange-100 dark:bg-orange-950/70 text-orange-800 dark:text-orange-300 font-extrabold uppercase">
+                  NPR Automatizado (S × O × D)
+                </span>
+              </h4>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                O Número de Prioridade de Risco (NPR) é calculado automaticamente multiplicando Severidade, Ocorrência e Detecção (1 a 10).
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleOpenNewFmeaModal}
+              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-700 hover:to-amber-700 text-white text-xs font-bold flex items-center space-x-2 shadow-lg shadow-orange-600/20 transition-all"
+            >
+              <Plus className="w-4 h-4" />
+              <span>+ Adicionar Modo de Falha</span>
+            </button>
+          </div>
+
+          {/* Tabela Interativa de FMEA Ordenada por Maior NPR */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-semibold uppercase text-[10px] tracking-wider">
+                    <th className="py-3 px-4">Modo de Falha</th>
+                    <th className="py-3 px-4">Efeito Potencial</th>
+                    <th className="py-3 px-4">Causa Potencial</th>
+                    <th className="py-3 px-2 text-center" title="Severidade (1 a 10)">S</th>
+                    <th className="py-3 px-2 text-center" title="Ocorrência (1 a 10)">O</th>
+                    <th className="py-3 px-2 text-center" title="Detecção (1 a 10)">D</th>
+                    <th className="py-3 px-4 text-center font-bold">NPR (S×O×D)</th>
+                    <th className="py-3 px-4">Ação Recomendada</th>
+                    <th className="py-3 px-4">Responsável</th>
+                    <th className="py-3 px-4 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {fmeaList.length === 0 ? (
+                    <tr>
+                      <td colSpan={10} className="py-8 text-center text-slate-400 italic">
+                        Nenhum modo de falha cadastrado para esta ocorrência. Clique em "+ Adicionar Modo de Falha".
+                      </td>
+                    </tr>
+                  ) : (
+                    [...fmeaList]
+                      .sort((a, b) => b.rpn - a.rpn) // Ordenado por maior NPR conforme solicitado
+                      .map(item => {
+                        const isCritico = item.rpn >= 200;
+                        const isAlto = item.rpn >= 120 && item.rpn < 200;
+                        const isModerado = item.rpn >= 50 && item.rpn < 120;
+                        const nprColor = isCritico 
+                          ? 'bg-rose-500 text-white shadow-rose-500/30' 
+                          : isAlto 
+                          ? 'bg-orange-500 text-white shadow-orange-500/30' 
+                          : isModerado 
+                          ? 'bg-amber-400 text-slate-900 shadow-amber-400/30' 
+                          : 'bg-emerald-500 text-white shadow-emerald-500/30';
+
+                        return (
+                          <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                            <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white max-w-[180px]">
+                              {item.modoFalha}
+                            </td>
+                            <td className="py-3 px-4 text-slate-600 dark:text-slate-300 max-w-[200px]">
+                              {item.efeitoPotencial}
+                            </td>
+                            <td className="py-3 px-4 text-slate-600 dark:text-slate-300 max-w-[200px]">
+                              {item.causaPotencial}
+                            </td>
+                            <td className="py-3 px-2 text-center font-bold text-slate-700 dark:text-slate-300">{item.severidade}</td>
+                            <td className="py-3 px-2 text-center font-bold text-slate-700 dark:text-slate-300">{item.ocorrencia}</td>
+                            <td className="py-3 px-2 text-center font-bold text-slate-700 dark:text-slate-300">{item.deteccao}</td>
+                            <td className="py-3 px-4 text-center">
+                              <span className={`inline-block px-2.5 py-1 rounded-lg text-xs font-black shadow-sm ${nprColor}`}>
+                                {item.rpn}
+                              </span>
+                              <span className="block text-[9px] uppercase font-bold text-slate-400 mt-0.5">
+                                {isCritico ? 'Crítico' : isAlto ? 'Alto' : isModerado ? 'Moderado' : 'Baixo'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-slate-700 dark:text-slate-300 max-w-[220px]">
+                              {item.acaoRecomendada || <span className="text-slate-400 italic">Não definida</span>}
+                            </td>
+                            <td className="py-3 px-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                              {item.responsavel || '-'}
+                            </td>
+                            <td className="py-3 px-4 text-right whitespace-nowrap space-x-1">
+                              <button
+                                type="button"
+                                onClick={() => handleConverterFmeaEm5W2H(item)}
+                                className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 text-emerald-600 dark:text-emerald-400 transition-colors"
+                                title="Converter em Ação 5W2H"
+                              >
+                                <Zap className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditFmeaModal(item)}
+                                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors"
+                                title="Editar"
+                              >
+                                <Edit2 className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteFmeaItem(item.id)}
+                                className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors"
+                                title="Excluir"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Modal para Adicionar / Editar Item de FMEA */}
+          {isFmeaModalOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
+              <div className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
+                <div className="px-6 py-4 bg-gradient-to-r from-orange-600 to-amber-600 text-white flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <Flame className="w-5 h-5" />
+                    <h4 className="font-bold text-base">
+                      {editingFmeaId ? 'Editar Modo de Falha (FMEA)' : 'Novo Modo de Falha (FMEA)'}
+                    </h4>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsFmeaModalOpen(false)}
+                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <form onSubmit={handleSaveFmeaItem} className="p-6 space-y-4 text-xs">
+                  <div>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Modo de Falha Potencial *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ex: Passagem de pó residual de lote anterior na moega"
+                      value={fmeaModoFalha}
+                      onChange={(e) => setFmeaModoFalha(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-orange-500"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Efeito Potencial da Falha *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Ex: Reprovação sensorial no cup test"
+                        value={fmeaEfeito}
+                        onChange={(e) => setFmeaEfeito(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-orange-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Causa Potencial da Falha
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Ex: Folga mecânica na guilhotina"
+                        value={fmeaCausa}
+                        onChange={(e) => setFmeaCausa(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-orange-500"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Cálculo Automatizado do NPR */}
+                  <div className="p-4 rounded-xl bg-orange-50/70 dark:bg-orange-950/20 border border-orange-200 dark:border-orange-800/40 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-orange-900 dark:text-orange-300 uppercase tracking-wider text-[11px]">
+                        Índices de Risco (1 a 10) & Cálculo Automático do NPR
+                      </span>
+                      <div className="flex items-center space-x-2">
+                        <span className="text-slate-600 dark:text-slate-400 font-semibold">NPR Calculado:</span>
+                        <span className="px-3 py-1 rounded-lg bg-orange-600 text-white font-black text-sm">
+                          {fmeaCalculatedRpn}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                          Severidade (S) [1-10]
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={10}
+                          value={fmeaSeveridade}
+                          onChange={(e) => setFmeaSeveridade(Math.max(1, Math.min(10, Number(e.target.value))))}
+                          className="w-full px-3 py-2 text-center font-bold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                          Ocorrência (O) [1-10]
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={10}
+                          value={fmeaOcorrencia}
+                          onChange={(e) => setFmeaOcorrencia(Math.max(1, Math.min(10, Number(e.target.value))))}
+                          className="w-full px-3 py-2 text-center font-bold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                          Detecção (D) [1-10]
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={10}
+                          value={fmeaDeteccao}
+                          onChange={(e) => setFmeaDeteccao(Math.max(1, Math.min(10, Number(e.target.value))))}
+                          className="w-full px-3 py-2 text-center font-bold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Ação Recomendada de Mitigação
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Ex: Instalar vedação de silicone e sensor de curso"
+                        value={fmeaAcaoRecomendada}
+                        onChange={(e) => setFmeaAcaoRecomendada(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-orange-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Responsável Recomendado
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Ex: Equipe de Manutenção"
+                        value={fmeaResponsavel}
+                        onChange={(e) => setFmeaResponsavel(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-orange-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-end space-x-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setIsFmeaModalOpen(false)}
+                      className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-5 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold shadow-md shadow-orange-600/20"
+                    >
+                      Salvar Item no FMEA
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+        </div>
+      )}
+
+    </div>
+  );
+};

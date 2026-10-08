@@ -98,10 +98,20 @@ export interface NcAc2EficaciaData {
   evidencias?: string;
 }
 
+export type NcAc2Status = 
+  | 'ABERTA'
+  | 'EM ANÁLISE'
+  | 'PLANO DE AÇÃO'
+  | 'EM EXECUÇÃO'
+  | 'AGUARDANDO EFICÁCIA'
+  | 'ENCERRADA'
+  | 'CANCELADA';
+
 // REGISTRO MESTRE UNIFICADO NCAC 2
 export interface NcAc2Record {
   id: string;
   numRegistro: string; // Ex: NC/AC-2026-001
+  titulo?: string;
   tipo: NcAc2Type;
   dataAbertura: string; // YYYY-MM-DD
   emitente: string;
@@ -116,6 +126,8 @@ export interface NcAc2Record {
   quando?: string;
   quantidadeLoteAfetado?: string;
   acaoImediataContencao: string;
+  responsavelInicial?: string;
+  evidenciasAnexo?: string;
 
   // Disposição e Equipe
   disposicao?: NcAc2Disposicao;
@@ -130,7 +142,8 @@ export interface NcAc2Record {
   planos5W2H: NcAc2Plano5W2HItem[];
   eficacia: NcAc2EficaciaData;
 
-  // Status Geral do Fluxo
+  // Status Oficial e Retrocompatibilidade
+  status?: NcAc2Status;
   workflowStage: NcAc2WorkflowStage;
   statusGeral: 'Aberto' | 'Em Andamento' | 'Concluído' | 'Cancelado';
 
@@ -141,13 +154,55 @@ export interface NcAc2Record {
   atualizadoPor?: string;
 }
 
+// 6 Abas Oficiais Reestruturadas da NCAC 2
 export type NcAc2SubTab = 
-  | 'dashboard'
-  | 'registro'
-  | 'ishikawa'
-  | 'pareto'
-  | 'fmea'
-  | 'plano5w2h'
-  | 'master_list'
-  | 'kanban'
-  | 'relatorio';
+  | 'visao_geral'
+  | 'analises'
+  | 'plano_5w2h'
+  | 'lista_mestre'
+  | 'sugestoes'
+  | 'log';
+
+// Sub-visualizações internas
+export type NcAc2AnaliseView = '6M' | 'PARETO' | 'FMEA';
+export type NcAc2ListaView = 'LISTA' | 'KANBAN';
+
+// Sugestões exclusivas da NCAC 2
+export interface NcAc2Sugestao {
+  id: string;
+  sugestao: string;
+  ondeSeAplica: string;
+  criadoPor: string;
+  criadoEm: string;
+  data: string;
+  hora: string;
+  status: 'PENDENTE' | 'APLICADO';
+  atualizadoPor?: string;
+  atualizadoEm?: string;
+}
+
+// Log de Auditoria da NCAC 2
+export interface NcAc2Log {
+  id: string;
+  dataHora: string;
+  timestamp: number;
+  acao: string;
+  evento: string;
+  detalhes: string;
+  usuario: string;
+  registroId?: string;
+}
+
+// Notificações Operacionais da NCAC 2
+export interface NcAc2NotificacaoItem {
+  id: string;
+  tipo: 'NOVA_NC' | 'ATRIBUICAO' | 'ACAO_PROXIMA' | 'ACAO_ATRASADA' | 'PLANO_CONCLUIDO' | 'EFICACIA_PENDENTE' | 'ENCERRAMENTO';
+  titulo: string;
+  detalhes: string;
+  subdetalhes?: string;
+  dataHora: string;
+  timestamp: number;
+  lida: boolean;
+  targetTab?: NcAc2SubTab;
+  registroId?: string;
+}

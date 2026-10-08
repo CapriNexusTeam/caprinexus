@@ -1,4 +1,7 @@
-import React, { useState, useMemo } from 'react';
+// src/components/nc_ac2/tabs/NcAc2Plano5W2HTab.tsx
+// Aba Oficial de Plano de Ação 5W2H e Verificação de Eficácia da NCAC 2 Integrada
+
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   NcAc2Record, 
   NcAc2Plano5W2HItem, 
@@ -14,7 +17,6 @@ import {
   Calendar, 
   DollarSign, 
   MapPin, 
-  HelpCircle, 
   CheckCircle2, 
   Clock, 
   AlertTriangle, 
@@ -25,16 +27,27 @@ import {
   UserCheck, 
   ArrowRight,
   FileCheck2,
-  Sparkles
+  ShieldCheck,
+  AlertCircle,
+  RotateCcw,
+  Layers,
+  X,
+  Building2,
+  Check
 } from 'lucide-react';
+import { addNcAc2Log } from '../../../services/ncAc2Data';
 
 interface NcAc2Plano5W2HTabProps {
   records: NcAc2Record[];
   activeRecordId: string | null;
   onSelectRecord: (id: string) => void;
   onSaveRecord: (record: NcAc2Record) => void;
-  onNavigateTab: (tab: any) => void;
-  currentUserName: string;
+  onNavigateTab: (tab: 'visao_geral' | 'analises' | 'plano_5w2h' | 'lista_mestre' | 'sugestoes' | 'log') => void;
+  currentUser?: {
+    name?: string;
+    email?: string;
+    role?: string;
+  };
 }
 
 export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
@@ -43,11 +56,21 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
   onSelectRecord,
   onSaveRecord,
   onNavigateTab,
-  currentUserName
+  currentUser
 }) => {
-  const activeRecord = records.find(r => r.id === activeRecordId) || records[0];
+  const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
+  const hojeStr = new Date().toISOString().split('T')[0];
 
-  // Modo de filtro: 'nc_ativa' (somente da NC selecionada) ou 'todas' (visão macro consolidada)
+  // NC Selecionada
+  const activeRecord = useMemo(() => {
+    if (activeRecordId) {
+      const found = records.find(r => r.id === activeRecordId);
+      if (found) return found;
+    }
+    return records[0] || null;
+  }, [records, activeRecordId]);
+
+  // Filtros de visualização
   const [scopeFilter, setScopeFilter] = useState<'nc_ativa' | 'todas'>('nc_ativa');
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
   const [statusFilter, setStatusFilter] = useState<'TODOS' | Plano5W2HStatus>('TODOS');
@@ -61,7 +84,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
   const [formWhat, setFormWhat] = useState('');
   const [formWhy, setFormWhy] = useState('');
   const [formWhere, setFormWhere] = useState('');
-  const [formWhenStart, setFormWhenStart] = useState(new Date().toISOString().split('T')[0]);
+  const [formWhenStart, setFormWhenStart] = useState(hojeStr);
   const [formWhenDeadline, setFormWhenDeadline] = useState('');
   const [formWho, setFormWho] = useState('');
   const [formHow, setFormHow] = useState('');
@@ -76,10 +99,10 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
   );
   const [eficaciaParecer, setEficaciaParecer] = useState(activeRecord?.eficacia?.parecer || '');
   const [eficaciaEvidencias, setEficaciaEvidencias] = useState(activeRecord?.eficacia?.evidencias || '');
-  const [eficaciaSalva, setEficaciaSalva] = useState(false);
+  const [eficaciaSalvaMsg, setEficaciaSalvaMsg] = useState<string | null>(null);
 
-  // Sincroniza Eficácia quando muda de NC
-  React.useEffect(() => {
+  // Sincroniza Eficácia ao mudar a NC selecionada
+  useEffect(() => {
     if (activeRecord) {
       setEficaciaStatus(activeRecord.eficacia?.status || 'Pendente');
       setEficaciaParecer(activeRecord.eficacia?.parecer || '');
@@ -95,18 +118,36 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
     );
   }
 
-  // Lista de ações a exibir
+  // Lista de ações a exibir com cálculo dinâmico de atraso
   const displayedActions = useMemo(() => {
-    let list: Array<NcAc2Plano5W2HItem & { parentRecord: NcAc2Record }> = [];
+    let list: Array<NcAc2Plano5W2HItem & { parentRecord: NcAc2Record; isAtrasada: boolean; diasAtraso: number }> = [];
+
+    const formatActionItem = (item: NcAc2Plano5W2HItem, parent: NcAc2Record) => {
+      const isAtrasada = item.status !== 'Concluído' && !!item.whenDeadline && item.whenDeadline < hojeStr;
+      let diasAtraso = 0;
+      if (isAtrasada) {
+        const diffMs = new Date(hojeStr).getTime() - new Date(item.whenDeadline).getTime();
+        diasAtraso = Math.max(1, Math.round(diffMs / (1000 * 60 * 60 * 24)));
+      }
+      return {
+        ...item,
+        parentRecord: parent,
+        isAtrasada,
+        diasAtraso
+      };
+    };
 
     if (scopeFilter === 'nc_ativa') {
-      list = (activeRecord.planos5W2H || []).map(a => ({ ...a, parentRecord: activeRecord }));
+      list = (activeRecord.planos5W2H || []).map(a => formatActionItem(a, activeRecord));
     } else {
-      list = records.flatMap(r => (r.planos5W2H || []).map(a => ({ ...a, parentRecord: r })));
+      list = records.flatMap(r => (r.planos5W2H || []).map(a => formatActionItem(a, r)));
     }
 
     return list.filter(item => {
-      if (statusFilter !== 'TODOS' && item.status !== statusFilter) return false;
+      if (statusFilter !== 'TODOS') {
+        if (statusFilter === 'Atrasado' && !item.isAtrasada) return false;
+        if (statusFilter !== 'Atrasado' && item.status !== statusFilter) return false;
+      }
       if (priorityFilter !== 'TODAS' && item.priority !== priorityFilter) return false;
       if (searchTerm.trim()) {
         const term = searchTerm.toLowerCase();
@@ -119,56 +160,80 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
       }
       return true;
     });
-  }, [activeRecord, records, scopeFilter, statusFilter, priorityFilter, searchTerm]);
+  }, [records, activeRecord, scopeFilter, statusFilter, priorityFilter, searchTerm, hojeStr]);
 
-  // Abertura do modal para nova ação
-  const handleOpenNewModal = () => {
+  // Contadores analíticos da NC ativa
+  const contadoresNC = useMemo(() => {
+    const planos = activeRecord.planos5W2H || [];
+    let concluidas = 0;
+    let atrasadas = 0;
+    let emAndamento = 0;
+    let custoTotal = 0;
+
+    planos.forEach(p => {
+      custoTotal += p.howMuch || 0;
+      if (p.status === 'Concluído') concluidas++;
+      else if (p.whenDeadline && p.whenDeadline < hojeStr) atrasadas++;
+      else if (p.status === 'Em Andamento') emAndamento++;
+    });
+
+    return {
+      total: planos.length,
+      concluidas,
+      atrasadas,
+      emAndamento,
+      custoTotal
+    };
+  }, [activeRecord, hojeStr]);
+
+  // Abertura do Modal de Ação
+  const handleOpenNewActionModal = () => {
     setEditingActionId(null);
     setFormWhat('');
     setFormWhy(activeRecord.ishikawa?.causaRaizConclusiva ? `Eliminar causa raiz: ${activeRecord.ishikawa.causaRaizConclusiva}` : '');
-    setFormWhere(activeRecord.onde || '');
-    setFormWhenStart(new Date().toISOString().split('T')[0]);
-    setFormWhenDeadline(new Date(Date.now() + 10 * 84600000).toISOString().split('T')[0]);
-    setFormWho('');
+    setFormWhere(activeRecord.onde || 'Setor / Área Operacional');
+    setFormWhenStart(hojeStr);
+    const prazoFuturo = new Date();
+    prazoFuturo.setDate(prazoFuturo.getDate() + 10);
+    setFormWhenDeadline(prazoFuturo.toISOString().split('T')[0]);
+    setFormWho(activeRecord.responsavelInicial || currentUserName);
     setFormHow('');
     setFormHowMuch(0);
-    setFormPriority(activeRecord.gravidade === 'Crítica' ? 'Crítica' : 'Média');
+    setFormPriority(activeRecord.gravidade === 'Crítica' ? 'Crítica' : 'Alta');
     setFormStatus('Não Iniciado');
     setFormNotes('');
     setIsModalOpen(true);
   };
 
-  // Abertura do modal para edição
-  const handleOpenEditModal = (item: NcAc2Plano5W2HItem) => {
-    setEditingActionId(item.id);
-    setFormWhat(item.what);
-    setFormWhy(item.why);
-    setFormWhere(item.where);
-    setFormWhenStart(item.whenStart);
-    setFormWhenDeadline(item.whenDeadline);
-    setFormWho(item.who);
-    setFormHow(item.how);
-    setFormHowMuch(item.howMuch);
-    setFormPriority(item.priority);
-    setFormStatus(item.status);
-    setFormNotes(item.observacoes || '');
+  const handleOpenEditActionModal = (action: NcAc2Plano5W2HItem) => {
+    setEditingActionId(action.id);
+    setFormWhat(action.what);
+    setFormWhy(action.why);
+    setFormWhere(action.where);
+    setFormWhenStart(action.whenStart);
+    setFormWhenDeadline(action.whenDeadline);
+    setFormWho(action.who);
+    setFormHow(action.how);
+    setFormHowMuch(action.howMuch);
+    setFormPriority(action.priority);
+    setFormStatus(action.status);
+    setFormNotes(action.observacoes || '');
     setIsModalOpen(true);
   };
 
-  // Salvar no Modal
-  const handleSaveModal = (e: React.FormEvent) => {
+  const handleSaveActionModal = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formWhat.trim() || !formWho.trim() || !formWhenDeadline) {
-      alert('Preencha os campos obrigatórios: O quê (What), Quem (Who) e Prazo (When Deadline).');
+      alert('Preencha os campos obrigatórios (O quê, Quem e Prazo).');
       return;
     }
 
-    const currentPlans = activeRecord.planos5W2H || [];
-    let updatedPlans: NcAc2Plano5W2HItem[];
+    const planosAtuais = activeRecord.planos5W2H || [];
+    let atualizados: NcAc2Plano5W2HItem[];
 
     if (editingActionId) {
-      updatedPlans = currentPlans.map(p => p.id === editingActionId ? {
-        ...p,
+      atualizados = planosAtuais.map(a => a.id === editingActionId ? {
+        ...a,
         what: formWhat.trim(),
         why: formWhy.trim(),
         where: formWhere.trim(),
@@ -176,14 +241,14 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
         whenDeadline: formWhenDeadline,
         who: formWho.trim(),
         how: formHow.trim(),
-        howMuch: Number(formHowMuch) || 0,
+        howMuch: typeof formHowMuch === 'number' ? formHowMuch : 0,
         priority: formPriority,
         status: formStatus,
-        observacoes: formNotes.trim(),
-        concluidoEm: formStatus === 'Concluído' ? (p.concluidoEm || new Date().toISOString().split('T')[0]) : undefined
-      } : p);
+        concluidoEm: formStatus === 'Concluído' ? (a.concluidoEm || hojeStr) : undefined,
+        observacoes: formNotes.trim() || undefined
+      } : a);
     } else {
-      const newPlan: NcAc2Plano5W2HItem = {
+      const novaAcao: NcAc2Plano5W2HItem = {
         id: `5w2h-${Date.now()}`,
         what: formWhat.trim(),
         why: formWhy.trim(),
@@ -192,118 +257,216 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
         whenDeadline: formWhenDeadline,
         who: formWho.trim(),
         how: formHow.trim(),
-        howMuch: Number(formHowMuch) || 0,
+        howMuch: typeof formHowMuch === 'number' ? formHowMuch : 0,
         priority: formPriority,
         status: formStatus,
-        observacoes: formNotes.trim(),
-        concluidoEm: formStatus === 'Concluído' ? new Date().toISOString().split('T')[0] : undefined
+        concluidoEm: formStatus === 'Concluído' ? hojeStr : undefined,
+        observacoes: formNotes.trim() || undefined
       };
-      updatedPlans = [...currentPlans, newPlan];
+      atualizados = [...planosAtuais, novaAcao];
+    }
+
+    // Atualiza status da NC para 'PLANO DE AÇÃO' ou 'EM EXECUÇÃO'
+    let novoStatus = activeRecord.status;
+    if (activeRecord.status === 'ABERTA' || activeRecord.status === 'EM ANÁLISE') {
+      novoStatus = formStatus === 'Em Andamento' ? 'EM EXECUÇÃO' : 'PLANO DE AÇÃO';
     }
 
     const updatedRecord: NcAc2Record = {
       ...activeRecord,
-      planos5W2H: updatedPlans,
+      planos5W2H: atualizados,
+      status: novoStatus,
+      workflowStage: 'plano_5w2h',
       atualizadoEm: new Date().toISOString(),
-      workflowStage: updatedPlans.every(p => p.status === 'Concluído') ? 'validacao_eficacia' : 'execucao'
+      atualizadoPor: currentUserName
     };
 
     onSaveRecord(updatedRecord);
+    addNcAc2Log(
+      editingActionId ? 'Alteração de Ação 5W2H' : 'Criação de Plano de Ação',
+      `Ação 5W2H ${editingActionId ? 'atualizada' : 'registrada'} em ${activeRecord.numRegistro}`,
+      `Ação: "${formWhat}". Responsável: ${formWho}. Prazo: ${formWhenDeadline}.`,
+      currentUserName,
+      activeRecord.id
+    );
+
     setIsModalOpen(false);
   };
 
-  // Excluir Ação
-  const handleDeleteAction = (actionId: string, parentRec: NcAc2Record) => {
-    if (!confirm('Deseja excluir esta ação 5W2H?')) return;
-    const updatedPlans = parentRec.planos5W2H.filter(p => p.id !== actionId);
-    onSaveRecord({
-      ...parentRec,
-      planos5W2H: updatedPlans,
-      atualizadoEm: new Date().toISOString()
-    });
+  const handleDeleteAction = (actionId: string, parentRecord: NcAc2Record) => {
+    if (!confirm('Deseja realmente remover esta ação 5W2H?')) return;
+
+    const atualizados = (parentRecord.planos5W2H || []).filter(a => a.id !== actionId);
+    const updatedRecord: NcAc2Record = {
+      ...parentRecord,
+      planos5W2H: atualizados,
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+
+    onSaveRecord(updatedRecord);
+    addNcAc2Log(
+      'Exclusão de Ação 5W2H',
+      `Ação removida do plano em ${parentRecord.numRegistro}`,
+      `ID da ação removida: ${actionId}.`,
+      currentUserName,
+      parentRecord.id
+    );
   };
 
-  // Salvar Validação de Eficácia
-  const handleSaveEficacia = () => {
-    const isEficaz = eficaciaStatus === 'Eficaz';
+  // ---------------------------------------------------------------------------
+  // VERIFICAÇÃO DE EFICÁCIA (FLUXO CONFORME ITEM 11 DO PROMPT)
+  // ---------------------------------------------------------------------------
+  const handleSalvarApenasEficacia = () => {
     const updatedRecord: NcAc2Record = {
       ...activeRecord,
       eficacia: {
         status: eficaciaStatus,
-        dataValidacao: new Date().toISOString().split('T')[0],
+        dataValidacao: hojeStr,
         responsavel: currentUserName,
-        parecer: eficaciaParecer.trim(),
-        evidencias: eficaciaEvidencias.trim()
+        parecer: eficaciaParecer.trim() || undefined,
+        evidencias: eficaciaEvidencias.trim() || undefined
       },
-      statusGeral: isEficaz ? 'Concluído' : 'Em Andamento',
-      workflowStage: isEficaz ? 'encerrada' : 'validacao_eficacia',
-      atualizadoEm: new Date().toISOString()
+      status: eficaciaStatus === 'Eficaz' ? 'AGUARDANDO EFICÁCIA' : activeRecord.status,
+      workflowStage: 'validacao_eficacia',
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
     };
 
     onSaveRecord(updatedRecord);
-    setEficaciaSalva(true);
-    setTimeout(() => setEficaciaSalva(false), 3000);
+    addNcAc2Log(
+      'Verificação de Eficácia',
+      `Parecer de eficácia atualizado para ${activeRecord.numRegistro}`,
+      `Status: ${eficaciaStatus}. Parecer: "${eficaciaParecer || 'Sem parecer'}".`,
+      currentUserName,
+      activeRecord.id
+    );
+
+    setEficaciaSalvaMsg('Parecer de eficácia salvo com sucesso!');
+    setTimeout(() => setEficaciaSalvaMsg(null), 3500);
+  };
+
+  // FLUXO: Eficaz → Encerrar NC
+  const handleEncerrarPorEficacia = () => {
+    if (!eficaciaParecer.trim()) {
+      alert('Por favor, informe o parecer técnico conclusivo antes de encerrar a Não Conformidade.');
+      return;
+    }
+
+    if (!confirm(`Confirma o encerramento definitivo da ${activeRecord.numRegistro}? O status passará para ENCERRADA.`)) {
+      return;
+    }
+
+    const updatedRecord: NcAc2Record = {
+      ...activeRecord,
+      status: 'ENCERRADA',
+      workflowStage: 'encerrada',
+      statusGeral: 'Concluído',
+      eficacia: {
+        status: 'Eficaz',
+        dataValidacao: hojeStr,
+        responsavel: currentUserName,
+        parecer: eficaciaParecer.trim(),
+        evidencias: eficaciaEvidencias.trim() || undefined
+      },
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+
+    onSaveRecord(updatedRecord);
+    addNcAc2Log(
+      'Encerramento de NC',
+      `Não Conformidade ${activeRecord.numRegistro} ENCERRADA com sucesso`,
+      `Ações 100% eficazes. Parecer conclusivo: "${eficaciaParecer}".`,
+      currentUserName,
+      activeRecord.id
+    );
+
+    alert(`Não Conformidade ${activeRecord.numRegistro} encerrada com sucesso! O ciclo foi concluído.`);
+    onNavigateTab('visao_geral');
+  };
+
+  // FLUXO: Ineficaz → Reabrir / Gerar Nova Ação
+  const handleReabrirPorIneficacia = () => {
+    if (!confirm(`A validação indicou INEFICÁCIA da ação. Deseja reabrir a ${activeRecord.numRegistro} para inclusão de novas ações corretivas?`)) {
+      return;
+    }
+
+    const updatedRecord: NcAc2Record = {
+      ...activeRecord,
+      status: 'EM EXECUÇÃO',
+      workflowStage: 'plano_5w2h',
+      statusGeral: 'Em Andamento',
+      eficacia: {
+        status: 'Ineficaz',
+        dataValidacao: hojeStr,
+        responsavel: currentUserName,
+        parecer: eficaciaParecer.trim() || 'Ação anterior ineficaz. Reabertura para novas contramedidas.',
+        evidencias: eficaciaEvidencias.trim() || undefined
+      },
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+
+    onSaveRecord(updatedRecord);
+    addNcAc2Log(
+      'Reabertura por Ineficácia',
+      `Ocorrência ${activeRecord.numRegistro} REABERTA após teste de eficácia negativo`,
+      `Parecer: "${eficaciaParecer || 'Reabertura de ciclo'}". Retornada para elaboração de novas ações corretivas.`,
+      currentUserName,
+      activeRecord.id
+    );
+
+    alert(`A ocorrência foi reaberta para 'EM EXECUÇÃO'. Você pode agora cadastrar novas ações complementares.`);
+    handleOpenNewActionModal();
   };
 
   return (
     <div className="space-y-6">
-      {/* SELETOR SUPERIOR DA NC E MODO DE ESCOPO */}
-      <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center font-bold">
-            <Target size={20} />
-          </div>
-          <div>
-            <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              Plano de Ação 5W2H Integrado
-              <span className="font-mono text-xs px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300">
-                {activeRecord.numRegistro}
-              </span>
-            </h4>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Desvio: <strong className="text-slate-700 dark:text-slate-300">{activeRecord.descricaoDesvio}</strong>
-            </p>
-          </div>
+      
+      {/* BARRA SUPERIOR: SELETOR DE ESCOPO + CONTROLES */}
+      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+        
+        {/* Alternador de Escopo */}
+        <div className="flex items-center space-x-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700">
+          <button
+            type="button"
+            onClick={() => setScopeFilter('nc_ativa')}
+            className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+              scopeFilter === 'nc_ativa'
+                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Target className="w-4 h-4" />
+            <span>Ações da NC Selecionada</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setScopeFilter('todas')}
+            className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+              scopeFilter === 'todas'
+                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Layers className="w-4 h-4" />
+            <span>Todas as Ações (Macro)</span>
+          </button>
         </div>
 
-        {/* Controles de Escopo e Ação */}
-        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-          {/* Seletor de Escopo: Apenas esta NC vs Todas as Ações */}
-          <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700 text-xs">
-            <button
-              type="button"
-              onClick={() => setScopeFilter('nc_ativa')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition cursor-pointer ${
-                scopeFilter === 'nc_ativa'
-                  ? 'bg-white dark:bg-slate-700 text-sky-600 dark:text-sky-400 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              Esta NC ({activeRecord.planos5W2H?.length || 0})
-            </button>
-            <button
-              type="button"
-              onClick={() => setScopeFilter('todas')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition cursor-pointer ${
-                scopeFilter === 'todas'
-                  ? 'bg-white dark:bg-slate-700 text-sky-600 dark:text-sky-400 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              Todas as NCs ({records.reduce((acc, r) => acc + (r.planos5W2H?.length || 0), 0)})
-            </button>
-          </div>
-
-          {/* Seletor de NC */}
+        {/* Seletor de NC Selecionada e Botão de Nova Ação */}
+        <div className="flex items-center space-x-3">
           {scopeFilter === 'nc_ativa' && (
             <select
               value={activeRecord.id}
-              onChange={e => onSelectRecord(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200 outline-none"
+              onChange={(e) => onSelectRecord(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-xs font-bold focus:ring-2 focus:ring-emerald-500 outline-none max-w-[260px] sm:max-w-xs truncate"
             >
-              {records.map(r => (
-                <option key={r.id} value={r.id}>
-                  {r.numRegistro} ({r.planos5W2H?.length || 0} ações)
+              {records.map(rec => (
+                <option key={rec.id} value={rec.id}>
+                  {rec.numRegistro} - {rec.titulo || rec.descricaoDesvio.slice(0, 30)}
                 </option>
               ))}
             </select>
@@ -311,194 +474,247 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
 
           <button
             type="button"
-            onClick={handleOpenNewModal}
-            className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-sm cursor-pointer shrink-0"
+            onClick={handleOpenNewActionModal}
+            className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold flex items-center space-x-2 shadow-lg shadow-emerald-600/20 transition-all whitespace-nowrap"
           >
-            <Plus size={14} />
-            Nova Ação 5W2H
+            <Plus className="w-4 h-4" />
+            <span>+ Nova Ação 5W2H</span>
           </button>
         </div>
       </div>
 
-      {/* FILTROS E BUSCA RÁPIDA */}
-      <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-center justify-between gap-3 text-xs">
-        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-          {/* Busca */}
-          <div className="relative w-full sm:w-60">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Buscar ação, responsável..."
-              value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs outline-none"
-            />
+      {/* PAINEL INFORMATIVO DA NC ATIVA */}
+      {scopeFilter === 'nc_ativa' && (
+        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div>
+              <div className="flex items-center space-x-2">
+                <span className="font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                  {activeRecord.numRegistro}
+                </span>
+                <span className="text-slate-400">•</span>
+                <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                  {activeRecord.titulo}
+                </h4>
+                <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                  activeRecord.status === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' :
+                  activeRecord.status === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300' :
+                  activeRecord.status === 'PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300' :
+                  activeRecord.status === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300' :
+                  activeRecord.status === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300' :
+                  'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                }`}>
+                  {activeRecord.status || 'ABERTA'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                <strong>Causa Raiz Conclusiva:</strong> {activeRecord.ishikawa?.causaRaizConclusiva || 'Ainda não definida no 6M'}
+              </p>
+            </div>
+
+            {/* Badges de Contagem */}
+            <div className="flex items-center space-x-2 text-xs">
+              <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-300">
+                Total: {contadoresNC.total}
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950/50 font-bold text-emerald-700 dark:text-emerald-300">
+                Concluídas: {contadoresNC.concluidas}
+              </span>
+              <span className={`px-2.5 py-1 rounded-lg font-bold ${
+                contadoresNC.atrasadas > 0 ? 'bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 animate-pulse' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+              }`}>
+                Atrasadas: {contadoresNC.atrasadas}
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-blue-100 dark:bg-blue-950/50 font-bold text-blue-700 dark:text-blue-300">
+                Em Andamento: {contadoresNC.emAndamento}
+              </span>
+            </div>
           </div>
 
-          {/* Filtro Status */}
+          <div className="flex flex-wrap items-center justify-between text-xs text-slate-500 gap-2">
+            <span>Setor Responsável: <strong>{activeRecord.departamento}</strong></span>
+            <span>Gravidade: <strong>{activeRecord.gravidade}</strong></span>
+            <span>Orçamento Total Previsto: <strong>R$ {contadoresNC.custoTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></span>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('analises')}
+              className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline flex items-center space-x-1"
+            >
+              <span>Ver Análises 6M / FMEA</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* FILTROS E PESQUISA DAS AÇÕES */}
+      <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row items-center justify-between gap-3 text-xs">
+        <div className="relative flex-1 w-full md:w-auto">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+          <input
+            type="text"
+            placeholder="Buscar por ação, responsável, local ou NC..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-1 focus:ring-emerald-500 text-xs"
+          />
+        </div>
+
+        <div className="flex items-center space-x-2 w-full md:w-auto justify-end">
           <select
             value={statusFilter}
-            onChange={e => setStatusFilter(e.target.value as any)}
-            className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold"
+            onChange={(e) => setStatusFilter(e.target.value as any)}
+            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none"
           >
             <option value="TODOS">Todos os Status</option>
             <option value="Não Iniciado">Não Iniciado</option>
             <option value="Em Andamento">Em Andamento</option>
             <option value="Concluído">Concluído</option>
-            <option value="Atrasado">Atrasado</option>
+            <option value="Atrasado">Atrasadas</option>
           </select>
 
-          {/* Filtro Prioridade */}
           <select
             value={priorityFilter}
-            onChange={e => setPriorityFilter(e.target.value as any)}
-            className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold"
+            onChange={(e) => setPriorityFilter(e.target.value as any)}
+            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none"
           >
-            <option value="TODAS">Todas Prioridades</option>
-            <option value="Crítica">Crítica</option>
-            <option value="Alta">Alta</option>
-            <option value="Média">Média</option>
+            <option value="TODAS">Todas as Prioridades</option>
             <option value="Baixa">Baixa</option>
+            <option value="Média">Média</option>
+            <option value="Alta">Alta</option>
+            <option value="Crítica">Crítica</option>
           </select>
-        </div>
 
-        {/* Seletor Tabela / Cards */}
-        <div className="flex items-center gap-1 self-end md:self-auto">
-          <button
-            type="button"
-            onClick={() => setViewMode('table')}
-            className={`p-2 rounded-xl transition ${
-              viewMode === 'table'
-                ? 'bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-white'
-                : 'text-slate-400 hover:text-slate-600'
-            }`}
-            title="Visualização em Tabela"
-          >
-            <List size={16} />
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('cards')}
-            className={`p-2 rounded-xl transition ${
-              viewMode === 'cards'
-                ? 'bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-white'
-                : 'text-slate-400 hover:text-slate-600'
-            }`}
-            title="Visualização em Cards"
-          >
-            <LayoutGrid size={16} />
-          </button>
+          <div className="flex items-center space-x-1 p-0.5 bg-slate-200 dark:bg-slate-700 rounded-lg">
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              className={`p-1.5 rounded ${viewMode === 'table' ? 'bg-white dark:bg-slate-900 shadow-sm' : 'text-slate-500'}`}
+              title="Visualização Tabela"
+            >
+              <List className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('cards')}
+              className={`p-1.5 rounded ${viewMode === 'cards' ? 'bg-white dark:bg-slate-900 shadow-sm' : 'text-slate-500'}`}
+              title="Visualização Cards"
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* EXIBIÇÃO DAS AÇÕES 5W2H (TABELA OU CARDS) */}
+      {/* TABELA DE AÇÕES 5W2H */}
       {viewMode === 'table' ? (
-        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold bg-slate-50/60 dark:bg-slate-800/40">
-                  {scopeFilter === 'todas' && <th className="py-2.5 px-3">NC</th>}
-                  <th className="py-2.5 px-3 min-w-[200px]">What (O quê)</th>
-                  <th className="py-2.5 px-3 min-w-[150px]">Why (Por quê)</th>
-                  <th className="py-2.5 px-3 min-w-[110px]">Where (Onde)</th>
-                  <th className="py-2.5 px-3 min-w-[110px]">Who (Quem)</th>
-                  <th className="py-2.5 px-3 min-w-[110px]">When (Prazo)</th>
-                  <th className="py-2.5 px-3 min-w-[150px]">How (Como)</th>
-                  <th className="py-2.5 px-3 text-right">How Much (R$)</th>
-                  <th className="py-2.5 px-3 text-center">Prioridade</th>
-                  <th className="py-2.5 px-3 text-center">Status</th>
-                  <th className="py-2.5 px-3 text-right">Ações</th>
+                <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-semibold uppercase text-[10px] tracking-wider">
+                  <th className="py-3 px-3">Ocorrência</th>
+                  <th className="py-3 px-3">WHAT (O quê)</th>
+                  <th className="py-3 px-3">WHY (Por quê)</th>
+                  <th className="py-3 px-3">WHERE (Onde)</th>
+                  <th className="py-3 px-3">WHO (Quem)</th>
+                  <th className="py-3 px-3">WHEN (Prazo)</th>
+                  <th className="py-3 px-3">HOW MUCH</th>
+                  <th className="py-3 px-3 text-center">Prioridade</th>
+                  <th className="py-3 px-3 text-center">Status</th>
+                  <th className="py-3 px-3 text-right">Ações</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                {displayedActions.map(action => (
-                  <tr key={action.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-                    {scopeFilter === 'todas' && (
-                      <td className="py-3 px-3 font-mono font-bold text-rose-600 dark:text-rose-400 whitespace-nowrap">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {displayedActions.length === 0 ? (
+                  <tr>
+                    <td colSpan={10} className="py-8 text-center text-slate-400 italic">
+                      Nenhuma ação 5W2H encontrada para os critérios selecionados.
+                    </td>
+                  </tr>
+                ) : (
+                  displayedActions.map(action => (
+                    <tr 
+                      key={action.id} 
+                      className={`hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors ${
+                        action.isAtrasada ? 'bg-rose-50/20 dark:bg-rose-950/10' : ''
+                      }`}
+                    >
+                      <td className="py-3 px-3 whitespace-nowrap font-mono font-bold text-emerald-600 dark:text-emerald-400">
                         {action.parentRecord.numRegistro}
                       </td>
-                    )}
-                    <td className="py-3 px-3 font-bold text-slate-900 dark:text-white">
-                      {action.what}
-                      {action.origemFmeaId && (
-                        <span className="ml-1.5 text-[9px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                          FMEA
+                      <td className="py-3 px-3 font-semibold text-slate-900 dark:text-white max-w-[200px]">
+                        {action.what}
+                      </td>
+                      <td className="py-3 px-3 text-slate-600 dark:text-slate-400 max-w-[180px]">
+                        {action.why}
+                      </td>
+                      <td className="py-3 px-3 text-slate-600 dark:text-slate-400">
+                        {action.where}
+                      </td>
+                      <td className="py-3 px-3 font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                        {action.who}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <div className="flex flex-col">
+                          <span className={`font-semibold ${action.isAtrasada ? 'text-rose-600 font-bold' : 'text-slate-700 dark:text-slate-300'}`}>
+                            {action.whenDeadline.split('-').reverse().join('/')}
+                          </span>
+                          {action.isAtrasada && (
+                            <span className="text-[10px] text-rose-600 font-extrabold">
+                              Atrasada há {action.diasAtraso}d
+                            </span>
+                          )}
+                          {action.status === 'Concluído' && action.concluidoEm && (
+                            <span className="text-[10px] text-emerald-600">
+                              Feito: {action.concluidoEm.split('-').reverse().join('/')}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 font-mono font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                        {action.howMuch > 0 ? `R$ ${action.howMuch.toLocaleString('pt-BR')}` : 'Sem custo'}
+                      </td>
+                      <td className="py-3 px-3 text-center">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          action.priority === 'Crítica' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300' :
+                          action.priority === 'Alta' ? 'bg-orange-100 text-orange-800 dark:bg-orange-950/70 dark:text-orange-300' :
+                          action.priority === 'Média' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
+                          'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                        }`}>
+                          {action.priority}
                         </span>
-                      )}
-                    </td>
-                    <td className="py-3 px-3 text-slate-600 dark:text-slate-300">
-                      {action.why}
-                    </td>
-                    <td className="py-3 px-3 text-slate-600 dark:text-slate-300">
-                      {action.where}
-                    </td>
-                    <td className="py-3 px-3 font-medium text-slate-800 dark:text-slate-200">
-                      {action.who}
-                    </td>
-                    <td className="py-3 px-3 whitespace-nowrap font-mono text-slate-600 dark:text-slate-300">
-                      {action.whenDeadline.split('-').reverse().join('/')}
-                    </td>
-                    <td className="py-3 px-3 text-slate-600 dark:text-slate-400 leading-snug">
-                      {action.how}
-                    </td>
-                    <td className="py-3 px-3 text-right font-mono font-bold text-slate-700 dark:text-slate-300">
-                      {action.howMuch > 0 ? `R$ ${action.howMuch.toLocaleString('pt-BR')}` : 'R$ 0'}
-                    </td>
-                    <td className="py-3 px-3 text-center">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                        action.priority === 'Crítica'
-                          ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300'
-                          : action.priority === 'Alta'
-                          ? 'bg-orange-100 text-orange-800 dark:bg-orange-950/70 dark:text-orange-300'
-                          : action.priority === 'Média'
-                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
-                          : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
-                      }`}>
-                        {action.priority}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-center">
-                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                        action.status === 'Concluído'
-                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                          : action.status === 'Em Andamento'
-                          ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300'
-                          : action.status === 'Atrasado'
-                          ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
-                          : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                      }`}>
-                        {action.status}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-1">
+                      </td>
+                      <td className="py-3 px-3 text-center">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          action.status === 'Concluído' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' :
+                          action.isAtrasada ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300' :
+                          action.status === 'Em Andamento' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300' :
+                          'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                        }`}>
+                          {action.isAtrasada ? 'Atrasado' : action.status}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-right whitespace-nowrap space-x-1">
                         <button
                           type="button"
-                          onClick={() => handleOpenEditModal(action)}
-                          className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-                          title="Editar"
+                          onClick={() => handleOpenEditActionModal(action)}
+                          className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+                          title="Editar Ação"
                         >
-                          <Edit2 size={13} />
+                          <Edit2 className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteAction(action.id, action.parentRecord)}
-                          className="p-1 rounded text-slate-400 hover:text-rose-500 cursor-pointer"
-                          title="Excluir"
+                          className="p-1 rounded text-slate-400 hover:text-rose-500 transition-colors"
+                          title="Excluir Ação"
                         >
-                          <Trash2 size={13} />
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-                {displayedActions.length === 0 && (
-                  <tr>
-                    <td colSpan={11} className="py-8 text-center text-slate-400 italic">
-                      Nenhuma ação 5W2H encontrada com os filtros selecionados.
-                    </td>
-                  </tr>
+                      </td>
+                    </tr>
+                  ))
                 )}
               </tbody>
             </table>
@@ -510,23 +726,26 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
           {displayedActions.map(action => (
             <div 
               key={action.id}
-              className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between space-y-3"
+              className={`p-4 rounded-2xl bg-white dark:bg-slate-900 border shadow-sm flex flex-col justify-between space-y-3 transition-all ${
+                action.isAtrasada ? 'border-rose-300 dark:border-rose-900/60 bg-rose-50/10' : 'border-slate-200 dark:border-slate-800'
+              }`}
             >
               <div>
                 <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="font-mono text-xs font-bold text-rose-600 dark:text-rose-400">
+                  <span className="font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400">
                     {action.parentRecord.numRegistro}
                   </span>
                   <div className="flex items-center gap-1.5">
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                       action.priority === 'Crítica' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'
                     }`}>
                       {action.priority}
                     </span>
-                    <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                      action.status === 'Concluído' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                      action.status === 'Concluído' ? 'bg-emerald-100 text-emerald-800' :
+                      action.isAtrasada ? 'bg-rose-100 text-rose-800' : 'bg-blue-100 text-blue-800'
                     }`}>
-                      {action.status}
+                      {action.isAtrasada ? 'Atrasado' : action.status}
                     </span>
                   </div>
                 </div>
@@ -535,22 +754,25 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                   {action.what}
                 </h5>
 
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-2">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-2 line-clamp-2">
                   <strong className="text-slate-700 dark:text-slate-300">Por quê:</strong> {action.why}
                 </p>
 
                 <div className="space-y-1 text-[11px] text-slate-600 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800">
                   <div className="flex items-center gap-1.5">
-                    <MapPin size={12} className="text-slate-400" />
+                    <MapPin className="w-3 h-3 text-slate-400" />
                     <span>{action.where}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <UserCheck size={12} className="text-slate-400" />
+                    <UserCheck className="w-3 h-3 text-slate-400" />
                     <span className="font-semibold text-slate-800 dark:text-slate-200">{action.who}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <Calendar size={12} className="text-slate-400" />
+                    <Calendar className="w-3 h-3 text-slate-400" />
                     <span>Prazo: {action.whenDeadline.split('-').reverse().join('/')}</span>
+                    {action.isAtrasada && (
+                      <span className="text-[10px] font-bold text-rose-600">({action.diasAtraso}d atraso)</span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -563,17 +785,17 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => handleOpenEditModal(action)}
+                    onClick={() => handleOpenEditActionModal(action)}
                     className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
                   >
-                    <Edit2 size={13} />
+                    <Edit2 className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDeleteAction(action.id, action.parentRecord)}
                     className="p-1 rounded text-slate-400 hover:text-rose-500"
                   >
-                    <Trash2 size={13} />
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
@@ -582,19 +804,34 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
         </div>
       )}
 
-      {/* BLOCO DE VALIDAÇÃO DE EFICÁCIA (FINALIZAÇÃO DO CICLO DA NC) */}
+      {/* ===================================================================== */}
+      {/* BLOCO MANDATÓRIO: VERIFICAÇÃO DE EFICÁCIA (ITEM 11 DO PROMPT)         */}
+      {/* ===================================================================== */}
       {scopeFilter === 'nc_ativa' && (
-        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-          <div className="border-b border-slate-100 dark:border-slate-800 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-2">
-              <FileCheck2 size={16} />
-              Validação de Eficácia do Plano de Ação ({activeRecord.numRegistro})
-            </span>
+        <div className="p-6 rounded-2xl bg-gradient-to-br from-emerald-500/10 via-teal-500/5 to-slate-100 dark:from-emerald-950/30 dark:via-slate-900 dark:to-slate-900 border border-emerald-500/40 shadow-lg space-y-5 animate-fadeIn">
+          
+          <div className="border-b border-emerald-500/20 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center space-x-3">
+              <div className="p-2.5 rounded-xl bg-emerald-600 text-white font-bold">
+                <FileCheck2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="font-bold text-sm text-slate-900 dark:text-white flex items-center space-x-2">
+                  <span>Verificação de Eficácia da Não Conformidade ({activeRecord.numRegistro})</span>
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-600 text-white font-extrabold uppercase">
+                    Etapa Decisória
+                  </span>
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Uma ação não é encerrada só por ser executada. A eficácia comprova que o problema raiz foi definitivamente resolvido.
+                </p>
+              </div>
+            </div>
 
-            {eficaciaSalva && (
-              <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-bold animate-pulse">
-                <CheckCircle2 size={14} />
-                Parecer de eficácia atualizado!
+            {eficaciaSalvaMsg && (
+              <span className="inline-flex items-center space-x-1 text-xs text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-100 dark:bg-emerald-950/60 px-3 py-1.5 rounded-lg border border-emerald-300">
+                <Check className="w-4 h-4" />
+                <span>{eficaciaSalvaMsg}</span>
               </span>
             )}
           </div>
@@ -602,154 +839,182 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
             <div>
               <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Status da Eficácia
+                Resultado da Verificação de Eficácia *
               </label>
               <select
                 value={eficaciaStatus}
-                onChange={e => setEficaciaStatus(e.target.value as NcAc2EficaciaStatus)}
-                className={`w-full px-3 py-2 rounded-xl font-bold border outline-none ${
+                onChange={(e) => setEficaciaStatus(e.target.value as NcAc2EficaciaStatus)}
+                className={`w-full px-3 py-2.5 rounded-xl font-bold border outline-none text-xs transition-colors ${
                   eficaciaStatus === 'Eficaz'
-                    ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-400 text-emerald-800 dark:text-emerald-200'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 text-emerald-800 dark:text-emerald-200'
                     : eficaciaStatus === 'Ineficaz'
-                    ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-400 text-rose-800 dark:text-rose-200'
-                    : 'bg-slate-50 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200'
+                    ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-500 text-rose-800 dark:text-rose-200'
+                    : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200'
                 }`}
               >
-                <option value="Pendente">Pendente (Ações em execução)</option>
-                <option value="Em Análise">Em Análise (Acompanhamento em lote)</option>
-                <option value="Eficaz">Eficaz (Causa Raiz Bloqueada - Encerrar NC)</option>
-                <option value="Ineficaz">Ineficaz (Reincidência - Reabrir Ishikawa)</option>
+                <option value="Pendente">Pendente (Aguardando período de teste/batelada)</option>
+                <option value="Em Análise">Em Análise (Acompanhamento estatístico)</option>
+                <option value="Eficaz">Eficaz (Causa Raiz Bloqueada - Apta a Encerrar)</option>
+                <option value="Ineficaz">Ineficaz (Reincidência Identificada - Reabrir)</option>
               </select>
             </div>
 
             <div className="lg:col-span-2">
               <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Parecer Conclusivo do Avaliador
+                Parecer Técnico Conclusivo do Avaliador *
               </label>
               <input
                 type="text"
-                placeholder="Descreva a comprovação prática de que a causa raiz não voltou a acontecer..."
+                placeholder="Ex: Após 15 lotes subsequentes processados, nenhuma contaminação por pó residual foi detectada..."
                 value={eficaciaParecer}
-                onChange={e => setEficaciaParecer(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs outline-none focus:ring-2 focus:ring-emerald-500"
+                onChange={(e) => setEficaciaParecer(e.target.value)}
+                className="w-full px-3 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
 
             <div className="lg:col-span-3">
               <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Evidências Objetivas (Laudos, números de lotes subsequentes, fotos, auditorias)
+                Evidências Objetivas Comprovatórias (Laudos de laboratório, cuptest, checklist assinado, fotos)
               </label>
               <input
                 type="text"
-                placeholder="Ex: Laudo laboratorial CE056030 sem impurezas; 10 lotes processados sem desvios."
+                placeholder="Ex: Laudos laboratoriais nº 5580 a 5620 sem desvios; inspeção de manutenção validada..."
                 value={eficaciaEvidencias}
-                onChange={e => setEficaciaEvidencias(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs outline-none focus:ring-2 focus:ring-emerald-500"
+                onChange={(e) => setEficaciaEvidencias(e.target.value)}
+                className="w-full px-3 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
           </div>
 
-          <div className="flex items-center justify-end pt-2">
-            <button
-              type="button"
-              onClick={handleSaveEficacia}
-              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-sm cursor-pointer"
-            >
-              <CheckCircle2 size={14} />
-              Salvar Parecer de Eficácia
-            </button>
+          {/* BOTÕES DE AÇÃO DO FLUXO OFICIAL */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-emerald-500/20">
+            <div className="text-xs text-slate-500">
+              Avaliador: <strong>{currentUserName}</strong> • Data: <strong>{hojeStr}</strong>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleSalvarApenasEficacia}
+                className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs transition-colors"
+              >
+                Salvar Parecer
+              </button>
+
+              {eficaciaStatus === 'Ineficaz' && (
+                <button
+                  type="button"
+                  onClick={handleReabrirPorIneficacia}
+                  className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center space-x-2 shadow-lg shadow-rose-600/20 transition-all"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Ineficaz: Reabrir & Gerar Nova Ação</span>
+                </button>
+              )}
+
+              {eficaciaStatus === 'Eficaz' && (
+                <button
+                  type="button"
+                  onClick={handleEncerrarPorEficacia}
+                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs flex items-center space-x-2 shadow-lg shadow-emerald-600/30 transition-all"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Eficaz: Encerrar NC Definitivamente</span>
+                </button>
+              )}
+            </div>
           </div>
+
         </div>
       )}
 
-      {/* MODAL PARA NOVA / EDITAR AÇÃO 5W2H */}
+      {/* MODAL PARA ADICIONAR / EDITAR AÇÃO 5W2H */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/50">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <Target size={16} className="text-sky-500" />
-                {editingActionId ? 'Editar Ação 5W2H' : 'Nova Ação no Plano 5W2H'}
-                <span className="font-mono text-xs px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300">
-                  {activeRecord.numRegistro}
-                </span>
-              </h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
+          <div className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
+            <div className="px-6 py-4 bg-gradient-to-r from-emerald-600 to-teal-600 text-white flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <Target className="w-5 h-5" />
+                <h4 className="font-bold text-base">
+                  {editingActionId ? 'Editar Ação 5W2H' : 'Nova Ação 5W2H'}
+                </h4>
+              </div>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white"
               >
-                ✕
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveModal} className="p-6 overflow-y-auto space-y-4 text-xs">
+            <form onSubmit={handleSaveActionModal} className="p-6 space-y-4 text-xs">
               <div>
                 <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  WHAT (O quê / Ação Preventiva ou Corretiva) *
+                  WHAT (O quê / Ação Corretiva Objetiva) *
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="Qual ação exata deve ser executada?"
+                  placeholder="Ex: Instalação de vedação mecânica com silicone grau alimentício na Moega 03"
                   value={formWhat}
-                  onChange={e => setFormWhat(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs outline-none focus:ring-2 focus:ring-sky-500 font-bold"
+                  onChange={(e) => setFormWhat(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
 
               <div>
                 <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  WHY (Por quê / Justificativa / Causa a combater)
+                  WHY (Por quê / Justificativa / Causa raiz a combater)
                 </label>
                 <input
                   type="text"
-                  placeholder="Por que essa ação é necessária?"
+                  placeholder="Ex: Bloquear a passagem de pó de café e eliminar contaminação cruzada"
                   value={formWhy}
-                  onChange={e => setFormWhy(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs outline-none focus:ring-2 focus:ring-sky-500"
+                  onChange={(e) => setFormWhy(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    WHERE (Onde / Local de execução)
+                    WHERE (Onde / Local de Execução)
                   </label>
                   <input
                     type="text"
-                    placeholder="Local, máquina ou setor"
+                    placeholder="Ex: Moega 03 / Linha 2 de Rebenefício"
                     value={formWhere}
-                    onChange={e => setFormWhere(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs outline-none focus:ring-2 focus:ring-sky-500"
+                    onChange={(e) => setFormWhere(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
 
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    WHO (Quem / Responsável) *
+                    WHO (Quem / Responsável pela Execução) *
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="Nome do executor"
+                    placeholder="Ex: Marcos Manutenção Mecânica"
                     value={formWho}
-                    onChange={e => setFormWho(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs outline-none focus:ring-2 focus:ring-sky-500 font-medium"
+                    onChange={(e) => setFormWho(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-emerald-500 font-bold"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    WHEN (Início)
+                    WHEN (Data de Início)
                   </label>
                   <input
                     type="date"
                     value={formWhenStart}
-                    onChange={e => setFormWhenStart(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs outline-none"
+                    onChange={(e) => setFormWhenStart(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none"
                   />
                 </div>
 
@@ -761,29 +1026,29 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                     type="date"
                     required
                     value={formWhenDeadline}
-                    onChange={e => setFormWhenDeadline(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs outline-none font-bold text-sky-700 dark:text-sky-300"
+                    onChange={(e) => setFormWhenDeadline(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none font-bold text-emerald-600 dark:text-emerald-400"
                   />
                 </div>
               </div>
 
               <div>
                 <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  HOW (Como / Descrição do Método / Instruções)
+                  HOW (Como / Descrição do Método e Procedimento)
                 </label>
                 <textarea
                   rows={2}
-                  placeholder="Detalhamento operacional de como a ação será implementada..."
+                  placeholder="Detalhamento operacional das etapas de execução da ação..."
                   value={formHow}
-                  onChange={e => setFormHow(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs outline-none focus:ring-2 focus:ring-sky-500 leading-relaxed"
+                  onChange={(e) => setFormHow(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-emerald-500 resize-y"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    HOW MUCH (Custo R$)
+                    HOW MUCH (Custo Estimado R$)
                   </label>
                   <input
                     type="number"
@@ -791,8 +1056,8 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                     step="0.01"
                     placeholder="0.00"
                     value={formHowMuch}
-                    onChange={e => setFormHowMuch(e.target.value === '' ? '' : Number(e.target.value))}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono font-bold"
+                    onChange={(e) => setFormHowMuch(e.target.value === '' ? '' : Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none font-mono font-bold"
                   />
                 </div>
 
@@ -802,8 +1067,8 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                   </label>
                   <select
                     value={formPriority}
-                    onChange={e => setFormPriority(e.target.value as Plano5W2HPriority)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold"
+                    onChange={(e) => setFormPriority(e.target.value as Plano5W2HPriority)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none font-bold"
                   >
                     <option value="Baixa">Baixa</option>
                     <option value="Média">Média</option>
@@ -814,12 +1079,12 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
 
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Status Atual
+                    Status da Ação
                   </label>
                   <select
                     value={formStatus}
-                    onChange={e => setFormStatus(e.target.value as Plano5W2HStatus)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold"
+                    onChange={(e) => setFormStatus(e.target.value as Plano5W2HStatus)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none font-bold"
                   >
                     <option value="Não Iniciado">Não Iniciado</option>
                     <option value="Em Andamento">Em Andamento</option>
@@ -835,24 +1100,24 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                 </label>
                 <input
                   type="text"
-                  placeholder="Comentários sobre execução ou fornecedores..."
+                  placeholder="Informações adicionais de acompanhamento..."
                   value={formNotes}
-                  onChange={e => setFormNotes(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs"
+                  onChange={(e) => setFormNotes(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-end space-x-3 pt-4 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-slate-600 dark:text-slate-400 font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold cursor-pointer transition shadow-md"
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-md shadow-emerald-600/20"
                 >
                   Salvar Ação 5W2H
                 </button>
@@ -861,6 +1126,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
           </div>
         </div>
       )}
+
     </div>
   );
 };

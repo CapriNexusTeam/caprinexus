@@ -385,3 +385,162 @@ export async function deleteNcAc2FromFirestore(recordId: string): Promise<void> 
     console.warn('Erro ao excluir registro no Firestore:', err);
   }
 }
+
+// ---------------------------------------------------------------------------
+// SUGESTÕES EXCLUSIVAS DA NCAC 2
+// ---------------------------------------------------------------------------
+export const STORAGE_KEY_NCAC2_SUGESTOES = 'talos_ncac2_sugestoes_v1';
+
+export const INITIAL_NCAC2_SUGESTOES: any[] = [
+  {
+    id: 'sug-nc2-01',
+    sugestao: 'Implantar checklist digital com trava antes de rodar novos lotes de café na linha 2.',
+    ondeSeAplica: 'Linha 2 de Rebenefício / Qualidade',
+    criadoPor: 'Wilian JCR',
+    criadoEm: '2026-09-20T10:30:00.000Z',
+    data: '20/09/2026',
+    hora: '10:30',
+    status: 'APLICADO',
+    atualizadoPor: 'Wilian JCR',
+    atualizadoEm: '2026-09-22T14:00:00.000Z'
+  },
+  {
+    id: 'sug-nc2-02',
+    sugestao: 'Criar alerta sonoro/visual na impressora Zebra em caso de ribbon próximo do fim para evitar falha no código de barras.',
+    ondeSeAplica: 'Expedição / Logística',
+    criadoPor: 'Pedro Silvério',
+    criadoEm: '2026-09-29T15:00:00.000Z',
+    data: '29/09/2026',
+    hora: '15:00',
+    status: 'PENDENTE'
+  }
+];
+
+export function loadStoredNcAc2Sugestoes(): any[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_NCAC2_SUGESTOES);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch (_) {}
+  return INITIAL_NCAC2_SUGESTOES;
+}
+
+export function saveStoredNcAc2Sugestoes(sugestoes: any[]) {
+  try {
+    localStorage.setItem(STORAGE_KEY_NCAC2_SUGESTOES, JSON.stringify(sugestoes));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('capri_nexus_notificacoes_updated'));
+    }
+  } catch (_) {}
+}
+
+// ---------------------------------------------------------------------------
+// LOGS DE AUDITORIA DA NCAC 2
+// ---------------------------------------------------------------------------
+export const STORAGE_KEY_NCAC2_LOGS = 'talos_ncac2_logs_v1';
+
+export const INITIAL_NCAC2_LOGS: any[] = [
+  {
+    id: 'log-nc2-01',
+    dataHora: '15/09/2026 14:45',
+    timestamp: new Date('2026-09-15T14:45:00').getTime(),
+    acao: 'Abertura de NC',
+    evento: 'Registro NC/AC-2026-001',
+    detalhes: 'Ocorrência registrada no setor Qualidade com prioridade Alta.',
+    usuario: 'Pedro Silvério',
+    registroId: 'ncac2-2026-001'
+  },
+  {
+    id: 'log-nc2-02',
+    dataHora: '16/09/2026 09:30',
+    timestamp: new Date('2026-09-16T09:30:00').getTime(),
+    acao: 'Análise de Causa',
+    evento: 'Ishikawa 6M preenchido',
+    detalhes: 'Causa raiz principal definida: Inexistência de barreira de vedação pneumática na guilhotina.',
+    usuario: 'Pedro Silvério',
+    registroId: 'ncac2-2026-001'
+  },
+  {
+    id: 'log-nc2-03',
+    dataHora: '16/09/2026 11:00',
+    timestamp: new Date('2026-09-16T11:00:00').getTime(),
+    acao: 'Plano 5W2H',
+    evento: '2 Ações vinculadas',
+    detalhes: 'Ações corretivas estruturadas para manutenção mecânica e treinamento operacional.',
+    usuario: 'Wilian JCR',
+    registroId: 'ncac2-2026-001'
+  },
+  {
+    id: 'log-nc2-04',
+    dataHora: '02/10/2026 16:00',
+    timestamp: new Date('2026-10-02T16:00:00').getTime(),
+    acao: 'Verificação de Eficácia',
+    evento: 'Eficácia Aprovada (100%)',
+    detalhes: 'Parecer técnico conclusivo favorável. Ocorrência encerrada com sucesso.',
+    usuario: 'Pedro Silvério',
+    registroId: 'ncac2-2026-001'
+  }
+];
+
+export function loadStoredNcAc2Logs(): any[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_NCAC2_LOGS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch (_) {}
+  return INITIAL_NCAC2_LOGS;
+}
+
+export function saveStoredNcAc2Logs(logs: any[]) {
+  try {
+    localStorage.setItem(STORAGE_KEY_NCAC2_LOGS, JSON.stringify(logs));
+  } catch (_) {}
+}
+
+export function addNcAc2Log(acao: string, evento: string, detalhes: string, usuario: string, registroId?: string) {
+  try {
+    const current = loadStoredNcAc2Logs();
+    const now = new Date();
+    const dataHora = `${now.toLocaleDateString('pt-BR')} ${now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+    const newEntry = {
+      id: `log-nc2-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+      dataHora,
+      timestamp: now.getTime(),
+      acao,
+      evento,
+      detalhes,
+      usuario: usuario || 'Gestor da Qualidade',
+      registroId
+    };
+    saveStoredNcAc2Logs([newEntry, ...current]);
+  } catch (_) {}
+}
+
+// ---------------------------------------------------------------------------
+// NOTIFICAÇÕES EXCLUSIVAS DA NCAC 2
+// ---------------------------------------------------------------------------
+export const STORAGE_KEY_NCAC2_NOTIFICACOES = 'talos_ncac2_notificacoes_v1';
+
+export function loadStoredNcAc2Notificacoes(): any[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_NCAC2_NOTIFICACOES);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (_) {}
+  return [];
+}
+
+export function saveStoredNcAc2Notificacoes(notifs: any[]) {
+  try {
+    localStorage.setItem(STORAGE_KEY_NCAC2_NOTIFICACOES, JSON.stringify(notifs));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('capri_nexus_notificacoes_updated'));
+    }
+  } catch (_) {}
+}
