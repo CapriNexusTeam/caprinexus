@@ -36,7 +36,9 @@ import {
   User, 
   Building2, 
   X,
-  Zap
+  Zap,
+  Wrench,
+  Sparkles
 } from 'lucide-react';
 import { 
   ResponsiveContainer, 
@@ -50,7 +52,7 @@ import {
   Legend, 
   ReferenceLine 
 } from 'recharts';
-import { addNcAc2Log } from '../../../services/ncAc2Data';
+import { addNcAc2Log, criarOsVinculadaNc } from '../../../services/ncAc2Data';
 
 interface NcAc2AnalisesTabProps {
   records: NcAc2Record[];
@@ -237,6 +239,84 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
 
     setSaveSuccessMsg('Análise 6M (Ishikawa) salva com sucesso!');
     setTimeout(() => setSaveSuccessMsg(null), 3000);
+  };
+
+  // Gerar Ação 5W2H Diretamente da Causa Raiz Eleita no 6M (1 Clique)
+  const handleCriarAcao5W2HParaCausaRaiz = () => {
+    if (!activeRecord) return;
+    const causaTexto = ishikawaState.causaRaizConclusiva.trim();
+    if (!causaTexto) {
+      alert('Por favor, defina a Causa Raiz Conclusiva antes de gerar a ação 5W2H.');
+      return;
+    }
+
+    const prazo = new Date();
+    prazo.setDate(prazo.getDate() + 15);
+    const prazoStr = prazo.toISOString().split('T')[0];
+
+    const novaAcao: NcAc2Plano5W2HItem = {
+      id: `5w2h-${Date.now()}`,
+      what: `Eliminar e mitigar a causa: ${causaTexto}`,
+      why: `Causa raiz no método 6M (${ishikawaState.categoriaPrincipal || 'Geral'}): ${activeRecord.titulo || activeRecord.descricaoDesvio}`,
+      where: activeRecord.onde || 'Setor Operacional / Chão de Fábrica',
+      whenStart: new Date().toISOString().split('T')[0],
+      whenDeadline: prazoStr,
+      who: activeRecord.responsavelInicial || currentUserName,
+      how: `Implementar barreiras de controle, manutenção ou instrução técnica para neutralizar a causa "${causaTexto}"`,
+      howMuch: 0,
+      priority: activeRecord.gravidade === 'Crítica' ? 'Crítica' : 'Alta',
+      status: 'Não Iniciado',
+      observacoes: `Gerada automaticamente da análise 6M Ishikawa.`
+    };
+
+    const planosAtuais = activeRecord.planos5W2H || [];
+    const updatedRecord: NcAc2Record = {
+      ...activeRecord,
+      ishikawa: ishikawaState,
+      planos5W2H: [...planosAtuais, novaAcao],
+      status: 'PLANO DE AÇÃO',
+      workflowStage: 'plano_5w2h',
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+
+    onSaveRecord(updatedRecord);
+    addNcAc2Log(
+      'Ação 5W2H da Causa Raiz',
+      `Nova ação 5W2H gerada a partir da Causa Raiz 6M para ${activeRecord.numRegistro}`,
+      `Ação: "${novaAcao.what}". Responsável: ${novaAcao.who}. Prazo: ${novaAcao.whenDeadline}.`,
+      currentUserName,
+      activeRecord.id
+    );
+
+    setSaveSuccessMsg('Ação 5W2H gerada com sucesso! Redirecionando para o Plano de Ação...');
+    setTimeout(() => {
+      onNavigateTab('plano_5w2h');
+    }, 1200);
+  };
+
+  // Gerar Ordem de Serviço da Causa de Máquina no 6M
+  const handleGerarOsDeMaquina = async () => {
+    if (!activeRecord) return;
+    try {
+      const res = await criarOsVinculadaNc(
+        activeRecord,
+        currentUserName,
+        ishikawaState.causaRaizConclusiva || activeRecord.onde || 'Causa de Máquina apontada no 6M'
+      );
+      const updatedRecord: NcAc2Record = {
+        ...activeRecord,
+        osVinculadaId: res.id,
+        osVinculadaNumero: res.numeroOSFormatado,
+        atualizadoEm: new Date().toISOString(),
+        atualizadoPor: currentUserName
+      };
+      onSaveRecord(updatedRecord);
+      setSaveSuccessMsg(`Ordem de Serviço ${res.numeroOSFormatado} aberta na Manutenção com sucesso!`);
+      setTimeout(() => setSaveSuccessMsg(null), 4000);
+    } catch (err: any) {
+      alert(err?.message || 'Erro ao gerar ordem de serviço de manutenção.');
+    }
   };
 
   // ---------------------------------------------------------------------------
@@ -808,24 +888,41 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
 
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
               <div className="text-xs text-slate-500">
-                A causa raiz definida será automaticamente herdada no FMEA e no Plano 5W2H da ocorrência.
+                A causa raiz definida alimenta automaticamente o Plano 5W2H e o histórico SGQ.
               </div>
-              <div className="flex items-center space-x-3">
+              <div className="flex flex-wrap items-center gap-2 justify-end">
+                {/* Botão de Manutenção se categoria for Máquina ou tiver O.S. pendente */}
+                {ishikawaState.categoriaPrincipal === 'Máquina' && !activeRecord.osVinculadaNumero && (
+                  <button
+                    type="button"
+                    onClick={handleGerarOsDeMaquina}
+                    className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold flex items-center space-x-1.5 shadow-md shadow-sky-600/20 transition cursor-pointer"
+                    title="Causa envolve Máquina: abrir Ordem de Serviço diretamente na Manutenção"
+                  >
+                    <Wrench className="w-3.5 h-3.5" />
+                    <span>Abrir O.S. de Manutenção</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={handleSaveIshikawa}
-                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center space-x-2 shadow-lg shadow-emerald-600/20 transition-all"
+                  className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer"
                 >
-                  <Save className="w-4 h-4" />
-                  <span>Salvar Análise 6M</span>
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Salvar 6M</span>
                 </button>
+
+                {/* Botão Principal: Gerar Ação 5W2H em 1 Clique */}
                 <button
                   type="button"
-                  onClick={() => onNavigateTab('plano_5w2h')}
-                  className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold flex items-center space-x-1.5 transition-colors"
+                  onClick={handleCriarAcao5W2HParaCausaRaiz}
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-black flex items-center space-x-2 shadow-lg shadow-emerald-500/25 transition cursor-pointer"
+                  title="Criar Ação 5W2H imediata vinculada a esta Causa Raiz"
                 >
-                  <span>Ir para Plano 5W2H</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Criar Ação 5W2H da Causa</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>

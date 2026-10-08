@@ -211,3 +211,58 @@ export function saveStoredNcAc2Notificacoes(notifs: NcAc2NotificacaoItem[]): voi
     }
   } catch (_) {}
 }
+
+// ---------------------------------------------------------------------------
+// INTEGRAÇÃO NCAC 2 ➔ ORDENS DE SERVIÇO (MANUTENÇÃO)
+// ---------------------------------------------------------------------------
+import { manutencaoService } from './manutencaoService';
+import { OsPriority } from '../components/ordensServico/types';
+
+export async function criarOsVinculadaNc(
+  nc: NcAc2Record,
+  solicitante: string,
+  equipamentoOuMotivo?: string
+): Promise<{ id: string; numeroOSFormatado: string }> {
+  try {
+    const prioridade: OsPriority = 
+      nc.gravidade === 'Crítica' ? 'Urgente' :
+      nc.gravidade === 'Alta' ? 'Alta' :
+      nc.gravidade === 'Média' ? 'Média' : 'Baixa';
+
+    const descricaoOcorrencia = `[Origem NC: ${nc.numRegistro}] ${nc.titulo ? `${nc.titulo}: ` : ''}${nc.descricaoDesvio}${equipamentoOuMotivo ? ` (Obs/Causa: ${equipamentoOuMotivo})` : ''}`;
+
+    const novaOs = await manutencaoService.criarOrdem({
+      dataAbertura: new Date().toISOString().split('T')[0],
+      solicitante: solicitante || nc.emitente || 'Gestor da Qualidade',
+      departamento: nc.departamento || 'Armazém',
+      setor: nc.departamento || 'Armazém',
+      equipamento: equipamentoOuMotivo || nc.onde || 'Equipamento Geral / Linha Operacional',
+      tipoManutencao: 'Corretiva',
+      prioridade,
+      descricaoOcorrencia,
+      descricao: descricaoOcorrencia,
+      status: 'ABERTA',
+      custo: 0,
+      maquinaParada: nc.gravidade === 'Crítica' || nc.gravidade === 'Alta'
+    });
+
+    const numFormatado = novaOs.numeroOSFormatado || novaOs.id;
+
+    addNcAc2Log(
+      'Integração O.S.',
+      `Ordem de Serviço ${numFormatado} aberta na Manutenção vinculada à ${nc.numRegistro}`,
+      `Equipamento: ${equipamentoOuMotivo || nc.onde || 'Geral'}. Solicitante: ${solicitante}. Prioridade: ${prioridade}.`,
+      solicitante,
+      nc.id
+    );
+
+    return {
+      id: novaOs.id,
+      numeroOSFormatado: numFormatado
+    };
+  } catch (err: any) {
+    console.error('Erro ao gerar Ordem de Serviço vinculada:', err);
+    throw new Error(err?.message || 'Falha ao comunicar com o serviço de manutenção');
+  }
+}
+

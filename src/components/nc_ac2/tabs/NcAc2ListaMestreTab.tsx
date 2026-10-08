@@ -33,7 +33,9 @@ import {
   Check, 
   X,
   Flame,
-  ArrowRight
+  ArrowRight,
+  FileText,
+  Wrench
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { addNcAc2Log } from '../../../services/ncAc2Data';
@@ -46,6 +48,7 @@ interface NcAc2ListaMestreTabProps {
   onDeleteRecord: (id: string) => void;
   onOpenNewModal: () => void;
   onNavigateTab: (tab: NcAc2SubTab) => void;
+  onOpenDossieModal?: (record: NcAc2Record) => void;
   initialView?: NcAc2ListaView;
   initialFilterStatus?: string;
   currentUser?: {
@@ -126,6 +129,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   onDeleteRecord,
   onOpenNewModal,
   onNavigateTab,
+  onOpenDossieModal,
   initialView = 'LISTA',
   initialFilterStatus = 'TODOS',
   currentUser
@@ -478,9 +482,16 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                       >
                         <td className="py-3 px-4 max-w-[240px]">
                           <div className="flex flex-col">
-                            <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                              {rec.numRegistro}
-                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                                {rec.numRegistro}
+                              </span>
+                              {rec.osVinculadaNumero && (
+                                <span className="inline-flex items-center gap-0.5 text-[9px] font-mono font-bold text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-950/80 px-1 py-0.2 rounded border border-sky-300/40" title="Ordem de Serviço vinculada">
+                                  🛠 {rec.osVinculadaNumero}
+                                </span>
+                              )}
+                            </div>
                             <span className="font-semibold text-slate-900 dark:text-white line-clamp-1">
                               {rec.titulo || rec.descricaoDesvio}
                             </span>
@@ -548,7 +559,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           <button
                             type="button"
                             onClick={() => onSelectRecord(rec.id, 'analises')}
-                            className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 text-indigo-600 dark:text-indigo-400 transition-colors"
+                            className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 text-indigo-600 dark:text-indigo-400 transition-colors cursor-pointer"
                             title="Abrir Análises (6M / FMEA)"
                           >
                             <GitFork className="w-3.5 h-3.5" />
@@ -557,16 +568,27 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           <button
                             type="button"
                             onClick={() => onSelectRecord(rec.id, 'plano_5w2h')}
-                            className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 text-emerald-600 dark:text-emerald-400 transition-colors"
+                            className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 text-emerald-600 dark:text-emerald-400 transition-colors cursor-pointer"
                             title="Abrir Plano 5W2H"
                           >
                             <Target className="w-3.5 h-3.5" />
                           </button>
 
+                          {onOpenDossieModal && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenDossieModal(rec)}
+                              className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
+                              title="Visualizar Dossiê 8D / Imprimir"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             onClick={() => handleDeleteWithConfirmation(rec)}
-                            className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors"
+                            className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
                             title="Excluir Definitivamente"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -626,6 +648,15 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                   >
                     5W2H
                   </button>
+                  {onOpenDossieModal && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenDossieModal(rec)}
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs"
+                    >
+                      Dossiê
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => handleDeleteWithConfirmation(rec)}
@@ -695,13 +726,20 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                               <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-[11px]">
                                 {rec.numRegistro}
                               </span>
-                              <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold ${
-                                rec.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800' :
-                                rec.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800' :
-                                'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300'
-                              }`}>
-                                {rec.gravidade}
-                              </span>
+                              <div className="flex items-center gap-1">
+                                {rec.osVinculadaNumero && (
+                                  <span className="text-[9px] font-mono font-bold text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-950/70 px-1 py-0.2 rounded border border-sky-300/30" title="Ordem de Serviço vinculada">
+                                    🛠 {rec.osVinculadaNumero}
+                                  </span>
+                                )}
+                                <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold ${
+                                  rec.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800' :
+                                  rec.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800' :
+                                  'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300'
+                                }`}>
+                                  {rec.gravidade}
+                                </span>
+                              </div>
                             </div>
 
                             <h6 className="font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug">
@@ -723,7 +761,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                                 type="button"
                                 onClick={() => handleMoverAnteriorKanban(rec)}
                                 disabled={col.status === 'ABERTA'}
-                                className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-700 disabled:opacity-20"
+                                className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-700 disabled:opacity-20 cursor-pointer"
                                 title="Mover para fase anterior"
                               >
                                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -733,7 +771,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => onSelectRecord(rec.id, 'analises')}
-                                  className="text-[10px] text-indigo-600 hover:underline font-semibold"
+                                  className="text-[10px] text-indigo-600 hover:underline font-semibold cursor-pointer"
                                   title="Ver 6M / FMEA"
                                 >
                                   6M
@@ -742,11 +780,24 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => onSelectRecord(rec.id, 'plano_5w2h')}
-                                  className="text-[10px] text-emerald-600 hover:underline font-semibold"
+                                  className="text-[10px] text-emerald-600 hover:underline font-semibold cursor-pointer"
                                   title="Ver 5W2H"
                                 >
                                   5W2H
                                 </button>
+                                {onOpenDossieModal && (
+                                  <>
+                                    <span className="text-slate-300">•</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenDossieModal(rec)}
+                                      className="text-[10px] text-slate-500 hover:underline font-semibold cursor-pointer"
+                                      title="Dossiê 8D"
+                                    >
+                                      8D
+                                    </button>
+                                  </>
+                                )}
                               </div>
 
                               <button

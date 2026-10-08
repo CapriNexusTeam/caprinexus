@@ -148,6 +148,10 @@ export interface NcAc2Record {
   workflowStage: NcAc2WorkflowStage;
   statusGeral: 'Aberto' | 'Em Andamento' | 'Concluído' | 'Cancelado';
 
+  // Vínculo com Ordem de Serviço (Manutenção)
+  osVinculadaId?: string;
+  osVinculadaNumero?: string;
+
   // Metadados
   criadoEm: string;
   atualizadoEm?: string;

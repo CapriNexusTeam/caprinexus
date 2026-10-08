@@ -289,14 +289,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
               {/* Nome do Usuário */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
-                    NOME DO USUÁRIO *
-                  </label>
-                  <span className="text-[10px] text-amber-400 font-mono font-bold bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">
-                    formato: primeiro.sobrenome
-                  </span>
-                </div>
+                <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
+                  NOME DO USUÁRIO *
+                </label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
                     <User size={15} />
@@ -308,14 +303,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       const clean = e.target.value.toLowerCase().replace(/\s+/g, '.');
                       setNewUsername(clean);
                     }}
-                    placeholder="Ex: marcos.silva ou joao.souza"
+                    placeholder="Digite seu nome de usuário"
                     className="w-full text-xs pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500 transition font-mono"
                     required
                   />
                 </div>
-                <p className="text-[11px] text-slate-400 leading-tight">
-                  💡 O login deve conter nome e sobrenome separados por ponto (ex: <span className="text-amber-300 font-mono font-bold">carlos.silva</span>).
-                </p>
               </div>
 
               {/* Senha */}

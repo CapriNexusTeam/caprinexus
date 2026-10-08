@@ -38,6 +38,8 @@ import { NcAc2LogTab } from './tabs/NcAc2LogTab';
 // Componentes Auxiliares
 import { NcAc2NovaOcorrenciaModal } from './components/NcAc2NovaOcorrenciaModal';
 import { NcAc2NotificacoesPopover } from './components/NcAc2NotificacoesPopover';
+import { NcAc2ActiveContextBar } from './components/NcAc2ActiveContextBar';
+import { NcAc2DossieModal } from './components/NcAc2DossieModal';
 
 import { 
   LayoutDashboard, 
@@ -81,6 +83,13 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
 
   // Modal de Nova Ocorrência
   const [isNovaOcorrenciaModalOpen, setIsNovaOcorrenciaModalOpen] = useState(false);
+
+  // Modal do Dossiê 8D
+  const [isDossieModalOpen, setIsDossieModalOpen] = useState(false);
+  const [dossieRecord, setDossieRecord] = useState<NcAc2Record | null>(null);
+
+  // Registro atualmente em foco
+  const activeRecord = records.find(r => r.id === activeRecordId) || records[0] || null;
 
   // Sincronização inicial com Firestore
   useEffect(() => {
@@ -293,8 +302,30 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
           themeColor="emerald"
         />
 
+        {/* Barra Central de Contexto Integrado "NC em Foco" & Régua de 5 Etapas SGQ */}
+        {['visao_geral', 'analises', 'plano_5w2h', 'lista_mestre'].includes(activeTab) && (
+          <div className="mt-6">
+            <NcAc2ActiveContextBar
+              records={records}
+              activeRecord={activeRecord}
+              onSelectRecord={(id, targetTab) => handleSelectRecord(id, targetTab)}
+              onOpenNewModal={() => setIsNovaOcorrenciaModalOpen(true)}
+              onNavigateTab={(tab) => {
+                setActiveTab(tab);
+                resetModuleScroll();
+              }}
+              onOpenDossieModal={(rec) => {
+                setDossieRecord(rec);
+                setIsDossieModalOpen(true);
+              }}
+              onSaveRecord={handleSaveRecord}
+              currentUserName={currentUserName}
+            />
+          </div>
+        )}
+
         {/* Conteúdo Dinâmico Conforme a Aba Selecionada */}
-        <div className="mt-6">
+        <div className={['visao_geral', 'analises', 'plano_5w2h', 'lista_mestre'].includes(activeTab) ? 'mt-2' : 'mt-6'}>
           {activeTab === 'visao_geral' && (
             <NcAc2VisaoGeralTab
               records={records}
@@ -345,6 +376,10 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                 setActiveTab(tab);
                 resetModuleScroll();
               }}
+              onOpenDossieModal={(rec) => {
+                setDossieRecord(rec);
+                setIsDossieModalOpen(true);
+              }}
               initialFilterStatus={filtroListaMestre}
               currentUser={currentUser}
             />
@@ -394,6 +429,21 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
           }}
           currentUser={currentUser}
           totalExistingRecords={records.length}
+        />
+
+        {/* Modal do Dossiê Completo 8D para Visualização e Impressão */}
+        <NcAc2DossieModal
+          isOpen={isDossieModalOpen}
+          onClose={() => {
+            setIsDossieModalOpen(false);
+            setDossieRecord(null);
+          }}
+          record={dossieRecord}
+          onNavigateTab={(tab) => {
+            setActiveTab(tab);
+            setIsDossieModalOpen(false);
+            resetModuleScroll();
+          }}
         />
       </ModuleContainer>
     </div>

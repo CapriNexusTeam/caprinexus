@@ -1,0 +1,493 @@
+// src/components/nc_ac2/components/NcAc2ActiveContextBar.tsx
+// Barra Central de Contexto Integrado "NC em Foco" & Régua de 5 Etapas SGQ
+// Conecta todas as abas e funções em tempo real, eliminando silos e guiando o usuário
+
+import React, { useState } from 'react';
+import { 
+  NcAc2Record, 
+  NcAc2SubTab, 
+  NcAc2Status 
+} from '../../../types/ncAc2Types';
+import { 
+  ShieldAlert, 
+  GitFork, 
+  Target, 
+  CheckCircle2, 
+  Check, 
+  Clock, 
+  ChevronDown, 
+  Wrench, 
+  FileText, 
+  Plus, 
+  Sparkles,
+  ArrowRight,
+  ExternalLink,
+  Layers,
+  AlertTriangle,
+  ShieldCheck
+} from 'lucide-react';
+import { criarOsVinculadaNc } from '../../../services/ncAc2Data';
+
+interface NcAc2ActiveContextBarProps {
+  records: NcAc2Record[];
+  activeRecord: NcAc2Record | null;
+  onSelectRecord: (id: string, targetTab?: NcAc2SubTab) => void;
+  onOpenNewModal: () => void;
+  onNavigateTab: (tab: NcAc2SubTab) => void;
+  onOpenDossieModal: (record: NcAc2Record) => void;
+  onSaveRecord: (record: NcAc2Record) => void;
+  currentUserName: string;
+}
+
+export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
+  records,
+  activeRecord,
+  onSelectRecord,
+  onOpenNewModal,
+  onNavigateTab,
+  onOpenDossieModal,
+  onSaveRecord,
+  currentUserName
+}) => {
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [isGerandoOs, setIsGerandoOs] = useState(false);
+  const [osModalAberta, setOsModalAberta] = useState(false);
+  const [equipamentoOs, setEquipamentoOs] = useState('');
+  const [motivoOs, setMotivoOs] = useState('');
+  const [feedbackOs, setFeedbackOs] = useState<{ tipo: 'sucesso' | 'erro'; texto: string } | null>(null);
+
+  // Se não houver nenhum registro cadastrado ainda
+  if (records.length === 0 || !activeRecord) {
+    return (
+      <div className="bg-gradient-to-r from-emerald-950/40 via-slate-900/80 to-slate-900/90 border border-emerald-500/20 rounded-2xl p-4 sm:p-5 shadow-lg flex flex-col sm:flex-row items-center justify-between gap-4 animate-fadeIn">
+        <div className="flex items-center space-x-3.5">
+          <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+            <Sparkles className="w-6 h-6 animate-pulse" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-white">
+              Pronto para iniciar os registros reais de Qualidade
+            </h3>
+            <p className="text-xs text-slate-400">
+              A base foi limpa e padronizada. Abra a primeira Não Conformidade para ativar o fluxo integrado de 5 etapas.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenNewModal}
+          className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-lg shadow-emerald-500/20 flex items-center space-x-2 transition cursor-pointer shrink-0"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Abrir Primeira Não Conformidade</span>
+        </button>
+      </div>
+    );
+  }
+
+  // Cálculos do Registro Ativo
+  const totalPlanos = activeRecord.planos5W2H?.length || 0;
+  const concluidosPlanos = activeRecord.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
+  const temCausaRaiz = Boolean(activeRecord.ishikawa?.causaRaizConclusiva);
+  const temPlanos = totalPlanos > 0;
+  const planosTodosConcluidos = temPlanos && concluidosPlanos === totalPlanos;
+  const eficaciaAvaliada = activeRecord.eficacia?.status === 'Eficaz' || activeRecord.eficacia?.status === 'Ineficaz';
+  const isEncerrada = activeRecord.status === 'ENCERRADA';
+
+  // 5 Etapas Oficiais do Fluxo SGQ
+  const etapas = [
+    {
+      num: '1',
+      id: 'abertura',
+      label: 'Abertura',
+      sublabel: activeRecord.dataAbertura ? activeRecord.dataAbertura.split('-').reverse().slice(0, 2).join('/') : 'Iniciada',
+      icon: Layers,
+      tab: 'lista_mestre' as NcAc2SubTab,
+      status: 'concluido' as const
+    },
+    {
+      num: '2',
+      id: 'investigacao',
+      label: 'Causa (6M)',
+      sublabel: temCausaRaiz ? 'Causa Raiz Definida' : 'Em Análise',
+      icon: GitFork,
+      tab: 'analises' as NcAc2SubTab,
+      status: temCausaRaiz ? ('concluido' as const) : ('ativo' as const)
+    },
+    {
+      num: '3',
+      id: 'plano_5w2h',
+      label: 'Plano 5W2H',
+      sublabel: temPlanos ? `${concluidosPlanos}/${totalPlanos} Ações` : 'Sem Ações',
+      icon: Target,
+      tab: 'plano_5w2h' as NcAc2SubTab,
+      status: planosTodosConcluidos ? ('concluido' as const) : temPlanos ? ('ativo' as const) : ('pendente' as const)
+    },
+    {
+      num: '4',
+      id: 'eficacia',
+      label: 'Eficácia',
+      sublabel: activeRecord.eficacia?.status || 'Pendente',
+      icon: ShieldCheck,
+      tab: 'plano_5w2h' as NcAc2SubTab,
+      status: eficaciaAvaliada ? ('concluido' as const) : planosTodosConcluidos ? ('ativo' as const) : ('pendente' as const)
+    },
+    {
+      num: '5',
+      id: 'encerramento',
+      label: 'Encerramento',
+      sublabel: isEncerrada ? 'Concluída' : 'Em Curso',
+      icon: Check,
+      tab: 'lista_mestre' as NcAc2SubTab,
+      status: isEncerrada ? ('concluido' as const) : ('pendente' as const)
+    }
+  ];
+
+  // Handler de Geração Rápida de O.S.
+  const handleGerarOs = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsGerandoOs(true);
+    setFeedbackOs(null);
+    try {
+      const res = await criarOsVinculadaNc(
+        activeRecord,
+        currentUserName,
+        equipamentoOs.trim() || activeRecord.onde || undefined
+      );
+
+      const updatedRecord: NcAc2Record = {
+        ...activeRecord,
+        osVinculadaId: res.id,
+        osVinculadaNumero: res.numeroOSFormatado,
+        atualizadoEm: new Date().toISOString(),
+        atualizadoPor: currentUserName
+      };
+
+      onSaveRecord(updatedRecord);
+      setFeedbackOs({
+        tipo: 'sucesso',
+        texto: `Ordem de Serviço ${res.numeroOSFormatado} gerada com sucesso na Manutenção!`
+      });
+      setTimeout(() => {
+        setOsModalAberta(false);
+        setFeedbackOs(null);
+      }, 2000);
+    } catch (err: any) {
+      setFeedbackOs({
+        tipo: 'erro',
+        texto: err?.message || 'Erro ao gerar ordem de serviço'
+      });
+    } finally {
+      setIsGerandoOs(false);
+    }
+  };
+
+  return (
+    <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden mb-6 transition-all duration-300">
+      
+      {/* Linha Superior: Cabeçalho da NC em Foco & Ações */}
+      <div className="p-4 sm:p-5 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800/80 bg-gradient-to-r from-emerald-500/5 via-transparent to-teal-500/5">
+        
+        {/* Identificação da NC Ativa */}
+        <div className="flex items-center gap-3 w-full lg:w-auto">
+          <div className="p-2.5 rounded-xl bg-emerald-600 text-white shadow-md shadow-emerald-600/20 shrink-0">
+            <ShieldAlert className="w-5 h-5" />
+          </div>
+
+          <div className="flex-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[10px] uppercase font-black tracking-widest text-emerald-600 dark:text-emerald-400">
+                OCORRÊNCIA EM TRATAMENTO
+              </span>
+              
+              {/* Dropdown de Seleção Rápida entre todas as NCs */}
+              <div className="relative inline-block">
+                <button
+                  type="button"
+                  onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                  className="font-mono font-black text-xs sm:text-sm text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-2 py-0.5 rounded-lg border border-slate-300 dark:border-slate-700 flex items-center gap-1 transition cursor-pointer"
+                  title="Clique para alternar para outra NC cadastrada"
+                >
+                  <span>{activeRecord.numRegistro}</span>
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                </button>
+
+                {isDropdownOpen && (
+                  <div className="absolute left-0 mt-2 w-72 sm:w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl z-50 py-2 max-h-64 overflow-y-auto animate-scaleIn">
+                    <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 dark:border-slate-800">
+                      Alternar Ocorrência em Foco
+                    </div>
+                    {records.map(r => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => {
+                          onSelectRecord(r.id);
+                          setIsDropdownOpen(false);
+                        }}
+                        className={`w-full text-left px-3 py-2 text-xs flex flex-col hover:bg-slate-50 dark:hover:bg-slate-800/80 transition ${
+                          r.id === activeRecord.id ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between font-mono">
+                          <span>{r.numRegistro}</span>
+                          <span className="text-[10px] opacity-75">{r.departamento}</span>
+                        </div>
+                        <span className="text-[11px] truncate opacity-90">
+                          {r.titulo || r.descricaoDesvio}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Badges de Setor, Gravidade e Status */}
+              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
+                {activeRecord.departamento}
+              </span>
+
+              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                activeRecord.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300' :
+                activeRecord.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800 dark:bg-orange-950/80 dark:text-orange-300' :
+                activeRecord.gravidade === 'Média' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300' :
+                'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300'
+              }`}>
+                {activeRecord.gravidade}
+              </span>
+
+              {activeRecord.osVinculadaNumero && (
+                <span className="text-[10px] font-bold font-mono bg-sky-100 text-sky-800 dark:bg-sky-950/80 dark:text-sky-300 px-2 py-0.5 rounded-md flex items-center gap-1 border border-sky-300/30">
+                  <Wrench className="w-3 h-3" />
+                  <span>{activeRecord.osVinculadaNumero}</span>
+                </span>
+              )}
+            </div>
+
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate mt-1">
+              {activeRecord.titulo || activeRecord.descricaoDesvio}
+            </h2>
+          </div>
+        </div>
+
+        {/* Botões Rápidos de Ação Integrada */}
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto shrink-0 justify-end">
+          
+          {/* Botão de Investigação (6M) */}
+          <button
+            type="button"
+            onClick={() => onNavigateTab('analises')}
+            className="px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+            title="Abrir Análise de Causa Raiz (Ishikawa 6M)"
+          >
+            <GitFork className="w-3.5 h-3.5" />
+            <span>Investigar 6M</span>
+          </button>
+
+          {/* Botão de Plano 5W2H */}
+          <button
+            type="button"
+            onClick={() => onNavigateTab('plano_5w2h')}
+            className="px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+            title="Gerenciar Plano de Ação 5W2H e Eficácia"
+          >
+            <Target className="w-3.5 h-3.5" />
+            <span>Ações 5W2H</span>
+          </button>
+
+          {/* Botão de O.S. (Manutenção) */}
+          {activeRecord.osVinculadaNumero ? (
+            <button
+              type="button"
+              onClick={() => {
+                alert(`Esta Não Conformidade já possui a Ordem de Serviço ${activeRecord.osVinculadaNumero} ativa no Módulo de Manutenção.`);
+              }}
+              className="px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-300 dark:border-sky-800 text-sky-700 dark:text-sky-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+              title="Ordem de Serviço já gerada"
+            >
+              <Wrench className="w-3.5 h-3.5" />
+              <span>O.S. Ativa</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setEquipamentoOs(activeRecord.onde || '');
+                setMotivoOs(activeRecord.descricaoDesvio || '');
+                setOsModalAberta(true);
+              }}
+              className="px-3 py-1.5 rounded-xl border border-sky-200 dark:border-sky-800/60 bg-sky-50/50 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/50 text-sky-700 dark:text-sky-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+              title="Abrir Chamado / Ordem de Serviço na Manutenção"
+            >
+              <Wrench className="w-3.5 h-3.5" />
+              <span>Abrir O.S.</span>
+            </button>
+          )}
+
+          {/* Botão de Dossiê 8D */}
+          <button
+            type="button"
+            onClick={() => onOpenDossieModal(activeRecord)}
+            className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+            title="Visualizar Dossiê Completo / Impressão"
+          >
+            <FileText className="w-3.5 h-3.5 text-slate-500" />
+            <span>Dossiê 8D</span>
+          </button>
+
+          {/* Botão de Nova NC */}
+          <button
+            type="button"
+            onClick={onOpenNewModal}
+            className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+            title="Abrir Nova Ocorrência"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Nova NC</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Linha Inferior: Régua / Pipeline Visual de 5 Etapas SGQ */}
+      <div className="p-3 sm:p-4 bg-slate-50/80 dark:bg-slate-950/40">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-3">
+          {etapas.map((etapa, idx) => {
+            const Icon = etapa.icon;
+            const isClickable = true;
+
+            return (
+              <button
+                key={etapa.id}
+                type="button"
+                onClick={() => onNavigateTab(etapa.tab)}
+                className={`p-2.5 rounded-xl border text-left transition-all relative overflow-hidden group cursor-pointer ${
+                  etapa.status === 'concluido'
+                    ? 'bg-emerald-500/10 border-emerald-500/30 hover:bg-emerald-500/20'
+                    : etapa.status === 'ativo'
+                    ? 'bg-blue-500/10 border-blue-500/30 hover:bg-blue-500/20 ring-1 ring-blue-500/30'
+                    : 'bg-white/40 dark:bg-slate-900/40 border-slate-200/70 dark:border-slate-800/70 opacity-65 hover:opacity-100'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[10px] font-mono font-bold text-slate-400 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition">
+                    Etapa {etapa.num}
+                  </span>
+                  {etapa.status === 'concluido' ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  ) : etapa.status === 'ativo' ? (
+                    <Clock className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 animate-spin" style={{ animationDuration: '4s' }} />
+                  ) : (
+                    <Icon className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </div>
+
+                <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                  {etapa.label}
+                </div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                  {etapa.sublabel}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Modal Rápido: Gerar Ordem de Serviço na Manutenção */}
+      {osModalAberta && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-fadeIn">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden animate-scaleIn">
+            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-sky-50 dark:bg-sky-950/40">
+              <div className="flex items-center space-x-2.5">
+                <div className="p-2 rounded-xl bg-sky-600 text-white shadow-sm">
+                  <Wrench className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                    Abrir Ordem de Serviço (Manutenção)
+                  </h3>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                    Vincular desvio da {activeRecord.numRegistro} diretamente à equipe mecânica/elétrica
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOsModalAberta(false)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs font-bold p-1.5"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleGerarOs} className="p-5 space-y-4 text-xs">
+              {feedbackOs && (
+                <div className={`p-3 rounded-xl flex items-center gap-2 ${
+                  feedbackOs.tipo === 'sucesso' 
+                    ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800' 
+                    : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                }`}>
+                  {feedbackOs.tipo === 'sucesso' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
+                  <span>{feedbackOs.texto}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Equipamento / Máquina / Local *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ex: Moega 03, Elevador de Canecas 02, Balança..."
+                  value={equipamentoOs}
+                  onChange={e => setEquipamentoOs(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-sky-500 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Descrição da Falha Mecânica / Elétrica
+                </label>
+                <textarea
+                  rows={3}
+                  value={motivoOs}
+                  onChange={e => setMotivoOs(e.target.value)}
+                  placeholder="Detalhes para o mecânico/eletricista..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-sky-500 outline-none resize-y"
+                />
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-1 text-[11px] text-slate-500">
+                <div>Setor Responsável: <strong className="text-slate-700 dark:text-slate-300">{activeRecord.departamento}</strong></div>
+                <div>Prioridade Automática: <strong className="text-slate-700 dark:text-slate-300">{activeRecord.gravidade}</strong></div>
+                <div>Solicitante Registrado: <strong className="text-slate-700 dark:text-slate-300">{currentUserName}</strong></div>
+              </div>
+
+              <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setOsModalAberta(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isGerandoOs}
+                  className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold flex items-center space-x-1.5 shadow-md shadow-sky-600/20 disabled:opacity-50 cursor-pointer"
+                >
+                  <Wrench className="w-3.5 h-3.5" />
+                  <span>{isGerandoOs ? 'Criando O.S...' : 'Confirmar e Abrir O.S.'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+};

@@ -1,0 +1,399 @@
+// src/components/nc_ac2/components/NcAc2DossieModal.tsx
+// Dossiê Completo de Não Conformidade (Metodologia 8D / SGQ ISO 9001)
+// Visual corporativo e preparado para impressão / PDF oficial
+
+import React from 'react';
+import { 
+  X, 
+  Printer, 
+  ShieldCheck, 
+  Calendar, 
+  User, 
+  Building2, 
+  AlertTriangle, 
+  Wrench, 
+  GitFork, 
+  Target, 
+  CheckCircle2, 
+  Clock, 
+  FileText,
+  Layers,
+  ArrowRight
+} from 'lucide-react';
+import { NcAc2Record } from '../../../types/ncAc2Types';
+
+interface NcAc2DossieModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  record: NcAc2Record | null;
+  onNavigateTab?: (tab: 'visao_geral' | 'analises' | 'plano_5w2h' | 'lista_mestre' | 'sugestoes' | 'log') => void;
+}
+
+export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
+  isOpen,
+  onClose,
+  record,
+  onNavigateTab
+}) => {
+  if (!isOpen || !record) return null;
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const totalPlanos = record.planos5W2H?.length || 0;
+  const concluidosPlanos = record.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-xs animate-fadeIn overflow-y-auto">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-5xl w-full my-6 overflow-hidden flex flex-col max-h-[92vh]">
+        
+        {/* Barra Superior de Ações (Oculta na Impressão) */}
+        <div className="px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950/80 print:hidden shrink-0">
+          <div className="flex items-center space-x-3">
+            <div className="p-2 rounded-xl bg-emerald-600 text-white shadow-sm">
+              <FileText className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <span>Dossiê da Ocorrência</span>
+                <span className="font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded text-xs border border-emerald-500/20">
+                  {record.numRegistro}
+                </span>
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Relatório Integrado SGQ (Abertura, 6M Ishikawa, 5W2H, Eficácia e Manutenção)
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center space-x-2">
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center space-x-1.5 transition shadow-sm cursor-pointer"
+              title="Imprimir ou Salvar como PDF"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Imprimir / PDF</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Conteúdo Imprimível do Dossiê */}
+        <div className="p-6 sm:p-8 space-y-6 overflow-y-auto text-slate-800 dark:text-slate-200 print:text-black print:p-0 print:space-y-4">
+          
+          {/* Cabeçalho Oficial do Relatório */}
+          <div className="border-b-2 border-slate-300 dark:border-slate-700 pb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div className="text-xs font-black tracking-widest text-emerald-600 dark:text-emerald-400 uppercase">
+                CAPRICORNIO COFFEES • SISTEMA DE GESTÃO DA QUALIDADE
+              </div>
+              <h1 className="text-xl sm:text-2xl font-black text-slate-950 dark:text-white mt-1">
+                {record.titulo || `Ocorrência ${record.numRegistro}`}
+              </h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Relatório 8D / Tratamento Sistemático de Não Conformidade
+              </p>
+            </div>
+
+            <div className="text-right sm:shrink-0 space-y-1">
+              <div className="font-mono font-black text-lg text-emerald-600 dark:text-emerald-400">
+                {record.numRegistro}
+              </div>
+              <div className="flex items-center justify-end gap-1.5 text-xs">
+                <span className="font-semibold text-slate-500">Status:</span>
+                <span className="font-bold uppercase px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px]">
+                  {record.status || 'ABERTA'}
+                </span>
+              </div>
+              <div className="text-[11px] text-slate-400">
+                Abertura: {record.dataAbertura ? record.dataAbertura.split('-').reverse().join('/') : '-'}
+              </div>
+            </div>
+          </div>
+
+          {/* Dados Gerais de Identificação */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs">
+            <div>
+              <span className="text-slate-400 block text-[10px] font-bold uppercase">Tipo</span>
+              <span className="font-bold text-slate-900 dark:text-white">{record.tipo}</span>
+            </div>
+            <div>
+              <span className="text-slate-400 block text-[10px] font-bold uppercase">Setor / Departamento</span>
+              <span className="font-bold text-slate-900 dark:text-white">{record.departamento}</span>
+            </div>
+            <div>
+              <span className="text-slate-400 block text-[10px] font-bold uppercase">Gravidade</span>
+              <span className={`font-bold ${
+                record.gravidade === 'Crítica' ? 'text-rose-600' :
+                record.gravidade === 'Alta' ? 'text-orange-600' :
+                record.gravidade === 'Média' ? 'text-amber-600' : 'text-emerald-600'
+              }`}>
+                {record.gravidade}
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-400 block text-[10px] font-bold uppercase">Emitente</span>
+              <span className="font-bold text-slate-900 dark:text-white">{record.emitente}</span>
+            </div>
+          </div>
+
+          {/* D1 & D2: Descrição do Desvio & Contenção Imediata */}
+          <div className="space-y-4">
+            <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5">
+              <AlertTriangle className="w-4 h-4 text-amber-500" />
+              <span>D1 / D2 • Detalhamento do Desvio & Ação Imediata</span>
+            </h3>
+
+            <div className="space-y-3 text-xs">
+              <div className="p-3.5 rounded-xl bg-amber-500/5 border border-amber-500/20">
+                <span className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                  Descrição Clara da Ocorrência:
+                </span>
+                <p className="text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-wrap">
+                  {record.descricaoDesvio}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
+                  <span className="text-slate-400 block text-[10px] font-bold uppercase">Onde Ocorreu</span>
+                  <span className="font-semibold">{record.onde || 'Não especificado'}</span>
+                </div>
+                <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
+                  <span className="text-slate-400 block text-[10px] font-bold uppercase">Quando Ocorreu</span>
+                  <span className="font-semibold">{record.quando || record.dataAbertura}</span>
+                </div>
+                <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
+                  <span className="text-slate-400 block text-[10px] font-bold uppercase">Lote / Quantidade</span>
+                  <span className="font-semibold">{record.quantidadeLoteAfetado || 'Não aplicável'}</span>
+                </div>
+              </div>
+
+              {record.acaoImediataContencao && (
+                <div className="p-3.5 rounded-xl bg-blue-500/5 border border-blue-500/20">
+                  <span className="font-bold text-blue-700 dark:text-blue-300 block mb-1">
+                    Ação Imediata de Contenção Adotada:
+                  </span>
+                  <p className="text-slate-800 dark:text-slate-200 leading-relaxed">
+                    {record.acaoImediataContencao}
+                  </p>
+                </div>
+              )}
+
+              {record.evidenciasAnexo && (
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <strong>Evidências / Anexos:</strong> {record.evidenciasAnexo}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* D3 & D4: Causa Raiz (Ishikawa 6M) */}
+          <div className="space-y-4">
+            <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5">
+              <GitFork className="w-4 h-4 text-indigo-500" />
+              <span>D3 / D4 • Análise de Causa Raiz (Método 6M Ishikawa)</span>
+            </h3>
+
+            <div className="p-4 rounded-xl bg-indigo-500/5 border border-indigo-500/20 text-xs space-y-3">
+              <div>
+                <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 block">
+                  Causa Raiz Conclusiva Identificada:
+                </span>
+                <p className="text-sm font-black text-slate-900 dark:text-white mt-1">
+                  {record.ishikawa?.causaRaizConclusiva || 'Em fase de investigação e análise pelos responsáveis.'}
+                </p>
+                {record.ishikawa?.categoriaPrincipal && (
+                  <span className="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-mono">
+                    Categoria: {record.ishikawa.categoriaPrincipal}
+                  </span>
+                )}
+              </div>
+
+              {/* Grid 6M */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-2">
+                {[
+                  { name: 'Método', items: record.ishikawa?.metodo },
+                  { name: 'Máquina', items: record.ishikawa?.maquina },
+                  { name: 'Mão de Obra', items: record.ishikawa?.maoDeObra },
+                  { name: 'Material', items: record.ishikawa?.material },
+                  { name: 'Medição', items: record.ishikawa?.medicao },
+                  { name: 'Meio Ambiente', items: record.ishikawa?.meioAmbiente }
+                ].map(cat => (
+                  <div key={cat.name} className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    <span className="font-bold text-[10px] text-slate-500 block uppercase mb-1">
+                      {cat.name}
+                    </span>
+                    {cat.items && cat.items.length > 0 ? (
+                      <ul className="list-disc list-inside space-y-0.5 text-[11px] text-slate-700 dark:text-slate-300">
+                        {cat.items.map((it, idx) => (
+                          <li key={idx} className="line-clamp-2">{it}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <span className="text-[10px] text-slate-400 italic">Nenhum fator apontado</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Vínculo com Manutenção (O.S.) */}
+          {record.osVinculadaNumero && (
+            <div className="p-3.5 rounded-xl bg-sky-500/10 border border-sky-500/30 flex items-center justify-between text-xs">
+              <div className="flex items-center space-x-2.5">
+                <Wrench className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                <div>
+                  <span className="font-bold text-sky-900 dark:text-sky-200">
+                    Ordem de Serviço de Manutenção Vinculada:
+                  </span>
+                  <span className="font-mono font-black ml-1.5 text-sky-700 dark:text-sky-300">
+                    {record.osVinculadaNumero}
+                  </span>
+                </div>
+              </div>
+              <span className="text-[10px] text-sky-600 dark:text-sky-400 font-bold uppercase bg-sky-500/20 px-2 py-0.5 rounded">
+                Módulo Manutenção Conectado
+              </span>
+            </div>
+          )}
+
+          {/* D5 & D6: Plano de Ação 5W2H */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-1.5">
+              <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
+                <Target className="w-4 h-4 text-emerald-500" />
+                <span>D5 / D6 • Plano de Ação 5W2H ({concluidosPlanos}/{totalPlanos} Concluídas)</span>
+              </h3>
+            </div>
+
+            {record.planos5W2H && record.planos5W2H.length > 0 ? (
+              <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold text-[10px] uppercase">
+                      <th className="py-2.5 px-3">O quê (What)</th>
+                      <th className="py-2.5 px-3">Por quê (Why)</th>
+                      <th className="py-2.5 px-3">Quem (Who)</th>
+                      <th className="py-2.5 px-3">Prazo (When)</th>
+                      <th className="py-2.5 px-3 text-center">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {record.planos5W2H.map((item, idx) => (
+                      <tr key={item.id || idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/30">
+                        <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-white max-w-[200px]">
+                          {item.what}
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 max-w-[200px]">
+                          {item.why}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap font-medium">
+                          {item.who}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap font-mono text-[11px]">
+                          {item.whenDeadline ? item.whenDeadline.split('-').reverse().join('/') : '-'}
+                        </td>
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            item.status === 'Concluído' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300' :
+                            item.status === 'Em Andamento' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
+                            'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                          }`}>
+                            {item.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/30 text-center text-xs text-slate-400 italic">
+                Nenhuma ação 5W2H registrada ainda para esta ocorrência.
+              </div>
+            )}
+          </div>
+
+          {/* D7 & D8: Validação de Eficácia & Encerramento */}
+          <div className="space-y-4">
+            <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5">
+              <CheckCircle2 className="w-4 h-4 text-teal-500" />
+              <span>D7 / D8 • Verificação de Eficácia & Encerramento</span>
+            </h3>
+
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center space-x-2">
+                  <span className="font-semibold text-slate-500">Resultado da Eficácia:</span>
+                  <span className={`px-2.5 py-1 rounded-full font-bold text-xs uppercase ${
+                    record.eficacia?.status === 'Eficaz' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' :
+                    record.eficacia?.status === 'Ineficaz' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300' :
+                    'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                  }`}>
+                    {record.eficacia?.status || 'Pendente'}
+                  </span>
+                </div>
+                {record.eficacia?.responsavel && (
+                  <div className="text-slate-400 text-[11px]">
+                    Validado por: <strong>{record.eficacia.responsavel}</strong>
+                  </div>
+                )}
+              </div>
+
+              {record.eficacia?.parecer ? (
+                <div className="pt-2">
+                  <span className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                    Parecer Técnico da Qualidade:
+                  </span>
+                  <p className="text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-wrap">
+                    {record.eficacia.parecer}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-slate-400 italic text-[11px]">
+                  A verificação de eficácia será realizada após a conclusão e maturação das ações do plano 5W2H.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Rodapé de Assinaturas (Visual Corporativo) */}
+          <div className="pt-8 border-t border-slate-200 dark:border-slate-800 grid grid-cols-2 sm:grid-cols-3 gap-6 text-center text-xs">
+            <div className="space-y-1">
+              <div className="border-b border-slate-400 dark:border-slate-600 pb-8"></div>
+              <span className="font-bold block text-slate-800 dark:text-slate-200">{record.emitente}</span>
+              <span className="text-[10px] text-slate-400">Emissor / Responsável Inicial</span>
+            </div>
+            <div className="space-y-1">
+              <div className="border-b border-slate-400 dark:border-slate-600 pb-8"></div>
+              <span className="font-bold block text-slate-800 dark:text-slate-200">
+                {record.disposicaoResponsavel || record.responsavelInicial || 'Gestor do Setor'}
+              </span>
+              <span className="text-[10px] text-slate-400">Gestor do Setor Responsável</span>
+            </div>
+            <div className="space-y-1 col-span-2 sm:col-span-1">
+              <div className="border-b border-slate-400 dark:border-slate-600 pb-8"></div>
+              <span className="font-bold block text-slate-800 dark:text-slate-200">
+                {record.eficacia?.responsavel || 'Garantia da Qualidade'}
+              </span>
+              <span className="text-[10px] text-slate-400">Garantia da Qualidade / SGQ</span>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+    </div>
+  );
+};
