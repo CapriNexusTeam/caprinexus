@@ -33,7 +33,8 @@ import {
   NcAc2Origin,
   NcAc2Disposicao,
   NcAc2Setor,
-  NcAc2NotificacaoItem
+  NcAc2NotificacaoItem,
+  NcAc2FmeaItem
 } from '../../../types/ncAc2Types';
 import { 
   loadStoredNcAc2Setores, 
@@ -199,73 +200,105 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         quantidade.trim() ? `Qtd: ${quantidade.trim()}` : null
       ].filter(Boolean).join(' | ');
 
-      const newRecord: NcAc2Record = {
-        id,
-        numRegistro,
-        titulo: titulo.trim() || `Não Conformidade ${numRegistro}`,
-        tipo,
-        dataAbertura: hojeStr,
-        emitente: currentUserName,
-        departamento: departamento || setorAtual?.nome || 'Produção',
-        origem,
-        origemEmpresa: origemEmpresa.trim() || undefined,
-        gravidade,
-        descricaoDesvio: (descricaoDesvio.trim() || titulo.trim()),
-        onde: localEspecifico.trim() || (maquinaSelecionada ? `${maquinaSelecionada.tag} - ${maquinaSelecionada.description}` : undefined),
-        localEspecifico: localEspecifico.trim() || undefined,
-        quando: `${hojeStr} às ${agoraStr}`,
-        quantidadeLoteAfetado: loteQtdStr || undefined,
-        lote: lote.trim() || undefined,
-        quantidade: quantidade.trim() || undefined,
-        acaoImediataContencao: acaoImediataTexto,
-        responsavelInicial: responsavelInicial.trim() || currentUserName,
-        evidenciasAnexo: evidenciasAnexo.trim() || undefined,
-        prazoInicial: prazoInicial || undefined,
-        disposicao,
-        disposicaoOutros: disposicao === 'Outro' ? disposicaoDescricaoOutro.trim() : undefined,
-        disposicaoDescricaoOutro: disposicao === 'Outro' ? disposicaoDescricaoOutro.trim() : undefined,
-        disposicaoResponsavel: responsavelInicial.trim() || currentUserName,
-        disposicaoData: hojeStr,
-        
-        // Vínculo Patrimonial de Máquina
-        envolveMaquina,
-        equipamentoId: maquinaSelecionada?.id,
-        equipamentoTag: maquinaSelecionada?.tag,
-        equipamentoNome: maquinaSelecionada?.description,
-        tipoFalhaMaquina: envolveMaquina ? tipoFalhaMaquina : undefined,
-        descricaoFalhaMaquina: envolveMaquina ? (descricaoFalhaMaquina.trim() || descricaoDesvio.trim()) : undefined,
+        // Herança inteligente dos dados da abertura para o 6M e FMEA
+        const causasIniciaisMaquina = (envolveMaquina && (maquinaSelecionada || descricaoFalhaMaquina))
+          ? [
+              maquinaSelecionada 
+                ? `Equipamento ${maquinaSelecionada.tag} (${maquinaSelecionada.description}) — Falha ${tipoFalhaMaquina}: ${descricaoFalhaMaquina || descricaoDesvio}`
+                : `Falha ${tipoFalhaMaquina}: ${descricaoFalhaMaquina || descricaoDesvio}`
+            ]
+          : [];
 
-        equipeEnvolvida: [
+        const causasIniciaisMaterial = (lote.trim() || origem === 'Inspeção de Recebimento')
+          ? [`Lote de material afetado: ${lote.trim() || 'Sob inspeção'} — ${descricaoDesvio}`]
+          : [];
+
+        const fmeaInicial: NcAc2FmeaItem[] = (envolveMaquina && maquinaSelecionada) ? [
           {
-            id: '1',
-            nome: currentUserName,
-            funcao: 'Emissor / Responsável Inicial',
-            departamento: departamento || 'Produção'
+            id: `fmea-${Date.now()}`,
+            processo: departamento || 'Produção',
+            modoFalha: `Falha ${tipoFalhaMaquina} no equipamento ${maquinaSelecionada.tag}`,
+            efeitoPotencial: descricaoDesvio || 'Desvio operacional identificado na abertura',
+            causaPotencial: descricaoFalhaMaquina || `Desvio mecânico/elétrico no equipamento ${maquinaSelecionada.tag}`,
+            controlesExistentes: 'Plano de manutenção preventiva e inspeção periódica',
+            severidade: gravidade === 'Crítica' ? 9 : gravidade === 'Alta' ? 8 : gravidade === 'Média' ? 6 : 4,
+            ocorrencia: 5,
+            deteccao: 4,
+            rpn: (gravidade === 'Crítica' ? 9 : gravidade === 'Alta' ? 8 : gravidade === 'Média' ? 6 : 4) * 5 * 4,
+            acaoRecomendada: 'Inspeção técnica detalhada e revisão das condições do equipamento',
+            responsavel: responsavelInicial.trim() || currentUserName,
+            prazo: prazoInicial || undefined,
+            status: 'Não Iniciado'
           }
-        ],
-        ishikawa: {
-          metodo: [],
-          maquina: [],
-          maoDeObra: [],
-          material: [],
-          medicao: [],
-          meioAmbiente: [],
-          causaRaizConclusiva: '',
-          categoriaPrincipal: undefined
-        },
-        fmea: [],
-        planos5W2H: [],
-        eficacia: {
-          status: 'Pendente',
-          parecer: undefined
-        },
-        status: 'ABERTA',
-        workflowStage: 'aberto',
-        statusGeral: 'Aberto',
-        criadoEm: nowIso,
-        atualizadoEm: nowIso,
-        criadoPor: currentUserName
-      };
+        ] : [];
+
+        const newRecord: NcAc2Record = {
+          id,
+          numRegistro,
+          titulo: titulo.trim() || `Não Conformidade ${numRegistro}`,
+          tipo,
+          dataAbertura: hojeStr,
+          emitente: currentUserName,
+          departamento: departamento || setorAtual?.nome || 'Produção',
+          origem,
+          origemEmpresa: origemEmpresa.trim() || undefined,
+          gravidade,
+          descricaoDesvio: (descricaoDesvio.trim() || titulo.trim()),
+          onde: localEspecifico.trim() || (maquinaSelecionada ? `${maquinaSelecionada.tag} - ${maquinaSelecionada.description}` : undefined),
+          localEspecifico: localEspecifico.trim() || undefined,
+          quando: `${hojeStr} às ${agoraStr}`,
+          quantidadeLoteAfetado: loteQtdStr || undefined,
+          lote: lote.trim() || undefined,
+          quantidade: quantidade.trim() || undefined,
+          acaoImediataContencao: acaoImediataTexto,
+          responsavelInicial: responsavelInicial.trim() || currentUserName,
+          evidenciasAnexo: evidenciasAnexo.trim() || undefined,
+          prazoInicial: prazoInicial || undefined,
+          disposicao,
+          disposicaoOutros: disposicao === 'Outro' ? disposicaoDescricaoOutro.trim() : undefined,
+          disposicaoDescricaoOutro: disposicao === 'Outro' ? disposicaoDescricaoOutro.trim() : undefined,
+          disposicaoResponsavel: responsavelInicial.trim() || currentUserName,
+          disposicaoData: hojeStr,
+          
+          // Vínculo Patrimonial de Máquina
+          envolveMaquina,
+          equipamentoId: maquinaSelecionada?.id,
+          equipamentoTag: maquinaSelecionada?.tag,
+          equipamentoNome: maquinaSelecionada?.description,
+          tipoFalhaMaquina: envolveMaquina ? tipoFalhaMaquina : undefined,
+          descricaoFalhaMaquina: envolveMaquina ? (descricaoFalhaMaquina.trim() || descricaoDesvio.trim()) : undefined,
+
+          equipeEnvolvida: [
+            {
+              id: '1',
+              nome: currentUserName,
+              funcao: 'Emissor / Responsável Inicial',
+              departamento: departamento || 'Produção'
+            }
+          ],
+          ishikawa: {
+            metodo: [],
+            maquina: causasIniciaisMaquina,
+            maoDeObra: [],
+            material: causasIniciaisMaterial,
+            medicao: [],
+            meioAmbiente: [],
+            causaRaizConclusiva: '',
+            categoriaPrincipal: causasIniciaisMaquina.length > 0 ? 'Máquina' : causasIniciaisMaterial.length > 0 ? 'Material' : undefined
+          },
+          fmea: fmeaInicial,
+          planos5W2H: [],
+          eficacia: {
+            status: 'Pendente',
+            parecer: undefined
+          },
+          status: 'ABERTA',
+          workflowStage: 'aberto',
+          statusGeral: 'Aberto',
+          criadoEm: nowIso,
+          atualizadoEm: nowIso,
+          criadoPor: currentUserName
+        };
 
       // Se marcou para gerar O.S. simultânea de manutenção
       let numeroOsGerada: string | undefined = undefined;

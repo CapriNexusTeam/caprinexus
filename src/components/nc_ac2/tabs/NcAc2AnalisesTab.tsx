@@ -360,6 +360,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
   // ---------------------------------------------------------------------------
   const [paretoSetorFilter, setParetoSetorFilter] = useState<string>('TODOS');
   const [paretoStatusFilter, setParetoStatusFilter] = useState<string>('TODOS');
+  const [paretoNcFilter, setParetoNcFilter] = useState<string>('TODAS');
   const [selectedParetoCategory, setSelectedParetoCategory] = useState<string | null>(null);
 
   const paretoData = useMemo(() => {
@@ -374,6 +375,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     };
 
     const filteredRecords = records.filter(r => {
+      if (paretoNcFilter !== 'TODAS' && r.id !== paretoNcFilter) return false;
       if (paretoSetorFilter !== 'TODOS' && r.departamento !== paretoSetorFilter) return false;
       if (paretoStatusFilter !== 'TODOS' && r.status !== paretoStatusFilter) return false;
       return true;
@@ -446,7 +448,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
         vital: pctAcumulado <= 80 || (pctAcumulado - pct < 80)
       };
     });
-  }, [records, paretoSetorFilter, paretoStatusFilter]);
+  }, [records, paretoSetorFilter, paretoStatusFilter, paretoNcFilter]);
 
   // NCs da categoria clicada no Pareto
   const registrosDaCategoriaPareto = useMemo(() => {
@@ -662,6 +664,54 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     onNavigateTab('plano_5w2h');
   };
 
+  // Pré-preencher FMEA a partir da Causa Raiz do 6M (Integração Direta)
+  const handleImportarCausaRaizParaFmea = () => {
+    if (!activeRecord) return;
+    const causaTexto = activeRecord.ishikawa?.causaRaizConclusiva || '';
+    if (!causaTexto) {
+      alert('Esta ocorrência ainda não possui Causa Raiz Conclusiva eleita no 6M Ishikawa.');
+      return;
+    }
+
+    setEditingFmeaId(null);
+    setFmeaProcesso(activeRecord.departamento || '');
+    setFmeaModoFalha(activeRecord.titulo || activeRecord.descricaoDesvio.slice(0, 50));
+    setFmeaEfeito(activeRecord.descricaoDesvio);
+    setFmeaCausa(causaTexto);
+    setFmeaControles(activeRecord.acaoImediataContencao || 'Controle operacional existente');
+    setFmeaSeveridade(activeRecord.gravidade === 'Crítica' ? 9 : activeRecord.gravidade === 'Alta' ? 8 : activeRecord.gravidade === 'Média' ? 6 : 4);
+    setFmeaOcorrencia(5);
+    setFmeaDeteccao(4);
+    setFmeaAcaoRecomendada(`Mitigar e eliminar a causa raiz investigada: ${causaTexto}`);
+    setFmeaResponsavel(activeRecord.responsavelInicial || currentUserName);
+    const prazoFuturo = new Date();
+    prazoFuturo.setDate(prazoFuturo.getDate() + 15);
+    setFmeaPrazo(prazoFuturo.toISOString().split('T')[0]);
+    setFmeaStatus('Não Iniciado');
+    setIsFmeaModalOpen(true);
+  };
+
+  // Pré-preencher FMEA a partir da falha de máquina registrada na Abertura
+  const handleImportarMaquinaParaFmea = () => {
+    if (!activeRecord || !activeRecord.envolveMaquina) return;
+    setEditingFmeaId(null);
+    setFmeaProcesso(activeRecord.departamento || 'Manutenção / Produção');
+    setFmeaModoFalha(`Falha ${activeRecord.tipoFalhaMaquina || 'Técnica'} no equipamento ${activeRecord.equipamentoTag || ''}`);
+    setFmeaEfeito(activeRecord.descricaoDesvio);
+    setFmeaCausa(activeRecord.descricaoFalhaMaquina || `Desvio mecânico/elétrico no equipamento ${activeRecord.equipamentoTag || ''}`);
+    setFmeaControles('Plano de manutenção preventiva e inspeção periódica');
+    setFmeaSeveridade(activeRecord.gravidade === 'Crítica' ? 9 : activeRecord.gravidade === 'Alta' ? 8 : activeRecord.gravidade === 'Média' ? 6 : 4);
+    setFmeaOcorrencia(5);
+    setFmeaDeteccao(4);
+    setFmeaAcaoRecomendada('Revisão técnica especializada e substituição preventiva de componentes');
+    setFmeaResponsavel(activeRecord.responsavelInicial || currentUserName);
+    const prazoFuturo = new Date();
+    prazoFuturo.setDate(prazoFuturo.getDate() + 15);
+    setFmeaPrazo(prazoFuturo.toISOString().split('T')[0]);
+    setFmeaStatus('Não Iniciado');
+    setIsFmeaModalOpen(true);
+  };
+
   return (
     <div className="space-y-6">
       
@@ -673,7 +723,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
           <button
             type="button"
             onClick={() => setCurrentView('6M')}
-            className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+            className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               currentView === '6M'
                 ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -686,7 +736,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
           <button
             type="button"
             onClick={() => setCurrentView('PARETO')}
-            className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+            className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               currentView === 'PARETO'
                 ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -699,7 +749,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
           <button
             type="button"
             onClick={() => setCurrentView('FMEA')}
-            className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+            className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               currentView === 'FMEA'
                 ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -710,30 +760,45 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
           </button>
         </div>
 
-        {/* Seletor de NC Ativa (Para 6M e FMEA) */}
-        {currentView !== 'PARETO' && (
-          <div className="flex items-center space-x-3">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
-              Ocorrência em Análise:
-            </span>
-            <select
-              value={activeRecord?.id || ''}
-              onChange={(e) => onSelectRecord(e.target.value)}
-              disabled={records.length === 0}
-              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-xs font-bold focus:ring-2 focus:ring-emerald-500 outline-none max-w-[280px] sm:max-w-md truncate disabled:opacity-60"
-            >
-              {records.length === 0 ? (
-                <option value="">Nenhuma ocorrência cadastrada</option>
-              ) : (
-                records.map(rec => (
+        {/* Seletor de Ocorrência Integrado para as 3 Ferramentas */}
+        <div className="flex items-center space-x-2.5">
+          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap flex items-center gap-1.5">
+            <Filter className="w-3.5 h-3.5 text-emerald-500" />
+            <span>{currentView === 'PARETO' ? 'Filtro de Ocorrência:' : 'Ocorrência em Análise:'}</span>
+          </span>
+          <select
+            value={currentView === 'PARETO' ? paretoNcFilter : (activeRecord?.id || '')}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (currentView === 'PARETO') {
+                setParetoNcFilter(val);
+                if (val !== 'TODAS') {
+                  onSelectRecord(val);
+                }
+              } else {
+                onSelectRecord(val);
+                setParetoNcFilter(val);
+              }
+            }}
+            disabled={records.length === 0}
+            className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-xs font-bold focus:ring-2 focus:ring-emerald-500 outline-none max-w-[280px] sm:max-w-md truncate disabled:opacity-60 cursor-pointer shadow-xs"
+          >
+            {records.length === 0 ? (
+              <option value="">Nenhuma ocorrência cadastrada</option>
+            ) : (
+              <>
+                {currentView === 'PARETO' && (
+                  <option value="TODAS">🌐 Todas as Ocorrências (Consolidado Geral)</option>
+                )}
+                {records.map(rec => (
                   <option key={rec.id} value={rec.id}>
                     {rec.numRegistro} - {rec.titulo || rec.descricaoDesvio.slice(0, 35)} ({rec.status || 'ABERTA'})
                   </option>
-                ))
-              )}
-            </select>
-          </div>
-        )}
+                ))}
+              </>
+            )}
+          </select>
+        </div>
       </div>
 
       {/* CARD INFORMATIVO DA NC ATIVA (Para 6M e FMEA) */}
@@ -1029,11 +1094,27 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
             {/* Filtros do Pareto */}
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center space-x-2">
+                <span className="text-xs text-slate-500 font-semibold">Ocorrência:</span>
+                <select
+                  value={paretoNcFilter}
+                  onChange={(e) => setParetoNcFilter(e.target.value)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none max-w-[210px] truncate cursor-pointer"
+                >
+                  <option value="TODAS">🌐 Todas (Consolidado)</option>
+                  {records.map(r => (
+                    <option key={r.id} value={r.id}>
+                      {r.numRegistro} - {r.titulo || r.descricaoDesvio.slice(0, 18)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center space-x-2">
                 <span className="text-xs text-slate-500">Setor:</span>
                 <select
                   value={paretoSetorFilter}
                   onChange={(e) => setParetoSetorFilter(e.target.value)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none"
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none cursor-pointer"
                 >
                   <option value="TODOS">Todos os Setores</option>
                   <option value="Qualidade">Qualidade</option>
@@ -1050,7 +1131,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                 <select
                   value={paretoStatusFilter}
                   onChange={(e) => setParetoStatusFilter(e.target.value)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none"
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none cursor-pointer"
                 >
                   <option value="TODOS">Todos os Status</option>
                   <option value="ABERTA">Abertas</option>
@@ -1063,6 +1144,30 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Banner Informativo do Escopo do Pareto */}
+          {paretoNcFilter !== 'TODAS' ? (
+            <div className="p-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-blue-800 dark:text-blue-300">
+              <span className="flex items-center gap-2 font-semibold">
+                <Filter className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                <span>
+                  Filtrando causas exclusivamente da ocorrência: <strong>{records.find(r => r.id === paretoNcFilter)?.numRegistro}</strong> — "{records.find(r => r.id === paretoNcFilter)?.titulo}"
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setParetoNcFilter('TODAS')}
+                className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0 self-end sm:self-auto"
+              >
+                Voltar para Visão Global (Todas) →
+              </button>
+            </div>
+          ) : (
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+              <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0">📊 Visão Consolidada:</span>
+              <span>O gráfico de Pareto analisa a frequência agregada de causas de todas as ocorrências industriais ({records.length} NCs). Alterne o filtro acima para isolar uma ocorrência individual.</span>
+            </div>
+          )}
 
           {/* Gráfico Recharts Interativo ou Mensagem de Estado Vazio */}
           {!paretoData.some(p => p.ocorrencias > 0) ? (
@@ -1368,14 +1473,40 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={handleOpenNewFmeaModal}
-              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-700 hover:to-amber-700 text-white text-xs font-bold flex items-center space-x-2 shadow-lg shadow-orange-600/20 transition-all"
-            >
-              <Plus className="w-4 h-4" />
-              <span>+ Adicionar Modo de Falha</span>
-            </button>
+            <div className="flex items-center gap-2 flex-wrap">
+              {activeRecord.ishikawa?.causaRaizConclusiva && (
+                <button
+                  type="button"
+                  onClick={handleImportarCausaRaizParaFmea}
+                  className="px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center space-x-1.5 shadow-sm transition-all cursor-pointer"
+                  title="Importar a Causa Raiz conclusiva do 6M diretamente para uma nova linha do FMEA"
+                >
+                  <Sparkles className="w-4 h-4 text-amber-300" />
+                  <span>⚡ Importar do 6M</span>
+                </button>
+              )}
+
+              {activeRecord.envolveMaquina && activeRecord.equipamentoTag && (
+                <button
+                  type="button"
+                  onClick={handleImportarMaquinaParaFmea}
+                  className="px-3.5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold flex items-center space-x-1.5 shadow-sm transition-all cursor-pointer"
+                  title="Importar os dados de equipamento e falha da abertura para uma nova linha do FMEA"
+                >
+                  <Wrench className="w-4 h-4 text-sky-200" />
+                  <span>⚙️ Falha de Máquina</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleOpenNewFmeaModal}
+                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-700 hover:to-amber-700 text-white text-xs font-bold flex items-center space-x-2 shadow-lg shadow-orange-600/20 transition-all cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>+ Adicionar Modo de Falha</span>
+              </button>
+            </div>
           </div>
 
           {/* Tabela Interativa de FMEA Ordenada por Maior NPR */}
@@ -1403,8 +1534,41 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {fmeaList.length === 0 ? (
                     <tr>
-                      <td colSpan={14} className="py-8 text-center text-slate-400 italic">
-                        Nenhum modo de falha cadastrado para esta ocorrência. Clique em "+ Adicionar Modo de Falha".
+                      <td colSpan={14} className="py-10 text-center">
+                        <div className="max-w-md mx-auto space-y-3">
+                          <p className="text-slate-500 dark:text-slate-400 text-xs italic">
+                            Nenhum modo de falha cadastrado para a ocorrência <strong>{activeRecord.numRegistro}</strong>.
+                          </p>
+                          <div className="flex items-center justify-center gap-2 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={handleOpenNewFmeaModal}
+                              className="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold transition cursor-pointer"
+                            >
+                              + Adicionar Modo de Falha
+                            </button>
+                            {activeRecord.ishikawa?.causaRaizConclusiva && (
+                              <button
+                                type="button"
+                                onClick={handleImportarCausaRaizParaFmea}
+                                className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1"
+                              >
+                                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                                <span>Gerar do 6M</span>
+                              </button>
+                            )}
+                            {activeRecord.envolveMaquina && activeRecord.equipamentoTag && (
+                              <button
+                                type="button"
+                                onClick={handleImportarMaquinaParaFmea}
+                                className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1"
+                              >
+                                <Wrench className="w-3.5 h-3.5 text-sky-200" />
+                                <span>Gerar da Máquina ({activeRecord.equipamentoTag})</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
                       </td>
                     </tr>
                   ) : (
