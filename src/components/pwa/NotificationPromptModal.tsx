@@ -15,23 +15,41 @@ export const NotificationPromptModal: React.FC<Props> = ({ userEmail }) => {
   const [insistenceCount, setInsistenceCount] = useState<number>(0);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
+  const isDismissedByUser = () => {
+    try {
+      if (typeof window === 'undefined') return false;
+      if (localStorage.getItem('talos_notification_prompt_dismissed') === 'true') return true;
+      const rawUser = localStorage.getItem('talos_auth_user');
+      if (rawUser) {
+        const u = JSON.parse(rawUser);
+        const ident = (u.username || u.email || '').toLowerCase().trim();
+        if (ident && localStorage.getItem(`talos_notification_prompt_dismissed_${ident}`) === 'true') {
+          return true;
+        }
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  };
+
   const checkStatus = () => {
     if (typeof window === 'undefined' || !('Notification' in window)) return;
     const current = Notification.permission;
     setPermissionState(current);
 
-    // Se já estiver permitido, encerra o modal definitivamente
-    if (current === 'granted') {
+    // Se já estiver permitido ou se o usuário já dispensou previamente, encerra o modal
+    if (current === 'granted' || isDismissedByUser()) {
       setShowModal(false);
       return;
     }
 
-    // Se não estiver permitido, exibe o modal
+    // Se não estiver permitido e não foi dispensado, exibe o modal
     setShowModal(true);
   };
 
   useEffect(() => {
-    // Apresenta o prompt logo após 1.5s do carregamento inicial
+    // Apresenta o prompt logo após 1.5s do carregamento inicial se não foi dispensado
     const initialTimer = setTimeout(() => {
       checkStatus();
     }, 1500);
@@ -42,14 +60,27 @@ export const NotificationPromptModal: React.FC<Props> = ({ userEmail }) => {
     };
   }, []);
 
-  const scheduleNextInsistence = (delayMs: number = 20000) => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission !== 'granted') {
-        setInsistenceCount(prev => prev + 1);
-        checkStatus();
+  const handleDismiss = (permanent: boolean = true) => {
+    setShowModal(false);
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (permanent) {
+      try {
+        localStorage.setItem('talos_notification_prompt_dismissed', 'true');
+        const rawUser = localStorage.getItem('talos_auth_user');
+        if (rawUser) {
+          const u = JSON.parse(rawUser);
+          const ident = (u.username || u.email || '').toLowerCase().trim();
+          if (ident) {
+            localStorage.setItem(`talos_notification_prompt_dismissed_${ident}`, 'true');
+          }
+        }
+      } catch (err) {
+        console.warn('Erro ao salvar dispensa de notificações:', err);
       }
-    }, delayMs);
+    }
   };
 
   const handleActivate = async () => {
@@ -67,26 +98,17 @@ export const NotificationPromptModal: React.FC<Props> = ({ userEmail }) => {
       if (granted) {
         setPermissionState('granted');
         setShowModal(false);
+        handleDismiss(true);
       } else {
         setPermissionState(Notification.permission);
-        if (Notification.permission !== 'granted') {
-          // Continua insistindo!
-          setShowModal(false);
-          scheduleNextInsistence(15000);
-        }
+        handleDismiss(true);
       }
     } finally {
       setIsRequesting(false);
     }
   };
 
-  const handleDismiss = () => {
-    setShowModal(false);
-    // Insiste novamente em 20 segundos se o usuário tentar ignorar
-    scheduleNextInsistence(20000);
-  };
-
-  if (!showModal || permissionState === 'granted') return null;
+  if (!showModal || permissionState === 'granted' || isDismissedByUser()) return null;
 
   return (
     <div className="fixed bottom-20 md:bottom-6 left-4 right-4 md:left-6 md:right-auto md:max-w-md z-[999] animate-reveal-down pointer-events-auto">
@@ -101,7 +123,7 @@ export const NotificationPromptModal: React.FC<Props> = ({ userEmail }) => {
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                  {insistenceCount > 0 ? 'Ação Obrigatória' : 'Importante'}
+                  {insistenceCount > 0 ? 'Ação Recomendada' : 'Importante'}
                 </span>
                 <span className="text-xs text-slate-400 font-medium">CAPRI NEXUS</span>
               </div>
@@ -113,9 +135,9 @@ export const NotificationPromptModal: React.FC<Props> = ({ userEmail }) => {
 
           <button
             type="button"
-            onClick={handleDismiss}
+            onClick={() => handleDismiss(true)}
             className="text-slate-400 hover:text-white p-1 rounded-lg transition-colors cursor-pointer"
-            title="Lembrar em breve"
+            title="Fechar e dispensar"
           >
             <X size={18} />
           </button>
@@ -134,7 +156,7 @@ export const NotificationPromptModal: React.FC<Props> = ({ userEmail }) => {
           </div>
         ) : (
           <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            As notificações são <strong>obrigatórias</strong> para você receber atualizações de O.S, chamados de manutenção e alertas da produção em tempo real.
+            As notificações permitem você receber atualizações de O.S, chamados de manutenção e alertas da produção em tempo real.
           </p>
         )}
 
@@ -142,22 +164,31 @@ export const NotificationPromptModal: React.FC<Props> = ({ userEmail }) => {
         <div className="flex items-center justify-between gap-2.5 pt-2 border-t border-slate-800/80">
           <button
             type="button"
-            onClick={handleDismiss}
+            onClick={() => handleDismiss(true)}
             disabled={isRequesting}
-            className="px-3 py-2 text-xs font-semibold text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+            className="px-3.5 py-2 text-xs font-semibold text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
           >
-            Lembrar em 20s
+            Dispensar
           </button>
 
           {permissionState === 'denied' ? (
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="px-4 py-2 text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl shadow-lg shadow-amber-500/20 flex items-center gap-1.5 transition-transform active:scale-95 cursor-pointer font-sans"
-            >
-              <span>Recarregar Página</span>
-              <ArrowRight size={14} />
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleDismiss(true)}
+                className="px-3 py-2 text-xs font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer"
+              >
+                Entendi, fechar
+              </button>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="px-4 py-2 text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl shadow-lg shadow-amber-500/20 flex items-center gap-1.5 transition-transform active:scale-95 cursor-pointer font-sans"
+              >
+                <span>Recarregar</span>
+                <ArrowRight size={14} />
+              </button>
+            </div>
           ) : (
             <button
               type="button"
@@ -166,7 +197,7 @@ export const NotificationPromptModal: React.FC<Props> = ({ userEmail }) => {
               className="px-5 py-2.5 text-xs sm:text-sm font-bold bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-400 text-slate-950 rounded-xl shadow-lg shadow-amber-500/25 flex items-center gap-2 transition-transform active:scale-95 cursor-pointer disabled:opacity-50"
             >
               <Bell size={16} />
-              <span>{isRequesting ? 'Solicitando...' : 'Ativar Notificações Agora'}</span>
+              <span>{isRequesting ? 'Solicitando...' : 'Ativar Notificações'}</span>
             </button>
           )}
         </div>

@@ -169,10 +169,13 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
         newModulePerms = [...modulePerms, action];
       }
 
-      return {
-        ...prev,
-        [module]: newModulePerms,
-      };
+      const next = { ...prev };
+      if (newModulePerms.length === 0) {
+        delete next[module];
+      } else {
+        next[module] = newModulePerms;
+      }
+      return next;
     });
   };
 
@@ -201,11 +204,15 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
       const modulePerms = prev[module] || [];
       const moduleActions = getModuleActions(module);
       const allActionIds = moduleActions.map((a) => a.id);
-      if (modulePerms.length === allActionIds.length) {
-        return { ...prev, [module]: [] };
+      const isAnyActive = modulePerms.length > 0;
+      
+      const next = { ...prev };
+      if (isAnyActive) {
+        delete next[module];
       } else {
-        return { ...prev, [module]: allActionIds };
+        next[module] = allActionIds;
       }
+      return next;
     });
   };
 
