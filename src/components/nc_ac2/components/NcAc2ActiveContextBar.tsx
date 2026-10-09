@@ -26,7 +26,7 @@ import {
   AlertTriangle,
   ShieldCheck
 } from 'lucide-react';
-import { criarOsVinculadaNc } from '../../../services/ncAc2Data';
+import { criarOsVinculadaNc, isValidEvidenceUrl, formatEvidenceUrl } from '../../../services/ncAc2Data';
 
 interface NcAc2ActiveContextBarProps {
   records: NcAc2Record[];
@@ -54,6 +54,7 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isGerandoOs, setIsGerandoOs] = useState(false);
   const [osModalAberta, setOsModalAberta] = useState(false);
+  const [isFichaAberturaModalOpen, setIsFichaAberturaModalOpen] = useState(false);
   const [equipamentoOs, setEquipamentoOs] = useState('');
   const [motivoOs, setMotivoOs] = useState('');
   const [feedbackOs, setFeedbackOs] = useState<{ tipo: 'sucesso' | 'erro'; texto: string } | null>(null);
@@ -99,27 +100,22 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
   const eficaciaAvaliada = activeRecord.eficacia?.status === 'Eficaz' || activeRecord.eficacia?.status === 'Ineficaz';
   const isEncerrada = activeRecord.status === 'ENCERRADA' || activeRecord.workflowStage === 'encerrada';
 
-  // 5 Etapas Oficiais do Fluxo da Ocorrência (Item 2 do Requisito)
-  // Etapa 1 — Abertura da Ocorrência
-  // Etapa 2 — Análise
-  // Etapa 3 — Plano de Ação
-  // Etapa 4 — Encerramento
-  // Etapa 5 — Lista Mestre / Registro
+  // 5 Etapas Oficiais do Fluxo da Ocorrência (Amarradas e Clicáveis)
   const etapas = [
     {
       num: '1',
       id: 'abertura',
       label: 'Abertura da Ocorrência',
-      sublabel: activeRecord.dataAbertura ? activeRecord.dataAbertura.split('-').reverse().slice(0, 2).join('/') : 'Iniciada',
+      sublabel: activeRecord.dataAbertura ? `Ficha: ${activeRecord.dataAbertura.split('-').reverse().slice(0, 2).join('/')}` : 'Ficha Inicial',
       icon: Layers,
-      tab: 'lista_mestre' as NcAc2SubTab,
+      tab: 'abertura' as any,
       status: 'concluido' as const
     },
     {
       num: '2',
       id: 'analise',
-      label: 'Análise',
-      sublabel: temCausaRaiz ? 'Causa Raiz Concluída' : 'Em Investigação',
+      label: 'Análise de Causa',
+      sublabel: temCausaRaiz ? 'Causa Raiz 6M Concluída' : 'Investigar 6M / FMEA',
       icon: GitFork,
       tab: 'analises' as NcAc2SubTab,
       status: temCausaRaiz ? ('concluido' as const) : ('ativo' as const)
@@ -127,8 +123,8 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
     {
       num: '3',
       id: 'plano_de_acao',
-      label: 'Plano de Ação',
-      sublabel: temPlanos ? `${concluidosPlanos}/${totalPlanos} Ações 5W2H` : 'Sem Ações',
+      label: 'Plano de Ação 5W2H',
+      sublabel: temPlanos ? `${concluidosPlanos}/${totalPlanos} Ações 5W2H` : 'Criar Ações',
       icon: Target,
       tab: 'plano_5w2h' as NcAc2SubTab,
       status: planosTodosConcluidos ? ('concluido' as const) : temPlanos ? ('ativo' as const) : ('pendente' as const)
@@ -136,19 +132,19 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
     {
       num: '4',
       id: 'encerramento',
-      label: 'Encerramento',
-      sublabel: isEncerrada ? 'Encerrada' : eficaciaAvaliada ? 'Parecer Eficácia' : 'Validação',
+      label: 'Encerramento & Eficácia',
+      sublabel: isEncerrada ? 'Encerrada' : eficaciaAvaliada ? 'Parecer Eficaz' : 'Validar Eficácia',
       icon: CheckCircle2,
       tab: 'plano_5w2h' as NcAc2SubTab,
       status: isEncerrada ? ('concluido' as const) : eficaciaAvaliada ? ('ativo' as const) : ('pendente' as const)
     },
     {
       num: '5',
-      id: 'lista_mestre',
-      label: 'Lista Mestre / Registro',
-      sublabel: `${records.length} Ocorrências`,
+      id: 'dossie',
+      label: 'Dossiê 8D / Relatório',
+      sublabel: 'Visão Completa 8D',
       icon: FileText,
-      tab: 'lista_mestre' as NcAc2SubTab,
+      tab: 'dossie' as any,
       status: 'concluido' as const
     }
   ];
@@ -379,7 +375,23 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
               <button
                 key={etapa.id}
                 type="button"
-                onClick={() => onNavigateTab(etapa.tab)}
+                onClick={() => {
+                  if (etapa.id === 'abertura') {
+                    setIsFichaAberturaModalOpen(true);
+                  } else if (etapa.id === 'analise') {
+                    onNavigateTab('analises');
+                  } else if (etapa.id === 'plano_de_acao') {
+                    onNavigateTab('plano_5w2h');
+                  } else if (etapa.id === 'encerramento') {
+                    onNavigateTab('plano_5w2h');
+                    setTimeout(() => {
+                      const el = document.getElementById('secao-encerramento');
+                      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }, 150);
+                  } else if (etapa.id === 'dossie') {
+                    onOpenDossieModal(activeRecord);
+                  }
+                }}
                 className={`p-2.5 rounded-xl border text-left transition-all relative overflow-hidden group cursor-pointer ${
                   etapa.status === 'concluido'
                     ? 'bg-emerald-500/10 border-emerald-500/30 hover:bg-emerald-500/20'
@@ -503,6 +515,196 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal / Ficha de Abertura da Ocorrência Ativa (Etapa 1 do Fluxo) */}
+      {isFichaAberturaModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-xs animate-fadeIn overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-2xl w-full my-6 overflow-hidden animate-scaleIn flex flex-col max-h-[90vh]">
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-emerald-600/10 via-teal-600/5 to-transparent shrink-0">
+              <div className="flex items-center space-x-3">
+                <div className="p-2.5 rounded-xl bg-emerald-600 text-white shadow-md shadow-emerald-600/20">
+                  <Layers className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-black text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                      {activeRecord.numRegistro}
+                    </span>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Ficha de Abertura da Ocorrência
+                    </h3>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    Dados originais registrados na abertura (Etapa 1 do Fluxo SGQ)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsFichaAberturaModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 overflow-y-auto text-xs text-slate-700 dark:text-slate-300">
+              {/* Título e Gravidade */}
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] uppercase font-bold text-slate-400">Título do Desvio</span>
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                    activeRecord.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300' :
+                    activeRecord.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300' :
+                    activeRecord.gravidade === 'Média' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' :
+                    'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                  }`}>
+                    Gravidade {activeRecord.gravidade}
+                  </span>
+                </div>
+                <h4 className="font-bold text-sm text-slate-900 dark:text-white">
+                  {activeRecord.titulo || activeRecord.descricaoDesvio}
+                </h4>
+              </div>
+
+              {/* Informações Gerais */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                  <span className="text-[10px] text-slate-400 block font-semibold">Data Abertura</span>
+                  <strong className="text-slate-800 dark:text-slate-200 font-mono">
+                    {activeRecord.dataAbertura ? activeRecord.dataAbertura.split('-').reverse().join('/') : '-'}
+                  </strong>
+                </div>
+                <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                  <span className="text-[10px] text-slate-400 block font-semibold">Emitente</span>
+                  <strong className="text-slate-800 dark:text-slate-200 truncate block">
+                    {activeRecord.emitente}
+                  </strong>
+                </div>
+                <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                  <span className="text-[10px] text-slate-400 block font-semibold">Setor Responsável</span>
+                  <strong className="text-slate-800 dark:text-slate-200 truncate block">
+                    {activeRecord.departamento}
+                  </strong>
+                </div>
+                <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                  <span className="text-[10px] text-slate-400 block font-semibold">Local Específico</span>
+                  <strong className="text-slate-800 dark:text-slate-200 truncate block">
+                    {activeRecord.localEspecifico || activeRecord.onde || 'Não especificado'}
+                  </strong>
+                </div>
+                <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                  <span className="text-[10px] text-slate-400 block font-semibold">Origem da Falha</span>
+                  <strong className="text-slate-800 dark:text-slate-200 truncate block">
+                    {activeRecord.origem}
+                  </strong>
+                </div>
+                <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                  <span className="text-[10px] text-slate-400 block font-semibold">Status do Ciclo</span>
+                  <strong className="text-slate-800 dark:text-slate-200 truncate block uppercase">
+                    {activeRecord.status || 'ABERTA'}
+                  </strong>
+                </div>
+              </div>
+
+              {/* Descrição Detalhada */}
+              <div className="space-y-1">
+                <span className="font-bold text-slate-900 dark:text-white block">
+                  Descrição Completa do Desvio:
+                </span>
+                <p className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 text-slate-700 dark:text-slate-300 leading-relaxed">
+                  {activeRecord.descricaoDesvio}
+                </p>
+              </div>
+
+              {/* Ação Imediata de Contenção */}
+              <div className="space-y-1">
+                <span className="font-bold text-slate-900 dark:text-white block">
+                  Ação Imediata de Contenção (Bloqueio):
+                </span>
+                <p className="p-3 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/40 text-amber-900 dark:text-amber-200 leading-relaxed">
+                  {activeRecord.acaoImediataContencao || 'Nenhuma ação de contenção imediata registrada.'}
+                </p>
+              </div>
+
+              {/* Dados de Máquina ou Lote (se houver) */}
+              {(activeRecord.envolveMaquina || activeRecord.lote || activeRecord.quantidade) && (
+                <div className="p-3.5 rounded-xl bg-sky-50/60 dark:bg-sky-950/20 border border-sky-200/60 dark:border-sky-900/40 space-y-2">
+                  <span className="font-bold text-sky-900 dark:text-sky-300 block">
+                    Vínculos Específicos da Abertura:
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                    {activeRecord.envolveMaquina && (
+                      <div>
+                        ⚙️ <strong>Equipamento:</strong> {activeRecord.equipamentoTag} {activeRecord.equipamentoNome ? `(${activeRecord.equipamentoNome})` : ''} - Falha {activeRecord.tipoFalhaMaquina || 'Geral'}
+                      </div>
+                    )}
+                    {(activeRecord.lote || activeRecord.quantidade) && (
+                      <div>
+                        📦 <strong>Lote / Quantidade:</strong> {activeRecord.lote ? `Lote ${activeRecord.lote}` : ''} {activeRecord.quantidade ? `(Qtd: ${activeRecord.quantidade})` : ''}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Evidências / Anexos */}
+              {activeRecord.evidenciasAnexo && isValidEvidenceUrl(activeRecord.evidenciasAnexo) && (
+                <div>
+                  <span className="font-bold text-slate-900 dark:text-white block mb-1">
+                    Anexos / Evidências:
+                  </span>
+                  <a
+                    href={formatEvidenceUrl(activeRecord.evidenciasAnexo)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-bold hover:underline bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1.5 rounded-lg border border-emerald-300/40"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Visualizar Link de Evidências da Abertura</span>
+                  </a>
+                </div>
+              )}
+            </div>
+
+            {/* Rodapé com Ações de Continuidade do Fluxo */}
+            <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50 dark:bg-slate-950/60 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsFichaAberturaModalOpen(false);
+                  onOpenDossieModal(activeRecord);
+                }}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>Ver Dossiê 8D Completo</span>
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsFichaAberturaModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs cursor-pointer"
+                >
+                  Fechar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsFichaAberturaModalOpen(false);
+                    onNavigateTab('analises');
+                  }}
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/20 cursor-pointer"
+                >
+                  <span>Avançar para Etapa 2: Análise 6M</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

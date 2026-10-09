@@ -33,7 +33,8 @@ import {
   Layers,
   X,
   Building2,
-  Check
+  Check,
+  FileText
 } from 'lucide-react';
 import { addNcAc2Log } from '../../../services/ncAc2Data';
 
@@ -43,6 +44,7 @@ interface NcAc2Plano5W2HTabProps {
   onSelectRecord: (id: string) => void;
   onSaveRecord: (record: NcAc2Record) => void;
   onNavigateTab: (tab: 'visao_geral' | 'analises' | 'plano_5w2h' | 'lista_mestre' | 'sugestoes' | 'log') => void;
+  onOpenDossieModal?: (record: NcAc2Record) => void;
   currentUser?: {
     name?: string;
     email?: string;
@@ -56,6 +58,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
   onSelectRecord,
   onSaveRecord,
   onNavigateTab,
+  onOpenDossieModal,
   currentUser
 }) => {
   const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
@@ -883,11 +886,33 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
         </div>
       )}
 
+      {/* Botão de Conexão Rápida para a Etapa 4: Encerramento */}
+      {scopeFilter === 'nc_ativa' && (
+        <div className="flex flex-col sm:flex-row items-center justify-between p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs gap-3">
+          <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+            <span>
+              Ações 5W2H planejadas? O próximo passo do SGQ é a <strong>Verificação de Eficácia & Encerramento</strong>.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const el = document.getElementById('secao-encerramento');
+              if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer shrink-0"
+          >
+            <span>Ir para Etapa 4: Avaliar Eficácia ↓</span>
+          </button>
+        </div>
+      )}
+
       {/* ===================================================================== */}
       {/* BLOCO MANDATÓRIO: VERIFICAÇÃO DE EFICÁCIA (ITEM 11 DO PROMPT)         */}
       {/* ===================================================================== */}
       {scopeFilter === 'nc_ativa' && (
-        <div className="p-6 rounded-2xl bg-gradient-to-br from-emerald-500/10 via-teal-500/5 to-slate-100 dark:from-emerald-950/30 dark:via-slate-900 dark:to-slate-900 border border-emerald-500/40 shadow-lg space-y-5 animate-fadeIn">
+        <div id="secao-encerramento" className="p-6 rounded-2xl bg-gradient-to-br from-emerald-500/10 via-teal-500/5 to-slate-100 dark:from-emerald-950/30 dark:via-slate-900 dark:to-slate-900 border border-emerald-500/40 shadow-lg space-y-5 animate-fadeIn">
           
           <div className="border-b border-emerald-500/20 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center space-x-3">
@@ -995,10 +1020,22 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                 <button
                   type="button"
                   onClick={handleEncerrarPorEficacia}
-                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs flex items-center space-x-2 shadow-lg shadow-emerald-600/30 transition-all"
+                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs flex items-center space-x-2 shadow-lg shadow-emerald-600/30 transition-all cursor-pointer"
                 >
                   <ShieldCheck className="w-4 h-4" />
                   <span>Eficaz: Encerrar NC Definitivamente</span>
+                </button>
+              )}
+
+              {onOpenDossieModal && (activeRecord.status === 'ENCERRADA' || eficaciaStatus === 'Eficaz') && (
+                <button
+                  type="button"
+                  onClick={() => onOpenDossieModal(activeRecord)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs flex items-center space-x-1.5 transition cursor-pointer"
+                  title="Visualizar Dossiê Completo 8D da Não Conformidade"
+                >
+                  <FileText className="w-4 h-4 text-emerald-600" />
+                  <span>Ver Dossiê 8D</span>
                 </button>
               )}
             </div>

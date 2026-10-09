@@ -361,6 +361,10 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                 setActiveTab(tab as NcAc2SubTab);
                 resetModuleScroll();
               }}
+              onOpenDossieModal={(rec) => {
+                setDossieRecord(rec);
+                setIsDossieModalOpen(true);
+              }}
               currentUser={currentUser}
             />
           )}
@@ -427,6 +431,9 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
               currentUserName,
               novaNC.id
             );
+          }}
+          onNavigateAfterSave={(tab, recordId) => {
+            handleSelectRecord(recordId, tab);
           }}
           currentUser={currentUser}
           totalExistingRecords={records.length}

@@ -331,6 +331,97 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     }, 1200);
   };
 
+  // Sincronizar e auto-alimentar dados da Abertura para o 6M e FMEA
+  const handleSincronizarAberturaCom6M = () => {
+    if (!activeRecord) return;
+    const ishi = { ...ishikawaState };
+    let adicionou = false;
+
+    // 1. Braço Máquina
+    if (activeRecord.envolveMaquina && (activeRecord.equipamentoTag || activeRecord.descricaoFalhaMaquina)) {
+      const causaMaquina = `Falha em ${activeRecord.equipamentoTag || 'Equipamento'}: ${activeRecord.descricaoFalhaMaquina || activeRecord.tipoFalhaMaquina || 'Desvio mecânico/elétrico'}`;
+      if (!ishi.maquina.includes(causaMaquina)) {
+        ishi.maquina = [...ishi.maquina, causaMaquina];
+        adicionou = true;
+      }
+    }
+
+    // 2. Braço Material
+    if (activeRecord.lote || activeRecord.quantidade) {
+      const causaMaterial = `Material/Insumo sob suspeita: Lote ${activeRecord.lote || 'N/A'} ${activeRecord.quantidade ? `(Qtd: ${activeRecord.quantidade})` : ''}`;
+      if (!ishi.material.includes(causaMaterial)) {
+        ishi.material = [...ishi.material, causaMaterial];
+        adicionou = true;
+      }
+    }
+
+    // 3. Braço Método
+    if (activeRecord.acaoImediataContencao) {
+      const causaMetodo = `Revisão de método: Contenção imediata aplicada (${activeRecord.acaoImediataContencao})`;
+      if (!ishi.metodo.includes(causaMetodo)) {
+        ishi.metodo = [...ishi.metodo, causaMetodo];
+        adicionou = true;
+      }
+    }
+
+    // 4. Se não havia causa raiz conclusiva e temos falha de máquina ou material, sugerir
+    if (!ishi.causaRaizConclusiva) {
+      if (ishi.maquina.length > 0) {
+        ishi.categoriaPrincipal = 'Máquina';
+        ishi.causaRaizConclusiva = ishi.maquina[0];
+        adicionou = true;
+      } else if (ishi.material.length > 0) {
+        ishi.categoriaPrincipal = 'Material';
+        ishi.causaRaizConclusiva = ishi.material[0];
+        adicionou = true;
+      } else if (ishi.metodo.length > 0) {
+        ishi.categoriaPrincipal = 'Método';
+        ishi.causaRaizConclusiva = ishi.metodo[0];
+        adicionou = true;
+      }
+    }
+
+    // Também gera rascunho de FMEA se ainda não tiver itens
+    let updatedFmea = activeRecord.fmea || [];
+    if (updatedFmea.length === 0 && (activeRecord.envolveMaquina || ishi.causaRaizConclusiva)) {
+      const novoFmea: NcAc2FmeaItem = {
+        id: `fmea-auto-${Date.now()}`,
+        processo: activeRecord.departamento || 'Operação',
+        modoFalha: activeRecord.titulo || activeRecord.descricaoDesvio.slice(0, 45),
+        efeitoPotencial: activeRecord.descricaoDesvio,
+        causaPotencial: ishi.causaRaizConclusiva || (activeRecord.envolveMaquina ? `Falha em ${activeRecord.equipamentoTag}` : 'Desvio operacional'),
+        controlesExistentes: activeRecord.acaoImediataContencao || 'Controle operacional padrão',
+        severidade: activeRecord.gravidade === 'Crítica' ? 9 : activeRecord.gravidade === 'Alta' ? 8 : activeRecord.gravidade === 'Média' ? 6 : 4,
+        ocorrencia: 5,
+        deteccao: 4,
+        rpn: (activeRecord.gravidade === 'Crítica' ? 9 : activeRecord.gravidade === 'Alta' ? 8 : activeRecord.gravidade === 'Média' ? 6 : 4) * 5 * 4,
+        acaoRecomendada: 'Implementar barreira preventiva e plano de ação 5W2H',
+        responsavel: activeRecord.responsavelInicial || currentUserName,
+        prazo: activeRecord.prazoInicial || new Date(Date.now() + 15 * 86400000).toISOString().split('T')[0],
+        status: 'Não Iniciado'
+      };
+      updatedFmea = [novoFmea];
+      setFmeaList(updatedFmea);
+      adicionou = true;
+    }
+
+    setIshikawaState(ishi);
+
+    const updatedRecord: NcAc2Record = {
+      ...activeRecord,
+      ishikawa: ishi,
+      fmea: updatedFmea,
+      status: activeRecord.status === 'ABERTA' ? 'EM ANÁLISE' : activeRecord.status,
+      workflowStage: activeRecord.workflowStage === 'aberto' ? 'analise_causa' : activeRecord.workflowStage,
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+
+    onSaveRecord(updatedRecord);
+    setSaveSuccessMsg('Dados da Abertura sincronizados com sucesso no 6M e FMEA!');
+    setTimeout(() => setSaveSuccessMsg(null), 3500);
+  };
+
   // Gerar Ordem de Serviço da Causa de Máquina no 6M
   const handleGerarOsDeMaquina = async () => {
     if (!activeRecord) return;
@@ -867,6 +958,44 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
             </div>
           )}
 
+          {/* Banner Pedagógico de Amarracão do Fluxo SGQ */}
+          <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-slate-50 dark:to-slate-900 border border-emerald-500/30 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs shadow-xs">
+            <div className="flex items-center space-x-3">
+              <div className="p-2 rounded-xl bg-emerald-600 text-white shrink-0">
+                <GitFork className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                  <span>Fluxo Integrado da Ocorrência:</span>
+                  <span className="text-slate-400">1. Abertura</span>
+                  <ArrowRight className="w-3 h-3 text-slate-400 inline" />
+                  <span className="text-emerald-600 dark:text-emerald-400 font-extrabold bg-emerald-100 dark:bg-emerald-950/80 px-2 py-0.5 rounded">
+                    2. Análise 6M (Você está aqui)
+                  </span>
+                  <ArrowRight className="w-3 h-3 text-slate-400 inline" />
+                  <span className="text-slate-400">3. Plano 5W2H</span>
+                  <ArrowRight className="w-3 h-3 text-slate-400 inline" />
+                  <span className="text-slate-400">4. Encerramento</span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Preencha as causas ou clique no botão ao lado para herdar automaticamente máquina, lote e contenção cadastrados na abertura.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleSincronizarAberturaCom6M}
+                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                title="Puxar equipamento, lote e apontamentos da abertura para os braços do Ishikawa e FMEA"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                <span>Sincronizar Abertura no 6M</span>
+              </button>
+            </div>
+          </div>
+
           {/* Grid dos 6Ms */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {CATEGORIAS_6M.map(cat => {
@@ -1061,7 +1190,18 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                   title="Criar Ação 5W2H imediata vinculada a esta Causa Raiz"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>Criar Ação 5W2H da Causa</span>
+                  <span>Gerar Ação 5W2H da Causa</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+
+                {/* Botão de Navegação Direta para Etapa 3 */}
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('plano_5w2h')}
+                  className="px-4 py-2 rounded-xl border border-emerald-300 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer"
+                  title="Avançar diretamente para a Etapa 3: Plano de Ação 5W2H"
+                >
+                  <span>Ver Plano 5W2H</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
