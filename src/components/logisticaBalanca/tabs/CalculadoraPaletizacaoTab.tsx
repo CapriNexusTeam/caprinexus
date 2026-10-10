@@ -144,7 +144,7 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
 
   // Carga
   const [tipoSaca, setTipoSaca] = useState<30 | 60>(30);
-  const [quantidadeSacas, setQuantidadeSacas] = useState<number | ''>(400);
+  const [quantidadeSacas, setQuantidadeSacas] = useState<number | ''>(0);
 
   // Vácuo
   const [usarVacuo, setUsarVacuo] = useState(false);
@@ -191,13 +191,28 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
   const executarCalculo = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
 
-    const q = Number(quantidadeSacas);
-    if (!Number.isInteger(q) || q < 1) {
-      notify.error('Informe uma quantidade inteira de sacas maior que zero.');
+    const q = Number(quantidadeSacas) || 0;
+    const vQty = usarVacuo ? Number(quantidadeVacuo) || 0 : 0;
+
+    if (q < 0 || !Number.isInteger(q)) {
+      notify.error('Informe uma quantidade válida de sacas (zero ou número inteiro positivo).');
       return;
     }
 
-    const vQty = usarVacuo ? Number(quantidadeVacuo) || 0 : 0;
+    if (vQty < 0 || !Number.isInteger(vQty)) {
+      notify.error('Informe uma quantidade válida de caixas a vácuo (zero ou número inteiro positivo).');
+      return;
+    }
+
+    if (q === 0 && vQty === 0) {
+      if (usarVacuo) {
+        notify.error('Informe uma quantidade de caixas a vácuo ou sacas maior que zero.');
+      } else {
+        notify.error('Informe uma quantidade de sacas maior que zero ou marque a opção de caixas a vácuo.');
+      }
+      return;
+    }
+
     const vUnit = pesoVacuo;
     const vWeight = vQty * vUnit;
 
@@ -214,7 +229,7 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
     const lastLayer = last % per || per;
 
     const lastVacuum = Math.min(vQty, last);
-    const lastSacks = last - lastVacuum;
+    const lastSacks = Math.max(0, last - lastVacuum);
 
     const calcH = Math.max(calcularAltura(tipoSaca, layers, activeModel), lastVacuum ? 54 : 0);
 
@@ -286,11 +301,11 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
       `📄 *Contrato:* ${d.pedido}\n` +
       `🏢 *Cliente:* ${d.cliente}\n` +
       `🚛 *Veículo/Placa:* ${d.placa}\n\n` +
-      `☕ *Sacas:* ${d.q.toLocaleString('pt-BR')} de ${d.type} kg\n` +
+      (d.q > 0 ? `☕ *Sacas:* ${d.q.toLocaleString('pt-BR')} de ${d.type} kg\n` : '') +
       (d.vacuumQty ? `📦 *Caixas a Vácuo:* ${d.vacuumQty} de ${d.vacuumUnit} kg (${d.vacuumWeight.toLocaleString('pt-BR')} kg)\n` : '') +
       `🪵 *Paletização:* ${situation}\n` +
       `📐 *Último Palete:* ${d.layers} camada(s) · ${(d.h / 100).toFixed(2).replace('.', ',')} m\n` +
-      `⚖️ *Peso das Sacas:* ${d.sacksWeight.toLocaleString('pt-BR')} kg\n` +
+      (d.sacksWeight > 0 ? `⚖️ *Peso das Sacas:* ${d.sacksWeight.toLocaleString('pt-BR')} kg\n` : '') +
       (d.vacuumQty ? `📦 *Peso Vácuo:* ${d.vacuumWeight.toLocaleString('pt-BR')} kg\n` : '') +
       `🪵 *Peso Paletes:* ${d.palletWeight.toLocaleString('pt-BR')} kg (${d.total} × ${d.model.weight} kg)\n` +
       `✅ *PESO BRUTO TOTAL:* ${d.grossWeight.toLocaleString('pt-BR')} kg (${(d.grossWeight / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} t)\n\n` +
@@ -323,7 +338,7 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
     setCliente('');
     setPlaca('');
     setObservacoes('');
-    setQuantidadeSacas(400);
+    setQuantidadeSacas(0);
     setUsarVacuo(false);
     setQuantidadeVacuo(0);
     setResultadoAtivo(null);
@@ -647,11 +662,22 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
                   <div className="relative">
                     <input
                       type="number"
-                      min={1}
+                      min={0}
                       step={1}
                       value={quantidadeSacas}
-                      onChange={e => setQuantidadeSacas(e.target.value === '' ? '' : Math.max(1, parseInt(e.target.value) || 0))}
-                      placeholder="Ex.: 400"
+                      onFocus={e => {
+                        if (e.target.value === '0') e.target.select();
+                      }}
+                      onChange={e => {
+                        const val = e.target.value;
+                        if (val === '') {
+                          setQuantidadeSacas('');
+                        } else {
+                          const parsed = parseInt(val, 10);
+                          setQuantidadeSacas(isNaN(parsed) ? 0 : Math.max(0, parsed));
+                        }
+                      }}
+                      placeholder="0"
                       className="w-full text-lg font-black px-4 py-3 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-indigo-500"
                     />
                     <span className="absolute right-4 top-3.5 text-xs font-bold text-slate-400 uppercase">
@@ -675,10 +701,10 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
                   />
                   <div>
                     <b className="text-xs text-slate-800 dark:text-slate-200 block">
-                      Adicionar Caixas a Vácuo (Carga Mista)
+                      Adicionar Caixas a Vácuo (Carga Mista ou Apenas Vácuo)
                     </b>
                     <span className="text-[11px] text-slate-400 block">
-                      Cada caixa a vácuo (23,5 × 23,5 × 41 cm) ocupa uma posição no último palete.
+                      Cada caixa a vácuo (23,5 × 23,5 × 41 cm) ocupa uma posição no palete. Permite cálculo exclusivo de vácuo (com 0 sacas) ou carga mista.
                     </span>
                   </div>
                 </label>
@@ -721,10 +747,22 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
                       </label>
                       <input
                         type="number"
-                        min={1}
+                        min={0}
+                        step={1}
                         value={quantidadeVacuo}
-                        onChange={e => setQuantidadeVacuo(e.target.value === '' ? '' : parseInt(e.target.value) || 0)}
-                        placeholder="Ex.: 10"
+                        onFocus={e => {
+                          if (e.target.value === '0') e.target.select();
+                        }}
+                        onChange={e => {
+                          const val = e.target.value;
+                          if (val === '') {
+                            setQuantidadeVacuo('');
+                          } else {
+                            const parsed = parseInt(val, 10);
+                            setQuantidadeVacuo(isNaN(parsed) ? 0 : Math.max(0, parsed));
+                          }
+                        }}
+                        placeholder="0"
                         className="w-full px-3 py-2 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-800 text-xs font-bold"
                       />
                     </div>
@@ -856,7 +894,7 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
                     {resultadoAtivo.full}
                   </span>
                   <span className="text-xs text-slate-500 block">
-                    {resultadoAtivo.cap} sacas cada
+                    {resultadoAtivo.q === 0 ? `${resultadoAtivo.cap} caixas cada` : `${resultadoAtivo.cap} sacas cada`}
                   </span>
                 </div>
 
@@ -868,19 +906,25 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
                     {resultadoAtivo.last}
                   </span>
                   <span className="text-xs text-slate-500 block">
-                    {resultadoAtivo.vacuumQty ? `${resultadoAtivo.lastSacks} sacas + ${resultadoAtivo.lastVacuum} vácuo` : `sacas de ${resultadoAtivo.type} kg`}
+                    {resultadoAtivo.lastSacks === 0 && resultadoAtivo.lastVacuum > 0
+                      ? `${resultadoAtivo.lastVacuum} caixas a vácuo`
+                      : resultadoAtivo.vacuumQty
+                      ? `${resultadoAtivo.lastSacks} sacas + ${resultadoAtivo.lastVacuum} vácuo`
+                      : `sacas de ${resultadoAtivo.type} kg`}
                   </span>
                 </div>
 
                 <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-1">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                    Peso das Sacas
+                    {resultadoAtivo.q === 0 ? 'Peso do Vácuo' : 'Peso das Sacas'}
                   </span>
                   <span className="text-2xl font-black text-slate-900 dark:text-white block leading-none">
-                    {resultadoAtivo.sacksWeight.toLocaleString('pt-BR')}
+                    {resultadoAtivo.q === 0
+                      ? resultadoAtivo.vacuumWeight.toLocaleString('pt-BR')
+                      : resultadoAtivo.sacksWeight.toLocaleString('pt-BR')}
                   </span>
                   <span className="text-xs text-slate-500 block">
-                    kg de café
+                    {resultadoAtivo.q === 0 ? 'kg em caixas a vácuo' : 'kg de café'}
                   </span>
                 </div>
 
@@ -899,10 +943,14 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
 
               {/* Equação de Peso Balança */}
               <div className="p-4 rounded-2xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                <span>Sacas: <strong className="text-slate-900 dark:text-white">{resultadoAtivo.sacksWeight.toLocaleString('pt-BR')} kg</strong></span>
+                {resultadoAtivo.sacksWeight > 0 && (
+                  <>
+                    <span>Sacas: <strong className="text-slate-900 dark:text-white">{resultadoAtivo.sacksWeight.toLocaleString('pt-BR')} kg</strong></span>
+                    {resultadoAtivo.vacuumQty > 0 && <span className="text-slate-400">+</span>}
+                  </>
+                )}
                 {resultadoAtivo.vacuumQty > 0 && (
                   <>
-                    <span className="text-slate-400">+</span>
                     <span>Vácuo: <strong className="text-slate-900 dark:text-white">{resultadoAtivo.vacuumWeight.toLocaleString('pt-BR')} kg</strong></span>
                   </>
                 )}
