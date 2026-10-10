@@ -34,9 +34,13 @@ import {
   X,
   Building2,
   Check,
-  FileText
+  FileText,
+  Sparkles,
+  Box,
+  Cpu
 } from 'lucide-react';
 import { addNcAc2Log } from '../../../services/ncAc2Data';
+import { getOrigemBadge } from './NcAc2AnalisesTab';
 
 interface NcAc2Plano5W2HTabProps {
   records: NcAc2Record[];
@@ -210,7 +214,11 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
   const handleOpenNewActionModal = () => {
     setEditingActionId(null);
     setFormWhat('');
-    setFormWhy(activeRecord.ishikawa?.causaRaizConclusiva ? `Eliminar causa raiz: ${activeRecord.ishikawa.causaRaizConclusiva}` : '');
+    const causaRaizApurada = 
+      activeRecord.cincoPorques?.causaRaizFinal || 
+      activeRecord.ishikawa?.cincoPorques?.causaRaizFinal || 
+      activeRecord.ishikawa?.causaRaizConclusiva;
+    setFormWhy(causaRaizApurada ? `Eliminar causa raiz apurada: ${causaRaizApurada}` : '');
     setFormWhere(activeRecord.onde || 'Setor / Área Operacional');
     setFormWhenStart(hojeStr);
     const prazoFuturo = new Date();
@@ -505,129 +513,179 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
       </div>
 
       {/* PAINEL INFORMATIVO DA NC ATIVA */}
-      {scopeFilter === 'nc_ativa' && (
-        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
-            <div>
-              <div className="flex items-center space-x-2">
-                <span className="font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400">
-                  {activeRecord.numRegistro}
+      {scopeFilter === 'nc_ativa' && (() => {
+        const origemInfo = getOrigemBadge(activeRecord.origem);
+        const causaRaizApurada = 
+          activeRecord.cincoPorques?.causaRaizFinal || 
+          activeRecord.ishikawa?.cincoPorques?.causaRaizFinal || 
+          activeRecord.ishikawa?.causaRaizConclusiva;
+        const metodoOrigem = activeRecord.cincoPorques?.causaRaizFinal ? '5 Porquês' : (activeRecord.ishikawa?.categoriaPrincipal || '6M Ishikawa');
+
+        return (
+          <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                    {activeRecord.numRegistro}
+                  </span>
+                  <span className="text-slate-400">•</span>
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                    {activeRecord.titulo}
+                  </h4>
+
+                  {/* Badge da Origem da Ocorrência */}
+                  <span 
+                    className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold border flex items-center gap-1.5 ${origemInfo.bgColor} ${origemInfo.textColor} ${origemInfo.borderColor}`}
+                    title={origemInfo.desc}
+                  >
+                    <span>Origem:</span>
+                    <strong>{origemInfo.label}</strong>
+                  </span>
+
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                    activeRecord.status === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' :
+                    activeRecord.status === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300' :
+                    activeRecord.status === 'PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300' :
+                    activeRecord.status === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300' :
+                    activeRecord.status === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300' :
+                    'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  }`}>
+                    {activeRecord.status || 'ABERTA'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 line-clamp-2">
+                  <strong>Desvio:</strong> {activeRecord.descricaoDesvio}
+                </p>
+              </div>
+
+              {/* Badges de Contagem */}
+              <div className="flex flex-wrap items-center gap-2 text-xs shrink-0">
+                <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-300">
+                  Total: {contadoresNC.total}
                 </span>
-                <span className="text-slate-400">•</span>
-                <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                  {activeRecord.titulo}
-                </h4>
-                <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                  activeRecord.status === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' :
-                  activeRecord.status === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300' :
-                  activeRecord.status === 'PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300' :
-                  activeRecord.status === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300' :
-                  activeRecord.status === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300' :
-                  'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950/50 font-bold text-emerald-700 dark:text-emerald-300">
+                  Concluídas: {contadoresNC.concluidas}
+                </span>
+                <span className={`px-2.5 py-1 rounded-lg font-bold ${
+                  contadoresNC.atrasadas > 0 ? 'bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 animate-pulse' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
                 }`}>
-                  {activeRecord.status || 'ABERTA'}
+                  Atrasadas: {contadoresNC.atrasadas}
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-blue-100 dark:bg-blue-950/50 font-bold text-blue-700 dark:text-blue-300">
+                  Em Andamento: {contadoresNC.emAndamento}
                 </span>
               </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 line-clamp-1">
-                <strong>Desvio:</strong> {activeRecord.descricaoDesvio}
-              </p>
             </div>
 
-            {/* Badges de Contagem */}
-            <div className="flex items-center space-x-2 text-xs">
-              <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-300">
-                Total: {contadoresNC.total}
-              </span>
-              <span className="px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950/50 font-bold text-emerald-700 dark:text-emerald-300">
-                Concluídas: {contadoresNC.concluidas}
-              </span>
-              <span className={`px-2.5 py-1 rounded-lg font-bold ${
-                contadoresNC.atrasadas > 0 ? 'bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 animate-pulse' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
-              }`}>
-                Atrasadas: {contadoresNC.atrasadas}
-              </span>
-              <span className="px-2.5 py-1 rounded-lg bg-blue-100 dark:bg-blue-950/50 font-bold text-blue-700 dark:text-blue-300">
-                Em Andamento: {contadoresNC.emAndamento}
-              </span>
+            {/* Linha de Rastreabilidade Operacional */}
+            <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-slate-500">
+              {activeRecord.empresaOrigem && (
+                <span className="flex items-center gap-1 bg-slate-50 dark:bg-slate-800/60 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
+                  <Building2 className="w-3 h-3 text-indigo-500" />
+                  <span>Empresa: <strong>{activeRecord.empresaOrigem}</strong></span>
+                </span>
+              )}
+              {activeRecord.onde && (
+                <span className="flex items-center gap-1 bg-slate-50 dark:bg-slate-800/60 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
+                  <Target className="w-3 h-3 text-emerald-500" />
+                  <span>Local: <strong>{activeRecord.onde}</strong></span>
+                </span>
+              )}
+              {activeRecord.lote && (
+                <span className="flex items-center gap-1 bg-slate-50 dark:bg-slate-800/60 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
+                  <Box className="w-3 h-3 text-amber-500" />
+                  <span>Lote: <strong>{activeRecord.lote}</strong></span>
+                </span>
+              )}
+              {activeRecord.acaoImediataContencao && (
+                <span className="flex items-center gap-1 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 rounded text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                  <span>Contenção Imediata: <strong>{activeRecord.acaoImediataContencao}</strong></span>
+                </span>
+              )}
+            </div>
+
+            {/* CARD DO STATUS DA ANÁLISE DE CAUSA RAIZ */}
+            {causaRaizApurada ? (
+              <div className="p-3.5 rounded-xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div className="space-y-0.5">
+                  <span className="text-[10px] uppercase font-black text-purple-700 dark:text-purple-300 flex items-center gap-1">
+                    <Sparkles size={12} className="text-purple-600" /> Causa Raiz Homologada ({metodoOrigem})
+                  </span>
+                  <p className="font-extrabold text-slate-900 dark:text-slate-100 text-xs sm:text-sm">
+                    "{causaRaizApurada}"
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    O Plano 5W2H abaixo deve atacar diretamente a eliminação desta causa para impedir a reincidência.
+                  </p>
+                </div>
+                <div className="flex items-center space-x-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleOpenNewActionModal}
+                    className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-purple-600/20 transition cursor-pointer"
+                  >
+                    <Plus size={13} />
+                    <span>Criar Ação para esta Causa</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('analises')}
+                    className="px-3 py-2 rounded-xl border border-purple-300 dark:border-purple-700 hover:bg-purple-100 dark:hover:bg-purple-900/40 text-purple-700 dark:text-purple-300 font-semibold text-xs flex items-center gap-1 transition cursor-pointer"
+                  >
+                    <span>Revisar Causa Raiz</span>
+                    <ArrowRight size={12} />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div className="space-y-0.5">
+                  <span className="text-[10px] uppercase font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1">
+                    <Clock size={12} /> Investigação de Causa (Ishikawa / 5 Porquês) Pendente
+                  </span>
+                  <p className="text-slate-600 dark:text-slate-300">
+                    A causa raiz ainda não foi homologada. Recomendamos aplicar os 5 Porquês na aba de Análises para garantir uma ação corretiva eficaz.
+                  </p>
+                </div>
+                <div className="flex items-center space-x-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('analises')}
+                    className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center gap-1 shadow-sm transition cursor-pointer"
+                  >
+                    <span>Ir para Investigação (6M / 5 Porquês)</span>
+                    <ArrowRight size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenNewActionModal}
+                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold text-xs flex items-center gap-1 transition cursor-pointer"
+                  >
+                    <Plus size={13} />
+                    <span>Ação Imediata</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between text-xs text-slate-500 gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+              <span>Setor Responsável: <strong>{activeRecord.departamento}</strong></span>
+              <span>Gravidade: <strong>{activeRecord.gravidade}</strong></span>
+              <span>Orçamento Total Previsto: <strong>R$ {contadoresNC.custoTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></span>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('analises')}
+                className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline flex items-center space-x-1"
+              >
+                <span>Ver Matriz FMEA / Pareto</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
-
-          {/* CARD DO STATUS DA ANÁLISE DE CAUSA RAIZ */}
-          {activeRecord.ishikawa?.causaRaizConclusiva ? (
-            <div className="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-              <div className="space-y-0.5">
-                <span className="text-[10px] uppercase font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
-                  <CheckCircle2 size={12} /> Causa Raiz Conclusiva Identificada ({activeRecord.ishikawa.categoriaPrincipal || '6M'})
-                </span>
-                <p className="font-bold text-slate-800 dark:text-slate-200">
-                  "{activeRecord.ishikawa.causaRaizConclusiva}"
-                </p>
-              </div>
-              <div className="flex items-center space-x-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleOpenNewActionModal}
-                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1 shadow-sm transition cursor-pointer"
-                >
-                  <Plus size={13} />
-                  <span>Criar Ação para esta Causa</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab('analises')}
-                  className="px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 font-semibold text-xs flex items-center gap-1 transition cursor-pointer"
-                >
-                  <span>Revisar Análise 6M</span>
-                  <ArrowRight size={12} />
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-              <div className="space-y-0.5">
-                <span className="text-[10px] uppercase font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1">
-                  <Clock size={12} /> Investigação de Causa (6M) em Andamento
-                </span>
-                <p className="text-slate-600 dark:text-slate-300">
-                  A causa raiz ainda não foi concluída. Você pode registrar ações imediatas ou investigar o diagrama 6M.
-                </p>
-              </div>
-              <div className="flex items-center space-x-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab('analises')}
-                  className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center gap-1 shadow-sm transition cursor-pointer"
-                >
-                  <span>Ir para Análise 6M</span>
-                  <ArrowRight size={12} />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleOpenNewActionModal}
-                  className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold text-xs flex items-center gap-1 transition cursor-pointer"
-                >
-                  <Plus size={13} />
-                  <span>Ação Imediata</span>
-                </button>
-              </div>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between text-xs text-slate-500 gap-2 pt-1">
-            <span>Setor Responsável: <strong>{activeRecord.departamento}</strong></span>
-            <span>Gravidade: <strong>{activeRecord.gravidade}</strong></span>
-            <span>Orçamento Total Previsto: <strong>R$ {contadoresNC.custoTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></span>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('analises')}
-              className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline flex items-center space-x-1"
-            >
-              <span>Ver Matriz FMEA / Pareto</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* FILTROS E PESQUISA DAS AÇÕES */}
       <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row items-center justify-between gap-3 text-xs">

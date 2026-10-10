@@ -53,7 +53,20 @@ export interface NcAc2TeamMember {
   departamento: string;
 }
 
-// 1. ISHIKAWA (6Ms)
+// 1. ISHIKAWA (6Ms) & 5 PORQUÊS (ANÁLISE DE CAUSA RAIZ)
+export interface NcAc2CincoPorques {
+  causaInvestigada?: string;
+  categoriaInvestigada?: 'Método' | 'Máquina' | 'Mão de Obra' | 'Material' | 'Medição' | 'Meio Ambiente' | string;
+  p1: string; r1: string;
+  p2: string; r2: string;
+  p3: string; r3: string;
+  p4: string; r4: string;
+  p5: string; r5: string;
+  causaRaizFinal: string;
+  concluidoEm?: string;
+  responsavel?: string;
+}
+
 export interface NcAc2IshikawaData {
   metodo: string[];
   maquina: string[];
@@ -63,6 +76,7 @@ export interface NcAc2IshikawaData {
   meioAmbiente: string[];
   causaRaizConclusiva: string;
   categoriaPrincipal?: 'Método' | 'Máquina' | 'Mão de Obra' | 'Material' | 'Medição' | 'Meio Ambiente';
+  cincoPorques?: NcAc2CincoPorques;
 }
 
 // 2. FMEA
@@ -135,6 +149,7 @@ export interface NcAc2Record {
   departamento: NcAc2Department | string;
   origem: NcAc2Origin;
   origemEmpresa?: string;
+  empresaOrigem?: string;
   gravidade: NcAc2Severity;
 
   // Seção do Desvio
@@ -168,6 +183,7 @@ export interface NcAc2Record {
 
   // Sub-estruturas Integradas
   ishikawa: NcAc2IshikawaData;
+  cincoPorques?: NcAc2CincoPorques;
   fmea: NcAc2FmeaItem[];
   planos5W2H: NcAc2Plano5W2HItem[];
   eficacia: NcAc2EficaciaData;
@@ -217,7 +233,7 @@ export interface NcAc2Setor {
 }
 
 // Sub-visualizações internas
-export type NcAc2AnaliseView = '6M' | 'PARETO' | 'FMEA';
+export type NcAc2AnaliseView = '6M' | '5PORQUES' | 'PARETO' | 'FMEA';
 export type NcAc2ListaView = 'LISTA' | 'CARDS' | 'KANBAN';
 
 // Sugestões exclusivas da NCAC 2

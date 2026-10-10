@@ -200,18 +200,52 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         quantidade.trim() ? `Qtd: ${quantidade.trim()}` : null
       ].filter(Boolean).join(' | ');
 
-        // Herança inteligente dos dados da abertura para o 6M e FMEA
-        const causasIniciaisMaquina = (envolveMaquina && (maquinaSelecionada || descricaoFalhaMaquina))
-          ? [
-              maquinaSelecionada 
-                ? `Equipamento ${maquinaSelecionada.tag} (${maquinaSelecionada.description}) — Falha ${tipoFalhaMaquina}: ${descricaoFalhaMaquina || descricaoDesvio}`
-                : `Falha ${tipoFalhaMaquina}: ${descricaoFalhaMaquina || descricaoDesvio}`
-            ]
-          : [];
+        // Herança inteligente de TODAS as Origens e dados da Abertura para o 6M e FMEA
+        const causasIniciaisMetodo: string[] = [];
+        const causasIniciaisMaquina: string[] = [];
+        const causasIniciaisMaoDeObra: string[] = [];
+        const causasIniciaisMaterial: string[] = [];
+        const causasIniciaisMedicao: string[] = [];
+        const causasIniciaisMeioAmbiente: string[] = [];
 
-        const causasIniciaisMaterial = (lote.trim() || origem === 'Inspeção de Recebimento')
-          ? [`Lote de material afetado: ${lote.trim() || 'Sob inspeção'} — ${descricaoDesvio}`]
-          : [];
+        // 1. Se envolve máquina cadastrada
+        if (envolveMaquina && (maquinaSelecionada || descricaoFalhaMaquina)) {
+          causasIniciaisMaquina.push(
+            maquinaSelecionada 
+              ? `Equipamento ${maquinaSelecionada.tag} (${maquinaSelecionada.description}) — Falha ${tipoFalhaMaquina}: ${descricaoFalhaMaquina || descricaoDesvio}`
+              : `Falha ${tipoFalhaMaquina}: ${descricaoFalhaMaquina || descricaoDesvio}`
+          );
+        }
+
+        // 2. Mapeamento inteligente de acordo com a ORIGEM selecionada
+        const origemDesc = origemEmpresa.trim() ? `${origem} (${origemEmpresa.trim()})` : origem;
+
+        if (origem === 'Fornecedor' || origem === 'Matéria-prima' || origem === 'Insumo') {
+          const det = lote.trim() ? `Lote ${lote.trim()} (${quantidade.trim() || 'qtd não inf.'})` : 'Lote sob suspeita';
+          causasIniciaisMaterial.push(`Origem: ${origemDesc} — ${det}: ${descricaoDesvio}`);
+        } else if (lote.trim() || quantidade.trim()) {
+          causasIniciaisMaterial.push(`Lote/Material afetado: ${lote.trim() || 'N/A'} ${quantidade.trim() ? `(Qtd: ${quantidade.trim()})` : ''} — ${descricaoDesvio}`);
+        }
+
+        if (origem === 'Auditoria') {
+          causasIniciaisMetodo.push(`Origem: Auditoria — Desvio de conformidade em relação ao procedimento ou instrução de trabalho padrão`);
+        } else if (origem === 'Processo de produção' || origem === 'Interno') {
+          causasIniciaisMetodo.push(`Origem: ${origemDesc} — Possível desvio na execução de rotina operacional ou método de trabalho`);
+        }
+
+        if (origem === 'Cliente' || origem === 'Reclamação' || origem === 'Devolução') {
+          causasIniciaisMedicao.push(`Origem: ${origemDesc} — Falha na detecção interna durante a inspeção/conferência final pré-embarque`);
+          causasIniciaisMetodo.push(`Origem: ${origemDesc} — Revisão de especificação contratual e manuseio na expedição`);
+        }
+
+        if (origem === 'Empresa/Parceiro') {
+          causasIniciaisMetodo.push(`Origem: Parceria (${origemEmpresa.trim() || 'Parceiro'}) — Interface operacional e alinhamento de procedimentos conjuntos`);
+        }
+
+        // Se houver ação imediata de contenção, registra no Método
+        if (acaoImediataTexto) {
+          causasIniciaisMetodo.push(`Medida de Contenção Adotada na Abertura: ${acaoImediataTexto}`);
+        }
 
         const fmeaInicial: NcAc2FmeaItem[] = (envolveMaquina && maquinaSelecionada) ? [
           {
@@ -242,6 +276,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
           departamento: departamento || setorAtual?.nome || 'Produção',
           origem,
           origemEmpresa: origemEmpresa.trim() || undefined,
+          empresaOrigem: origemEmpresa.trim() || undefined,
           gravidade,
           descricaoDesvio: (descricaoDesvio.trim() || titulo.trim()),
           onde: localEspecifico.trim() || (maquinaSelecionada ? `${maquinaSelecionada.tag} - ${maquinaSelecionada.description}` : undefined),
@@ -277,14 +312,22 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
             }
           ],
           ishikawa: {
-            metodo: [],
+            metodo: causasIniciaisMetodo,
             maquina: causasIniciaisMaquina,
-            maoDeObra: [],
+            maoDeObra: causasIniciaisMaoDeObra,
             material: causasIniciaisMaterial,
-            medicao: [],
-            meioAmbiente: [],
+            medicao: causasIniciaisMedicao,
+            meioAmbiente: causasIniciaisMeioAmbiente,
             causaRaizConclusiva: '',
-            categoriaPrincipal: causasIniciaisMaquina.length > 0 ? 'Máquina' : causasIniciaisMaterial.length > 0 ? 'Material' : undefined
+            categoriaPrincipal: causasIniciaisMaquina.length > 0 ? 'Máquina' : causasIniciaisMaterial.length > 0 ? 'Material' : causasIniciaisMetodo.length > 0 ? 'Método' : causasIniciaisMedicao.length > 0 ? 'Medição' : undefined,
+            cincoPorques: {
+              p1: '', r1: '',
+              p2: '', r2: '',
+              p3: '', r3: '',
+              p4: '', r4: '',
+              p5: '', r5: '',
+              causaRaizFinal: ''
+            }
           },
           fmea: fmeaInicial,
           planos5W2H: [],

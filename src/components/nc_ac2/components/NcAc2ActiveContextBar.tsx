@@ -27,6 +27,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { criarOsVinculadaNc, isValidEvidenceUrl, formatEvidenceUrl } from '../../../services/ncAc2Data';
+import { getOrigemBadge } from '../tabs/NcAc2AnalisesTab';
 
 interface NcAc2ActiveContextBarProps {
   records: NcAc2Record[];
@@ -94,7 +95,11 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
   // Cálculos do Registro Ativo
   const totalPlanos = activeRecord.planos5W2H?.length || 0;
   const concluidosPlanos = activeRecord.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
-  const temCausaRaiz = Boolean(activeRecord.ishikawa?.causaRaizConclusiva);
+  const temCausaRaiz = Boolean(
+    activeRecord.cincoPorques?.causaRaizFinal || 
+    activeRecord.ishikawa?.cincoPorques?.causaRaizFinal || 
+    activeRecord.ishikawa?.causaRaizConclusiva
+  );
   const temPlanos = totalPlanos > 0;
   const planosTodosConcluidos = temPlanos && concluidosPlanos === totalPlanos;
   const eficaciaAvaliada = activeRecord.eficacia?.status === 'Eficaz' || activeRecord.eficacia?.status === 'Ineficaz';
@@ -115,7 +120,9 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
       num: '2',
       id: 'analise',
       label: 'Análise de Causa',
-      sublabel: temCausaRaiz ? 'Causa Raiz 6M Concluída' : 'Investigar 6M / FMEA',
+      sublabel: temCausaRaiz 
+        ? (activeRecord.cincoPorques?.causaRaizFinal ? 'Causa Raiz (5 Porquês)' : 'Causa Raiz 6M Concluída') 
+        : 'Investigar 6M / 5 Porquês',
       icon: GitFork,
       tab: 'analises' as NcAc2SubTab,
       status: temCausaRaiz ? ('concluido' as const) : ('ativo' as const)
@@ -252,6 +259,19 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
               <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
                 {activeRecord.departamento}
               </span>
+
+              {/* Badge de Origem com cor temática */}
+              {(() => {
+                const orig = getOrigemBadge(activeRecord.origem);
+                return (
+                  <span 
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${orig.bgColor} ${orig.textColor} ${orig.borderColor}`}
+                    title={orig.desc}
+                  >
+                    Origem: {orig.label}
+                  </span>
+                );
+              })()}
 
               <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
                 activeRecord.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300' :

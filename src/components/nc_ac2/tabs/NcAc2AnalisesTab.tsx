@@ -8,7 +8,8 @@ import {
   NcAc2FmeaItem, 
   NcAc2AnaliseView,
   NcAc2Plano5W2HItem,
-  NcAc2Department
+  NcAc2Department,
+  NcAc2CincoPorques
 } from '../../../types/ncAc2Types';
 import { 
   GitFork, 
@@ -38,7 +39,11 @@ import {
   X,
   Zap,
   Wrench,
-  Sparkles
+  Sparkles,
+  HelpCircle,
+  ArrowDown,
+  Play,
+  Lightbulb
 } from 'lucide-react';
 import { 
   ResponsiveContainer, 
@@ -128,6 +133,63 @@ const CATEGORIAS_6M: Array<{
   }
 ];
 
+// Helper visual para exibir com destaque as 10 origens cadastradas na abertura da NC
+export const getOrigemBadge = (origem?: string) => {
+  const norm = (origem || '').toLowerCase();
+  if (norm.includes('cliente') || norm.includes('reclamação') || norm.includes('reclamacao') || norm.includes('devolução') || norm.includes('devolucao')) {
+    return {
+      label: origem || 'Cliente / Externo',
+      bgColor: 'bg-purple-100 dark:bg-purple-950/80',
+      textColor: 'text-purple-800 dark:text-purple-300',
+      borderColor: 'border-purple-300 dark:border-purple-800',
+      desc: 'Desvio reportado pelo cliente ou em devolução/reclamação externa'
+    };
+  }
+  if (norm.includes('fornecedor') || norm.includes('matéria') || norm.includes('materia') || norm.includes('insumo')) {
+    return {
+      label: origem || 'Fornecedor / Insumo',
+      bgColor: 'bg-amber-100 dark:bg-amber-950/80',
+      textColor: 'text-amber-800 dark:text-amber-300',
+      borderColor: 'border-amber-300 dark:border-amber-800',
+      desc: 'Desvio originado em matéria-prima, grãos recebidos ou embalagens de fornecedor'
+    };
+  }
+  if (norm.includes('auditoria')) {
+    return {
+      label: 'Auditoria de Qualidade',
+      bgColor: 'bg-teal-100 dark:bg-teal-950/80',
+      textColor: 'text-teal-800 dark:text-teal-300',
+      borderColor: 'border-teal-300 dark:border-teal-800',
+      desc: 'Não conformidade procedimental detectada em inspeção ou auditoria SGQ'
+    };
+  }
+  if (norm.includes('processo')) {
+    return {
+      label: 'Processo de Produção',
+      bgColor: 'bg-emerald-100 dark:bg-emerald-950/80',
+      textColor: 'text-emerald-800 dark:text-emerald-300',
+      borderColor: 'border-emerald-300 dark:border-emerald-800',
+      desc: 'Desvio de parâmetros operacionais ou falha na linha produtiva'
+    };
+  }
+  if (norm.includes('empresa') || norm.includes('parceiro')) {
+    return {
+      label: origem || 'Empresa / Parceiro',
+      bgColor: 'bg-indigo-100 dark:bg-indigo-950/80',
+      textColor: 'text-indigo-800 dark:text-indigo-300',
+      borderColor: 'border-indigo-300 dark:border-indigo-800',
+      desc: 'Desvio em serviços terceirizados, logística parceira ou cooperados'
+    };
+  }
+  return {
+    label: origem || 'Interno (Operacional)',
+    bgColor: 'bg-slate-100 dark:bg-slate-800',
+    textColor: 'text-slate-800 dark:text-slate-300',
+    borderColor: 'border-slate-300 dark:border-slate-700',
+    desc: 'Desvio detectado internamente pelas equipes de chão de fábrica e armazém'
+  };
+};
+
 export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
   records,
   activeRecordId,
@@ -139,10 +201,10 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
 }) => {
   const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
 
-  // Sub-aba de análise ativa: '6M' | 'PARETO' | 'FMEA'
+  // Sub-aba de análise ativa: '6M' | '5PORQUES' | 'PARETO' | 'FMEA'
   const [currentView, setCurrentView] = useState<NcAc2AnaliseView>(initialView);
 
-  // Registro ativo para 6M e FMEA
+  // Registro ativo para 6M, 5 Porquês e FMEA
   const activeRecord = useMemo(() => {
     if (activeRecordId) {
       const found = records.find(r => r.id === activeRecordId);
@@ -187,6 +249,70 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
         meioAmbiente: activeRecord.ishikawa.meioAmbiente || [],
         causaRaizConclusiva: activeRecord.ishikawa.causaRaizConclusiva || '',
         categoriaPrincipal: activeRecord.ishikawa.categoriaPrincipal
+      });
+    }
+  }, [activeRecord?.id]);
+
+  // ---------------------------------------------------------------------------
+  // ESTADOS DOS 5 PORQUÊS (INVESTIGAÇÃO DE CAUSA RAIZ SISTÊMICA / SGQ)
+  // ---------------------------------------------------------------------------
+  const [cincoPorquesState, setCincoPorquesState] = useState<NcAc2CincoPorques>({
+    causaInvestigada: '',
+    categoriaInvestigada: undefined,
+    p1: 'Por que o desvio/defeito ocorreu imediatamente?',
+    r1: '',
+    p2: 'Por que ocorreu a causa identificada no 1º por quê?',
+    r2: '',
+    p3: 'Por que ocorreu a causa identificada no 2º por quê?',
+    r3: '',
+    p4: 'Por que os controles e inspeções não impediram isso?',
+    r4: '',
+    p5: 'Por que o processo ou sistema de gestão permitiu essa falha?',
+    r5: '',
+    causaRaizFinal: '',
+    concluidoEm: '',
+    responsavel: ''
+  });
+
+  useEffect(() => {
+    if (activeRecord?.cincoPorques || activeRecord?.ishikawa?.cincoPorques) {
+      const cp = activeRecord.cincoPorques || activeRecord.ishikawa?.cincoPorques;
+      if (cp) {
+        setCincoPorquesState({
+          causaInvestigada: cp.causaInvestigada || '',
+          categoriaInvestigada: cp.categoriaInvestigada || undefined,
+          p1: cp.p1 || 'Por que o desvio/defeito ocorreu imediatamente?',
+          r1: cp.r1 || '',
+          p2: cp.p2 || 'Por que ocorreu a causa identificada no 1º por quê?',
+          r2: cp.r2 || '',
+          p3: cp.p3 || 'Por que ocorreu a causa identificada no 2º por quê?',
+          r3: cp.r3 || '',
+          p4: cp.p4 || 'Por que os controles e inspeções não impediram isso?',
+          r4: cp.r4 || '',
+          p5: cp.p5 || 'Por que o processo ou sistema de gestão permitiu essa falha?',
+          r5: cp.r5 || '',
+          causaRaizFinal: cp.causaRaizFinal || '',
+          concluidoEm: cp.concluidoEm || '',
+          responsavel: cp.responsavel || activeRecord.responsavelInicial || currentUserName
+        });
+      }
+    } else if (activeRecord) {
+      setCincoPorquesState({
+        causaInvestigada: activeRecord.ishikawa?.causaRaizConclusiva || activeRecord.titulo || activeRecord.descricaoDesvio,
+        categoriaInvestigada: activeRecord.ishikawa?.categoriaPrincipal || undefined,
+        p1: 'Por que o desvio/defeito ocorreu imediatamente?',
+        r1: '',
+        p2: 'Por que ocorreu a causa identificada no 1º por quê?',
+        r2: '',
+        p3: 'Por que ocorreu a causa identificada no 2º por quê?',
+        r3: '',
+        p4: 'Por que os controles e inspeções não impediram isso?',
+        r4: '',
+        p5: 'Por que o processo ou sistema de gestão permitiu essa falha?',
+        r5: '',
+        causaRaizFinal: activeRecord.ishikawa?.causaRaizConclusiva || '',
+        concluidoEm: '',
+        responsavel: activeRecord.responsavelInicial || currentUserName
       });
     }
   }, [activeRecord?.id]);
@@ -252,12 +378,36 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     setTimeout(() => setSaveSuccessMsg(null), 3000);
   };
 
+  // Aprofundar e investigar uma causa específica do 6M na metodologia dos 5 Porquês
+  const handleInvestigarCausaNos5Porques = (causaTexto: string, categoria: string) => {
+    setCincoPorquesState(prev => ({
+      ...prev,
+      causaInvestigada: causaTexto,
+      categoriaInvestigada: categoria as any,
+      p1: `1º Por quê: Por que ocorreu "${causaTexto}"?`,
+      r1: '',
+      p2: '2º Por quê: O que provocou a condição identificada no 1º por quê?',
+      r2: '',
+      p3: '3º Por quê: Por que essa condição não foi neutralizada na operação?',
+      r3: '',
+      p4: '4º Por quê: Por que os controles/inspeções padrão não detectaram a tempo?',
+      r4: '',
+      p5: '5º Por quê: Por que a instrução de trabalho, método ou sistema permitiu essa vulnerabilidade?',
+      r5: '',
+      causaRaizFinal: '',
+      responsavel: currentUserName,
+      concluidoEm: ''
+    }));
+    setCurrentView('5PORQUES');
+    setSaveSuccessMsg(`Causa do 6M carregada com sucesso! Aprofunde a cadeia causal com os 5 Porquês.`);
+    setTimeout(() => setSaveSuccessMsg(null), 3500);
+  };
+
   const handleSaveIshikawa = () => {
     if (!activeRecord) return;
     const updatedRecord: NcAc2Record = {
       ...activeRecord,
       ishikawa: ishikawaState,
-      // Se estava apenas aberta, avança o status
       status: activeRecord.status === 'ABERTA' ? 'EM ANÁLISE' : activeRecord.status,
       workflowStage: activeRecord.workflowStage === 'aberto' ? 'analise_causa' : activeRecord.workflowStage,
       atualizadoEm: new Date().toISOString(),
@@ -275,6 +425,172 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
 
     setSaveSuccessMsg('Análise 6M (Ishikawa) salva com sucesso!');
     setTimeout(() => setSaveSuccessMsg(null), 3000);
+  };
+
+  // Salvar e Homologar a Causa Raiz apurada via 5 Porquês
+  const handleSaveCincoPorques = () => {
+    if (!activeRecord) return;
+    const causaFinal = cincoPorquesState.causaRaizFinal.trim() || cincoPorquesState.r5.trim() || cincoPorquesState.r4.trim();
+    if (!causaFinal) {
+      alert('Por favor, informe a Causa Raiz Final Sistêmica ou preencha a resposta do 5º Porquê.');
+      return;
+    }
+
+    const cpAtualizado: NcAc2CincoPorques = {
+      ...cincoPorquesState,
+      causaRaizFinal: causaFinal,
+      concluidoEm: new Date().toISOString().split('T')[0],
+      responsavel: cincoPorquesState.responsavel || currentUserName
+    };
+
+    const ishiAtualizado: NcAc2IshikawaData = {
+      ...ishikawaState,
+      causaRaizConclusiva: causaFinal,
+      categoriaPrincipal: (cincoPorquesState.categoriaInvestigada as any) || ishikawaState.categoriaPrincipal,
+      cincoPorques: cpAtualizado
+    };
+
+    setCincoPorquesState(cpAtualizado);
+    setIshikawaState(ishiAtualizado);
+
+    const updatedRecord: NcAc2Record = {
+      ...activeRecord,
+      cincoPorques: cpAtualizado,
+      ishikawa: ishiAtualizado,
+      status: activeRecord.status === 'ABERTA' ? 'EM ANÁLISE' : activeRecord.status,
+      workflowStage: activeRecord.workflowStage === 'aberto' ? 'analise_causa' : activeRecord.workflowStage,
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+
+    onSaveRecord(updatedRecord);
+    addNcAc2Log(
+      'Análise de Causa (5 Porquês)',
+      `Causa Raiz Sistêmica homologada via 5 Porquês em ${activeRecord.numRegistro}`,
+      `Causa Raiz Final: "${causaFinal}". Investigador: ${cpAtualizado.responsavel}.`,
+      currentUserName,
+      activeRecord.id
+    );
+
+    setSaveSuccessMsg('Causa Raiz Sistêmica homologada com sucesso via 5 Porquês!');
+    setTimeout(() => setSaveSuccessMsg(null), 3500);
+  };
+
+  // Gerar Ação 5W2H Diretamente da Causa Raiz dos 5 Porquês (1 Clique)
+  const handleCriarAcao5W2HPara5Porques = () => {
+    if (!activeRecord) return;
+    const causaFinal = cincoPorquesState.causaRaizFinal.trim() || cincoPorquesState.r5.trim();
+    if (!causaFinal) {
+      alert('Por favor, homologue e defina a Causa Raiz Final nos 5 Porquês antes de gerar o Plano 5W2H.');
+      return;
+    }
+
+    const prazo = new Date();
+    prazo.setDate(prazo.getDate() + 15);
+    const prazoStr = prazo.toISOString().split('T')[0];
+
+    const novaAcao: NcAc2Plano5W2HItem = {
+      id: `5w2h-${Date.now()}`,
+      what: `Eliminar e mitigar a causa raiz sistêmica: ${causaFinal}`,
+      why: `Causa raiz apurada via 5 Porquês (${cincoPorquesState.categoriaInvestigada || 'Geral'}): ${activeRecord.titulo || activeRecord.descricaoDesvio}`,
+      where: activeRecord.onde || 'Chão de Fábrica / SGQ',
+      whenStart: new Date().toISOString().split('T')[0],
+      whenDeadline: prazoStr,
+      who: cincoPorquesState.responsavel || activeRecord.responsavelInicial || currentUserName,
+      how: `Revisar instruções de trabalho, implementar barreiras Poka-Yoke e treinar a equipe para neutralizar a causa "${causaFinal}"`,
+      howMuch: 0,
+      priority: activeRecord.gravidade === 'Crítica' ? 'Crítica' : 'Alta',
+      status: 'Não Iniciado',
+      observacoes: `Ação corretiva estrutural gerada a partir da investigação vertical dos 5 Porquês.`
+    };
+
+    const planosAtuais = activeRecord.planos5W2H || [];
+    const updatedRecord: NcAc2Record = {
+      ...activeRecord,
+      cincoPorques: cincoPorquesState,
+      planos5W2H: [...planosAtuais, novaAcao],
+      status: 'PLANO DE AÇÃO',
+      workflowStage: 'plano_5w2h',
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+
+    onSaveRecord(updatedRecord);
+    addNcAc2Log(
+      'Ação 5W2H da Causa Raiz (5 Porquês)',
+      `Nova ação 5W2H gerada a partir dos 5 Porquês para ${activeRecord.numRegistro}`,
+      `Ação: "${novaAcao.what}". Responsável: ${novaAcao.who}. Prazo: ${novaAcao.whenDeadline}.`,
+      currentUserName,
+      activeRecord.id
+    );
+
+    setSaveSuccessMsg('Ação 5W2H gerada com sucesso! Redirecionando para o Plano de Ação...');
+    setTimeout(() => {
+      onNavigateTab('plano_5w2h');
+    }, 1200);
+  };
+
+  // Carregar Simulações Práticas Guiadas dos 5 Porquês (Casos Reais do Agronegócio / Armazenagem de Café)
+  const handleCarregarSimulacao5Porques = (tipo: 'qualidade_grao' | 'maquina_vazamento' | 'cliente_peso') => {
+    if (tipo === 'qualidade_grao') {
+      setCincoPorquesState({
+        causaInvestigada: 'Lote de café recebido com umidade acima de 12,5% e impurezas fora do padrão contratual',
+        categoriaInvestigada: 'Material',
+        p1: '1º Por quê: Por que o lote de café foi recebido com umidade e impureza elevadas?',
+        r1: 'Porque a colheita do parceiro foi feita em período de chuvas e a secagem em terreiro foi insuficiente.',
+        p2: '2º Por quê: Por que esse lote inadequado entrou no armazém/moega?',
+        r2: 'Porque a análise no tombador não barrou o caminhão na entrada da portaria.',
+        p3: '3º Por quê: Por que a análise de recebimento não detectou o desvio a tempo?',
+        r3: 'Porque a sonda pneumática de amostragem estava com bico entupido, retirando amostra apenas da superfície da carga.',
+        p4: '4º Por quê: Por que a sonda de amostragem estava com bico entupido?',
+        r4: 'Porque não havia checklist diário de aferição e limpeza do amostrador antes do início da jornada de descarga.',
+        p5: '5º Por quê: Por que não havia rotina de checklist diário no procedimento operacional?',
+        r5: 'Porque a Instrução de Trabalho (IT-REC-02) não previa verificação preventiva do equipamento de amostragem antes de cada turno.',
+        causaRaizFinal: 'Instrução de Trabalho de Recebimento (IT-REC-02) sem procedimento de aferição/limpeza periódica obrigatória do amostrador pneumático.',
+        responsavel: currentUserName,
+        concluidoEm: new Date().toISOString().split('T')[0]
+      });
+      setSaveSuccessMsg('Simulação 1 (Material / Recepção de Grãos) carregada com sucesso!');
+    } else if (tipo === 'maquina_vazamento') {
+      setCincoPorquesState({
+        causaInvestigada: 'Vazamento contínuo de café e perda de grãos na válvula da moega 03 durante carregamento',
+        categoriaInvestigada: 'Máquina',
+        p1: '1º Por quê: Por que houve vazamento de grãos na moega 03?',
+        r1: 'Porque a comporta guilhotina não fechou completamente durante a dosagem.',
+        p2: '2º Por quê: Por que a comporta não fechou completamente?',
+        r2: 'Porque o atuador pneumático não exerceu a pressão necessária para o curso total.',
+        p3: '3º Por quê: Por que o atuador não teve pressão suficiente?',
+        r3: 'Porque havia vazamento de ar comprimido na mangueira de alimentação da linha.',
+        p4: '4º Por quê: Por que a mangueira apresentou vazamento de ar?',
+        r4: 'Porque a mangueira ressecou devido à temperatura ambiente e atrito constante com a estrutura metálica.',
+        p5: '5º Por quê: Por que a mangueira não foi substituída preventivamente antes de romper?',
+        r5: 'Porque o Plano de Manutenção Preventiva não continha o item de inspeção de integridade de mangueiras pneumáticas nas moegas.',
+        causaRaizFinal: 'Ausência de rotina de inspeção preditiva/preventiva de mangueiras pneumáticas no Plano Geral de Manutenção.',
+        responsavel: currentUserName,
+        concluidoEm: new Date().toISOString().split('T')[0]
+      });
+      setSaveSuccessMsg('Simulação 2 (Máquina / Válvula de Moega) carregada com sucesso!');
+    } else {
+      setCincoPorquesState({
+        causaInvestigada: 'Cliente abriu reclamação formal de lote com sacaria contendo peso líquido divergente (-1,2 kg)',
+        categoriaInvestigada: 'Medição',
+        p1: '1º Por quê: Por que o cliente recebeu sacas com peso inferior ao contratado?',
+        r1: 'Porque o ensaque no setor de expedição dosou peso menor do que 60 kg padrão.',
+        p2: '2º Por quê: Por que o ensaque dosou peso menor?',
+        r2: 'Porque a célula de carga da ensacadeira automática estava com descalibração de offset.',
+        p3: '3º Por quê: Por que a célula de carga estava descalibrada?',
+        r3: 'Porque sofreu impacto mecânico durante a troca de turno ao ser batida por uma paleteira manual.',
+        p4: '4º Por quê: Por que o operador não percebeu a descalibração após a batida?',
+        r4: 'Porque não foi realizada a pesagem de conferência com peso-padrão de 50 kg.',
+        p5: '5º Por quê: Por que a conferência com peso-padrão não foi realizada?',
+        r5: 'Porque o procedimento atual só exigia calibração mensal terceirizada, sem aferição diária interna antes do início do lote.',
+        causaRaizFinal: 'Falta de teste diário de verificação com peso-padrão no início de cada ordem de ensaque antes de liberar o carregamento.',
+        responsavel: currentUserName,
+        concluidoEm: new Date().toISOString().split('T')[0]
+      });
+      setSaveSuccessMsg('Simulação 3 (Cliente / Peso de Sacaria) carregada com sucesso!');
+    }
+    setTimeout(() => setSaveSuccessMsg(null), 3500);
   };
 
   // Gerar Ação 5W2H Diretamente da Causa Raiz Eleita no 6M (1 Clique)
@@ -331,13 +647,81 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     }, 1200);
   };
 
-  // Sincronizar e auto-alimentar dados da Abertura para o 6M e FMEA
+  // Sincronizar e auto-alimentar dados da Abertura para o 6M e FMEA (Mapeamento de TODAS as 10 Origens)
   const handleSincronizarAberturaCom6M = () => {
     if (!activeRecord) return;
     const ishi = { ...ishikawaState };
     let adicionou = false;
+    const origemNome = activeRecord.origem || 'Interno';
 
-    // 1. Braço Máquina
+    // 1. Mapeamento Específico das 10 Origens da Abertura da NC
+    const normOrigem = origemNome.toLowerCase();
+
+    // A) Fornecedor / Matéria-prima / Insumo -> Braço Material
+    if (normOrigem.includes('fornecedor') || normOrigem.includes('matéria') || normOrigem.includes('materia') || normOrigem.includes('insumo')) {
+      const causaMaterial = `[Origem: ${origemNome}] Insumo/Matéria-prima sob suspeita${activeRecord.empresaOrigem ? ` (Fornecedor: ${activeRecord.empresaOrigem})` : ''} - Lote: ${activeRecord.lote || 'N/A'}${activeRecord.quantidade ? ` (Qtd: ${activeRecord.quantidade})` : ''}`;
+      if (!ishi.material.includes(causaMaterial)) {
+        ishi.material = [...ishi.material, causaMaterial];
+        adicionou = true;
+      }
+    }
+
+    // B) Cliente / Reclamação / Devolução -> Braço Medição e Método
+    if (normOrigem.includes('cliente') || normOrigem.includes('reclamação') || normOrigem.includes('reclamacao') || normOrigem.includes('devolução') || normOrigem.includes('devolucao')) {
+      const causaMedicao = `[Origem: ${origemNome}] Requisito ou especificação de qualidade divergente do acordado com o cliente${activeRecord.empresaOrigem ? ` (${activeRecord.empresaOrigem})` : ''}`;
+      if (!ishi.medicao.includes(causaMedicao)) {
+        ishi.medicao = [...ishi.medicao, causaMedicao];
+        adicionou = true;
+      }
+      const causaMetodoCliente = `[Origem: ${origemNome}] Falha ou lacuna nos critérios de liberação e inspeção final antes da expedição`;
+      if (!ishi.metodo.includes(causaMetodoCliente)) {
+        ishi.metodo = [...ishi.metodo, causaMetodoCliente];
+        adicionou = true;
+      }
+    }
+
+    // C) Auditoria -> Braço Método
+    if (normOrigem.includes('auditoria')) {
+      const causaAuditoria = `[Origem: Auditoria] Não conformidade com procedimentos operacionais e instruções de trabalho vigentes`;
+      if (!ishi.metodo.includes(causaAuditoria)) {
+        ishi.metodo = [...ishi.metodo, causaAuditoria];
+        adicionou = true;
+      }
+    }
+
+    // D) Processo de Produção -> Braço Método e Máquina
+    if (normOrigem.includes('processo')) {
+      const causaProcesso = `[Origem: Processo de Produção] Desvio nos parâmetros operacionais da linha (${activeRecord.onde || 'Chão de fábrica'})`;
+      if (!ishi.metodo.includes(causaProcesso)) {
+        ishi.metodo = [...ishi.metodo, causaProcesso];
+        adicionou = true;
+      }
+    }
+
+    // E) Interno -> Braço Mão de Obra e Método
+    if (normOrigem.includes('interno')) {
+      const causaInterna = `[Origem: Interno] Desvio reportado internamente pela equipe operacional do setor ${activeRecord.departamento}`;
+      if (!ishi.maoDeObra.includes(causaInterna)) {
+        ishi.maoDeObra = [...ishi.maoDeObra, causaInterna];
+        adicionou = true;
+      }
+    }
+
+    // F) Empresa / Parceiro -> Braço Material e Método
+    if (normOrigem.includes('empresa') || normOrigem.includes('parceiro')) {
+      const causaParceiro = `[Origem: Empresa/Parceiro] Desvio em produto, insumo ou serviço terceirizado (${activeRecord.empresaOrigem || 'Parceiro'})`;
+      if (!ishi.material.includes(causaParceiro)) {
+        ishi.material = [...ishi.material, causaParceiro];
+        adicionou = true;
+      }
+      const causaMetodoParceiro = `[Origem: Empresa/Parceiro] Fragilidade no monitoramento e homologação contínua de parceiros`;
+      if (!ishi.metodo.includes(causaMetodoParceiro)) {
+        ishi.metodo = [...ishi.metodo, causaMetodoParceiro];
+        adicionou = true;
+      }
+    }
+
+    // 2. Braço Máquina (Se envolve máquina)
     if (activeRecord.envolveMaquina && (activeRecord.equipamentoTag || activeRecord.descricaoFalhaMaquina)) {
       const causaMaquina = `Falha em ${activeRecord.equipamentoTag || 'Equipamento'}: ${activeRecord.descricaoFalhaMaquina || activeRecord.tipoFalhaMaquina || 'Desvio mecânico/elétrico'}`;
       if (!ishi.maquina.includes(causaMaquina)) {
@@ -346,33 +730,33 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
       }
     }
 
-    // 2. Braço Material
+    // 3. Braço Material (Lote e Quantidade)
     if (activeRecord.lote || activeRecord.quantidade) {
-      const causaMaterial = `Material/Insumo sob suspeita: Lote ${activeRecord.lote || 'N/A'} ${activeRecord.quantidade ? `(Qtd: ${activeRecord.quantidade})` : ''}`;
-      if (!ishi.material.includes(causaMaterial)) {
-        ishi.material = [...ishi.material, causaMaterial];
+      const causaMaterialGeral = `Material/Insumo rastreado: Lote ${activeRecord.lote || 'N/A'} ${activeRecord.quantidade ? `(Qtd: ${activeRecord.quantidade})` : ''}`;
+      if (!ishi.material.includes(causaMaterialGeral)) {
+        ishi.material = [...ishi.material, causaMaterialGeral];
         adicionou = true;
       }
     }
 
-    // 3. Braço Método
+    // 4. Braço Método (Contenção Imediata realizada)
     if (activeRecord.acaoImediataContencao) {
-      const causaMetodo = `Revisão de método: Contenção imediata aplicada (${activeRecord.acaoImediataContencao})`;
-      if (!ishi.metodo.includes(causaMetodo)) {
-        ishi.metodo = [...ishi.metodo, causaMetodo];
+      const causaMetodoContencao = `Revisão de método: Contenção imediata aplicada (${activeRecord.acaoImediataContencao})`;
+      if (!ishi.metodo.includes(causaMetodoContencao)) {
+        ishi.metodo = [...ishi.metodo, causaMetodoContencao];
         adicionou = true;
       }
     }
 
-    // 4. Se não havia causa raiz conclusiva e temos falha de máquina ou material, sugerir
+    // 5. Sugestão automática de causa raiz no 6M se ainda vazia
     if (!ishi.causaRaizConclusiva) {
-      if (ishi.maquina.length > 0) {
-        ishi.categoriaPrincipal = 'Máquina';
-        ishi.causaRaizConclusiva = ishi.maquina[0];
-        adicionou = true;
-      } else if (ishi.material.length > 0) {
+      if (ishi.material.length > 0 && (normOrigem.includes('fornecedor') || normOrigem.includes('matéria') || normOrigem.includes('insumo'))) {
         ishi.categoriaPrincipal = 'Material';
         ishi.causaRaizConclusiva = ishi.material[0];
+        adicionou = true;
+      } else if (ishi.maquina.length > 0) {
+        ishi.categoriaPrincipal = 'Máquina';
+        ishi.causaRaizConclusiva = ishi.maquina[0];
         adicionou = true;
       } else if (ishi.metodo.length > 0) {
         ishi.categoriaPrincipal = 'Método';
@@ -381,7 +765,18 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
       }
     }
 
-    // Também gera rascunho de FMEA se ainda não tiver itens
+    // Sincroniza também no ponto de partida dos 5 Porquês
+    if (!cincoPorquesState.causaInvestigada || cincoPorquesState.causaInvestigada === activeRecord.titulo) {
+      const novaCausaInvestigada = ishi.causaRaizConclusiva || activeRecord.titulo || activeRecord.descricaoDesvio;
+      setCincoPorquesState(prev => ({
+        ...prev,
+        causaInvestigada: novaCausaInvestigada,
+        categoriaInvestigada: ishi.categoriaPrincipal || prev.categoriaInvestigada,
+        p1: `1º Por quê: Por que ocorreu "${novaCausaInvestigada}"?`
+      }));
+    }
+
+    // Rascunho de FMEA se ainda não tiver itens
     let updatedFmea = activeRecord.fmea || [];
     if (updatedFmea.length === 0 && (activeRecord.envolveMaquina || ishi.causaRaizConclusiva)) {
       const novoFmea: NcAc2FmeaItem = {
@@ -418,7 +813,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     };
 
     onSaveRecord(updatedRecord);
-    setSaveSuccessMsg('Dados da Abertura sincronizados com sucesso no 6M e FMEA!');
+    setSaveSuccessMsg(`Dados da Abertura (Origem: ${origemNome}) sincronizados com sucesso no 6M, 5 Porquês e FMEA!`);
     setTimeout(() => setSaveSuccessMsg(null), 3500);
   };
 
@@ -806,15 +1201,15 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
   return (
     <div className="space-y-6">
       
-      {/* BARRA SUPERIOR: SELETOR DE FERRAMENTA (6M | PARETO | FMEA) + SELETOR DE NC */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+      {/* BARRA SUPERIOR: SELETOR DE FERRAMENTAS (6M | 5 PORQUÊS | PARETO | FMEA) + SELETOR DE NC */}
+      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-4">
         
-        {/* Seletor Interno das 3 Ferramentas Integradas */}
-        <div className="flex items-center space-x-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700">
+        {/* Seletor Interno das 4 Ferramentas Integradas */}
+        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700">
           <button
             type="button"
             onClick={() => setCurrentView('6M')}
-            className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               currentView === '6M'
                 ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -826,8 +1221,24 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
 
           <button
             type="button"
+            onClick={() => setCurrentView('5PORQUES')}
+            className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              currentView === '5PORQUES'
+                ? 'bg-purple-600 text-white shadow-md shadow-purple-600/30'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Sparkles className="w-4 h-4 text-purple-300" />
+            <span>5 Porquês (Causa Raiz)</span>
+            <span className="text-[10px] px-1.5 py-0.2 rounded bg-purple-200 dark:bg-purple-900/80 text-purple-900 dark:text-purple-200 font-extrabold uppercase">
+              Raiz
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setCurrentView('PARETO')}
-            className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               currentView === 'PARETO'
                 ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -840,7 +1251,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
           <button
             type="button"
             onClick={() => setCurrentView('FMEA')}
-            className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               currentView === 'FMEA'
                 ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -851,7 +1262,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
           </button>
         </div>
 
-        {/* Seletor de Ocorrência Integrado para as 3 Ferramentas */}
+        {/* Seletor de Ocorrência Integrado para as 4 Ferramentas */}
         <div className="flex items-center space-x-2.5">
           <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap flex items-center gap-1.5">
             <Filter className="w-3.5 h-3.5 text-emerald-500" />
@@ -892,36 +1303,107 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
         </div>
       </div>
 
-      {/* CARD INFORMATIVO DA NC ATIVA (Para 6M e FMEA) */}
-      {currentView !== 'PARETO' && activeRecord && (
-        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
-          <div className="space-y-1">
-            <div className="flex items-center space-x-2">
-              <span className="font-bold text-sm text-slate-900 dark:text-slate-100">
-                {activeRecord.numRegistro}: {activeRecord.titulo}
-              </span>
-              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                activeRecord.status === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' :
-                activeRecord.status === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300' :
-                activeRecord.status === 'PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300' :
-                activeRecord.status === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300' :
-                activeRecord.status === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300' :
-                'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-              }`}>
-                {activeRecord.status || 'ABERTA'}
-              </span>
+      {/* CARD INFORMATIVO COMPLETO DA NC ATIVA COM ORIGEM DESTACADA E DADOS DA ABERTURA */}
+      {currentView !== 'PARETO' && activeRecord && (() => {
+        const origemInfo = getOrigemBadge(activeRecord.origem);
+        const causaRaizApurada = activeRecord.cincoPorques?.causaRaizFinal || activeRecord.ishikawa?.cincoPorques?.causaRaizFinal || activeRecord.ishikawa?.causaRaizConclusiva;
+        return (
+          <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-slate-100">
+                    {activeRecord.numRegistro}: {activeRecord.titulo}
+                  </span>
+                  
+                  {/* Badge de Origem em Alto Destaque */}
+                  <span 
+                    className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold border flex items-center gap-1.5 ${origemInfo.bgColor} ${origemInfo.textColor} ${origemInfo.borderColor}`}
+                    title={origemInfo.desc}
+                  >
+                    <span>Origem:</span>
+                    <strong>{origemInfo.label}</strong>
+                  </span>
+
+                  {/* Status do Workflow */}
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                    activeRecord.status === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' :
+                    activeRecord.status === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300' :
+                    activeRecord.status === 'PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300' :
+                    activeRecord.status === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300' :
+                    activeRecord.status === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300' :
+                    'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  }`}>
+                    {activeRecord.status || 'ABERTA'}
+                  </span>
+                </div>
+
+                <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
+                  <strong>Descrição do Desvio:</strong> {activeRecord.descricaoDesvio}
+                </p>
+              </div>
+
+              {/* Informações Complementares da Abertura */}
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+                  Setor: <strong className="text-slate-800 dark:text-slate-200">{activeRecord.departamento}</strong>
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+                  Gravidade: <strong className="text-slate-800 dark:text-slate-200">{activeRecord.gravidade}</strong>
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+                  Data: <strong className="text-slate-800 dark:text-slate-200">{activeRecord.dataAbertura}</strong>
+                </span>
+              </div>
             </div>
-            <p className="text-slate-600 dark:text-slate-300 line-clamp-2">
-              <strong>Desvio:</strong> {activeRecord.descricaoDesvio}
-            </p>
+
+            {/* Linha de Rastreabilidade Operacional da Abertura */}
+            <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center gap-3 text-[11px] text-slate-600 dark:text-slate-400">
+              {activeRecord.empresaOrigem && (
+                <span className="flex items-center gap-1 bg-slate-50 dark:bg-slate-800/60 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
+                  <Building2 className="w-3 h-3 text-indigo-500" />
+                  <span>Empresa/Parceiro: <strong>{activeRecord.empresaOrigem}</strong></span>
+                </span>
+              )}
+
+              {activeRecord.onde && (
+                <span className="flex items-center gap-1 bg-slate-50 dark:bg-slate-800/60 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
+                  <Target className="w-3 h-3 text-emerald-500" />
+                  <span>Local: <strong>{activeRecord.onde}</strong></span>
+                </span>
+              )}
+
+              {activeRecord.lote && (
+                <span className="flex items-center gap-1 bg-slate-50 dark:bg-slate-800/60 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
+                  <Box className="w-3 h-3 text-amber-500" />
+                  <span>Lote: <strong>{activeRecord.lote}</strong> {activeRecord.quantidade ? `(Qtd: ${activeRecord.quantidade})` : ''}</span>
+                </span>
+              )}
+
+              {activeRecord.envolveMaquina && activeRecord.equipamentoTag && (
+                <span className="flex items-center gap-1 bg-slate-50 dark:bg-slate-800/60 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
+                  <Cpu className="w-3 h-3 text-sky-500" />
+                  <span>Máquina/Tag: <strong>{activeRecord.equipamentoTag}</strong></span>
+                </span>
+              )}
+
+              {activeRecord.acaoImediataContencao && (
+                <span className="flex items-center gap-1 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 rounded text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                  <span>Contenção Imediata: <strong>{activeRecord.acaoImediataContencao}</strong></span>
+                </span>
+              )}
+
+              {causaRaizApurada && (
+                <span className="flex items-center gap-1 bg-purple-50 dark:bg-purple-950/40 px-2.5 py-0.5 rounded text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800 font-semibold ml-auto">
+                  <Sparkles className="w-3 h-3 text-purple-600" />
+                  <span>Causa Raiz Homologada: <strong>{causaRaizApurada}</strong></span>
+                </span>
+              )}
+            </div>
           </div>
-          <div className="flex items-center space-x-4 text-slate-500 dark:text-slate-400 flex-shrink-0">
-            <span>Setor: <strong>{activeRecord.departamento}</strong></span>
-            <span>Gravidade: <strong>{activeRecord.gravidade}</strong></span>
-            <span>Abertura: <strong>{activeRecord.dataAbertura}</strong></span>
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ===================================================================== */}
       {/* 1. VISUALIZAÇÃO: 6M (ISHIKAWA)                                        */}
@@ -1058,11 +1540,11 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                             >
                               <div className="flex-1">
                                 <p className="leading-snug">{causa}</p>
-                                <div className="mt-1 flex items-center space-x-2">
+                                <div className="mt-1 flex flex-wrap items-center gap-2">
                                   <button
                                     type="button"
                                     onClick={() => handleSetCausaRaiz(cat.label, causa)}
-                                    className={`text-[10px] flex items-center space-x-1 transition-colors ${
+                                    className={`text-[10px] flex items-center space-x-1 transition-colors cursor-pointer ${
                                       isPrincipal 
                                         ? 'text-emerald-700 dark:text-emerald-300 font-bold underline' 
                                         : 'text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400'
@@ -1070,6 +1552,16 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                                   >
                                     <Target className="w-3 h-3" />
                                     <span>{isPrincipal ? '★ Causa Raiz Eleita' : 'Definir como Causa Raiz'}</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => handleInvestigarCausaNos5Porques(causa, cat.label)}
+                                    className="text-[10px] flex items-center space-x-1 text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 font-bold transition-colors cursor-pointer"
+                                    title="Aprofundar esta causa verticalmente utilizando a técnica dos 5 Porquês"
+                                  >
+                                    <Sparkles className="w-3 h-3 text-purple-500" />
+                                    <span>Investigar nos 5 Porquês ➔</span>
                                   </button>
                                 </div>
                               </div>
@@ -1129,7 +1621,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                     Conclusão da Análise 6M & Causa Raiz Primária
                   </h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Sintetize a causa raiz definitiva comprovada pela equipe multidisciplinar para alimentar o Plano 5W2H.
+                    Sintetize a causa raiz definitiva comprovada pela equipe multidisciplinar ou aprofunde nos 5 Porquês para alimentar o Plano 5W2H.
                   </p>
                 </div>
               </div>
@@ -1173,6 +1665,20 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                   </button>
                 )}
 
+                {/* Atalho para Aprofundar nos 5 Porquês */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const causa = ishikawaState.causaRaizConclusiva || activeRecord.titulo || activeRecord.descricaoDesvio;
+                    handleInvestigarCausaNos5Porques(causa, ishikawaState.categoriaPrincipal || 'Geral');
+                  }}
+                  className="px-3.5 py-2 rounded-xl border border-purple-300 dark:border-purple-800 hover:bg-purple-50 dark:hover:bg-purple-950/40 text-purple-700 dark:text-purple-300 text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer"
+                  title="Aprofundar a causa raiz verticalmente utilizando a técnica dos 5 Porquês"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+                  <span>Aprofundar nos 5 Porquês</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={handleSaveIshikawa}
@@ -1202,6 +1708,472 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                   title="Avançar diretamente para a Etapa 3: Plano de Ação 5W2H"
                 >
                   <span>Ver Plano 5W2H</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* 2. VISUALIZAÇÃO: 5 PORQUÊS (INVESTIGAÇÃO DE CAUSA RAIZ SISTÊMICA / SGQ) */}
+      {/* ===================================================================== */}
+      {currentView === '5PORQUES' && !activeRecord && (
+        <div className="p-12 text-center rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-purple-500/10 text-purple-600 dark:text-purple-400 mx-auto flex items-center justify-center">
+            <Sparkles size={28} />
+          </div>
+          <div>
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">
+              Nenhuma ocorrência selecionada para os 5 Porquês
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-1">
+              Para investigar a causa raiz sistêmica utilizando a metodologia dos 5 Porquês, selecione ou cadastre uma Não Conformidade.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('visao_geral')}
+            className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md shadow-purple-600/20 transition cursor-pointer"
+          >
+            Ir para Visão Geral e Abrir NC
+          </button>
+        </div>
+      )}
+
+      {currentView === '5PORQUES' && activeRecord && (
+        <div className="space-y-6 animate-fadeIn">
+          {saveSuccessMsg && (
+            <div className="p-4 rounded-xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 flex items-center space-x-2 text-sm font-semibold">
+              <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
+              <span>{saveSuccessMsg}</span>
+            </div>
+          )}
+
+          {/* Banner Didático da Metodologia dos 5 Porquês (ISO 9001 / Six Sigma) */}
+          <div className="p-5 rounded-2xl bg-gradient-to-r from-purple-500/10 via-indigo-500/5 to-slate-50 dark:to-slate-900 border border-purple-500/30 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-start space-x-3.5">
+              <div className="p-2.5 rounded-xl bg-purple-600 text-white shrink-0 mt-0.5">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h4 className="font-extrabold text-sm text-slate-900 dark:text-white">
+                    Metodologia dos 5 Porquês (Root Cause Analysis - RCA)
+                  </h4>
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-purple-100 dark:bg-purple-950/80 text-purple-800 dark:text-purple-300 font-extrabold uppercase border border-purple-200 dark:border-purple-800">
+                    Padrão SGQ & ISO 9001
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-3xl">
+                  <strong>Como funciona:</strong> O Diagrama de Ishikawa 6M faz o levantamento horizontal de <em>todas as causas potenciais</em>. A técnica dos 5 Porquês aprofunda verticalmente na causa selecionada até atingir a <strong>falha no processo ou sistema</strong> (Causa Raiz Sistêmica). Atacar apenas o sintoma faz o defeito reincidir; atacar a Causa Raiz apurada no 5º Porquê garante que o problema seja eliminado em definitivo.
+                </p>
+              </div>
+            </div>
+
+            {/* Simulações Práticas Prontas para Demonstração e Testes */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+              <span className="text-[11px] font-bold text-purple-700 dark:text-purple-300 whitespace-nowrap self-center sm:self-auto">
+                🧪 Simulações Práticas:
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleCarregarSimulacao5Porques('qualidade_grao')}
+                  className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300 hover:bg-amber-50 text-[11px] font-bold transition cursor-pointer shadow-2xs"
+                  title="Simular caso de Fornecedor / Matéria-prima (Umidade de Café)"
+                >
+                  🌾 Café / Umidade
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCarregarSimulacao5Porques('maquina_vazamento')}
+                  className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-sky-300 dark:border-sky-800 text-sky-700 dark:text-sky-300 hover:bg-sky-50 text-[11px] font-bold transition cursor-pointer shadow-2xs"
+                  title="Simular caso de Máquina / Válvula Moega"
+                >
+                  ⚙️ Válvula / Moega
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCarregarSimulacao5Porques('cliente_peso')}
+                  className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-purple-300 dark:border-purple-800 text-purple-700 dark:text-purple-300 hover:bg-purple-50 text-[11px] font-bold transition cursor-pointer shadow-2xs"
+                  title="Simular caso de Cliente / Peso de Sacaria"
+                >
+                  ⚖️ Cliente / Peso
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Painel do Ponto de Partida: O que estamos investigando? */}
+          <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Ponto de Partida da Investigação
+                </span>
+                <h4 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                  <span>Problema / Causa Inicial Selecionada do Ishikawa 6M</span>
+                  {cincoPorquesState.categoriaInvestigada && (
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 font-extrabold">
+                      Categoria 6M: {cincoPorquesState.categoriaInvestigada}
+                    </span>
+                  )}
+                </h4>
+              </div>
+
+              {/* Seletor rápido para puxar causas já cadastradas no Ishikawa */}
+              <div className="flex items-center space-x-2">
+                <span className="text-xs text-slate-500 font-semibold whitespace-nowrap">
+                  Puxar Causa do 6M:
+                </span>
+                <select
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val) {
+                      setCincoPorquesState(prev => ({
+                        ...prev,
+                        causaInvestigada: val,
+                        p1: `1º Por quê: Por que ocorreu "${val}"?`
+                      }));
+                    }
+                  }}
+                  className="px-3 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-semibold outline-none max-w-[260px] truncate cursor-pointer"
+                >
+                  <option value="">Selecione uma causa do 6M...</option>
+                  {CATEGORIAS_6M.map(cat => (
+                    (ishikawaState[cat.key] || []).map((causa, idx) => (
+                      <option key={`${cat.key}-${idx}`} value={causa}>
+                        [{cat.label}] {causa.slice(0, 45)}...
+                      </option>
+                    ))
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <input
+                type="text"
+                value={cincoPorquesState.causaInvestigada || ''}
+                onChange={(e) => setCincoPorquesState(prev => ({ ...prev, causaInvestigada: e.target.value }))}
+                placeholder="Descreva o sintoma ou a causa potencial a ser aprofundada..."
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 font-bold text-xs text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-500"
+              />
+            </div>
+          </div>
+
+          {/* CADEIA VERTICAL DOS 5 PORQUÊS */}
+          <div className="space-y-4">
+            
+            {/* 1º POR QUÊ */}
+            <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-amber-500/30 shadow-xs space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2.5">
+                  <span className="w-7 h-7 rounded-lg bg-amber-500 text-white font-black text-xs flex items-center justify-center shrink-0">
+                    1º
+                  </span>
+                  <div>
+                    <h5 className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white">
+                      1º Por quê? (Sintoma Direto Observável)
+                    </h5>
+                    <p className="text-[11px] text-slate-500">Qual foi o efeito imediato perceptível no momento da ocorrência?</p>
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">Pergunta do 1º Nível:</label>
+                  <input
+                    type="text"
+                    value={cincoPorquesState.p1}
+                    onChange={(e) => setCincoPorquesState(prev => ({ ...prev, p1: e.target.value }))}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-amber-700 dark:text-amber-300 mb-1">Resposta / Causa Imediata *:</label>
+                  <input
+                    type="text"
+                    value={cincoPorquesState.r1}
+                    onChange={(e) => setCincoPorquesState(prev => ({ ...prev, r1: e.target.value }))}
+                    placeholder="Ex: O café recebido estava com teor de água acima do padrão..."
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-amber-500 font-semibold"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-center -my-2 relative z-10">
+              <div className="p-1 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-500 shadow-xs">
+                <ArrowDown className="w-4 h-4 animate-bounce" />
+              </div>
+            </div>
+
+            {/* 2º POR QUÊ */}
+            <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-orange-500/30 shadow-xs space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2.5">
+                  <span className="w-7 h-7 rounded-lg bg-orange-500 text-white font-black text-xs flex items-center justify-center shrink-0">
+                    2º
+                  </span>
+                  <div>
+                    <h5 className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white">
+                      2º Por quê? (Condição Imediata que Causou o Sintoma)
+                    </h5>
+                    <p className="text-[11px] text-slate-500">O que permitiu ou provocou a ocorrência da causa identificada no 1º por quê?</p>
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">Pergunta do 2º Nível:</label>
+                  <input
+                    type="text"
+                    value={cincoPorquesState.p2}
+                    onChange={(e) => setCincoPorquesState(prev => ({ ...prev, p2: e.target.value }))}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-orange-700 dark:text-orange-300 mb-1">Resposta / Fator Causal *:</label>
+                  <input
+                    type="text"
+                    value={cincoPorquesState.r2}
+                    onChange={(e) => setCincoPorquesState(prev => ({ ...prev, r2: e.target.value }))}
+                    placeholder="Ex: A triagem de entrada no tombador não barrou o lote na portaria..."
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-orange-300 dark:border-orange-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-orange-500 font-semibold"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-center -my-2 relative z-10">
+              <div className="p-1 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-500 shadow-xs">
+                <ArrowDown className="w-4 h-4" />
+              </div>
+            </div>
+
+            {/* 3º POR QUÊ */}
+            <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-sky-500/30 shadow-xs space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2.5">
+                  <span className="w-7 h-7 rounded-lg bg-sky-500 text-white font-black text-xs flex items-center justify-center shrink-0">
+                    3º
+                  </span>
+                  <div>
+                    <h5 className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white">
+                      3º Por quê? (Falha Técnica ou Operacional)
+                    </h5>
+                    <p className="text-[11px] text-slate-500">Por que o processo ou a equipe não agiu para evitar o desvio anterior?</p>
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">Pergunta do 3º Nível:</label>
+                  <input
+                    type="text"
+                    value={cincoPorquesState.p3}
+                    onChange={(e) => setCincoPorquesState(prev => ({ ...prev, p3: e.target.value }))}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-sky-700 dark:text-sky-300 mb-1">Resposta / Desvio Técnico *:</label>
+                  <input
+                    type="text"
+                    value={cincoPorquesState.r3}
+                    onChange={(e) => setCincoPorquesState(prev => ({ ...prev, r3: e.target.value }))}
+                    placeholder="Ex: A sonda de amostragem estava com bico entupido retirando amostra parcial..."
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-sky-300 dark:border-sky-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-sky-500 font-semibold"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-center -my-2 relative z-10">
+              <div className="p-1 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-500 shadow-xs">
+                <ArrowDown className="w-4 h-4" />
+              </div>
+            </div>
+
+            {/* 4º POR QUÊ */}
+            <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-indigo-500/30 shadow-xs space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2.5">
+                  <span className="w-7 h-7 rounded-lg bg-indigo-500 text-white font-black text-xs flex items-center justify-center shrink-0">
+                    4º
+                  </span>
+                  <div>
+                    <h5 className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white">
+                      4º Por quê? (Falha de Inspeção / Controle Existente)
+                    </h5>
+                    <p className="text-[11px] text-slate-500">Por que a barreira existente ou a rotina de controle não detectou essa falha técnica?</p>
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">Pergunta do 4º Nível:</label>
+                  <input
+                    type="text"
+                    value={cincoPorquesState.p4}
+                    onChange={(e) => setCincoPorquesState(prev => ({ ...prev, p4: e.target.value }))}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-indigo-700 dark:text-indigo-300 mb-1">Resposta / Falha no Controle *:</label>
+                  <input
+                    type="text"
+                    value={cincoPorquesState.r4}
+                    onChange={(e) => setCincoPorquesState(prev => ({ ...prev, r4: e.target.value }))}
+                    placeholder="Ex: Não havia rotina de aferição ou checklist diário do amostrador antes do turno..."
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-indigo-500 font-semibold"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-center -my-2 relative z-10">
+              <div className="p-1 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-500 shadow-xs">
+                <ArrowDown className="w-4 h-4 animate-bounce" />
+              </div>
+            </div>
+
+            {/* 5º POR QUÊ - CAUSA RAIZ SISTÊMICA */}
+            <div className="p-5 rounded-2xl bg-gradient-to-br from-emerald-500/10 via-teal-500/5 to-white dark:to-slate-900 border-2 border-emerald-500/50 shadow-md shadow-emerald-500/10 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2.5">
+                  <span className="w-8 h-8 rounded-xl bg-emerald-600 text-white font-black text-sm flex items-center justify-center shrink-0 shadow-sm">
+                    5º
+                  </span>
+                  <div>
+                    <h5 className="font-extrabold text-sm text-emerald-900 dark:text-emerald-300 flex items-center gap-2">
+                      <span>5º Por quê? ★ Causa Raiz Sistêmica & Processual Alcançada</span>
+                    </h5>
+                    <p className="text-[11px] text-slate-500">Por que o sistema de gestão, o procedimento ou a instrução de trabalho permitiu que essa lacuna existisse?</p>
+                  </div>
+                </div>
+                <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-600 text-white font-black uppercase">
+                  Raiz Definitiva
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">Pergunta do 5º Nível:</label>
+                  <input
+                    type="text"
+                    value={cincoPorquesState.p5}
+                    onChange={(e) => setCincoPorquesState(prev => ({ ...prev, p5: e.target.value }))}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-emerald-700 dark:text-emerald-300 mb-1">
+                    Resposta / Causa Raiz de Processo *:
+                  </label>
+                  <input
+                    type="text"
+                    value={cincoPorquesState.r5}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setCincoPorquesState(prev => ({
+                        ...prev,
+                        r5: val,
+                        causaRaizFinal: prev.causaRaizFinal ? prev.causaRaizFinal : val
+                      }));
+                    }}
+                    placeholder="Ex: Instrução de Trabalho (IT-REC) desatualizada, sem obrigatoriedade de teste com peso-padrão e limpeza de bico..."
+                    className="w-full px-3 py-2 text-xs rounded-xl border-2 border-emerald-400 dark:border-emerald-600 bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-emerald-500 font-bold text-emerald-950 dark:text-emerald-100"
+                  />
+                </div>
+              </div>
+            </div>
+
+          </div>
+
+          {/* PAINEL DE HOMOLOGAÇÃO DA CAUSA RAIZ E ALIMENTAÇÃO DO PLANO 5W2H */}
+          <div className="p-6 rounded-2xl bg-gradient-to-br from-purple-500/10 via-indigo-500/5 to-slate-100 dark:from-purple-950/30 dark:via-slate-900 dark:to-slate-900 border border-purple-500/30 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center space-x-3">
+                <div className="p-2.5 rounded-xl bg-purple-600 text-white font-bold shrink-0">
+                  <Target className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="font-extrabold text-sm text-slate-900 dark:text-white">
+                    Homologação da Causa Raiz Sistêmica (5 Porquês)
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Esta causa raiz oficial elimina a reincidência do defeito e alimenta diretamente o "Por quê" (Why) do Plano 5W2H.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const sugestao = cincoPorquesState.r5 || cincoPorquesState.r4;
+                    if (sugestao) {
+                      setCincoPorquesState(prev => ({ ...prev, causaRaizFinal: sugestao }));
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-lg border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-800 text-purple-700 dark:text-purple-300 text-xs font-bold hover:bg-purple-50 transition cursor-pointer"
+                  title="Copiar a resposta do 5º Porquê diretamente para a Causa Raiz Oficial"
+                >
+                  Copiar do 5º Porquê
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Causa Raiz Sistêmica Homologada (Conclusão Oficial da Equipe) *
+              </label>
+              <textarea
+                rows={2}
+                value={cincoPorquesState.causaRaizFinal || cincoPorquesState.r5 || ''}
+                onChange={(e) => setCincoPorquesState(prev => ({ ...prev, causaRaizFinal: e.target.value }))}
+                placeholder="Ex: Fragilidade no procedimento IT-REC-02 por ausência de rotina preventiva diária de limpeza e calibração das sondas de recepção..."
+                className="w-full px-4 py-2.5 text-xs rounded-xl border-2 border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-bold outline-none focus:ring-2 focus:ring-purple-500"
+              />
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
+              <div className="text-xs text-slate-500">
+                Responsável técnico: <strong className="text-slate-800 dark:text-slate-200">{cincoPorquesState.responsavel || currentUserName}</strong>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 justify-end">
+                <button
+                  type="button"
+                  onClick={() => setCurrentView('6M')}
+                  className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
+                >
+                  Voltar ao 6M
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSaveCincoPorques}
+                  className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center space-x-1.5 shadow-md shadow-purple-600/20 transition cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Salvar 5 Porquês</span>
+                </button>
+
+                {/* Botão de 1 Clique: Gerar Plano de Ação 5W2H para a Causa Raiz */}
+                <button
+                  type="button"
+                  onClick={handleCriarAcao5W2HPara5Porques}
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-black flex items-center space-x-2 shadow-lg shadow-purple-500/25 transition cursor-pointer"
+                  title="Criar ação no Plano 5W2H atacando diretamente a Causa Raiz apurada"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Gerar Ação 5W2H da Causa Raiz</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
