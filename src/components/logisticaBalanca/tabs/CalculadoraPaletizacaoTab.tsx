@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { useNotify } from '../../../context/NotificationContext';
+import { PaleteVisualizador3D } from '../components/PaleteVisualizador3D';
 
 // Alturas oficiais por lastro (cm) para sacas 30kg (até 8 camadas) e 60kg (até 5 camadas)
 const ALTURAS_PADRAO_CM: Record<30 | 60, number[]> = {
@@ -153,6 +154,10 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
 
   // Resultado do cálculo ativo
   const [resultadoAtivo, setResultadoAtivo] = useState<CalculoPaletizacaoRecord | null>(null);
+
+  // Modo de visualização do empilhamento: '3d' realista ou '2d' esquema tradicional
+  const [modoVisualizacaoPalete, setModoVisualizacaoPalete] = useState<'3d' | '2d'>('3d');
+  const [palete3dSelecionado, setPalete3dSelecionado] = useState<'ultimo' | 'completo'>('ultimo');
 
   // Estado da ferramenta de comparação (30kg vs 60kg)
   const [compararPesoKg, setCompararPesoKg] = useState<number | ''>(12000);
@@ -992,176 +997,275 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
                 </div>
               </div>
 
-              {/* DIAGRAMA VISUAL TÉCNICO DO PALETE (Esquema com Estilo Gráfico) */}
+              {/* DIAGRAMA VISUAL TÉCNICO DO PALETE (Visualizador 3D Realista + Esquema Gráfico 2D) */}
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xs space-y-6">
-                <div>
-                  <h4 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-                    <Layers size={18} className="text-indigo-600" />
-                    Esquema Técnico de Empilhamento
-                  </h4>
-                  <p className="text-xs text-slate-500">
-                    Estrutura de camadas (lastros) acomodadas sobre o estrado de madeira.
-                  </p>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                  <div>
+                    <h4 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                      <Layers size={18} className="text-indigo-600" />
+                      Esquema Técnico de Empilhamento
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      Estrutura de camadas (lastros) acomodadas sobre o estrado de madeira de verdade.
+                    </p>
+                  </div>
+
+                  {/* Alternador 3D Realista vs 2D Tradicional */}
+                  <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 self-start sm:self-auto">
+                    <button
+                      type="button"
+                      onClick={() => setModoVisualizacaoPalete('3d')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer ${
+                        modoVisualizacaoPalete === '3d'
+                          ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <Box size={14} />
+                      <span>Visualizador 3D Real</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModoVisualizacaoPalete('2d')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                        modoVisualizacaoPalete === '2d'
+                          ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <Layers size={14} />
+                      <span>Esquema Gráfico 2D</span>
+                    </button>
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {/* Card do Palete Completo (se houver) */}
-                  {resultadoAtivo.full > 0 && (
-                    <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5 bg-slate-50/50 dark:bg-slate-800/20 space-y-4">
-                      <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
-                        <div>
-                          <span className="text-[10px] font-bold text-slate-400 uppercase">Esquema Técnico</span>
-                          <h5 className="text-xs font-black text-slate-800 dark:text-slate-200">
-                            Palete Completo Representativo
-                          </h5>
-                        </div>
-                        {resultadoAtivo.full > 1 && (
-                          <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 text-xs font-black">
-                            × {resultadoAtivo.full} iguais
-                          </span>
-                        )}
+                {modoVisualizacaoPalete === '3d' ? (
+                  <div className="space-y-4">
+                    {/* Seletor se houver múltiplos tipos de palete na operação (Completos e Incompleto) */}
+                    {resultadoAtivo.full > 0 && (resultadoAtivo.rem > 0 || resultadoAtivo.full === 0) && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold text-slate-500">Selecionar Palete 3D:</span>
+                        <button
+                          type="button"
+                          onClick={() => setPalete3dSelecionado('ultimo')}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer border ${
+                            palete3dSelecionado === 'ultimo'
+                              ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/40 shadow-xs'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                        >
+                          Último Palete ({resultadoAtivo.last} volumes{resultadoAtivo.rem ? ' - Incompleto' : ''})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPalete3dSelecionado('completo')}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer border ${
+                            palete3dSelecionado === 'completo'
+                              ? 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border-indigo-500/40 shadow-xs'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                        >
+                          Palete Completo ({resultadoAtivo.cap} volumes × {resultadoAtivo.full} iguais)
+                        </button>
                       </div>
+                    )}
 
-                      {/* Stack de Camadas */}
-                      <div className="flex items-end justify-center gap-4 py-4 min-h-[190px]">
-                        {/* Régua de Altura */}
-                        <div className="flex flex-col justify-between h-[150px] border-r-2 border-dashed border-indigo-400 pr-2 text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
-                          <span>{(resultadoAtivo.type === 30 ? resultadoAtivo.model.height30 : resultadoAtivo.model.height60).toFixed(2).replace('.', ',')} m</span>
-                          <span className="text-slate-400">0 m</span>
-                        </div>
-
-                        {/* Palete e Camadas */}
-                        <div className="w-56 space-y-1">
-                          {Array.from({ length: resultadoAtivo.type === 30 ? 8 : 5 }).map((_, idx) => (
-                            <div
-                              key={idx}
-                              className={`h-4 rounded-md flex items-center justify-around px-1 text-[9px] font-bold text-white shadow-xs ${
-                                resultadoAtivo.type === 30 ? 'bg-indigo-600' : 'bg-rose-600'
-                              }`}
-                            >
-                              {Array.from({ length: resultadoAtivo.type === 30 ? 5 : 2 }).map((__, bIdx) => (
-                                <span key={bIdx} className="bg-white/20 px-1.5 rounded">
-                                  {resultadoAtivo.type}kg
-                                </span>
-                              ))}
-                            </div>
-                          ))}
-
-                          {/* Estrado de Madeira */}
-                          <div className="pt-1">
-                            <div className="h-2 bg-amber-800 rounded-sm"></div>
-                            <div className="flex justify-between px-2 pt-0.5">
-                              <span className="w-3 h-2 bg-amber-900 rounded-xs"></span>
-                              <span className="w-3 h-2 bg-amber-900 rounded-xs"></span>
-                              <span className="w-3 h-2 bg-amber-900 rounded-xs"></span>
-                            </div>
+                    {/* Visualizador 3D Interativo */}
+                    {palete3dSelecionado === 'completo' && resultadoAtivo.full > 0 ? (
+                      <PaleteVisualizador3D
+                        tipo={resultadoAtivo.type}
+                        isVacuo={resultadoAtivo.usarVacuo && resultadoAtivo.lastVacuum > 0 && resultadoAtivo.lastSacks === 0}
+                        totalVolumes={resultadoAtivo.cap}
+                        capacidadePalete={resultadoAtivo.cap}
+                        camadas={resultadoAtivo.type === 30 ? 8 : 5}
+                        alturaMetros={resultadoAtivo.type === 30 ? resultadoAtivo.model.height30 : resultadoAtivo.model.height60}
+                        pesoTotalKg={(resultadoAtivo.cap * resultadoAtivo.type) + resultadoAtivo.model.weight}
+                        palletWidth={resultadoAtivo.model.width}
+                        palletLength={resultadoAtivo.model.length}
+                        palletHeight={resultadoAtivo.model.palletHeight}
+                        palletWeight={resultadoAtivo.model.weight}
+                        titulo={`Palete Completo Representativo (${resultadoAtivo.cap} volumes)`}
+                        badgeStatus={resultadoAtivo.full > 1 ? `× ${resultadoAtivo.full} iguais` : '100% Ocupado'}
+                      />
+                    ) : (
+                      <PaleteVisualizador3D
+                        tipo={resultadoAtivo.type}
+                        isVacuo={resultadoAtivo.usarVacuo && resultadoAtivo.lastVacuum > 0 && resultadoAtivo.lastSacks === 0}
+                        totalVolumes={resultadoAtivo.last}
+                        capacidadePalete={resultadoAtivo.cap}
+                        camadas={resultadoAtivo.layers}
+                        alturaMetros={resultadoAtivo.h / 100}
+                        pesoTotalKg={resultadoAtivo.lastSacks * resultadoAtivo.type + resultadoAtivo.lastVacuum * resultadoAtivo.vacuumUnit + resultadoAtivo.model.weight}
+                        palletWidth={resultadoAtivo.model.width}
+                        palletLength={resultadoAtivo.model.length}
+                        palletHeight={resultadoAtivo.model.palletHeight}
+                        palletWeight={resultadoAtivo.model.weight}
+                        titulo={`Último Palete (${resultadoAtivo.last} volumes)`}
+                        badgeStatus={resultadoAtivo.rem ? 'Incompleto' : 'Completo (100%)'}
+                      />
+                    )}
+                  </div>
+                ) : (
+                  /* Modo 2D Tradicional com esquema de camadas */
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {/* Card do Palete Completo (se houver) */}
+                    {resultadoAtivo.full > 0 && (
+                      <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5 bg-slate-50/50 dark:bg-slate-800/20 space-y-4">
+                        <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
+                          <div>
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">Esquema Técnico</span>
+                            <h5 className="text-xs font-black text-slate-800 dark:text-slate-200">
+                              Palete Completo Representativo
+                            </h5>
                           </div>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-4 gap-2 text-center text-[11px] pt-2 border-t border-slate-200 dark:border-slate-800">
-                        <div>
-                          <b className="block text-slate-800 dark:text-slate-200">{resultadoAtivo.cap}</b>
-                          <span className="text-[10px] text-slate-400">sacas</span>
-                        </div>
-                        <div>
-                          <b className="block text-slate-800 dark:text-slate-200">{resultadoAtivo.type === 30 ? 8 : 5}</b>
-                          <span className="text-[10px] text-slate-400">camadas</span>
-                        </div>
-                        <div>
-                          <b className="block text-slate-800 dark:text-slate-200">{(resultadoAtivo.cap * resultadoAtivo.type).toLocaleString('pt-BR')} kg</b>
-                          <span className="text-[10px] text-slate-400">sacas</span>
-                        </div>
-                        <div>
-                          <b className="block text-slate-800 dark:text-slate-200">{((resultadoAtivo.cap * resultadoAtivo.type) + resultadoAtivo.model.weight).toLocaleString('pt-BR')} kg</b>
-                          <span className="text-[10px] text-slate-400">bruto</span>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Card do Último Palete (se houver resto ou se for apenas 1 palete) */}
-                  {(resultadoAtivo.rem > 0 || resultadoAtivo.full === 0) && (
-                    <div className="border border-amber-300 dark:border-amber-900/40 rounded-2xl p-5 bg-amber-50/20 dark:bg-amber-950/10 space-y-4">
-                      <div className="flex items-center justify-between pb-2 border-b border-amber-200 dark:border-amber-900/30">
-                        <div>
-                          <span className="text-[10px] font-bold text-amber-500 uppercase">Esquema Técnico</span>
-                          <h5 className="text-xs font-black text-slate-800 dark:text-slate-200">
-                            Último Palete ({resultadoAtivo.last} volumes)
-                          </h5>
-                        </div>
-                        <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 text-xs font-black">
-                          Incompleto
-                        </span>
-                      </div>
-
-                      {/* Stack do Último Palete */}
-                      <div className="flex items-end justify-center gap-4 py-4 min-h-[190px]">
-                        {/* Régua de Altura */}
-                        <div className="flex flex-col justify-between h-[150px] border-r-2 border-dashed border-amber-400 pr-2 text-[10px] font-bold text-amber-600 dark:text-amber-400">
-                          <span>{(resultadoAtivo.h / 100).toFixed(2).replace('.', ',')} m</span>
-                          <span className="text-slate-400">0 m</span>
+                          {resultadoAtivo.full > 1 && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 text-xs font-black">
+                              × {resultadoAtivo.full} iguais
+                            </span>
+                          )}
                         </div>
 
-                        {/* Palete e Camadas com sobra */}
-                        <div className="w-56 space-y-1">
-                          {Array.from({ length: resultadoAtivo.layers }).map((_, idx) => {
-                            const isTop = idx === 0; // Topo
-                            return (
+                        {/* Stack de Camadas */}
+                        <div className="flex items-end justify-center gap-4 py-4 min-h-[190px]">
+                          {/* Régua de Altura */}
+                          <div className="flex flex-col justify-between h-[150px] border-r-2 border-dashed border-indigo-400 pr-2 text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                            <span>{(resultadoAtivo.type === 30 ? resultadoAtivo.model.height30 : resultadoAtivo.model.height60).toFixed(2).replace('.', ',')} m</span>
+                            <span className="text-slate-400">0 m</span>
+                          </div>
+
+                          {/* Palete e Camadas */}
+                          <div className="w-56 space-y-1">
+                            {Array.from({ length: resultadoAtivo.type === 30 ? 8 : 5 }).map((_, idx) => (
                               <div
                                 key={idx}
                                 className={`h-4 rounded-md flex items-center justify-around px-1 text-[9px] font-bold text-white shadow-xs ${
-                                  isTop ? 'bg-amber-600' : (resultadoAtivo.type === 30 ? 'bg-indigo-600' : 'bg-rose-600')
+                                  resultadoAtivo.type === 30 ? 'bg-indigo-600' : 'bg-rose-600'
                                 }`}
                               >
-                                {isTop ? (
-                                  <span className="bg-white/20 px-1.5 rounded">
-                                    {resultadoAtivo.lastLayer} de {resultadoAtivo.per} volumes
+                                {Array.from({ length: resultadoAtivo.type === 30 ? 5 : 2 }).map((__, bIdx) => (
+                                  <span key={bIdx} className="bg-white/20 px-1.5 rounded">
+                                    {resultadoAtivo.type}kg
                                   </span>
-                                ) : (
-                                  Array.from({ length: resultadoAtivo.per }).map((__, bIdx) => (
-                                    <span key={bIdx} className="bg-white/20 px-1.5 rounded">
-                                      {resultadoAtivo.type}kg
-                                    </span>
-                                  ))
-                                )}
+                                ))}
                               </div>
-                            );
-                          })}
+                            ))}
 
-                          {/* Estrado de Madeira */}
-                          <div className="pt-1">
-                            <div className="h-2 bg-amber-800 rounded-sm"></div>
-                            <div className="flex justify-between px-2 pt-0.5">
-                              <span className="w-3 h-2 bg-amber-900 rounded-xs"></span>
-                              <span className="w-3 h-2 bg-amber-900 rounded-xs"></span>
-                              <span className="w-3 h-2 bg-amber-900 rounded-xs"></span>
+                            {/* Estrado de Madeira */}
+                            <div className="pt-1">
+                              <div className="h-2 bg-amber-800 rounded-sm"></div>
+                              <div className="flex justify-between px-2 pt-0.5">
+                                <span className="w-3 h-2 bg-amber-900 rounded-xs"></span>
+                                <span className="w-3 h-2 bg-amber-900 rounded-xs"></span>
+                                <span className="w-3 h-2 bg-amber-900 rounded-xs"></span>
+                              </div>
                             </div>
                           </div>
                         </div>
-                      </div>
 
-                      <div className="grid grid-cols-4 gap-2 text-center text-[11px] pt-2 border-t border-amber-200 dark:border-amber-900/30">
-                        <div>
-                          <b className="block text-slate-800 dark:text-slate-200">{resultadoAtivo.last}</b>
-                          <span className="text-[10px] text-slate-400">volumes</span>
-                        </div>
-                        <div>
-                          <b className="block text-slate-800 dark:text-slate-200">{resultadoAtivo.layers}</b>
-                          <span className="text-[10px] text-slate-400">camadas</span>
-                        </div>
-                        <div>
-                          <b className="block text-slate-800 dark:text-slate-200">{(resultadoAtivo.lastSacks * resultadoAtivo.type + resultadoAtivo.lastVacuum * resultadoAtivo.vacuumUnit).toLocaleString('pt-BR')} kg</b>
-                          <span className="text-[10px] text-slate-400">produtos</span>
-                        </div>
-                        <div>
-                          <b className="block text-slate-800 dark:text-slate-200">{(resultadoAtivo.lastSacks * resultadoAtivo.type + resultadoAtivo.lastVacuum * resultadoAtivo.vacuumUnit + resultadoAtivo.model.weight).toLocaleString('pt-BR')} kg</b>
-                          <span className="text-[10px] text-slate-400">bruto</span>
+                        <div className="grid grid-cols-4 gap-2 text-center text-[11px] pt-2 border-t border-slate-200 dark:border-slate-800">
+                          <div>
+                            <b className="block text-slate-800 dark:text-slate-200">{resultadoAtivo.cap}</b>
+                            <span className="text-[10px] text-slate-400">sacas</span>
+                          </div>
+                          <div>
+                            <b className="block text-slate-800 dark:text-slate-200">{resultadoAtivo.type === 30 ? 8 : 5}</b>
+                            <span className="text-[10px] text-slate-400">camadas</span>
+                          </div>
+                          <div>
+                            <b className="block text-slate-800 dark:text-slate-200">{(resultadoAtivo.cap * resultadoAtivo.type).toLocaleString('pt-BR')} kg</b>
+                            <span className="text-[10px] text-slate-400">sacas</span>
+                          </div>
+                          <div>
+                            <b className="block text-slate-800 dark:text-slate-200">{((resultadoAtivo.cap * resultadoAtivo.type) + resultadoAtivo.model.weight).toLocaleString('pt-BR')} kg</b>
+                            <span className="text-[10px] text-slate-400">bruto</span>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  )}
-                </div>
+                    )}
+
+                    {/* Card do Último Palete (se houver resto ou se for apenas 1 palete) */}
+                    {(resultadoAtivo.rem > 0 || resultadoAtivo.full === 0) && (
+                      <div className="border border-amber-300 dark:border-amber-900/40 rounded-2xl p-5 bg-amber-50/20 dark:bg-amber-950/10 space-y-4">
+                        <div className="flex items-center justify-between pb-2 border-b border-amber-200 dark:border-amber-900/30">
+                          <div>
+                            <span className="text-[10px] font-bold text-amber-500 uppercase">Esquema Técnico</span>
+                            <h5 className="text-xs font-black text-slate-800 dark:text-slate-200">
+                              Último Palete ({resultadoAtivo.last} volumes)
+                            </h5>
+                          </div>
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 text-xs font-black">
+                            Incompleto
+                          </span>
+                        </div>
+
+                        {/* Stack do Último Palete */}
+                        <div className="flex items-end justify-center gap-4 py-4 min-h-[190px]">
+                          {/* Régua de Altura */}
+                          <div className="flex flex-col justify-between h-[150px] border-r-2 border-dashed border-amber-400 pr-2 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                            <span>{(resultadoAtivo.h / 100).toFixed(2).replace('.', ',')} m</span>
+                            <span className="text-slate-400">0 m</span>
+                          </div>
+
+                          {/* Palete e Camadas com sobra */}
+                          <div className="w-56 space-y-1">
+                            {Array.from({ length: resultadoAtivo.layers }).map((_, idx) => {
+                              const isTop = idx === 0; // Topo
+                              return (
+                                <div
+                                  key={idx}
+                                  className={`h-4 rounded-md flex items-center justify-around px-1 text-[9px] font-bold text-white shadow-xs ${
+                                    isTop ? 'bg-amber-600' : (resultadoAtivo.type === 30 ? 'bg-indigo-600' : 'bg-rose-600')
+                                  }`}
+                                >
+                                  {isTop ? (
+                                    <span className="bg-white/20 px-1.5 rounded">
+                                      {resultadoAtivo.lastLayer} de {resultadoAtivo.per} volumes
+                                    </span>
+                                  ) : (
+                                    Array.from({ length: resultadoAtivo.per }).map((__, bIdx) => (
+                                      <span key={bIdx} className="bg-white/20 px-1.5 rounded">
+                                        {resultadoAtivo.type}kg
+                                      </span>
+                                    ))
+                                  )}
+                                </div>
+                              );
+                            })}
+
+                            {/* Estrado de Madeira */}
+                            <div className="pt-1">
+                              <div className="h-2 bg-amber-800 rounded-sm"></div>
+                              <div className="flex justify-between px-2 pt-0.5">
+                                <span className="w-3 h-2 bg-amber-900 rounded-xs"></span>
+                                <span className="w-3 h-2 bg-amber-900 rounded-xs"></span>
+                                <span className="w-3 h-2 bg-amber-900 rounded-xs"></span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-4 gap-2 text-center text-[11px] pt-2 border-t border-amber-200 dark:border-amber-900/30">
+                          <div>
+                            <b className="block text-slate-800 dark:text-slate-200">{resultadoAtivo.last}</b>
+                            <span className="text-[10px] text-slate-400">volumes</span>
+                          </div>
+                          <div>
+                            <b className="block text-slate-800 dark:text-slate-200">{resultadoAtivo.layers}</b>
+                            <span className="text-[10px] text-slate-400">camadas</span>
+                          </div>
+                          <div>
+                            <b className="block text-slate-800 dark:text-slate-200">{(resultadoAtivo.lastSacks * resultadoAtivo.type + resultadoAtivo.lastVacuum * resultadoAtivo.vacuumUnit).toLocaleString('pt-BR')} kg</b>
+                            <span className="text-[10px] text-slate-400">produtos</span>
+                          </div>
+                          <div>
+                            <b className="block text-slate-800 dark:text-slate-200">{(resultadoAtivo.lastSacks * resultadoAtivo.type + resultadoAtivo.lastVacuum * resultadoAtivo.vacuumUnit + resultadoAtivo.model.weight).toLocaleString('pt-BR')} kg</b>
+                            <span className="text-[10px] text-slate-400">bruto</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           )}
