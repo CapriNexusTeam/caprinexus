@@ -85,6 +85,23 @@ const MODELO_PADRAO_CAPRICORNIO: ModeloPalete = {
   height60: 1.16
 };
 
+/**
+ * Helper oficial para calcular altura (em cm) com base no tipo da saca, camadas e modelo do palete.
+ * Declarado no escopo do módulo para garantir inicialização prévia e eliminar qualquer Temporal Dead Zone (TDZ).
+ */
+export function calcularAltura(type: 30 | 60, layers: number, model: ModeloPalete): number {
+  if (model.id === 'padrao') {
+    const lista = ALTURAS_PADRAO_CM[type];
+    return lista[Math.min(layers, lista.length - 1)] || lista[lista.length - 1];
+  }
+  const per = type === 30 ? 5 : 2;
+  const cap = type === 30 ? model.cap30 : model.cap60;
+  const full = type === 30 ? model.height30 : model.height60;
+  const maxLayers = Math.ceil(cap / per);
+  const base = model.palletHeight;
+  return Math.round((base + (full - base) * (layers / maxLayers)) * 100);
+}
+
 export interface CalculoPaletizacaoRecord {
   code: string;
   date: string;
@@ -281,20 +298,6 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
       localStorage.setItem(STORAGE_PALETES_HISTORICO, JSON.stringify(historico));
     } catch (_) {}
   }, [historico]);
-
-  // Helper para calcular altura com base no modelo
-  const calcularAltura = (type: 30 | 60, layers: number, model: ModeloPalete): number => {
-    if (model.id === 'padrao') {
-      const lista = ALTURAS_PADRAO_CM[type];
-      return lista[Math.min(layers, lista.length - 1)] || lista[lista.length - 1];
-    }
-    const per = type === 30 ? 5 : 2;
-    const cap = type === 30 ? model.cap30 : model.cap60;
-    const full = type === 30 ? model.height30 : model.height60;
-    const maxLayers = Math.ceil(cap / per);
-    const base = model.palletHeight;
-    return Math.round((base + (full - base) * (layers / maxLayers)) * 100);
-  };
 
   // Função principal de cálculo da paletização
   const executarCalculo = (e?: React.FormEvent) => {
