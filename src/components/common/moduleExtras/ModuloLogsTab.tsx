@@ -1,12 +1,12 @@
 // src/components/common/moduleExtras/ModuloLogsTab.tsx
-// Aba Oficial de Logs e Auditoria Padronizada (Padrão Fila de Maquinação)
+// Aba Oficial de Logs e Auditoria Padronizada (MOLDE IDÊNTICO À FILA DE MAQUINAÇÃO)
 
 import React, { useState, useMemo } from 'react';
 import { ModuloLog, ModuloLogAcao } from './types';
-import { ModuloSenhaModal } from './ModuloSenhaModal';
 import { 
   FileText, 
   Search, 
+  Filter, 
   PlusCircle, 
   Edit3, 
   CheckCircle, 
@@ -18,11 +18,16 @@ import {
   User,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  Lock,
+  AlertCircle,
+  X,
   Sparkles,
-  ClipboardCheck,
-  Calculator
+  Calculator,
+  ClipboardCheck
 } from 'lucide-react';
-import { useNotify } from '../../../context/NotificationContext';
+
+const SECURITY_PASSWORD = '3Amcfrenadacg';
 
 interface ModuloLogsTabProps {
   logs: ModuloLog[];
@@ -31,21 +36,21 @@ interface ModuloLogsTabProps {
   themeColor?: string;
 }
 
-export const ModuloLogsTab: React.FC<ModuloLogsTabProps> = ({
-  logs,
+export const ModuloLogsTab: React.FC<ModuloLogsTabProps> = ({ 
+  logs, 
   onClearLogs,
-  areaName,
-  themeColor = 'indigo'
+  areaName 
 }) => {
-  const { notify } = useNotify();
   const [searchTerm, setSearchTerm] = useState('');
   const [actionFilter, setActionFilter] = useState<'TODAS' | ModuloLogAcao>('TODAS');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [currentPage, setCurrentPage] = useState(1);
-  const [isSenhaModalOpen, setIsSenhaModalOpen] = useState(false);
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [passwordInput, setPasswordInput] = useState('');
+  const [passwordError, setPasswordError] = useState(false);
   const pageSize = 10;
 
-  // Formatação amigável de data e hora
+  // Formatação de data/hora amigável
   const formatarDataHora = (isoStr: string) => {
     try {
       const d = new Date(isoStr);
@@ -122,247 +127,315 @@ export const ModuloLogsTab: React.FC<ModuloLogsTabProps> = ({
         };
       default:
         return {
-          icon: <FileText size={13} />,
-          label: 'Operacional',
-          color: 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+          icon: <Clock size={13} />,
+          label: acao,
+          color: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'
         };
     }
   };
 
-  // Filtragem e ordenação
+  // Filtragem dos Logs
   const filteredLogs = useMemo(() => {
-    return logs
-      .filter((l) => {
-        const matchesAction = actionFilter === 'TODAS' || l.acao === actionFilter;
-        const matchesSearch =
-          searchTerm === '' ||
-          (l.titulo && l.titulo.toLowerCase().includes(searchTerm.toLowerCase())) ||
-          (l.usuario && l.usuario.toLowerCase().includes(searchTerm.toLowerCase())) ||
-          (l.detalhes && l.detalhes.toLowerCase().includes(searchTerm.toLowerCase()));
-        return matchesAction && matchesSearch;
-      })
-      .sort((a, b) => {
-        const timeA = new Date(a.dataHora).getTime() || 0;
-        const timeB = new Date(b.dataHora).getTime() || 0;
-        return sortOrder === 'desc' ? timeB - timeA : timeA - timeB;
-      });
-  }, [logs, actionFilter, searchTerm, sortOrder]);
+    return logs.filter(log => {
+      const matchSearch =
+        (log.titulo && log.titulo.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (log.detalhes && log.detalhes.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (log.usuario && log.usuario.toLowerCase().includes(searchTerm.toLowerCase()));
 
-  // Paginação
+      const matchAcao = actionFilter === 'TODAS' ? true : log.acao === actionFilter;
+
+      return matchSearch && matchAcao;
+    }).sort((a, b) => {
+      const cmp = (b.dataHora || '').localeCompare(a.dataHora || '');
+      return sortOrder === 'desc' ? cmp : -cmp;
+    });
+  }, [logs, searchTerm, actionFilter, sortOrder]);
+
+  // Paginação dos logs (10 itens por página)
   const totalPages = Math.ceil(filteredLogs.length / pageSize) || 1;
-  const currentLogs = useMemo(() => {
+  const paginatedLogs = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return filteredLogs.slice(start, start + pageSize);
   }, [filteredLogs, currentPage, pageSize]);
 
-  // Ação de limpeza confirmada por senha
-  const handleClearConfirmed = async () => {
-    try {
-      if (onClearLogs) {
-        await onClearLogs();
-      }
-      notify.success({
-        title: 'Histórico Limpo',
-        message: `O histórico de auditoria de ${areaName} foi resetado com sucesso.`
-      });
-    } catch (err: any) {
-      notify.error(`Erro ao limpar logs: ${err.message}`);
-    }
-  };
-
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* Top Banner Informativo */}
-      <div className="bg-gradient-to-r from-slate-900 via-slate-850 to-slate-900 dark:from-slate-950 dark:to-slate-900 border border-slate-800 rounded-3xl p-6 text-white shadow-xl relative overflow-hidden">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-1.5 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-500/20 border border-slate-400/30 text-slate-300 text-xs font-bold uppercase tracking-wider">
-              <FileText size={14} className="text-slate-400" />
-              Auditoria & Rastreabilidade · {areaName}
-            </div>
-            <h2 className="text-2xl font-black tracking-tight text-white flex items-center gap-2">
-              Histórico de Ações e Logs
-            </h2>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Registro cronológico de operações, edições, criações e eventos realizados no módulo de {areaName}.
-            </p>
-          </div>
-
-          {/* Stats Rápidos */}
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="px-4 py-3 rounded-2xl bg-white/5 border border-white/10 text-center shrink-0 min-w-[100px]">
-              <span className="block text-xl font-black text-white">{logs.length}</span>
-              <span className="text-[11px] text-slate-400 font-medium">Total de Logs</span>
-            </div>
-            <div className="px-4 py-3 rounded-2xl bg-blue-500/10 border border-blue-500/30 text-center shrink-0 min-w-[120px]">
-              <span className="block text-xs font-black text-blue-400 font-mono truncate max-w-[110px]">
-                {logs[0] ? formatarDataHora(logs[0].dataHora).split(' ')[1] : '-'}
-              </span>
-              <span className="text-[11px] text-blue-300 font-medium">Última Ação</span>
-            </div>
-          </div>
+    <div className="space-y-6">
+      {/* Barra de Filtro e Busca de Logs (Idêntica à Fila de Maquinação) */}
+      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-4">
+        {/* Busca */}
+        <div className="relative flex-1 min-w-[240px] max-w-md">
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={e => { setSearchTerm(e.target.value); setCurrentPage(1); }}
+            placeholder={`Buscar por ação, detalhes ou usuário em ${areaName}...`}
+            className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none"
+          />
         </div>
-      </div>
 
-      {/* Controles de Filtro e Busca */}
-      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 shadow-xs">
-        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
-          <div className="relative flex-1 min-w-[200px]">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => {
-                setSearchTerm(e.target.value);
-                setCurrentPage(1);
-              }}
-              placeholder="Buscar por título, usuário ou detalhes..."
-              className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-slate-500/30"
-            />
+        {/* Filtros em Dropdown (Transações e Ordem) + Botão Limpar Logs */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto justify-end">
+          {/* Dropdown de Tipo de Transação */}
+          <div className="relative w-full sm:w-56 shrink-0">
+            <div className="relative flex items-center">
+              <Filter size={15} className="absolute left-3 text-slate-400 pointer-events-none" />
+              <select
+                value={actionFilter}
+                onChange={e => { setActionFilter(e.target.value as any); setCurrentPage(1); }}
+                className="w-full pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none cursor-pointer appearance-none transition-all shadow-xs"
+                title="Filtrar por Transação"
+              >
+                <option value="TODAS">Ação: Todas as Transações</option>
+                <option value="CRIACAO">Ação: Entrada / Criação</option>
+                <option value="EDICAO">Ação: Edição de Dados</option>
+                <option value="STATUS">Ação: Mudança de Status</option>
+                <option value="EXCLUSAO">Ação: Exclusão de Registro</option>
+                <option value="SUGESTAO">Ação: Sugestão</option>
+                <option value="CALCULO">Ação: Cálculo</option>
+                <option value="CHECKLIST">Ação: Checklist</option>
+                <option value="EXPORTACAO">Ação: Exportação</option>
+                <option value="LIMPEZA">Ação: Limpeza</option>
+              </select>
+              <ChevronDown size={14} className="absolute right-3 text-slate-400 pointer-events-none" />
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <select
-              value={actionFilter}
-              onChange={(e) => {
-                setActionFilter(e.target.value as any);
-                setCurrentPage(1);
-              }}
-              className="px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-hidden"
-            >
-              <option value="TODAS">Todas as Ações</option>
-              <option value="CRIACAO">Criação</option>
-              <option value="EDICAO">Edição</option>
-              <option value="STATUS">Status</option>
-              <option value="EXCLUSAO">Exclusão</option>
-              <option value="SUGESTAO">Sugestões</option>
-              <option value="CALCULO">Cálculo</option>
-              <option value="CHECKLIST">Checklist</option>
-              <option value="EXPORTACAO">Exportação</option>
-            </select>
+          {/* Dropdown de Ordenação Cronológica */}
+          <div className="relative w-full sm:w-48 shrink-0">
+            <div className="relative flex items-center">
+              <ArrowUpDown size={14} className="absolute left-3 text-slate-400 pointer-events-none" />
+              <select
+                value={sortOrder}
+                onChange={e => { setSortOrder(e.target.value as any); setCurrentPage(1); }}
+                className="w-full pl-8 pr-8 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none cursor-pointer appearance-none transition-all shadow-xs"
+                title="Ordenar por Data/Hora"
+              >
+                <option value="desc">Ordem: Mais recentes</option>
+                <option value="asc">Ordem: Mais antigos</option>
+              </select>
+              <ChevronDown size={14} className="absolute right-3 text-slate-400 pointer-events-none" />
+            </div>
+          </div>
 
+          {/* Botão de Limpeza com Senha de Segurança */}
+          {onClearLogs && (
             <button
               type="button"
-              onClick={() => setSortOrder(prev => (prev === 'desc' ? 'asc' : 'desc'))}
-              className="px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
+              onClick={() => {
+                setPasswordInput('');
+                setPasswordError(false);
+                setIsPasswordModalOpen(true);
+              }}
+              className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs shrink-0"
+              title={`Limpar histórico de auditoria de ${areaName} (requer senha de segurança)`}
             >
-              <ArrowUpDown size={13} />
-              <span>{sortOrder === 'desc' ? 'Recentes' : 'Antigos'}</span>
+              <Trash2 size={13} className="text-rose-600 dark:text-rose-400" />
+              <span>Limpar Logs</span>
             </button>
-          </div>
+          )}
         </div>
-
-        {/* Botão de Limpeza com Senha Master */}
-        {logs.length > 0 && onClearLogs && (
-          <button
-            type="button"
-            onClick={() => setIsSenhaModalOpen(true)}
-            className="px-3.5 py-2 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 transition flex items-center gap-1.5 cursor-pointer shrink-0"
-          >
-            <Trash2 size={13} />
-            <span>Limpar Histórico</span>
-          </button>
-        )}
       </div>
 
-      {/* Tabela de Logs */}
-      {filteredLogs.length === 0 ? (
-        <div className="p-12 text-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 bg-white/40 dark:bg-slate-900/40">
-          <div className="w-14 h-14 mx-auto mb-3 rounded-2xl bg-slate-500/10 text-slate-500 flex items-center justify-center">
-            <FileText size={26} />
-          </div>
-          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
-            Nenhum registro de log encontrado
-          </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            As ações operacionais realizadas no módulo de {areaName} aparecerão registradas aqui.
-          </p>
-        </div>
-      ) : (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {currentLogs.map((log) => {
-              const badge = getActionBadge(log.acao);
+      {/* Tabela de Logs (MOLDE OFICIAL EXATO DA FILA DE MAQUINAÇÃO) */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs border-collapse min-w-[850px]">
+            <thead className="bg-slate-900 dark:bg-slate-950 text-white font-bold uppercase text-[10px] tracking-wider select-none">
+              <tr>
+                <th className="py-3 px-4 border-r border-slate-800 w-44">Data e Hora</th>
+                <th className="py-3 px-4 text-center border-r border-slate-800 w-36">Tipo de Ação</th>
+                <th className="py-3 px-4 border-r border-slate-800 w-40">Usuário</th>
+                <th className="py-3 px-4 border-r border-slate-800">Descrição da Atividade</th>
+                <th className="py-3 px-4">Detalhes</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {paginatedLogs.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-12 text-center text-slate-400">
+                    <FileText size={36} className="mx-auto mb-2 text-slate-400 dark:text-slate-600" />
+                    <p className="font-semibold text-xs text-slate-600 dark:text-slate-400">
+                      Nenhum registro de auditoria encontrado em {areaName}.
+                    </p>
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+                      Todas as alterações, cadastros e ações operacionais desta área serão registrados aqui.
+                    </p>
+                  </td>
+                </tr>
+              ) : (
+                paginatedLogs.map(log => {
+                  const badge = getActionBadge(log.acao);
+                  return (
+                    <tr key={log.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                      {/* Data e Hora */}
+                      <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
+                        {formatarDataHora(log.dataHora)}
+                      </td>
 
-              return (
-                <div
-                  key={log.id}
-                  className="p-4 hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div className="flex items-start gap-3 min-w-0">
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wider uppercase border shrink-0 mt-0.5 ${badge.color}`}
-                    >
-                      {badge.icon}
-                      <span>{badge.label}</span>
-                    </span>
+                      {/* Tipo de Ação com Badge */}
+                      <td className="py-3 px-4 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${badge.color}`}>
+                          {badge.icon}
+                          <span>{badge.label}</span>
+                        </span>
+                      </td>
 
-                    <div className="min-w-0">
-                      <h4 className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 truncate">
+                      {/* Usuário Responsável */}
+                      <td className="py-3 px-4 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
+                        <div className="flex items-center gap-1.5">
+                          <User size={13} className="text-slate-400" />
+                          <span>{log.usuario}</span>
+                        </div>
+                      </td>
+
+                      {/* Descrição */}
+                      <td className="py-3 px-4 font-medium text-slate-800 dark:text-slate-200 border-r border-slate-100 dark:border-slate-800/60">
                         {log.titulo}
-                      </h4>
-                      {log.detalhes && (
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">
-                          {log.detalhes}
-                        </p>
-                      )}
-                    </div>
-                  </div>
+                      </td>
 
-                  <div className="flex items-center gap-3 shrink-0 text-[11px] text-slate-400 dark:text-slate-500 sm:text-right">
-                    <div className="flex items-center gap-1 text-slate-600 dark:text-slate-400">
-                      <User size={13} />
-                      <span className="font-semibold font-mono">{log.usuario || 'Sistema'}</span>
-                    </div>
-                    <span>•</span>
-                    <div className="flex items-center gap-1">
-                      <Clock size={13} />
-                      <span className="font-mono">{formatarDataHora(log.dataHora)}</span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                      {/* Detalhes */}
+                      <td className="py-3 px-4 text-slate-500 dark:text-slate-400 max-w-[320px] truncate" title={log.detalhes}>
+                        {log.detalhes || '-'}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
 
-          {/* Paginação */}
+        {/* Rodapé e Paginação da Tabela de Logs */}
+        <div className="bg-slate-50 dark:bg-slate-800/60 px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between text-xs text-slate-500 dark:text-slate-400 gap-3">
+          <span>
+            Exibindo <strong>{paginatedLogs.length}</strong> de <strong>{filteredLogs.length}</strong> eventos registrados
+          </span>
+
           {totalPages > 1 && (
-            <div className="p-3 bg-slate-50 dark:bg-slate-850 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
-              <span>
-                Página {currentPage} de {totalPages} ({filteredLogs.length} logs)
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center gap-1"
+              >
+                <ChevronLeft size={13} />
+                <span>Anterior</span>
+              </button>
+              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                Página {currentPage} de {totalPages}
               </span>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                  disabled={currentPage === 1}
-                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-                >
-                  <ChevronLeft size={14} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                  disabled={currentPage === totalPages}
-                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-                >
-                  <ChevronRight size={14} />
-                </button>
-              </div>
+              <button
+                type="button"
+                disabled={currentPage === totalPages}
+                onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center gap-1"
+              >
+                <span>Próxima</span>
+                <ChevronRight size={13} />
+              </button>
             </div>
           )}
         </div>
-      )}
+      </div>
 
-      {/* Modal de Senha para Limpar Histórico */}
-      <ModuloSenhaModal
-        isOpen={isSenhaModalOpen}
-        onClose={() => setIsSenhaModalOpen(false)}
-        onSuccess={handleClearConfirmed}
-        acaoNome={`Limpar Histórico de Logs (${areaName})`}
-        descricao={`Informe a senha de autorização para limpar e expurgar todos os registros de auditoria de ${areaName}.`}
-        areaName={areaName}
-      />
+      {/* Modal de Confirmação com Senha para Limpar Logs */}
+      {isPasswordModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl flex flex-col animate-in zoom-in-95 duration-150">
+            {/* Header do Modal */}
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-rose-50/50 dark:bg-rose-950/30">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-rose-100 dark:bg-rose-900/60 text-rose-600 dark:text-rose-400">
+                  <Lock size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                    Limpeza Geral de Auditoria
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {areaName} • Requer senha de segurança
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPasswordModalOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Conteúdo do Modal */}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (passwordInput === SECURITY_PASSWORD) {
+                  setIsPasswordModalOpen(false);
+                  setPasswordInput('');
+                  setPasswordError(false);
+                  if (onClearLogs) await onClearLogs();
+                } else {
+                  setPasswordError(true);
+                }
+              }}
+              className="p-5 space-y-4"
+            >
+              <div className="p-3 bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-900/40 rounded-xl text-xs text-rose-800 dark:text-rose-300 leading-relaxed">
+                <strong>Atenção:</strong> Esta operação excluirá permanentemente todos os registros de auditoria de {areaName} no sistema e no banco de dados.
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Digite a Senha de Autorização:
+                </label>
+                <input
+                  type="password"
+                  autoFocus
+                  required
+                  value={passwordInput}
+                  onChange={(e) => {
+                    setPasswordInput(e.target.value);
+                    if (passwordError) setPasswordError(false);
+                  }}
+                  placeholder="Digite a senha..."
+                  className={`w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border rounded-xl text-xs text-slate-900 dark:text-slate-100 outline-none transition-all ${
+                    passwordError
+                      ? 'border-rose-500 ring-2 ring-rose-500/20'
+                      : 'border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-rose-500'
+                  }`}
+                />
+                {passwordError && (
+                  <p className="mt-1.5 text-[11px] font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1">
+                    <AlertCircle size={12} />
+                    Senha incorreta. Ação não autorizada.
+                  </p>
+                )}
+              </div>
+
+              {/* Botões de Ação */}
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsPasswordModalOpen(false)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white text-xs font-bold rounded-xl shadow-md shadow-rose-600/25 transition-all cursor-pointer flex items-center gap-1.5"
+                >
+                  <Trash2 size={14} />
+                  <span>Confirmar e Limpar Logs</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

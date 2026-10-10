@@ -1,9 +1,9 @@
 // src/components/common/moduleExtras/NovaModuloSugestaoModal.tsx
-// Modal de Cadastro de Nova Sugestão ou Melhoria Padronizado
+// Modal de Cadastro de Nova Sugestão ou Melhoria (MOLDE EXATO DA FILA DE MAQUINAÇÃO)
 
 import React, { useState } from 'react';
-import { Lightbulb, X, Send } from 'lucide-react';
-import { ModuloSugestao } from './types';
+import { Lightbulb, X, Send, AlertTriangle } from 'lucide-react';
+import { ModuloSugestao, ModuloLogAcao } from './types';
 import { useAuth } from '../../../context/AuthContext';
 import { useNotify } from '../../../context/NotificationContext';
 
@@ -13,6 +13,7 @@ export interface NovaModuloSugestaoModalProps {
   onSave: (sugestao: Omit<ModuloSugestao, 'id'> & { id?: string }) => Promise<void>;
   ondeSeAplicaPresets: string[];
   areaName: string;
+  onRegistrarLog?: (acao: ModuloLogAcao, titulo: string, detalhes?: string) => void;
 }
 
 export const NovaModuloSugestaoModal: React.FC<NovaModuloSugestaoModalProps> = ({
@@ -20,16 +21,15 @@ export const NovaModuloSugestaoModal: React.FC<NovaModuloSugestaoModalProps> = (
   onClose,
   onSave,
   ondeSeAplicaPresets,
-  areaName
+  areaName,
+  onRegistrarLog
 }) => {
   const { user } = useAuth();
   const { notify } = useNotify();
   const currentUserName = user?.username || user?.email?.split('@')[0] || 'Operador';
 
   const [sugestaoTexto, setSugestaoTexto] = useState('');
-  const [ondeSeAplica, setOndeSeAplica] = useState(ondeSeAplicaPresets[0] || 'Geral');
-  const [isCustomOnde, setIsCustomOnde] = useState(false);
-  const [customOnde, setCustomOnde] = useState('');
+  const [ondeSeAplica, setOndeSeAplica] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -37,9 +37,7 @@ export const NovaModuloSugestaoModal: React.FC<NovaModuloSugestaoModalProps> = (
 
   const handleClose = () => {
     setSugestaoTexto('');
-    setOndeSeAplica(ondeSeAplicaPresets[0] || 'Geral');
-    setIsCustomOnde(false);
-    setCustomOnde('');
+    setOndeSeAplica('');
     setErrorMsg(null);
     onClose();
   };
@@ -47,11 +45,9 @@ export const NovaModuloSugestaoModal: React.FC<NovaModuloSugestaoModalProps> = (
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!sugestaoTexto.trim()) {
-      setErrorMsg('Por favor, descreva detalhadamente sua sugestão ou melhoria.');
+      setErrorMsg('Por favor, informe a descrição da sua sugestão ou melhoria.');
       return;
     }
-
-    const areaAlvo = isCustomOnde ? (customOnde.trim() || 'Geral') : ondeSeAplica;
 
     try {
       setIsSubmitting(true);
@@ -70,7 +66,7 @@ export const NovaModuloSugestaoModal: React.FC<NovaModuloSugestaoModalProps> = (
 
       const novaSugestao: Omit<ModuloSugestao, 'id'> & { id?: string } = {
         sugestao: sugestaoTexto.trim(),
-        ondeSeAplica: areaAlvo,
+        ondeSeAplica: ondeSeAplica.trim() || areaName,
         status: 'PENDENTE',
         criadoPor: currentUserName,
         data: dataFormatada,
@@ -80,6 +76,14 @@ export const NovaModuloSugestaoModal: React.FC<NovaModuloSugestaoModalProps> = (
 
       await onSave(novaSugestao);
 
+      if (onRegistrarLog) {
+        onRegistrarLog(
+          'SUGESTAO',
+          `Nova sugestão registrada em ${areaName}`,
+          `"${sugestaoTexto.trim().substring(0, 50)}..." | Onde: ${novaSugestao.ondeSeAplica}`
+        );
+      }
+
       notify.success({
         title: 'Sugestão Registrada',
         message: `Sua sugestão para ${areaName} foi gravada com sucesso!`
@@ -87,147 +91,138 @@ export const NovaModuloSugestaoModal: React.FC<NovaModuloSugestaoModalProps> = (
       handleClose();
     } catch (err: any) {
       console.error('Erro ao salvar sugestão:', err);
-      setErrorMsg(err.message || 'Falha ao gravar sugestão no sistema.');
+      setErrorMsg(err.message || 'Falha ao gravar sugestão no banco de dados.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in"
+    <div 
+      className="fixed inset-0 z-[100000] flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-sm animate-fade-in"
       onClick={(e) => {
         if (e.target === e.currentTarget) handleClose();
       }}
+      role="dialog"
+      aria-modal="true"
     >
-      <div
-        className="relative w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto animate-scale-in"
+      <div 
+        className="relative w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Cabeçalho */}
-        <div className="bg-gradient-to-r from-slate-900 via-slate-850 to-slate-900 dark:from-slate-950 dark:to-slate-900 p-5 text-white flex items-center justify-between border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0">
+        <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
               <Lightbulb size={20} />
             </div>
             <div>
-              <h3 className="text-base font-black text-white tracking-tight">
-                Nova Sugestão ou Melhoria
+              <h3 className="text-sm sm:text-base font-black tracking-wide text-slate-900 dark:text-white uppercase">
+                NOVA SUGESTÃO OU MELHORIA
               </h3>
-              <p className="text-xs text-amber-300 font-medium truncate max-w-[280px]">
-                {areaName}
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {areaName} &bull; Registrado por: <strong className="text-amber-600 dark:text-amber-400">{currentUserName}</strong>
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={handleClose}
-            className="p-1.5 rounded-full hover:bg-white/10 text-slate-400 hover:text-white transition cursor-pointer"
+            className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition cursor-pointer"
           >
             <X size={18} />
           </button>
         </div>
 
         {/* Formulário */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {/* Autor */}
-          <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800">
-            <span className="text-xs text-slate-500 dark:text-slate-400">Autor do Envio:</span>
-            <span className="text-xs font-bold text-slate-800 dark:text-slate-200 font-mono">
-              {currentUserName}
-            </span>
-          </div>
-
-          {/* Onde se aplica */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-              Onde se Aplica / Tópico
-            </label>
-            {!isCustomOnde ? (
-              <div className="space-y-1.5">
-                <select
-                  value={ondeSeAplica}
-                  onChange={(e) => {
-                    if (e.target.value === 'OUTRO') {
-                      setIsCustomOnde(true);
-                    } else {
-                      setOndeSeAplica(e.target.value);
-                    }
-                  }}
-                  className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-hidden focus:ring-2 focus:ring-amber-500/30"
-                >
-                  {ondeSeAplicaPresets.map((preset) => (
-                    <option key={preset} value={preset}>
-                      {preset}
-                    </option>
-                  ))}
-                  <option value="OUTRO">+ Outro setor/tópico específico...</option>
-                </select>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={customOnde}
-                  onChange={(e) => setCustomOnde(e.target.value)}
-                  placeholder="Especifique o setor ou processo..."
-                  className="flex-1 px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-hidden focus:ring-2 focus:ring-amber-500/30"
-                  autoFocus
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsCustomOnde(false);
-                    setCustomOnde('');
-                  }}
-                  className="px-2.5 py-2 rounded-xl text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-                >
-                  Voltar
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Descrição */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-              Descrição da Sugestão / Oportunidade de Melhoria *
-            </label>
-            <textarea
-              rows={4}
-              value={sugestaoTexto}
-              onChange={(e) => {
-                setSugestaoTexto(e.target.value);
-                setErrorMsg(null);
-              }}
-              placeholder="Descreva de forma clara a sugestão, benefício operacional esperado e detalhes..."
-              className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-amber-500/30 resize-none"
-            />
-          </div>
-
+        <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4 overflow-y-auto custom-scrollbar flex-1">
           {errorMsg && (
-            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-600 dark:text-rose-400 text-xs font-semibold flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0"></span>
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 flex items-center gap-2 text-xs text-rose-700 dark:text-rose-300">
+              <AlertTriangle size={16} className="shrink-0" />
               <span>{errorMsg}</span>
             </div>
           )}
 
-          <div className="pt-2 flex items-center justify-end gap-2.5">
+          {/* Campo 1: Sugestão / Ideia / Melhoria */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+              Sugestão / Ideia / Melhoria <span className="text-rose-500">*</span>
+            </label>
+            <textarea
+              rows={4}
+              value={sugestaoTexto}
+              onChange={(e) => setSugestaoTexto(e.target.value)}
+              placeholder="Descreva de forma clara a sugestão, benefício operacional esperado e detalhes..."
+              required
+              autoFocus
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs sm:text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition resize-y min-h-[90px]"
+            />
+          </div>
+
+          {/* Campo 2: Onde se Aplica */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+              Onde se Aplica
+            </label>
+            <input
+              type="text"
+              value={ondeSeAplica}
+              onChange={(e) => setOndeSeAplica(e.target.value)}
+              placeholder={`Ex: ${ondeSeAplicaPresets[0] || areaName}...`}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs sm:text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition"
+            />
+
+            {/* Atalhos Rápidos */}
+            <div className="mt-2.5 flex items-center gap-1.5 flex-wrap">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-0.5">
+                Atalhos:
+              </span>
+              {ondeSeAplicaPresets.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setOndeSeAplica(preset)}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer select-none ${
+                    ondeSeAplica === preset
+                      ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-xs'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-amber-400 hover:text-amber-600 dark:hover:text-amber-400'
+                  }`}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Identificação Automática */}
+          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+            <span>Autor: <strong className="text-slate-700 dark:text-slate-200">{currentUserName}</strong></span>
+            <span>Status inicial: <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-bold uppercase text-[9px]">Pendente</span></span>
+          </div>
+
+          {/* Botões de Ação */}
+          <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={handleClose}
               disabled={isSubmitting}
-              className="px-4 py-2 text-xs font-bold rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer disabled:opacity-50"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || !sugestaoTexto.trim()}
-              className="px-5 py-2 text-xs font-bold rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 transition shadow-md shadow-amber-500/20 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1.5"
+              disabled={isSubmitting}
+              className="px-5 py-2.5 rounded-xl text-xs font-black text-white bg-amber-600 hover:bg-amber-500 shadow-md shadow-amber-600/25 transition cursor-pointer flex items-center gap-2 disabled:opacity-50"
             >
-              <Send size={14} />
-              <span>{isSubmitting ? 'Gravando...' : 'Enviar Sugestão'}</span>
+              {isSubmitting ? (
+                <>Salvando...</>
+              ) : (
+                <>
+                  <Send size={14} />
+                  <span>Registrar Sugestão</span>
+                </>
+              )}
             </button>
           </div>
         </form>
