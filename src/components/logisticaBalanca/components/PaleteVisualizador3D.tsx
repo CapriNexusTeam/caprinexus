@@ -1,21 +1,13 @@
 // src/components/logisticaBalanca/components/PaleteVisualizador3D.tsx
 // Visualizador 3D Realista e Interativo de Paletes e Cargas de Café (Padrão Capricornio Coffees)
+// Suporta: Caixas Alinhadas, Amarração Real de Sacas (30kg e 60kg), Cargas Mistas e Paletes Incompletos
 
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import * as THREE from 'three';
 import { 
-  RotateCcw, 
-  Eye, 
   Maximize2, 
   Layers, 
-  Sliders, 
-  Box as BoxIcon, 
-  Info,
-  CheckCircle2,
-  AlertTriangle,
-  ZoomIn,
-  ZoomOut,
-  RotateCw
+  Box as BoxIcon
 } from 'lucide-react';
 
 export interface PaleteVisualizador3DProps {
@@ -33,6 +25,8 @@ export interface PaleteVisualizador3DProps {
   titulo?: string;
   badgeStatus?: string;
   vacuumUnitWeight?: 10 | 12;
+  qtdSacas?: number;
+  qtdVacuo?: number;
 }
 
 export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
@@ -48,7 +42,9 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
   palletHeight = 0.13,
   palletWeight = 25,
   titulo = 'Esquema de Empilhamento',
-  badgeStatus
+  badgeStatus,
+  qtdSacas,
+  qtdVacuo
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
 
@@ -76,7 +72,7 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
   const previousMousePositionRef = useRef({ x: 0, y: 0 });
   const cameraRotationRef = useRef({ theta: Math.PI / 4, phi: Math.PI / 6, radius: 2.8 });
 
-  // Criação da textura procedural de madeira de pinus/eucalipto para o palete real
+  // 1. Textura procedural de madeira de pinus/eucalipto para o palete real
   const woodTexture = useMemo(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
@@ -114,59 +110,139 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
     return texture;
   }, []);
 
-  // Textura procedural de papelão kraft para caixas a vácuo
+  // 2. Textura procedural realista de papelão Kraft para CAIXAS A VÁCUO (Com fita adesiva e etiqueta)
   const kraftTexture = useMemo(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
     canvas.height = 512;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      // Fundo papelão kraft
-      ctx.fillStyle = '#bfa175';
+      // Fundo papelão kraft quente
+      ctx.fillStyle = '#c79f6e';
       ctx.fillRect(0, 0, 512, 512);
 
-      // Granulação de papelão
-      ctx.fillStyle = 'rgba(0,0,0,0.04)';
-      for (let i = 0; i < 2000; i++) {
+      // Fibras e granulação de papelão reciclado
+      ctx.fillStyle = 'rgba(0,0,0,0.035)';
+      for (let i = 0; i < 3000; i++) {
         ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
       }
 
-      // Fita adesiva marrom de vedação no topo central
-      ctx.fillStyle = '#9b7140';
-      ctx.fillRect(216, 0, 80, 512);
+      // Vinco sutil de dobra da tampa da caixa
+      ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 256);
+      ctx.lineTo(512, 256);
+      ctx.stroke();
 
-      // Etiqueta branca de identificação
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(40, 220, 140, 90);
-      ctx.fillStyle = '#222222';
-      ctx.font = 'bold 16px monospace';
-      ctx.fillText('CAPRICORNIO', 50, 250);
-      ctx.font = '12px sans-serif';
-      ctx.fillText('COFFEE VACUUM', 50, 275);
+      // Fita adesiva marrom de vedação no centro
+      ctx.fillStyle = '#986a3d';
+      ctx.fillRect(216, 0, 80, 512);
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(226, 0, 15, 512); // Brilho da fita
+
+      // Etiqueta branca de identificação logística
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(40, 290, 150, 100);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(40, 290, 150, 100);
+
+      // Texto na etiqueta
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText('CAPRICORNIO', 50, 312);
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillStyle = '#334155';
+      ctx.fillText('VACUUM BOX', 50, 328);
+
+      // Código de barras simulado
+      ctx.fillStyle = '#1e293b';
+      for (let b = 50; b < 175; b += 4) {
+        if (Math.random() > 0.25) {
+          ctx.fillRect(b, 340, 2.5, 30);
+        }
+      }
+      ctx.font = '8px monospace';
+      ctx.fillText('SPECIALTY COFFEE', 50, 382);
     }
     const texture = new THREE.CanvasTexture(canvas);
     return texture;
   }, []);
 
-  // Textura procedural de saca de juta de café
-  const jutaTexture = useMemo(() => {
+  // 3. Textura procedural realista para SACAS DE 30 KG (Azul marinho refinado com trama têxtil e carimbo)
+  const juta30Texture = useMemo(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
     canvas.height = 512;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      ctx.fillStyle = tipo === 30 ? '#384c75' : '#7d3f3f'; // Azul marinho elegante 30kg ou Vermelho escuro 60kg
+      // Fundo azul marinho sofisticado de café especial
+      ctx.fillStyle = '#253856';
       ctx.fillRect(0, 0, 512, 512);
 
-      // Trama da juta
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
-      ctx.lineWidth = 1.5;
+      // Trama têxtil fina cruzada
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.lineWidth = 1.2;
+      for (let x = 0; x < 512; x += 6) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, 512);
+        ctx.stroke();
+      }
+      for (let y = 0; y < 512; y += 6) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(512, y);
+        ctx.stroke();
+      }
+
+      // Costura lateral da saca
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([4, 4]);
+      ctx.strokeRect(16, 16, 480, 480);
+      ctx.setLineDash([]);
+
+      // Carimbo oficial branco estilizado
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 38px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('CAPRICORNIO', 256, 220);
+
+      ctx.fillStyle = '#38bdf8'; // Ciano destaque
+      ctx.font = '900 48px sans-serif';
+      ctx.fillText('30 KG', 256, 275);
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText('ESPECIALIDADE • BRASIL', 256, 315);
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    return texture;
+  }, []);
+
+  // 4. Textura procedural realista para SACAS DE 60 KG (Juta rústica tradicional, listras verde/amarelo de exportação)
+  const juta60Texture = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      // Fundo estopa/juta natural de café
+      ctx.fillStyle = '#836342';
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Trama grossa da juta natural
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
+      ctx.lineWidth = 2;
       for (let x = 0; x < 512; x += 8) {
         ctx.beginPath();
         ctx.moveTo(x, 0);
         ctx.lineTo(x, 512);
         ctx.stroke();
       }
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
       for (let y = 0; y < 512; y += 8) {
         ctx.beginPath();
         ctx.moveTo(0, y);
@@ -174,17 +250,27 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
         ctx.stroke();
       }
 
-      // Estampa da saca
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 36px sans-serif';
+      // Faixas históricas de exportação brasileira de café (Verde e Amarelo no centro)
+      ctx.fillStyle = '#15803d'; // Verde
+      ctx.fillRect(0, 225, 512, 22);
+      ctx.fillStyle = '#eab308'; // Amarelo
+      ctx.fillRect(0, 247, 512, 22);
+
+      // Carimbo rústico em estêncil preto
+      ctx.fillStyle = '#1c1917';
+      ctx.font = '900 42px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`${tipo} KG`, 256, 250);
-      ctx.font = '18px sans-serif';
-      ctx.fillText('ESPECIALIDADE', 256, 285);
+      ctx.fillText('BRASIL', 256, 195);
+
+      ctx.font = '900 44px sans-serif';
+      ctx.fillText('60 KG', 256, 320);
+
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText('CAFÉ DO BRASIL • EXPORT', 256, 350);
     }
     const texture = new THREE.CanvasTexture(canvas);
     return texture;
-  }, [tipo]);
+  }, []);
 
   // Função para posicionar a câmera via coordenadas esféricas
   const updateCameraPosition = () => {
@@ -241,11 +327,11 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    // 4. Iluminação Industrial Realista de Galpão / Armazém
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.9);
+    // 4. Iluminação Industrial Realista de Armazém
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.95);
     scene.add(ambientLight);
 
-    // Luz Direcional Principal (Simula luminárias de teto de armazém)
+    // Luz Direcional Principal (Luminária de teto de armazém)
     const dirLight1 = new THREE.DirectionalLight(0xfff5e6, 1.8);
     dirLight1.position.set(4, 7, 5);
     dirLight1.castShadow = true;
@@ -255,11 +341,11 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
     scene.add(dirLight1);
 
     // Luz Direcional de Preenchimento Suave
-    const dirLight2 = new THREE.DirectionalLight(0x90b0e0, 0.8);
+    const dirLight2 = new THREE.DirectionalLight(0x90b0e0, 0.75);
     dirLight2.position.set(-4, 5, -4);
     scene.add(dirLight2);
 
-    // 5. Piso do Armazém com Marcações de Palete e Grade
+    // 5. Piso do Armazém com Marcações Industriais e Grade
     const floorGeo = new THREE.PlaneGeometry(5, 5);
     const floorMat = new THREE.MeshStandardMaterial({
       color: 0x1e293b,
@@ -272,7 +358,7 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
     floorMesh.receiveShadow = true;
     scene.add(floorMesh);
 
-    // Marcação amarela industrial no piso (área de segurança de 1,40 x 1,20 m)
+    // Faixa amarela industrial de segurança no piso
     const safetyBox = new THREE.BoxGeometry(palletWidth + 0.15, 0.002, palletLength + 0.15);
     const safetyMat = new THREE.MeshBasicMaterial({ color: 0xeab308, wireframe: true });
     const safetyMesh = new THREE.Mesh(safetyBox, safetyMat);
@@ -284,7 +370,7 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
     grid.position.y = 0.001;
     scene.add(grid);
 
-    // 6. Grupo de Palete de Madeira Real (Modelagem estrutural PBR)
+    // 6. Grupo de Palete de Madeira Real (Estrutura PBR Padrão PBR)
     const groupPalete = new THREE.Group();
 
     const woodMat = new THREE.MeshStandardMaterial({
@@ -293,7 +379,7 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
       metalness: 0.05
     });
 
-    // A) 3 Tábuas Inferiores (Patins / Base que apoia no chão)
+    // A) 3 Tábuas Inferiores (Patins que apoiam no chão)
     const plankBottomGeo = new THREE.BoxGeometry(palletWidth, 0.02, 0.11);
     const zBottomPositions = [-(palletLength / 2 - 0.06), 0, palletLength / 2 - 0.06];
     zBottomPositions.forEach(zPos => {
@@ -304,7 +390,7 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
       groupPalete.add(plank);
     });
 
-    // B) 9 Tocos Maciços de Madeira (Cria as 4 vias de entrada para empilhadeira/paleteira)
+    // B) 9 Tocos Maciços de Madeira (Criam as 4 vias de entrada)
     const blockGeo = new THREE.BoxGeometry(0.12, 0.08, 0.11);
     const xBlockPositions = [-(palletWidth / 2 - 0.08), 0, palletWidth / 2 - 0.08];
     xBlockPositions.forEach(xPos => {
@@ -342,7 +428,7 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
 
     scene.add(groupPalete);
 
-    // 7. Grupo Dinâmico da Carga (Caixas a Vácuo ou Sacas de Café)
+    // 7. Grupo Dinâmico da Carga (Caixas ou Sacas)
     const groupCarga = new THREE.Group();
     groupCargaRef.current = groupCarga;
     scene.add(groupCarga);
@@ -468,77 +554,97 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
     const topoEstradoY = 0.13; // Onde apoia a carga
     const maxCamadasPermitidas = camadaAtivaFiltro;
 
+    // Materiais Homologados
+    const boxMat = new THREE.MeshStandardMaterial({
+      map: kraftTexture,
+      roughness: 0.85,
+      metalness: 0.05
+    });
+
+    const sack30Mat = new THREE.MeshStandardMaterial({
+      map: juta30Texture,
+      roughness: 0.95,
+      metalness: 0.02
+    });
+
+    const sack60Mat = new THREE.MeshStandardMaterial({
+      map: juta60Texture,
+      roughness: 0.98,
+      metalness: 0.02
+    });
+
+    // Material Fantasma (Posições Vagas / Não preenchidas)
+    const ghostMat = new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.35
+    });
+
+    // Contorno escuro para realce das bordas nítidas das caixas
+    const boxEdgeMat = new THREE.LineBasicMaterial({ color: 0x4a3525, linewidth: 1.5 });
+
+    // Determina a composição de itens neste palete
+    // Se foram passados qtdSacas e qtdVacuo explícitos, usa-os; caso contrário, deduz
+    const sacasTotalNestePalete = typeof qtdSacas === 'number' 
+      ? qtdSacas 
+      : (isVacuo ? 0 : totalVolumes);
+    const vacuoTotalNestePalete = typeof qtdVacuo === 'number' 
+      ? qtdVacuo 
+      : (isVacuo ? totalVolumes : 0);
+
+    const isExclusivoCaixas = isVacuo || (sacasTotalNestePalete === 0 && vacuoTotalNestePalete > 0);
+
     // =========================================================================
-    // CASO 1: CAIXAS A VÁCUO (23,5 cm × 23,5 cm × 41 cm) OU CARGA DE VÁCUO
+    // CENÁRIO A: CAIXAS A VÁCUO (ALINHAMENTO RIGOROSO COLUNAR SEM BURACOS)
+    // As caixas são dispostas em colunas perfeitamente alinhadas, cada caixa
+    // apoiada 100% sobre a de baixo, sem desalinhamentos ou vazios centrais.
     // =========================================================================
-    if (isVacuo) {
-      // Dimensões reais métricas das caixas informadas: 0.235m x 0.235m x 0.41m (ou altura de camada ~0.20m)
+    if (isExclusivoCaixas) {
+      // Dimensões proporcionais: 0.235m x 0.38m de base, altura calculada por camada
       const boxW = 0.235;
-      const boxL = 0.235;
-      const boxH = 0.19; // Altura acumulada por camada em 8 camadas para atingir ~1,52m
+      const boxL = 0.38;
+      const boxH = Math.max(0.16, ((alturaMetros || 1.53) - topoEstradoY) / (camadas || 8));
 
-      // Arranjo de 5 caixas por lastro (mesma matriz modular de 40 posições da saca de 30kg)
-      const boxMat = new THREE.MeshStandardMaterial({
-        map: kraftTexture,
-        roughness: 0.75,
-        metalness: 0.05
-      });
+      const boxGeo = new THREE.BoxGeometry(boxW, boxH * 0.96, boxL);
+      const boxEdgesGeo = new THREE.EdgesGeometry(boxGeo);
 
-      const ghostMat = new THREE.MeshBasicMaterial({
-        color: 0xf59e0b,
-        wireframe: true,
-        transparent: true,
-        opacity: 0.4
-      });
-
-      const boxGeo = new THREE.BoxGeometry(boxW, boxH, boxL);
-
-      // Padrão de 5 posições por lastro distribuídas sobre 1,20m x 1,00m
-      const getSlotCoordinates = (slotIdx: number, layerIdx: number) => {
-        // Alterna a orientação a cada camada para amarração real
-        const invert = layerIdx % 2 === 1;
-        const positions = invert
-          ? [
-              { x: -0.32, z: -0.25 },
-              { x: 0.0, z: -0.25 },
-              { x: 0.32, z: -0.25 },
-              { x: -0.20, z: 0.25 },
-              { x: 0.20, z: 0.25 }
-            ]
-          : [
-              { x: -0.20, z: -0.25 },
-              { x: 0.20, z: -0.25 },
-              { x: -0.32, z: 0.25 },
-              { x: 0.0, z: 0.25 },
-              { x: 0.32, z: 0.25 }
-            ];
-        const p = positions[slotIdx % 5];
-        return {
-          x: p.x,
-          y: topoEstradoY + layerIdx * boxH + boxH / 2,
-          z: p.z
-        };
-      };
+      // Padrão de 5 posições por lastro em grade ALINHADA (Fila de 3 na frente, 2 atrás)
+      // IDÊNTICO EM TODAS AS CAMADAS -> Resulta em colunas 100% retas e alinhadas!
+      const boxCoordinatesPerLayer = [
+        { x: -0.24, z: 0.20 },
+        { x: 0.00, z: 0.20 },
+        { x: 0.24, z: 0.20 },
+        { x: -0.14, z: -0.20 },
+        { x: 0.14, z: -0.20 }
+      ];
 
       let volumeContador = 0;
       const totalCamadasCalculadas = Math.ceil(totalVolumes / 5) || 1;
 
       for (let layer = 0; layer < Math.min(totalCamadasCalculadas, maxCamadasPermitidas); layer++) {
+        const currentY = topoEstradoY + layer * boxH + (boxH * 0.96) / 2;
+
         for (let slot = 0; slot < 5; slot++) {
           volumeContador++;
-          const coord = getSlotCoordinates(slot, layer);
+          const coord = boxCoordinatesPerLayer[slot];
 
           if (volumeContador <= totalVolumes) {
-            // Caixa a vácuo Real Sólida
+            // Caixa Sólida Alinhada
             const box = new THREE.Mesh(boxGeo, boxMat);
-            box.position.set(coord.x, coord.y, coord.z);
+            box.position.set(coord.x, currentY, coord.z);
             box.castShadow = true;
             box.receiveShadow = true;
+
+            // Contorno elegante das quinas
+            const edges = new THREE.LineSegments(boxEdgesGeo, boxEdgeMat);
+            box.add(edges);
+
             groupCarga.add(box);
           } else if (mostrarFantasmas && volumeContador <= capacidadePalete) {
-            // Caixa Fantasma (Posição Vaga)
+            // Caixa Fantasma (Vaga Aberta)
             const ghost = new THREE.Mesh(boxGeo, ghostMat);
-            ghost.position.set(coord.x, coord.y, coord.z);
+            ghost.position.set(coord.x, currentY, coord.z);
             groupCarga.add(ghost);
           }
         }
@@ -546,59 +652,61 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
     }
 
     // =========================================================================
-    // CASO 2: SACARIA DE CAFÉ DE 30 KG (Lastro Amarrado em Estrela 3+2)
+    // CENÁRIO B: SACARIA DE 30 KG (AMARRAÇÃO REAL DE CAFÉ 3+2 TRAVADA)
+    // 5 sacas por lastro: 3 longitudinais + 2 transversais preenchendo 1,20x1,00m.
+    // A cada camada sucessiva, a orientação inverte 180°, travando as juntas da
+    // camada anterior e impedindo o tombamento da pilha (amarração autêntica).
     // =========================================================================
     else if (tipo === 30) {
-      const sackH = (alturaMetros - 0.13) / (camadas || 8);
-      const sackMat = new THREE.MeshStandardMaterial({
-        map: jutaTexture,
-        roughness: 0.85,
-        metalness: 0.02
-      });
+      const sackH = Math.max(0.16, ((alturaMetros || 1.53) - topoEstradoY) / (camadas || 8));
 
-      const ghostMat = new THREE.MeshBasicMaterial({
-        color: 0x6366f1,
-        wireframe: true,
-        transparent: true,
-        opacity: 0.35
-      });
+      // Saca A (3 sacas ao longo do lado Z: 0.38m de largura em X, 0.58m de comprimento em Z)
+      const sackGeoA = new THREE.BoxGeometry(0.38, sackH * 0.93, 0.58);
+      // Saca B (2 sacas transversais: 0.58m de comprimento em X, 0.38m de largura em Z)
+      const sackGeoB = new THREE.BoxGeometry(0.58, sackH * 0.93, 0.38);
 
-      // Geometria de saca arredondada abaulada
-      const sackLongGeo = new THREE.BoxGeometry(0.56, sackH * 0.92, 0.36);
-      const sackShortGeo = new THREE.BoxGeometry(0.36, sackH * 0.92, 0.46);
+      // Caixa para caso de carga mista
+      const boxGeoMista = new THREE.BoxGeometry(0.36, sackH * 0.93, 0.36);
 
       let volumeContador = 0;
       const totalCamadasCalculadas = Math.ceil(totalVolumes / 5) || 1;
 
       for (let layer = 0; layer < Math.min(totalCamadasCalculadas, maxCamadasPermitidas); layer++) {
-        const invert = layer % 2 === 1;
-        const currentY = topoEstradoY + layer * sackH + sackH / 2;
+        const isCamadaImpar = layer % 2 === 1;
+        const currentY = topoEstradoY + layer * sackH + (sackH * 0.93) / 2;
 
-        // 5 sacas por lastro: 3 em um sentido e 2 no sentido perpendicular
-        const slots30 = invert
+        // Amarração Intercalada:
+        // Camada Par (0, 2, 4...): 3 sacas em +Z (frente), 2 sacas em -Z (trás)
+        // Camada Ímpar (1, 3, 5...): 2 sacas em +Z (frente), 3 sacas em -Z (trás)
+        const slots30 = isCamadaImpar
           ? [
-              { x: -0.28, z: -0.24, geo: sackLongGeo, rotY: 0 },
-              { x: 0.28, z: -0.24, geo: sackLongGeo, rotY: 0 },
-              { x: -0.36, z: 0.24, geo: sackShortGeo, rotY: 0 },
-              { x: 0.0, z: 0.24, geo: sackShortGeo, rotY: 0 },
-              { x: 0.36, z: 0.24, geo: sackShortGeo, rotY: 0 }
+              { x: -0.29, z: 0.29, geo: sackGeoB },
+              { x: 0.29, z: 0.29, geo: sackGeoB },
+              { x: -0.39, z: -0.20, geo: sackGeoA },
+              { x: 0.00, z: -0.20, geo: sackGeoA },
+              { x: 0.39, z: -0.20, geo: sackGeoA }
             ]
           : [
-              { x: -0.36, z: -0.24, geo: sackShortGeo, rotY: 0 },
-              { x: 0.0, z: -0.24, geo: sackShortGeo, rotY: 0 },
-              { x: 0.36, z: -0.24, geo: sackShortGeo, rotY: 0 },
-              { x: -0.28, z: 0.24, geo: sackLongGeo, rotY: 0 },
-              { x: 0.28, z: 0.24, geo: sackLongGeo, rotY: 0 }
+              { x: -0.39, z: 0.20, geo: sackGeoA },
+              { x: 0.00, z: 0.20, geo: sackGeoA },
+              { x: 0.39, z: 0.20, geo: sackGeoA },
+              { x: -0.29, z: -0.29, geo: sackGeoB },
+              { x: 0.29, z: -0.29, geo: sackGeoB }
             ];
 
         slots30.forEach(s => {
           volumeContador++;
           if (volumeContador <= totalVolumes) {
-            const sack = new THREE.Mesh(s.geo, sackMat);
-            sack.position.set(s.x, currentY, s.z);
-            sack.castShadow = true;
-            sack.receiveShadow = true;
-            groupCarga.add(sack);
+            // Se for volume de saca, usa textura de saca 30kg; se for vácuo (carga mista no topo), usa caixa
+            const isItemSaca = volumeContador <= sacasTotalNestePalete;
+            const meshMat = isItemSaca ? sack30Mat : boxMat;
+            const geoToUse = isItemSaca ? s.geo : boxGeoMista;
+
+            const mesh = new THREE.Mesh(geoToUse, meshMat);
+            mesh.position.set(s.x, currentY, s.z);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            groupCarga.add(mesh);
           } else if (mostrarFantasmas && volumeContador <= capacidadePalete) {
             const ghost = new THREE.Mesh(s.geo, ghostMat);
             ghost.position.set(s.x, currentY, s.z);
@@ -609,47 +717,41 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
     }
 
     // =========================================================================
-    // CASO 3: SACARIA DE CAFÉ DE 60 KG (Lastro Cruzado de 2 Sacas)
+    // CENÁRIO C: SACARIA DE 60 KG (AMARRAÇÃO CRUZADA EM 90°)
+    // 2 sacas por lastro. Camadas pares ficam alinhadas no eixo X (comprimento),
+    // enquanto camadas ímpares giram 90° e ficam alinhadas no eixo Z. Cada saca
+    // superior apoia transversalmente sobre duas da camada inferior (amarração).
     // =========================================================================
     else {
-      const sackH = (alturaMetros - 0.13) / (camadas || 5);
-      const sackMat = new THREE.MeshStandardMaterial({
-        map: jutaTexture,
-        roughness: 0.85,
-        metalness: 0.02
-      });
+      const sackH = Math.max(0.18, ((alturaMetros || 1.16) - topoEstradoY) / (camadas || 5));
 
-      const ghostMat = new THREE.MeshBasicMaterial({
-        color: 0xe11d48,
-        wireframe: true,
-        transparent: true,
-        opacity: 0.35
-      });
-
-      const sackGeoA = new THREE.BoxGeometry(0.96, sackH * 0.92, 0.44);
-      const sackGeoB = new THREE.BoxGeometry(0.44, sackH * 0.92, 0.96);
+      // Saca Longa no eixo X
+      const sackGeoLongX = new THREE.BoxGeometry(0.95, sackH * 0.93, 0.46);
+      // Saca Longa no eixo Z (Cruzada)
+      const sackGeoLongZ = new THREE.BoxGeometry(0.46, sackH * 0.93, 0.95);
 
       let volumeContador = 0;
       const totalCamadasCalculadas = Math.ceil(totalVolumes / 2) || 1;
 
       for (let layer = 0; layer < Math.min(totalCamadasCalculadas, maxCamadasPermitidas); layer++) {
-        const invert = layer % 2 === 1;
-        const currentY = topoEstradoY + layer * sackH + sackH / 2;
+        const isCamadaImpar = layer % 2 === 1;
+        const currentY = topoEstradoY + layer * sackH + (sackH * 0.93) / 2;
 
-        const slots60 = invert
+        // Alterna entre orientação X e orientação Z a cada camada
+        const slots60 = isCamadaImpar
           ? [
-              { x: -0.25, z: 0, geo: sackGeoB },
-              { x: 0.25, z: 0, geo: sackGeoB }
+              { x: -0.24, z: 0.0, geo: sackGeoLongZ },
+              { x: 0.24, z: 0.0, geo: sackGeoLongZ }
             ]
           : [
-              { x: 0, z: -0.24, geo: sackGeoA },
-              { x: 0, z: 0.24, geo: sackGeoA }
+              { x: 0.0, z: -0.24, geo: sackGeoLongX },
+              { x: 0.0, z: 0.24, geo: sackGeoLongX }
             ];
 
         slots60.forEach(s => {
           volumeContador++;
           if (volumeContador <= totalVolumes) {
-            const sack = new THREE.Mesh(s.geo, sackMat);
+            const sack = new THREE.Mesh(s.geo, sack60Mat);
             sack.position.set(s.x, currentY, s.z);
             sack.castShadow = true;
             sack.receiveShadow = true;
@@ -664,7 +766,7 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
     }
 
     // =========================================================================
-    // 4. RÉGUAS DE COTA 3D TRIDIMENSIONAIS (Dimensões do Palete e Altura)
+    // 4. RÉGUAS DE COTA 3D TRIDIMENSIONAIS (Dimensões Técnicas em Metros)
     // =========================================================================
     if (mostrarCotas) {
       // Régua Vertical de Altura Real Total
@@ -697,7 +799,7 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
       groupCotas.add(tick1);
       groupCotas.add(tick2);
 
-      // Cota de Comprimento (1.20 m)
+      // Cota de Comprimento do Palete (1.20 m)
       const pointsW = [
         new THREE.Vector3(-palletWidth / 2, 0.01, palletLength / 2 + 0.08),
         new THREE.Vector3(palletWidth / 2, 0.01, palletLength / 2 + 0.08)
@@ -705,7 +807,7 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
       const lineW = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pointsW), cotaMat);
       groupCotas.add(lineW);
 
-      // Cota de Largura (1.00 m)
+      // Cota de Largura do Palete (1.00 m)
       const pointsL = [
         new THREE.Vector3(palletWidth / 2 + 0.08, 0.01, -palletLength / 2),
         new THREE.Vector3(palletWidth / 2 + 0.08, 0.01, palletLength / 2)
@@ -725,11 +827,28 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
     palletWidth,
     palletLength,
     kraftTexture,
-    jutaTexture
+    juta30Texture,
+    juta60Texture,
+    qtdSacas,
+    qtdVacuo
   ]);
 
   const vagasFaltantes = Math.max(0, capacidadePalete - totalVolumes);
   const isIncompleto = vagasFaltantes > 0;
+
+  // Descrição do Tipo de Embalagem para o cabeçalho
+  const descricaoEmbalagem = useMemo(() => {
+    if (qtdSacas && qtdVacuo && qtdSacas > 0 && qtdVacuo > 0) {
+      return `Carga Mista (${qtdSacas} sacas ${tipo}kg + ${qtdVacuo} caixas a vácuo)`;
+    }
+    if (isVacuo || (qtdSacas === 0 && (qtdVacuo || totalVolumes) > 0)) {
+      return 'Caixas a Vácuo (23,5 × 23,5 × 41 cm) • Alinhadas';
+    }
+    if (tipo === 30) {
+      return 'Sacas de 30 kg • Amarração 3+2 Travada';
+    }
+    return 'Sacas de 60 kg • Amarração Cruzada 90°';
+  }, [qtdSacas, qtdVacuo, isVacuo, tipo, totalVolumes]);
 
   return (
     <div className={`relative bg-slate-950 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl flex flex-col transition-all ${
@@ -738,7 +857,13 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
       {/* Header com Identificação Operacional */}
       <div className="px-5 py-3.5 bg-slate-900/90 backdrop-blur-md border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-3 select-none">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
+          <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+            isVacuo || (qtdSacas === 0 && totalVolumes > 0)
+              ? 'bg-amber-500/15 border-amber-500/30 text-amber-400'
+              : tipo === 30
+              ? 'bg-sky-500/15 border-sky-500/30 text-sky-400'
+              : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+          }`}>
             <BoxIcon size={20} />
           </div>
           <div>
@@ -755,7 +880,7 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
               </span>
             </div>
             <p className="text-[11px] text-slate-400">
-              {isVacuo ? 'Caixas a Vácuo (23,5 × 23,5 × 41 cm)' : `Sacas de ${tipo} kg`} &bull; Padrão PBR ({palletWidth.toFixed(2)} × {palletLength.toFixed(2)} m)
+              {descricaoEmbalagem} &bull; Padrão PBR ({palletWidth.toFixed(2)} × {palletLength.toFixed(2)} m)
             </p>
           </div>
         </div>
@@ -779,7 +904,7 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
               className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer ${
                 anguloAtual === 'topo' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-400 hover:text-white'
               }`}
-              title="Vista Superior (Planta do Lastro)"
+              title="Vista Superior (Planta da Amarração/Lastro)"
             >
               Topo
             </button>
@@ -789,7 +914,7 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
               className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer ${
                 anguloAtual === 'frente' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-400 hover:text-white'
               }`}
-              title="Vista Frontal (Altura)"
+              title="Vista Frontal (Altura & Alinhamento)"
             >
               Frente
             </button>
@@ -827,7 +952,7 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
                   ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' 
                   : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'
               }`}
-              title="Mostrar/Ocultar Posições Vagas Fantasmas"
+              title="Mostrar/Ocultar Vagas Fantasmas do Palete Parcial"
             >
               👻 Vagas
             </button>
@@ -871,7 +996,7 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
           </strong>
         </div>
         <div>
-          <span className="text-[10px] text-slate-400 block uppercase">Peso Bruto</span>
+          <span className="text-[10px] text-slate-400 block uppercase">Peso do Palete</span>
           <strong className="text-xs font-bold text-amber-400">
             {pesoTotalKg.toLocaleString('pt-BR')} kg
           </strong>

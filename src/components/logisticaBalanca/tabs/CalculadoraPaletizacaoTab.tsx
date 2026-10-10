@@ -17,6 +17,8 @@ import {
   Trash2,
   Sliders,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   CheckCircle2,
   ArrowRight,
   Download,
@@ -28,6 +30,28 @@ import {
 import { useAuth } from '../../../context/AuthContext';
 import { useNotify } from '../../../context/NotificationContext';
 import { PaleteVisualizador3D } from '../components/PaleteVisualizador3D';
+
+export interface ItemPaleteCalculado {
+  index: number;
+  numero: number;
+  volumes: number;
+  capacidade: number;
+  isCompleto: boolean;
+  porcentagem: number;
+  camadas: number;
+  alturaMetros: number;
+  pesoSacasKg: number;
+  pesoVacuoKg: number;
+  pesoPaleteKg: number;
+  pesoTotalKg: number;
+  qtdSacas: number;
+  qtdVacuo: number;
+  isVacuo: boolean;
+  isMisto: boolean;
+  tipo: 30 | 60;
+  titulo: string;
+  badgeStatus: string;
+}
 
 // Alturas oficiais por lastro (cm) para sacas 30kg (até 8 camadas) e 60kg (até 5 camadas)
 const ALTURAS_PADRAO_CM: Record<30 | 60, number[]> = {
@@ -157,7 +181,87 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
 
   // Modo de visualização do empilhamento: '3d' realista ou '2d' esquema tradicional
   const [modoVisualizacaoPalete, setModoVisualizacaoPalete] = useState<'3d' | '2d'>('3d');
-  const [palete3dSelecionado, setPalete3dSelecionado] = useState<'ultimo' | 'completo'>('ultimo');
+  const [palete3dIndex, setPalete3dIndex] = useState<number>(0);
+
+  // Lista detalhada de todos os paletes individuais da operação para navegação 3D e inspeção
+  const listaPaletes: ItemPaleteCalculado[] = useMemo(() => {
+    if (!resultadoAtivo) return [];
+
+    const list: ItemPaleteCalculado[] = [];
+    let remainingSacas = resultadoAtivo.q;
+    let remainingVacuo = resultadoAtivo.vacuumQty;
+    const cap = resultadoAtivo.cap;
+    const per = resultadoAtivo.per;
+    const model = resultadoAtivo.model;
+    const tipo = resultadoAtivo.type;
+
+    for (let p = 1; p <= resultadoAtivo.total; p++) {
+      // Aloca sacas neste palete até a capacidade máxima
+      const sacasNestePalete = Math.min(remainingSacas, cap);
+      remainingSacas = Math.max(0, remainingSacas - sacasNestePalete);
+
+      // Aloca caixas a vácuo no espaço restante do palete
+      const espacoRestante = cap - sacasNestePalete;
+      const vacuoNestePalete = Math.min(remainingVacuo, espacoRestante);
+      remainingVacuo = Math.max(0, remainingVacuo - vacuoNestePalete);
+
+      const volumes = sacasNestePalete + vacuoNestePalete;
+      const isCompleto = volumes === cap;
+      const porcentagem = Math.round((volumes / cap) * 100);
+      const camadas = Math.ceil(volumes / per) || 1;
+
+      // Altura em metros
+      const alturaMetros = Math.max(0.30, calcularAltura(tipo, camadas, model) / 100);
+
+      const pesoSacasKg = sacasNestePalete * tipo;
+      const pesoVacuoKg = vacuoNestePalete * resultadoAtivo.vacuumUnit;
+      const pesoPaleteKg = model.weight;
+      const pesoTotalKg = pesoSacasKg + pesoVacuoKg + pesoPaleteKg;
+
+      const isVacuoPuro = sacasNestePalete === 0 && vacuoNestePalete > 0;
+      const isMisto = sacasNestePalete > 0 && vacuoNestePalete > 0;
+
+      let titulo = `Palete ${p} de ${resultadoAtivo.total}`;
+      if (isCompleto) {
+        titulo += ` (${volumes} volumes • 100% Completo)`;
+      } else {
+        titulo += ` (${volumes} volumes • Incompleto)`;
+      }
+
+      let badgeStatus = '';
+      if (isCompleto) {
+        badgeStatus = '100% Ocupado';
+      } else {
+        badgeStatus = `Incompleto (${cap - volumes} vagas abertas)`;
+      }
+
+      list.push({
+        index: p - 1,
+        numero: p,
+        volumes,
+        capacidade: cap,
+        isCompleto,
+        porcentagem,
+        camadas,
+        alturaMetros,
+        pesoSacasKg,
+        pesoVacuoKg,
+        pesoPaleteKg,
+        pesoTotalKg,
+        qtdSacas: sacasNestePalete,
+        qtdVacuo: vacuoNestePalete,
+        isVacuo: isVacuoPuro,
+        isMisto,
+        tipo,
+        titulo,
+        badgeStatus
+      });
+    }
+
+    return list;
+  }, [resultadoAtivo]);
+
+  const paleteAtivo = listaPaletes[palete3dIndex] || listaPaletes[0];
 
   // Estado da ferramenta de comparação (30kg vs 60kg)
   const [compararPesoKg, setCompararPesoKg] = useState<number | ''>(12000);
@@ -282,6 +386,7 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
     };
 
     setResultadoAtivo(novoCalculo);
+    setPalete3dIndex(0);
     setHistorico(prev => [novoCalculo, ...prev.filter(h => h.code !== novoCalculo.code)].slice(0, 100));
     notify.success(`Plano de paletização gerado: ${total} palete(s) calculado(s)!`);
 
@@ -364,6 +469,7 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
     setPesoVacuo(item.vacuumUnit);
     setSelectedModelId(item.model?.id || 'padrao');
     setResultadoAtivo(item);
+    setPalete3dIndex(0);
     setSubVisao('calculadora');
     notify.success(`Cálculo ${item.code} carregado com sucesso!`);
   };
@@ -1039,71 +1145,120 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
                   </div>
                 </div>
 
-                {modoVisualizacaoPalete === '3d' ? (
+                {modoVisualizacaoPalete === '3d' && paleteAtivo ? (
                   <div className="space-y-4">
-                    {/* Seletor se houver múltiplos tipos de palete na operação (Completos e Incompleto) */}
-                    {resultadoAtivo.full > 0 && (resultadoAtivo.rem > 0 || resultadoAtivo.full === 0) && (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-bold text-slate-500">Selecionar Palete 3D:</span>
-                        <button
-                          type="button"
-                          onClick={() => setPalete3dSelecionado('ultimo')}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer border ${
-                            palete3dSelecionado === 'ultimo'
-                              ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/40 shadow-xs'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white'
-                          }`}
-                        >
-                          Último Palete ({resultadoAtivo.last} volumes{resultadoAtivo.rem ? ' - Incompleto' : ''})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPalete3dSelecionado('completo')}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer border ${
-                            palete3dSelecionado === 'completo'
-                              ? 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border-indigo-500/40 shadow-xs'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white'
-                          }`}
-                        >
-                          Palete Completo ({resultadoAtivo.cap} volumes × {resultadoAtivo.full} iguais)
-                        </button>
-                      </div>
-                    )}
+                    {/* NAVEGADOR MULTI-PALETES (SELETOR DE TODOS OS PALETES DA OPERAÇÃO) */}
+                    <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-black text-xs ${
+                            paleteAtivo.isCompleto
+                              ? 'bg-indigo-600 text-white shadow-xs'
+                              : 'bg-amber-500 text-white shadow-xs'
+                          }`}>
+                            #{paleteAtivo.numero}
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wide">
+                                Palete {paleteAtivo.numero} de {listaPaletes.length}
+                              </span>
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                                paleteAtivo.isCompleto
+                                  ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-400'
+                                  : 'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-400'
+                              }`}>
+                                {paleteAtivo.isCompleto ? '100% Cheio' : `Incompleto (${paleteAtivo.capacidade - paleteAtivo.volumes} vagas)`}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {paleteAtivo.volumes} volumes ocupados ({paleteAtivo.porcentagem}%) &bull; {paleteAtivo.camadas} {paleteAtivo.camadas === 1 ? 'lastro' : 'lastros'} &bull; Peso Bruto: {paleteAtivo.pesoTotalKg.toLocaleString('pt-BR')} kg
+                            </p>
+                          </div>
+                        </div>
 
-                    {/* Visualizador 3D Interativo */}
-                    {palete3dSelecionado === 'completo' && resultadoAtivo.full > 0 ? (
-                      <PaleteVisualizador3D
-                        tipo={resultadoAtivo.type}
-                        isVacuo={resultadoAtivo.usarVacuo && resultadoAtivo.lastVacuum > 0 && resultadoAtivo.lastSacks === 0}
-                        totalVolumes={resultadoAtivo.cap}
-                        capacidadePalete={resultadoAtivo.cap}
-                        camadas={resultadoAtivo.type === 30 ? 8 : 5}
-                        alturaMetros={resultadoAtivo.type === 30 ? resultadoAtivo.model.height30 : resultadoAtivo.model.height60}
-                        pesoTotalKg={(resultadoAtivo.cap * resultadoAtivo.type) + resultadoAtivo.model.weight}
-                        palletWidth={resultadoAtivo.model.width}
-                        palletLength={resultadoAtivo.model.length}
-                        palletHeight={resultadoAtivo.model.palletHeight}
-                        palletWeight={resultadoAtivo.model.weight}
-                        titulo={`Palete Completo Representativo (${resultadoAtivo.cap} volumes)`}
-                        badgeStatus={resultadoAtivo.full > 1 ? `× ${resultadoAtivo.full} iguais` : '100% Ocupado'}
-                      />
-                    ) : (
-                      <PaleteVisualizador3D
-                        tipo={resultadoAtivo.type}
-                        isVacuo={resultadoAtivo.usarVacuo && resultadoAtivo.lastVacuum > 0 && resultadoAtivo.lastSacks === 0}
-                        totalVolumes={resultadoAtivo.last}
-                        capacidadePalete={resultadoAtivo.cap}
-                        camadas={resultadoAtivo.layers}
-                        alturaMetros={resultadoAtivo.h / 100}
-                        pesoTotalKg={resultadoAtivo.lastSacks * resultadoAtivo.type + resultadoAtivo.lastVacuum * resultadoAtivo.vacuumUnit + resultadoAtivo.model.weight}
-                        palletWidth={resultadoAtivo.model.width}
-                        palletLength={resultadoAtivo.model.length}
-                        palletHeight={resultadoAtivo.model.palletHeight}
-                        palletWeight={resultadoAtivo.model.weight}
-                        titulo={`Último Palete (${resultadoAtivo.last} volumes)`}
-                        badgeStatus={resultadoAtivo.rem ? 'Incompleto' : 'Completo (100%)'}
-                      />
-                    )}
+                        {/* Controles de Navegação Anterior / Próximo */}
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setPalete3dIndex(prev => Math.max(0, prev - 1))}
+                            disabled={palete3dIndex === 0}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed text-xs font-bold transition cursor-pointer"
+                            title="Ver Palete Anterior"
+                          >
+                            <ChevronLeft size={16} />
+                            <span>Anterior</span>
+                          </button>
+                          <span className="text-xs font-mono font-bold text-slate-400 px-1">
+                            {palete3dIndex + 1} / {listaPaletes.length}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setPalete3dIndex(prev => Math.min(listaPaletes.length - 1, prev + 1))}
+                            disabled={palete3dIndex === listaPaletes.length - 1}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed text-xs font-bold transition cursor-pointer"
+                            title="Ver Próximo Palete"
+                          >
+                            <span>Próximo</span>
+                            <ChevronRight size={16} />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Carrossel de Pílulas com Todos os Paletes da Operação */}
+                      <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-1">
+                        {listaPaletes.map((pal, idx) => {
+                          const isSelecionado = palete3dIndex === idx;
+                          return (
+                            <button
+                              key={pal.numero}
+                              type="button"
+                              onClick={() => setPalete3dIndex(idx)}
+                              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shrink-0 border cursor-pointer ${
+                                isSelecionado
+                                  ? pal.isCompleto
+                                    ? 'bg-indigo-600 text-white border-indigo-500 shadow-md shadow-indigo-600/30'
+                                    : 'bg-amber-600 text-white border-amber-500 shadow-md shadow-amber-600/30'
+                                  : 'bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400'
+                              }`}
+                            >
+                              <span>Palete {pal.numero}</span>
+                              <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${
+                                isSelecionado
+                                  ? 'bg-black/25 text-white'
+                                  : pal.isCompleto
+                                  ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400'
+                                  : 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400'
+                              }`}>
+                                {pal.volumes} vol ({pal.porcentagem}%)
+                              </span>
+                              {!pal.isCompleto && (
+                                <span className="text-[10px]" title="Palete Parcial / Incompleto">⚠️</span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Visualizador 3D Interativo do Palete Ativo */}
+                    <PaleteVisualizador3D
+                      tipo={paleteAtivo.tipo}
+                      isVacuo={paleteAtivo.isVacuo}
+                      totalVolumes={paleteAtivo.volumes}
+                      capacidadePalete={paleteAtivo.capacidade}
+                      camadas={paleteAtivo.camadas}
+                      alturaMetros={paleteAtivo.alturaMetros}
+                      pesoTotalKg={paleteAtivo.pesoTotalKg}
+                      palletWidth={resultadoAtivo.model.width}
+                      palletLength={resultadoAtivo.model.length}
+                      palletHeight={resultadoAtivo.model.palletHeight}
+                      palletWeight={resultadoAtivo.model.weight}
+                      titulo={paleteAtivo.titulo}
+                      badgeStatus={paleteAtivo.badgeStatus}
+                      qtdSacas={paleteAtivo.qtdSacas}
+                      qtdVacuo={paleteAtivo.qtdVacuo}
+                    />
                   </div>
                 ) : (
                   /* Modo 2D Tradicional com esquema de camadas */
