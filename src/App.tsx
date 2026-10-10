@@ -39,6 +39,8 @@ const CafeTerceirosModuleView = lazyRetry(() => import('./components/cafeTerceir
 const AbsenteismoModuleView = lazyRetry(() => import('./components/absenteismo/AbsenteismoModuleView').then(m => ({ default: m.AbsenteismoModuleView })), 'AbsenteismoModuleView');
 const LogisticaArmazemModuleView = lazyRetry(() => import('./components/logisticaArmazem/LogisticaArmazemModuleView').then(m => ({ default: m.LogisticaArmazemModuleView })), 'LogisticaArmazemModuleView');
 const LogisticaBalancaModuleView = lazyRetry(() => import('./components/logisticaBalanca/LogisticaBalancaModuleView').then(m => ({ default: m.LogisticaBalancaModuleView })), 'LogisticaBalancaModuleView');
+const ControleLotesModuleView = lazyRetry(() => import('./components/logisticaBalanca/ControleLotesModuleView').then(m => ({ default: m.ControleLotesModuleView })), 'ControleLotesModuleView');
+const CalculadoraPaletizacaoModuleView = lazyRetry(() => import('./components/logisticaBalanca/CalculadoraPaletizacaoModuleView').then(m => ({ default: m.CalculadoraPaletizacaoModuleView })), 'CalculadoraPaletizacaoModuleView');
 const PatioLogisticaModuleView = lazyRetry(() => import('./components/patioLogistica/PatioLogisticaModuleView').then(m => ({ default: m.PatioLogisticaModuleView })), 'PatioLogisticaModuleView');
 const NuvemIdeiasModuleView = lazyRetry(() => import('./components/nuvemIdeias/NuvemIdeiasModuleView').then(m => ({ default: m.NuvemIdeiasModuleView })), 'NuvemIdeiasModuleView');
 const ControleGoteirasModuleView = lazyRetry(() => import('./components/controleGoteiras/ControleGoteirasModuleView').then(m => ({ default: m.ControleGoteirasModuleView })), 'ControleGoteirasModuleView');
@@ -333,7 +335,9 @@ const App: React.FC = () => {
         <Route path="/absenteismo" element={<ProtectedRoute requiredView="absenteismo"><AbsenteismoModuleView /></ProtectedRoute>} />
         <Route path="/logistica_armazem" element={<ProtectedRoute requiredView="logistica_armazem"><LogisticaArmazemModuleView /></ProtectedRoute>} />
         <Route path="/patio_logistica" element={<ProtectedRoute requiredView="patio_logistica"><PatioLogisticaModuleView /></ProtectedRoute>} />
-        <Route path="/logistica_balanca" element={<ProtectedRoute requiredView="logistica_balanca"><LogisticaBalancaModuleView /></ProtectedRoute>} />
+        <Route path="/controle_lotes" element={<ProtectedRoute requiredView="controle_lotes"><ControleLotesModuleView /></ProtectedRoute>} />
+        <Route path="/calculadora_paletizacao" element={<ProtectedRoute requiredView="calculadora_paletizacao"><CalculadoraPaletizacaoModuleView /></ProtectedRoute>} />
+        <Route path="/logistica_balanca" element={<Navigate to="/controle_lotes" replace />} />
         <Route path="/nuvem_ideias" element={<ProtectedRoute requiredView="nuvem_ideias"><NuvemIdeiasModuleView /></ProtectedRoute>} />
         <Route path="/controle_goteiras" element={<ProtectedRoute requiredView="controle_goteiras"><ControleGoteirasModuleView /></ProtectedRoute>} />
         <Route path="/avaliacao_desempenho" element={<ProtectedRoute requiredView="avaliacao_desempenho"><AvaliacaoDesempenhoModuleView /></ProtectedRoute>} />
@@ -367,10 +371,11 @@ const App: React.FC = () => {
         <Route path="/estoque" element={<Navigate to="/almoxarifado" replace />} />
         <Route path="/glp" element={<Navigate to="/consumo_glp" replace />} />
         <Route path="/gas" element={<Navigate to="/consumo_glp" replace />} />
-        <Route path="/balanca" element={<Navigate to="/logistica_balanca" replace />} />
-        <Route path="/operacao_balanca" element={<Navigate to="/logistica_balanca" replace />} />
-        <Route path="/controle_lotes" element={<Navigate to="/logistica_balanca" replace />} />
-        <Route path="/controle-lotes" element={<Navigate to="/logistica_balanca" replace />} />
+        <Route path="/balanca" element={<Navigate to="/controle_lotes" replace />} />
+        <Route path="/operacao_balanca" element={<Navigate to="/controle_lotes" replace />} />
+        <Route path="/controle-lotes" element={<Navigate to="/controle_lotes" replace />} />
+        <Route path="/paletizacao" element={<Navigate to="/calculadora_paletizacao" replace />} />
+        <Route path="/calculadora-paletizacao" element={<Navigate to="/calculadora_paletizacao" replace />} />
         <Route path="/patio" element={<Navigate to="/patio_logistica" replace />} />
         <Route path="/capriflow" element={<Navigate to="/patio_logistica" replace />} />
         <Route path="/desempenho" element={<Navigate to="/avaliacao_desempenho" replace />} />

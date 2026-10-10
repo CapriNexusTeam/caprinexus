@@ -105,6 +105,7 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
         { key: 'patio_logistica', label: 'PatioLogistica' },
         { key: 'produtividade_operacional', label: 'ProdutividadeOperacional' },
         { key: 'logistica_balanca', label: 'LogisticaBalanca' },
+        { key: 'controle_lotes_balanca', label: 'ControleLotesBalanca' },
         { key: 'consumo_glp', label: 'ConsumoGLP' },
         { key: 'fog', label: 'Termonebulizacao' },
         { key: 'inventario_patrimonial', label: 'InventarioPatrimonial' },

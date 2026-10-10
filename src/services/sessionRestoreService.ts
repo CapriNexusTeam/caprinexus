@@ -35,6 +35,8 @@ export const MODULE_FRIENDLY_NAMES: Record<string, string> = {
   logistica_armazem: 'Logística Armazém',
   patio_logistica: 'Pátio e Logística (CapriFlow)',
   logistica_balanca: 'Logística Balança',
+  controle_lotes: 'Controle de Lotes',
+  calculadora_paletizacao: 'Calculadora de Paletização',
   consumo_glp: 'Consumo de Gás GLP',
   produtividade_operacional: 'Produtividade Operacional',
   absenteismo: 'Absenteísmo e RH',

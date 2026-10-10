@@ -39,6 +39,8 @@ const VALID_VIEWS: View[] = [
   'patio_logistica',
   'produtividade_operacional',
   'logistica_balanca',
+  'controle_lotes',
+  'calculadora_paletizacao',
   'nuvem_ideias',
   'controle_goteiras',
   'avaliacao_desempenho',

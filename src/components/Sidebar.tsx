@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { LayoutDashboard, Users, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp } from 'lucide-react';
+import { LayoutDashboard, Users, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp } from 'lucide-react';
 import { UserRole, View, AppUser } from '../types';
 import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
 import RoleAvatar from './RoleAvatar';
@@ -362,7 +362,8 @@ export const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
   { view: 'classificacao_fila', label: 'Fila de Maquinação', icon: <Layers size={18} />, group: 'operacoes_classificacao' },
 
   // Operações Balança
-  { view: 'logistica_balanca', label: 'Logística Balança', icon: <Scale size={18} />, group: 'operacoes_balanca' },
+  { view: 'controle_lotes', label: 'Controle de Lotes', icon: <Scale size={18} />, group: 'operacoes_balanca' },
+  { view: 'calculadora_paletizacao', label: 'Calculadora de Paletização', icon: <Box size={18} />, group: 'operacoes_balanca' },
   { view: 'patio_logistica', label: 'Pátio e Logística', icon: <Truck size={18} />, group: 'operacoes_balanca' },
 
   // Manutenção e Qualidade (ordem homologada)

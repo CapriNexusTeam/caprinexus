@@ -120,6 +120,20 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
+    id: 'controle_lotes',
+    label: 'Controle de Lotes',
+    category: 'Operações',
+    description: 'Aferição de pesagens e conciliação entre Origem, Balança Rodoviária e Armazém',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'calculadora_paletizacao',
+    label: 'Calculadora de Paletização',
+    category: 'Operações',
+    description: 'Cálculo e simulação inteligente de cubagem, peso, lastro e arranjo de paletização de café',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
     id: 'consumo_glp',
     label: 'Consumo de Gás GLP',
     category: 'Operações',
@@ -250,6 +264,8 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'patio_logistica',
     'produtividade_operacional',
     'logistica_balanca',
+    'controle_lotes',
+    'calculadora_paletizacao',
     'consumo_glp',
     'almoxarifado',
     'ordens_servico',
@@ -324,6 +340,8 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'patio_logistica',
     'produtividade_operacional',
     'logistica_balanca',
+    'controle_lotes',
+    'calculadora_paletizacao',
     'welcome',
     'reports'
   ],
@@ -392,6 +410,14 @@ export const hasPermission = (
         }
       }
 
+      if (viewOrModule === 'controle_lotes' || viewOrModule === 'calculadora_paletizacao') {
+        const balancaPerm = perms['logistica_balanca'] || perms[viewOrModule];
+        if (balancaPerm && Array.isArray(balancaPerm) && balancaPerm.length > 0) {
+          if (!action) return true;
+          return balancaPerm.includes(action);
+        }
+      }
+
       const modulePerms = perms[viewOrModule];
       if (!modulePerms || !Array.isArray(modulePerms) || modulePerms.length === 0) {
         return false;
@@ -406,7 +432,7 @@ export const hasPermission = (
 
     // Default to role permissions
     const allowed = ROLE_DEFAULT_PERMISSIONS[user.role] || [];
-    if (viewOrModule === 'patio_logistica' && allowed.includes('logistica_balanca')) {
+    if ((viewOrModule === 'patio_logistica' || viewOrModule === 'controle_lotes' || viewOrModule === 'calculadora_paletizacao') && allowed.includes('logistica_balanca')) {
       return true;
     }
     if (!allowed.includes(viewOrModule)) return false;
