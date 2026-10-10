@@ -80,6 +80,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
 
   // Filtro pré-selecionado para a Lista Mestre (ex: ao clicar num KPI da Visão Geral)
   const [filtroListaMestre, setFiltroListaMestre] = useState<string>('TODOS');
+  const [filtroOrigemListaMestre, setFiltroOrigemListaMestre] = useState<string>('TODAS');
+  const [filtroDeptoListaMestre, setFiltroDeptoListaMestre] = useState<string>('TODOS');
 
   // Modal de Nova Ocorrência
   const [isNovaOcorrenciaModalOpen, setIsNovaOcorrenciaModalOpen] = useState(false);
@@ -169,9 +171,26 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
 
   // Filtro disparado por clique nos KPIs da Visão Geral
   const handleFilterNavigateFromKpi = (filterKey: string, filterValue: string) => {
-    if (filterKey === 'status' || filterKey === 'departamento') {
+    if (filterKey === 'status') {
       setFiltroListaMestre(filterValue);
+      setFiltroOrigemListaMestre('TODAS');
+      setFiltroDeptoListaMestre('TODOS');
       setActiveTab('lista_mestre');
+      resetModuleScroll();
+    } else if (filterKey === 'departamento') {
+      setFiltroDeptoListaMestre(filterValue);
+      setFiltroListaMestre('TODOS');
+      setFiltroOrigemListaMestre('TODAS');
+      setActiveTab('lista_mestre');
+      resetModuleScroll();
+    } else if (filterKey === 'origem') {
+      setFiltroOrigemListaMestre(filterValue);
+      setFiltroListaMestre('TODOS');
+      setFiltroDeptoListaMestre('TODOS');
+      setActiveTab('lista_mestre');
+      resetModuleScroll();
+    } else if (filterKey === 'ishikawa') {
+      setActiveTab('analises');
       resetModuleScroll();
     } else if (filterKey === 'acoes_atrasadas' || filterKey === 'planoStatus' || filterKey === 'planoProximo') {
       setActiveTab('plano_5w2h');
@@ -386,6 +405,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                 setIsDossieModalOpen(true);
               }}
               initialFilterStatus={filtroListaMestre}
+              initialFilterOrigem={filtroOrigemListaMestre}
+              initialFilterDepto={filtroDeptoListaMestre}
               currentUser={currentUser}
             />
           )}

@@ -29,8 +29,15 @@ import {
   Target,
   Layers,
   Zap,
-  Sparkles
+  Sparkles,
+  Cpu,
+  Box,
+  Ruler,
+  Leaf,
+  Users,
+  Wrench
 } from 'lucide-react';
+import { getOrigemBadge } from './NcAc2AnalisesTab';
 
 interface NcAc2VisaoGeralTabProps {
   records: NcAc2Record[];
@@ -178,6 +185,50 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
       counts[dep] = (counts[dep] || 0) + 1;
     });
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  }, [records]);
+
+  // Distribuição das 10 Origens Oficiais (SGQ / ISO 9001)
+  const origemDist = useMemo(() => {
+    const counts: Record<string, number> = {};
+    records.forEach(r => {
+      const orig = r.origem || 'Interno';
+      counts[orig] = (counts[orig] || 0) + 1;
+    });
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  }, [records]);
+
+  // Distribuição Ishikawa 6M (Causas Diagnosticadas no Ciclo SGQ)
+  const ishikawa6mDist = useMemo(() => {
+    const counts: Record<string, { count: number; ncs: string[] }> = {
+      'Método': { count: 0, ncs: [] },
+      'Máquina': { count: 0, ncs: [] },
+      'Material': { count: 0, ncs: [] },
+      'Mão de Obra': { count: 0, ncs: [] },
+      'Medição': { count: 0, ncs: [] },
+      'Meio Ambiente': { count: 0, ncs: [] }
+    };
+
+    records.forEach(r => {
+      const ish = r.ishikawa;
+      const cincoP = r.cincoPorques || ish?.cincoPorques;
+      
+      const catPrincipal = ish?.categoriaPrincipal || cincoP?.categoriaInvestigada;
+      if (catPrincipal && counts[catPrincipal]) {
+        counts[catPrincipal].count += 1;
+        counts[catPrincipal].ncs.push(r.numRegistro);
+        return;
+      }
+
+      // Se houver itens apontados individualmente nos 6Ms
+      if (ish?.metodo?.length) { counts['Método'].count += 1; counts['Método'].ncs.push(r.numRegistro); }
+      if (ish?.maquina?.length) { counts['Máquina'].count += 1; counts['Máquina'].ncs.push(r.numRegistro); }
+      if (ish?.material?.length) { counts['Material'].count += 1; counts['Material'].ncs.push(r.numRegistro); }
+      if (ish?.maoDeObra?.length) { counts['Mão de Obra'].count += 1; counts['Mão de Obra'].ncs.push(r.numRegistro); }
+      if (ish?.medicao?.length) { counts['Medição'].count += 1; counts['Medição'].ncs.push(r.numRegistro); }
+      if (ish?.meioAmbiente?.length) { counts['Meio Ambiente'].count += 1; counts['Meio Ambiente'].ncs.push(r.numRegistro); }
+    });
+
+    return Object.entries(counts).sort((a, b) => b[1].count - a[1].count);
   }, [records]);
 
   return (
@@ -700,6 +751,99 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
             ))}
           </div>
         )}
+      </div>
+
+      {/* Distribuição por Origens SGQ (10 Origens) e Matriz Ishikawa 6M */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Bloco 1: Distribuição das 10 Origens SGQ (ISO 9001) */}
+        <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
+            <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
+              <Building2 size={15} className="text-purple-500" />
+              <span>Distribuição por Origem (ISO 9001)</span>
+            </h3>
+            <span className="text-[10px] text-slate-400 font-medium">Clique para filtrar</span>
+          </div>
+
+          {origemDist.length === 0 ? (
+            <p className="text-xs text-slate-400 italic text-center py-6">
+              Nenhuma origem registrada.
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {origemDist.map(([orig, count]) => {
+                const badge = getOrigemBadge(orig);
+                const perc = totalRecords > 0 ? Math.round((count / totalRecords) * 100) : 0;
+                return (
+                  <button
+                    key={orig}
+                    type="button"
+                    onClick={() => onFilterNavigate('origem', orig)}
+                    className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 hover:border-purple-500 text-left transition cursor-pointer group"
+                    title={badge.desc}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border truncate ${badge.bgColor} ${badge.textColor} ${badge.borderColor}`}>
+                        {badge.label}
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-400 font-bold">{perc}%</span>
+                    </div>
+                    <div className="text-base font-black font-mono text-slate-900 dark:text-white mt-1.5">
+                      {count} <span className="text-[10px] font-normal text-slate-400">NC{count === 1 ? '' : 's'}</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Bloco 2: Matriz Ishikawa 6M (Causas Diagnosticadas) */}
+        <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
+            <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
+              <GitFork size={15} className="text-indigo-500" />
+              <span>Incidência Ishikawa (6Ms Homologados)</span>
+            </h3>
+            <button
+              type="button"
+              onClick={() => onFilterNavigate('ishikawa', '')}
+              className="text-[10px] text-indigo-500 hover:underline font-bold cursor-pointer"
+            >
+              Abrir Análises 6M →
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {ishikawa6mDist.map(([cat, info]) => {
+              const iconsMap: Record<string, React.ReactNode> = {
+                'Método': <Layers size={13} className="text-blue-500" />,
+                'Máquina': <Wrench size={13} className="text-amber-500" />,
+                'Material': <Box size={13} className="text-emerald-500" />,
+                'Mão de Obra': <Users size={13} className="text-purple-500" />,
+                'Medição': <Ruler size={13} className="text-cyan-500" />,
+                'Meio Ambiente': <Leaf size={13} className="text-teal-500" />
+              };
+
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => onFilterNavigate('ishikawa', cat)}
+                  className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 hover:border-indigo-500 text-left transition cursor-pointer"
+                >
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                    {iconsMap[cat] || <Sparkles size={13} className="text-slate-400" />}
+                    <span>{cat}</span>
+                  </div>
+                  <div className="text-base font-black font-mono text-slate-900 dark:text-white mt-1">
+                    {info.count} <span className="text-[10px] font-normal text-slate-400">ocorrência{info.count === 1 ? '' : 's'}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {/* Botão Flutuante + Nova Ocorrência (Canto Inferior Direito - Padrão Pluviometria / Goteiras) */}

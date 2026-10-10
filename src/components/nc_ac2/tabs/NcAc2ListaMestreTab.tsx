@@ -35,10 +35,12 @@ import {
   Flame,
   ArrowRight,
   FileText,
-  Wrench
+  Wrench,
+  Sparkles
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { addNcAc2Log, isValidEvidenceUrl, formatEvidenceUrl } from '../../../services/ncAc2Data';
+import { getOrigemBadge } from './NcAc2AnalisesTab';
 
 interface NcAc2ListaMestreTabProps {
   records: NcAc2Record[];
@@ -51,6 +53,8 @@ interface NcAc2ListaMestreTabProps {
   onOpenDossieModal?: (record: NcAc2Record) => void;
   initialView?: NcAc2ListaView;
   initialFilterStatus?: string;
+  initialFilterOrigem?: string;
+  initialFilterDepto?: string;
   currentUser?: {
     name?: string;
     email?: string;
@@ -132,6 +136,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   onOpenDossieModal,
   initialView = 'LISTA',
   initialFilterStatus = 'TODOS',
+  initialFilterOrigem = 'TODAS',
+  initialFilterDepto = 'TODOS',
   currentUser
 }) => {
   const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
@@ -142,9 +148,29 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   // Estados de Filtros
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>(initialFilterStatus);
-  const [deptoFilter, setDeptoFilter] = useState<string>('TODOS');
+  const [origemFilter, setOrigemFilter] = useState<string>(initialFilterOrigem);
+  const [deptoFilter, setDeptoFilter] = useState<string>(initialFilterDepto);
   const [gravidadeFilter, setGravidadeFilter] = useState<string>('TODAS');
   const [periodoFilter, setPeriodoFilter] = useState<string>('TODOS');
+
+  // Sincronização quando disparado por KPI da Visão Geral
+  React.useEffect(() => {
+    if (initialFilterStatus) {
+      setStatusFilter(initialFilterStatus);
+    }
+  }, [initialFilterStatus]);
+
+  React.useEffect(() => {
+    if (initialFilterOrigem) {
+      setOrigemFilter(initialFilterOrigem);
+    }
+  }, [initialFilterOrigem]);
+
+  React.useEffect(() => {
+    if (initialFilterDepto) {
+      setDeptoFilter(initialFilterDepto);
+    }
+  }, [initialFilterDepto]);
 
   // Departamentos disponíveis
   const departamentosDisponiveis = useMemo(() => {
@@ -160,13 +186,19 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     const hoje = new Date();
 
     return records.filter(r => {
-      // Busca por texto
+      // Busca por texto (Ampla: Registro, Título, Desvio, Emitente, Origem, Parceiro, Lote, Causa Raiz 5 Porquês)
       const term = searchTerm.toLowerCase();
       const matchSearch = !term || 
         r.numRegistro.toLowerCase().includes(term) ||
         (r.titulo || '').toLowerCase().includes(term) ||
         r.descricaoDesvio.toLowerCase().includes(term) ||
         r.emitente.toLowerCase().includes(term) ||
+        (r.origem || '').toLowerCase().includes(term) ||
+        (r.empresaOrigem || '').toLowerCase().includes(term) ||
+        (r.origemEmpresa || '').toLowerCase().includes(term) ||
+        (r.lote || '').toLowerCase().includes(term) ||
+        (r.cincoPorques?.causaRaizFinal || '').toLowerCase().includes(term) ||
+        (r.ishikawa?.cincoPorques?.causaRaizFinal || '').toLowerCase().includes(term) ||
         (r.ishikawa?.causaRaizConclusiva || '').toLowerCase().includes(term);
 
       // Status
@@ -180,6 +212,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       );
 
       const matchStatus = statusFilter === 'TODOS' || currentStatus === statusFilter;
+      const matchOrigem = origemFilter === 'TODAS' || r.origem === origemFilter;
       const matchDepto = deptoFilter === 'TODOS' || r.departamento === deptoFilter;
       const matchGravidade = gravidadeFilter === 'TODAS' || r.gravidade === gravidadeFilter;
 
@@ -194,9 +227,9 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         else if (periodoFilter === 'ANO') matchPeriodo = dataAberturaDate.getFullYear() === hoje.getFullYear();
       }
 
-      return matchSearch && matchStatus && matchDepto && matchGravidade && matchPeriodo;
+      return matchSearch && matchStatus && matchOrigem && matchDepto && matchGravidade && matchPeriodo;
     });
-  }, [records, searchTerm, statusFilter, deptoFilter, gravidadeFilter, periodoFilter]);
+  }, [records, searchTerm, statusFilter, origemFilter, deptoFilter, gravidadeFilter, periodoFilter]);
 
   // Exportar para Excel
   const handleExportExcel = () => {
@@ -204,6 +237,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       const total5W2H = r.planos5W2H?.length || 0;
       const concluidos5W2H = r.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
       const maxRpn = r.fmea?.length ? Math.max(...r.fmea.map(f => f.rpn)) : 0;
+      const causaRaizFinal = r.cincoPorques?.causaRaizFinal || r.ishikawa?.cincoPorques?.causaRaizFinal || r.ishikawa?.causaRaizConclusiva || 'Não concluída';
 
       return {
         'Número': r.numRegistro,
@@ -213,11 +247,14 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         'Emitente': r.emitente,
         'Departamento': r.departamento,
         'Origem': r.origem,
+        'Empresa / Parceiro': r.empresaOrigem || r.origemEmpresa || '-',
+        'Lote Afetado': r.lote || r.quantidadeLoteAfetado || '-',
+        'Quantidade': r.quantidade || '-',
         'Gravidade': r.gravidade,
         'Status Atual': r.status || r.workflowStage,
         'Descrição do Desvio': r.descricaoDesvio,
         'Ação Imediata (Contenção)': r.acaoImediataContencao,
-        'Causa Raiz (Ishikawa)': r.ishikawa?.causaRaizConclusiva || 'Não identificada',
+        'Causa Raiz Homologada (5 Porquês / 6M)': causaRaizFinal,
         'FMEA (Qtd Itens)': r.fmea?.length || 0,
         'Maior NPR': maxRpn,
         'Ações 5W2H (Total)': total5W2H,
@@ -454,6 +491,24 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
           </select>
 
           <select
+            value={origemFilter}
+            onChange={(e) => setOrigemFilter(e.target.value)}
+            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none"
+          >
+            <option value="TODAS">Todas as Origens (10)</option>
+            <option value="Interno">Interno</option>
+            <option value="Cliente">Cliente</option>
+            <option value="Fornecedor">Fornecedor</option>
+            <option value="Auditoria">Auditoria</option>
+            <option value="Processo de produção">Processo de produção</option>
+            <option value="Reclamação">Reclamação</option>
+            <option value="Devolução">Devolução</option>
+            <option value="Matéria-prima">Matéria-prima</option>
+            <option value="Insumo">Insumo</option>
+            <option value="Empresa/Parceiro">Empresa/Parceiro</option>
+          </select>
+
+          <select
             value={deptoFilter}
             onChange={(e) => setDeptoFilter(e.target.value)}
             className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none"
@@ -487,12 +542,13 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             <option value="ANO">Este ano</option>
           </select>
 
-          {(searchTerm || statusFilter !== 'TODOS' || deptoFilter !== 'TODOS' || gravidadeFilter !== 'TODAS' || periodoFilter !== 'TODOS') && (
+          {(searchTerm || statusFilter !== 'TODOS' || origemFilter !== 'TODAS' || deptoFilter !== 'TODOS' || gravidadeFilter !== 'TODAS' || periodoFilter !== 'TODOS') && (
             <button
               type="button"
               onClick={() => {
                 setSearchTerm('');
                 setStatusFilter('TODOS');
+                setOrigemFilter('TODAS');
                 setDeptoFilter('TODOS');
                 setGravidadeFilter('TODAS');
                 setPeriodoFilter('TODOS');
@@ -585,6 +641,17 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                             </span>
                             <div className="flex items-center gap-2 text-[10px] text-slate-400 flex-wrap">
                               <span>Emitente: {rec.emitente}</span>
+                              {(rec.cincoPorques?.causaRaizFinal || rec.ishikawa?.cincoPorques?.causaRaizFinal || rec.ishikawa?.causaRaizConclusiva) && (
+                                <>
+                                  <span>•</span>
+                                  <span className="font-semibold text-purple-700 dark:text-purple-300 flex items-center gap-1">
+                                    <Sparkles className="w-2.5 h-2.5 text-purple-500" />
+                                    <span className="truncate max-w-[200px]" title={rec.cincoPorques?.causaRaizFinal || rec.ishikawa?.cincoPorques?.causaRaizFinal || rec.ishikawa?.causaRaizConclusiva}>
+                                      Causa: {rec.cincoPorques?.causaRaizFinal || rec.ishikawa?.cincoPorques?.causaRaizFinal || rec.ishikawa?.causaRaizConclusiva}
+                                    </span>
+                                  </span>
+                                </>
+                              )}
                               {rec.evidenciasAnexo && isValidEvidenceUrl(rec.evidenciasAnexo) && (
                                 <>
                                   <span>•</span>
@@ -614,13 +681,28 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           )}
                         </td>
 
-                        <td className="py-3 px-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                          <div>{rec.origem}</div>
-                          {(rec.lote || rec.quantidade) && (
-                            <div className="text-[10px] text-slate-400 font-mono">
-                              {rec.lote ? `Lote: ${rec.lote}` : ''} {rec.quantidade ? `(${rec.quantidade})` : ''}
-                            </div>
-                          )}
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          {(() => {
+                            const ob = getOrigemBadge(rec.origem);
+                            const emp = rec.empresaOrigem || rec.origemEmpresa;
+                            return (
+                              <div className="space-y-0.5">
+                                <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border ${ob.bgColor} ${ob.textColor} ${ob.borderColor}`} title={ob.desc}>
+                                  {ob.label}
+                                </span>
+                                {emp && (
+                                  <div className="text-[10px] text-slate-600 dark:text-slate-300 font-semibold truncate max-w-[130px]" title={emp}>
+                                    {emp}
+                                  </div>
+                                )}
+                                {(rec.lote || rec.quantidade) && (
+                                  <div className="text-[9px] text-slate-400 font-mono">
+                                    {rec.lote ? `Lote: ${rec.lote}` : ''} {rec.quantidade ? `(${rec.quantidade})` : ''}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </td>
 
                         <td className="py-3 px-4 text-center">
@@ -1083,6 +1165,38 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                             <h6 className="font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
                               {rec.titulo || rec.descricaoDesvio}
                             </h6>
+
+                            {/* Origem e Causa Raiz */}
+                            {(() => {
+                              const ob = getOrigemBadge(rec.origem);
+                              const emp = rec.empresaOrigem || rec.origemEmpresa;
+                              const causa = rec.cincoPorques?.causaRaizFinal || rec.ishikawa?.cincoPorques?.causaRaizFinal || rec.ishikawa?.causaRaizConclusiva;
+                              return (
+                                <div className="space-y-1">
+                                  <div className="flex items-center gap-1 flex-wrap">
+                                    <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold border ${ob.bgColor} ${ob.textColor} ${ob.borderColor}`}>
+                                      {ob.label}
+                                    </span>
+                                    {emp && (
+                                      <span className="text-[9px] text-slate-500 dark:text-slate-400 font-semibold truncate max-w-[110px]" title={emp}>
+                                        {emp}
+                                      </span>
+                                    )}
+                                    {rec.lote && (
+                                      <span className="text-[9px] text-slate-400 font-mono">
+                                        Lote: {rec.lote}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {causa && (
+                                    <div className="text-[9px] text-purple-700 dark:text-purple-300 font-semibold flex items-center gap-1 truncate" title={causa}>
+                                      <Sparkles className="w-2.5 h-2.5 text-purple-500 shrink-0" />
+                                      <span className="truncate">Causa: {causa}</span>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
 
                             <p className="text-[11px] text-slate-500 line-clamp-2">
                               {rec.descricaoDesvio}

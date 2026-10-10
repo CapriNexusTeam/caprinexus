@@ -18,10 +18,13 @@ import {
   Clock, 
   FileText,
   Layers,
-  ArrowRight
+  ArrowRight,
+  Sparkles,
+  Box
 } from 'lucide-react';
 import { NcAc2Record } from '../../../types/ncAc2Types';
 import { isValidEvidenceUrl, formatEvidenceUrl } from '../../../services/ncAc2Data';
+import { getOrigemBadge } from '../tabs/NcAc2AnalisesTab';
 
 interface NcAc2DossieModalProps {
   isOpen: boolean;
@@ -122,30 +125,47 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
           </div>
 
           {/* Dados Gerais de Identificação */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs">
-            <div>
-              <span className="text-slate-400 block text-[10px] font-bold uppercase">Tipo</span>
-              <span className="font-bold text-slate-900 dark:text-white">{record.tipo}</span>
-            </div>
-            <div>
-              <span className="text-slate-400 block text-[10px] font-bold uppercase">Setor / Departamento</span>
-              <span className="font-bold text-slate-900 dark:text-white">{record.departamento}</span>
-            </div>
-            <div>
-              <span className="text-slate-400 block text-[10px] font-bold uppercase">Gravidade</span>
-              <span className={`font-bold ${
-                record.gravidade === 'Crítica' ? 'text-rose-600' :
-                record.gravidade === 'Alta' ? 'text-orange-600' :
-                record.gravidade === 'Média' ? 'text-amber-600' : 'text-emerald-600'
-              }`}>
-                {record.gravidade}
-              </span>
-            </div>
-            <div>
-              <span className="text-slate-400 block text-[10px] font-bold uppercase">Emitente</span>
-              <span className="font-bold text-slate-900 dark:text-white">{record.emitente}</span>
-            </div>
-          </div>
+          {(() => {
+            const origemInfo = getOrigemBadge(record.origem);
+            const empresaNome = record.empresaOrigem || record.origemEmpresa;
+            return (
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs">
+                <div>
+                  <span className="text-slate-400 block text-[10px] font-bold uppercase">Tipo</span>
+                  <span className="font-bold text-slate-900 dark:text-white">{record.tipo}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] font-bold uppercase">Origem da Ocorrência</span>
+                  <span className={`inline-flex items-center gap-1 font-bold ${origemInfo.textColor}`}>
+                    {origemInfo.label}
+                  </span>
+                  {empresaNome && (
+                    <span className="block text-[10px] text-slate-500 dark:text-slate-400 font-semibold truncate">
+                      {empresaNome}
+                    </span>
+                  )}
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] font-bold uppercase">Setor / Departamento</span>
+                  <span className="font-bold text-slate-900 dark:text-white">{record.departamento}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] font-bold uppercase">Gravidade</span>
+                  <span className={`font-bold ${
+                    record.gravidade === 'Crítica' ? 'text-rose-600' :
+                    record.gravidade === 'Alta' ? 'text-orange-600' :
+                    record.gravidade === 'Média' ? 'text-amber-600' : 'text-emerald-600'
+                  }`}>
+                    {record.gravidade}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] font-bold uppercase">Emitente</span>
+                  <span className="font-bold text-slate-900 dark:text-white">{record.emitente}</span>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Condição de Em Revisão (Item 15) */}
           {record.emRevisao && (
@@ -238,56 +258,111 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
             </div>
           </div>
 
-          {/* D3 & D4: Causa Raiz (Ishikawa 6M) */}
-          <div className="space-y-4">
-            <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5">
-              <GitFork className="w-4 h-4 text-indigo-500" />
-              <span>D3 / D4 • Análise de Causa Raiz (Método 6M Ishikawa)</span>
-            </h3>
+          {/* D3 & D4: Causa Raiz (Ishikawa 6M & 5 Porquês) */}
+          {(() => {
+            const cp = record.cincoPorques || record.ishikawa?.cincoPorques;
+            const causaRaizOficial = cp?.causaRaizFinal || record.ishikawa?.causaRaizConclusiva;
 
-            <div className="p-4 rounded-xl bg-indigo-500/5 border border-indigo-500/20 text-xs space-y-3">
-              <div>
-                <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 block">
-                  Causa Raiz Conclusiva Identificada:
-                </span>
-                <p className="text-sm font-black text-slate-900 dark:text-white mt-1">
-                  {record.ishikawa?.causaRaizConclusiva || 'Em fase de investigação e análise pelos responsáveis.'}
-                </p>
-                {record.ishikawa?.categoriaPrincipal && (
-                  <span className="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-mono">
-                    Categoria: {record.ishikawa.categoriaPrincipal}
-                  </span>
-                )}
-              </div>
+            return (
+              <div className="space-y-4">
+                <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5">
+                  <GitFork className="w-4 h-4 text-indigo-500" />
+                  <span>D3 / D4 • Análise de Causa Raiz (6M Ishikawa & 5 Porquês)</span>
+                </h3>
 
-              {/* Grid 6M */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-2">
-                {[
-                  { name: 'Método', items: record.ishikawa?.metodo },
-                  { name: 'Máquina', items: record.ishikawa?.maquina },
-                  { name: 'Mão de Obra', items: record.ishikawa?.maoDeObra },
-                  { name: 'Material', items: record.ishikawa?.material },
-                  { name: 'Medição', items: record.ishikawa?.medicao },
-                  { name: 'Meio Ambiente', items: record.ishikawa?.meioAmbiente }
-                ].map(cat => (
-                  <div key={cat.name} className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-                    <span className="font-bold text-[10px] text-slate-500 block uppercase mb-1">
-                      {cat.name}
+                {/* Resumo da Causa Raiz Homologada */}
+                <div className="p-4 rounded-xl bg-purple-500/5 border border-purple-500/20 text-xs space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-black text-purple-700 dark:text-purple-300 uppercase flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+                      <span>Causa Raiz Homologada (Conclusão 8D / SGQ):</span>
                     </span>
-                    {cat.items && cat.items.length > 0 ? (
-                      <ul className="list-disc list-inside space-y-0.5 text-[11px] text-slate-700 dark:text-slate-300">
-                        {cat.items.map((it, idx) => (
-                          <li key={idx} className="line-clamp-2">{it}</li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <span className="text-[10px] text-slate-400 italic">Nenhum fator apontado</span>
+                    {cp?.concluidoEm && (
+                      <span className="text-[10px] text-slate-500 font-mono">
+                        Concluído em: {cp.concluidoEm}
+                      </span>
                     )}
                   </div>
-                ))}
+                  <p className="text-sm font-black text-slate-900 dark:text-white">
+                    {causaRaizOficial ? `"${causaRaizOficial}"` : 'Em fase de investigação e análise pelos responsáveis.'}
+                  </p>
+                  {record.ishikawa?.categoriaPrincipal && (
+                    <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded bg-purple-500/10 text-purple-700 dark:text-purple-300 font-mono border border-purple-500/20">
+                      Origem Metodológica: {record.ishikawa.categoriaPrincipal}
+                    </span>
+                  )}
+                </div>
+
+                {/* Árvore dos 5 Porquês (Se Preenchida) */}
+                {cp && (cp.causaRaizFinal || cp.r1) && (
+                  <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs space-y-3">
+                    <div className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2 text-[11px] uppercase border-b border-slate-200 dark:border-slate-700 pb-1.5">
+                      <Layers className="w-3.5 h-3.5 text-purple-600" />
+                      <span>Encadeamento Causal Vertical (Técnica dos 5 Porquês):</span>
+                    </div>
+
+                    {cp.causaInvestigada && (
+                      <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                        <strong>Fator de Partida Investigado:</strong> {cp.causaInvestigada}
+                      </div>
+                    )}
+
+                    <div className="space-y-1.5 pt-1">
+                      {[
+                        { num: 1, p: cp.p1, r: cp.r1 },
+                        { num: 2, p: cp.p2, r: cp.r2 },
+                        { num: 3, p: cp.p3, r: cp.r3 },
+                        { num: 4, p: cp.p4, r: cp.r4 },
+                        { num: 5, p: cp.p5, r: cp.r5 },
+                      ].filter(it => it.p || it.r).map(it => (
+                        <div key={it.num} className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] space-y-0.5">
+                          <div className="font-bold text-purple-700 dark:text-purple-300 flex items-center gap-1.5">
+                            <span className="w-4 h-4 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 flex items-center justify-center text-[9px] font-black">{it.num}</span>
+                            <span>{it.p || `${it.num}º Por quê?`}</span>
+                          </div>
+                          <div className="pl-5 text-slate-700 dark:text-slate-300">
+                            ↳ Resposta: <strong className="text-slate-900 dark:text-slate-100">{it.r || '-'}</strong>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Grid 6M (Fatores Contribuintes) */}
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs space-y-2">
+                  <span className="font-bold text-slate-700 dark:text-slate-300 block text-[11px] uppercase">
+                    Brainstorming de Fatores Contribuintes (Diagrama 6M):
+                  </span>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+                    {[
+                      { name: 'Método', items: record.ishikawa?.metodo },
+                      { name: 'Máquina', items: record.ishikawa?.maquina },
+                      { name: 'Mão de Obra', items: record.ishikawa?.maoDeObra },
+                      { name: 'Material', items: record.ishikawa?.material },
+                      { name: 'Medição', items: record.ishikawa?.medicao },
+                      { name: 'Meio Ambiente', items: record.ishikawa?.meioAmbiente }
+                    ].map(cat => (
+                      <div key={cat.name} className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                        <span className="font-bold text-[10px] text-slate-500 block uppercase mb-1">
+                          {cat.name}
+                        </span>
+                        {cat.items && cat.items.length > 0 ? (
+                          <ul className="list-disc list-inside space-y-0.5 text-[11px] text-slate-700 dark:text-slate-300">
+                            {cat.items.map((it, idx) => (
+                              <li key={idx} className="line-clamp-2">{it}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <span className="text-[10px] text-slate-400 italic">Nenhum fator apontado</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
+            );
+          })()}
 
           {/* Vínculo com Manutenção (O.S.) e Equipamento */}
           {(record.osVinculadaNumero || record.equipamentoTag || record.envolveMaquina) && (
