@@ -27,6 +27,7 @@ export interface PaleteVisualizador3DProps {
   vacuumUnitWeight?: 10 | 12;
   qtdSacas?: number;
   qtdVacuo?: number;
+  multiplicador?: number;
 }
 
 export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
@@ -44,7 +45,8 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
   titulo = 'Esquema de Empilhamento',
   badgeStatus,
   qtdSacas,
-  qtdVacuo
+  qtdVacuo,
+  multiplicador
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
 
@@ -601,16 +603,15 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
     // apoiada 100% sobre a de baixo, sem desalinhamentos ou vazios centrais.
     // =========================================================================
     if (isExclusivoCaixas) {
-      // Dimensões proporcionais: 0.235m x 0.38m de base, altura calculada por camada
+      const maxCamadasCapacidade = Math.ceil(capacidadePalete / 5) || 8;
       const boxW = 0.235;
       const boxL = 0.38;
-      const boxH = Math.max(0.16, ((alturaMetros || 1.53) - topoEstradoY) / (camadas || 8));
+      // Altura padrão proporcional por camada garantindo proporção física perfeita
+      const boxH = Math.max(0.16, (1.53 - topoEstradoY) / maxCamadasCapacidade);
 
       const boxGeo = new THREE.BoxGeometry(boxW, boxH * 0.96, boxL);
       const boxEdgesGeo = new THREE.EdgesGeometry(boxGeo);
 
-      // Padrão de 5 posições por lastro em grade ALINHADA (Fila de 3 na frente, 2 atrás)
-      // IDÊNTICO EM TODAS AS CAMADAS -> Resulta em colunas 100% retas e alinhadas!
       const boxCoordinatesPerLayer = [
         { x: -0.24, z: 0.20 },
         { x: 0.00, z: 0.20 },
@@ -620,9 +621,9 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
       ];
 
       let volumeContador = 0;
-      const totalCamadasCalculadas = Math.ceil(totalVolumes / 5) || 1;
+      const totalCamadasLoop = mostrarFantasmas ? maxCamadasCapacidade : (Math.ceil(totalVolumes / 5) || 1);
 
-      for (let layer = 0; layer < Math.min(totalCamadasCalculadas, maxCamadasPermitidas); layer++) {
+      for (let layer = 0; layer < Math.min(totalCamadasLoop, maxCamadasPermitidas); layer++) {
         const currentY = topoEstradoY + layer * boxH + (boxH * 0.96) / 2;
 
         for (let slot = 0; slot < 5; slot++) {
@@ -630,19 +631,16 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
           const coord = boxCoordinatesPerLayer[slot];
 
           if (volumeContador <= totalVolumes) {
-            // Caixa Sólida Alinhada
             const box = new THREE.Mesh(boxGeo, boxMat);
             box.position.set(coord.x, currentY, coord.z);
             box.castShadow = true;
             box.receiveShadow = true;
 
-            // Contorno elegante das quinas
             const edges = new THREE.LineSegments(boxEdgesGeo, boxEdgeMat);
             box.add(edges);
 
             groupCarga.add(box);
           } else if (mostrarFantasmas && volumeContador <= capacidadePalete) {
-            // Caixa Fantasma (Vaga Aberta)
             const ghost = new THREE.Mesh(boxGeo, ghostMat);
             ghost.position.set(coord.x, currentY, coord.z);
             groupCarga.add(ghost);
@@ -658,7 +656,9 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
     // camada anterior e impedindo o tombamento da pilha (amarração autêntica).
     // =========================================================================
     else if (tipo === 30) {
-      const sackH = Math.max(0.16, ((alturaMetros || 1.53) - topoEstradoY) / (camadas || 8));
+      const maxCamadasCapacidade = Math.ceil(capacidadePalete / 5) || 8;
+      // Altura padrão proporcional por camada (17,5 cm por lastro de 30kg)
+      const sackH = Math.max(0.16, (1.53 - topoEstradoY) / maxCamadasCapacidade);
 
       // Saca A (3 sacas ao longo do lado Z: 0.38m de largura em X, 0.58m de comprimento em Z)
       const sackGeoA = new THREE.BoxGeometry(0.38, sackH * 0.93, 0.58);
@@ -669,9 +669,9 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
       const boxGeoMista = new THREE.BoxGeometry(0.36, sackH * 0.93, 0.36);
 
       let volumeContador = 0;
-      const totalCamadasCalculadas = Math.ceil(totalVolumes / 5) || 1;
+      const totalCamadasLoop = mostrarFantasmas ? maxCamadasCapacidade : (Math.ceil(totalVolumes / 5) || 1);
 
-      for (let layer = 0; layer < Math.min(totalCamadasCalculadas, maxCamadasPermitidas); layer++) {
+      for (let layer = 0; layer < Math.min(totalCamadasLoop, maxCamadasPermitidas); layer++) {
         const isCamadaImpar = layer % 2 === 1;
         const currentY = topoEstradoY + layer * sackH + (sackH * 0.93) / 2;
 
@@ -723,7 +723,9 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
     // superior apoia transversalmente sobre duas da camada inferior (amarração).
     // =========================================================================
     else {
-      const sackH = Math.max(0.18, ((alturaMetros || 1.16) - topoEstradoY) / (camadas || 5));
+      const maxCamadasCapacidade = Math.ceil(capacidadePalete / 2) || 5;
+      // Altura padrão proporcional por camada (20,6 cm por lastro de 60kg)
+      const sackH = Math.max(0.18, (1.16 - topoEstradoY) / maxCamadasCapacidade);
 
       // Saca Longa no eixo X
       const sackGeoLongX = new THREE.BoxGeometry(0.95, sackH * 0.93, 0.46);
@@ -731,9 +733,9 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
       const sackGeoLongZ = new THREE.BoxGeometry(0.46, sackH * 0.93, 0.95);
 
       let volumeContador = 0;
-      const totalCamadasCalculadas = Math.ceil(totalVolumes / 2) || 1;
+      const totalCamadasLoop = mostrarFantasmas ? maxCamadasCapacidade : (Math.ceil(totalVolumes / 2) || 1);
 
-      for (let layer = 0; layer < Math.min(totalCamadasCalculadas, maxCamadasPermitidas); layer++) {
+      for (let layer = 0; layer < Math.min(totalCamadasLoop, maxCamadasPermitidas); layer++) {
         const isCamadaImpar = layer % 2 === 1;
         const currentY = topoEstradoY + layer * sackH + (sackH * 0.93) / 2;
 
@@ -867,7 +869,7 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
             <BoxIcon size={20} />
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h4 className="text-xs sm:text-sm font-black text-white tracking-wide uppercase">
                 {titulo}
               </h4>
@@ -878,6 +880,11 @@ export const PaleteVisualizador3D: React.FC<PaleteVisualizador3DProps> = ({
               }`}>
                 {badgeStatus || (isIncompleto ? `Incompleto (${vagasFaltantes} vagas)` : 'Palete Completo (100%)')}
               </span>
+              {multiplicador && multiplicador > 1 && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-500/25 text-indigo-300 border border-indigo-500/40">
+                  × {multiplicador} iguais na carga
+                </span>
+              )}
             </div>
             <p className="text-[11px] text-slate-400">
               {descricaoEmbalagem} &bull; Padrão PBR ({palletWidth.toFixed(2)} × {palletLength.toFixed(2)} m)

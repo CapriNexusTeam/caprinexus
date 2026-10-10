@@ -51,6 +51,7 @@ export interface ItemPaleteCalculado {
   tipo: 30 | 60;
   titulo: string;
   badgeStatus: string;
+  multiplicador?: number;
 }
 
 // Alturas oficiais por lastro (cm) para sacas 30kg (até 8 camadas) e 60kg (até 5 camadas)
@@ -199,6 +200,8 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
   // Modo de visualização do empilhamento: '3d' realista ou '2d' esquema tradicional
   const [modoVisualizacaoPalete, setModoVisualizacaoPalete] = useState<'3d' | '2d'>('3d');
   const [palete3dIndex, setPalete3dIndex] = useState<number>(0);
+  // 'resumido' = Padrão 2D com Palete Completo (xN iguais) + Último Palete; 'todos' = Lista de todos os paletes individuais
+  const [modoSelecaoPalete3d, setModoSelecaoPalete3d] = useState<'resumido' | 'todos'>('resumido');
 
   // Lista detalhada de todos os paletes individuais da operação para navegação 3D e inspeção
   const listaPaletes: ItemPaleteCalculado[] = useMemo(() => {
@@ -225,10 +228,21 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
       const volumes = sacasNestePalete + vacuoNestePalete;
       const isCompleto = volumes === cap;
       const porcentagem = Math.round((volumes / cap) * 100);
-      const camadas = Math.ceil(volumes / per) || 1;
 
-      // Altura em metros
-      const alturaMetros = Math.max(0.30, calcularAltura(tipo, camadas, model) / 100);
+      // Camadas rigorosamente sincronizadas com o modelo 2D
+      const camadas = isCompleto 
+        ? (tipo === 30 ? 8 : 5) 
+        : (Math.ceil(volumes / per) || 1);
+
+      // Altura em metros 100% condizente com o modelo 2D
+      let alturaMetros: number;
+      if (isCompleto) {
+        alturaMetros = tipo === 30 ? model.height30 : model.height60;
+      } else if (p === resultadoAtivo.total && resultadoAtivo.rem > 0) {
+        alturaMetros = resultadoAtivo.h / 100;
+      } else {
+        alturaMetros = Math.max(0.30, calcularAltura(tipo, camadas, model) / 100);
+      }
 
       const pesoSacasKg = sacasNestePalete * tipo;
       const pesoVacuoKg = vacuoNestePalete * resultadoAtivo.vacuumUnit;
@@ -239,17 +253,20 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
       const isMisto = sacasNestePalete > 0 && vacuoNestePalete > 0;
 
       let titulo = `Palete ${p} de ${resultadoAtivo.total}`;
-      if (isCompleto) {
-        titulo += ` (${volumes} volumes • 100% Completo)`;
-      } else {
-        titulo += ` (${volumes} volumes • Incompleto)`;
-      }
-
       let badgeStatus = '';
+      const multiplicador = isCompleto ? resultadoAtivo.full : 1;
+
       if (isCompleto) {
-        badgeStatus = '100% Ocupado';
+        if (resultadoAtivo.full > 1) {
+          titulo = `Palete Padrão Completo (× ${resultadoAtivo.full} iguais)`;
+          badgeStatus = `× ${resultadoAtivo.full} IGUAIS • 100% CHEIO`;
+        } else {
+          titulo = `Palete 1 de 1 (100% Completo)`;
+          badgeStatus = '100% OCUPADO';
+        }
       } else {
-        badgeStatus = `Incompleto (${cap - volumes} vagas abertas)`;
+        titulo = `Último Palete (${volumes} volumes)`;
+        badgeStatus = `INCOMPLETO (${cap - volumes} VAGAS)`;
       }
 
       list.push({
@@ -271,7 +288,8 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
         isMisto,
         tipo,
         titulo,
-        badgeStatus
+        badgeStatus,
+        multiplicador
       });
     }
 
@@ -1150,98 +1168,251 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
 
                 {modoVisualizacaoPalete === '3d' && paleteAtivo ? (
                   <div className="space-y-4">
-                    {/* NAVEGADOR MULTI-PALETES (SELETOR DE TODOS OS PALETES DA OPERAÇÃO) */}
+                    {/* SELETOR E NAVEGADOR DE PALETES 3D (PADRÃO 2D COM PALETES IGUAIS xN + MODO DETALHADO) */}
                     <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-4 space-y-3">
+                      {/* Cabeçalho do Seletor */}
                       <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-black text-xs ${
-                            paleteAtivo.isCompleto
-                              ? 'bg-indigo-600 text-white shadow-xs'
-                              : 'bg-amber-500 text-white shadow-xs'
-                          }`}>
-                            #{paleteAtivo.numero}
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wide">
-                                Palete {paleteAtivo.numero} de {listaPaletes.length}
-                              </span>
-                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                                paleteAtivo.isCompleto
-                                  ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-400'
-                                  : 'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-400'
-                              }`}>
-                                {paleteAtivo.isCompleto ? '100% Cheio' : `Incompleto (${paleteAtivo.capacidade - paleteAtivo.volumes} vagas)`}
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                              {paleteAtivo.volumes} volumes ocupados ({paleteAtivo.porcentagem}%) &bull; {paleteAtivo.camadas} {paleteAtivo.camadas === 1 ? 'lastro' : 'lastros'} &bull; Peso Bruto: {paleteAtivo.pesoTotalKg.toLocaleString('pt-BR')} kg
-                            </p>
-                          </div>
-                        </div>
-
-                        {/* Controles de Navegação Anterior / Próximo */}
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setPalete3dIndex(prev => Math.max(0, prev - 1))}
-                            disabled={palete3dIndex === 0}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed text-xs font-bold transition cursor-pointer"
-                            title="Ver Palete Anterior"
-                          >
-                            <ChevronLeft size={16} />
-                            <span>Anterior</span>
-                          </button>
-                          <span className="text-xs font-mono font-bold text-slate-400 px-1">
-                            {palete3dIndex + 1} / {listaPaletes.length}
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Palete Exibido no 3D:
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => setPalete3dIndex(prev => Math.min(listaPaletes.length - 1, prev + 1))}
-                            disabled={palete3dIndex === listaPaletes.length - 1}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed text-xs font-bold transition cursor-pointer"
-                            title="Ver Próximo Palete"
-                          >
-                            <span>Próximo</span>
-                            <ChevronRight size={16} />
-                          </button>
+                          <span className="text-xs font-black text-slate-900 dark:text-white">
+                            {paleteAtivo.isCompleto && resultadoAtivo.full > 1 && modoSelecaoPalete3d === 'resumido'
+                              ? `Palete Completo Representativo (× ${resultadoAtivo.full} iguais)`
+                              : `Palete ${paleteAtivo.numero} de ${resultadoAtivo.total}`}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                            paleteAtivo.isCompleto
+                              ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-400'
+                              : 'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-400'
+                          }`}>
+                            {paleteAtivo.isCompleto
+                              ? (resultadoAtivo.full > 1 ? `× ${resultadoAtivo.full} iguais • 100% cheio` : '100% Cheio')
+                              : `Incompleto (${paleteAtivo.capacidade - paleteAtivo.volumes} vagas)`}
+                          </span>
                         </div>
-                      </div>
 
-                      {/* Carrossel de Pílulas com Todos os Paletes da Operação */}
-                      <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-1">
-                        {listaPaletes.map((pal, idx) => {
-                          const isSelecionado = palete3dIndex === idx;
-                          return (
+                        {/* Botão de Alternar Modo Resumido (Padrão 2D) vs Todos os Paletes */}
+                        {resultadoAtivo.total > 1 && (
+                          <div className="flex items-center gap-1 p-0.5 bg-slate-200/70 dark:bg-slate-700/60 rounded-xl">
                             <button
-                              key={pal.numero}
                               type="button"
-                              onClick={() => setPalete3dIndex(idx)}
-                              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shrink-0 border cursor-pointer ${
-                                isSelecionado
-                                  ? pal.isCompleto
-                                    ? 'bg-indigo-600 text-white border-indigo-500 shadow-md shadow-indigo-600/30'
-                                    : 'bg-amber-600 text-white border-amber-500 shadow-md shadow-amber-600/30'
-                                  : 'bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400'
+                              onClick={() => {
+                                setModoSelecaoPalete3d('resumido');
+                                if (!paleteAtivo.isCompleto && resultadoAtivo.full > 0) {
+                                  // Mantém ou vai para o primeiro se quiser
+                                }
+                              }}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                                modoSelecaoPalete3d === 'resumido'
+                                  ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                               }`}
                             >
-                              <span>Palete {pal.numero}</span>
-                              <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${
-                                isSelecionado
-                                  ? 'bg-black/25 text-white'
-                                  : pal.isCompleto
-                                  ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400'
-                                  : 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400'
-                              }`}>
-                                {pal.volumes} vol ({pal.porcentagem}%)
-                              </span>
-                              {!pal.isCompleto && (
-                                <span className="text-[10px]" title="Palete Parcial / Incompleto">⚠️</span>
-                              )}
+                              Resumo da Carga {resultadoAtivo.full > 1 ? `(× ${resultadoAtivo.full} iguais)` : ''}
                             </button>
-                          );
-                        })}
+                            <button
+                              type="button"
+                              onClick={() => setModoSelecaoPalete3d('todos')}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                                modoSelecaoPalete3d === 'todos'
+                                  ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                              }`}
+                            >
+                              Todos os {resultadoAtivo.total} Paletes
+                            </button>
+                          </div>
+                        )}
                       </div>
+
+                      {/* MODO 1: SELEÇÃO RESUMIDA (IGUAL AO 2D - PALETE PADRÃO xN IGUAIS + ÚLTIMO PALETE) */}
+                      {modoSelecaoPalete3d === 'resumido' && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                          {/* Card do Palete Completo Representativo */}
+                          {resultadoAtivo.full > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setPalete3dIndex(0)}
+                              className={`text-left p-3.5 rounded-2xl border transition cursor-pointer flex flex-col justify-between gap-2 relative ${
+                                paleteAtivo.isCompleto
+                                  ? 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-400 dark:border-indigo-600 shadow-sm ring-1 ring-indigo-400/30'
+                                  : 'bg-white dark:bg-slate-900/60 border-slate-200 dark:border-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                  <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-black text-xs ${
+                                    paleteAtivo.isCompleto ? 'bg-indigo-600 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+                                  }`}>
+                                    📦
+                                  </div>
+                                  <div>
+                                    <h6 className="text-xs font-black text-slate-900 dark:text-white">
+                                      Palete Completo Representativo
+                                    </h6>
+                                    <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                                      100% de ocupação física
+                                    </span>
+                                  </div>
+                                </div>
+                                {resultadoAtivo.full > 1 ? (
+                                  <span className="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-xs font-black shadow-xs">
+                                    × {resultadoAtivo.full} iguais
+                                  </span>
+                                ) : (
+                                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 text-[10px] font-black">
+                                    1 Palete Cheio
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="grid grid-cols-4 gap-1 text-[11px] pt-1 border-t border-slate-200/80 dark:border-slate-800/80 text-slate-600 dark:text-slate-300">
+                                <div>
+                                  <b className="block text-slate-900 dark:text-white">{resultadoAtivo.cap}</b>
+                                  <span className="text-[9px] text-slate-400">volumes</span>
+                                </div>
+                                <div>
+                                  <b className="block text-slate-900 dark:text-white">{resultadoAtivo.type === 30 ? 8 : 5}</b>
+                                  <span className="text-[9px] text-slate-400">camadas</span>
+                                </div>
+                                <div>
+                                  <b className="block text-slate-900 dark:text-white">{(resultadoAtivo.type === 30 ? resultadoAtivo.model.height30 : resultadoAtivo.model.height60).toFixed(2).replace('.', ',')} m</b>
+                                  <span className="text-[9px] text-slate-400">altura</span>
+                                </div>
+                                <div>
+                                  <b className="block text-slate-900 dark:text-white">{((resultadoAtivo.cap * resultadoAtivo.type) + resultadoAtivo.model.weight).toLocaleString('pt-BR')} kg</b>
+                                  <span className="text-[9px] text-slate-400">bruto cada</span>
+                                </div>
+                              </div>
+                            </button>
+                          )}
+
+                          {/* Card do Último Palete (Incompleto) */}
+                          {(resultadoAtivo.rem > 0 || resultadoAtivo.full === 0) && (
+                            <button
+                              type="button"
+                              onClick={() => setPalete3dIndex(listaPaletes.length - 1)}
+                              className={`text-left p-3.5 rounded-2xl border transition cursor-pointer flex flex-col justify-between gap-2 relative ${
+                                !paleteAtivo.isCompleto
+                                  ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-400 dark:border-amber-600 shadow-sm ring-1 ring-amber-400/30'
+                                  : 'bg-white dark:bg-slate-900/60 border-slate-200 dark:border-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                  <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-black text-xs ${
+                                    !paleteAtivo.isCompleto ? 'bg-amber-600 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+                                  }`}>
+                                    ⚠️
+                                  </div>
+                                  <div>
+                                    <h6 className="text-xs font-black text-slate-900 dark:text-white">
+                                      Último Palete (#{resultadoAtivo.total})
+                                    </h6>
+                                    <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                                      {resultadoAtivo.cap - resultadoAtivo.last} vagas livres no topo
+                                    </span>
+                                  </div>
+                                </div>
+                                <span className="px-2.5 py-0.5 rounded-full bg-amber-500 text-white text-xs font-black shadow-xs">
+                                  {resultadoAtivo.last} volumes ({Math.round((resultadoAtivo.last / resultadoAtivo.cap) * 100)}%)
+                                </span>
+                              </div>
+
+                              <div className="grid grid-cols-4 gap-1 text-[11px] pt-1 border-t border-slate-200/80 dark:border-slate-800/80 text-slate-600 dark:text-slate-300">
+                                <div>
+                                  <b className="block text-slate-900 dark:text-white">{resultadoAtivo.last}</b>
+                                  <span className="text-[9px] text-slate-400">volumes</span>
+                                </div>
+                                <div>
+                                  <b className="block text-slate-900 dark:text-white">{resultadoAtivo.layers}</b>
+                                  <span className="text-[9px] text-slate-400">camadas</span>
+                                </div>
+                                <div>
+                                  <b className="block text-slate-900 dark:text-white">{(resultadoAtivo.h / 100).toFixed(2).replace('.', ',')} m</b>
+                                  <span className="text-[9px] text-slate-400">altura</span>
+                                </div>
+                                <div>
+                                  <b className="block text-slate-900 dark:text-white">{((resultadoAtivo.lastSacks * resultadoAtivo.type + resultadoAtivo.lastVacuum * resultadoAtivo.vacuumUnit) + resultadoAtivo.model.weight).toLocaleString('pt-BR')} kg</b>
+                                  <span className="text-[9px] text-slate-400">bruto</span>
+                                </div>
+                              </div>
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {/* MODO 2: NAVEGAÇÃO COMPLETA DE TODOS OS PALETES INDIVIDUAIS */}
+                      {modoSelecaoPalete3d === 'todos' && (
+                        <div className="space-y-3 pt-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs text-slate-500">
+                              Navegue por cada palete numerado da operação (1 a {listaPaletes.length}):
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setPalete3dIndex(prev => Math.max(0, prev - 1))}
+                                disabled={palete3dIndex === 0}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed text-xs font-bold transition cursor-pointer"
+                                title="Ver Palete Anterior"
+                              >
+                                <ChevronLeft size={16} />
+                                <span>Anterior</span>
+                              </button>
+                              <span className="text-xs font-mono font-bold text-slate-400 px-1">
+                                {palete3dIndex + 1} / {listaPaletes.length}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setPalete3dIndex(prev => Math.min(listaPaletes.length - 1, prev + 1))}
+                                disabled={palete3dIndex === listaPaletes.length - 1}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed text-xs font-bold transition cursor-pointer"
+                                title="Ver Próximo Palete"
+                              >
+                                <span>Próximo</span>
+                                <ChevronRight size={16} />
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Carrossel de Pílulas com Todos os Paletes */}
+                          <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-1">
+                            {listaPaletes.map((pal, idx) => {
+                              const isSelecionado = palete3dIndex === idx;
+                              return (
+                                <button
+                                  key={pal.numero}
+                                  type="button"
+                                  onClick={() => setPalete3dIndex(idx)}
+                                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shrink-0 border cursor-pointer ${
+                                    isSelecionado
+                                      ? pal.isCompleto
+                                        ? 'bg-indigo-600 text-white border-indigo-500 shadow-md shadow-indigo-600/30'
+                                        : 'bg-amber-600 text-white border-amber-500 shadow-md shadow-amber-600/30'
+                                      : 'bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400'
+                                  }`}
+                                >
+                                  <span>Palete {pal.numero}</span>
+                                  <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${
+                                    isSelecionado
+                                      ? 'bg-black/25 text-white'
+                                      : pal.isCompleto
+                                      ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400'
+                                      : 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400'
+                                  }`}>
+                                    {pal.volumes} vol ({pal.porcentagem}%)
+                                  </span>
+                                  {!pal.isCompleto && (
+                                    <span className="text-[10px]" title="Palete Parcial / Incompleto">⚠️</span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     {/* Visualizador 3D Interativo do Palete Ativo */}
@@ -1261,7 +1432,79 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
                       badgeStatus={paleteAtivo.badgeStatus}
                       qtdSacas={paleteAtivo.qtdSacas}
                       qtdVacuo={paleteAtivo.qtdVacuo}
+                      multiplicador={paleteAtivo.isCompleto ? resultadoAtivo.full : 1}
                     />
+
+                    {/* Cards Técnicos de Especificação do Palete Selecionado (Idênticos ao Modo 2D) */}
+                    <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-700/60">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Especificações do Palete Exibido {paleteAtivo.isCompleto && resultadoAtivo.full > 1 ? `(Representando os ${resultadoAtivo.full} Paletes Iguais)` : `#${paleteAtivo.numero}`}
+                          </span>
+                        </div>
+                        {paleteAtivo.isCompleto && resultadoAtivo.full > 1 && (
+                          <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 text-xs font-black">
+                            × {resultadoAtivo.full} iguais na carga
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+                        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3">
+                          <b className="block text-base font-black text-slate-800 dark:text-slate-200">{paleteAtivo.volumes}</b>
+                          <span className="text-[10px] uppercase font-bold text-slate-400">
+                            {paleteAtivo.isCompleto ? (resultadoAtivo.q === 0 ? 'caixas' : 'sacas') : 'volumes'}
+                          </span>
+                          <span className="block text-[10px] text-slate-400 font-medium">
+                            {paleteAtivo.isCompleto ? '100% capacidade' : `${paleteAtivo.capacidade - paleteAtivo.volumes} vagas livres`}
+                          </span>
+                        </div>
+
+                        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3">
+                          <b className="block text-base font-black text-slate-800 dark:text-slate-200">{paleteAtivo.camadas}</b>
+                          <span className="text-[10px] uppercase font-bold text-slate-400">camadas (lastros)</span>
+                          <span className="block text-[10px] text-indigo-600 dark:text-indigo-400 font-bold">
+                            {paleteAtivo.alturaMetros.toFixed(2).replace('.', ',')} m altura
+                          </span>
+                        </div>
+
+                        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3">
+                          <b className="block text-base font-black text-slate-800 dark:text-slate-200">
+                            {(paleteAtivo.pesoSacasKg + paleteAtivo.pesoVacuoKg).toLocaleString('pt-BR')} kg
+                          </b>
+                          <span className="text-[10px] uppercase font-bold text-slate-400">peso produtos</span>
+                          <span className="block text-[10px] text-slate-400 font-medium">
+                            {paleteAtivo.qtdSacas > 0 ? `${paleteAtivo.qtdSacas} sacas` : ''}
+                            {paleteAtivo.qtdVacuo > 0 ? ` + ${paleteAtivo.qtdVacuo} vácuo` : ''}
+                          </span>
+                        </div>
+
+                        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3">
+                          <b className="block text-base font-black text-slate-800 dark:text-slate-200">
+                            {paleteAtivo.pesoTotalKg.toLocaleString('pt-BR')} kg
+                          </b>
+                          <span className="text-[10px] uppercase font-bold text-slate-400">peso bruto</span>
+                          <span className="block text-[10px] text-slate-400 font-medium">
+                            com estrado ({resultadoAtivo.model.weight} kg)
+                          </span>
+                        </div>
+                      </div>
+
+                      {paleteAtivo.isCompleto && resultadoAtivo.full > 1 && (
+                        <div className="bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/60 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-indigo-900 dark:text-indigo-200">
+                          <div className="flex items-center gap-2">
+                            <span className="text-base">📦</span>
+                            <span>
+                              <strong>Carga Multi-Paletes:</strong> Este modelo representa <strong>{resultadoAtivo.full} paletes idênticos</strong> de {paleteAtivo.volumes} volumes cada, totalizando <strong>{(paleteAtivo.volumes * resultadoAtivo.full).toLocaleString('pt-BR')} volumes</strong> e <strong>{(paleteAtivo.pesoTotalKg * resultadoAtivo.full).toLocaleString('pt-BR')} kg brutos</strong> na carga.
+                            </span>
+                          </div>
+                          <span className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-black text-[11px] whitespace-nowrap shadow-xs self-start sm:self-auto">
+                            × {resultadoAtivo.full} iguais
+                          </span>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 ) : (
                   /* Modo 2D Tradicional com esquema de camadas */
