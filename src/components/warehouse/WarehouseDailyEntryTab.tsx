@@ -18,7 +18,19 @@ import {
   loadSectorTargets,
   getSectorTarget
 } from '../../services/warehouseData';
-import { exportProductionEntriesPDF } from '../../services/pdfExportService';
+import { GlpExchangeRecord } from '../glp/types';
+import { AssetRecord } from '../inventarioPatrimonial/types';
+import { 
+  GlpEquipmentInfo,
+  EmpilhadeiraItem,
+  getEmpilhadeirasConsolidadas,
+  calcularTaxasMediasGlp,
+  calcularCustoGlpAtividade,
+  carregarEquipeDia,
+  salvarEquipeDia,
+  calcularEquipeDiaResumo,
+  EquipeDisponivelDia
+} from './utils/glpIntegrationUtils';
 import { 
   STOPPAGE_REASONS, 
   exportProductionEntriesCSV, 
@@ -88,7 +100,9 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
-  ChevronsRight
+  ChevronsRight,
+  Flame,
+  Truck
 } from 'lucide-react';
 
 // Multi-interval Time Calculator interface
@@ -445,6 +459,8 @@ interface NewEntryModalProps {
   autoShiftMode?: boolean;
   setAutoShiftMode?: (enabled: boolean) => void;
   listaTerceiros?: string[];
+  empilhadeiras?: EmpilhadeiraItem[];
+  glpRecords?: GlpExchangeRecord[];
 }
 
 const NewEntryModal: React.FC<NewEntryModalProps> = ({
@@ -490,6 +506,8 @@ const NewEntryModal: React.FC<NewEntryModalProps> = ({
   autoShiftMode = true,
   setAutoShiftMode,
   listaTerceiros = [],
+  empilhadeiras = [],
+  glpRecords = [],
 }) => {
   const [activeTab, setActiveTab] = useState<'form' | 'calculator' | 'meta' | 'jornada'>(initialTab);
 
@@ -505,6 +523,36 @@ const NewEntryModal: React.FC<NewEntryModalProps> = ({
   const [detalhes, setDetalhes] = useState<string>('');
   const [motivoParada, setMotivoParada] = useState<string>('');
   const [showStoppageSection, setShowStoppageSection] = useState<boolean>(false);
+
+  // Empilhadeira & Consumo de GLP
+  const [empilhadeiraTag, setEmpilhadeiraTag] = useState<string>('');
+  const [empilhadeiraNome, setEmpilhadeiraNome] = useState<string>('');
+  const [empilhadeiraHoras, setEmpilhadeiraHoras] = useState<string>('');
+  const [showEmpilhadeiraSection, setShowEmpilhadeiraSection] = useState<boolean>(false);
+
+  const handleSelectEmpilhadeira = (tag: string) => {
+    setEmpilhadeiraTag(tag);
+    const found = empilhadeiras.find(e => e.tag === tag);
+    if (found) {
+      setEmpilhadeiraNome(`${found.tag} - ${found.nome}`);
+    } else {
+      setEmpilhadeiraNome('');
+    }
+    if (!empilhadeiraHoras && horasProducao && horasProducao !== '00:00') {
+      setEmpilhadeiraHoras(horasProducao);
+    }
+  };
+
+  const liveGlpPreview = useMemo(() => {
+    if (!empilhadeiraTag || !empilhadeiraHoras || empilhadeiraHoras === '00:00') return null;
+    const taxas = calcularTaxasMediasGlp(glpRecords || []);
+    return calcularCustoGlpAtividade({
+      empilhadeiraTag,
+      empilhadeiraHoras,
+      horasProducao,
+      qtddSacas: parseFormattedSacas(qtddSacas)
+    }, taxas);
+  }, [empilhadeiraTag, empilhadeiraHoras, horasProducao, qtddSacas, glpRecords]);
   
   // Rebenefício Yield Calculator State
   const [showYieldHelper, setShowYieldHelper] = useState(false);
@@ -1075,6 +1123,10 @@ const NewEntryModal: React.FC<NewEntryModalProps> = ({
       motivoParada: dynamicAutoHorasSemProducao !== '00:00' ? (motivoParada || undefined) : undefined,
       rendimentoInfo,
       numColab: colab,
+      empilhadeiraTag: empilhadeiraTag || undefined,
+      empilhadeiraNome: empilhadeiraNome || undefined,
+      empilhadeiraHoras: empilhadeiraHoras && empilhadeiraHoras !== '00:00' ? empilhadeiraHoras : undefined,
+      custoGlpEstimado: liveGlpPreview && liveGlpPreview.custoGlpTotal > 0 ? liveGlpPreview.custoGlpTotal : undefined,
       detalhes: detalhes.trim().toUpperCase() || (sacas === 0 ? 'SEM MOVIMENTAÇÕES NO DIA' : '-'),
       tipoOperacao,
       clienteTerceiro: tipoOperacao === 'TERCEIRO' ? (clienteTerceiro.trim().toUpperCase() || 'TERCEIRO') : undefined,
@@ -1736,6 +1788,108 @@ const NewEntryModal: React.FC<NewEntryModalProps> = ({
                         className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded-lg text-xs font-medium uppercase text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-amber-500 focus:outline-none"
                       />
                     </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Seção Opcional: Integração com Empilhadeira & Consumo de GLP */}
+              <div className="p-3 bg-slate-100 dark:bg-slate-850 rounded-xl border border-slate-200 dark:border-slate-700/80 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={showEmpilhadeiraSection}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setShowEmpilhadeiraSection(checked);
+                        if (!checked) {
+                          setEmpilhadeiraTag('');
+                          setEmpilhadeiraNome('');
+                          setEmpilhadeiraHoras('');
+                        } else if (!empilhadeiraTag && empilhadeiras.length > 0) {
+                          handleSelectEmpilhadeira(empilhadeiras[0].tag);
+                        }
+                      }}
+                      className="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 cursor-pointer border-slate-300 dark:border-slate-600"
+                    />
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                      <Flame size={14} className="text-amber-500" />
+                      <span>Utilizou Empilhadeira nesta Atividade?</span>
+                    </span>
+                  </label>
+
+                  {empilhadeiraTag && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEmpilhadeiraTag('');
+                        setEmpilhadeiraNome('');
+                        setEmpilhadeiraHoras('');
+                        setShowEmpilhadeiraSection(false);
+                      }}
+                      className="text-[10px] text-red-500 hover:underline font-bold cursor-pointer"
+                    >
+                      Remover Máquina
+                    </button>
+                  )}
+                </div>
+
+                {showEmpilhadeiraSection && (
+                  <div className="p-3 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-300/80 dark:border-amber-800/60 rounded-xl space-y-3 animate-in fade-in duration-150">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[11px] font-black text-amber-900 dark:text-amber-200 uppercase block mb-1 flex items-center gap-1">
+                          <Truck size={12} className="text-amber-600" />
+                          <span>Equipamento (Patrimônio / GLP)</span>
+                        </label>
+                        <select
+                          value={empilhadeiraTag}
+                          onChange={(e) => handleSelectEmpilhadeira(e.target.value)}
+                          className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded-lg text-xs font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                        >
+                          <option value="">Selecione o equipamento...</option>
+                          {empilhadeiras.map(eq => (
+                            <option key={eq.tag} value={eq.tag}>
+                              [{eq.tag}] {eq.nome} ({eq.fonte === 'patrimonio' ? 'Patrimônio' : 'GLP'})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="text-[11px] font-black text-amber-900 dark:text-amber-200 uppercase block mb-1 flex items-center gap-1">
+                          <Clock size={12} className="text-amber-600" />
+                          <span>Horas de Utilização na Atividade</span>
+                        </label>
+                        <input
+                          type="time"
+                          value={empilhadeiraHoras}
+                          onChange={(e) => setEmpilhadeiraHoras(e.target.value)}
+                          className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded-lg text-xs font-mono font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    {liveGlpPreview && liveGlpPreview.custoGlpTotal > 0 && (
+                      <div className="p-2.5 rounded-lg bg-amber-100/80 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-amber-950 dark:text-amber-100">
+                            Custo Estimado de GLP:
+                          </span>
+                          <span className="font-mono font-black text-amber-700 dark:text-amber-300 text-sm">
+                            R$ {liveGlpPreview.custoGlpTotal.toFixed(2)}
+                          </span>
+                          {liveGlpPreview.custoGlpPorSaca > 0 && (
+                            <span className="text-[11px] text-amber-800 dark:text-amber-300 font-medium">
+                              (R$ {liveGlpPreview.custoGlpPorSaca.toFixed(4)} / saca)
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-amber-200 dark:bg-amber-800 text-amber-900 dark:text-amber-100">
+                          {liveGlpPreview.isEstimado ? 'Estimativa Operacional' : 'Base Horímetro'}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -2705,6 +2859,8 @@ interface EditEntryModalProps {
   rebeneficioTarget: RebeneficioTargetConfig;
   addNotification?: (message: string, type: 'success' | 'info' | 'error') => void;
   listaTerceiros?: string[];
+  empilhadeiras?: EmpilhadeiraItem[];
+  glpRecords?: GlpExchangeRecord[];
 }
 
 const EditEntryModal: React.FC<EditEntryModalProps> = ({
@@ -2714,6 +2870,8 @@ const EditEntryModal: React.FC<EditEntryModalProps> = ({
   rebeneficioTarget,
   addNotification,
   listaTerceiros = [],
+  empilhadeiras = [],
+  glpRecords = [],
 }) => {
   const [data, setData] = useState(entry.data);
   const [tipoOperacao, setTipoOperacao] = useState<'PROPRIA' | 'TERCEIRO'>(entry.tipoOperacao || 'PROPRIA');
@@ -2732,9 +2890,41 @@ const EditEntryModal: React.FC<EditEntryModalProps> = ({
     Boolean(entry.motivoParada || (entry.horasSemProducao && entry.horasSemProducao !== '00:00'))
   );
 
+  // Empilhadeira & Consumo de GLP
+  const [empilhadeiraTag, setEmpilhadeiraTag] = useState<string>(entry.empilhadeiraTag || '');
+  const [empilhadeiraNome, setEmpilhadeiraNome] = useState<string>(entry.empilhadeiraNome || '');
+  const [empilhadeiraHoras, setEmpilhadeiraHoras] = useState<string>(entry.empilhadeiraHoras || '');
+  const [showEmpilhadeiraSection, setShowEmpilhadeiraSection] = useState<boolean>(
+    Boolean(entry.empilhadeiraTag || (entry.empilhadeiraHoras && entry.empilhadeiraHoras !== '00:00'))
+  );
+
+  const handleSelectEmpilhadeira = (tag: string) => {
+    setEmpilhadeiraTag(tag);
+    const found = empilhadeiras.find(e => e.tag === tag);
+    if (found) {
+      setEmpilhadeiraNome(`${found.tag} - ${found.nome}`);
+    } else {
+      setEmpilhadeiraNome('');
+    }
+    if (!empilhadeiraHoras && horasProducao && horasProducao !== '00:00') {
+      setEmpilhadeiraHoras(horasProducao);
+    }
+  };
+
   const currentSacasNum = useMemo(() => {
     return parseFormattedSacas(qtddSacas);
   }, [qtddSacas]);
+
+  const liveGlpPreview = useMemo(() => {
+    if (!empilhadeiraTag || !empilhadeiraHoras || empilhadeiraHoras === '00:00') return null;
+    const taxas = calcularTaxasMediasGlp(glpRecords || []);
+    return calcularCustoGlpAtividade({
+      empilhadeiraTag,
+      empilhadeiraHoras,
+      horasProducao,
+      qtddSacas: currentSacasNum
+    }, taxas);
+  }, [empilhadeiraTag, empilhadeiraHoras, horasProducao, currentSacasNum, glpRecords]);
 
   const liveSacasPorHora = useMemo(() => {
     const sacas = currentSacasNum;
@@ -2833,6 +3023,10 @@ const EditEntryModal: React.FC<EditEntryModalProps> = ({
       horasSemProducao: horasSemProducao || '00:00',
       motivoParada: horasSemProducao !== '00:00' ? (motivoParada || undefined) : undefined,
       numColab: colab,
+      empilhadeiraTag: empilhadeiraTag || undefined,
+      empilhadeiraNome: empilhadeiraNome || undefined,
+      empilhadeiraHoras: empilhadeiraHoras && empilhadeiraHoras !== '00:00' ? empilhadeiraHoras : undefined,
+      custoGlpEstimado: liveGlpPreview && liveGlpPreview.custoGlpTotal > 0 ? liveGlpPreview.custoGlpTotal : (entry.custoGlpEstimado || undefined),
       detalhes:
         detalhes.trim().toUpperCase() ||
         (sacas === 0 ? 'SEM MOVIMENTAÇÕES NO DIA' : '-'),
@@ -3120,6 +3314,108 @@ const EditEntryModal: React.FC<EditEntryModalProps> = ({
             </div>
           </div>
 
+          {/* Seção Opcional: Integração com Empilhadeira & Consumo de GLP */}
+          <div className="p-3 bg-slate-100 dark:bg-slate-850 rounded-xl border border-slate-200 dark:border-slate-700/80 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={showEmpilhadeiraSection}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setShowEmpilhadeiraSection(checked);
+                    if (!checked) {
+                      setEmpilhadeiraTag('');
+                      setEmpilhadeiraNome('');
+                      setEmpilhadeiraHoras('');
+                    } else if (!empilhadeiraTag && empilhadeiras.length > 0) {
+                      handleSelectEmpilhadeira(empilhadeiras[0].tag);
+                    }
+                  }}
+                  className="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 cursor-pointer border-slate-300 dark:border-slate-600"
+                />
+                <span className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                  <Flame size={14} className="text-amber-500" />
+                  <span>Utilizou Empilhadeira nesta Atividade?</span>
+                </span>
+              </label>
+
+              {empilhadeiraTag && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmpilhadeiraTag('');
+                    setEmpilhadeiraNome('');
+                    setEmpilhadeiraHoras('');
+                    setShowEmpilhadeiraSection(false);
+                  }}
+                  className="text-[10px] text-red-500 hover:underline font-bold cursor-pointer"
+                >
+                  Remover Máquina
+                </button>
+              )}
+            </div>
+
+            {showEmpilhadeiraSection && (
+              <div className="p-3 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-300/80 dark:border-amber-800/60 rounded-xl space-y-3 animate-in fade-in duration-150">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[11px] font-black text-amber-900 dark:text-amber-200 uppercase block mb-1 flex items-center gap-1">
+                      <Truck size={12} className="text-amber-600" />
+                      <span>Equipamento (Patrimônio / GLP)</span>
+                    </label>
+                    <select
+                      value={empilhadeiraTag}
+                      onChange={(e) => handleSelectEmpilhadeira(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded-lg text-xs font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                    >
+                      <option value="">Selecione o equipamento...</option>
+                      {empilhadeiras.map(eq => (
+                        <option key={eq.tag} value={eq.tag}>
+                          [{eq.tag}] {eq.nome} ({eq.fonte === 'patrimonio' ? 'Patrimônio' : 'GLP'})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-black text-amber-900 dark:text-amber-200 uppercase block mb-1 flex items-center gap-1">
+                      <Clock size={12} className="text-amber-600" />
+                      <span>Horas de Utilização na Atividade</span>
+                    </label>
+                    <input
+                      type="time"
+                      value={empilhadeiraHoras}
+                      onChange={(e) => setEmpilhadeiraHoras(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded-lg text-xs font-mono font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {liveGlpPreview && liveGlpPreview.custoGlpTotal > 0 && (
+                  <div className="p-2.5 rounded-lg bg-amber-100/80 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-amber-950 dark:text-amber-100">
+                        Custo Estimado de GLP:
+                      </span>
+                      <span className="font-mono font-black text-amber-700 dark:text-amber-300 text-sm">
+                        R$ {liveGlpPreview.custoGlpTotal.toFixed(2)}
+                      </span>
+                      {liveGlpPreview.custoGlpPorSaca > 0 && (
+                        <span className="text-[11px] text-amber-800 dark:text-amber-300 font-medium">
+                          (R$ {liveGlpPreview.custoGlpPorSaca.toFixed(4)} / saca)
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-amber-200 dark:bg-amber-800 text-amber-900 dark:text-amber-100">
+                      {liveGlpPreview.isEstimado ? 'Estimativa Operacional' : 'Base Horímetro'}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           {/* Observações */}
           <div>
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
@@ -3260,6 +3556,9 @@ interface WarehouseDailyEntryTabProps {
   addNotification?: (message: string, type: 'success' | 'info' | 'error') => void;
   isNewEntryModalOpen?: boolean;
   setIsNewEntryModalOpen?: (open: boolean) => void;
+  glpRecords?: GlpExchangeRecord[];
+  glpEquipments?: GlpEquipmentInfo[];
+  patrimonioAssets?: AssetRecord[];
 }
 
 export const WarehouseDailyEntryTab: React.FC<WarehouseDailyEntryTabProps> = ({
@@ -3276,7 +3575,45 @@ export const WarehouseDailyEntryTab: React.FC<WarehouseDailyEntryTabProps> = ({
   addNotification,
   isNewEntryModalOpen: controlledIsNewEntryModalOpen,
   setIsNewEntryModalOpen: controlledSetIsNewEntryModalOpen,
+  glpRecords = [],
+  glpEquipments = [],
+  patrimonioAssets = [],
 }) => {
+  // Controle de Equipe Disponível no Dia (Headcount Único, H.H Disponível vs Utilizado)
+  const [equipeDia, setEquipeDia] = useState<EquipeDisponivelDia>(() => carregarEquipeDia(selectedDate));
+  const [isEditingEquipe, setIsEditingEquipe] = useState(false);
+  const [tempColabCount, setTempColabCount] = useState<string>(String(equipeDia.colaboradoresDisponiveis));
+
+  useEffect(() => {
+    const loaded = carregarEquipeDia(selectedDate);
+    setEquipeDia(loaded);
+    setTempColabCount(String(loaded.colaboradoresDisponiveis));
+  }, [selectedDate]);
+
+  const equipeResumo = useMemo(() => {
+    return calcularEquipeDiaResumo(selectedDate, entries, equipeDia);
+  }, [selectedDate, entries, equipeDia]);
+
+  const handleSalvarEquipe = () => {
+    const val = parseInt(tempColabCount, 10);
+    const count = isNaN(val) || val < 0 ? 0 : val;
+    const updated: EquipeDisponivelDia = {
+      ...equipeDia,
+      data: selectedDate,
+      colaboradoresDisponiveis: count,
+      horasJornadaPadrao: equipeDia.horasJornadaPadrao || '08:48',
+    };
+    setEquipeDia(updated);
+    salvarEquipeDia(updated);
+    setIsEditingEquipe(false);
+    addNotification?.(`Equipe de ${count} colaboradores definida para ${selectedDate.split('-').reverse().join('/')}`, 'success');
+  };
+
+  // Consolidação de Empilhadeiras disponíveis diretamente do Patrimônio e do GLP (sem duplicidade)
+  const empilhadeirasDisponiveis = useMemo(() => {
+    return getEmpilhadeirasConsolidadas(patrimonioAssets, glpEquipments);
+  }, [patrimonioAssets, glpEquipments]);
+
   // Lista única de clientes terceiros existentes para sugestão inteligente / autocomplete
   const listaTerceiros = useMemo(() => {
     const setTerc = new Set<string>();
@@ -4151,6 +4488,130 @@ export const WarehouseDailyEntryTab: React.FC<WarehouseDailyEntryTabProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Equipe Disponível no Dia & Balanço de Horas-Homem (Item 2 do Registro Operacional) */}
+      <Card className="p-4 bg-gradient-to-br from-white via-slate-50 to-slate-100 dark:from-slate-900 dark:via-slate-850 dark:to-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-700/80 pb-3">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+              <Users size={18} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h4 className="text-sm font-black uppercase text-slate-900 dark:text-slate-100 tracking-wide">
+                  Equipe Disponível & Balanço de Horas-Homem (H.H)
+                </h4>
+                <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                  {selectedDate ? selectedDate.split('-').reverse().join('/') : 'Hoje'}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Acompanhamento de efetivo único, jornada padrão e horas apontadas nas atividades operacionais.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {isEditingEquipe ? (
+              <div className="flex items-center gap-1.5 animate-in fade-in">
+                <input
+                  type="number"
+                  min={0}
+                  value={tempColabCount}
+                  onChange={(e) => setTempColabCount(e.target.value)}
+                  className="w-20 px-2 py-1 text-center font-mono font-black text-xs rounded-lg border border-emerald-500 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none"
+                  placeholder="Nº"
+                />
+                <button
+                  type="button"
+                  onClick={handleSalvarEquipe}
+                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all cursor-pointer"
+                >
+                  Salvar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingEquipe(false)}
+                  className="px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-slate-800 transition-all cursor-pointer"
+                >
+                  Cancelar
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setTempColabCount(String(equipeDia.colaboradoresDisponiveis));
+                  setIsEditingEquipe(true);
+                }}
+                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:border-emerald-500 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <Edit3 size={13} />
+                <span>Ajustar Equipe ({equipeDia.colaboradoresDisponiveis} colab.)</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3">
+          <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80">
+            <span className="text-[10px] font-black uppercase text-slate-400 block tracking-wider">
+              Equipe do Dia
+            </span>
+            <div className="text-xl font-black font-mono text-slate-900 dark:text-slate-100 mt-0.5">
+              {equipeResumo.colaboradoresDisponiveis} <span className="text-xs font-normal text-slate-500">pessoas</span>
+            </div>
+            <span className="text-[10px] text-slate-400 block mt-0.5">
+              Jornada: {equipeDia.horasJornadaPadrao || '08:48'}h / colab
+            </span>
+          </div>
+
+          <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80">
+            <span className="text-[10px] font-black uppercase text-slate-400 block tracking-wider">
+              Total H.H Disponível
+            </span>
+            <div className="text-xl font-black font-mono text-blue-600 dark:text-blue-400 mt-0.5">
+              {equipeResumo.totalHhDisponivelStr}
+            </div>
+            <span className="text-[10px] text-slate-400 block mt-0.5">
+              Capacidade da equipe no dia
+            </span>
+          </div>
+
+          <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80">
+            <span className="text-[10px] font-black uppercase text-slate-400 block tracking-wider">
+              Total H.H Apontado
+            </span>
+            <div className="text-xl font-black font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">
+              {equipeResumo.totalHhUtilizadoStr}
+            </div>
+            <span className="text-[10px] text-slate-400 block mt-0.5">
+              {equipeResumo.totalParticipacoes} participações somadas
+            </span>
+          </div>
+
+          <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80">
+            <span className="text-[10px] font-black uppercase text-slate-400 block tracking-wider">
+              Saldo Não Alocado
+            </span>
+            <div className={`text-xl font-black font-mono mt-0.5 ${equipeResumo.saldoHhNaoAlocadoHoras < 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-800 dark:text-slate-200'}`}>
+              {equipeResumo.saldoHhNaoAlocadoStr}
+            </div>
+            <span className="text-[10px] text-slate-400 block mt-0.5">
+              {equipeResumo.taxaAlocacaoPercent}% alocado no dia
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-2.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800/50 text-[10px] text-slate-500 dark:text-slate-400 flex items-center justify-between flex-wrap gap-2">
+          <span>
+            ℹ️ <strong className="text-slate-700 dark:text-slate-300">Nota Operacional:</strong> A soma de participações pode superar colaboradores únicos por movimentação entre setores.
+          </span>
+          <span className="italic">
+            O saldo não alocado não deve ser classificado automaticamente como ociosidade (intervalos, manutenções ou períodos não apontados).
+          </span>
+        </div>
+      </Card>
+
       {/* Summary KPI Cards of the Active Day */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         <Card className="p-4 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
@@ -4781,6 +5242,15 @@ export const WarehouseDailyEntryTab: React.FC<WarehouseDailyEntryTabProps> = ({
                                 Rend: {row.rendimentoInfo.percentualRendimento}%
                               </span>
                             )}
+                            {row.empilhadeiraTag && (
+                              <span 
+                                className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[9px] font-bold border border-amber-500/30 flex items-center gap-1"
+                                title={`Empilhadeira: ${row.empilhadeiraTag} (${row.empilhadeiraNome || ''}) • Horas: ${row.empilhadeiraHoras || row.horasProducao}${row.custoGlpEstimado ? ` • Custo GLP: R$ ${row.custoGlpEstimado.toFixed(2)}` : ''}`}
+                              >
+                                <Flame size={10} className="text-amber-500 shrink-0" />
+                                <span>{row.empilhadeiraTag}{row.empilhadeiraHoras ? ` (${row.empilhadeiraHoras}h)` : ''}{row.custoGlpEstimado ? ` • R$ ${row.custoGlpEstimado.toFixed(2)}` : ''}</span>
+                              </span>
+                            )}
                             {row.updatedBy && (
                               <span 
                                 className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 text-[9px] font-mono font-normal"
@@ -5041,6 +5511,8 @@ export const WarehouseDailyEntryTab: React.FC<WarehouseDailyEntryTabProps> = ({
           entry={entryToEdit}
           rebeneficioTarget={rebeneficioTarget}
           listaTerceiros={listaTerceiros}
+          empilhadeiras={empilhadeirasDisponiveis}
+          glpRecords={glpRecords}
           onClose={() => setEntryToEdit(null)}
           onSave={(updated) => {
             onUpdateEntry(updated);
@@ -5077,6 +5549,8 @@ export const WarehouseDailyEntryTab: React.FC<WarehouseDailyEntryTabProps> = ({
           setSelectedDate={setSelectedDate}
           autoHorasSemProducao={autoHorasSemProducao}
           listaTerceiros={listaTerceiros}
+          empilhadeiras={empilhadeirasDisponiveis}
+          glpRecords={glpRecords}
           horaEntrada={horaEntrada}
           setHoraEntrada={setHoraEntrada}
           horaIntervalo={horaIntervalo}

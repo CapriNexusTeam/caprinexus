@@ -116,7 +116,25 @@ export interface ProductionEntry {
   createdAt?: string;
   updatedAt?: string;
   updatedBy?: string;
+  // --- Integração com Empilhadeiras & GLP ---
+  empilhadeiraTag?: string;         // TAG do equipamento (ex: 'EMP-01', 'EMP-02')
+  empilhadeiraNome?: string;        // Nome descritivo da empilhadeira
+  empilhadeiraHoras?: string;       // Horas de utilização na atividade (formato "HH:MM", ex: "02:30")
+  custoGlpEstimado?: number;        // Custo estimado de GLP alocado em R$
+  // --- Preparação para Identificação Opcional de Colaboradores (Sem rateio forçado) ---
+  colaboradoresAlocados?: string[]; // IDs ou nomes opcionais dos participantes
 }
+
+export interface EquipeDisponivelDia {
+  data: string;                     // YYYY-MM-DD
+  colaboradoresDisponiveis: number; // Headcount real do dia (colaboradores únicos presentes)
+  jornadaPadraoHoras: number;       // Jornada padrão por colaborador (padrão 8.8h ou 8h)
+  horasJornadaPadrao?: string;      // Formato HH:MM opcional (ex: "08:48" ou "08:00")
+  observacoes?: string;
+  atualizadoEm?: string;
+  atualizadoPor?: string;
+}
+
 
 export interface EnergyConsumption {
   id: string;

@@ -13,20 +13,26 @@ import { WarehouseDailyEntryTab } from './WarehouseDailyEntryTab';
 import { WarehouseDashboardTab } from './WarehouseDashboardTab';
 import { WarehouseResumoZeroTab } from './WarehouseResumoZeroTab';
 import { WarehouseReportsTab } from './WarehouseReportsTab';
+import { WarehouseGlpIntegrationTab } from './WarehouseGlpIntegrationTab';
+import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
+import { GlpExchangeRecord } from '../glp/types';
+import { AssetRecord } from '../inventarioPatrimonial/types';
+import { GlpEquipmentInfo, DEFAULT_EQUIPMENTS } from './utils/glpIntegrationUtils';
 import { 
   ClipboardList, 
   LayoutDashboard, 
   TableProperties, 
   FileText,
   FileSpreadsheet,
-  PlusCircle
+  PlusCircle,
+  Flame
 } from 'lucide-react';
 
 interface WarehouseModuleViewProps {
   addNotification?: (message: string, type: 'success' | 'info' | 'error') => void;
 }
 
-export type WarehouseSubTab = 'dashboard' | 'daily_entry' | 'resumo_zero' | 'reports';
+export type WarehouseSubTab = 'dashboard' | 'daily_entry' | 'indicadores_glp' | 'resumo_zero' | 'reports';
 
 export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNotification }) => {
   // Get today's local date YYYY-MM-DD
@@ -59,6 +65,24 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
   const [entries, setEntries] = useState<ProductionEntry[]>(() => {
     return loadStoredProductionEntries();
   });
+
+  // Dados de GLP sincronizados em tempo real no Cloud Firestore
+  const { data: glpRecords } = useFirestoreCollection<GlpExchangeRecord>('consumo_glp', {
+    orderByField: 'data',
+    orderDirection: 'desc',
+  });
+
+  // Equipamentos de GLP salvos localmente
+  const [glpEquipments] = useState<GlpEquipmentInfo[]>(() => {
+    try {
+      const saved = localStorage.getItem('talos_glp_equipments');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return DEFAULT_EQUIPMENTS;
+  });
+
+  // Ativos de Patrimônio sincronizados do Firestore (busca de empilhadeiras sem duplicidade de cadastro)
+  const { data: patrimonioAssets } = useFirestoreCollection<AssetRecord>('inventario_patrimonial');
 
   // Guard: prevents Firestore subscription from overwriting data right after a local mutation
   const localWriteGuardRef = useRef<number>(0);
@@ -307,6 +331,7 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
   const tabs: TabItem[] = [
     { id: 'dashboard', label: 'Dashboard de Produção', icon: LayoutDashboard },
     { id: 'daily_entry', label: 'Registros Diários', icon: ClipboardList, badge: entries.length },
+    { id: 'indicadores_glp', label: 'Produtividade & GLP', icon: Flame },
     { id: 'resumo_zero', label: 'Resumo Semanal', icon: TableProperties },
     { id: 'reports', label: 'Relatórios', icon: FileText },
   ];
@@ -359,6 +384,9 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
       {activeSubTab === 'daily_entry' && (
         <WarehouseDailyEntryTab
           entries={entries}
+          glpRecords={glpRecords || []}
+          glpEquipments={glpEquipments}
+          patrimonioAssets={patrimonioAssets || []}
           onAddEntry={handleAddEntry}
           onUpdateEntry={handleUpdateEntry}
           onDeleteEntry={handleDeleteEntry}
@@ -371,6 +399,17 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
           addNotification={addNotification}
           isNewEntryModalOpen={isNewEntryModalOpen}
           setIsNewEntryModalOpen={setIsNewEntryModalOpen}
+        />
+      )}
+
+      {activeSubTab === 'indicadores_glp' && (
+        <WarehouseGlpIntegrationTab
+          entries={entries}
+          glpRecords={glpRecords || []}
+          glpEquipments={glpEquipments}
+          patrimonioAssets={patrimonioAssets || []}
+          selectedDate={selectedDate}
+          onDateChange={setSelectedDate}
         />
       )}
 
