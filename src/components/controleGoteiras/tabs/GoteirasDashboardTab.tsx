@@ -576,22 +576,22 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
             </div>
           </div>
 
-          {/* Tabela Resumo Rápido dos Locais - Estilo Planilha Completa (Excel) com Linhas Nítidas e Scroll Interno Isolado */}
+          {/* Tabela Resumo Rápido dos Locais - Estilo Planilha Completa (Excel) com Linhas Nítidas, Cantos Retos e Scroll Interno Isolado */}
           <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800">
-            <div className="border border-slate-300 dark:border-slate-700 rounded-xl overflow-hidden shadow-xs bg-white dark:bg-slate-900">
+            <div className="border border-slate-300 dark:border-slate-700 rounded-none overflow-hidden shadow-xs bg-slate-200 dark:bg-slate-800">
               <div 
-                className="overflow-x-auto max-h-[190px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.4)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/40 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/70 [&::-webkit-scrollbar-thumb]:rounded-full"
+                className="overflow-x-auto max-h-[210px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.5)_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-slate-100 dark:[&::-webkit-scrollbar-track]:bg-slate-800/80 [&::-webkit-scrollbar-thumb]:bg-slate-400/50 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/80 [&::-webkit-scrollbar-thumb]:rounded-none"
                 style={{ overscrollBehavior: 'contain' }}
               >
-                <table className="min-w-[680px] w-full border-separate border-spacing-0 text-left text-xs">
-                  <thead className="sticky top-0 z-10 select-none text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                <table className="min-w-[680px] w-full border-separate border-spacing-0 text-left text-xs bg-white dark:bg-slate-900">
+                  <thead className="sticky top-0 z-30 select-none text-[11px] font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 bg-slate-200 dark:bg-slate-800">
                     <tr>
-                      <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 py-2.5 px-2 text-center border-b-2 border-r border-slate-300 dark:border-slate-700 w-[80px]">Posição</th>
-                      <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-r border-slate-300 dark:border-slate-700">Local</th>
-                      <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 py-2.5 px-2 text-center border-b-2 border-r border-slate-300 dark:border-slate-700 w-[75px]">Total</th>
-                      <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 py-2.5 px-2 text-center border-b-2 border-r border-slate-300 dark:border-slate-700 text-emerald-700 dark:text-emerald-400 w-[105px]">Concluído</th>
-                      <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-r border-slate-300 dark:border-slate-700 w-[155px]">Taxa de Redução</th>
-                      <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 py-2.5 px-2 text-center border-b-2 border-slate-300 dark:border-slate-700 w-[115px]">Ação</th>
+                      <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 py-2.5 px-2 text-center border-b-2 border-r border-slate-300 dark:border-slate-700 w-[70px]">Posição</th>
+                      <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-r border-slate-300 dark:border-slate-700">Local</th>
+                      <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 py-2.5 px-2 text-center border-b-2 border-r border-slate-300 dark:border-slate-700 w-[75px]">Total</th>
+                      <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 py-2.5 px-2 text-center border-b-2 border-r border-slate-300 dark:border-slate-700 text-emerald-700 dark:text-emerald-400 w-[105px]">Concluído</th>
+                      <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-r border-slate-300 dark:border-slate-700 w-[155px]">Taxa de Redução</th>
+                      <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 py-2.5 px-2 text-center border-b-2 border-r border-slate-300 dark:border-slate-700 w-[115px]">Ação</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -617,19 +617,19 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                             <span className="font-bold text-slate-700 dark:text-slate-300 text-xs w-9 text-right">
                               {item.taxaResolucao}%
                             </span>
-                            <div className="w-14 bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden shrink-0">
+                            <div className="w-14 bg-slate-200 dark:bg-slate-700 rounded-none h-1.5 overflow-hidden shrink-0">
                               <div
-                                className="bg-emerald-500 h-full rounded-full transition-all duration-300"
+                                className="bg-emerald-500 h-full rounded-none transition-all duration-300"
                                 style={{ width: `${item.taxaResolucao}%` }}
                               ></div>
                             </div>
                           </div>
                         </td>
-                        <td className="py-2.5 px-2 text-center whitespace-nowrap border-b border-slate-300 dark:border-slate-700">
+                        <td className="py-2.5 px-2 text-center whitespace-nowrap border-b border-r border-slate-300 dark:border-slate-700">
                           <button
                             type="button"
                             onClick={() => onNavigateToRegistro(item.local)}
-                            className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-cyan-100 hover:bg-cyan-200 dark:bg-cyan-950/60 dark:hover:bg-cyan-900/80 text-cyan-800 dark:text-cyan-200 transition-all cursor-pointer inline-flex items-center justify-center border border-cyan-300/80 dark:border-cyan-800/80 active:scale-95 shadow-2xs"
+                            className="px-2.5 py-1 rounded-none text-[11px] font-bold bg-cyan-100 hover:bg-cyan-200 dark:bg-cyan-950/60 dark:hover:bg-cyan-900/80 text-cyan-800 dark:text-cyan-200 transition-all cursor-pointer inline-flex items-center justify-center border border-cyan-300/80 dark:border-cyan-800/80 shadow-2xs"
                           >
                             Ver no Mapa
                           </button>
@@ -965,22 +965,22 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
               </ResponsiveContainer>
             </div>
 
-            {/* Tabela Detalhada por Período - Estilo Planilha Completa (Excel) com Linhas Nítidas e Maior Espaçamento (Item 3) */}
-            <div className="border border-slate-300 dark:border-slate-700 rounded-xl overflow-hidden shadow-xs bg-white dark:bg-slate-900">
+            {/* Tabela Detalhada por Período - Estilo Planilha Completa (Excel) com Linhas Nítidas, Cantos Retos e Grade Completa */}
+            <div className="border border-slate-300 dark:border-slate-700 rounded-none overflow-hidden shadow-xs bg-slate-200 dark:bg-slate-800">
               <div 
-                className="overflow-x-auto max-h-[220px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.4)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/40 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/70 [&::-webkit-scrollbar-thumb]:rounded-full"
+                className="overflow-x-auto max-h-[240px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.5)_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-slate-100 dark:[&::-webkit-scrollbar-track]:bg-slate-800/80 [&::-webkit-scrollbar-thumb]:bg-slate-400/50 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/80 [&::-webkit-scrollbar-thumb]:rounded-none"
                 style={{ overscrollBehavior: 'contain' }}
               >
-                <table className="min-w-[960px] w-full border-separate border-spacing-0 text-left text-xs">
-                  <thead className="sticky top-0 z-10 select-none text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                <table className="min-w-[960px] w-full border-separate border-spacing-0 text-left text-xs bg-white dark:bg-slate-900">
+                  <thead className="sticky top-0 z-30 select-none text-[11px] font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 bg-slate-200 dark:bg-slate-800">
                     <tr>
-                      <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-r border-slate-300 dark:border-slate-700 w-[160px]">Data de Registro</th>
-                      <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-r border-slate-300 dark:border-slate-700 w-[110px]">Volume Total</th>
-                      <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-r border-slate-300 dark:border-slate-700 text-emerald-700 dark:text-emerald-400 w-[110px]">Concluídas</th>
-                      <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-r border-slate-300 dark:border-slate-700 text-rose-700 dark:text-rose-400 w-[110px]">Pendentes</th>
-                      <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-r border-slate-300 dark:border-slate-700 text-blue-700 dark:text-blue-400 w-[110px]">Em Andamento</th>
-                      <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 py-2.5 px-4 text-center border-b-2 border-r border-slate-300 dark:border-slate-700">Técnicos Envolvidos</th>
-                      <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-slate-300 dark:border-slate-700 w-[110px]">Eficácia</th>
+                      <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-r border-slate-300 dark:border-slate-700 w-[160px]">Data de Registro</th>
+                      <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-r border-slate-300 dark:border-slate-700 w-[110px]">Volume Total</th>
+                      <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-r border-slate-300 dark:border-slate-700 text-emerald-700 dark:text-emerald-400 w-[110px]">Concluídas</th>
+                      <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-r border-slate-300 dark:border-slate-700 text-rose-700 dark:text-rose-400 w-[110px]">Pendentes</th>
+                      <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-r border-slate-300 dark:border-slate-700 text-blue-700 dark:text-blue-400 w-[110px]">Em Andamento</th>
+                      <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 py-2.5 px-4 text-center border-b-2 border-r border-slate-300 dark:border-slate-700">Técnicos Envolvidos</th>
+                      <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 py-2.5 px-3 text-center border-b-2 border-r border-slate-300 dark:border-slate-700 w-[110px]">Eficácia</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1015,7 +1015,7 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                                 p.tecnicos.map((t, idx) => (
                                   <span
                                     key={idx}
-                                    className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 font-medium"
+                                    className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-none bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 font-medium"
                                   >
                                     <Users className="w-2.5 h-2.5 text-slate-400" />
                                     {t}
@@ -1028,13 +1028,13 @@ export const GoteirasDashboardTab: React.FC<GoteirasDashboardTabProps> = ({
                               )}
                             </div>
                           </td>
-                          <td className="py-2.5 px-3 text-center whitespace-nowrap border-b border-slate-300 dark:border-slate-700">
-                            <span className={`px-2.5 py-0.5 rounded-full text-xs font-black ${
+                          <td className="py-2.5 px-3 text-center whitespace-nowrap border-b border-r border-slate-300 dark:border-slate-700">
+                            <span className={`px-2.5 py-0.5 rounded-none text-xs font-black inline-block border ${
                               perc >= 70 
-                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' 
+                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800' 
                                 : perc >= 40 
-                                ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' 
-                                : 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                                ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300 dark:border-amber-800' 
+                                : 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border-rose-300 dark:border-rose-800'
                             }`}>
                               {perc}%
                             </span>

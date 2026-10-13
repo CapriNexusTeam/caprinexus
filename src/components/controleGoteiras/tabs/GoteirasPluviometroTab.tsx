@@ -995,18 +995,18 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
             ) : (
               <>
                 {/* Visualização Desktop: Tabela Nativamente Estruturada em Modo Tabela (Excel Grid) */}
-                <div className="hidden md:block border border-slate-300 dark:border-slate-700 rounded-2xl overflow-hidden bg-white dark:bg-slate-900 shadow-xs">
+                <div className="hidden md:block border border-slate-300 dark:border-slate-700 rounded-none overflow-hidden bg-slate-200 dark:bg-slate-800 shadow-xs">
                   <div 
-                    className="overflow-x-auto max-h-[300px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.4)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/40 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/70 [&::-webkit-scrollbar-thumb]:rounded-full"
+                    className="overflow-x-auto max-h-[320px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.5)_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-slate-100 dark:[&::-webkit-scrollbar-track]:bg-slate-800/80 [&::-webkit-scrollbar-thumb]:bg-slate-400/50 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/80 [&::-webkit-scrollbar-thumb]:rounded-none"
                     style={{ overscrollBehavior: 'contain' }}
                   >
-                    <table className="min-w-[460px] w-full border-separate border-spacing-0 text-left text-xs">
-                      <thead className="sticky top-0 z-10 select-none text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    <table className="min-w-[460px] w-full border-separate border-spacing-0 text-left text-xs bg-white dark:bg-slate-900">
+                      <thead className="sticky top-0 z-30 select-none text-[11px] font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 bg-slate-200 dark:bg-slate-800">
                         <tr>
-                          <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 px-3 py-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[120px]">Data</th>
-                          <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 px-3 py-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[100px]">Hora</th>
-                          <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 px-3 py-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600">Volume Medido</th>
-                          <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 px-3 py-2.5 text-center border-b-2 border-slate-300 dark:border-slate-600 w-[100px]">Ações</th>
+                          <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 px-3 py-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[120px]">Data</th>
+                          <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 px-3 py-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[100px]">Hora</th>
+                          <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 px-3 py-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600">Volume Medido</th>
+                          <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 px-3 py-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[100px]">Ações</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1026,7 +1026,7 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
                                 {reg.volumeMm} mm
                               </span>
                             </td>
-                            <td className="px-3 py-2 text-center whitespace-nowrap border-b border-slate-300 dark:border-slate-700/80">
+                            <td className="px-3 py-2 text-center whitespace-nowrap border-b border-r border-slate-300 dark:border-slate-700/80">
                               <div className="flex items-center justify-center gap-1.5">
                                 <button
                                   type="button"
@@ -1879,20 +1879,20 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
                 )}
               </div>
             ) : (
-              <div className="border border-slate-300 dark:border-slate-700 rounded-2xl overflow-hidden bg-white dark:bg-slate-900 shadow-xs">
+              <div className="border border-slate-300 dark:border-slate-700 rounded-none overflow-hidden bg-slate-200 dark:bg-slate-800 shadow-xs">
                 <div 
-                  className="overflow-x-auto max-h-[440px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.4)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/40 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/70 [&::-webkit-scrollbar-thumb]:rounded-full"
+                  className="overflow-x-auto max-h-[460px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.5)_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-slate-100 dark:[&::-webkit-scrollbar-track]:bg-slate-800/80 [&::-webkit-scrollbar-thumb]:bg-slate-400/50 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/80 [&::-webkit-scrollbar-thumb]:rounded-none"
                   style={{ overscrollBehavior: 'contain' }}
                 >
-                  <table className="min-w-[850px] w-full border-separate border-spacing-0 text-left text-xs">
-                    <thead className="sticky top-0 z-10 select-none text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                  <table className="min-w-[850px] w-full border-separate border-spacing-0 text-left text-xs bg-white dark:bg-slate-900">
+                    <thead className="sticky top-0 z-30 select-none text-[11px] font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 bg-slate-200 dark:bg-slate-800">
                       <tr>
-                        <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 px-4 py-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[130px]">Data do Evento</th>
-                        <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 px-4 py-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[160px]">Chuva no Pluviômetro</th>
-                        <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 px-4 py-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[120px]">Intensidade</th>
-                        <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 px-4 py-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[140px]">Goteiras Notadas</th>
-                        <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 px-4 py-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[140px]">Reparos Concluídos</th>
-                        <th className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 px-4 py-2.5 text-center border-b-2 border-slate-300 dark:border-slate-600">Impacto no Armazém</th>
+                        <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 px-4 py-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[130px]">Data do Evento</th>
+                        <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 px-4 py-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[160px]">Chuva no Pluviômetro</th>
+                        <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 px-4 py-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[120px]">Intensidade</th>
+                        <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 px-4 py-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[140px]">Goteiras Notadas</th>
+                        <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 px-4 py-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[140px]">Reparos Concluídos</th>
+                        <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 px-4 py-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600">Impacto no Armazém</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1929,8 +1929,8 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
                             <td className="px-4 py-2.5 whitespace-nowrap border-b border-r border-slate-300 dark:border-slate-700/80 text-center text-emerald-600 dark:text-emerald-400 font-bold">
                               {item.goteirasReparadasNoDia > 0 ? `${item.goteirasReparadasNoDia} reparadas` : '—'}
                             </td>
-                            <td className="px-4 py-2.5 whitespace-nowrap border-b border-slate-300 dark:border-slate-700/80 text-center">
-                              <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full ${badge.bg}`}>
+                            <td className="px-4 py-2.5 whitespace-nowrap border-b border-r border-slate-300 dark:border-slate-700/80 text-center">
+                              <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-none ${badge.bg}`}>
                                 {badge.label}
                               </span>
                             </td>
