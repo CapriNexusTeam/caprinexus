@@ -36,7 +36,8 @@ import {
   X,
   Wind,
   BellRing,
-  Send
+  Send,
+  FileText
 } from 'lucide-react';
 import { 
   PluviometroRegistro, 
@@ -52,6 +53,7 @@ import { weatherAlertService } from '../../../services/weatherAlertService';
 import { NovoRegistroChuvaModal } from '../components/NovoRegistroChuvaModal';
 import { GoteirasAlertasWhatsAppModal } from '../components/GoteirasAlertasWhatsAppModal';
 import { GoteirasSenhaModal } from '../components/GoteirasSenhaModal';
+import { GoteirasPluviometroRelatorioModal } from '../components/GoteirasPluviometroRelatorioModal';
 import { OutlookCalendarView } from '../../common/OutlookCalendar/OutlookCalendarView';
 import { OutlookCalendarEvent, OutlookCalendarCategory } from '../../common/OutlookCalendar/types';
 import { useNotify } from '../../../context/NotificationContext';
@@ -69,6 +71,8 @@ import {
   ComposedChart
 } from 'recharts';
 
+export type SubVisaoPluv = 'registros' | 'previsao' | 'cruzamento';
+
 interface GoteirasPluviometroTabProps {
   registrosPluv: PluviometroRegistro[];
   recordsGoteiras: GoteiraRecord[];
@@ -77,9 +81,8 @@ interface GoteirasPluviometroTabProps {
   onDeletePluv: (id: string) => Promise<void>;
   isLoadingPluv?: boolean;
   onRegistrarLog?: (acao: GoteiraLogAcao, titulo: string, goteiraId?: string, detalhes?: any) => Promise<void>;
+  onSubVisaoChange?: (visao: SubVisaoPluv) => void;
 }
-
-type SubVisaoPluv = 'registros' | 'previsao' | 'cruzamento';
 
 export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
   registrosPluv,
@@ -88,12 +91,21 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
   onUpdatePluv,
   onDeletePluv,
   isLoadingPluv = false,
-  onRegistrarLog
+  onRegistrarLog,
+  onSubVisaoChange
 }) => {
   const { notify } = useNotify();
 
   // Sub-visão ativa da aba
   const [subVisao, setSubVisao] = useState<SubVisaoPluv>('registros');
+  const [isRelatorioModalOpen, setIsRelatorioModalOpen] = useState(false);
+
+  const handleSelectSubVisao = (visao: SubVisaoPluv) => {
+    setSubVisao(visao);
+    if (onSubVisaoChange) {
+      onSubVisaoChange(visao);
+    }
+  };
 
   // Modal de Apontamento
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -674,6 +686,79 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
     };
   }, [dadosCruzamento]);
 
+  // --- INDICADORES ANALÍTICOS REALISTAS DE CRUZAMENTO (Item 10) ---
+  const analiseCruzamentoAvancada = useMemo(() => {
+    // 1. Locais com maior reincidência de goteiras
+    const mapaPosicoes = new Map<string, {
+      posicao: string;
+      local: string;
+      terca: string;
+      total: number;
+      pendentes: number;
+      concluidas: number;
+    }>();
+
+    recordsGoteiras.forEach(g => {
+      const posKey = g.quadradoPosicao 
+        ? `${g.localRua || 'Local'} (${g.quadradoPosicao})` 
+        : `${g.localRua || 'Local'} - Terça ${g.numeroTerca || 'S/N'}`;
+      const cur = mapaPosicoes.get(posKey) || {
+        posicao: posKey,
+        local: g.localRua || 'Geral',
+        terca: g.numeroTerca || '-',
+        total: 0,
+        pendentes: 0,
+        concluidas: 0
+      };
+      cur.total += 1;
+      if (g.status === 'Concluído') cur.concluidas += 1;
+      else cur.pendentes += 1;
+      mapaPosicoes.set(posKey, cur);
+    });
+
+    const locaisReincidentes = Array.from(mapaPosicoes.values())
+      .filter(item => item.total >= 1)
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 5);
+
+    // 2. Ocorrências em períodos de chuva vs sem chuva
+    const datasComChuvaSet = new Set(
+      registrosPluv.filter(p => Number(p.volumeMm) > 0).map(p => p.data)
+    );
+
+    let goteirasEmDiasChuva = 0;
+    let goteirasEmDiasSecos = 0;
+
+    recordsGoteiras.forEach(g => {
+      const dt = g.dataVerificacao || g.dataSolicitacao;
+      if (dt && datasComChuvaSet.has(dt)) {
+        goteirasEmDiasChuva += 1;
+      } else {
+        goteirasEmDiasSecos += 1;
+      }
+    });
+
+    // 3. Evolução após intervenções (resolvidas em definitivo vs reincidências)
+    const posicoesResolvidasDefinitivas = Array.from(mapaPosicoes.values()).filter(p => p.concluidas > 0 && p.pendentes === 0).length;
+    const posicoesComReincidenciaPosManut = Array.from(mapaPosicoes.values()).filter(p => p.concluidas > 0 && p.total > 1).length;
+
+    // 4. Locais que exigem acompanhamento (posições pendentes ou reincidentes ativas)
+    const locaisAcompanhamento = Array.from(mapaPosicoes.values())
+      .filter(p => p.pendentes > 0)
+      .sort((a, b) => b.pendentes - a.pendentes)
+      .slice(0, 5);
+
+    return {
+      locaisReincidentes,
+      goteirasEmDiasChuva,
+      goteirasEmDiasSecos,
+      totalGoteirasBase: recordsGoteiras.length,
+      posicoesResolvidasDefinitivas,
+      posicoesComReincidenciaPosManut,
+      locaisAcompanhamento
+    };
+  }, [recordsGoteiras, registrosPluv]);
+
   // Ícone Meteorológico dinâmico
   const renderWeatherIcon = (iconName: string, size: number = 24, className: string = '') => {
     switch (iconName) {
@@ -712,50 +797,68 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
             </h2>
           </div>
 
-          {/* Sub-Abas de Navegação */}
-          <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 self-start lg:self-center">
-            <button
-              type="button"
-              onClick={() => setSubVisao('registros')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                subVisao === 'registros'
-                  ? 'bg-blue-600 text-white shadow-md font-black'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-              }`}
-            >
-              <Droplets size={14} />
-              <span>Medições (mm)</span>
-              {registrosPluv.length > 0 && (
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${subVisao === 'registros' ? 'bg-white/20' : 'bg-slate-300 dark:bg-slate-600'}`}>
-                  {registrosPluv.length}
-                </span>
-              )}
-            </button>
+          {/* Sub-Abas de Navegação e Ações (Item 2 e Item 6) */}
+          <div className="flex flex-wrap items-center gap-2 self-start lg:self-center">
+            
+            {/* Grupo de Abas com Fundo Sólido e Opaco (Item 2) */}
+            <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 dark:bg-slate-800/90 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => handleSelectSubVisao('registros')}
+                className={`px-3.5 py-2 rounded-xl text-xs transition-all cursor-pointer flex items-center gap-2 select-none ${
+                  subVisao === 'registros'
+                    ? 'bg-blue-700 text-white font-black shadow-md border-2 border-blue-600'
+                    : 'bg-slate-200/80 dark:bg-slate-700/80 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-bold border-2 border-transparent'
+                }`}
+                title="Área destinada aos registros reais de precipitação e demais informações"
+              >
+                <Droplets size={16} className={subVisao === 'registros' ? 'text-white' : 'text-blue-600 dark:text-blue-400'} />
+                <span>Medições</span>
+                {registrosPluv.length > 0 && (
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-black ${subVisao === 'registros' ? 'bg-blue-900/60 text-white' : 'bg-slate-300 dark:bg-slate-600 text-slate-800 dark:text-slate-200'}`}>
+                    {registrosPluv.length}
+                  </span>
+                )}
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setSubVisao('previsao')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                subVisao === 'previsao'
-                  ? 'bg-blue-600 text-white shadow-md font-black'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-              }`}
-            >
-              <Sun size={14} />
-              <span>Previsão Meteorológica</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => handleSelectSubVisao('previsao')}
+                className={`px-3.5 py-2 rounded-xl text-xs transition-all cursor-pointer flex items-center gap-2 select-none ${
+                  subVisao === 'previsao'
+                    ? 'bg-amber-600 text-white font-black shadow-md border-2 border-amber-500'
+                    : 'bg-slate-200/80 dark:bg-slate-700/80 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-bold border-2 border-transparent'
+                }`}
+                title="Área destinada às informações meteorológicas e à consulta das previsões"
+              >
+                <Sun size={16} className={subVisao === 'previsao' ? 'text-white' : 'text-amber-500'} />
+                <span>Previsão do Tempo</span>
+              </button>
 
+              <button
+                type="button"
+                onClick={() => handleSelectSubVisao('cruzamento')}
+                className={`px-3.5 py-2 rounded-xl text-xs transition-all cursor-pointer flex items-center gap-2 select-none ${
+                  subVisao === 'cruzamento'
+                    ? 'bg-indigo-700 text-white font-black shadow-md border-2 border-indigo-600'
+                    : 'bg-slate-200/80 dark:bg-slate-700/80 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-bold border-2 border-transparent'
+                }`}
+                title="Área destinada ao cruzamento de informações entre eventos de chuva e ocorrências de goteiras"
+              >
+                <TrendingUp size={16} className={subVisao === 'cruzamento' ? 'text-white' : 'text-indigo-600 dark:text-indigo-400'} />
+                <span>Chuva × Goteiras</span>
+              </button>
+            </div>
+
+            {/* Botão GERAR RELATÓRIO PLUVIOMÉTRICO E CLIMA (Item 6 e Item 9) */}
             <button
               type="button"
-              onClick={() => setSubVisao('cruzamento')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                subVisao === 'cruzamento'
-                  ? 'bg-blue-600 text-white shadow-md font-black'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-              }`}
+              onClick={() => setIsRelatorioModalOpen(true)}
+              className="px-3.5 py-2.5 rounded-2xl bg-cyan-700 hover:bg-cyan-800 active:scale-95 text-white text-xs font-black transition flex items-center gap-2 shadow-xs cursor-pointer select-none whitespace-nowrap"
+              title="Gerar Relatório Pluviométrico Consolidado em PDF ou Excel"
             >
-              <TrendingUp size={14} />
-              <span>Cruzamento Chuva × Goteiras</span>
+              <FileText size={16} />
+              <span>Gerar Relatório</span>
             </button>
           </div>
 
@@ -1805,11 +1908,175 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
             </div>
           )}
 
-          {/* Matriz de Impacto por Evento Climático (Itens 14, 15, 16, 17) */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-3xl shadow-xl overflow-hidden">
+          {/* ========================================================================= */}
+          {/* 4 INDICADORES ANALÍTICOS DE CRUZAMENTO CHUVA × GOTEIRAS (Item 10) */}
+          {/* ========================================================================= */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div>
+                <span className="text-[10px] font-black tracking-wider uppercase text-indigo-600 dark:text-indigo-400">
+                  Diagnóstico Estrutural & Correlação
+                </span>
+                <h4 className="text-sm sm:text-base font-black uppercase text-slate-900 dark:text-white">
+                  Indicadores de Reincidência e Resposta às Chuvas
+                </h4>
+              </div>
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                Base real: {recordsGoteiras.length} goteiras e {registrosPluv.length} medições
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* Indicador 1: Locais com Maior Reincidência */}
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/80 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                      Reincidência por Posição
+                    </span>
+                    <AlertTriangle size={15} className="text-rose-500" />
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    Locais com maior volume de chamados registrados
+                  </p>
+                </div>
+
+                <div className="mt-3 space-y-1.5">
+                  {analiseCruzamentoAvancada.locaisReincidentes.length > 0 ? (
+                    analiseCruzamentoAvancada.locaisReincidentes.slice(0, 3).map((loc, i) => (
+                      <div key={loc.posicao} className="flex items-center justify-between text-xs py-1 border-b border-slate-100 dark:border-slate-700/50 last:border-0">
+                        <span className="font-bold text-slate-800 dark:text-slate-200 truncate pr-2 max-w-[170px]" title={loc.posicao}>
+                          {i + 1}. {loc.posicao}
+                        </span>
+                        <span className="font-mono font-black text-rose-600 dark:text-rose-400 text-[11px] px-1.5 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/40">
+                          {loc.total}x
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <span className="text-xs text-slate-400 italic">Nenhuma reincidência catalogada</span>
+                  )}
+                </div>
+              </div>
+
+              {/* Indicador 2: Ocorrências em Períodos de Chuva */}
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/80 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                      Chuva vs Chamados
+                    </span>
+                    <CloudRain size={15} className="text-blue-500" />
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    Relação temporal com dias de precipitação
+                  </p>
+                </div>
+
+                <div className="mt-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Em dias com chuva:</span>
+                    <span className="text-sm font-black font-mono text-blue-600 dark:text-blue-400">
+                      {analiseCruzamentoAvancada.goteirasEmDiasChuva}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Em dias secos / inspeção:</span>
+                    <span className="text-sm font-black font-mono text-slate-700 dark:text-slate-300">
+                      {analiseCruzamentoAvancada.goteirasEmDiasSecos}
+                    </span>
+                  </div>
+                  <div className="w-full bg-slate-200 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
+                    <div 
+                      className="bg-blue-600 h-full"
+                      style={{ 
+                        width: `${recordsGoteiras.length > 0 ? (analiseCruzamentoAvancada.goteirasEmDiasChuva / recordsGoteiras.length) * 100 : 0}%` 
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Indicador 3: Evolução Após Intervenções */}
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/80 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                      Eficácia de Reparos
+                    </span>
+                    <ShieldCheck size={15} className="text-emerald-500" />
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    Comportamento pós-manutenção concluída
+                  </p>
+                </div>
+
+                <div className="mt-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Resolvidas sem reincidência:</span>
+                    <span className="text-sm font-black font-mono text-emerald-600 dark:text-emerald-400">
+                      {analiseCruzamentoAvancada.posicoesResolvidasDefinitivas}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Com novos registros pós-obra:</span>
+                    <span className="text-sm font-black font-mono text-amber-600 dark:text-amber-400">
+                      {analiseCruzamentoAvancada.posicoesComReincidenciaPosManut}
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-slate-400 block">
+                    Monitoramento contínuo da integridade das telhas
+                  </span>
+                </div>
+              </div>
+
+              {/* Indicador 4: Locais que Exigem Acompanhamento */}
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/80 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                      Acompanhamento Ativo
+                    </span>
+                    <Clock size={15} className="text-amber-500" />
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    Posições pendentes ou em tratamento
+                  </p>
+                </div>
+
+                <div className="mt-3 space-y-1.5">
+                  {analiseCruzamentoAvancada.locaisAcompanhamento.length > 0 ? (
+                    analiseCruzamentoAvancada.locaisAcompanhamento.slice(0, 3).map((loc, i) => (
+                      <div key={loc.posicao} className="flex items-center justify-between text-xs py-1 border-b border-slate-100 dark:border-slate-700/50 last:border-0">
+                        <span className="font-bold text-slate-800 dark:text-slate-200 truncate pr-2 max-w-[170px]" title={loc.posicao}>
+                          {loc.posicao}
+                        </span>
+                        <span className="font-mono font-black text-amber-600 dark:text-amber-400 text-[11px] px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40">
+                          {loc.pendentes} pend.
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <span className="text-xs text-emerald-600 font-bold">Nenhuma pendência ativa no momento</span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Alerta metodológico de Correlação vs Causa (Item 10) */}
+            <div className="p-3.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/50 flex items-start gap-2.5 text-xs text-slate-700 dark:text-slate-300">
+              <Info size={16} className="text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+              <div className="leading-relaxed">
+                <strong className="text-blue-900 dark:text-blue-200">Nota Técnica de Correlação:</strong> A associação entre precipitação pluviométrica e ocorrências de goteiras expressa correlação temporal verificada em campo. Não constitui comprovação automática de causa isolada, visto que desgastes térmicos, fixações de telhas, transbordamento de calhas e intervenções civis exercem influência sobre o comportamento da cobertura.
+              </div>
+            </div>
+          </div>
+
+          {/* Matriz de Impacto por Evento Climático (Item 3: Tabela Retangular sem cantos arredondados) */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-none shadow-xs overflow-hidden">
             
-            {/* Título Centralizado da Matriz (Item 14) */}
-            <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/60 text-center">
+            {/* Título Centralizado da Matriz (Item 3) */}
+            <div className="p-3.5 sm:p-4 border-b border-slate-300 dark:border-slate-700 bg-slate-200 dark:bg-slate-800 text-center">
               <h4 className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white">
                 MATRIZ DE IMPACTO POR EVENTO CLIMÁTICO
               </h4>
@@ -2326,6 +2593,16 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
             );
           }
         }}
+      />
+
+      {/* ========================================================================= */}
+      {/* MODAL DE RELATÓRIO PLUVIOMÉTRICO E CLIMÁTICO (PDF / EXCEL - Item 6 e 9) */}
+      {/* ========================================================================= */}
+      <GoteirasPluviometroRelatorioModal
+        isOpen={isRelatorioModalOpen}
+        onClose={() => setIsRelatorioModalOpen(false)}
+        registrosPluv={registrosPluv}
+        recordsGoteiras={recordsGoteiras}
       />
     </div>
   );

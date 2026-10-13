@@ -16,8 +16,10 @@ import {
   FileText,
   Calendar,
   Building2,
-  ShieldCheck
+  ShieldCheck,
+  FileSpreadsheet
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { GoteiraRecord } from '../types';
 
 interface GoteirasRelatorioModalProps {
@@ -87,6 +89,46 @@ export const GoteirasRelatorioModal: React.FC<GoteirasRelatorioModalProps> = ({
     window.print();
   };
 
+  const handleExportExcel = () => {
+    try {
+      const rows = records.map((r, idx) => ({
+        'Nº': idx + 1,
+        'ID': formatId(r.id),
+        'Local / Rua': r.localRua || '-',
+        'Nº Terça': r.numeroTerca || '-',
+        'Quadrado / Posição': r.quadradoPosicao || '-',
+        'Status': r.status,
+        'Prioridade': r.prioridade,
+        'Data Verificação': r.dataVerificacao || '-',
+        'Data Manutenção': r.dataManutencao || '-',
+        'Técnicos': (r.tecnicos || []).join(', ') || '-',
+        'Observações': r.observacoes || '-'
+      }));
+
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.json_to_sheet(rows);
+
+      ws['!cols'] = [
+        { wch: 6 },
+        { wch: 10 },
+        { wch: 22 },
+        { wch: 12 },
+        { wch: 18 },
+        { wch: 16 },
+        { wch: 14 },
+        { wch: 16 },
+        { wch: 16 },
+        { wch: 24 },
+        { wch: 35 }
+      ];
+
+      XLSX.utils.book_append_sheet(wb, ws, 'Relatório de Goteiras');
+      XLSX.writeFile(wb, `CAPRI_NEXUS_Relatorio_Goteiras_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (err) {
+      console.error('Erro ao exportar Excel:', err);
+    }
+  };
+
   const handleCopyEmailSummary = () => {
     const lines = [
       `*RELATÓRIO EXECUTIVO - CONTROLE DE GOTEIRAS E TELHADOS*`,
@@ -121,36 +163,36 @@ export const GoteirasRelatorioModal: React.FC<GoteirasRelatorioModalProps> = ({
       }}
     >
       <div 
-        className="relative w-full max-w-5xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] print:max-h-none print:border-none print:shadow-none print:rounded-none print:w-full print:bg-white text-slate-800 dark:text-slate-100"
+        className="relative w-full max-w-5xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-none shadow-2xl overflow-hidden flex flex-col max-h-[92vh] print:max-h-none print:border-none print:shadow-none print:rounded-none print:w-full print:bg-white text-slate-800 dark:text-slate-100"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Barra de Ações Superior (Oculta na impressão) */}
-        <div className="p-4 bg-slate-100 dark:bg-slate-850 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 print:hidden">
+        <div className="p-4 bg-slate-100 dark:bg-slate-850 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden">
           <div className="flex items-center gap-2">
-            <div className="p-2 bg-cyan-600 text-white rounded-xl">
+            <div className="p-2 bg-cyan-700 text-white rounded-none">
               <FileText size={18} />
             </div>
             <div>
-              <h3 className="font-bold text-sm text-slate-900 dark:text-white">
-                Relatório Executivo de Goteiras
+              <h3 className="font-black text-sm text-slate-900 dark:text-white uppercase tracking-tight">
+                Relatório Executivo de Goteiras e Telhado
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Formatado para visualização, impressão em folha A4 e envio corporativo por e-mail
+                Pré-visualização executiva com consolidação de ocorrências mapeadas e indicadores de resolução
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleCopyEmailSummary}
-              className="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-750 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+              className="px-3 py-1.5 rounded-none bg-slate-200 dark:bg-slate-750 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
               title="Copiar resumo textual para colar no corpo do e-mail"
             >
               {copiedEmail ? (
                 <>
                   <Check size={14} className="text-emerald-500" />
-                  <span className="text-emerald-600 dark:text-emerald-400">Copiado!</span>
+                  <span className="text-emerald-600 dark:text-emerald-400 font-black">Copiado!</span>
                 </>
               ) : (
                 <>
@@ -162,8 +204,18 @@ export const GoteirasRelatorioModal: React.FC<GoteirasRelatorioModalProps> = ({
 
             <button
               type="button"
+              onClick={handleExportExcel}
+              className="px-3 py-1.5 rounded-none bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black flex items-center gap-1.5 transition shadow-xs cursor-pointer"
+              title="Exportar planilha formatada em Excel (.xlsx)"
+            >
+              <FileSpreadsheet size={15} />
+              <span>Exportar Excel</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handlePrint}
-              className="px-4 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold flex items-center gap-1.5 transition shadow-sm cursor-pointer"
+              className="px-4 py-1.5 rounded-none bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-black flex items-center gap-1.5 transition shadow-xs cursor-pointer"
               title="Imprimir ou Salvar como PDF"
             >
               <Printer size={15} />
@@ -173,7 +225,7 @@ export const GoteirasRelatorioModal: React.FC<GoteirasRelatorioModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-750 transition cursor-pointer"
+              className="p-1.5 rounded-none text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-750 transition cursor-pointer"
             >
               <X size={18} />
             </button>

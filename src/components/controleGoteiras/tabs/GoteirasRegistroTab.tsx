@@ -26,11 +26,13 @@ import {
   ArrowUp,
   FileSpreadsheet,
   UploadCloud,
-  Download
+  Download,
+  FileText
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { GoteiraRecord, GoteiraStatus, GoteiraPrioridade, GoteiraLogAcao } from '../types';
 import { GoteirasSenhaModal } from '../components/GoteirasSenhaModal';
+import { GoteirasRelatorioModal } from '../components/GoteirasRelatorioModal';
 import { useNotify } from '../../../context/NotificationContext';
 
 interface GoteirasRegistroTabProps {
@@ -73,6 +75,28 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
   const [prioridadeFilter, setPrioridadeFilter] = useState<'TODAS' | GoteiraPrioridade>('TODAS');
   const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
   const [isPlanilhaMenuOpen, setIsPlanilhaMenuOpen] = useState(false);
+  const [isRelatorioModalOpen, setIsRelatorioModalOpen] = useState(false);
+
+  // Verificação e limpeza de filtros ativos (Item 11)
+  const hasActiveFilters = statusFilter !== 'TODOS' || localFilter !== 'TODOS' || prioridadeFilter !== 'TODAS' || Boolean(searchTerm.trim());
+  const activeFiltersCount = (statusFilter !== 'TODOS' ? 1 : 0) + (localFilter !== 'TODOS' ? 1 : 0) + (prioridadeFilter !== 'TODAS' ? 1 : 0) + (searchTerm.trim() ? 1 : 0);
+
+  const handleClearAllFilters = () => {
+    setStatusFilter('TODOS');
+    setLocalFilter('TODOS');
+    setPrioridadeFilter('TODAS');
+    setSearchTerm('');
+    setCurrentPage(1);
+  };
+
+  const activeFilterSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (statusFilter !== 'TODOS') parts.push(`Status: ${statusFilter}`);
+    if (localFilter !== 'TODOS') parts.push(`Local: ${localFilter}`);
+    if (prioridadeFilter !== 'TODAS') parts.push(`Prioridade: ${prioridadeFilter}`);
+    if (searchTerm.trim()) parts.push(`Busca: "${searchTerm.trim()}"`);
+    return parts.length > 0 ? parts.join(' | ') : 'Todos os Registros';
+  }, [statusFilter, localFilter, prioridadeFilter, searchTerm]);
 
   // Modal de Senha Mestre de Autorização
   const [senhaModalConfig, setSenhaModalConfig] = useState<{
@@ -305,7 +329,7 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
     <div className="space-y-4 animate-fade-in">
       
       {/* BARRA UNIFICADA DE FILTROS, BUSCA E AÇÕES */}
-      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/90 dark:border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/90 dark:border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 relative z-40">
         
         {/* Bloco Esquerdo: Botão Único de Filtro por Status + Campo de Busca colado ao lado */}
         <div className="flex flex-wrap items-center gap-2">
@@ -505,7 +529,31 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
 
           <div className="hidden sm:block h-5 w-px bg-slate-200 dark:bg-slate-700 mx-0.5" />
 
-          {/* Menu Dropdown de Ações de Planilha Integradas */}
+          {/* Indicador de Filtros e Limpar Filtros (Item 11) */}
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={handleClearAllFilters}
+              className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/50 hover:bg-rose-100 dark:hover:bg-rose-900/70 text-xs font-bold transition flex items-center gap-1 cursor-pointer select-none active:scale-95"
+              title="Limpar todos os filtros ativos"
+            >
+              <X size={13} />
+              <span>Limpar ({activeFiltersCount})</span>
+            </button>
+          )}
+
+          {/* Botão GERAR RELATÓRIO EXECUTIVO (Item 5 e 9) */}
+          <button
+            type="button"
+            onClick={() => setIsRelatorioModalOpen(true)}
+            className="px-3 py-1.5 rounded-xl bg-cyan-700 hover:bg-cyan-800 active:scale-95 text-white text-xs font-black transition flex items-center gap-1.5 shadow-xs cursor-pointer select-none whitespace-nowrap"
+            title="Gerar Relatório Executivo dos Registros Filtrados (PDF / Excel)"
+          >
+            <FileText size={15} />
+            <span>Gerar Relatório</span>
+          </button>
+
+          {/* Menu Dropdown de Ações de Planilha Integradas (Item 7: z-50 para não sobrepor nem ficar atrás do cabeçalho) */}
           <div className="relative">
             <button
               type="button"
@@ -521,10 +569,10 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
             {isPlanilhaMenuOpen && (
               <>
                 <div 
-                  className="fixed inset-0 z-30" 
+                  className="fixed inset-0 z-40" 
                   onClick={() => setIsPlanilhaMenuOpen(false)} 
                 />
-                <div className="absolute right-0 mt-1.5 w-52 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl z-40 py-1.5 animate-scale-in">
+                <div className="absolute right-0 mt-1.5 w-52 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl z-50 py-1.5 animate-scale-in">
                   <div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-slate-700/60 mb-1">
                     Ações de Planilha
                   </div>
@@ -1140,6 +1188,16 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
             );
           }
         }}
+      />
+
+      {/* ========================================================================= */}
+      {/* MODAL DE RELATÓRIO EXECUTIVO (PDF / EXCEL - Item 5 e 9) */}
+      {/* ========================================================================= */}
+      <GoteirasRelatorioModal
+        isOpen={isRelatorioModalOpen}
+        onClose={() => setIsRelatorioModalOpen(false)}
+        records={filteredRecords}
+        activeFilterSummary={activeFilterSummary}
       />
 
     </div>
