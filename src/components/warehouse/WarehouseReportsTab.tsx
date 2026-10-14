@@ -45,6 +45,9 @@ export const WarehouseReportsTab: React.FC<WarehouseReportsTabProps> = ({
     return new Date().toISOString().slice(0, 10);
   });
 
+  // Filtro de Terceiro para o Relatório Diário e PDF
+  const [selectedTerceiro, setSelectedTerceiro] = useState<string>('TODOS');
+
   // Atualiza se selectedDate mudar externamente
   React.useEffect(() => {
     if (selectedDate) {
@@ -476,6 +479,68 @@ export const WarehouseReportsTab: React.FC<WarehouseReportsTabProps> = ({
     };
   }, [dayEntries, monthEntries, yearEntries, terceirosData.volumeDia, terceirosData.volumeMes, terceirosData.volumeAno]);
 
+  // Lista única de clientes terceiros para filtro
+  const uniqueTerceiros = useMemo(() => {
+    const set = new Set<string>();
+    entries.forEach(e => {
+      if (e.tipoOperacao === 'TERCEIRO' && e.clienteTerceiro && e.clienteTerceiro.trim()) {
+        set.add(e.clienteTerceiro.trim());
+      }
+    });
+    return Array.from(set).sort();
+  }, [entries]);
+
+  // Detalhamento Individual dos Terceiros (Dia, Mês, Ano e % Participação)
+  const detalhamentoTerceirosList = useMemo(() => {
+    const clientSet = new Set<string>();
+    yearEntries.filter(e => e.tipoOperacao === 'TERCEIRO').forEach(e => {
+      const c = (e.clienteTerceiro || '').trim();
+      if (c) clientSet.add(c);
+    });
+    monthEntries.filter(e => e.tipoOperacao === 'TERCEIRO').forEach(e => {
+      const c = (e.clienteTerceiro || '').trim();
+      if (c) clientSet.add(c);
+    });
+    dayEntries.filter(e => e.tipoOperacao === 'TERCEIRO').forEach(e => {
+      const c = (e.clienteTerceiro || '').trim();
+      if (c) clientSet.add(c);
+    });
+
+    const clients = Array.from(clientSet);
+    if (clients.length === 0 && (terceirosData.volumeAno > 0 || terceirosData.volumeMes > 0 || terceirosData.volumeDia > 0)) {
+      clients.push('Terceiro Não Especificado');
+    }
+
+    const items = clients.map(cli => {
+      const vDia = dayEntries
+        .filter(e => e.tipoOperacao === 'TERCEIRO' && ((e.clienteTerceiro || '').trim() === cli || (!e.clienteTerceiro && cli === 'Terceiro Não Especificado')))
+        .reduce((acc, curr) => acc + getCleanSacas(curr), 0);
+
+      const vMes = monthEntries
+        .filter(e => e.tipoOperacao === 'TERCEIRO' && ((e.clienteTerceiro || '').trim() === cli || (!e.clienteTerceiro && cli === 'Terceiro Não Especificado')))
+        .reduce((acc, curr) => acc + getCleanSacas(curr), 0);
+
+      const vAno = yearEntries
+        .filter(e => e.tipoOperacao === 'TERCEIRO' && ((e.clienteTerceiro || '').trim() === cli || (!e.clienteTerceiro && cli === 'Terceiro Não Especificado')))
+        .reduce((acc, curr) => acc + getCleanSacas(curr), 0);
+
+      const partAno = terceirosData.volumeAno > 0 ? Number(((vAno / terceirosData.volumeAno) * 100).toFixed(1)) : 0;
+
+      return {
+        cliente: cli,
+        volumeDia: vDia,
+        volumeMes: vMes,
+        volumeAno: vAno,
+        participacaoAno: partAno,
+      };
+    }).sort((a, b) => b.volumeAno - a.volumeAno || b.volumeMes - a.volumeMes || b.volumeDia - a.volumeDia);
+
+    if (selectedTerceiro && selectedTerceiro !== 'TODOS' && selectedTerceiro !== 'ALL') {
+      return items.filter(i => i.cliente.trim().toLowerCase() === selectedTerceiro.trim().toLowerCase());
+    }
+    return items;
+  }, [dayEntries, monthEntries, yearEntries, terceirosData.volumeAno, terceirosData.volumeMes, terceirosData.volumeDia, selectedTerceiro]);
+
   // Gerador de Texto Formatado para WhatsApp (Estrutura Exata Solicitada pelo Usuário)
   const generateWhatsAppSummaryText = (): string => {
     const [y, m, d] = currentDate.split('-');
@@ -582,7 +647,7 @@ export const WarehouseReportsTab: React.FC<WarehouseReportsTabProps> = ({
 
   // Exportar Relatório Oficial em PDF
   const handleExportPdf = () => {
-    const data = prepareBoletimDiarioData(entries, currentDate);
+    const data = prepareBoletimDiarioData(entries, currentDate, selectedTerceiro === 'TODOS' ? undefined : selectedTerceiro);
     exportBoletimDiarioPDF(data);
     addNotification?.(`Boletim Diário de Produção (${currentDate.split('-').reverse().join('/')}) exportado com sucesso!`, 'success');
   };
@@ -635,6 +700,26 @@ export const WarehouseReportsTab: React.FC<WarehouseReportsTabProps> = ({
               >
                 <FileText size={14} />
               </button>
+            </div>
+
+            {/* Seletor de Terceiro para o Relatório Diário e PDF */}
+            <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 rounded-xl px-2.5 py-1.5 border border-slate-300 dark:border-slate-700">
+              <Users size={13} className="text-purple-500 shrink-0" />
+              <select
+                value={selectedTerceiro}
+                onChange={e => setSelectedTerceiro(e.target.value)}
+                className="bg-transparent text-xs font-bold text-slate-800 dark:text-slate-200 outline-none cursor-pointer max-w-[130px] sm:max-w-[170px] truncate"
+                title="Filtrar terceiro para o relatório em PDF e detalhamento"
+              >
+                <option value="TODOS" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+                  Todos os Terceiros
+                </option>
+                {uniqueTerceiros.map(t => (
+                  <option key={t} value={t} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+                    {t}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Botão Exportar Relatório em PDF */}
@@ -1149,49 +1234,88 @@ export const WarehouseReportsTab: React.FC<WarehouseReportsTabProps> = ({
             )}
           </div>
 
-          {/* Sub-bloco 2: Acúmulo do Ano Separado por Cliente */}
+          {/* Sub-bloco 2: Detalhamento Individual dos Terceiros (Dia, Mês e Ano) */}
           <div className="space-y-2">
-            <h5 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center justify-between">
-              <span>Acúmulo do Ano Separado por Cliente ({currentYear})</span>
-              <span className="text-[10px] text-slate-400 font-mono">
-                {terceirosData.acumuladoAnoClientes.length} parceiro(s)
-              </span>
-            </h5>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h5 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                <Users size={14} className="text-purple-500" />
+                <span>Detalhamento Individual por Terceiro</span>
+              </h5>
+              <div className="flex items-center gap-1.5">
+                <select
+                  value={selectedTerceiro}
+                  onChange={e => setSelectedTerceiro(e.target.value)}
+                  className="bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[11px] font-bold text-slate-800 dark:text-slate-200 rounded-lg px-2 py-1 outline-none cursor-pointer max-w-[150px] truncate"
+                  title="Filtrar terceiro"
+                >
+                  <option value="TODOS">Todos os Terceiros</option>
+                  {uniqueTerceiros.map(t => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
+                <span className="text-[10px] text-slate-400 font-mono">
+                  {detalhamentoTerceirosList.length} parceiro(s)
+                </span>
+              </div>
+            </div>
 
-            {terceirosData.acumuladoAnoClientes.length > 0 ? (
+            {detalhamentoTerceirosList.length > 0 ? (
               <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 max-h-[260px] overflow-y-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 font-bold uppercase text-[10px] sticky top-0">
                     <tr>
-                      <th className="py-2 px-3">Pos.</th>
-                      <th className="py-2 px-3">Cliente / Parceiro</th>
-                      <th className="py-2 px-3 text-right">Volume no Ano</th>
-                      <th className="py-2 px-3 text-right">Participação</th>
+                      <th className="py-2 px-3">Cliente / Terceiro</th>
+                      <th className="py-2 px-2 text-right">No Dia</th>
+                      <th className="py-2 px-2 text-right">No Mês</th>
+                      <th className="py-2 px-2 text-right">No Ano</th>
+                      <th className="py-2 px-2 text-center">% Part.</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {terceirosData.acumuladoAnoClientes.map((c, idx) => (
+                    {detalhamentoTerceirosList.map((c, idx) => (
                       <tr key={idx} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
-                        <td className="py-2 px-3 font-mono font-bold text-slate-400 text-center w-8">
-                          {idx + 1}º
-                        </td>
                         <td className="py-2 px-3 font-bold text-slate-900 dark:text-slate-100">
                           {c.cliente}
                         </td>
-                        <td className="py-2 px-3 text-right font-mono font-black text-slate-900 dark:text-slate-100">
-                          {c.sacas.toLocaleString('pt-BR')} sc
+                        <td className="py-2 px-2 text-right font-mono font-bold text-purple-600 dark:text-purple-400">
+                          {c.volumeDia > 0 ? `${c.volumeDia.toLocaleString('pt-BR')} sc` : '—'}
                         </td>
-                        <td className="py-2 px-3 text-right font-mono text-slate-500">
-                          {c.participacao}%
+                        <td className="py-2 px-2 text-right font-mono text-slate-700 dark:text-slate-300">
+                          {c.volumeMes > 0 ? `${c.volumeMes.toLocaleString('pt-BR')} sc` : '—'}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono font-black text-slate-900 dark:text-slate-100">
+                          {c.volumeAno > 0 ? `${c.volumeAno.toLocaleString('pt-BR')} sc` : '—'}
+                        </td>
+                        <td className="py-2 px-2 text-center font-mono text-slate-500">
+                          {c.participacaoAno > 0 ? `${c.participacaoAno}%` : '—'}
                         </td>
                       </tr>
                     ))}
                   </tbody>
+                  <tfoot className="bg-slate-100 dark:bg-slate-800 font-bold border-t border-slate-200 dark:border-slate-700 sticky bottom-0">
+                    <tr>
+                      <td className="py-2 px-3 text-slate-900 dark:text-slate-100 font-black uppercase text-[10px]">
+                        {selectedTerceiro !== 'TODOS' ? `Total Terceiro (${selectedTerceiro})` : 'Total Terceiros'}
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono font-bold text-purple-600 dark:text-purple-400">
+                        {detalhamentoTerceirosList.reduce((acc, curr) => acc + curr.volumeDia, 0).toLocaleString('pt-BR')} sc
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono text-slate-700 dark:text-slate-300">
+                        {detalhamentoTerceirosList.reduce((acc, curr) => acc + curr.volumeMes, 0).toLocaleString('pt-BR')} sc
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono font-black text-slate-900 dark:text-slate-100">
+                        {detalhamentoTerceirosList.reduce((acc, curr) => acc + curr.volumeAno, 0).toLocaleString('pt-BR')} sc
+                      </td>
+                      <td className="py-2 px-2 text-center font-mono text-slate-600 dark:text-slate-400">
+                        {selectedTerceiro === 'TODOS' ? '100.0%' : `${detalhamentoTerceirosList.reduce((acc, curr) => acc + curr.participacaoAno, 0).toFixed(1)}%`}
+                      </td>
+                    </tr>
+                  </tfoot>
                 </table>
               </div>
             ) : (
               <div className="p-6 rounded-xl border border-dashed border-slate-300 dark:border-slate-800 text-center text-xs text-slate-400">
-                Nenhum lançamento de terceiros registrado no ano de {currentYear}.
+                Nenhum lançamento de terceiros registrado no período com o filtro selecionado.
               </div>
             )}
           </div>
