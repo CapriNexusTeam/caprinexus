@@ -3557,6 +3557,7 @@ interface WarehouseDailyEntryTabProps {
   addNotification?: (message: string, type: 'success' | 'info' | 'error') => void;
   isNewEntryModalOpen?: boolean;
   setIsNewEntryModalOpen?: (open: boolean) => void;
+  initialModalTab?: 'form' | 'calculator' | 'meta' | 'jornada';
   glpRecords?: GlpExchangeRecord[];
   glpEquipments?: GlpEquipmentInfo[];
   patrimonioAssets?: AssetRecord[];
@@ -3577,6 +3578,7 @@ export const WarehouseDailyEntryTab: React.FC<WarehouseDailyEntryTabProps> = ({
   addNotification,
   isNewEntryModalOpen: controlledIsNewEntryModalOpen,
   setIsNewEntryModalOpen: controlledSetIsNewEntryModalOpen,
+  initialModalTab,
   glpRecords = [],
   glpEquipments = [],
   patrimonioAssets = [],
@@ -3908,11 +3910,17 @@ export const WarehouseDailyEntryTab: React.FC<WarehouseDailyEntryTabProps> = ({
   const [entryToEdit, setEntryToEdit] = useState<ProductionEntry | null>(null);
   const [entryToDelete, setEntryToDelete] = useState<ProductionEntry | null>(null);
   const [shiftToEdit, setShiftToEdit] = useState<ShiftPreset | null>(null);
-  const [modalInitialTab, setModalInitialTab] = useState<'form' | 'calculator' | 'meta' | 'jornada'>('form');
+  const [modalInitialTab, setModalInitialTab] = useState<'form' | 'calculator' | 'meta' | 'jornada'>(() => initialModalTab || 'form');
   const [internalNewEntryModalOpen, setInternalNewEntryModalOpen] = useState<boolean>(false);
   const [isPlanilhasDropdownOpen, setIsPlanilhasDropdownOpen] = useState<boolean>(false);
   const isNewEntryModalOpen = controlledIsNewEntryModalOpen !== undefined ? controlledIsNewEntryModalOpen : internalNewEntryModalOpen;
   const setIsNewEntryModalOpen = controlledSetIsNewEntryModalOpen || setInternalNewEntryModalOpen;
+
+  useEffect(() => {
+    if (initialModalTab) {
+      setModalInitialTab(initialModalTab);
+    }
+  }, [initialModalTab]);
 
   const handleSaveEditedShift = (updated: ShiftPreset) => {
     const updatedPresets = shiftPresets.map(p => p.id === updated.id ? updated : p);
@@ -4857,19 +4865,6 @@ export const WarehouseDailyEntryTab: React.FC<WarehouseDailyEntryTabProps> = ({
                 <Database size={13} />
                 <span>Backup & Restauração</span>
               </button>
-
-              {/* Fechamento Diário Executivo em 1 Clique (WhatsApp / PDF / Excel) */}
-              {onOpenFechamentoModal && (
-                <button
-                  type="button"
-                  onClick={onOpenFechamentoModal}
-                  className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 active:bg-teal-800 text-white font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-sm shrink-0 border border-teal-500"
-                  title="Abrir Fechamento Diário Executivo em 1 Clique (WhatsApp / PDF / Excel)"
-                >
-                  <CalendarCheck size={13} />
-                  <span>Fechamento Diário</span>
-                </button>
-              )}
             </div>
           </div>
 

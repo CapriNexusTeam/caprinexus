@@ -1804,7 +1804,7 @@ export const exportBoletimDiarioPDF = ({
   doc.setFontSize(12.5);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(255, 255, 255);
-  doc.text('BOLETIM DIÁRIO DE PRODUÇÃO - ARMAZÉM', 148.5, bannerY + 7.2, { align: 'center' });
+  doc.text('RELATÓRIO DIÁRIO — ARMAZÉM', 148.5, bannerY + 7.2, { align: 'center' });
 
   // Logo da Marca
   doc.setFontSize(4.0);
@@ -2098,13 +2098,13 @@ export const exportBoletimDiarioPDF = ({
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(100, 116, 139);
   doc.text(
-    'CAPRI NEXUS • Boletim Diário de Produção Armazém • Gerado eletronicamente em ' + emissionDate + ' • Data Ref: ' + dataFormatada,
+    'CAPRI NEXUS • Relatório Diário — Armazém • Gerado eletronicamente em ' + emissionDate + ' • Data Ref: ' + dataFormatada,
     148.5,
     180.5,
     { align: 'center' }
   );
 
-  const fileName = 'Boletim_Diario_Producao_Armazem_' + date + '.pdf';
+  const fileName = 'Relatorio_Diario_Armazem_' + date + '.pdf';
   doc.save(fileName);
 };
 

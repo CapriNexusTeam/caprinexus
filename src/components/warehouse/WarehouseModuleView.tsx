@@ -11,8 +11,6 @@ import {
 } from '../../services/warehouseData';
 import { WarehouseDailyEntryTab } from './WarehouseDailyEntryTab';
 import { WarehouseDashboardTab } from './WarehouseDashboardTab';
-import { WarehouseResumoZeroTab } from './WarehouseResumoZeroTab';
-import { WarehouseReportsTab } from './WarehouseReportsTab';
 import { WarehouseGlpIntegrationTab } from './WarehouseGlpIntegrationTab';
 import { WarehouseSugestoesTab } from './tabs/WarehouseSugestoesTab';
 import { WarehouseLogsTab } from './tabs/WarehouseLogsTab';
@@ -25,10 +23,11 @@ import { GlpEquipmentInfo, DEFAULT_EQUIPMENTS } from './utils/glpIntegrationUtil
 import { 
   ClipboardList, 
   LayoutDashboard, 
-  TableProperties, 
-  FileText,
   FileSpreadsheet,
+  Plus,
   PlusCircle,
+  Calculator,
+  Clock,
   Flame,
   Lightbulb,
   History,
@@ -39,7 +38,7 @@ interface WarehouseModuleViewProps {
   addNotification?: (message: string, type: 'success' | 'info' | 'error') => void;
 }
 
-export type WarehouseSubTab = 'dashboard' | 'daily_entry' | 'indicadores_glp' | 'resumo_zero' | 'reports' | 'sugestoes' | 'logs';
+export type WarehouseSubTab = 'dashboard' | 'daily_entry' | 'indicadores_glp' | 'sugestoes' | 'logs';
 
 export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNotification }) => {
   // Get today's local date YYYY-MM-DD
@@ -155,6 +154,8 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
   // Modal open state for New Production Entry & Daily Closing
   const [isNewEntryModalOpen, setIsNewEntryModalOpen] = useState<boolean>(false);
   const [isFechamentoModalOpen, setIsFechamentoModalOpen] = useState<boolean>(false);
+  const [isFloatingMenuOpen, setIsFloatingMenuOpen] = useState<boolean>(false);
+  const [newEntryModalInitialTab, setNewEntryModalInitialTab] = useState<'form' | 'calculator' | 'meta' | 'jornada'>('form');
 
   // Sincronização em tempo real das Sugestões no Firestore (com cache local)
   const {
@@ -567,10 +568,8 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
     { id: 'dashboard', label: 'Dashboard de Produção', icon: LayoutDashboard },
     { id: 'daily_entry', label: 'Registros Diários', icon: ClipboardList, badge: entries.length },
     { id: 'indicadores_glp', label: 'Produtividade & GLP', icon: Flame },
-    { id: 'resumo_zero', label: 'Resumo Semanal', icon: TableProperties },
-    { id: 'reports', label: 'Relatórios', icon: FileText },
     { id: 'sugestoes', label: 'Sugestões', icon: Lightbulb, badge: sugestoes.filter(s => s.status === 'PENDENTE' || s.status === 'Pendente').length || undefined },
-    { id: 'logs', label: 'Auditoria & Logs', icon: History, badge: logs.length || undefined },
+    { id: 'logs', label: 'Logs', icon: History, badge: logs.length || undefined },
   ];
 
   return (
@@ -601,32 +600,6 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
         activeTab={activeSubTab}
         onChange={handleSubTabChange}
         themeColor="emerald"
-        extraActions={
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setIsFechamentoModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 active:bg-teal-800 text-white text-xs font-bold uppercase tracking-wide shadow-sm shadow-teal-600/20 transition-all cursor-pointer"
-              title="Abrir Fechamento Diário Executivo em 1 Clique (WhatsApp / PDF / Excel)"
-            >
-              <CalendarCheck size={15} />
-              <span>Fechamento Diário</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveSubTab('daily_entry');
-                setIsNewEntryModalOpen(true);
-                resetModuleScroll();
-              }}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-xs font-bold uppercase tracking-wide shadow-sm shadow-emerald-600/20 transition-all cursor-pointer"
-            >
-              <PlusCircle size={15} />
-              <span>Novo Registro</span>
-            </button>
-          </div>
-        }
       />
 
       {/* Active SubTab Component */}
@@ -648,7 +621,7 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
           addNotification={addNotification}
           isNewEntryModalOpen={isNewEntryModalOpen}
           setIsNewEntryModalOpen={setIsNewEntryModalOpen}
-          onOpenFechamentoModal={() => setIsFechamentoModalOpen(true)}
+          initialModalTab={newEntryModalInitialTab}
         />
       )}
 
@@ -669,21 +642,6 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
           selectedDate={selectedDate}
           onDateChange={setSelectedDate}
           onOpenFechamentoModal={() => setIsFechamentoModalOpen(true)}
-        />
-      )}
-
-      {activeSubTab === 'resumo_zero' && (
-        <WarehouseResumoZeroTab
-          entries={entries}
-          selectedDate={selectedDate}
-        />
-      )}
-
-      {activeSubTab === 'reports' && (
-        <WarehouseReportsTab
-          entries={entries}
-          selectedDate={selectedDate}
-          addNotification={addNotification}
         />
       )}
 
@@ -718,6 +676,98 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
         glpRecords={glpRecords || []}
         onRegistrarLog={(acao, titulo, detalhes) => registrarLog(acao, titulo, detalhes, 'warehouse_fechamento', selectedDate)}
       />
+
+      {/* Botão Flutuante + Novo Registro (CA-01) */}
+      <div className="fixed bottom-24 sm:bottom-8 right-5 sm:right-7 z-50 flex flex-col items-end gap-2 print:hidden">
+        {/* Menu Flutuante Contextual de Novo Registro */}
+        {isFloatingMenuOpen && (
+          <>
+            <div 
+              className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-xs" 
+              onClick={() => setIsFloatingMenuOpen(false)} 
+            />
+            <div className="relative z-50 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-2 mb-2 w-64 flex flex-col gap-1.5 animate-scale-in">
+              <div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-slate-800">
+                Novo Registro Operacional
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsFloatingMenuOpen(false);
+                  setNewEntryModalInitialTab('form');
+                  setActiveSubTab('daily_entry');
+                  setIsNewEntryModalOpen(true);
+                  resetModuleScroll();
+                }}
+                className="w-full px-3 py-2 text-left rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-emerald-600 dark:hover:text-emerald-400 transition flex items-center gap-2.5 cursor-pointer"
+              >
+                <div className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <ClipboardList size={15} />
+                </div>
+                <div className="flex flex-col">
+                  <span className="font-bold">Formulário</span>
+                  <span className="text-[10px] text-slate-400 font-normal">Apontamento de lotes e sacas</span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsFloatingMenuOpen(false);
+                  setNewEntryModalInitialTab('calculator');
+                  setActiveSubTab('daily_entry');
+                  setIsNewEntryModalOpen(true);
+                  resetModuleScroll();
+                }}
+                className="w-full px-3 py-2 text-left rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-teal-50 dark:hover:bg-teal-950/40 hover:text-teal-600 dark:hover:text-teal-400 transition flex items-center gap-2.5 cursor-pointer"
+              >
+                <div className="w-7 h-7 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+                  <Calculator size={15} />
+                </div>
+                <div className="flex flex-col">
+                  <span className="font-bold">Calculadora</span>
+                  <span className="text-[10px] text-slate-400 font-normal">Cálculo de horas e sacas/h</span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsFloatingMenuOpen(false);
+                  setNewEntryModalInitialTab('jornada');
+                  setActiveSubTab('daily_entry');
+                  setIsNewEntryModalOpen(true);
+                  resetModuleScroll();
+                }}
+                className="w-full px-3 py-2 text-left rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-purple-50 dark:hover:bg-purple-950/40 hover:text-purple-600 dark:hover:text-purple-400 transition flex items-center gap-2.5 cursor-pointer"
+              >
+                <div className="w-7 h-7 rounded-lg bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+                  <Clock size={15} />
+                </div>
+                <div className="flex flex-col">
+                  <span className="font-bold">Jornada</span>
+                  <span className="text-[10px] text-slate-400 font-normal">Turnos, horários e equipe</span>
+                </div>
+              </button>
+            </div>
+          </>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setIsFloatingMenuOpen(prev => !prev)}
+          aria-label="Novo Registro"
+          className={`w-14 h-14 rounded-full flex items-center justify-center shadow-2xl transition-all duration-300 active:scale-90 cursor-pointer text-white ring-4 hover:scale-105 z-50 ${
+            isFloatingMenuOpen
+              ? 'bg-slate-800 hover:bg-slate-700 rotate-45 shadow-slate-900/30 ring-slate-700/20'
+              : 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-500/30 ring-emerald-500/20'
+          }`}
+          title="Novo Registro (+)"
+        >
+          <Plus size={30} className="stroke-[2.5]" />
+        </button>
+      </div>
       </ModuleContainer>
     </div>
   );
