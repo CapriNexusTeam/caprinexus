@@ -807,6 +807,46 @@ export interface BoletimDiarioSectorItem {
   detalhes: string;
 }
 
+export interface SectorTableRowItem {
+  setorNome: string;
+  categoria: string;
+  volume: number;
+  ritmoMedioStr: string;
+  horasProdStr: string;
+  horasSemProdStr: string;
+  colaboradoresStr: string;
+  metricaTipo: 'Eficiência' | 'Utilização';
+  metricaValorStr: string;
+  situacaoOperacional: string;
+  hasEntry: boolean;
+  isZeroConfirmed: boolean;
+}
+
+export interface StoppageReportItem {
+  setor: string;
+  atividade: string;
+  motivo: string;
+  tempoParado: string;
+  detalhes: string;
+}
+
+export interface ResumoGerencialKpis {
+  totalMovimentadoDia: number;
+  rebeneficioProducao: number;
+  rebeneficioMeta: number;
+  rebeneficioPercentual: number | null;
+  volumeExpedido: number;
+  totalColaboradores: number;
+  totalHorasProdFormat: string;
+  totalHorasSemProdFormat: string;
+  taxaUtilizacaoGeral: number | null;
+  eficienciaRebeneficio: number | null;
+  textoObjetivoSituacao: string;
+  isRelatorioFechado: boolean;
+  statusRelatorioLabel: string;
+  corteHorario: string;
+}
+
 export interface MatrizTerceiroClienteItem {
   cliente: string;
   recebimento: number;
@@ -838,6 +878,9 @@ export interface VolumeResumoGeralPdf {
 export interface ExportBoletimDiarioPDFParams {
   date: string;
   sectorCards: BoletimDiarioSectorItem[];
+  sectorTableRows?: SectorTableRowItem[];
+  resumoGerencial?: ResumoGerencialKpis;
+  stoppages?: StoppageReportItem[];
   podiumDia: { name: string; volume: number }[];
   podiumSemana: { name: string; volume: number }[];
   semanaPeriodoStr: string;
@@ -849,9 +892,13 @@ export interface ExportBoletimDiarioPDFParams {
   };
   monthlyRebeneficio?: {
     dia: string;
+    diaNum: number;
+    dataIso: string;
     producao: number;
     repasse: number;
     meta: number;
+    isFuture: boolean;
+    hasEntry: boolean;
   }[];
   terceiros: {
     diaEntries: {
@@ -1146,18 +1193,203 @@ export function prepareBoletimDiarioData(entries: ProductionEntry[], selectedDat
     },
   };
 
-  const monthStr = currentDate.slice(0, 7);
+  // Mês e dias de rebenefício - desconsiderar dados futuros após currentDate
+  const [yStr, mStr, dStr] = currentDate.split('-');
+  const currentDayNum = parseInt(dStr, 10);
+  const monthStr = `${yStr}-${mStr}`;
   const monthlyRebenList = getMonthlyRebeneficioFromEntries(entries, monthStr, rebeneficio.metaDiaria);
-  const monthlyRebeneficio = monthlyRebenList.map(item => ({
-    dia: item.dia.slice(0, 5),
-    producao: item.producao,
-    repasse: item.repasse,
-    meta: item.metaDiaria,
-  }));
+  const monthlyRebeneficio = monthlyRebenList.map(item => {
+    const itemDayNum = parseInt(item.dia.split('/')[0], 10);
+    const isFuture = itemDayNum > currentDayNum;
+    const hasEntry = entries.some(e => e.data === item.dataIso && (e.atividade === 'REBENEFÍCIO (PRODUÇÃO)' || e.atividade === 'REBENEFÍCIO (REPASSE)'));
+    return {
+      dia: item.dia.slice(0, 5),
+      diaNum: itemDayNum,
+      dataIso: item.dataIso,
+      producao: isFuture ? 0 : item.producao,
+      repasse: isFuture ? 0 : item.repasse,
+      meta: item.metaDiaria,
+      isFuture,
+      hasEntry,
+    };
+  });
+
+  // Tabela Executiva dos 8 Setores
+  const sectorTableRows: SectorTableRowItem[] = activityConfigs.map(cfg => {
+    const matched = dayEntries.filter(e => {
+      const actUpper = (e.atividade || '').toUpperCase();
+      return cfg.match.some(m => actUpper.includes(m.toUpperCase()));
+    });
+
+    const hasEntry = matched.length > 0;
+    const producaoTotal = matched.reduce((acc, curr) => acc + getCleanSacas(curr), 0);
+    const horasProdDec = matched.reduce((acc, curr) => acc + timeToHours(curr.horasProducao || '00:00'), 0);
+    const horasSemProdDec = matched.reduce((acc, curr) => acc + timeToHours(curr.horasSemProducao || '00:00'), 0);
+    const colaboradores = matched.reduce((acc, curr) => acc + (curr.numColab || 0), 0);
+    const totalJornada = horasProdDec + horasSemProdDec;
+
+    const ritmoMedioStr = horasProdDec > 0 ? `${Math.round(producaoTotal / horasProdDec)} sc/h` : ' — ';
+    const horasProdStr = hoursToTime(horasProdDec);
+    const horasSemProdStr = hoursToTime(horasSemProdDec);
+    const colaboradoresStr = colaboradores > 0 ? String(colaboradores) : ' — ';
+
+    const isRebeneficioProd = cfg.title === 'REBENEFÍCIO (PRODUÇÃO)';
+    const metricaTipo: 'Eficiência' | 'Utilização' = isRebeneficioProd ? 'Eficiência' : 'Utilização';
+    let metricaValorStr = ' — · sem base';
+
+    if (isRebeneficioProd) {
+      if (rebenTarget.metaDiaria > 0 && (producaoTotal > 0 || hasEntry)) {
+        const ef = Math.min(100, Math.round((producaoTotal / rebenTarget.metaDiaria) * 100));
+        metricaValorStr = `${ef}%`;
+      } else if (hasEntry && producaoTotal === 0) {
+        metricaValorStr = '0%';
+      } else {
+        metricaValorStr = ' — · sem base';
+      }
+    } else {
+      if (totalJornada > 0) {
+        const util = Math.min(100, Math.round((horasProdDec / totalJornada) * 100));
+        metricaValorStr = `${util}%`;
+      } else {
+        metricaValorStr = ' — · sem base';
+      }
+    }
+
+    let situacaoOperacional = 'Sem Apontamento';
+    if (!hasEntry) {
+      situacaoOperacional = 'Sem Apontamento no dia';
+    } else if (producaoTotal === 0 && totalJornada === 0) {
+      situacaoOperacional = 'Sem Movimentação Registrada';
+    } else if (producaoTotal === 0 && totalJornada > 0) {
+      situacaoOperacional = 'Jornada cumprida sem produção de sacas';
+    } else {
+      if (isRebeneficioProd) {
+        if (rebenTarget.metaDiaria > 0 && producaoTotal >= rebenTarget.metaDiaria) {
+          situacaoOperacional = `Meta Atingida (${formatNumberBR(producaoTotal)}/${formatNumberBR(rebenTarget.metaDiaria)} sc)`;
+        } else if (rebenTarget.metaDiaria > 0) {
+          situacaoOperacional = `Abaixo da Meta (${formatNumberBR(producaoTotal)}/${formatNumberBR(rebenTarget.metaDiaria)} sc)`;
+        } else {
+          situacaoOperacional = `Produzido: ${formatNumberBR(producaoTotal)} sc`;
+        }
+      } else if (cfg.title.includes('REPASSE')) {
+        situacaoOperacional = `Retrabalho: ${formatNumberBR(producaoTotal)} sc`;
+      } else {
+        situacaoOperacional = `Concluído: ${formatNumberBR(producaoTotal)} sc`;
+      }
+    }
+
+    return {
+      setorNome: cfg.title,
+      categoria: cfg.category,
+      volume: producaoTotal,
+      ritmoMedioStr,
+      horasProdStr,
+      horasSemProdStr,
+      colaboradoresStr,
+      metricaTipo,
+      metricaValorStr,
+      situacaoOperacional,
+      hasEntry,
+      isZeroConfirmed: hasEntry && producaoTotal === 0,
+    };
+  });
+
+  // Ocorrências / Paradas do Dia
+  const stoppages: StoppageReportItem[] = dayEntries
+    .filter(e => {
+      const semProd = timeToHours(e.horasSemProducao || '00:00');
+      const hasMotivo = Boolean(e.motivoParada && e.motivoParada.trim().length > 0 && e.motivoParada.trim() !== '-');
+      return semProd > 0 || hasMotivo;
+    })
+    .map(e => ({
+      setor: e.atividade || 'Geral',
+      atividade: e.atividade || '-',
+      motivo: e.motivoParada && e.motivoParada.trim() ? e.motivoParada.trim() : 'Parada Operacional',
+      tempoParado: e.horasSemProducao || '00:00',
+      detalhes: e.detalhes || (e.clienteTerceiro ? `Cliente: ${e.clienteTerceiro}` : 'Sem observações adicionais'),
+    }));
+
+  // Resumo Gerencial Executivo com 5 KPIs
+  const totalHorasProdDecDia = dayEntries.reduce((acc, curr) => acc + timeToHours(curr.horasProducao || '00:00'), 0);
+  const totalHorasSemProdDecDia = dayEntries.reduce((acc, curr) => acc + timeToHours(curr.horasSemProducao || '00:00'), 0);
+  const totalJornadaDia = totalHorasProdDecDia + totalHorasSemProdDecDia;
+  const taxaUtilizacaoGeral = totalJornadaDia > 0 ? Math.min(100, Math.round((totalHorasProdDecDia / totalJornadaDia) * 100)) : null;
+
+  const metaReben = rebenTarget.metaDiaria || 800;
+  const rebeneficioPercentual = metaReben > 0 && (prodReben > 0 || dayEntries.some(e => (e.atividade || '').toUpperCase().includes('PRODUÇÃO')))
+    ? Math.round((prodReben / metaReben) * 100)
+    : null;
+
+  const volumeExpedido = sectorCards
+    .filter(c => c.category === 'EXPEDIÇÃO')
+    .reduce((acc, c) => acc + c.producaoTotal, 0);
+
+  const totalColabDia = dayEntries.reduce((acc, curr) => acc + (curr.numColab || 0), 0);
+
+  const isRelatorioFechado = dayEntries.length > 0 && dayEntries.some(e => (e as any).status === 'FECHADO' || (e as any).fechado);
+  const statusRelatorioLabel = dayEntries.length === 0
+    ? 'SEM REGISTROS'
+    : (isRelatorioFechado ? 'FECHADO / CONCLUÍDO' : 'PARCIAL (EM ANDAMENTO)');
+
+  const dataRefFormatada = `${dStr}/${mStr}/${yStr}`;
+
+  let textoObjetivoSituacao = '';
+  if (dayEntries.length === 0) {
+    textoObjetivoSituacao = `Na data de referência (${dataRefFormatada}), não foram localizados apontamentos operacionais no armazém. O relatório reflete a ausência de registros para o período.`;
+  } else {
+    const descParts: string[] = [];
+    if (prodReben > 0) {
+      descParts.push(`Rebenefício registrou ${formatNumberBR(prodReben)} sc (${rebeneficioPercentual}% da meta diária de ${formatNumberBR(metaReben)} sc)`);
+    } else {
+      const hasRebenEntry = dayEntries.some(e => (e.atividade || '').toUpperCase().includes('REBENEFÍCIO'));
+      if (hasRebenEntry) {
+        descParts.push(`Rebenefício com produção zerada confirmada em apontamento`);
+      } else {
+        descParts.push(`Sem apontamento de Rebenefício registrado no dia`);
+      }
+    }
+
+    if (repReben > 0) {
+      descParts.push(`retrabalho de ${formatNumberBR(repReben)} sc (${taxaRetrabalho}%)`);
+    }
+
+    if (volumeExpedido > 0) {
+      descParts.push(`expedição de ${formatNumberBR(volumeExpedido)} sc`);
+    }
+
+    const stoppagesCount = stoppages.length;
+    if (stoppagesCount > 0) {
+      descParts.push(`${stoppagesCount} registro(s) de parada operacional`);
+    } else {
+      descParts.push(`sem registro de paradas ou interrupções`);
+    }
+
+    textoObjetivoSituacao = `Operação em ${dataRefFormatada}: ${descParts.join(', ')}. Movimentação total consolidada no dia: ${formatNumberBR(totalDia)} sc.`;
+  }
+
+  const resumoGerencial: ResumoGerencialKpis = {
+    totalMovimentadoDia: totalDia,
+    rebeneficioProducao: prodReben,
+    rebeneficioMeta: metaReben,
+    rebeneficioPercentual,
+    volumeExpedido,
+    totalColaboradores: totalColabDia,
+    totalHorasProdFormat: hoursToTime(totalHorasProdDecDia),
+    totalHorasSemProdFormat: hoursToTime(totalHorasSemProdDecDia),
+    taxaUtilizacaoGeral,
+    eficienciaRebeneficio: rebeneficioPercentual,
+    textoObjetivoSituacao,
+    isRelatorioFechado,
+    statusRelatorioLabel,
+    corteHorario: '18:00',
+  };
 
   return {
     date: currentDate,
     sectorCards,
+    sectorTableRows,
+    resumoGerencial,
+    stoppages,
     podiumDia,
     podiumSemana,
     semanaPeriodoStr,
@@ -1182,6 +1414,7 @@ export function prepareBoletimDiarioData(entries: ProductionEntry[], selectedDat
 
 /**
  * Helper interno para desenhar os dois gráficos de barras horizontais lado a lado
+ * Layout profissional em fundo branco com bordas suaves e tipografia executiva
  */
 function drawBoletimBarCharts(
   doc: jsPDF,
@@ -1193,197 +1426,221 @@ function drawBoletimBarCharts(
   totalDia: number,
   dayItems: { label: string; value: number }[],
   weekItems: { label: string; value: number }[],
-  repasseSemana: number
+  repasseSemana: number,
+  semanaPeriodoStr?: string
 ) {
   // ==========================================
   // GRÁFICO 1 (ESQUERDA): VOLUME DE MOVIMENTAÇÃO DO DIA
   // ==========================================
-  doc.setFillColor(15, 23, 42); // slate-900
-  doc.setDrawColor(30, 41, 59); // slate-800
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(203, 213, 225); // slate-300
   doc.setLineWidth(0.3);
   doc.roundedRect(x1, y, w, h, 1.2, 1.2, 'FD');
 
   // Header caixinha esquerda
-  doc.setFillColor(20, 29, 47);
-  doc.roundedRect(x1 + 0.3, y + 0.3, w - 0.6, 5.0, 1, 1, 'F');
+  doc.setFillColor(248, 250, 252); // slate-50
+  doc.roundedRect(x1 + 0.3, y + 0.3, w - 0.6, 5.5, 1, 1, 'F');
+  doc.setDrawColor(226, 232, 240);
+  doc.line(x1 + 0.3, y + 5.8, x1 + w - 0.3, y + 5.8);
 
   // Ícone de barras estilizado
-  doc.setFillColor(56, 189, 248); // sky-400
-  doc.rect(x1 + 3.0, y + 3.4, 0.9, 1.4, 'F');
-  doc.rect(x1 + 4.3, y + 2.4, 0.9, 2.4, 'F');
-  doc.rect(x1 + 5.6, y + 1.6, 0.9, 3.2, 'F');
+  doc.setFillColor(136, 19, 55); // burgundy
+  doc.rect(x1 + 3.0, y + 3.8, 1.0, 1.4, 'F');
+  doc.rect(x1 + 4.4, y + 2.8, 1.0, 2.4, 'F');
+  doc.rect(x1 + 5.8, y + 1.8, 1.0, 3.4, 'F');
 
-  doc.setFontSize(6.8);
+  doc.setFontSize(7.0);
   doc.setFont('helvetica', 'bold');
-  doc.setTextColor(255, 255, 255);
-  doc.text('VOLUME DE MOVIMENTAÇÃO DO DIA', x1 + 8.5, y + 3.8);
+  doc.setTextColor(136, 19, 55);
+  doc.text('VOLUME POR ATIVIDADE NO DIA (SC)', x1 + 8.5, y + 4.0);
 
   // Badge Total do Dia
-  doc.setFillColor(12, 74, 110); // sky-900
-  doc.roundedRect(x1 + w - 28, y + 1.2, 25, 3.2, 0.8, 0.8, 'F');
+  doc.setFillColor(253, 242, 244); // rose-50
+  doc.setDrawColor(254, 205, 211); // rose-200
+  doc.setLineWidth(0.2);
+  doc.roundedRect(x1 + w - 30, y + 1.2, 27, 3.4, 0.8, 0.8, 'FD');
   doc.setFontSize(5.8);
   doc.setFont('helvetica', 'bold');
-  doc.setTextColor(56, 189, 248);
-  doc.text(`Total: ${formatNumberBR(totalDia)} sc`, x1 + w - 15.5, y + 3.5, { align: 'center' });
+  doc.setTextColor(136, 19, 55);
+  doc.text(`Total: ${formatNumberBR(totalDia)} sc`, x1 + w - 16.5, y + 3.6, { align: 'center' });
 
-  // Barras do dia
+  // Conteúdo do gráfico do dia
   const maxValDia = Math.max(1, ...dayItems.map(i => i.value));
-  const barStartXD = x1 + 38;
-  const barMaxWD = w - 55;
-  const rowStartYD = y + 6.2;
-  const rowStepD = 3.2;
+  const barStartXD = x1 + 40;
+  const barMaxWD = w - 62;
+  const rowStartYD = y + 7.2;
+  const rowStepD = (h - 13.5) / 8;
 
-  dayItems.forEach((item, index) => {
-    const rowY = rowStartYD + index * rowStepD;
+  const hasAnyDia = dayItems.some(i => i.value > 0);
 
-    // Label do setor
-    doc.setFontSize(5.2);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(203, 213, 225); // slate-300
-    const shortLabel = item.label.length > 20 ? item.label.slice(0, 19) + '…' : item.label;
-    doc.text(shortLabel, x1 + 2.5, rowY + 2.2);
+  if (!hasAnyDia) {
+    doc.setFontSize(7.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(100, 116, 139);
+    doc.text('Sem movimentações operacionais no dia de referência.', x1 + w / 2, y + h / 2, { align: 'center' });
+  } else {
+    dayItems.slice(0, 8).forEach((item, index) => {
+      const rowY = rowStartYD + index * rowStepD;
 
-    // Track de fundo da barra
-    doc.setFillColor(26, 36, 56);
-    doc.roundedRect(barStartXD, rowY + 0.4, barMaxWD, 2.3, 0.5, 0.5, 'F');
+      // Label do setor
+      doc.setFontSize(5.5);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(51, 65, 85); // slate-700
+      const shortLabel = item.label.length > 22 ? item.label.slice(0, 21) + '…' : item.label;
+      doc.text(shortLabel, x1 + 2.5, rowY + 2.4);
 
-    // Barra preenchida
-    const barWidth = item.value > 0 ? Math.max(1.5, (item.value / maxValDia) * barMaxWD) : 0;
-    if (barWidth > 0) {
-      doc.setFillColor(56, 189, 248); // sky-400
-      doc.roundedRect(barStartXD, rowY + 0.4, barWidth, 2.3, 0.5, 0.5, 'F');
-    }
+      // Track de fundo da barra
+      doc.setFillColor(241, 245, 249); // slate-100
+      doc.roundedRect(barStartXD, rowY + 0.4, barMaxWD, 2.5, 0.5, 0.5, 'F');
 
-    // Valor à direita
-    doc.setFontSize(5.2);
-    doc.setFont('helvetica', 'bold');
-    if (item.value > 0) {
-      doc.setTextColor(255, 255, 255);
-      doc.text(formatNumberBR(item.value), x1 + w - 2.5, rowY + 2.2, { align: 'right' });
-    } else {
-      doc.setTextColor(71, 85, 105);
-      doc.text('0', x1 + w - 2.5, rowY + 2.2, { align: 'right' });
-    }
-  });
+      // Barra preenchida
+      const barWidth = item.value > 0 ? Math.max(1.5, (item.value / maxValDia) * barMaxWD) : 0;
+      if (barWidth > 0) {
+        doc.setFillColor(136, 19, 55); // burgundy
+        doc.roundedRect(barStartXD, rowY + 0.4, barWidth, 2.5, 0.5, 0.5, 'F');
+      }
 
-  // Linha de base e ticks do gráfico esquerdo
-  const axisYD = rowStartYD + 8 * rowStepD + 0.5;
-  doc.setDrawColor(30, 41, 59);
-  doc.setLineWidth(0.2);
-  doc.line(barStartXD, axisYD, barStartXD + barMaxWD, axisYD);
-  doc.setFontSize(4.2);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(100, 116, 139);
-  doc.text('0', barStartXD, axisYD + 2.0);
-  doc.text(formatNumberBR(Math.round(maxValDia / 2)), barStartXD + barMaxWD / 2, axisYD + 2.0, { align: 'center' });
-  doc.text(formatNumberBR(maxValDia), barStartXD + barMaxWD, axisYD + 2.0, { align: 'right' });
+      // Valor à direita
+      doc.setFontSize(5.6);
+      doc.setFont('helvetica', 'bold');
+      if (item.value > 0) {
+        doc.setTextColor(15, 23, 42);
+        doc.text(formatNumberBR(item.value), x1 + w - 2.5, rowY + 2.4, { align: 'right' });
+      } else {
+        doc.setTextColor(148, 163, 184);
+        doc.text('0', x1 + w - 2.5, rowY + 2.4, { align: 'right' });
+      }
+    });
+
+    // Linha de base e ticks do gráfico esquerdo
+    const axisYD = y + h - 4.5;
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.2);
+    doc.line(barStartXD, axisYD, barStartXD + barMaxWD, axisYD);
+    doc.setFontSize(4.6);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(100, 116, 139);
+    doc.text('0', barStartXD, axisYD + 2.5);
+    doc.text(formatNumberBR(Math.round(maxValDia / 2)), barStartXD + barMaxWD / 2, axisYD + 2.5, { align: 'center' });
+    doc.text(formatNumberBR(maxValDia), barStartXD + barMaxWD, axisYD + 2.5, { align: 'right' });
+  }
 
   // ==========================================
   // GRÁFICO 2 (DIREITA): PÓDIO DA SEMANA: VOLUME POR SETOR (SC)
   // ==========================================
-  doc.setFillColor(15, 23, 42); // slate-900
-  doc.setDrawColor(30, 41, 59); // slate-800
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(203, 213, 225);
   doc.setLineWidth(0.3);
   doc.roundedRect(x2, y, w, h, 1.2, 1.2, 'FD');
 
   // Header caixinha direita
-  doc.setFillColor(20, 29, 47);
-  doc.roundedRect(x2 + 0.3, y + 0.3, w - 0.6, 5.0, 1, 1, 'F');
+  doc.setFillColor(248, 250, 252);
+  doc.roundedRect(x2 + 0.3, y + 0.3, w - 0.6, 5.5, 1, 1, 'F');
+  doc.setDrawColor(226, 232, 240);
+  doc.line(x2 + 0.3, y + 5.8, x2 + w - 0.3, y + 5.8);
 
   // Ícone de Troféu
-  doc.setFillColor(245, 158, 11); // amber-500
+  doc.setFillColor(217, 119, 6); // amber-600
   doc.rect(x2 + 3.0, y + 1.8, 3.2, 2.2, 'F');
   doc.rect(x2 + 4.1, y + 4.0, 1.0, 1.0, 'F');
 
-  doc.setFontSize(6.8);
+  doc.setFontSize(7.0);
   doc.setFont('helvetica', 'bold');
-  doc.setTextColor(255, 255, 255);
-  doc.text('PÓDIO DA SEMANA: VOLUME POR SETOR (SC)', x2 + 8.5, y + 3.8);
+  doc.setTextColor(136, 19, 55);
+  doc.text('PÓDIO DA SEMANA: VOLUME POR ATIVIDADE (SC)', x2 + 8.5, y + 4.0);
 
-  // Badges da semana à direita
+  // Badge da semana à direita
   let badgeX = x2 + w - 2.5;
-  // Ranking Semanal badge
-  doc.setFillColor(69, 26, 3); // amber-950
-  doc.roundedRect(badgeX - 22, y + 1.2, 22, 3.2, 0.8, 0.8, 'F');
-  doc.setFontSize(5.0);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(251, 191, 36);
-  doc.text('Ranking Semanal', badgeX - 11, y + 3.5, { align: 'center' });
-  badgeX -= 24;
-
-  // Repasse badge
-  doc.setFillColor(76, 5, 25); // rose-950
-  doc.roundedRect(badgeX - 20, y + 1.2, 20, 3.2, 0.8, 0.8, 'F');
-  doc.setTextColor(251, 113, 133);
-  doc.text(`Repasse (${formatNumberBR(repasseSemana)})`, badgeX - 10, y + 3.5, { align: 'center' });
+  if (semanaPeriodoStr) {
+    doc.setFillColor(241, 245, 249);
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.2);
+    const semWidth = doc.getTextWidth(semanaPeriodoStr) + 4.0;
+    doc.roundedRect(badgeX - semWidth, y + 1.2, semWidth, 3.4, 0.8, 0.8, 'FD');
+    doc.setFontSize(5.0);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(71, 85, 105);
+    doc.text(semanaPeriodoStr, badgeX - semWidth / 2, y + 3.6, { align: 'center' });
+    badgeX -= (semWidth + 2);
+  }
 
   // Barras da semana
   const maxValSem = Math.max(1, ...weekItems.map(i => i.value));
-  const barStartXW = x2 + 38;
-  const barMaxWW = w - 55;
-  const rowStartYW = y + 6.2;
-  const rowStepW = 3.2;
+  const barStartXW = x2 + 40;
+  const barMaxWW = w - 62;
+  const rowStartYW = y + 7.2;
+  const rowStepW = (h - 13.5) / 8;
 
   const podiumColors: [number, number, number][] = [
+    [136, 19, 55],   // Burgundy
+    [37, 99, 235],   // Blue
     [16, 185, 129],  // Emerald
-    [6, 182, 212],   // Cyan
-    [168, 85, 247],  // Purple
-    [56, 189, 248],  // Sky
-    [59, 130, 246],  // Blue
-    [99, 102, 241],  // Indigo
-    [139, 92, 246],  // Violet
+    [217, 119, 6],   // Amber
+    [124, 58, 237],  // Purple
+    [8, 145, 178],   // Cyan
+    [79, 70, 229],   // Indigo
     [100, 116, 139], // Slate
   ];
 
-  weekItems.slice(0, 8).forEach((item, index) => {
-    const rowY = rowStartYW + index * rowStepW;
+  const hasAnySem = weekItems.some(i => i.value > 0);
 
-    // Label do setor
-    doc.setFontSize(5.2);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(203, 213, 225);
-    const shortLabel = item.label.length > 20 ? item.label.slice(0, 19) + '…' : item.label;
-    doc.text(shortLabel, x2 + 2.5, rowY + 2.2);
+  if (!hasAnySem) {
+    doc.setFontSize(7.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(100, 116, 139);
+    doc.text('Sem movimentações operacionais no período semanal selecionado.', x2 + w / 2, y + h / 2, { align: 'center' });
+  } else {
+    weekItems.slice(0, 8).forEach((item, index) => {
+      const rowY = rowStartYW + index * rowStepW;
 
-    // Track de fundo da barra
-    doc.setFillColor(26, 36, 56);
-    doc.roundedRect(barStartXW, rowY + 0.4, barMaxWW, 2.3, 0.5, 0.5, 'F');
+      // Label do setor
+      doc.setFontSize(5.5);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(51, 65, 85);
+      const shortLabel = item.label.length > 22 ? item.label.slice(0, 21) + '…' : item.label;
+      doc.text(shortLabel, x2 + 2.5, rowY + 2.4);
 
-    // Barra preenchida
-    const barWidth = item.value > 0 ? Math.max(1.5, (item.value / maxValSem) * barMaxWW) : 0;
-    if (barWidth > 0) {
-      const col = podiumColors[index % podiumColors.length];
-      doc.setFillColor(col[0], col[1], col[2]);
-      doc.roundedRect(barStartXW, rowY + 0.4, barWidth, 2.3, 0.5, 0.5, 'F');
-    }
+      // Track de fundo da barra
+      doc.setFillColor(241, 245, 249);
+      doc.roundedRect(barStartXW, rowY + 0.4, barMaxWW, 2.5, 0.5, 0.5, 'F');
 
-    // Valor à direita
-    doc.setFontSize(5.2);
-    doc.setFont('helvetica', 'bold');
-    if (item.value > 0) {
-      doc.setTextColor(255, 255, 255);
-      doc.text(formatNumberBR(item.value), x2 + w - 2.5, rowY + 2.2, { align: 'right' });
-    } else {
-      doc.setTextColor(71, 85, 105);
-      doc.text('0', x2 + w - 2.5, rowY + 2.2, { align: 'right' });
-    }
-  });
+      // Barra preenchida
+      const barWidth = item.value > 0 ? Math.max(1.5, (item.value / maxValSem) * barMaxWW) : 0;
+      if (barWidth > 0) {
+        const col = podiumColors[index % podiumColors.length];
+        doc.setFillColor(col[0], col[1], col[2]);
+        doc.roundedRect(barStartXW, rowY + 0.4, barWidth, 2.5, 0.5, 0.5, 'F');
+      }
 
-  // Linha de base e ticks do gráfico direito
-  const axisYW = rowStartYW + 8 * rowStepW + 0.5;
-  doc.setDrawColor(30, 41, 59);
-  doc.setLineWidth(0.2);
-  doc.line(barStartXW, axisYW, barStartXW + barMaxWW, axisYW);
-  doc.setFontSize(4.2);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(100, 116, 139);
-  doc.text('0', barStartXW, axisYW + 2.0);
-  doc.text(formatNumberBR(Math.round(maxValSem / 2)), barStartXW + barMaxWW / 2, axisYW + 2.0, { align: 'center' });
-  doc.text(formatNumberBR(maxValSem), barStartXW + barMaxWW, axisYW + 2.0, { align: 'right' });
+      // Valor à direita
+      doc.setFontSize(5.6);
+      doc.setFont('helvetica', 'bold');
+      if (item.value > 0) {
+        doc.setTextColor(15, 23, 42);
+        doc.text(formatNumberBR(item.value), x2 + w - 2.5, rowY + 2.4, { align: 'right' });
+      } else {
+        doc.setTextColor(148, 163, 184);
+        doc.text('0', x2 + w - 2.5, rowY + 2.4, { align: 'right' });
+      }
+    });
+
+    // Linha de base e ticks do gráfico direito
+    const axisYW = y + h - 4.5;
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.2);
+    doc.line(barStartXW, axisYW, barStartXW + barMaxWW, axisYW);
+    doc.setFontSize(4.6);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(100, 116, 139);
+    doc.text('0', barStartXW, axisYW + 2.5);
+    doc.text(formatNumberBR(Math.round(maxValSem / 2)), barStartXW + barMaxWW / 2, axisYW + 2.5, { align: 'center' });
+    doc.text(formatNumberBR(maxValSem), barStartXW + barMaxWW, axisYW + 2.5, { align: 'right' });
+  }
 }
 
 /**
  * Helper interno para desenhar o gráfico mensal de Rebenefício (Produção vs Repasse vs Meta Diária)
+ * Layout executivo com fundo branco, grid sutil e isolamento estrito de dias futuros sem movimentação
  */
 function drawBoletimLineChart(
   doc: jsPDF,
@@ -1391,30 +1648,31 @@ function drawBoletimLineChart(
   y: number,
   w: number,
   h: number,
-  monthlyData: { dia: string; producao: number; repasse: number; meta: number }[],
+  monthlyData: { dia: string; diaNum?: number; producao: number; repasse: number; meta: number; isFuture?: boolean; hasEntry?: boolean }[],
   metaDiaria: number
 ) {
   // Container
-  doc.setFillColor(15, 23, 42); // slate-900
-  doc.setDrawColor(30, 41, 59); // slate-800
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(203, 213, 225);
   doc.setLineWidth(0.3);
   doc.roundedRect(x, y, w, h, 1.2, 1.2, 'FD');
 
   // Header caixinha
-  doc.setFillColor(20, 29, 47);
-  doc.roundedRect(x + 0.3, y + 0.3, w - 0.6, 5.2, 1, 1, 'F');
+  doc.setFillColor(248, 250, 252);
+  doc.roundedRect(x + 0.3, y + 0.3, w - 0.6, 6.0, 1, 1, 'F');
+  doc.setDrawColor(226, 232, 240);
+  doc.line(x + 0.3, y + 6.3, x + w - 0.3, y + 6.3);
 
-  // Ícone de Linha
-  doc.setDrawColor(59, 130, 246);
-  doc.setLineWidth(0.6);
-  doc.line(x + 3.0, y + 3.8, x + 4.5, y + 2.2);
-  doc.line(x + 4.5, y + 2.2, x + 6.0, y + 3.2);
-  doc.line(x + 6.0, y + 3.2, x + 7.5, y + 1.8);
+  // Ícone de Gráfico
+  doc.setFillColor(136, 19, 55);
+  doc.rect(x + 3.0, y + 2.2, 2.0, 3.2, 'F');
+  doc.setFillColor(234, 88, 12);
+  doc.rect(x + 5.5, y + 3.2, 2.0, 2.2, 'F');
 
   doc.setFontSize(7.2);
   doc.setFont('helvetica', 'bold');
-  doc.setTextColor(255, 255, 255);
-  doc.text('REBENEFÍCIO: PRODUÇÃO VS REPASSE VS META DIÁRIA', x + 10.0, y + 3.8);
+  doc.setTextColor(136, 19, 55);
+  doc.text('REBENEFÍCIO: EVOLUÇÃO DIÁRIA NO MÊS (PRODUÇÃO VS REPASSE VS META DIÁRIA)', x + 9.5, y + 4.3);
 
   // Legenda no canto direito superior
   let legendX = x + w - 3.0;
@@ -1422,66 +1680,67 @@ function drawBoletimLineChart(
   // Meta (800 sc)
   doc.setFontSize(5.5);
   doc.setFont('helvetica', 'bold');
-  doc.setTextColor(52, 211, 153); // emerald-400
-  const metaLabel = `Meta (${formatNumberBR(metaDiaria)} sc)`;
-  doc.text(metaLabel, legendX, y + 3.8, { align: 'right' });
+  doc.setTextColor(16, 185, 129); // emerald-600
+  const metaLabel = `Meta Diária (${formatNumberBR(metaDiaria)} sc)`;
+  doc.text(metaLabel, legendX, y + 4.2, { align: 'right' });
   const metaLabelWidth = doc.getTextWidth(metaLabel);
-  legendX -= (metaLabelWidth + 1.5);
+  legendX -= (metaLabelWidth + 2.0);
   doc.setDrawColor(16, 185, 129);
   doc.setLineWidth(0.5);
-  doc.line(legendX - 3.5, y + 3.2, legendX, y + 3.2);
-  legendX -= 6.0;
+  doc.line(legendX - 4.0, y + 3.5, legendX, y + 3.5);
+  legendX -= 6.5;
 
   // Repasse / Retrabalho
-  doc.setTextColor(248, 113, 113); // red-400
+  doc.setTextColor(234, 88, 12); // orange-600
   const repLabel = 'Repasse / Retrabalho';
-  doc.text(repLabel, legendX, y + 3.8, { align: 'right' });
+  doc.text(repLabel, legendX, y + 4.2, { align: 'right' });
   const repLabelWidth = doc.getTextWidth(repLabel);
-  legendX -= (repLabelWidth + 1.5);
-  doc.setFillColor(239, 68, 68);
-  doc.circle(legendX - 1.2, y + 3.2, 0.7, 'F');
-  legendX -= 4.5;
+  legendX -= (repLabelWidth + 2.0);
+  doc.setFillColor(234, 88, 12);
+  doc.rect(legendX - 3.0, y + 2.4, 2.4, 2.4, 'F');
+  legendX -= 5.5;
 
   // Produção Líquida
-  doc.setTextColor(96, 165, 250); // blue-400
+  doc.setTextColor(136, 19, 55); // burgundy
   const prodLabel = 'Produção Líquida';
-  doc.text(prodLabel, legendX, y + 3.8, { align: 'right' });
+  doc.text(prodLabel, legendX, y + 4.2, { align: 'right' });
   const prodLabelWidth = doc.getTextWidth(prodLabel);
-  legendX -= (prodLabelWidth + 1.5);
-  doc.setFillColor(37, 99, 235);
-  doc.circle(legendX - 1.2, y + 3.2, 0.7, 'F');
+  legendX -= (prodLabelWidth + 2.0);
+  doc.setFillColor(136, 19, 55);
+  doc.rect(legendX - 3.0, y + 2.4, 2.4, 2.4, 'F');
 
   // Área de plotagem
-  const plotLeft = x + 12.0;
-  const plotTop = y + 7.5;
-  const plotRight = x + w - 4.0;
-  const plotBottom = y + h - 5.5;
+  const plotLeft = x + 15.0;
+  const plotTop = y + 8.5;
+  const plotRight = x + w - 5.0;
+  const plotBottom = y + h - 6.5;
   const plotWidth = plotRight - plotLeft;
   const plotHeight = plotBottom - plotTop;
 
-  const highestData = Math.max(metaDiaria, ...monthlyData.map(d => Math.max(d.producao, d.repasse)), 1000);
+  const validEntries = monthlyData.filter(d => !d.isFuture);
+  const highestData = Math.max(metaDiaria, ...validEntries.map(d => Math.max(d.producao, d.repasse)), 1000);
   const yMax = Math.ceil(highestData / 200) * 200;
   const yTicks = [0, yMax * 0.25, yMax * 0.5, yMax * 0.75, yMax];
 
   // Grid Horizontal e Y Labels
   yTicks.forEach(tickVal => {
     const tickY = plotBottom - (tickVal / yMax) * plotHeight;
-    doc.setDrawColor(26, 36, 56);
+    doc.setDrawColor(241, 245, 249); // slate-100
     doc.setLineWidth(0.2);
     doc.line(plotLeft, tickY, plotRight, tickY);
 
-    doc.setFontSize(4.6);
+    doc.setFontSize(4.8);
     doc.setFont('helvetica', 'normal');
-    doc.setTextColor(148, 163, 184); // slate-400
-    doc.text(formatNumberBR(tickVal), plotLeft - 1.5, tickY + 1.4, { align: 'right' });
+    doc.setTextColor(100, 116, 139);
+    doc.text(formatNumberBR(tickVal), plotLeft - 2.0, tickY + 1.4, { align: 'right' });
   });
 
-  // Linha pontilhada da Meta Diária
+  // Linha tracejada da Meta Diária (800 sc)
   const metaY = plotBottom - (metaDiaria / yMax) * plotHeight;
   doc.setDrawColor(16, 185, 129); // emerald-500
   doc.setLineWidth(0.4);
-  const dashLength = 2.0;
-  const gapLength = 1.5;
+  const dashLength = 2.5;
+  const gapLength = 1.8;
   let curDashX = plotLeft;
   while (curDashX < plotRight) {
     const endX = Math.min(curDashX + dashLength, plotRight);
@@ -1489,261 +1748,80 @@ function drawBoletimLineChart(
     curDashX += dashLength + gapLength;
   }
   // Etiqueta Meta
-  doc.setFillColor(6, 78, 59);
-  doc.roundedRect(x + w / 2 - 10, metaY - 2.0, 20, 3.2, 0.6, 0.6, 'F');
-  doc.setFontSize(4.8);
+  doc.setFillColor(236, 253, 245); // emerald-50
+  doc.setDrawColor(167, 243, 208); // emerald-200
+  doc.setLineWidth(0.2);
+  doc.roundedRect(x + w / 2 - 12, metaY - 2.0, 24, 3.6, 0.6, 0.6, 'FD');
+  doc.setFontSize(5.0);
   doc.setFont('helvetica', 'bold');
-  doc.setTextColor(52, 211, 153);
-  doc.text(`Meta: ${formatNumberBR(metaDiaria)}`, x + w / 2, metaY + 0.3, { align: 'center' });
+  doc.setTextColor(6, 95, 70); // emerald-800
+  doc.text(`Meta: ${formatNumberBR(metaDiaria)} sc`, x + w / 2, metaY + 0.5, { align: 'center' });
 
   // Dias do mês ao longo do eixo X
   const numDays = Math.max(monthlyData.length, 1);
   const dayStepX = plotWidth / numDays;
-
-  const prodPoints: { x: number; y: number; val: number }[] = [];
-  const repPoints: { x: number; y: number; val: number }[] = [];
+  const barW = Math.min(2.8, dayStepX * 0.42);
 
   monthlyData.forEach((item, idx) => {
-    const ptX = plotLeft + (idx + 0.5) * dayStepX;
-    const ptYProd = plotBottom - (Math.min(item.producao, yMax) / yMax) * plotHeight;
-    const ptYRep = plotBottom - (Math.min(item.repasse, yMax) / yMax) * plotHeight;
+    const centerX = plotLeft + (idx + 0.5) * dayStepX;
 
-    prodPoints.push({ x: ptX, y: ptYProd, val: item.producao });
-    repPoints.push({ x: ptX, y: ptYRep, val: item.repasse });
-
-    // Tick e label no eixo X
-    doc.setDrawColor(30, 41, 59);
+    // Tick e label no eixo X (sempre visível para todos os dias do mês)
+    doc.setDrawColor(203, 213, 225);
     doc.setLineWidth(0.2);
-    doc.line(ptX, plotBottom, ptX, plotBottom + 1.0);
+    doc.line(centerX, plotBottom, centerX, plotBottom + 1.2);
 
-    doc.setFontSize(4.2);
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(148, 163, 184);
-    const dayOnly = item.dia.includes('/') ? item.dia.split('/')[0] : item.dia;
-    doc.text(dayOnly, ptX, plotBottom + 3.2, { align: 'center' });
-  });
+    doc.setFontSize(4.6);
+    doc.setFont('helvetica', item.isFuture ? 'normal' : 'bold');
+    doc.setTextColor(item.isFuture ? 148 : 51, item.isFuture ? 163 : 65, item.isFuture ? 184 : 85);
+    const dayLabel = String(item.diaNum || (idx + 1)).padStart(2, '0');
+    doc.text(dayLabel, centerX, plotBottom + 3.8, { align: 'center' });
 
-  // Desenha linha de Repasse / Retrabalho (vermelha)
-  if (repPoints.length > 1) {
-    doc.setDrawColor(220, 38, 38); // red-600
-    doc.setLineWidth(0.4);
-    for (let i = 0; i < repPoints.length - 1; i++) {
-      doc.line(repPoints[i].x, repPoints[i].y, repPoints[i + 1].x, repPoints[i + 1].y);
+    // CRÍTICO: Se o dia for futuro em relação ao corte do relatório, NÃO plota barras
+    if (item.isFuture) {
+      return;
     }
-  }
-  repPoints.forEach(pt => {
-    doc.setFillColor(239, 68, 68);
-    doc.circle(pt.x, pt.y, 0.45, 'F');
-  });
 
-  // Desenha linha de Produção Líquida (azul)
-  if (prodPoints.length > 1) {
-    doc.setDrawColor(37, 99, 235); // blue-600
-    doc.setLineWidth(0.6);
-    for (let i = 0; i < prodPoints.length - 1; i++) {
-      doc.line(prodPoints[i].x, prodPoints[i].y, prodPoints[i + 1].x, prodPoints[i + 1].y);
+    // Desenho de barras agrupadas: Produção (Vinho) e Repasse (Laranja)
+    const prodHeight = (Math.min(item.producao, yMax) / yMax) * plotHeight;
+    const repHeight = (Math.min(item.repasse, yMax) / yMax) * plotHeight;
+
+    if (item.producao > 0) {
+      const prodX = item.repasse > 0 ? centerX - barW - 0.2 : centerX - barW / 2;
+      doc.setFillColor(136, 19, 55); // burgundy
+      doc.roundedRect(prodX, plotBottom - prodHeight, barW, prodHeight, 0.4, 0.4, 'F');
+
+      // Se atingiu a meta, detalhe no topo
+      if (item.producao >= metaDiaria) {
+        doc.setFillColor(16, 185, 129);
+        doc.rect(prodX, plotBottom - prodHeight, barW, 0.6, 'F');
+      }
     }
-  }
-  prodPoints.forEach(pt => {
-    doc.setFillColor(37, 99, 235);
-    doc.circle(pt.x, pt.y, 0.6, 'F');
-    if (pt.val >= metaDiaria && pt.val > 0) {
-      doc.setDrawColor(52, 211, 153);
-      doc.setLineWidth(0.2);
-      doc.circle(pt.x, pt.y, 0.9, 'S');
+
+    if (item.repasse > 0) {
+      const repX = item.producao > 0 ? centerX + 0.2 : centerX - barW / 2;
+      doc.setFillColor(234, 88, 12); // orange-600
+      doc.roundedRect(repX, plotBottom - repHeight, barW, repHeight, 0.4, 0.4, 'F');
     }
   });
-}
 
-/**
- * Helper interno para desenhar as duas caixas de resumo executivo: CAPRICORNIO e TERCEIROS
- */
-function drawBoletimSummaryPanels(
-  doc: jsPDF,
-  x1: number,
-  x2: number,
-  y: number,
-  w: number,
-  h: number,
-  cap: { dia: number; mes: number; ano: number; shareDia: number },
-  terc: { dia: number; mes: number; ano: number; shareDia: number }
-) {
-  const subCardW = (w - 7.0) / 3;
-  const subCardH = h - 9.5;
-  const subCardY = y + 7.5;
-
-  // ==========================================
-  // PAINEL 1 (ESQUERDA): CAPRICORNIO (OPERAÇÃO PRÓPRIA)
-  // ==========================================
-  doc.setFillColor(15, 23, 42); // slate-900
-  doc.setDrawColor(185, 28, 28); // red-700 borda vermelha destacada
-  doc.setLineWidth(0.6);
-  doc.roundedRect(x1, y, w, h, 1.2, 1.2, 'FD');
-
-  // Header vinho
-  doc.setFillColor(127, 29, 29); // red-900
-  doc.roundedRect(x1 + 0.3, y + 0.3, w - 0.6, 6.0, 1, 1, 'F');
-
-  doc.setFontSize(7.8);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(255, 255, 255);
-  doc.text('🏢 CAPRICORNIO (OPERAÇÃO PRÓPRIA)', x1 + 3.0, y + 4.3);
-
-  // Badge Share
-  doc.setFillColor(153, 27, 27);
-  doc.roundedRect(x1 + w - 28, y + 1.2, 25, 3.6, 0.8, 0.8, 'F');
-  doc.setFontSize(5.5);
-  doc.setTextColor(254, 202, 202);
-  doc.text(`Share Dia: ${cap.shareDia}%`, x1 + w - 15.5, y + 3.7, { align: 'center' });
-
-  // 3 Sub-Cards de Métricas da Capricornio
-  // 1. Volumes do Dia
-  const c1X = x1 + 2.5;
-  doc.setFillColor(9, 14, 26);
-  doc.setDrawColor(30, 41, 59);
-  doc.setLineWidth(0.2);
-  doc.roundedRect(c1X, subCardY, subCardW, subCardH, 0.8, 0.8, 'FD');
-  doc.setFontSize(5.0);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(148, 163, 184);
-  doc.text('VOLUMES DO DIA', c1X + 2.5, subCardY + 4.0);
-  doc.setFontSize(10.5);
-  doc.setTextColor(52, 211, 153); // emerald-400
-  doc.text(`${formatNumberBR(cap.dia)}`, c1X + 2.5, subCardY + 11.0);
-  doc.setFontSize(6.0);
-  doc.text(' sc', c1X + 2.5 + doc.getTextWidth(formatNumberBR(cap.dia)), subCardY + 11.0);
-  doc.setFontSize(4.6);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(100, 116, 139);
-  doc.text(`${cap.shareDia}% da movimentação do dia`, c1X + 2.5, subCardY + 16.0);
-
-  // 2. Volumes do Mês
-  const c2X = c1X + subCardW + 1.0;
-  doc.setFillColor(9, 14, 26);
-  doc.roundedRect(c2X, subCardY, subCardW, subCardH, 0.8, 0.8, 'FD');
-  doc.setFontSize(5.0);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(148, 163, 184);
-  doc.text('VOLUMES DO MÊS', c2X + 2.5, subCardY + 4.0);
-  doc.setFontSize(10.5);
-  doc.setTextColor(56, 189, 248); // sky-400
-  doc.text(`${formatNumberBR(cap.mes)}`, c2X + 2.5, subCardY + 11.0);
-  doc.setFontSize(6.0);
-  doc.text(' sc', c2X + 2.5 + doc.getTextWidth(formatNumberBR(cap.mes)), subCardY + 11.0);
-  doc.setFontSize(4.6);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(100, 116, 139);
-  doc.text('Total acumulado no mês', c2X + 2.5, subCardY + 16.0);
-
-  // 3. Acumulado Ano
-  const c3X = c2X + subCardW + 1.0;
-  doc.setFillColor(9, 14, 26);
-  doc.roundedRect(c3X, subCardY, subCardW, subCardH, 0.8, 0.8, 'FD');
-  doc.setFontSize(5.0);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(148, 163, 184);
-  doc.text('ACUMULADO ANO', c3X + 2.5, subCardY + 4.0);
-  doc.setFontSize(10.5);
-  doc.setTextColor(251, 191, 36); // amber-400
-  doc.text(`${formatNumberBR(cap.ano)}`, c3X + 2.5, subCardY + 11.0);
-  doc.setFontSize(6.0);
-  doc.text(' sc', c3X + 2.5 + doc.getTextWidth(formatNumberBR(cap.ano)), subCardY + 11.0);
-  doc.setFontSize(4.6);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(100, 116, 139);
-  doc.text('Consolidado no ano vigente', c3X + 2.5, subCardY + 16.0);
-
-  // ==========================================
-  // PAINEL 2 (DIREITA): TERCEIROS (PRESTAÇÃO DE SERVIÇOS)
-  // ==========================================
-  doc.setFillColor(15, 23, 42); // slate-900
-  doc.setDrawColor(185, 28, 28); // red-700 borda vermelha destacada
-  doc.setLineWidth(0.6);
-  doc.roundedRect(x2, y, w, h, 1.2, 1.2, 'FD');
-
-  // Header vinho
-  doc.setFillColor(127, 29, 29); // red-900
-  doc.roundedRect(x2 + 0.3, y + 0.3, w - 0.6, 6.0, 1, 1, 'F');
-
-  doc.setFontSize(7.8);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(255, 255, 255);
-  doc.text('🤝 TERCEIROS (PRESTAÇÃO DE SERVIÇOS)', x2 + 3.0, y + 4.3);
-
-  // Badge Share
-  doc.setFillColor(153, 27, 27);
-  doc.roundedRect(x2 + w - 28, y + 1.2, 25, 3.6, 0.8, 0.8, 'F');
-  doc.setFontSize(5.5);
-  doc.setTextColor(254, 202, 202);
-  doc.text(`Share Dia: ${terc.shareDia}%`, x2 + w - 15.5, y + 3.7, { align: 'center' });
-
-  // 3 Sub-Cards de Métricas de Terceiros
-  // 1. Volumes do Dia
-  const t1X = x2 + 2.5;
-  doc.setFillColor(9, 14, 26);
-  doc.setDrawColor(30, 41, 59);
-  doc.setLineWidth(0.2);
-  doc.roundedRect(t1X, subCardY, subCardW, subCardH, 0.8, 0.8, 'FD');
-  doc.setFontSize(5.0);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(148, 163, 184);
-  doc.text('VOLUMES DO DIA', t1X + 2.5, subCardY + 4.0);
-  doc.setFontSize(10.5);
-  doc.setTextColor(192, 132, 252); // purple-400
-  doc.text(`${formatNumberBR(terc.dia)}`, t1X + 2.5, subCardY + 11.0);
-  doc.setFontSize(6.0);
-  doc.text(' sc', t1X + 2.5 + doc.getTextWidth(formatNumberBR(terc.dia)), subCardY + 11.0);
-  doc.setFontSize(4.6);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(100, 116, 139);
-  doc.text(`${terc.shareDia}% da movimentação do dia`, t1X + 2.5, subCardY + 16.0);
-
-  // 2. Volumes do Mês
-  const t2X = t1X + subCardW + 1.0;
-  doc.setFillColor(9, 14, 26);
-  doc.roundedRect(t2X, subCardY, subCardW, subCardH, 0.8, 0.8, 'FD');
-  doc.setFontSize(5.0);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(148, 163, 184);
-  doc.text('VOLUMES DO MÊS', t2X + 2.5, subCardY + 4.0);
-  doc.setFontSize(10.5);
-  doc.setTextColor(56, 189, 248); // sky-400
-  doc.text(`${formatNumberBR(terc.mes)}`, t2X + 2.5, subCardY + 11.0);
-  doc.setFontSize(6.0);
-  doc.text(' sc', t2X + 2.5 + doc.getTextWidth(formatNumberBR(terc.mes)), subCardY + 11.0);
-  doc.setFontSize(4.6);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(100, 116, 139);
-  doc.text('Total prestação no mês', t2X + 2.5, subCardY + 16.0);
-
-  // 3. Acumulado Ano
-  const t3X = t2X + subCardW + 1.0;
-  doc.setFillColor(9, 14, 26);
-  doc.roundedRect(t3X, subCardY, subCardW, subCardH, 0.8, 0.8, 'FD');
-  doc.setFontSize(5.0);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(148, 163, 184);
-  doc.text('ACUMULADO ANO', t3X + 2.5, subCardY + 4.0);
-  doc.setFontSize(10.5);
-  doc.setTextColor(251, 191, 36); // amber-400
-  doc.text(`${formatNumberBR(terc.ano)}`, t3X + 2.5, subCardY + 11.0);
-  doc.setFontSize(6.0);
-  doc.text(' sc', t3X + 2.5 + doc.getTextWidth(formatNumberBR(terc.ano)), subCardY + 11.0);
-  doc.setFontSize(4.6);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(100, 116, 139);
-  doc.text('Consolidado terceiros no ano', t3X + 2.5, subCardY + 16.0);
+  // Linha de base do eixo X
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.3);
+  doc.line(plotLeft, plotBottom, plotRight, plotBottom);
 }
 
 
 
 /**
- * Gera e baixa o PDF oficial do Boletim Diário de Produção Armazém
- * Refletindo com precisão visual os cards da Dashboard, resumos e gráficos
+ * Gera e baixa o PDF oficial do Relatório Diário — Armazém
+ * Diagramação executiva em A4 Paisagem (2 Páginas), tipografia refinada e dados auditáveis
  */
 export const exportBoletimDiarioPDF = ({
   date,
   sectorCards,
+  sectorTableRows,
+  resumoGerencial,
+  stoppages,
   podiumDia,
   podiumSemana,
   semanaPeriodoStr,
@@ -1765,344 +1843,527 @@ export const exportBoletimDiarioPDF = ({
   const now = new Date();
   const emissionDate = now.toLocaleDateString('pt-BR') + ' às ' + now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const dataFormatada = formatDateBR(date);
+  const marginLeft = 7.0;
+  const contentWidth = 283.0;
 
-  // ==========================================
-  // FUNDO GERAL ESCURO EXECUTIVO (SLATE-950)
-  // ==========================================
-  doc.setFillColor(11, 15, 25);
+  const capDia = volumeResumoGeral?.capricornio?.dia ?? volumeProprioDia ?? (totalDia - (terceiros?.volumeDia || 0));
+  const capMes = volumeResumoGeral?.capricornio?.mes ?? (totalMes - (terceiros?.volumeMes || 0));
+  const capAno = volumeResumoGeral?.capricornio?.ano ?? (totalAno - (terceiros?.volumeAno || 0));
+
+  const tercDia = volumeResumoGeral?.terceiros?.dia ?? terceiros?.volumeDia ?? 0;
+  const tercMes = volumeResumoGeral?.terceiros?.mes ?? terceiros?.volumeMes ?? 0;
+  const tercAno = volumeResumoGeral?.terceiros?.ano ?? terceiros?.volumeAno ?? 0;
+
+  const metaReben = rebeneficio?.metaDiaria || 800;
+  const prodReben = resumoGerencial?.rebeneficioProducao ?? rebeneficio?.producao ?? 0;
+  const repReben = rebeneficio?.repasse ?? 0;
+  const taxaRetrabalho = rebeneficio?.taxaRetrabalho ?? 0;
+
+  // =========================================================================
+  // PÁGINA 1: CABEÇALHO, RESUMO GERENCIAL, TABELA 8 SETORES E GRÁFICOS DO DIA
+  // =========================================================================
+  doc.setFillColor(255, 255, 255);
   doc.rect(0, 0, 297, 210, 'F');
 
-  // ==========================================
-  // CABEÇALHO OFICIAL: BANNER VINHO / BURGUNDY
-  // ==========================================
-  const bannerX = 6;
-  const bannerY = 4;
-  const bannerW = 285;
-  const bannerH = 11;
+  // Top Banner Vinho (H: 14mm)
+  const bannerY = 6.0;
+  const bannerH = 14.0;
+  doc.setFillColor(136, 19, 55); // #881337
+  doc.roundedRect(marginLeft, bannerY, contentWidth, bannerH, 1.2, 1.2, 'F');
 
-  doc.setFillColor(92, 20, 29); // #5c141d vinho oficial
-  doc.roundedRect(bannerX, bannerY, bannerW, bannerH, 1.2, 1.2, 'F');
-
-  // Ícone de crescimento / gráfico financeiro no canto esquerdo
-  doc.setFillColor(59, 130, 246); // blue
-  doc.rect(bannerX + 2.5, bannerY + 6.8, 1.2, 2.5, 'F');
-  doc.setFillColor(16, 185, 129); // green
-  doc.rect(bannerX + 4.2, bannerY + 5.2, 1.2, 4.1, 'F');
-  doc.setFillColor(245, 158, 11); // yellow
-  doc.rect(bannerX + 5.9, bannerY + 3.4, 1.2, 5.9, 'F');
-  doc.setFillColor(239, 68, 68); // red
-  doc.rect(bannerX + 7.6, bannerY + 1.8, 1.2, 7.5, 'F');
-
-  // Linha de tendência ascendente dourada
-  doc.setDrawColor(251, 191, 36);
-  doc.setLineWidth(0.4);
-  doc.line(bannerX + 2.5, bannerY + 7.2, bannerX + 4.8, bannerY + 5.5);
-  doc.line(bannerX + 4.8, bannerY + 5.5, bannerX + 6.5, bannerY + 3.8);
-  doc.line(bannerX + 6.5, bannerY + 3.8, bannerX + 8.2, bannerY + 2.0);
-
-  // Título Central
-  doc.setFontSize(12.5);
+  // Título e Subtítulo
+  doc.setFontSize(13.0);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(255, 255, 255);
-  doc.text('RELATÓRIO DIÁRIO — ARMAZÉM', 148.5, bannerY + 7.2, { align: 'center' });
+  doc.text('RELATÓRIO DIÁRIO — ARMAZÉM', marginLeft + 4.5, bannerY + 6.0);
 
-  // Logo da Marca
-  doc.setFontSize(4.0);
+  doc.setFontSize(7.2);
   doc.setFont('helvetica', 'normal');
-  doc.setTextColor(244, 208, 111); // gold
-  doc.text('SPECIALTY RELATIONSHIPS BRAZIL', bannerX + bannerW - 28, bannerY + 3.8, { align: 'right' });
+  doc.setTextColor(255, 228, 230); // rose-100
+  doc.text('Painel Diário de Produção, Movimentação e Desempenho Operacional', marginLeft + 4.5, bannerY + 10.8);
 
-  doc.setFontSize(7.5);
+  // Status Badge e Corte
+  const statusLabel = resumoGerencial?.statusRelatorioLabel || (totalDia > 0 ? 'PARCIAL (EM ANDAMENTO)' : 'SEM APONTAMENTO');
+  const isFechado = statusLabel.includes('FECHADO');
+  const statusPillW = doc.getTextWidth(statusLabel) + 6.0;
+  const statusX = marginLeft + 140.0;
+
+  if (isFechado) {
+    doc.setFillColor(5, 150, 105); // emerald-600
+  } else if (statusLabel.includes('SEM')) {
+    doc.setFillColor(100, 116, 139); // slate-500
+  } else {
+    doc.setFillColor(217, 119, 6); // amber-600
+  }
+  doc.roundedRect(statusX, bannerY + 2.5, statusPillW, 4.2, 0.8, 0.8, 'F');
+  doc.setFontSize(5.8);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(255, 255, 255);
-  doc.text('CAPRICORNIO', bannerX + bannerW - 28, bannerY + 7.0, { align: 'right' });
+  doc.text(statusLabel, statusX + statusPillW / 2, bannerY + 5.4, { align: 'center' });
 
-  doc.setFontSize(5.0);
-  doc.setFont('helvetica', 'italic');
-  doc.setTextColor(244, 208, 111);
-  doc.text('coffees', bannerX + bannerW - 28, bannerY + 9.3, { align: 'right' });
+  doc.setFontSize(5.5);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(255, 228, 230);
+  doc.text(`Corte: ${dataFormatada} às ${resumoGerencial?.corteHorario || '18:00'} | Emissão: ${emissionDate}`, statusX, bannerY + 11.0);
 
-  // Badge da DATA
-  const badgeW = 24;
-  const badgeH = 7.5;
-  const badgeX = bannerX + bannerW - badgeW - 1.8;
-  const badgeY = bannerY + 1.75;
+  // Box Data Ref
+  const dateCardW = 28.0;
+  const dateCardH = 10.6;
+  const dateCardX = marginLeft + contentWidth - dateCardW - 2.5;
   doc.setFillColor(255, 255, 255);
-  doc.roundedRect(badgeX, badgeY, badgeW, badgeH, 1.2, 1.2, 'F');
+  doc.roundedRect(dateCardX, bannerY + 1.7, dateCardW, dateCardH, 0.8, 0.8, 'F');
 
-  doc.setFontSize(4.2);
+  doc.setFontSize(4.6);
   doc.setFont('helvetica', 'bold');
-  doc.setTextColor(153, 27, 27);
-  doc.text('DATA', badgeX + badgeW / 2, badgeY + 2.8, { align: 'center' });
+  doc.setTextColor(136, 19, 55);
+  doc.text('DATA REF.', dateCardX + dateCardW / 2, bannerY + 4.8, { align: 'center' });
 
-  doc.setFontSize(6.8);
-  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.0);
   doc.setTextColor(15, 23, 42);
-  doc.text(dataFormatada, badgeX + badgeW / 2, badgeY + 6.1, { align: 'center' });
+  doc.text(dataFormatada, dateCardX + dateCardW / 2, bannerY + 9.6, { align: 'center' });
 
-  // ==========================================
-  // CARDS DOS 8 SETORES (GRID 4 COLUNAS × 2 LINHAS)
-  // ==========================================
-  const startCardsY = 16.5;
-  const cardW = 69.65; // (285 - 3 * 2.1) / 4
-  const cardH = 22.0;
-  const gapX = 2.1;
-  const gapY = 2.0;
+  // 1. Resumo Gerencial Executivo
+  const sec1Y = bannerY + bannerH + 4.0;
+  doc.setFontSize(8.2);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(136, 19, 55);
+  doc.text('1. RESUMO GERENCIAL EXECUTIVO', marginLeft, sec1Y);
 
-  // Setores padronizados na ordem oficial
-  const sectorsConfig = [
-    // Linha 1
-    { key: 'recebimento', matchKey: 'RECEBIMENTO', label: 'RECEBIMENTO', resp: 'Octávio', accent: [59, 130, 246] },
-    { key: 'rebeneficio_producao', matchKey: 'PRODUÇÃO', label: 'REBENEFÍCIO (PRODUÇÃO)', resp: 'Octávio', accent: [245, 158, 11] },
-    { key: 'rebeneficio_repasse', matchKey: 'REPASSE', label: 'REBENEFÍCIO (REPASSE)', resp: 'Octávio', accent: [239, 68, 68] },
-    { key: 'embalagem_stickers', matchKey: 'STICKERS', label: 'EMBALAGEM (STICKERS/VDP)', resp: '', accent: [168, 85, 247] },
-    // Linha 2
-    { key: 'expedicao_pilha', matchKey: 'PILHA', label: 'EXPEDIÇÃO (PILHA SIMPLES)', resp: '', accent: [16, 185, 129] },
-    { key: 'expedicao_ensaque', matchKey: 'ENSAQUE', label: 'EXPEDIÇÃO (ENSAQUE)', resp: '', accent: [20, 184, 166] },
-    { key: 'expedicao_embarque', matchKey: 'EMBARQUE', label: 'EXPEDIÇÃO (EMBARQUE)', resp: '', accent: [14, 165, 233] },
-    { key: 'embalagem_vacuo', matchKey: 'VÁCUO', label: 'EMBALAGEM (COLETA/VÁCUO)', resp: '', accent: [192, 132, 252] },
+  // 5 KPI Cards
+  const kpiY = sec1Y + 2.2;
+  const kpiH = 15.0;
+  const kpiSpacing = 2.5;
+  const kpiW = (contentWidth - 4 * kpiSpacing) / 5;
+
+  const kpisData = [
+    {
+      title: 'VOLUME TOTAL DO DIA',
+      val: formatNumberBR(totalDia),
+      unit: 'sc',
+      sub: 'Operação Própria + Terceiros',
+      valColor: [15, 23, 42] as [number, number, number],
+    },
+    {
+      title: 'REBENEFÍCIO (PRODUÇÃO)',
+      val: formatNumberBR(prodReben),
+      unit: 'sc',
+      sub: `Meta: ${formatNumberBR(metaReben)} sc (${resumoGerencial?.rebeneficioPercentual !== null && resumoGerencial?.rebeneficioPercentual !== undefined ? resumoGerencial.rebeneficioPercentual + '%' : ' — '})`,
+      valColor: [15, 23, 42] as [number, number, number],
+    },
+    {
+      title: 'TAXA DE RETRABALHO',
+      val: `${taxaRetrabalho}%`,
+      unit: '',
+      sub: `Repasse: ${formatNumberBR(repReben)} sc`,
+      valColor: (taxaRetrabalho > 10 ? [185, 28, 28] : [15, 23, 42]) as [number, number, number],
+    },
+    {
+      title: 'UTILIZAÇÃO DA JORNADA',
+      val: resumoGerencial?.taxaUtilizacaoGeral !== null && resumoGerencial?.taxaUtilizacaoGeral !== undefined ? `${resumoGerencial.taxaUtilizacaoGeral}%` : ' — ',
+      unit: '',
+      sub: `${resumoGerencial?.totalHorasProdFormat || '00:00'} prod. / ${resumoGerencial?.totalHorasSemProdFormat || '00:00'} parada`,
+      valColor: [15, 23, 42] as [number, number, number],
+    },
+    {
+      title: 'ACUMULADO ANUAL',
+      val: formatNumberBR(totalAno),
+      unit: 'sc',
+      sub: `Próprio: ${formatNumberBR(capAno)} | Terc: ${formatNumberBR(tercAno)}`,
+      valColor: [15, 23, 42] as [number, number, number],
+    },
   ];
 
-  sectorsConfig.forEach((cfg, idx) => {
-    const col = idx % 4;
-    const row = Math.floor(idx / 4);
-    const cardX = bannerX + col * (cardW + gapX);
-    const cardY = startCardsY + row * (cardH + gapY);
-
-    const foundCard = Array.isArray(sectorCards)
-      ? sectorCards.find(c => (c.title || '').toUpperCase().includes(cfg.matchKey))
-      : (sectorCards as any)?.[cfg.key];
-
-    const volumeTotal = foundCard?.producaoTotal || 0;
-    const qtddSacaHora = foundCard?.qtddSacaHora || 0;
-    const horasProd = foundCard?.horasComProd || '00:00';
-    const horasImprod = foundCard?.horasSemProd || '00:00';
-    const numTrabalhadores = foundCard?.colaboradores || 0;
-    const taxaUtilizacao = foundCard?.eficiencia || 0;
-    const statusOperacional = foundCard?.statusText || (volumeTotal > 0 ? 'Normal' : 'Sem Movimentação');
-    const observacoes = foundCard?.detalhes || '';
-
-    // Container do card
-    doc.setFillColor(15, 23, 42); // slate-900
-    doc.setDrawColor(30, 41, 59); // slate-800
+  kpisData.forEach((kpi, idx) => {
+    const cardX = marginLeft + idx * (kpiW + kpiSpacing);
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(203, 213, 225);
     doc.setLineWidth(0.3);
-    doc.roundedRect(cardX, cardY, cardW, cardH, 1.2, 1.2, 'FD');
+    doc.roundedRect(cardX, kpiY, kpiW, kpiH, 1.0, 1.0, 'FD');
 
-    // Barra de destaque colorido no topo
-    doc.setFillColor(cfg.accent[0], cfg.accent[1], cfg.accent[2]);
-    doc.rect(cardX + 1.2, cardY, cardW - 2.4, 0.6, 'F');
-
-    // 1. Cabeçalho do Card
-    // Bolinha / Ícone
-    doc.setFillColor(cfg.accent[0], cfg.accent[1], cfg.accent[2]);
-    doc.circle(cardX + 3.0, cardY + 2.5, 0.8, 'F');
-
-    // Título do Setor
-    doc.setFontSize(4.7);
+    // Header do Card
+    doc.setFillColor(248, 250, 252);
+    doc.roundedRect(cardX + 0.2, kpiY + 0.2, kpiW - 0.4, 4.4, 0.8, 0.8, 'F');
+    doc.setFontSize(5.0);
     doc.setFont('helvetica', 'bold');
-    doc.setTextColor(241, 245, 249);
-    doc.text(cfg.label, cardX + 4.8, cardY + 2.8);
+    doc.setTextColor(71, 85, 105);
+    doc.text(kpi.title, cardX + 2.5, kpiY + 3.2);
 
-    // Tag Responsável (ex: Octávio)
-    if (cfg.resp) {
-      const respW = doc.getTextWidth(cfg.resp) + 2.5;
-      const respX = cardX + cardW - respW - 1.5;
-      doc.setFillColor(30, 41, 59);
-      doc.roundedRect(respX, cardY + 1.3, respW, 2.4, 0.6, 0.6, 'F');
-      doc.setFontSize(3.6);
+    // Número Grande
+    doc.setFontSize(14.0);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(kpi.valColor[0], kpi.valColor[1], kpi.valColor[2]);
+    doc.text(kpi.val, cardX + 2.5, kpiY + 9.8);
+
+    if (kpi.unit) {
+      const numW = doc.getTextWidth(kpi.val);
+      doc.setFontSize(6.5);
       doc.setFont('helvetica', 'normal');
-      doc.setTextColor(148, 163, 184);
-      doc.text(cfg.resp, respX + respW / 2, cardY + 3.0, { align: 'center' });
+      doc.setTextColor(100, 116, 139);
+      doc.text(` ${kpi.unit}`, cardX + 2.5 + numW, kpiY + 9.8);
     }
 
-    // 2. Linha Hero: Produção Total + Ritmo Médio
-    const heroY = cardY + 4.2;
-    // Left: Produção Total
-    doc.setFontSize(4.2);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(148, 163, 184);
-    const prodLabel = cfg.key.includes('repasse') ? 'REPASSE TOTAL' : (cfg.key.includes('recebimento') ? 'RECEBIMENTO TOTAL' : 'PRODUÇÃO TOTAL');
-    doc.text(prodLabel, cardX + 2.8, heroY + 2.0);
-
-    doc.setFontSize(8.5);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(255, 255, 255);
-    const prodStr = volumeTotal.toLocaleString('pt-BR');
-    doc.text(prodStr, cardX + 2.8, heroY + 4.6);
-
-    doc.setFontSize(4.2);
+    // Subtítulo do Card
+    doc.setFontSize(4.8);
     doc.setFont('helvetica', 'normal');
-    doc.setTextColor(148, 163, 184);
-    doc.text(' SACAS', cardX + 2.8 + doc.getTextWidth(prodStr), heroY + 4.6);
-
-    // Right: Ritmo Médio
-    doc.setFontSize(4.2);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(148, 163, 184);
-    doc.text('RITMO MÉDIO', cardX + cardW - 3.0, heroY + 2.0, { align: 'right' });
-
-    doc.setFontSize(7.2);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(qtddSacaHora > 0 ? 255 : 100, qtddSacaHora > 0 ? 255 : 116, qtddSacaHora > 0 ? 255 : 139);
-    doc.text((qtddSacaHora > 0 ? qtddSacaHora : 0) + ' sc/h', cardX + cardW - 3.0, heroY + 4.6, { align: 'right' });
-
-    // 3. Indicadores Operacionais (2 Linhas × 2 Colunas)
-    const mColW = (cardW - 4.5) / 2;
-    const mRow1Y = cardY + 10.3;
-    const mRow2Y = cardY + 13.7;
-    const mBoxH = 3.1;
-
-    // Linha 1 - Coluna 1: Horas c/ Prod
-    doc.setFillColor(9, 14, 26);
-    doc.roundedRect(cardX + 1.5, mRow1Y, mColW, mBoxH, 0.6, 0.6, 'F');
-    doc.setFontSize(3.8);
-    doc.setFont('helvetica', 'bold');
     doc.setTextColor(100, 116, 139);
-    doc.text('HORAS C/ PROD.', cardX + 2.5, mRow1Y + 2.1);
-    doc.setFontSize(4.2);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(226, 232, 240);
-    doc.text(horasProd || '00:00', cardX + 1.5 + mColW - 1.2, mRow1Y + 2.1, { align: 'right' });
-
-    // Linha 1 - Coluna 2: Horas s/ Prod
-    doc.setFillColor(9, 14, 26);
-    doc.roundedRect(cardX + 1.5 + mColW + 1.5, mRow1Y, mColW, mBoxH, 0.6, 0.6, 'F');
-    doc.setFontSize(3.8);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(100, 116, 139);
-    doc.text('HORAS S/ PROD.', cardX + 1.5 + mColW + 2.5, mRow1Y + 2.1);
-    doc.setFontSize(4.2);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(226, 232, 240);
-    doc.text(horasImprod || '00:00', cardX + 1.5 + mColW + 1.5 + mColW - 1.2, mRow1Y + 2.1, { align: 'right' });
-
-    // Linha 2 - Coluna 1: Colaboradores
-    doc.setFillColor(9, 14, 26);
-    doc.roundedRect(cardX + 1.5, mRow2Y, mColW, mBoxH, 0.6, 0.6, 'F');
-    doc.setFontSize(3.8);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(100, 116, 139);
-    doc.text('COLABORADORES', cardX + 2.5, mRow2Y + 2.1);
-    doc.setFontSize(4.2);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(226, 232, 240);
-    doc.text(numTrabalhadores + ' colab.', cardX + 1.5 + mColW - 1.2, mRow2Y + 2.1, { align: 'right' });
-
-    // Linha 2 - Coluna 2: Taxa Utilização / Eficiência
-    doc.setFillColor(9, 14, 26);
-    doc.roundedRect(cardX + 1.5 + mColW + 1.5, mRow2Y, mColW, mBoxH, 0.6, 0.6, 'F');
-    doc.setFontSize(3.8);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(100, 116, 139);
-    const taxaLabel = cfg.key.includes('rebeneficio') ? 'EFICIÊNCIA' : 'TAXA UTILIZAÇÃO';
-    doc.text(taxaLabel, cardX + 1.5 + mColW + 2.5, mRow2Y + 2.1);
-    doc.setFontSize(4.2);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(taxaUtilizacao > 0 ? 52 : 100, taxaUtilizacao > 0 ? 211 : 116, taxaUtilizacao > 0 ? 153 : 139);
-    doc.text(taxaUtilizacao.toFixed(0) + '%', cardX + 1.5 + mColW + 1.5 + mColW - 1.2, mRow2Y + 2.1, { align: 'right' });
-
-    // 4. Rodapé do Card: Status Operacional
-    const fY = cardY + 17.5;
-    doc.setFontSize(3.6);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(100, 116, 139);
-    doc.text('STATUS OPERACIONAL', cardX + 2.0, fY + 1.6);
-
-    doc.setFontSize(3.6);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(148, 163, 184);
-    doc.text(statusOperacional, cardX + cardW - 2.0, fY + 1.6, { align: 'right' });
-
-    // Obs embaixo do status se houver
-    doc.setFontSize(3.2);
-    doc.setFont('helvetica', 'italic');
-    doc.setTextColor(71, 85, 105);
-    const obsText = observacoes ? observacoes.slice(0, 38) : 'Sem observações ou paradas no dia';
-    doc.text(obsText, cardX + 2.0, fY + 3.4);
+    doc.text(kpi.sub, cardX + 2.5, kpiY + 13.5);
   });
 
-  // ==========================================
-  // GRÁFICOS LADO A LADO: VOLUME DO DIA & PÓDIO DA SEMANA
-  // ==========================================
-  const chartsY = 64.5;
-  const chartW = 141.25; // (285 - 2.5) / 2
-  const chartH = 34.0;
-  const dayItems = (podiumDia || []).map(p => ({ label: p.name, value: p.volume }));
+  // Box Situacional Textual
+  const sitY = kpiY + kpiH + 2.2;
+  const sitH = 8.5;
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
+  doc.setLineWidth(0.2);
+  doc.roundedRect(marginLeft, sitY, contentWidth, sitH, 0.8, 0.8, 'FD');
+
+  doc.setFontSize(5.4);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(71, 85, 105);
+  doc.text('SITUAÇÃO OPERACIONAL CONSOLIDADA NO DIA:', marginLeft + 2.5, sitY + 3.2);
+
+  doc.setFontSize(6.4);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(30, 41, 59);
+  const textoSit = resumoGerencial?.textoObjetivoSituacao || `Operação consolidada na data de referência com movimentação total de ${formatNumberBR(totalDia)} sc.`;
+  doc.text(textoSit, marginLeft + 2.5, sitY + 6.6);
+
+  // 2. Desempenho por Setor e Atividade Operacional
+  const sec2Y = sitY + sitH + 3.5;
+  doc.setFontSize(8.2);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(136, 19, 55);
+  doc.text('2. DESEMPENHO POR SETOR E ATIVIDADE OPERACIONAL', marginLeft, sec2Y);
+
+  const tableRowsData = sectorTableRows && sectorTableRows.length > 0 ? sectorTableRows : sectorCards.map(c => ({
+    setorNome: c.title,
+    volume: c.producaoTotal,
+    ritmoMedioStr: c.qtddSacaHora > 0 ? `${c.qtddSacaHora} sc/h` : ' — ',
+    horasProdStr: c.horasComProd,
+    horasSemProdStr: c.horasSemProd,
+    colaboradoresStr: c.colaboradores > 0 ? String(c.colaboradores) : ' — ',
+    metricaTipo: c.title.includes('PRODUÇÃO') ? 'Eficiência' : 'Utilização',
+    metricaValorStr: `${c.eficiencia}%`,
+    situacaoOperacional: c.statusText,
+  }));
+
+  const tableBody = tableRowsData.map(r => [
+    r.setorNome,
+    formatNumberBR(r.volume),
+    r.ritmoMedioStr,
+    r.horasProdStr,
+    r.horasSemProdStr,
+    r.colaboradoresStr,
+    `${r.metricaTipo}: ${r.metricaValorStr}`,
+    r.situacaoOperacional,
+  ]);
+
+  const totalColabDia = resumoGerencial?.totalColaboradores ?? sectorCards.reduce((acc, c) => acc + c.colaboradores, 0);
+  const totalHorasProdFormat = resumoGerencial?.totalHorasProdFormat || '00:00';
+  const totalHorasSemProdFormat = resumoGerencial?.totalHorasSemProdFormat || '00:00';
+  const taxaUtilizacaoGeralStr = resumoGerencial?.taxaUtilizacaoGeral !== null && resumoGerencial?.taxaUtilizacaoGeral !== undefined ? `${resumoGerencial.taxaUtilizacaoGeral}%` : ' — ';
+
+  const tableFoot = [
+    [
+      'TOTAL CONSOLIDADO',
+      `${formatNumberBR(totalDia)} sc`,
+      ' — ',
+      totalHorasProdFormat,
+      totalHorasSemProdFormat,
+      totalColabDia > 0 ? String(totalColabDia) : ' — ',
+      `Utilização: ${taxaUtilizacaoGeralStr}`,
+      'Totalização dos apontamentos operacionais do dia',
+    ],
+  ];
+
+  autoTable(doc, {
+    startY: sec2Y + 2.0,
+    margin: { left: marginLeft, right: marginLeft },
+    head: [['SETOR / ATIVIDADE', 'VOLUME (SC)', 'PRODUTIVIDADE', 'HORAS PROD.', 'HORAS PARADA', 'COLAB.', 'INDICADOR', 'SITUAÇÃO OPERACIONAL']],
+    body: tableBody,
+    foot: tableFoot,
+    theme: 'grid',
+    styles: {
+      fontSize: 9.0,
+      textColor: [15, 23, 42],
+      cellPadding: 1.6,
+      lineColor: [226, 232, 240],
+      lineWidth: 0.2,
+      font: 'helvetica',
+    },
+    headStyles: {
+      fillColor: [136, 19, 55],
+      textColor: [255, 255, 255],
+      fontSize: 9.0,
+      fontStyle: 'bold',
+      halign: 'center',
+      cellPadding: 2.0,
+    },
+    alternateRowStyles: {
+      fillColor: [248, 250, 252],
+    },
+    footStyles: {
+      fillColor: [241, 245, 249],
+      textColor: [136, 19, 55],
+      fontSize: 9.0,
+      fontStyle: 'bold',
+      halign: 'center',
+      cellPadding: 2.0,
+    },
+    columnStyles: {
+      0: { cellWidth: 46.0, halign: 'left', fontStyle: 'bold' },
+      1: { cellWidth: 24.0, halign: 'right', fontStyle: 'bold' },
+      2: { cellWidth: 24.0, halign: 'right' },
+      3: { cellWidth: 20.0, halign: 'center' },
+      4: { cellWidth: 20.0, halign: 'center' },
+      5: { cellWidth: 16.0, halign: 'center' },
+      6: { cellWidth: 38.0, halign: 'center', fontStyle: 'bold' },
+      7: { cellWidth: 95.0, halign: 'left' },
+    },
+  });
+
+  // Gráficos de Volume (Dia e Semana)
+  const chartsY = Math.max(136.0, (doc as any).lastAutoTable.finalY + 3.0);
+  const chartsH = Math.min(62.0, 198.0 - chartsY);
+  const chartW = (contentWidth - 3.0) / 2;
+
+  const dayItems = (sectorCards || []).map(c => ({ label: c.title, value: c.producaoTotal }));
   const weekItems = (podiumSemana || []).map(p => ({ label: p.name, value: p.volume }));
-  const repasseSemana = rebeneficio?.repasse || 0;
 
   drawBoletimBarCharts(
     doc,
-    bannerX,
-    bannerX + chartW + 2.5,
+    marginLeft,
+    marginLeft + chartW + 3.0,
     chartsY,
     chartW,
-    chartH,
+    chartsH,
     totalDia,
     dayItems,
     weekItems,
-    repasseSemana
+    repReben,
+    semanaPeriodoStr
   );
 
-  // ==========================================
-  // GRÁFICO HORIZONTAL: REBENEFÍCIO PRODUÇÃO VS REPASSE VS META
-  // ==========================================
-  const lineY = 100.5;
-  const lineH = 40.0;
-  const lineW = 285;
-  const metaDiaria = rebeneficio?.metaDiaria || 800;
+  // =========================================================================
+  // PÁGINA 2: GRÁFICO MENSAL REBENEFÍCIO, TITULARIDADE E OCORRÊNCIAS
+  // =========================================================================
+  doc.addPage('a4', 'landscape');
+  doc.setFillColor(255, 255, 255);
+  doc.rect(0, 0, 297, 210, 'F');
 
-  drawBoletimLineChart(
-    doc,
-    bannerX,
-    lineY,
-    lineW,
-    lineH,
-    monthlyRebeneficio || [],
-    metaDiaria
-  );
+  // Header Banner Página 2 (H: 12mm)
+  const bannerP2H = 12.0;
+  doc.setFillColor(136, 19, 55);
+  doc.roundedRect(marginLeft, bannerY, contentWidth, bannerP2H, 1.2, 1.2, 'F');
 
-  // ==========================================
-  // PAINÉIS DE RESUMO FINAL: CAPRICORNIO E TERCEIROS
-  // ==========================================
-  const summaryY = 142.5;
-  const summaryH = 34.0;
-  const capData = {
-    dia: volumeProprioDia,
-    mes: volumeResumoGeral?.capricornio?.mes || (totalMes - (terceiros?.volumeMes || 0)),
-    ano: volumeResumoGeral?.capricornio?.ano || (totalAno - (terceiros?.volumeAno || 0)),
-    shareDia: totalDia > 0 ? (volumeProprioDia / totalDia) * 100 : 0
-  };
-  const tercData = {
-    dia: terceiros?.volumeDia || 0,
-    mes: volumeResumoGeral?.terceiros?.mes || terceiros?.volumeMes || 0,
-    ano: volumeResumoGeral?.terceiros?.ano || terceiros?.volumeAno || 0,
-    shareDia: totalDia > 0 ? ((terceiros?.volumeDia || 0) / totalDia) * 100 : 0
-  };
+  doc.setFontSize(11.0);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(255, 255, 255);
+  doc.text('RELATÓRIO DIÁRIO — ARMAZÉM | Painel Mensal e Rastreabilidade Operacional', marginLeft + 4.5, bannerY + 5.5);
 
-  drawBoletimSummaryPanels(
-    doc,
-    bannerX,
-    bannerX + chartW + 2.5,
-    summaryY,
-    chartW,
-    summaryH,
-    capData,
-    tercData
-  );
-
-  // ==========================================
-  // RODAPÉ EXECUTIVO
-  // ==========================================
-  doc.setFontSize(4.0);
+  doc.setFontSize(6.8);
   doc.setFont('helvetica', 'normal');
-  doc.setTextColor(100, 116, 139);
-  doc.text(
-    'CAPRI NEXUS • Relatório Diário — Armazém • Gerado eletronicamente em ' + emissionDate + ' • Data Ref: ' + dataFormatada,
-    148.5,
-    180.5,
-    { align: 'center' }
-  );
+  doc.setTextColor(255, 228, 230);
+  doc.text('Evolução Mensal do Rebenefício, Titularidade de Café e Registro de Ocorrências', marginLeft + 4.5, bannerY + 9.5);
+
+  // Badge Página 2
+  const p2BadgeW = 32.0;
+  const p2BadgeX = marginLeft + contentWidth - p2BadgeW - 2.5;
+  doc.setFillColor(255, 255, 255);
+  doc.roundedRect(p2BadgeX, bannerY + 1.8, p2BadgeW, 8.4, 0.8, 0.8, 'F');
+  doc.setFontSize(5.0);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(136, 19, 55);
+  doc.text('PAINEL CONSOLIDADO', p2BadgeX + p2BadgeW / 2, bannerY + 4.8, { align: 'center' });
+  doc.setFontSize(7.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text(dataFormatada, p2BadgeX + p2BadgeW / 2, bannerY + 8.4, { align: 'center' });
+
+  // Gráfico Mensal de Rebenefício (Y: 20.5mm, H: 58mm)
+  const lineChartY = bannerY + bannerP2H + 2.5;
+  const lineChartH = 58.0;
+  drawBoletimLineChart(doc, marginLeft, lineChartY, contentWidth, lineChartH, monthlyRebeneficio || [], metaReben);
+
+  // 3. Consolidação de Titularidade e Prestação de Serviços
+  const sec3Y = lineChartY + lineChartH + 4.0;
+  doc.setFontSize(8.2);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(136, 19, 55);
+  doc.text('3. CONSOLIDAÇÃO DE TITULARIDADE E PRESTAÇÃO DE SERVIÇOS', marginLeft, sec3Y);
+
+  doc.setFontSize(6.2);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(71, 85, 105);
+  doc.text('Discriminação dos volumes de café de operação própria (Capricornio) e de prestação a terceiros', marginLeft, sec3Y + 3.2);
+
+  const shareCapStr = totalDia > 0 ? `${((capDia / totalDia) * 100).toFixed(1)}%` : ' — · sem base de cálculo';
+  const shareTercStr = totalDia > 0 ? `${((tercDia / totalDia) * 100).toFixed(1)}%` : ' — · sem base de cálculo';
+  const shareTotStr = totalDia > 0 ? '100.0%' : ' — · sem base de cálculo';
+
+  const titularidadeBody = [
+    [
+      'Empresa Capricornio (Operação Própria)',
+      `${formatNumberBR(capDia)} sc`,
+      shareCapStr,
+      `${formatNumberBR(capMes)} sc`,
+      `${formatNumberBR(capAno)} sc`,
+    ],
+    [
+      'Terceiros & Parceiros (Prestação de Serviços)',
+      `${formatNumberBR(tercDia)} sc`,
+      shareTercStr,
+      `${formatNumberBR(tercMes)} sc`,
+      `${formatNumberBR(tercAno)} sc`,
+    ],
+  ];
+
+  const titularidadeFoot = [
+    [
+      'TOTAL GERAL CONSOLIDADO',
+      `${formatNumberBR(totalDia)} sc`,
+      shareTotStr,
+      `${formatNumberBR(totalMes)} sc`,
+      `${formatNumberBR(totalAno)} sc`,
+    ],
+  ];
+
+  autoTable(doc, {
+    startY: sec3Y + 4.8,
+    margin: { left: marginLeft, right: marginLeft },
+    head: [['CATEGORIA / TITULARIDADE', 'VOLUME DIA (SC)', 'SHARE DIA (%)', 'VOLUME MÊS (SC)', 'VOLUME ANO (SC)']],
+    body: titularidadeBody,
+    foot: titularidadeFoot,
+    theme: 'grid',
+    styles: {
+      fontSize: 9.0,
+      textColor: [15, 23, 42],
+      cellPadding: 1.8,
+      lineColor: [226, 232, 240],
+      lineWidth: 0.2,
+      font: 'helvetica',
+    },
+    headStyles: {
+      fillColor: [136, 19, 55],
+      textColor: [255, 255, 255],
+      fontSize: 9.0,
+      fontStyle: 'bold',
+      halign: 'center',
+      cellPadding: 2.0,
+    },
+    alternateRowStyles: {
+      fillColor: [248, 250, 252],
+    },
+    footStyles: {
+      fillColor: [241, 245, 249],
+      textColor: [136, 19, 55],
+      fontSize: 9.0,
+      fontStyle: 'bold',
+      halign: 'center',
+      cellPadding: 2.0,
+    },
+    columnStyles: {
+      0: { cellWidth: 95.0, halign: 'left', fontStyle: 'bold' },
+      1: { cellWidth: 45.0, halign: 'right', fontStyle: 'bold' },
+      2: { cellWidth: 45.0, halign: 'center' },
+      3: { cellWidth: 48.0, halign: 'right' },
+      4: { cellWidth: 50.0, halign: 'right', fontStyle: 'bold' },
+    },
+  });
+
+  // 4. Registro de Paradas Operacionais e Ocorrências no Dia
+  const sec4Y = (doc as any).lastAutoTable.finalY + 4.0;
+  doc.setFontSize(8.2);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(136, 19, 55);
+  doc.text('4. REGISTRO DE PARADAS OPERACIONAIS E OCORRÊNCIAS NO DIA', marginLeft, sec4Y);
+
+  if (stoppages && stoppages.length > 0) {
+    const stoppagesBody = stoppages.map(s => [
+      s.setor,
+      s.tempoParado,
+      s.motivo,
+      s.detalhes,
+    ]);
+
+    autoTable(doc, {
+      startY: sec4Y + 2.0,
+      margin: { left: marginLeft, right: marginLeft },
+      head: [['SETOR / ATIVIDADE', 'TEMPO PARADO', 'MOTIVO DA PARADA', 'AÇÕES E DETALHES OPERACIONAIS']],
+      body: stoppagesBody,
+      theme: 'grid',
+      styles: {
+        fontSize: 8.5,
+        textColor: [15, 23, 42],
+        cellPadding: 1.6,
+        lineColor: [226, 232, 240],
+        lineWidth: 0.2,
+      },
+      headStyles: {
+        fillColor: [71, 85, 105],
+        textColor: [255, 255, 255],
+        fontSize: 8.5,
+        fontStyle: 'bold',
+        halign: 'center',
+        cellPadding: 1.8,
+      },
+      columnStyles: {
+        0: { cellWidth: 55.0, halign: 'left', fontStyle: 'bold' },
+        1: { cellWidth: 30.0, halign: 'center' },
+        2: { cellWidth: 65.0, halign: 'left' },
+        3: { cellWidth: 133.0, halign: 'left' },
+      },
+    });
+  } else {
+    // Card Elegante de Nenhuma Ocorrência
+    const noStopY = sec4Y + 2.2;
+    const noStopH = 18.0;
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.3);
+    doc.roundedRect(marginLeft, noStopY, contentWidth, noStopH, 1.0, 1.0, 'FD');
+
+    // Badge Verde
+    doc.setFillColor(236, 253, 245);
+    doc.setDrawColor(167, 243, 208);
+    doc.setLineWidth(0.2);
+    doc.roundedRect(marginLeft + contentWidth / 2 - 40, noStopY + 3.0, 80, 4.4, 0.8, 0.8, 'FD');
+
+    doc.setFontSize(6.2);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(6, 95, 70);
+    doc.text('● NENHUMA INTERRUPÇÃO OPERACIONAL REGISTRADA NO DIA', marginLeft + contentWidth / 2, noStopY + 6.0, { align: 'center' });
+
+    doc.setFontSize(7.2);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(71, 85, 105);
+    doc.text(
+      `A operação do armazém transcorreu normalmente na data de referência (${dataFormatada}), sem apontamento de tempo ocioso ou quebra de máquina nos setores.`,
+      marginLeft + contentWidth / 2,
+      noStopY + 12.5,
+      { align: 'center' }
+    );
+  }
+
+  // =========================================================================
+  // RODAPÉ EXECUTIVO GLOBAL (LOOP EM TODAS AS PÁGINAS)
+  // =========================================================================
+  const totalPages = (doc as any).internal.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p);
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(0.3);
+    doc.line(marginLeft, 201.0, marginLeft + contentWidth, 201.0);
+
+    doc.setFontSize(5.8);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(100, 116, 139);
+    doc.text('CAPRI NEXUS — Armazém Geral | Relatório Diário Oficial', marginLeft, 204.5);
+    doc.text(`Data de Referência: ${dataFormatada} | Emissão: ${emissionDate}`, marginLeft + contentWidth / 2, 204.5, { align: 'center' });
+
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(136, 19, 55);
+    doc.text(`Página ${p} de ${totalPages}`, marginLeft + contentWidth, 204.5, { align: 'right' });
+  }
 
   const fileName = 'Relatorio_Diario_Armazem_' + date + '.pdf';
   doc.save(fileName);
