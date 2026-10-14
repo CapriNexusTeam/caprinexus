@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
+import { ModuleTabs } from '../ModuleTabs';
 import { 
   Users, 
   UserCheck, 
@@ -16,36 +17,47 @@ import {
   CheckCircle2, 
   XCircle, 
   X, 
-  Save, 
   ArrowUp,
   ArrowDown,
-  AlertTriangle
+  AlertTriangle,
+  LayoutDashboard,
+  Eye,
+  Award,
+  ShieldCheck,
+  ChevronRight,
+  Filter,
+  Check,
+  Building2
 } from 'lucide-react';
-import { Collaborator } from '../horasExtras/types';
+import { Collaborator, OvertimeRecord } from '../horasExtras/types';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useData } from '../../context/DataContext';
 import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
 import { hasPermission } from '../../rbac';
+import { CadastroSenhaModal } from './CadastroSenhaModal';
 
 /**
  * Cálculo exato do tempo de permanência ou tempo de empresa (DATEDIF em anos, meses e dias)
+ * Para colaboradores ativos: da admissão até a data atual.
+ * Para colaboradores inativos: da admissão até a data da demissão (congelado!).
  */
 export function calculateTenureDetails(
   startDateStr?: string,
   endDateStr?: string
-): { formatted: string; isValid: boolean; error?: string } {
+): { formatted: string; isValid: boolean; error?: string; totalDays: number } {
   if (!startDateStr) {
     return { 
       formatted: 'Admissão não informada', 
       isValid: false, 
+      totalDays: 0,
       error: 'Informe a data de admissão para realizar o cálculo do tempo de permanência.' 
     };
   }
 
   const [sy, sm, sd] = startDateStr.split('-').map(Number);
   if (!sy || !sm || !sd) {
-    return { formatted: 'Data inválida', isValid: false, error: 'Data de admissão inválida.' };
+    return { formatted: 'Data inválida', isValid: false, totalDays: 0, error: 'Data de admissão inválida.' };
   }
   const startDate = new Date(sy, sm - 1, sd);
 
@@ -53,7 +65,7 @@ export function calculateTenureDetails(
   if (endDateStr) {
     const [ey, em, ed] = endDateStr.split('-').map(Number);
     if (!ey || !em || !ed) {
-      return { formatted: 'Data inválida', isValid: false, error: 'Data de demissão inválida.' };
+      return { formatted: 'Data inválida', isValid: false, totalDays: 0, error: 'Data de demissão inválida.' };
     }
     endDate = new Date(ey, em - 1, ed);
   } else {
@@ -64,9 +76,13 @@ export function calculateTenureDetails(
     return { 
       formatted: 'Data inconsistente', 
       isValid: false, 
+      totalDays: 0,
       error: 'A data de demissão não pode ser anterior à data de admissão.' 
     };
   }
+
+  const diffTime = Math.abs(endDate.getTime() - startDate.getTime());
+  const totalDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
   let years = endDate.getFullYear() - startDate.getFullYear();
   let months = endDate.getMonth() - startDate.getMonth();
@@ -96,7 +112,7 @@ export function calculateTenureDetails(
     formatted = `${parts[0]}, ${parts[1]} e ${parts[2]}`;
   }
 
-  return { formatted, isValid: true };
+  return { formatted, isValid: true, totalDays };
 }
 
 const COMMON_DEMISSAO_MOTIVOS = [
@@ -118,6 +134,9 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
   const canEdit = hasPermission(user, 'cadastro_colaboradores', 'edit');
   const canDelete = hasPermission(user, 'cadastro_colaboradores', 'delete');
 
+  // Sub-abas do Módulo: Dashboard | Colaboradores
+  const [activeSubTab, setActiveSubTab] = useState<'dashboard' | 'colaboradores'>('dashboard');
+
   // Base centralizada de colaboradores no Firestore (horas_extras_colaboradores)
   const {
     data: firestoreColabs,
@@ -128,6 +147,9 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
     orderByField: 'name',
     orderDirection: 'asc'
   });
+
+  // Base de horas extras para verificação de dependência ao excluir colaborador
+  const { data: overtimeRecords } = useFirestoreCollection<OvertimeRecord>('horas_extras');
 
   // Base fallback caso o cadastro ainda esteja vazio
   const fallbackCollaborators = useMemo<Collaborator[]>(() => {
@@ -153,42 +175,92 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
     return fallbackCollaborators;
   }, [firestoreColabs, fallbackCollaborators]);
 
-  // Estados de Filtro e Ordenação
-  const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'TODOS' | 'Ativo' | 'Inativo'>('TODOS');
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
-
-  // Modal State
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingColab, setEditingColab] = useState<Collaborator | null>(null);
-
-  // Form State
-  const [formData, setFormData] = useState({
-    name: '',
-    role: '',
-    department: 'Operações / Armazém',
-    dataAdmissao: new Date().toISOString().split('T')[0],
-    matricula: '',
-    status: 'Ativo' as 'Ativo' | 'Inativo',
-    dataDemissao: '',
-    motivoDemissao: '',
-    observacoesDemissao: '',
-  });
-
-  const [formError, setFormError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  // Alternar ordenação A -> Z / Z -> A
-  const toggleSortDirection = () => {
-    setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
-  };
-
-  // Cálculo dos 3 Indicadores do Topo
+  // Indicadores Principais em Tempo Real
   const totalCount = collaborators.length;
   const activeCount = useMemo(() => collaborators.filter(c => (c.status || 'Ativo') === 'Ativo').length, [collaborators]);
   const inactiveCount = useMemo(() => collaborators.filter(c => c.status === 'Inativo').length, [collaborators]);
 
-  // Filtragem e Ordenação dos colaboradores
+  // Setores Únicos Cadastrados
+  const sectorsSummary = useMemo(() => {
+    const map = new Map<string, { total: number; active: number; inactive: number; members: Collaborator[] }>();
+    
+    collaborators.forEach(c => {
+      const sectorName = (c.department && c.department.trim()) ? c.department.trim() : 'Sem Setor';
+      if (!map.has(sectorName)) {
+        map.set(sectorName, { total: 0, active: 0, inactive: 0, members: [] });
+      }
+      const item = map.get(sectorName)!;
+      item.total += 1;
+      if ((c.status || 'Ativo') === 'Ativo') {
+        item.active += 1;
+      } else {
+        item.inactive += 1;
+      }
+      item.members.push(c);
+    });
+
+    return Array.from(map.entries()).map(([name, data]) => ({
+      name,
+      ...data
+    })).sort((a, b) => {
+      if (a.name === 'Sem Setor') return 1;
+      if (b.name === 'Sem Setor') return -1;
+      return a.name.localeCompare(b.name, 'pt-BR');
+    });
+  }, [collaborators]);
+
+  const sectorsCount = useMemo(() => {
+    // Contagem de setores cadastrados (excluindo 'Sem Setor' ou contabilizando os válidos)
+    return sectorsSummary.filter(s => s.name !== 'Sem Setor').length;
+  }, [sectorsSummary]);
+
+  // Ranking de Colaboradores por Tempo de Casa (Mais antigo -> Mais recente)
+  const [rankingStatusFilter, setRankingStatusFilter] = useState<'Ativo' | 'Inativo' | 'Todos'>('Ativo');
+
+  const tenureRanking = useMemo(() => {
+    const list = collaborators.map(c => {
+      const isAtivo = (c.status || 'Ativo') === 'Ativo';
+      const tenureInfo = calculateTenureDetails(
+        c.dataAdmissao,
+        !isAtivo ? c.dataDemissao : undefined
+      );
+      return {
+        ...c,
+        isAtivo,
+        tenureFormatted: tenureInfo.formatted,
+        totalDays: tenureInfo.totalDays,
+        isValidTenure: tenureInfo.isValid
+      };
+    });
+
+    const filtered = list.filter(item => {
+      if (rankingStatusFilter === 'Todos') return true;
+      if (rankingStatusFilter === 'Ativo') return item.isAtivo;
+      return !item.isAtivo;
+    });
+
+    // Ordenação padrão: Mais antigo de casa -> Mais recente (maior totalDays primeiro)
+    return filtered.sort((a, b) => {
+      if (a.isValidTenure && !b.isValidTenure) return -1;
+      if (!a.isValidTenure && b.isValidTenure) return 1;
+      if (b.totalDays !== a.totalDays) {
+        return b.totalDays - a.totalDays; // Maior tempo de casa primeiro
+      }
+      return (a.name || '').localeCompare(b.name || '', 'pt-BR');
+    });
+  }, [collaborators, rankingStatusFilter]);
+
+  // Estados de Filtro e Ordenação da Tabela
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'TODOS' | 'Ativo' | 'Inativo'>('TODOS');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+
+  // Alternar ordenação por nome usando setas ↑ ↓
+  const toggleSortDirection = () => {
+    setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
+  };
+
+  // Filtragem e Ordenação dos colaboradores para a Tabela
   const displayedCollaborators = useMemo(() => {
     const term = searchTerm.toLowerCase().trim();
 
@@ -217,7 +289,53 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
     });
   }, [collaborators, searchTerm, statusFilter, sortDirection]);
 
-  // Abertura do Modal de Cadastro
+  // Modais
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingColab, setEditingColab] = useState<Collaborator | null>(null);
+  const [viewingColab, setViewingColab] = useState<Collaborator | null>(null);
+  const [viewingSector, setViewingSector] = useState<{ name: string; members: Collaborator[] } | null>(null);
+
+  // Modal de Senha para Ações Críticas (Editar e Excluir)
+  const [senhaModalState, setSenhaModalState] = useState<{
+    isOpen: boolean;
+    acaoNome: string;
+    descricao: string;
+    onSuccess: () => void | Promise<void>;
+  }>({
+    isOpen: false,
+    acaoNome: '',
+    descricao: '',
+    onSuccess: () => {},
+  });
+
+  // Modal de Confirmação de Exclusão
+  const [deleteConfirmState, setDeleteConfirmState] = useState<{
+    isOpen: boolean;
+    colab: Collaborator | null;
+    overtimeCount: number;
+  }>({
+    isOpen: false,
+    colab: null,
+    overtimeCount: 0,
+  });
+
+  // Form State
+  const [formData, setFormData] = useState({
+    name: '',
+    role: '',
+    department: 'Operações / Armazém',
+    dataAdmissao: new Date().toISOString().split('T')[0],
+    matricula: '',
+    status: 'Ativo' as 'Ativo' | 'Inativo',
+    dataDemissao: '',
+    motivoDemissao: '',
+    observacoesDemissao: '',
+  });
+
+  const [formError, setFormError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Abertura do Modal de Cadastro (Novo)
   const handleOpenAdd = () => {
     if (!canCreate) {
       notify.warning({ title: 'Acesso Restrito', message: 'Seu perfil possui permissão apenas de visualização.' });
@@ -239,26 +357,75 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
     setIsModalOpen(true);
   };
 
-  // Abertura do Modal de Edição
-  const handleOpenEdit = (colab: Collaborator) => {
+  // Solicitar Autorização para Editar
+  const requestEditWithPassword = (colab: Collaborator) => {
     if (!canEdit) {
       notify.warning({ title: 'Acesso Restrito', message: 'Seu perfil possui permissão apenas de visualização.' });
       return;
     }
-    setEditingColab(colab);
-    setFormError(null);
-    setFormData({
-      name: colab.name || '',
-      role: colab.role || '',
-      department: colab.department || 'Operações / Armazém',
-      dataAdmissao: colab.dataAdmissao || '',
-      matricula: colab.matricula || '',
-      status: colab.status || 'Ativo',
-      dataDemissao: colab.dataDemissao || '',
-      motivoDemissao: colab.motivoDemissao || '',
-      observacoesDemissao: colab.observacoesDemissao || '',
+
+    setSenhaModalState({
+      isOpen: true,
+      acaoNome: `Editar Cadastro: ${colab.name}`,
+      descricao: `Informe a senha de autorização para liberar a edição dos dados cadastrais de "${colab.name}".`,
+      onSuccess: () => {
+        setEditingColab(colab);
+        setFormError(null);
+        setFormData({
+          name: colab.name || '',
+          role: colab.role || '',
+          department: colab.department || 'Operações / Armazém',
+          dataAdmissao: colab.dataAdmissao || '',
+          matricula: colab.matricula || '',
+          status: colab.status || 'Ativo',
+          dataDemissao: colab.dataDemissao || '',
+          motivoDemissao: colab.motivoDemissao || '',
+          observacoesDemissao: colab.observacoesDemissao || '',
+        });
+        setIsModalOpen(true);
+      }
     });
-    setIsModalOpen(true);
+  };
+
+  // Solicitar Autorização para Excluir
+  const requestDeleteWithPassword = (colab: Collaborator) => {
+    if (!canDelete) {
+      notify.warning({ title: 'Acesso Restrito', message: 'Seu perfil não possui permissão para excluir colaboradores.' });
+      return;
+    }
+
+    setSenhaModalState({
+      isOpen: true,
+      acaoNome: `Excluir Colaborador: ${colab.name}`,
+      descricao: `Informe a senha de autorização para prosseguir com a exclusão de "${colab.name}".`,
+      onSuccess: () => {
+        // Verificar dependências em Horas Extras
+        const linkedCount = (overtimeRecords || []).filter(r => r.colaborador === colab.name).length;
+        setDeleteConfirmState({
+          isOpen: true,
+          colab,
+          overtimeCount: linkedCount
+        });
+      }
+    });
+  };
+
+  // Confirmar Exclusão Definitiva
+  const handleConfirmDelete = async () => {
+    if (!deleteConfirmState.colab) return;
+    const colab = deleteConfirmState.colab;
+
+    try {
+      await firestoreDeleteColab(colab.id);
+      notify.info({ 
+        title: 'Colaborador Removido', 
+        message: `Colaborador "${colab.name}" foi removido com sucesso.` 
+      });
+      setDeleteConfirmState({ isOpen: false, colab: null, overtimeCount: 0 });
+    } catch (err: any) {
+      console.error(err);
+      notify.error({ title: 'Erro ao excluir', message: err.message || 'Falha ao excluir colaborador.' });
+    }
   };
 
   // Submissão do Formulário
@@ -336,24 +503,6 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
     }
   };
 
-  // Exclusão de Colaborador
-  const handleDelete = async (id: string, name: string) => {
-    if (!canDelete) {
-      notify.warning({ title: 'Acesso Restrito', message: 'Seu perfil não possui permissão para excluir colaboradores.' });
-      return;
-    }
-
-    if (window.confirm(`Deseja realmente remover o colaborador "${name}"? Os lançamentos históricos existentes de horas extras serão preservados.`)) {
-      try {
-        await firestoreDeleteColab(id);
-        notify.info({ title: 'Colaborador Removido', message: `Colaborador "${name}" removido com sucesso.` });
-      } catch (err: any) {
-        console.error(err);
-        notify.error({ title: 'Erro', message: 'Falha ao excluir colaborador.' });
-      }
-    }
-  };
-
   // Tempo de permanência dinâmico no formulário
   const previewTenure = useMemo(() => {
     return calculateTenureDetails(
@@ -378,313 +527,564 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
       <ModuleContainer className="relative z-10">
         {/* Banner Padrão Homologado */}
         <ModuleBanner
-          title="Cadastro de Colaboradores"
-          subtitle="Quadro funcional centralizado, controle de ativos, inativos e tempo de permanência."
+          title="Cadastro"
+          subtitle="Quadro funcional centralizado, indicadores, setores, tempo de casa e controle de colaboradores."
           badgeText="GESTÃO DE PESSOAS"
           icon={<Users size={24} />}
           themeColor="indigo"
           backgroundImage="/horas_extras_bg.jpg?v=1"
         />
 
-        <div className="space-y-6">
-          {/* 1. Indicadores do Cadastro (Total, Ativos, Inativos) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {/* Total de Colaboradores */}
-            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-4">
-              <div className="p-3 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
-                <Users size={24} />
+        {/* Sub-abas Oficiais: Dashboard | Colaboradores */}
+        <ModuleTabs
+          tabs={[
+            { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+            { id: 'colaboradores', label: 'Colaboradores', icon: Users, badge: collaborators.length },
+          ]}
+          activeTab={activeSubTab}
+          onChange={(tabId) => setActiveSubTab(tabId as 'dashboard' | 'colaboradores')}
+          themeColor="indigo"
+        />
+
+        {/* ========================================================================= */}
+        {/* ABA 1: DASHBOARD */}
+        {/* ========================================================================= */}
+        {activeSubTab === 'dashboard' && (
+          <div className="space-y-6 animate-fade-in">
+            {/* 2.1 Indicadores Principais em Tempo Real */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* Total Cadastrados */}
+              <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-4">
+                <div className="p-3 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
+                  <Users size={24} />
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+                    Total Cadastrados
+                  </p>
+                  <p className="text-2xl font-black text-slate-900 dark:text-white">
+                    {totalCount}
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
-                  Total de Colaboradores
-                </p>
-                <p className="text-2xl font-black text-slate-900 dark:text-white">
-                  {totalCount}
-                </p>
+
+              {/* Colaboradores Ativos */}
+              <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-4">
+                <div className="p-3 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
+                  <UserCheck size={24} />
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+                    Colaboradores Ativos
+                  </p>
+                  <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+                    {activeCount}
+                  </p>
+                </div>
+              </div>
+
+              {/* Colaboradores Inativos */}
+              <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-4">
+                <div className="p-3 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400">
+                  <UserX size={24} />
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+                    Colaboradores Inativos
+                  </p>
+                  <p className="text-2xl font-black text-rose-600 dark:text-rose-400">
+                    {inactiveCount}
+                  </p>
+                </div>
+              </div>
+
+              {/* Total de Setores Cadastrados */}
+              <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-4">
+                <div className="p-3 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
+                  <Building2 size={24} />
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+                    Setores Ativos
+                  </p>
+                  <p className="text-2xl font-black text-amber-600 dark:text-amber-400">
+                    {sectorsCount}
+                  </p>
+                </div>
               </div>
             </div>
 
-            {/* Ativos */}
-            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-4">
-              <div className="p-3 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
-                <UserCheck size={24} />
-              </div>
-              <div>
-                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
-                  Ativos
-                </p>
-                <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
-                  {activeCount}
-                </p>
-              </div>
-            </div>
-
-            {/* Inativos */}
-            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-4">
-              <div className="p-3 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400">
-                <UserX size={24} />
-              </div>
-              <div>
-                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
-                  Inativos
-                </p>
-                <p className="text-2xl font-black text-rose-600 dark:text-rose-400">
-                  {inactiveCount}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* 2. Barra de Controle: Filtro Situação + Busca + Botão Cadastro de Colaborador */}
-          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
-            <div className="flex flex-1 flex-col sm:flex-row items-center gap-3 w-full">
-              {/* Busca Textual */}
-              <div className="relative w-full sm:w-80">
-                <Search className="absolute left-3 top-2.5 text-slate-400" size={18} />
-                <input
-                  type="text"
-                  placeholder="Buscar por nome, cargo, matrícula..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
+            {/* 3. Colaboradores por Setor (Cards Dinâmicos) */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                    <Building size={16} className="text-indigo-600 dark:text-indigo-400" />
+                    <span>Colaboradores por Setor</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Distribuição dinâmica do quadro funcional por área operacional.
+                  </p>
+                </div>
               </div>
 
-              {/* Filtro por Situação (Todos | Ativos | Inativos) */}
-              <div className="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700 w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={() => setStatusFilter('TODOS')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    statusFilter === 'TODOS'
-                      ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  Todos ({totalCount})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStatusFilter('Ativo')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                    statusFilter === 'Ativo'
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400'
-                  }`}
-                >
-                  <CheckCircle2 size={13} />
-                  <span>Ativos ({activeCount})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStatusFilter('Inativo')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                    statusFilter === 'Inativo'
-                      ? 'bg-rose-600 text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400'
-                  }`}
-                >
-                  <XCircle size={13} />
-                  <span>Inativos ({inactiveCount})</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Botão Oficial: Cadastro de Colaborador */}
-            <button
-              type="button"
-              onClick={handleOpenAdd}
-              className="w-full md:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md shadow-indigo-600/20 transition-all cursor-pointer hover:scale-[1.02] active:scale-95 shrink-0"
-              title="Cadastrar novo colaborador na base central"
-            >
-              <UserPlus size={18} />
-              <span>Cadastro de Colaborador</span>
-            </button>
-          </div>
-
-          {/* 3. Tabela com Ordenação Alfabética A-Z / Z-A */}
-          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 text-[11px] font-black uppercase text-slate-500 dark:text-slate-400 tracking-wider">
-                    {/* Cabeçalho Colaborador com Ordenação Alfabética A-Z / Z-A */}
-                    <th className="py-3.5 px-4 cursor-pointer hover:bg-slate-100/70 dark:hover:bg-slate-800/60 transition-colors select-none" onClick={toggleSortDirection} title="Clique para alternar ordenação A-Z ou Z-A">
-                      <div className="flex items-center gap-2">
-                        <span>Colaborador</span>
-                        <div className="p-1 rounded bg-slate-200 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400">
-                          {sortDirection === 'asc' ? <ArrowUp size={13} /> : <ArrowDown size={13} />}
-                        </div>
-                        <span className="text-[9px] font-mono lowercase text-slate-400">
-                          ({sortDirection === 'asc' ? 'A → Z' : 'Z → A'})
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                {sectorsSummary.map((sec) => (
+                  <div 
+                    key={sec.name}
+                    className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs hover:border-indigo-300 dark:hover:border-indigo-700/60 transition-all flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <span className="text-xs font-black uppercase tracking-wide text-slate-800 dark:text-slate-100 truncate" title={sec.name}>
+                          {sec.name}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300">
+                          {sec.total} {sec.total === 1 ? 'colab.' : 'colabs.'}
                         </span>
                       </div>
-                    </th>
-                    <th className="py-3.5 px-4">Cargo / Função</th>
-                    <th className="py-3.5 px-4">Departamento</th>
-                    <th className="py-3.5 px-4 text-center">Data Admissão</th>
-                    <th className="py-3.5 px-4 text-center">Data Demissão</th>
-                    <th className="py-3.5 px-4 text-center">Tempo de Permanência</th>
-                    <th className="py-3.5 px-4 text-center">Situação</th>
-                    <th className="py-3.5 px-4 text-right">Ações</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-sm">
-                  {displayedCollaborators.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} className="py-12 text-center text-slate-400">
-                        <Users size={36} className="mx-auto mb-2 opacity-40 text-indigo-400" />
-                        <p className="font-semibold text-slate-600 dark:text-slate-300">
-                          Nenhum colaborador encontrado com os filtros atuais.
-                        </p>
-                        <p className="text-xs text-slate-400 mt-1">
-                          {searchTerm ? 'Tente ajustar os termos de busca.' : 'Clique em "Cadastro de Colaborador" para iniciar os registros.'}
-                        </p>
-                      </td>
+
+                      <div className="space-y-1 mb-4 text-xs text-slate-600 dark:text-slate-400">
+                        <div className="flex items-center justify-between">
+                          <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold">
+                            <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                            Ativos:
+                          </span>
+                          <span className="font-bold text-slate-900 dark:text-white">{sec.active}</span>
+                        </div>
+                        {sec.inactive > 0 && (
+                          <div className="flex items-center justify-between">
+                            <span className="flex items-center gap-1.5 text-rose-500 dark:text-rose-400 font-semibold">
+                              <span className="w-2 h-2 rounded-full bg-rose-500"></span>
+                              Inativos:
+                            </span>
+                            <span className="font-bold text-slate-900 dark:text-white">{sec.inactive}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setViewingSector({ name: sec.name, members: sec.members })}
+                      className="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-slate-700 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-400 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Eye size={14} />
+                      <span>Ver Detalhes</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* 2.2 Ranking de Colaboradores com Mais Tempo de Empresa */}
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+              <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-950/30">
+                <div>
+                  <h3 className="text-sm font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                    <Award size={18} className="text-amber-500" />
+                    <span>Colaboradores com Mais Tempo de Empresa</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Ordenação padrão: Mais antigo → Mais recente. O tempo de inativos é congelado na data da demissão.
+                  </p>
+                </div>
+
+                {/* Filtro do Ranking: Ativos (padrão) | Inativos | Todos */}
+                <div className="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700 text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setRankingStatusFilter('Ativo')}
+                    className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 ${
+                      rankingStatusFilter === 'Ativo'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <CheckCircle2 size={13} />
+                    <span>Ativos ({activeCount})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRankingStatusFilter('Inativo')}
+                    className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 ${
+                      rankingStatusFilter === 'Inativo'
+                        ? 'bg-rose-600 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <XCircle size={13} />
+                    <span>Inativos ({inactiveCount})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRankingStatusFilter('Todos')}
+                    className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                      rankingStatusFilter === 'Todos'
+                        ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    Todos ({totalCount})
+                  </button>
+                </div>
+              </div>
+
+              {/* Tabela do Ranking com Divisórias Completas */}
+              <div className="overflow-x-auto max-h-[500px] overflow-y-auto">
+                <table className="w-full text-left border-collapse border-b border-slate-200 dark:border-slate-800">
+                  <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-950 text-[11px] font-black uppercase text-slate-600 dark:text-slate-300 tracking-wider">
+                    <tr className="border-b border-slate-200 dark:border-slate-800 divide-x divide-slate-200 dark:divide-slate-800">
+                      <th className="py-3 px-3 text-center w-14">#</th>
+                      <th className="py-3 px-4">Colaborador</th>
+                      <th className="py-3 px-4">Setor / Departamento</th>
+                      <th className="py-3 px-4 text-center">Data Admissão</th>
+                      <th className="py-3 px-4 text-center">Tempo de Empresa</th>
+                      <th className="py-3 px-4 text-center">Situação</th>
+                      <th className="py-3 px-4 text-center w-24">Detalhes</th>
                     </tr>
-                  ) : (
-                    displayedCollaborators.map((c) => {
-                      const isAtivo = (c.status || 'Ativo') === 'Ativo';
-                      const tenure = calculateTenureDetails(
-                        c.dataAdmissao,
-                        !isAtivo ? c.dataDemissao : undefined
-                      );
-
-                      return (
-                        <tr
-                          key={c.id}
-                          className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors group"
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
+                    {tenureRanking.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="py-10 text-center text-slate-400">
+                          Nenhum colaborador encontrado para este filtro de ranking.
+                        </td>
+                      </tr>
+                    ) : (
+                      tenureRanking.map((colab, idx) => (
+                        <tr 
+                          key={colab.id}
+                          className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors divide-x divide-slate-200 dark:divide-slate-800"
                         >
-                          {/* Colaborador */}
-                          <td className="py-3 px-4 font-bold text-slate-900 dark:text-white">
-                            <div className="flex items-center gap-2.5">
-                              <div className={`w-8 h-8 rounded-full flex items-center justify-center font-black text-xs shrink-0 ${
-                                isAtivo
-                                  ? 'bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300'
-                                  : 'bg-slate-200 dark:bg-slate-800 text-slate-500'
-                              }`}>
-                                {c.name.charAt(0).toUpperCase()}
-                              </div>
-                              <div>
-                                <span className={`block leading-tight ${!isAtivo ? 'text-slate-600 dark:text-slate-300' : ''}`}>
-                                  {c.name}
+                          {/* Posição */}
+                          <td className="py-2.5 px-3 text-center font-black">
+                            {idx === 0 && <span className="inline-block px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 text-[10px]">🥇 1º</span>}
+                            {idx === 1 && <span className="inline-block px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px]">🥈 2º</span>}
+                            {idx === 2 && <span className="inline-block px-1.5 py-0.5 rounded bg-amber-700/10 text-amber-800 dark:text-amber-400 text-[10px]">🥉 3º</span>}
+                            {idx > 2 && <span className="text-slate-400 font-mono">{idx + 1}º</span>}
+                          </td>
+
+                          {/* Nome */}
+                          <td className="py-2.5 px-4 font-bold text-slate-900 dark:text-white">
+                            <div className="flex items-center gap-2">
+                              <span>{colab.name}</span>
+                              {colab.matricula && (
+                                <span className="text-[10px] text-slate-400 font-mono">
+                                  ({colab.matricula})
                                 </span>
-                                {c.matricula && (
-                                  <span className="text-[10px] text-slate-400 font-mono">
-                                    Matrícula: {c.matricula}
-                                  </span>
-                                )}
-                              </div>
+                              )}
                             </div>
                           </td>
 
-                          {/* Cargo / Função */}
-                          <td className="py-3 px-4 text-slate-700 dark:text-slate-300 text-xs">
-                            <div className="flex items-center gap-1.5">
-                              <Briefcase size={14} className="text-slate-400 shrink-0" />
-                              <span>{c.role}</span>
-                            </div>
-                          </td>
-
-                          {/* Departamento */}
-                          <td className="py-3 px-4 text-slate-600 dark:text-slate-400 text-xs">
-                            <div className="flex items-center gap-1.5">
-                              <Building size={14} className="text-slate-400 shrink-0" />
-                              <span>{c.department || 'Geral'}</span>
-                            </div>
+                          {/* Setor */}
+                          <td className="py-2.5 px-4 text-slate-600 dark:text-slate-400">
+                            {colab.department || 'Sem Setor'}
                           </td>
 
                           {/* Data Admissão */}
-                          <td className="py-3 px-4 text-slate-600 dark:text-slate-400 text-xs text-center font-mono">
-                            {c.dataAdmissao ? c.dataAdmissao.split('-').reverse().join('/') : '—'}
+                          <td className="py-2.5 px-4 text-center font-mono text-slate-700 dark:text-slate-300">
+                            {colab.dataAdmissao ? colab.dataAdmissao.split('-').reverse().join('/') : '—'}
                           </td>
 
-                          {/* Data Demissão */}
-                          <td className="py-3 px-4 text-slate-600 dark:text-slate-400 text-xs text-center font-mono">
-                            {c.dataDemissao ? (
-                              <div className="flex flex-col items-center">
-                                <span className="font-bold text-rose-600 dark:text-rose-400">
-                                  {c.dataDemissao.split('-').reverse().join('/')}
-                                </span>
-                                {c.motivoDemissao && (
-                                  <span className="text-[9px] text-slate-400 truncate max-w-[140px]" title={c.motivoDemissao}>
-                                    {c.motivoDemissao}
-                                  </span>
-                                )}
-                              </div>
-                            ) : (
-                              <span className="text-slate-300 dark:text-slate-600">—</span>
+                          {/* Tempo de Empresa */}
+                          <td className="py-2.5 px-4 text-center font-bold text-indigo-600 dark:text-indigo-400">
+                            {colab.tenureFormatted}
+                            {!colab.isAtivo && (
+                              <span className="block text-[10px] text-slate-400 font-normal">
+                                (congelado na demissão)
+                              </span>
                             )}
                           </td>
 
-                          {/* Tempo de Permanência */}
-                          <td className="py-3 px-4 text-center text-xs font-semibold">
-                            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200">
-                              <Clock size={13} className="text-indigo-500 shrink-0" />
-                              <span className="font-medium text-[11px]">{tenure.formatted}</span>
-                            </div>
-                          </td>
-
-                          {/* Situação: Ativo / Inativo */}
-                          <td className="py-3 px-4 text-center">
-                            <span
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                                isAtivo
-                                  ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300/40'
-                                  : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300/40'
-                              }`}
-                            >
-                              {isAtivo ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
-                              {isAtivo ? 'Ativo' : 'Inativo'}
+                          {/* Situação */}
+                          <td className="py-2.5 px-4 text-center">
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              colab.isAtivo
+                                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                            }`}>
+                              {colab.isAtivo ? 'Ativo' : 'Inativo'}
                             </span>
                           </td>
 
-                          {/* Ações */}
-                          <td className="py-3 px-4 text-right">
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => handleOpenEdit(c)}
-                                className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                                title="Editar Cadastro do Colaborador"
-                              >
-                                <Edit3 size={16} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDelete(c.id, c.name)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
-                                title="Excluir Colaborador"
-                              >
-                                <Trash2 size={16} />
-                              </button>
-                            </div>
+                          {/* Ação Ver Cadastro */}
+                          <td className="py-2.5 px-4 text-center">
+                            <button
+                              type="button"
+                              onClick={() => setViewingColab(colab)}
+                              className="p-1 rounded-lg text-indigo-600 hover:bg-indigo-50 dark:hover:bg-slate-800 transition cursor-pointer"
+                              title="Visualizar Detalhes do Colaborador"
+                            >
+                              <Eye size={15} />
+                            </button>
                           </td>
                         </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Rodapé Informativo */}
-            <div className="px-4 py-3 bg-slate-50 dark:bg-slate-950/40 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2">
-              <span>
-                Exibindo <strong>{displayedCollaborators.length}</strong> de <strong>{totalCount}</strong> colaboradores
-              </span>
-              <span className="text-[11px] text-slate-400">
-                Base central sincronizada com os apontamentos de Horas Extras e Gestão
-              </span>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
-        {/* 4. Modal Oficial de Cadastro / Edição: Título Padronizado "Cadastro de Colaborador" */}
+        {/* ========================================================================= */}
+        {/* ABA 2: COLABORADORES (TABELA PADRONIZADA COM GRADE E CABEÇALHO FIXO) */}
+        {/* ========================================================================= */}
+        {activeSubTab === 'colaboradores' && (
+          <div className="space-y-4 animate-fade-in">
+            {/* Barra de Controle: Filtro Situação + Busca + Botão Cadastro de Colaborador */}
+            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
+              <div className="flex flex-1 flex-col sm:flex-row items-center gap-3 w-full">
+                {/* Busca Textual */}
+                <div className="relative w-full sm:w-80">
+                  <Search className="absolute left-3 top-2.5 text-slate-400" size={18} />
+                  <input
+                    type="text"
+                    placeholder="Buscar por nome, cargo, matrícula..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+
+                {/* Filtro por Situação (Todos | Ativos | Inativos) */}
+                <div className="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700 w-full sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter('TODOS')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      statusFilter === 'TODOS'
+                        ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    Todos ({totalCount})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter('Ativo')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                      statusFilter === 'Ativo'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400'
+                    }`}
+                  >
+                    <CheckCircle2 size={13} />
+                    <span>Ativos ({activeCount})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter('Inativo')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                      statusFilter === 'Inativo'
+                        ? 'bg-rose-600 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400'
+                    }`}
+                  >
+                    <XCircle size={13} />
+                    <span>Inativos ({inactiveCount})</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Botão Oficial: Cadastro de Colaborador */}
+              <button
+                type="button"
+                onClick={handleOpenAdd}
+                className="w-full md:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md shadow-indigo-600/20 transition-all cursor-pointer hover:scale-[1.02] active:scale-95 shrink-0"
+                title="Cadastrar novo colaborador na base central"
+              >
+                <UserPlus size={18} />
+                <span>Cadastro de Colaborador</span>
+              </button>
+            </div>
+
+            {/* Tabela Padronizada com Grade Completa e Largura Estável */}
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+              <div className="overflow-x-auto max-h-[560px] overflow-y-auto">
+                <table className="w-full text-left border-collapse table-fixed min-w-[980px]">
+                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider shadow-xs">
+                    <tr className="border-b border-slate-200 dark:border-slate-800 divide-x divide-slate-200 dark:divide-slate-800">
+                      {/* Coluna Colaborador: apenas setas ↑ ↓ */}
+                      <th 
+                        className="py-3 px-4 w-[25%] cursor-pointer hover:bg-slate-200/70 dark:hover:bg-slate-800 transition select-none"
+                        onClick={toggleSortDirection}
+                        title="Alternar ordem alfabética"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span>Colaborador</span>
+                          <div className="flex items-center gap-1">
+                            <ArrowUp size={14} className={sortDirection === 'asc' ? 'text-indigo-600 dark:text-indigo-400 stroke-[3]' : 'text-slate-300 dark:text-slate-600'} />
+                            <ArrowDown size={14} className={sortDirection === 'desc' ? 'text-indigo-600 dark:text-indigo-400 stroke-[3]' : 'text-slate-300 dark:text-slate-600'} />
+                          </div>
+                        </div>
+                      </th>
+                      <th className="py-3 px-4 w-[16%]">Cargo / Função</th>
+                      <th className="py-3 px-4 w-[16%]">Setor / Dep.</th>
+                      <th className="py-3 px-3 text-center w-[11%]">Admissão</th>
+                      <th className="py-3 px-3 text-center w-[11%]">Demissão</th>
+                      <th className="py-3 px-3 text-center w-[13%]">Tempo Empresa</th>
+                      <th className="py-3 px-3 text-center w-[10%]">Situação</th>
+                      <th className="py-3 px-3 text-center w-[8%]">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
+                    {displayedCollaborators.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="py-12 text-center text-slate-400">
+                          <Users size={36} className="mx-auto mb-2 opacity-40 text-indigo-400" />
+                          <p className="font-semibold text-slate-600 dark:text-slate-300">
+                            Nenhum colaborador encontrado com os filtros atuais.
+                          </p>
+                          <p className="text-xs text-slate-400 mt-1">
+                            {searchTerm ? 'Tente ajustar os termos de busca.' : 'Clique em "Cadastro de Colaborador" para registrar.'}
+                          </p>
+                        </td>
+                      </tr>
+                    ) : (
+                      displayedCollaborators.map((c) => {
+                        const isAtivo = (c.status || 'Ativo') === 'Ativo';
+                        const tenure = calculateTenureDetails(
+                          c.dataAdmissao,
+                          !isAtivo ? c.dataDemissao : undefined
+                        );
+
+                        return (
+                          <tr
+                            key={c.id}
+                            className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors divide-x divide-slate-200 dark:divide-slate-800"
+                          >
+                            {/* Colaborador */}
+                            <td className="py-2.5 px-4 font-bold text-slate-900 dark:text-white">
+                              <div className="flex items-center gap-2.5">
+                                <div className={`w-7 h-7 rounded-full flex items-center justify-center font-black text-xs shrink-0 ${
+                                  isAtivo
+                                    ? 'bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300'
+                                    : 'bg-slate-200 dark:bg-slate-800 text-slate-500'
+                                }`}>
+                                  {c.name.charAt(0).toUpperCase()}
+                                </div>
+                                <div className="truncate">
+                                  <button
+                                    type="button"
+                                    onClick={() => setViewingColab(c)}
+                                    className="font-bold text-left hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer truncate block"
+                                    title="Visualizar detalhes do colaborador"
+                                  >
+                                    {c.name}
+                                  </button>
+                                  {c.matricula && (
+                                    <span className="text-[10px] text-slate-400 font-mono block">
+                                      Matrícula: {c.matricula}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+
+                            {/* Cargo / Função */}
+                            <td className="py-2.5 px-4 text-slate-700 dark:text-slate-300 truncate" title={c.role}>
+                              <div className="flex items-center gap-1.5 truncate">
+                                <Briefcase size={13} className="text-slate-400 shrink-0" />
+                                <span className="truncate">{c.role}</span>
+                              </div>
+                            </td>
+
+                            {/* Setor */}
+                            <td className="py-2.5 px-4 text-slate-600 dark:text-slate-400 truncate" title={c.department || 'Sem Setor'}>
+                              <div className="flex items-center gap-1.5 truncate">
+                                <Building size={13} className="text-slate-400 shrink-0" />
+                                <span className="truncate">{c.department || 'Sem Setor'}</span>
+                              </div>
+                            </td>
+
+                            {/* Data Admissão */}
+                            <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 text-center font-mono">
+                              {c.dataAdmissao ? c.dataAdmissao.split('-').reverse().join('/') : '—'}
+                            </td>
+
+                            {/* Data Demissão */}
+                            <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 text-center font-mono">
+                              {c.dataDemissao ? (
+                                <span className="font-bold text-rose-600 dark:text-rose-400" title={c.motivoDemissao || undefined}>
+                                  {c.dataDemissao.split('-').reverse().join('/')}
+                                </span>
+                              ) : (
+                                <span className="text-slate-300 dark:text-slate-600">—</span>
+                              )}
+                            </td>
+
+                            {/* Tempo de Permanência / Empresa */}
+                            <td className="py-2.5 px-3 text-center font-medium">
+                              <span className="text-[11px] text-slate-800 dark:text-slate-200">
+                                {tenure.formatted}
+                              </span>
+                            </td>
+
+                            {/* Situação */}
+                            <td className="py-2.5 px-3 text-center">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  isAtivo
+                                    ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                                    : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                                }`}
+                              >
+                                {isAtivo ? 'Ativo' : 'Inativo'}
+                              </span>
+                            </td>
+
+                            {/* Ações com Proteção por Senha */}
+                            <td className="py-2.5 px-3 text-center">
+                              <div className="flex items-center justify-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => requestEditWithPassword(c)}
+                                  className="p-1 rounded-lg text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                                  title="Editar (Exige Senha)"
+                                >
+                                  <Edit3 size={15} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => requestDeleteWithPassword(c)}
+                                  className="p-1 rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition cursor-pointer"
+                                  title="Excluir (Exige Senha)"
+                                >
+                                  <Trash2 size={15} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Rodapé Informativo */}
+              <div className="px-4 py-3 bg-slate-50 dark:bg-slate-950/40 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  Exibindo <strong>{displayedCollaborators.length}</strong> de <strong>{totalCount}</strong> colaboradores
+                </span>
+                <span className="text-[11px] text-slate-400">
+                  Operações de edição e exclusão protegidas por senha de segurança
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* MODAL 1: FORMULÁRIO DE CADASTRO / EDIÇÃO */}
+        {/* ========================================================================= */}
         {isModalOpen && (
-          <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-in fade-in duration-150">
-            <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col my-auto max-h-[90vh] animate-in zoom-in-95 duration-150 text-slate-900 dark:text-white">
-              {/* Modal Header Padronizado */}
+          <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs animate-fade-in">
+            <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col my-auto max-h-[90vh] text-slate-900 dark:text-white animate-scale-up">
+              {/* Modal Header */}
               <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80 shrink-0">
                 <div className="flex items-center gap-3">
                   <div className="p-2.5 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
@@ -692,7 +1092,7 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                   </div>
                   <div>
                     <h3 className="text-base font-black uppercase tracking-wide">
-                      Cadastro de Colaborador
+                      {editingColab ? 'Editar Colaborador' : 'Cadastro de Colaborador'}
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                       Preencha os dados funcionais e de situação do colaborador.
@@ -702,7 +1102,7 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
                 >
                   <X size={20} />
                 </button>
@@ -732,7 +1132,7 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                   />
                 </div>
 
-                {/* Cargo e Departamento */}
+                {/* Cargo e Setor */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">
@@ -750,11 +1150,11 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
 
                   <div>
                     <label className="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">
-                      Departamento / Setor
+                      Setor / Departamento
                     </label>
                     <input
                       type="text"
-                      placeholder="Ex: Operações Armazém"
+                      placeholder="Ex: Recebimento, Rebenefício, Expedição..."
                       value={formData.department}
                       onChange={(e) => setFormData({ ...formData, department: e.target.value })}
                       className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -828,7 +1228,7 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
 
                 {/* Bloco Condicional de Inativo: Data Demissão, Motivo e Observações */}
                 {formData.status === 'Inativo' && (
-                  <div className="p-4 rounded-xl bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/40 space-y-3.5 animate-in fade-in duration-200">
+                  <div className="p-4 rounded-xl bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/40 space-y-3.5 animate-fade-in">
                     <div className="flex items-center gap-2 text-xs font-bold text-rose-700 dark:text-rose-300 border-b border-rose-200 dark:border-rose-900/40 pb-2">
                       <UserX size={16} />
                       <span>Dados de Desligamento do Colaborador</span>
@@ -848,106 +1248,364 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                       />
                     </div>
 
-                    {/* Motivo da Demissão com Sugestões */}
+                    {/* Motivo da Demissão */}
                     <div>
                       <label className="block text-xs font-bold uppercase text-slate-700 dark:text-slate-300 mb-1">
                         Motivo da Demissão *
                       </label>
-                      <input
-                        type="text"
-                        required={formData.status === 'Inativo'}
-                        placeholder="Ex: Pedido de Demissão, Término de Contrato..."
+                      <select
                         value={formData.motivoDemissao}
                         onChange={(e) => setFormData({ ...formData, motivoDemissao: e.target.value })}
-                        className="w-full px-3.5 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-rose-500"
-                      />
-                      {/* Sugestões rápidas de motivos */}
-                      <div className="flex flex-wrap gap-1.5 mt-2">
-                        {COMMON_DEMISSAO_MOTIVOS.map(mot => (
-                          <button
-                            key={mot}
-                            type="button"
-                            onClick={() => setFormData(prev => ({ ...prev, motivoDemissao: mot }))}
-                            className="px-2 py-0.5 rounded-md text-[10px] bg-rose-100/70 hover:bg-rose-200 dark:bg-rose-900/30 dark:hover:bg-rose-900/50 text-rose-800 dark:text-rose-200 font-medium transition cursor-pointer"
-                          >
-                            {mot}
-                          </button>
+                        className="w-full px-3.5 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-rose-500 mb-2 cursor-pointer"
+                      >
+                        <option value="">Selecione um motivo comum...</option>
+                        {COMMON_DEMISSAO_MOTIVOS.map(m => (
+                          <option key={m} value={m}>{m}</option>
                         ))}
-                      </div>
-                    </div>
-
-                    {/* Observações de Desligamento */}
-                    <div>
-                      <label className="block text-xs font-bold uppercase text-slate-700 dark:text-slate-300 mb-1">
-                        Observações de Desligamento
-                      </label>
-                      <textarea
-                        rows={2}
-                        placeholder="Detalhes adicionais sobre o desligamento ou histórico..."
-                        value={formData.observacoesDemissao}
-                        onChange={(e) => setFormData({ ...formData, observacoesDemissao: e.target.value })}
+                      </select>
+                      <input
+                        type="text"
+                        placeholder="Ou digite outro motivo detalhado..."
+                        value={formData.motivoDemissao}
+                        onChange={(e) => setFormData({ ...formData, motivoDemissao: e.target.value })}
                         className="w-full px-3.5 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-rose-500"
                       />
                     </div>
 
-                    {/* Exibição Automática do Tempo de Permanência */}
-                    <div className="p-3 rounded-lg bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/50 flex items-start gap-2.5">
-                      <Clock size={16} className="text-rose-600 dark:text-rose-400 mt-0.5 shrink-0" />
-                      <div>
-                        <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500 block">
-                          Tempo de Permanência Calculado:
-                        </span>
-                        <span className={`text-xs font-black ${previewTenure.isValid ? 'text-rose-700 dark:text-rose-300' : 'text-amber-600 dark:text-amber-400'}`}>
-                          {previewTenure.formatted}
-                        </span>
-                        {previewTenure.error && (
-                          <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-0.5">
-                            {previewTenure.error}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Tempo de Permanência para Ativos */}
-                {formData.status === 'Ativo' && formData.dataAdmissao && (
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center gap-2.5">
-                    <Clock size={16} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
+                    {/* Observações */}
                     <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500 block">
-                        Tempo de Empresa Atual:
-                      </span>
-                      <span className="text-xs font-black text-indigo-700 dark:text-indigo-300">
-                        {previewTenure.formatted}
-                      </span>
+                      <label className="block text-xs font-bold uppercase text-slate-700 dark:text-slate-300 mb-1">
+                        Observações de Desligamento (Opcional)
+                      </label>
+                      <textarea
+                        rows={2}
+                        placeholder="Anotações internas sobre a rescisão ou histórico..."
+                        value={formData.observacoesDemissao}
+                        onChange={(e) => setFormData({ ...formData, observacoesDemissao: e.target.value })}
+                        className="w-full px-3.5 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-rose-500 resize-none"
+                      />
                     </div>
                   </div>
                 )}
 
-                {/* Ações do Formulário */}
-                <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+                {/* Preview de Tempo de Empresa / Permanência */}
+                <div className="p-3.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900/40 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Clock size={16} className="text-indigo-600 dark:text-indigo-400" />
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                      {formData.status === 'Inativo' ? 'Tempo Total de Permanência:' : 'Tempo de Empresa (Até Hoje):'}
+                    </span>
+                  </div>
+                  <span className="text-xs font-black text-indigo-700 dark:text-indigo-300 font-mono">
+                    {previewTenure.isValid ? previewTenure.formatted : 'Aguardando admissão...'}
+                  </span>
+                </div>
+
+                {/* Botões do Rodapé */}
+                <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
                   <button
                     type="button"
                     onClick={() => setIsModalOpen(false)}
-                    disabled={isSubmitting}
-                    className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-sm font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                    className="px-4 py-2 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold transition cursor-pointer"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-md shadow-indigo-600/20 transition-all cursor-pointer hover:scale-[1.02] active:scale-95"
+                    className="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-600/20 transition cursor-pointer disabled:opacity-50"
                   >
-                    <Save size={18} />
-                    <span>{isSubmitting ? 'Salvando...' : 'Salvar Colaborador'}</span>
+                    {isSubmitting ? 'Salvando...' : editingColab ? 'Atualizar Colaborador' : 'Cadastrar Colaborador'}
                   </button>
                 </div>
               </form>
             </div>
           </div>
         )}
+
+        {/* ========================================================================= */}
+        {/* MODAL 2: DETALHES DO COLABORADOR (VISUALIZAÇÃO RESUMIDA) */}
+        {/* ========================================================================= */}
+        {viewingColab && (
+          <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs animate-fade-in">
+            <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden p-6 text-slate-900 dark:text-white animate-scale-up space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+                <div className="flex items-center gap-3">
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center font-black text-sm ${
+                    (viewingColab.status || 'Ativo') === 'Ativo'
+                      ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400'
+                      : 'bg-rose-100 dark:bg-rose-950 text-rose-600 dark:text-rose-400'
+                  }`}>
+                    {viewingColab.name.charAt(0).toUpperCase()}
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white leading-tight">
+                      {viewingColab.name}
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {viewingColab.role}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setViewingColab(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="space-y-2.5 text-xs">
+                <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
+                  <span className="text-slate-500 dark:text-slate-400">Setor / Departamento:</span>
+                  <span className="font-bold">{viewingColab.department || 'Sem Setor'}</span>
+                </div>
+                {viewingColab.matricula && (
+                  <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
+                    <span className="text-slate-500 dark:text-slate-400">Matrícula:</span>
+                    <span className="font-mono font-bold">{viewingColab.matricula}</span>
+                  </div>
+                )}
+                <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
+                  <span className="text-slate-500 dark:text-slate-400">Data de Admissão:</span>
+                  <span className="font-mono font-bold">
+                    {viewingColab.dataAdmissao ? viewingColab.dataAdmissao.split('-').reverse().join('/') : 'Não informada'}
+                  </span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
+                  <span className="text-slate-500 dark:text-slate-400">Situação:</span>
+                  <span className={`font-bold ${
+                    (viewingColab.status || 'Ativo') === 'Ativo'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }`}>
+                    {(viewingColab.status || 'Ativo') === 'Ativo' ? 'Ativo' : 'Inativo (Desligado)'}
+                  </span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
+                  <span className="text-slate-500 dark:text-slate-400">Tempo de Permanência:</span>
+                  <span className="font-bold text-indigo-600 dark:text-indigo-400">
+                    {calculateTenureDetails(
+                      viewingColab.dataAdmissao,
+                      viewingColab.status === 'Inativo' ? viewingColab.dataDemissao : undefined
+                    ).formatted}
+                  </span>
+                </div>
+
+                {viewingColab.status === 'Inativo' && (
+                  <div className="mt-3 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 space-y-1.5">
+                    <div className="flex justify-between">
+                      <span className="text-rose-700 dark:text-rose-300 font-semibold">Data da Demissão:</span>
+                      <span className="font-mono font-bold text-rose-800 dark:text-rose-200">
+                        {viewingColab.dataDemissao ? viewingColab.dataDemissao.split('-').reverse().join('/') : '—'}
+                      </span>
+                    </div>
+                    {viewingColab.motivoDemissao && (
+                      <div className="flex justify-between">
+                        <span className="text-rose-700 dark:text-rose-300 font-semibold">Motivo:</span>
+                        <span className="font-bold text-rose-800 dark:text-rose-200">{viewingColab.motivoDemissao}</span>
+                      </div>
+                    )}
+                    {viewingColab.observacoesDemissao && (
+                      <div className="pt-1 text-[11px] text-slate-600 dark:text-slate-300 border-t border-rose-200/60 dark:border-rose-900/40">
+                        {viewingColab.observacoesDemissao}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = viewingColab;
+                    setViewingColab(null);
+                    requestEditWithPassword(target);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5"
+                >
+                  <Edit3 size={14} />
+                  <span>Editar Cadastro</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewingColab(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
+                >
+                  Fechar
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* MODAL 3: DETALHES DO SETOR (LISTA DE COLABORADORES DO SETOR) */}
+        {/* ========================================================================= */}
+        {viewingSector && (
+          <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs animate-fade-in">
+            <div className="w-full max-w-xl rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col my-auto max-h-[85vh] text-slate-900 dark:text-white animate-scale-up">
+              <div className="flex items-center justify-between p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80">
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
+                    <Building size={20} />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-black uppercase tracking-wide">
+                      Setor: {viewingSector.name}
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {viewingSector.members.length} {viewingSector.members.length === 1 ? 'colaborador vinculado' : 'colaboradores vinculados'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setViewingSector(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              <div className="p-4 overflow-y-auto space-y-2 flex-1">
+                {viewingSector.members.map((m) => {
+                  const isAtivo = (m.status || 'Ativo') === 'Ativo';
+                  const tenure = calculateTenureDetails(
+                    m.dataAdmissao,
+                    !isAtivo ? m.dataDemissao : undefined
+                  );
+
+                  return (
+                    <div 
+                      key={m.id}
+                      className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 flex items-center justify-between gap-3 hover:bg-slate-100/60 dark:hover:bg-slate-800/40 transition"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ${
+                          isAtivo
+                            ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300'
+                        }`}>
+                          {m.name.charAt(0).toUpperCase()}
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
+                            {m.name}
+                          </p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {m.role} • {tenure.formatted}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          isAtivo
+                            ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                        }`}>
+                          {isAtivo ? 'Ativo' : 'Inativo'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setViewingSector(null);
+                            setViewingColab(m);
+                          }}
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
+                          title="Ver Cadastro Individual"
+                        >
+                          <Eye size={15} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="p-3 border-t border-slate-200 dark:border-slate-800 flex justify-end bg-slate-50/50 dark:bg-slate-950/30">
+                <button
+                  type="button"
+                  onClick={() => setViewingSector(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 transition cursor-pointer"
+                >
+                  Fechar
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* MODAL 4: CONFIRMAÇÃO DE EXCLUSÃO COM VERIFICAÇÃO DE DEPENDÊNCIAS */}
+        {/* ========================================================================= */}
+        {deleteConfirmState.isOpen && deleteConfirmState.colab && (
+          <div className="fixed inset-0 z-[170] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-fade-in">
+            <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 text-slate-900 dark:text-white animate-scale-up space-y-4">
+              <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
+                <div className="p-2.5 rounded-xl bg-rose-100 dark:bg-rose-950/80">
+                  <AlertTriangle size={24} />
+                </div>
+                <div>
+                  <h3 className="text-base font-black uppercase">
+                    Confirmar Exclusão
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Ação irreversível de exclusão do banco de dados.
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Tem certeza que deseja excluir definitivamente o colaborador <strong>"{deleteConfirmState.colab.name}"</strong>?
+              </p>
+
+              {deleteConfirmState.overtimeCount > 0 && (
+                <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs space-y-1">
+                  <p className="font-bold flex items-center gap-1.5">
+                    <ShieldCheck size={14} className="text-amber-600 shrink-0" />
+                    <span>Atenção: Dependência Identificada!</span>
+                  </p>
+                  <p className="text-[11px] leading-relaxed">
+                    Este colaborador possui <strong>{deleteConfirmState.overtimeCount}</strong> lançamento(s) de horas extras vinculados. Para manter a integridade dos relatórios e históricos do sistema, recomendamos alterar a situação do colaborador para <strong>"Inativo"</strong> em vez de excluí-lo.
+                  </p>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setDeleteConfirmState({ isOpen: false, colab: null, overtimeCount: 0 })}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmDelete}
+                  className="px-5 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 active:bg-rose-800 rounded-xl shadow-md shadow-rose-600/20 transition cursor-pointer flex items-center gap-1.5"
+                >
+                  <Trash2 size={14} />
+                  <span>Excluir Definitivamente</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* MODAL 5: MODAL DE SENHA DE AUTORIZAÇÃO */}
+        {/* ========================================================================= */}
+        <CadastroSenhaModal
+          isOpen={senhaModalState.isOpen}
+          onClose={() => setSenhaModalState(prev => ({ ...prev, isOpen: false }))}
+          onSuccess={senhaModalState.onSuccess}
+          acaoNome={senhaModalState.acaoNome}
+          descricao={senhaModalState.descricao}
+        />
       </ModuleContainer>
     </div>
   );

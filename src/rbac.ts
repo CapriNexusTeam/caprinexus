@@ -35,7 +35,7 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
   },
   {
     id: 'cadastro_colaboradores',
-    label: 'Cadastro de Colaboradores',
+    label: 'Cadastro',
     category: 'Gestão',
     description: 'Gestão centralizada do quadro de colaboradores, admissões, status e desligamentos',
     defaultActions: ['view', 'create', 'edit', 'delete']

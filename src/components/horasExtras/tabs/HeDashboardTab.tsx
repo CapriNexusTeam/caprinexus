@@ -1,17 +1,17 @@
 import React, { useMemo } from 'react';
-import { OvertimeRecord, CollaboratorSummary, HeTab, DOCUMENT_CODE } from '../types';
+import { OvertimeRecord, HeTab, DOCUMENT_CODE } from '../types';
 import { formatMinutesToHHMM, calculateMinutes } from '../mockData';
 import { 
   Clock, 
   CheckCircle2, 
   AlertCircle, 
   Users, 
-  TrendingUp, 
-  FileSpreadsheet, 
   ArrowRight,
   ShieldCheck,
-  Percent,
-  Calculator
+  Calculator,
+  CalendarClock,
+  Sparkles,
+  FileSpreadsheet
 } from 'lucide-react';
 
 interface HeDashboardTabProps {
@@ -23,19 +23,6 @@ export const HeDashboardTab: React.FC<HeDashboardTabProps> = ({
   records,
   onNavigateToTab,
 }) => {
-  // Total de Registros
-  const totalRecords = records.length;
-
-  // Pendentes (Validado RH = FALSE)
-  const pendingRecords = useMemo(() => {
-    return records.filter(r => !r.validadoRh);
-  }, [records]);
-
-  // Validados (Validado RH = TRUE)
-  const validatedRecords = useMemo(() => {
-    return records.filter(r => r.validadoRh);
-  }, [records]);
-
   // Helper seguro para obter a duração do registro baseando-se estritamente em horaInicio e horaFim
   const getRecordMinutes = (r: OvertimeRecord): number => {
     if (typeof r.totalHeMinutos === 'number' && r.totalHeMinutos > 0) {
@@ -44,20 +31,15 @@ export const HeDashboardTab: React.FC<HeDashboardTabProps> = ({
     return calculateMinutes(r.horaInicio, r.horaFim);
   };
 
-  // Total Geral de Minutos e Horas
-  const totalAllMinutes = useMemo(() => {
-    return records.reduce((acc, r) => acc + getRecordMinutes(r), 0);
+  // REGRA OFICIAL CA-04: A Dashboard de Horas Extras considera ESTRITAMENTE os registros pendentes de validação
+  const pendingRecords = useMemo(() => {
+    return records.filter(r => !r.validadoRh);
   }, [records]);
 
-  const totalAllHHMM = useMemo(() => {
-    return formatMinutesToHHMM(totalAllMinutes);
-  }, [totalAllMinutes]);
+  // Contagem de pendências
+  const totalPendingCount = pendingRecords.length;
 
-  const totalAllHoursDecimal = useMemo(() => {
-    return (totalAllMinutes / 60).toFixed(1);
-  }, [totalAllMinutes]);
-
-  // Total de Horas Pendentes
+  // Total de Minutos e Horas Pendentes
   const totalPendingMinutes = useMemo(() => {
     return pendingRecords.reduce((acc, r) => acc + getRecordMinutes(r), 0);
   }, [pendingRecords]);
@@ -66,53 +48,59 @@ export const HeDashboardTab: React.FC<HeDashboardTabProps> = ({
     return formatMinutesToHHMM(totalPendingMinutes);
   }, [totalPendingMinutes]);
 
-  // Total de Horas Validadas
-  const totalValidatedMinutes = useMemo(() => {
-    return validatedRecords.reduce((acc, r) => acc + getRecordMinutes(r), 0);
-  }, [validatedRecords]);
+  const totalPendingHoursDecimal = useMemo(() => {
+    return (totalPendingMinutes / 60).toFixed(1);
+  }, [totalPendingMinutes]);
 
-  const totalValidatedHHMM = useMemo(() => {
-    return formatMinutesToHHMM(totalValidatedMinutes);
-  }, [totalValidatedMinutes]);
+  // Colaboradores distintos com pendências
+  const pendingCollaborators = useMemo(() => {
+    return Array.from(new Set(pendingRecords.map(r => r.colaborador.trim()).filter(Boolean)));
+  }, [pendingRecords]);
 
-  // % de Validação
-  const percentualValidacao = useMemo(() => {
-    if (totalRecords === 0) return 0;
-    return Math.round((validatedRecords.length / totalRecords) * 100);
-  }, [totalRecords, validatedRecords.length]);
+  const pendingCollaboratorsCount = pendingCollaborators.length;
 
-  // Média de Horas por Colaborador
-  const uniqueCollaboratorsCount = useMemo(() => {
-    return new Set(records.map(r => r.colaborador.trim()).filter(Boolean)).size;
-  }, [records]);
+  // Média de Horas Pendentes por Colaborador
+  const mediaMinutosPendentes = useMemo(() => {
+    if (pendingCollaboratorsCount === 0) return 0;
+    return Math.round(totalPendingMinutes / pendingCollaboratorsCount);
+  }, [totalPendingMinutes, pendingCollaboratorsCount]);
 
-  const mediaMinutosPorColaborador = useMemo(() => {
-    if (uniqueCollaboratorsCount === 0) return 0;
-    return Math.round(totalAllMinutes / uniqueCollaboratorsCount);
-  }, [totalAllMinutes, uniqueCollaboratorsCount]);
+  const mediaHorasPendentesFormatado = useMemo(() => {
+    return formatMinutesToHHMM(mediaMinutosPendentes);
+  }, [mediaMinutosPendentes]);
 
-  const mediaHorasPorColaboradorFormatado = useMemo(() => {
-    return formatMinutesToHHMM(mediaMinutosPorColaborador);
-  }, [mediaMinutosPorColaborador]);
+  // Apontamento Pendente Mais Antigo e Mais Recente (para priorização do RH)
+  const pendingDateStats = useMemo(() => {
+    if (pendingRecords.length === 0) return { oldest: '—', newest: '—' };
+    const dates = pendingRecords.map(r => r.data).filter(Boolean).sort();
+    const oldest = dates[0] ? dates[0].split('-').reverse().join('/') : '—';
+    const newest = dates[dates.length - 1] ? dates[dates.length - 1].split('-').reverse().join('/') : '—';
+    return { oldest, newest };
+  }, [pendingRecords]);
 
-  // Agrupamento Analítico por Colaborador
-  const collaboratorSummaries = useMemo<CollaboratorSummary[]>(() => {
-    const map = new Map<string, { count: number; pendingCount: number; validatedCount: number; minutes: number }>();
+  // Agrupamento Analítico de Pendências por Colaborador
+  const collaboratorPendingSummaries = useMemo(() => {
+    const map = new Map<string, { count: number; minutes: number }>();
 
-    records.forEach(r => {
+    pendingRecords.forEach(r => {
       const colab = r.colaborador.trim();
       if (!colab) return;
       const rMinutes = getRecordMinutes(r);
-      const current = map.get(colab) || { count: 0, pendingCount: 0, validatedCount: 0, minutes: 0 };
+      const current = map.get(colab) || { count: 0, minutes: 0 };
       map.set(colab, {
         count: current.count + 1,
-        pendingCount: current.pendingCount + (r.validadoRh ? 0 : 1),
-        validatedCount: current.validatedCount + (r.validadoRh ? 1 : 0),
         minutes: current.minutes + rMinutes
       });
     });
 
-    const list: CollaboratorSummary[] = [];
+    const list: Array<{
+      colaborador: string;
+      qtdRegistros: number;
+      totalMinutos: number;
+      totalFormatado: string;
+      mediaPorRegistro: string;
+    }> = [];
+
     map.forEach((val, colab) => {
       const mediaMin = Math.round(val.minutes / (val.count || 1));
       list.push({
@@ -121,239 +109,237 @@ export const HeDashboardTab: React.FC<HeDashboardTabProps> = ({
         totalMinutos: val.minutes,
         totalFormatado: formatMinutesToHHMM(val.minutes),
         mediaPorRegistro: formatMinutesToHHMM(mediaMin),
-        pendingCount: val.pendingCount,
-        validatedCount: val.validatedCount,
       });
     });
 
-    return list.sort((a, b) => {
-      // Prioridade máxima: colaboradores com horas extras pendentes de validação aparecem primeiro
-      const pendDiff = (b.pendingCount || 0) - (a.pendingCount || 0);
-      if (pendDiff !== 0) return pendDiff;
-      return b.totalMinutos - a.totalMinutos;
-    });
+    return list.sort((a, b) => b.totalMinutos - a.totalMinutos);
+  }, [pendingRecords]);
+
+  // Máximo para escala do gráfico de pendências
+  const maxMinutesInChart = useMemo(() => {
+    if (collaboratorPendingSummaries.length === 0) return 60;
+    return Math.max(...collaboratorPendingSummaries.map(s => s.totalMinutos), 60);
+  }, [collaboratorPendingSummaries]);
+
+  // Total Histórico de Registros Validados (preservados)
+  const validatedHistoryCount = useMemo(() => {
+    return records.filter(r => r.validadoRh).length;
   }, [records]);
 
-  // Máximo para escala do gráfico
-  const maxMinutesInChart = useMemo(() => {
-    if (collaboratorSummaries.length === 0) return 60;
-    return Math.max(...collaboratorSummaries.map(s => s.totalMinutos), 60);
-  }, [collaboratorSummaries]);
-
-  if (totalRecords === 0) {
+  // Caso não existam pendências (100% dos registros validados)
+  if (totalPendingCount === 0) {
     return (
-      <div className="py-16 px-6 text-center rounded-2xl bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 shadow-xs animate-reveal-down">
-        <Clock size={44} className="mx-auto text-indigo-500/50 dark:text-indigo-400/50 mb-3" />
-        <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">
-          Nenhum apontamento de horas extras cadastrado no sistema.
-        </h3>
-        <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-1 mb-5">
-          Para visualizar os indicadores analíticos do painel, realize o primeiro apontamento na aba de registros.
-        </p>
-        <button
-          type="button"
-          onClick={() => onNavigateToTab('registro_he')}
-          className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-bold rounded-xl transition-colors inline-flex items-center gap-2 cursor-pointer shadow-xs"
-        >
-          <FileSpreadsheet size={15} />
-          <span>Acessar Registro de Horas Extras</span>
-        </button>
+      <div className="py-16 px-6 text-center rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs animate-fade-in space-y-4">
+        <div className="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto shadow-md shadow-emerald-500/10">
+          <CheckCircle2 size={36} />
+        </div>
+        <div>
+          <h3 className="text-lg font-black text-slate-900 dark:text-white uppercase tracking-wide">
+            Nenhuma Hora Extra Pendente de Validação
+          </h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-1 leading-relaxed">
+            Todos os apontamentos de horas extras estão devidamente homologados e em dia com o setor de Recursos Humanos (RH).
+          </p>
+        </div>
+
+        {validatedHistoryCount > 0 && (
+          <p className="text-[11px] font-semibold text-slate-400 dark:text-slate-500">
+            {validatedHistoryCount} apontamento(s) histórico(s) validados disponíveis para consulta e exportação.
+          </p>
+        )}
+
+        <div className="pt-2">
+          <button
+            type="button"
+            onClick={() => onNavigateToTab('registro_he')}
+            className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-md shadow-indigo-600/20 transition cursor-pointer inline-flex items-center gap-2"
+          >
+            <FileSpreadsheet size={15} />
+            <span>Consultar Histórico de Horas Extras</span>
+          </button>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 animate-reveal-down">
-      {/* Banner de Destaque para Lançamentos Pendentes de Homologação */}
-      {pendingRecords.length > 0 && (
-        <div className="bg-gradient-to-r from-amber-500/15 via-amber-500/10 to-transparent border-l-4 border-l-amber-500 border-y border-r border-amber-500/20 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-amber-500 text-white rounded-lg shadow-xs">
-              <AlertCircle size={20} />
-            </div>
-            <div>
-              <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <span>Lançamentos Pendentes de Homologação</span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500 text-white shadow-xs">
-                  {pendingRecords.length} pendente(s)
-                </span>
-              </h4>
-              <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
-                Existem <strong>{pendingRecords.length} apontamentos</strong> somando <strong>{totalPendingHHMM}</strong> aguardando validação do Recursos Humanos (RH).
-              </p>
-            </div>
+    <div className="space-y-6 animate-fade-in">
+      {/* Banner de Pendências em Destaque */}
+      <div className="bg-gradient-to-r from-amber-500/15 via-amber-500/10 to-transparent border-l-4 border-l-amber-500 border-y border-r border-amber-500/20 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+        <div className="flex items-center gap-3">
+          <div className="p-2.5 bg-amber-500 text-white rounded-xl shadow-xs shrink-0">
+            <AlertCircle size={22} />
           </div>
-
-          <button
-            type="button"
-            onClick={() => onNavigateToTab('registro_he')}
-            className="px-4 py-2 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white text-xs font-bold rounded-lg shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-          >
-            <span>Visualizar e Validar Registros</span>
-            <ArrowRight size={14} />
-          </button>
+          <div>
+            <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <span>Painel de Pendências de Validação (RH)</span>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-white shadow-xs">
+                {totalPendingCount} pendente(s)
+              </span>
+            </h4>
+            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+              Existem <strong>{totalPendingCount} apontamento(s)</strong> somando <strong>{totalPendingHHMM}</strong> aguardando conferência e homologação.
+            </p>
+          </div>
         </div>
-      )}
 
-      {/* 6 KPIs Analíticos Obrigatórios */}
+        <button
+          type="button"
+          onClick={() => onNavigateToTab('registro_he')}
+          className="px-4 py-2 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+        >
+          <span>Visualizar e Validar Registros</span>
+          <ArrowRight size={14} />
+        </button>
+      </div>
+
+      {/* Indicadores Principais Exclusivos de Pendência */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
-        {/* KPI 1: Total de Horas Extras */}
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        {/* KPI 1: Lançamentos Pendentes */}
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Total Horas Extras
+              Lançamentos Pendentes
             </span>
-            <div className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
+            <div className="p-1.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
+              <AlertCircle size={16} />
+            </div>
+          </div>
+          <div className="mt-2.5 flex items-baseline gap-1.5">
+            <span className="text-2xl font-black text-slate-900 dark:text-slate-100">
+              {totalPendingCount}
+            </span>
+            <span className="text-[11px] font-medium text-slate-400">
+              {totalPendingCount === 1 ? 'registro' : 'registros'}
+            </span>
+          </div>
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+            Aguardando aprovação
+          </p>
+        </div>
+
+        {/* KPI 2: Total de Horas Pendentes */}
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Horas Pendentes
+            </span>
+            <div className="p-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
               <Clock size={16} />
             </div>
           </div>
           <div className="mt-2.5 flex items-baseline gap-1.5">
             <span className="text-2xl font-mono font-black text-indigo-950 dark:text-indigo-100">
-              {totalAllHHMM}
+              {totalPendingHHMM}
             </span>
             <span className="text-[11px] font-medium text-slate-400">
-              ({totalAllHoursDecimal}h)
+              ({totalPendingHoursDecimal}h)
             </span>
           </div>
           <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
-            Volume geral acumulado
+            Volume de horas a validar
           </p>
         </div>
 
-        {/* KPI 2: Total de Registros */}
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        {/* KPI 3: Colaboradores com Pendências */}
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Total Registros
+              Colaboradores
             </span>
-            <div className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-              <FileSpreadsheet size={16} />
+            <div className="p-1.5 rounded-xl bg-sky-100 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400">
+              <Users size={16} />
             </div>
           </div>
           <div className="mt-2.5 flex items-baseline gap-1.5">
-            <span className="text-2xl font-extrabold text-slate-900 dark:text-slate-100">
-              {totalRecords}
+            <span className="text-2xl font-black text-slate-900 dark:text-slate-100">
+              {pendingCollaboratorsCount}
             </span>
             <span className="text-[11px] font-medium text-slate-400">
-              lançamentos
+              {pendingCollaboratorsCount === 1 ? 'colaborador' : 'colaboradores'}
             </span>
           </div>
           <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
-            Apontamentos registrados
+            Com apontamento pendente
           </p>
         </div>
 
-        {/* KPI 3: Pendentes */}
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Pendentes RH
-            </span>
-            <div className={`p-1.5 rounded-lg ${pendingRecords.length > 0 ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400' : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400'}`}>
-              <AlertCircle size={16} />
-            </div>
-          </div>
-          <div className="mt-2.5 flex items-baseline gap-1.5">
-            <span className="text-2xl font-extrabold text-slate-900 dark:text-slate-100">
-              {pendingRecords.length}
-            </span>
-            <span className="text-[11px] font-medium text-slate-400">
-              ({totalPendingHHMM})
-            </span>
-          </div>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
-            Aguardando validação
-          </p>
-        </div>
-
-        {/* KPI 4: Validados */}
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Validados RH
-            </span>
-            <div className="p-1.5 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
-              <ShieldCheck size={16} />
-            </div>
-          </div>
-          <div className="mt-2.5 flex items-baseline gap-1.5">
-            <span className="text-2xl font-extrabold text-slate-900 dark:text-slate-100">
-              {validatedRecords.length}
-            </span>
-            <span className="text-[11px] font-medium text-slate-400">
-              ({totalValidatedHHMM})
-            </span>
-          </div>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
-            Conferidos e homologados
-          </p>
-        </div>
-
-        {/* KPI 5: % de Validação */}
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              % Validação
-            </span>
-            <div className="p-1.5 rounded-lg bg-teal-100 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400">
-              <Percent size={16} />
-            </div>
-          </div>
-          <div className="mt-2.5 flex items-baseline gap-1.5">
-            <span className="text-2xl font-extrabold text-slate-900 dark:text-slate-100">
-              {percentualValidacao}%
-            </span>
-            <span className="text-[11px] font-medium text-slate-400">
-              concluído
-            </span>
-          </div>
-          <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden mt-2">
-            <div 
-              className="bg-teal-600 dark:bg-teal-500 h-full rounded-full transition-all duration-500"
-              style={{ width: `${percentualValidacao}%` }}
-            />
-          </div>
-        </div>
-
-        {/* KPI 6: Média por Colaborador */}
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        {/* KPI 4: Média Pendente / Colaborador */}
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Média / Colab.
             </span>
-            <div className="p-1.5 rounded-lg bg-sky-100 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400">
+            <div className="p-1.5 rounded-xl bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400">
               <Calculator size={16} />
             </div>
           </div>
           <div className="mt-2.5 flex items-baseline gap-1.5">
-            <span className="text-2xl font-mono font-extrabold text-slate-900 dark:text-slate-100">
-              {mediaHorasPorColaboradorFormatado}
-            </span>
-            <span className="text-[11px] font-medium text-slate-400">
-              ({uniqueCollaboratorsCount} colab.)
+            <span className="text-2xl font-mono font-black text-purple-900 dark:text-purple-100">
+              {mediaHorasPendentesFormatado}
             </span>
           </div>
           <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
-            Média de horas apontadas
+            Média de horas pendentes
+          </p>
+        </div>
+
+        {/* KPI 5: Apontamento Mais Antigo */}
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Pendente Mais Antigo
+            </span>
+            <div className="p-1.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400">
+              <CalendarClock size={16} />
+            </div>
+          </div>
+          <div className="mt-2.5 flex items-baseline gap-1.5">
+            <span className="text-xl font-mono font-bold text-slate-900 dark:text-slate-100">
+              {pendingDateStats.oldest}
+            </span>
+          </div>
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+            Maior tempo de espera
+          </p>
+        </div>
+
+        {/* KPI 6: Apontamento Mais Recente */}
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Pendente Mais Recente
+            </span>
+            <div className="p-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
+              <Clock size={16} />
+            </div>
+          </div>
+          <div className="mt-2.5 flex items-baseline gap-1.5">
+            <span className="text-xl font-mono font-bold text-slate-900 dark:text-slate-100">
+              {pendingDateStats.newest}
+            </span>
+          </div>
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+            Último registro inserido
           </p>
         </div>
       </div>
 
-      {/* Seção Analítica Principal: Tabela Resumo + Gráfico */}
+      {/* Seção Analítica de Pendências: Tabela + Gráfico Proporcional */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Coluna Esquerda: Tabela Resumo por Colaborador (Sem coluna Ação RH) */}
-        <div className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
+        {/* Tabela de Colaboradores com Pendências */}
+        <div className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  <span>Indicadores por Colaborador</span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold">
-                    {collaboratorSummaries.length} Colaborador(es)
+                  <span>Colaboradores com Horas Extras Pendentes</span>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 font-bold">
+                    {collaboratorPendingSummaries.length} Colaborador(es)
                   </span>
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Consolidação em tempo real dos apontamentos registrados no sistema.
+                  Visualização restrita aos colaboradores com apontamentos aguardando validação do RH.
                 </p>
               </div>
             </div>
@@ -363,14 +349,13 @@ export const HeDashboardTab: React.FC<HeDashboardTabProps> = ({
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase text-[10px]">
                     <th className="py-2.5 px-3">Colaborador</th>
-                    <th className="py-2.5 px-3 text-center">Registros</th>
-                    <th className="py-2.5 px-3 text-center">Status RH</th>
-                    <th className="py-2.5 px-3 text-right">Total HE (h:mm)</th>
+                    <th className="py-2.5 px-3 text-center">Apontamentos</th>
+                    <th className="py-2.5 px-3 text-right">Total Pendente (h:mm)</th>
                     <th className="py-2.5 px-3 text-right">Média / Reg.</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                  {collaboratorSummaries.map((item) => (
+                  {collaboratorPendingSummaries.map((item) => (
                     <tr 
                       key={item.colaborador}
                       className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
@@ -379,22 +364,9 @@ export const HeDashboardTab: React.FC<HeDashboardTabProps> = ({
                         {item.colaborador}
                       </td>
                       <td className="py-2.5 px-3 text-center">
-                        <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-[11px]">
-                          {item.qtdRegistros}
+                        <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 font-bold text-[11px]">
+                          {item.qtdRegistros} pendente(s)
                         </span>
-                      </td>
-                      <td className="py-2.5 px-3 text-center">
-                        {(item.pendingCount || 0) > 0 ? (
-                          <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 font-bold text-[10px] border border-amber-300 dark:border-amber-800/60 inline-flex items-center gap-1">
-                            <AlertCircle size={10} />
-                            <span>{item.pendingCount} pendente(s)</span>
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 font-semibold text-[10px] border border-emerald-200 dark:border-emerald-800/40 inline-flex items-center gap-1">
-                            <ShieldCheck size={10} />
-                            <span>100% Homologado</span>
-                          </span>
-                        )}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-indigo-700 dark:text-indigo-400">
                         {item.totalFormatado}
@@ -407,16 +379,9 @@ export const HeDashboardTab: React.FC<HeDashboardTabProps> = ({
                 </tbody>
                 <tfoot>
                   <tr className="border-t-2 border-slate-300 dark:border-slate-700 font-bold text-slate-900 dark:text-slate-100 bg-slate-50/60 dark:bg-slate-800/40">
-                    <td className="py-2.5 px-3">Total Consolidado:</td>
-                    <td className="py-2.5 px-3 text-center">{totalRecords}</td>
-                    <td className="py-2.5 px-3 text-center">
-                      {pendingRecords.length > 0 ? (
-                        <span className="text-amber-600 dark:text-amber-400 font-bold">{pendingRecords.length} pendentes</span>
-                      ) : (
-                        <span className="text-emerald-600 dark:text-emerald-400 font-bold">100% validado</span>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-indigo-700 dark:text-indigo-400">{totalAllHHMM}</td>
+                    <td className="py-2.5 px-3">Total Pendente:</td>
+                    <td className="py-2.5 px-3 text-center text-amber-600 dark:text-amber-400">{totalPendingCount}</td>
+                    <td className="py-2.5 px-3 text-right font-mono text-indigo-700 dark:text-indigo-400">{totalPendingHHMM}</td>
                     <td className="py-2.5 px-3 text-right font-mono text-slate-500 dark:text-slate-400">—</td>
                   </tr>
                 </tfoot>
@@ -426,35 +391,35 @@ export const HeDashboardTab: React.FC<HeDashboardTabProps> = ({
 
           <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
             <span className="text-slate-500 dark:text-slate-400">
-              Pendentes de validação: <strong>{pendingRecords.length}</strong>
+              Registros históricos validados preservados na aba Registros: <strong>{validatedHistoryCount}</strong>
             </span>
             <button
               type="button"
               onClick={() => onNavigateToTab('registro_he')}
               className="text-indigo-600 dark:text-indigo-400 font-bold hover:underline inline-flex items-center gap-1 cursor-pointer"
             >
-              <span>Ir para Tabela de Registros</span>
+              <span>Validar na Tabela de Registros</span>
               <ArrowRight size={13} />
             </button>
           </div>
         </div>
 
-        {/* Coluna Direita: Gráfico de Distribuição por Colaborador */}
-        <div className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
+        {/* Gráfico de Barras Proporcionais de Horas Pendentes */}
+        <div className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  <span>Distribuição de Horas por Colaborador</span>
+                  <span>Horas Pendentes por Colaborador</span>
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Volume proporcional de horas extras acumuladas.
+                  Proporção de horas aguardando homologação do RH.
                 </p>
               </div>
             </div>
 
             <div className="space-y-3.5 my-2">
-              {collaboratorSummaries.map((item) => {
+              {collaboratorPendingSummaries.map((item) => {
                 const percentage = Math.min(100, Math.round((item.totalMinutos / maxMinutesInChart) * 100));
                 const hoursDec = (item.totalMinutos / 60).toFixed(1);
                 return (
@@ -467,15 +432,15 @@ export const HeDashboardTab: React.FC<HeDashboardTabProps> = ({
                         <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                           {hoursDec}h
                         </span>
-                        <span className="font-mono font-bold text-indigo-700 dark:text-indigo-400">
+                        <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
                           {item.totalFormatado}
                         </span>
                       </div>
                     </div>
                     <div className="w-full bg-slate-100 dark:bg-slate-800 h-2.5 rounded-full overflow-hidden">
                       <div 
-                        className="bg-indigo-600 dark:bg-indigo-500 h-full rounded-full transition-all duration-500"
-                        style={{ width: `${Math.max(percentage, 6)}%` }}
+                        className="bg-amber-500 dark:bg-amber-400 h-full rounded-full transition-all duration-500"
+                        style={{ width: `${Math.max(percentage, 8)}%` }}
                       />
                     </div>
                   </div>
@@ -484,10 +449,10 @@ export const HeDashboardTab: React.FC<HeDashboardTabProps> = ({
             </div>
           </div>
 
-          <div className="mt-4 p-3 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200 dark:border-slate-700/60 text-[11px] text-slate-600 dark:text-slate-400 flex items-center gap-2">
+          <div className="mt-4 p-3 bg-amber-50/50 dark:bg-amber-950/30 rounded-xl border border-amber-200/60 dark:border-amber-900/40 text-[11px] text-amber-800 dark:text-amber-300 flex items-center gap-2">
             <span className="text-base">📌</span>
-            <span className="italic font-medium">
-              Para validar horas extras, acesse a aba <strong>Registro de Horas Extras</strong>, selecione os registros e clique em "Validar pelo RH".
+            <span className="font-medium">
+              Ao validar um lançamento, ele é automaticamente retirado dos cálculos de pendência e arquivado no histórico da aba <strong>Registro de Horas Extras</strong>.
             </span>
           </div>
         </div>

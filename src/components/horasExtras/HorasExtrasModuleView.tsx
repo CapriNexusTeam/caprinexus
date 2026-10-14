@@ -7,7 +7,8 @@ import { useNotify } from '../../context/NotificationContext';
 import { 
   Clock, 
   LayoutDashboard, 
-  TableProperties 
+  TableProperties,
+  Plus
 } from 'lucide-react';
 import { HeTab, Collaborator, OvertimeRecord, DOCUMENT_CODE, DOCUMENT_REV, isRhUser } from './types';
 import { 
@@ -17,6 +18,7 @@ import {
 } from './mockData';
 import { HeDashboardTab } from './tabs/HeDashboardTab';
 import { HeRegistroTab } from './tabs/HeRegistroTab';
+import { HeLancamentoModal } from './components/HeLancamentoModal';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { notificationEngine } from '../../services/notificationEngine';
@@ -29,6 +31,9 @@ export const HorasExtrasModuleView: React.FC = () => {
 
   // Sub-aba ativa (Inicia sempre na primeira aba padrão 'dashboard')
   const [activeTab, setActiveTab] = useState<HeTab>('dashboard');
+
+  // Modal Unificado de Novo Lançamento de Hora Extra acionado pelo Botão Flutuante (+)
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
   // Expurgar qualquer preferência legada de sub-aba
   useEffect(() => {
@@ -327,11 +332,34 @@ export const HorasExtrasModuleView: React.FC = () => {
               onBatchValidate={handleBatchValidate}
               onBatchDelete={handleBatchDelete}
               onBatchDateChange={handleBatchDateChange}
+              onOpenCreateModal={() => setIsCreateModalOpen(true)}
               showToast={showToast}
             />
           )}
         </div>
       </ModuleContainer>
+
+      {/* Botão de Ação Rápida Flutuante (+) Contextual e Padronizado (Dashboard e Registros) */}
+      <div className="fixed bottom-24 sm:bottom-8 right-5 sm:right-7 z-50 flex flex-col items-end gap-2 print:hidden">
+        <button
+          type="button"
+          onClick={() => setIsCreateModalOpen(true)}
+          aria-label="Novo Lançamento de Hora Extra"
+          className="w-14 h-14 rounded-full flex items-center justify-center shadow-2xl transition-all duration-300 active:scale-90 cursor-pointer text-white ring-4 ring-indigo-300 dark:ring-indigo-900 bg-indigo-600 hover:bg-indigo-700 hover:scale-105 z-50 shadow-indigo-600/40"
+          title="Novo Lançamento de Hora Extra"
+        >
+          <Plus size={26} className="stroke-[2.5]" />
+        </button>
+      </div>
+
+      {/* Modal Unificado de Novo Lançamento de Hora Extra */}
+      <HeLancamentoModal
+        isOpen={isCreateModalOpen}
+        onClose={() => setIsCreateModalOpen(false)}
+        onSave={handleAddRecord}
+        collaborators={effectiveCollaborators}
+        existingRecords={records}
+      />
     </div>
   );
 };

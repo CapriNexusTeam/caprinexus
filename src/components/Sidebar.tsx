@@ -346,7 +346,7 @@ export interface MenuItemConfig {
 export const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
   // Gestão
   { view: 'absenteismo', label: 'Absenteísmo e RH', icon: <Users size={18} />, group: 'gestao' },
-  { view: 'cadastro_colaboradores', label: 'Cadastro de Colaboradores', icon: <UserCheck size={18} />, group: 'gestao' },
+  { view: 'cadastro_colaboradores', label: 'Cadastro', icon: <UserCheck size={18} />, group: 'gestao' },
   { view: 'horas_extras', label: 'Horas Extras', icon: <Clock size={18} />, group: 'gestao' },
   { view: 'nuvem_ideias', label: 'Nuvem de Ideias', icon: <Lightbulb size={18} />, group: 'gestao' },
 
