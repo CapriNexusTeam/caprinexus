@@ -135,6 +135,57 @@ export interface EquipeDisponivelDia {
   atualizadoPor?: string;
 }
 
+// --- TIPAGENS DE SUGESTÕES E AUDITORIA DO REGISTRO OPERACIONAL ---
+
+export type WarehouseSugestaoStatus = 'Pendente' | 'Aprovada' | 'Implementada' | 'Rejeitada' | 'PENDENTE' | 'APROVADA' | 'IMPLEMENTADA' | 'REJEITADA';
+
+export interface WarehouseSugestao {
+  id: string;
+  titulo: string;
+  descricao: string;
+  setor: 'RECEBIMENTO' | 'REBENEFÍCIO' | 'EXPEDIÇÃO' | 'EMBALAGEM' | 'MANUTENÇÃO' | 'GERAL' | string;
+  autor?: string;
+  autorNome?: string;
+  autorEmail?: string;
+  status: WarehouseSugestaoStatus;
+  data?: string; // YYYY-MM-DD
+  hora?: string; // HH:mm
+  dataHoraIso?: string;
+  votos?: number;
+  votosUsuarios?: string[];
+  respostaAdmin?: string;
+  respondidoPor?: string;
+  respondidoEm?: string;
+  criadoEm?: string;
+  atualizadoEm?: string;
+  atualizadoPor?: string;
+}
+
+export type WarehouseLogAcao = 
+  | 'CRIACAO' 
+  | 'EDICAO' 
+  | 'EXCLUSAO' 
+  | 'IMPORTACAO' 
+  | 'EXPORTACAO' 
+  | 'FECHAMENTO' 
+  | 'SEGURANCA' 
+  | 'SUGESTAO';
+
+export interface WarehouseLog {
+  id: string;
+  dataHora?: string;  // ISO
+  timestamp?: string; // ISO
+  data?: string;      // YYYY-MM-DD
+  hora?: string;      // HH:mm
+  usuario: string;
+  acao: WarehouseLogAcao;
+  titulo: string;
+  detalhes?: string;
+  entidade?: string;
+  entidadeId?: string;
+  registroId?: string;
+}
+
 
 export interface EnergyConsumption {
   id: string;

@@ -102,7 +102,8 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Flame,
-  Truck
+  Truck,
+  CalendarCheck
 } from 'lucide-react';
 
 // Multi-interval Time Calculator interface
@@ -3559,6 +3560,7 @@ interface WarehouseDailyEntryTabProps {
   glpRecords?: GlpExchangeRecord[];
   glpEquipments?: GlpEquipmentInfo[];
   patrimonioAssets?: AssetRecord[];
+  onOpenFechamentoModal?: () => void;
 }
 
 export const WarehouseDailyEntryTab: React.FC<WarehouseDailyEntryTabProps> = ({
@@ -3578,6 +3580,7 @@ export const WarehouseDailyEntryTab: React.FC<WarehouseDailyEntryTabProps> = ({
   glpRecords = [],
   glpEquipments = [],
   patrimonioAssets = [],
+  onOpenFechamentoModal,
 }) => {
   // Controle de Equipe Disponível no Dia (Headcount Único, H.H Disponível vs Utilizado)
   const [equipeDia, setEquipeDia] = useState<EquipeDisponivelDia>(() => carregarEquipeDia(selectedDate));
@@ -4854,6 +4857,19 @@ export const WarehouseDailyEntryTab: React.FC<WarehouseDailyEntryTabProps> = ({
                 <Database size={13} />
                 <span>Backup & Restauração</span>
               </button>
+
+              {/* Fechamento Diário Executivo em 1 Clique (WhatsApp / PDF / Excel) */}
+              {onOpenFechamentoModal && (
+                <button
+                  type="button"
+                  onClick={onOpenFechamentoModal}
+                  className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 active:bg-teal-800 text-white font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-sm shrink-0 border border-teal-500"
+                  title="Abrir Fechamento Diário Executivo em 1 Clique (WhatsApp / PDF / Excel)"
+                >
+                  <CalendarCheck size={13} />
+                  <span>Fechamento Diário</span>
+                </button>
+              )}
             </div>
           </div>
 

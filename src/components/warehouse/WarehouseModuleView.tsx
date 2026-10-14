@@ -1,8 +1,8 @@
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import { ModuleTabNav, TabItem, resetModuleScroll } from '../ModuleTabNav';
-import React, { useState, useEffect, useRef } from 'react';
-import { ProductionEntry } from '../../types';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { ProductionEntry, WarehouseSugestao, WarehouseLog, WarehouseLogAcao } from '../../types';
 import * as firebaseService from '../../services/firebaseService';
 import { 
   loadStoredProductionEntries, 
@@ -14,7 +14,11 @@ import { WarehouseDashboardTab } from './WarehouseDashboardTab';
 import { WarehouseResumoZeroTab } from './WarehouseResumoZeroTab';
 import { WarehouseReportsTab } from './WarehouseReportsTab';
 import { WarehouseGlpIntegrationTab } from './WarehouseGlpIntegrationTab';
+import { WarehouseSugestoesTab } from './tabs/WarehouseSugestoesTab';
+import { WarehouseLogsTab } from './tabs/WarehouseLogsTab';
+import { WarehouseFechamentoDiarioModal } from './WarehouseFechamentoDiarioModal';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
+import { useAuth } from '../../context/AuthContext';
 import { GlpExchangeRecord } from '../glp/types';
 import { AssetRecord } from '../inventarioPatrimonial/types';
 import { GlpEquipmentInfo, DEFAULT_EQUIPMENTS } from './utils/glpIntegrationUtils';
@@ -25,14 +29,17 @@ import {
   FileText,
   FileSpreadsheet,
   PlusCircle,
-  Flame
+  Flame,
+  Lightbulb,
+  History,
+  CalendarCheck
 } from 'lucide-react';
 
 interface WarehouseModuleViewProps {
   addNotification?: (message: string, type: 'success' | 'info' | 'error') => void;
 }
 
-export type WarehouseSubTab = 'dashboard' | 'daily_entry' | 'indicadores_glp' | 'resumo_zero' | 'reports';
+export type WarehouseSubTab = 'dashboard' | 'daily_entry' | 'indicadores_glp' | 'resumo_zero' | 'reports' | 'sugestoes' | 'logs';
 
 export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNotification }) => {
   // Get today's local date YYYY-MM-DD
@@ -142,8 +149,194 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
     return () => window.removeEventListener('talos_data_updated', handleUpdate);
   }, []);
 
-  // Modal open state for New Production Entry
+  // Auth context for logging user identity
+  const { user } = useAuth();
+
+  // Modal open state for New Production Entry & Daily Closing
   const [isNewEntryModalOpen, setIsNewEntryModalOpen] = useState<boolean>(false);
+  const [isFechamentoModalOpen, setIsFechamentoModalOpen] = useState<boolean>(false);
+
+  // Sincronização em tempo real das Sugestões no Firestore (com cache local)
+  const {
+    data: rawSugestoes,
+    loading: isLoadingSugestoes,
+    addDoc: addSugestaoDoc,
+    updateDoc: updateSugestaoDoc,
+    deleteDoc: deleteSugestaoDoc,
+  } = useFirestoreCollection<WarehouseSugestao>('warehouse_sugestoes', {
+    orderByField: 'dataHoraIso',
+    orderDirection: 'desc',
+    initialData: []
+  });
+
+  const [localSugestoes, setLocalSugestoes] = useState<WarehouseSugestao[]>(() => {
+    try {
+      const saved = localStorage.getItem('talos_warehouse_sugestoes_v1');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return [];
+  });
+
+  const sugestoes = useMemo(() => {
+    if (rawSugestoes && rawSugestoes.length > 0) return rawSugestoes;
+    return localSugestoes;
+  }, [rawSugestoes, localSugestoes]);
+
+  useEffect(() => {
+    if (rawSugestoes && rawSugestoes.length > 0) {
+      localStorage.setItem('talos_warehouse_sugestoes_v1', JSON.stringify(rawSugestoes));
+    }
+  }, [rawSugestoes]);
+
+  // Sincronização em tempo real dos Logs de Auditoria no Firestore (com cache local)
+  const {
+    data: rawLogsData,
+    loading: isLoadingLogs,
+    addDoc: addLogDoc,
+    deleteDoc: deleteLogDoc,
+    batchDelete: batchDeleteLogs
+  } = useFirestoreCollection<WarehouseLog>('warehouse_logs', {
+    orderByField: 'dataHora',
+    orderDirection: 'desc',
+    initialData: []
+  });
+
+  const [localLogs, setLocalLogs] = useState<WarehouseLog[]>(() => {
+    try {
+      const saved = localStorage.getItem('talos_warehouse_logs_v1');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return [];
+  });
+
+  const logs = useMemo(() => {
+    if (rawLogsData && rawLogsData.length > 0) return rawLogsData;
+    return localLogs;
+  }, [rawLogsData, localLogs]);
+
+  useEffect(() => {
+    if (rawLogsData && rawLogsData.length > 0) {
+      localStorage.setItem('talos_warehouse_logs_v1', JSON.stringify(rawLogsData));
+    }
+  }, [rawLogsData]);
+
+  // Helper centralizado para registrar log de auditoria operacional
+  const registrarLog = async (
+    acao: WarehouseLogAcao,
+    titulo: string,
+    detalhes?: string,
+    entidade?: string,
+    entidadeId?: string
+  ) => {
+    try {
+      const id = `LOG-ARM-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+      const logEntry: WarehouseLog = {
+        id,
+        dataHora: new Date().toISOString(),
+        usuario: user?.username || user?.email?.split('@')[0] || 'Wilian',
+        acao,
+        titulo,
+        detalhes,
+        entidade,
+        entidadeId
+      };
+
+      setLocalLogs(prev => {
+        const next = [logEntry, ...prev].slice(0, 500);
+        try {
+          localStorage.setItem('talos_warehouse_logs_v1', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+
+      if (addLogDoc) {
+        await addLogDoc(logEntry, id);
+      }
+    } catch (e) {
+      console.warn('Erro ao registrar log de auditoria do armazém:', e);
+    }
+  };
+
+  // Handlers para Sugestões de Chão de Fábrica
+  const handleAddSugestao = async (sugestaoData: Omit<WarehouseSugestao, 'id'> & { id?: string }) => {
+    const id = sugestaoData.id || `SUG-ARM-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const fullSugestao: WarehouseSugestao = {
+      ...sugestaoData,
+      id
+    };
+    setLocalSugestoes(prev => {
+      const updated = [fullSugestao, ...prev];
+      localStorage.setItem('talos_warehouse_sugestoes_v1', JSON.stringify(updated));
+      return updated;
+    });
+    if (addSugestaoDoc) {
+      await addSugestaoDoc(fullSugestao, id);
+    }
+    await registrarLog(
+      'SUGESTAO',
+      `Nova sugestão registrada: "${fullSugestao.titulo}"`,
+      `Setor: ${fullSugestao.setor} | Autor: ${fullSugestao.autorNome}`,
+      'warehouse_sugestao',
+      id
+    );
+  };
+
+  const handleUpdateSugestao = async (id: string, updates: Partial<WarehouseSugestao>) => {
+    setLocalSugestoes(prev => {
+      const updated = prev.map(s => s.id === id ? { ...s, ...updates } : s);
+      localStorage.setItem('talos_warehouse_sugestoes_v1', JSON.stringify(updated));
+      return updated;
+    });
+    if (updateSugestaoDoc) {
+      await updateSugestaoDoc(id, updates);
+    }
+    await registrarLog(
+      'SUGESTAO',
+      `Sugestão atualizada (#${id})`,
+      `Status: ${updates.status || 'Modificada'}${updates.respostaAdmin ? ` | Resposta registrada` : ''}`,
+      'warehouse_sugestao',
+      id
+    );
+  };
+
+  const handleDeleteSugestao = async (id: string) => {
+    const item = sugestoes.find(s => s.id === id);
+    setLocalSugestoes(prev => {
+      const updated = prev.filter(s => s.id !== id);
+      localStorage.setItem('talos_warehouse_sugestoes_v1', JSON.stringify(updated));
+      return updated;
+    });
+    if (deleteSugestaoDoc) {
+      await deleteSugestaoDoc(id);
+    }
+    await registrarLog(
+      'EXCLUSAO',
+      `Sugestão excluída: "${item?.titulo || id}"`,
+      `Setor: ${item?.setor || '-'}`,
+      'warehouse_sugestao',
+      id
+    );
+  };
+
+  // Handlers para Logs de Auditoria
+  const handleDeleteLog = async (id: string) => {
+    setLocalLogs(prev => {
+      const updated = prev.filter(l => l.id !== id);
+      localStorage.setItem('talos_warehouse_logs_v1', JSON.stringify(updated));
+      return updated;
+    });
+    if (deleteLogDoc) {
+      await deleteLogDoc(id);
+    }
+  };
+
+  const handleClearLogs = async () => {
+    if (batchDeleteLogs && logs.length > 0) {
+      await batchDeleteLogs(logs.map(l => l.id));
+    }
+    setLocalLogs([]);
+    localStorage.removeItem('talos_warehouse_logs_v1');
+  };
 
   // Sync to LocalStorage on changes
   useEffect(() => {
@@ -162,6 +355,13 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
       return updated;
     });
     firebaseService.saveProductionEntryToCloud(newEntry);
+    registrarLog(
+      'CRIACAO',
+      `Novo apontamento: ${newEntry.setor || 'Armazém'} (${newEntry.qtddSacas || 0} sacas)`,
+      `Tipo: ${newEntry.tipoOperacao || 'Normal'} | Data: ${newEntry.data}`,
+      'production_entry',
+      newEntry.id
+    );
     try {
       window.dispatchEvent(new CustomEvent('talos_data_updated', { detail: { module: 'warehouse' } }));
     } catch (_) {}
@@ -178,6 +378,13 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
       return updated;
     });
     firebaseService.saveProductionEntryToCloud(updatedEntry);
+    registrarLog(
+      'EDICAO',
+      `Apontamento atualizado: ${updatedEntry.setor || 'Armazém'} (${updatedEntry.qtddSacas || 0} sacas)`,
+      `ID: ${updatedEntry.id} | Data: ${updatedEntry.data}`,
+      'production_entry',
+      updatedEntry.id
+    );
     try {
       window.dispatchEvent(new CustomEvent('talos_data_updated', { detail: { module: 'warehouse' } }));
     } catch (_) {}
@@ -193,6 +400,13 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
       const updated = prev.filter(e => e.id !== id);
       saveStoredProductionEntries(updated);
       firebaseService.deleteProductionEntryFromCloud(id, itemToDelete);
+      registrarLog(
+        'EXCLUSAO',
+        `Apontamento excluído: ${itemToDelete?.setor || 'Armazém'} (${itemToDelete?.qtddSacas || 0} sacas)`,
+        `ID: ${id} | Data: ${itemToDelete?.data || '-'}`,
+        'production_entry',
+        id
+      );
       try {
         window.dispatchEvent(new CustomEvent('talos_data_updated', { detail: { module: 'warehouse' } }));
       } catch (_) {}
@@ -221,6 +435,11 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
       }
       saveStoredProductionEntries(copy);
       firebaseService.batchSaveProductionEntriesToCloud(newOrUpdated);
+      registrarLog(
+        'EDICAO',
+        `Lote de produção atualizado (${newOrUpdated.length} salvos, ${deletedIds.length} removidos)`,
+        `Mutações em lote salvas no banco de dados.`
+      );
       try {
         window.dispatchEvent(new CustomEvent('talos_data_updated', { detail: { module: 'warehouse' } }));
       } catch (_) {}
@@ -236,6 +455,11 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
       const updated = prev.filter(e => !ids.includes(e.id));
       saveStoredProductionEntries(updated);
       firebaseService.batchDeleteProductionEntriesFromCloud(toDelete);
+      registrarLog(
+        'EXCLUSAO',
+        `Exclusão em lote (${ids.length} apontamentos removidos)`,
+        `IDs excluídos definitivamente do armazém.`
+      );
       try {
         window.dispatchEvent(new CustomEvent('talos_data_updated', { detail: { module: 'warehouse' } }));
       } catch (_) {}
@@ -259,6 +483,11 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
       }
       setEntries([]);
       saveStoredProductionEntries([]);
+      await registrarLog(
+        'EXCLUSAO',
+        'Banco operacional zerado',
+        'Todos os registros de produção foram limpos para início de operação oficial.'
+      );
       try {
         window.dispatchEvent(new CustomEvent('talos_data_updated', { detail: { module: 'warehouse' } }));
       } catch (_) {}
@@ -309,6 +538,12 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
         await firebaseService.batchSaveProductionEntriesToCloud(chunk);
       }
 
+      await registrarLog(
+        'IMPORTACAO',
+        `Planilha de produção importada (${newEntries.length} itens)`,
+        `Modo: ${mode === 'replace' ? 'Substituição total' : 'Acréscimo'}`
+      );
+
       try {
         window.dispatchEvent(new CustomEvent('talos_data_updated', { detail: { module: 'warehouse' } }));
       } catch (_) {}
@@ -334,6 +569,8 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
     { id: 'indicadores_glp', label: 'Produtividade & GLP', icon: Flame },
     { id: 'resumo_zero', label: 'Resumo Semanal', icon: TableProperties },
     { id: 'reports', label: 'Relatórios', icon: FileText },
+    { id: 'sugestoes', label: 'Sugestões', icon: Lightbulb, badge: sugestoes.filter(s => s.status === 'PENDENTE' || s.status === 'Pendente').length || undefined },
+    { id: 'logs', label: 'Auditoria & Logs', icon: History, badge: logs.length || undefined },
   ];
 
   return (
@@ -365,18 +602,30 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
         onChange={handleSubTabChange}
         themeColor="emerald"
         extraActions={
-          <button
-            type="button"
-            onClick={() => {
-              setActiveSubTab('daily_entry');
-              setIsNewEntryModalOpen(true);
-              resetModuleScroll();
-            }}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-xs font-bold uppercase tracking-wide shadow-sm shadow-emerald-600/20 transition-all cursor-pointer"
-          >
-            <PlusCircle size={15} />
-            <span>Novo Registro</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsFechamentoModalOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 active:bg-teal-800 text-white text-xs font-bold uppercase tracking-wide shadow-sm shadow-teal-600/20 transition-all cursor-pointer"
+              title="Abrir Fechamento Diário Executivo em 1 Clique (WhatsApp / PDF / Excel)"
+            >
+              <CalendarCheck size={15} />
+              <span>Fechamento Diário</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveSubTab('daily_entry');
+                setIsNewEntryModalOpen(true);
+                resetModuleScroll();
+              }}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-xs font-bold uppercase tracking-wide shadow-sm shadow-emerald-600/20 transition-all cursor-pointer"
+            >
+              <PlusCircle size={15} />
+              <span>Novo Registro</span>
+            </button>
+          </div>
         }
       />
 
@@ -399,6 +648,7 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
           addNotification={addNotification}
           isNewEntryModalOpen={isNewEntryModalOpen}
           setIsNewEntryModalOpen={setIsNewEntryModalOpen}
+          onOpenFechamentoModal={() => setIsFechamentoModalOpen(true)}
         />
       )}
 
@@ -418,6 +668,7 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
           entries={entries}
           selectedDate={selectedDate}
           onDateChange={setSelectedDate}
+          onOpenFechamentoModal={() => setIsFechamentoModalOpen(true)}
         />
       )}
 
@@ -435,6 +686,38 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
           addNotification={addNotification}
         />
       )}
+
+      {activeSubTab === 'sugestoes' && (
+        <WarehouseSugestoesTab
+          sugestoes={sugestoes}
+          onAddSugestao={handleAddSugestao}
+          onUpdateSugestao={handleUpdateSugestao}
+          onDeleteSugestao={handleDeleteSugestao}
+          isLoading={isLoadingSugestoes}
+          onRegistrarLog={registrarLog}
+        />
+      )}
+
+      {activeSubTab === 'logs' && (
+        <WarehouseLogsTab
+          logs={logs}
+          isLoading={isLoadingLogs}
+          onDeleteLog={handleDeleteLog}
+          onClearLogs={handleClearLogs}
+          onRegistrarLog={(log) => registrarLog(log.acao, log.titulo, log.detalhes, log.entidade, log.entidadeId)}
+        />
+      )}
+
+      {/* Modal Executivo de Fechamento Diário em 1 Clique (WhatsApp / PDF / Excel) */}
+      <WarehouseFechamentoDiarioModal
+        isOpen={isFechamentoModalOpen}
+        onClose={() => setIsFechamentoModalOpen(false)}
+        selectedDate={selectedDate}
+        onDateChange={setSelectedDate}
+        entries={entries}
+        glpRecords={glpRecords || []}
+        onRegistrarLog={(acao, titulo, detalhes) => registrarLog(acao, titulo, detalhes, 'warehouse_fechamento', selectedDate)}
+      />
       </ModuleContainer>
     </div>
   );

@@ -63,13 +63,15 @@ import {
   Cog,
   ShoppingBag,
   Container,
-  Globe
+  Globe,
+  CalendarCheck
 } from 'lucide-react';
 
 interface WarehouseDashboardTabProps {
   entries: ProductionEntry[];
   selectedDate: string;
   onDateChange?: (date: string) => void;
+  onOpenFechamentoModal?: () => void;
 }
 
 interface SectorCardData {
@@ -210,6 +212,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
   entries,
   selectedDate,
   onDateChange,
+  onOpenFechamentoModal,
 }) => {
   const highContrast = false;
 
@@ -1366,6 +1369,24 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
                 {volumeDiaTotal.toLocaleString('pt-BR')} <span className="text-[10px] font-normal text-emerald-200">sc</span>
               </span>
             </div>
+
+            {/* Botão de Fechamento Diário Executivo em 1 Clique (WhatsApp / PDF / Excel) */}
+            {onOpenFechamentoModal && (
+              <button
+                type="button"
+                onClick={onOpenFechamentoModal}
+                className="h-14 px-3.5 py-1.5 rounded-xl font-bold text-xs shadow-md bg-teal-600 hover:bg-teal-500 active:bg-teal-700 text-white flex items-center gap-2 transition-all cursor-pointer border border-teal-400/50 active:scale-95 group"
+                title="Abrir Fechamento Diário Executivo em 1 Clique (WhatsApp / PDF / Excel)"
+              >
+                <div className="p-1.5 rounded-lg bg-teal-700/60 text-white group-hover:bg-teal-600 transition-colors">
+                  <CalendarCheck size={16} />
+                </div>
+                <div className="text-left flex flex-col justify-center leading-tight">
+                  <span className="text-[9px] uppercase tracking-wider text-teal-200 font-bold">1 Clique</span>
+                  <span className="text-xs font-black text-white">Fechamento Diário</span>
+                </div>
+              </button>
+            )}
 
             {/* Botão de Exportar Boletim Diário Oficial (PDF) */}
             <button
