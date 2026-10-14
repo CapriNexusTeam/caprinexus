@@ -899,6 +899,7 @@ export interface ExportBoletimDiarioPDFParams {
     meta: number;
     isFuture: boolean;
     hasEntry: boolean;
+    isCutDate?: boolean;
   }[];
   terceiros: {
     diaEntries: {
@@ -1201,6 +1202,7 @@ export function prepareBoletimDiarioData(entries: ProductionEntry[], selectedDat
   const monthlyRebeneficio = monthlyRebenList.map(item => {
     const itemDayNum = parseInt(item.dia.split('/')[0], 10);
     const isFuture = itemDayNum > currentDayNum;
+    const isCutDate = itemDayNum === currentDayNum;
     const hasEntry = entries.some(e => e.data === item.dataIso && (e.atividade === 'REBENEFÍCIO (PRODUÇÃO)' || e.atividade === 'REBENEFÍCIO (REPASSE)'));
     return {
       dia: item.dia.slice(0, 5),
@@ -1211,6 +1213,7 @@ export function prepareBoletimDiarioData(entries: ProductionEntry[], selectedDat
       meta: item.metaDiaria,
       isFuture,
       hasEntry,
+      isCutDate,
     };
   });
 
@@ -1228,10 +1231,10 @@ export function prepareBoletimDiarioData(entries: ProductionEntry[], selectedDat
     const colaboradores = matched.reduce((acc, curr) => acc + (curr.numColab || 0), 0);
     const totalJornada = horasProdDec + horasSemProdDec;
 
-    const ritmoMedioStr = horasProdDec > 0 ? `${Math.round(producaoTotal / horasProdDec)} sc/h` : ' — ';
-    const horasProdStr = hoursToTime(horasProdDec);
-    const horasSemProdStr = hoursToTime(horasSemProdDec);
-    const colaboradoresStr = colaboradores > 0 ? String(colaboradores) : ' — ';
+    const ritmoMedioStr = (hasEntry && horasProdDec > 0) ? `${Math.round(producaoTotal / horasProdDec)} sc/h` : ' — ';
+    const horasProdStr = hasEntry ? hoursToTime(horasProdDec) : ' — ';
+    const horasSemProdStr = hasEntry ? hoursToTime(horasSemProdDec) : ' — ';
+    const colaboradoresStr = (hasEntry && colaboradores > 0) ? String(colaboradores) : ' — ';
 
     const isRebeneficioProd = cfg.title === 'REBENEFÍCIO (PRODUÇÃO)';
     const metricaTipo: 'Eficiência' | 'Utilização' = isRebeneficioProd ? 'Eficiência' : 'Utilização';
@@ -1239,8 +1242,10 @@ export function prepareBoletimDiarioData(entries: ProductionEntry[], selectedDat
 
     if (isRebeneficioProd) {
       if (rebenTarget.metaDiaria > 0 && (producaoTotal > 0 || hasEntry)) {
-        const ef = Math.min(100, Math.round((producaoTotal / rebenTarget.metaDiaria) * 100));
+        const ef = Math.round((producaoTotal / rebenTarget.metaDiaria) * 100);
         metricaValorStr = `${ef}%`;
+      } else if (hasEntry && producaoTotal === 0 && totalJornada === 0) {
+        metricaValorStr = ' — · sem base';
       } else if (hasEntry && producaoTotal === 0) {
         metricaValorStr = '0%';
       } else {
@@ -1261,7 +1266,10 @@ export function prepareBoletimDiarioData(entries: ProductionEntry[], selectedDat
     } else if (producaoTotal === 0 && totalJornada === 0) {
       situacaoOperacional = 'Sem Movimentação Registrada';
     } else if (producaoTotal === 0 && totalJornada > 0) {
-      situacaoOperacional = 'Jornada cumprida sem produção de sacas';
+      const stoppageReason = matched.find(m => m.motivoParada && m.motivoParada.trim() && m.motivoParada.trim() !== '-')?.motivoParada;
+      situacaoOperacional = stoppageReason 
+        ? `Jornada cumprida sem geração de sacas (Parada: ${stoppageReason})` 
+        : 'Jornada cumprida sem geração de sacas';
     } else {
       if (isRebeneficioProd) {
         if (rebenTarget.metaDiaria > 0 && producaoTotal >= rebenTarget.metaDiaria) {
@@ -1648,7 +1656,7 @@ function drawBoletimLineChart(
   y: number,
   w: number,
   h: number,
-  monthlyData: { dia: string; diaNum?: number; producao: number; repasse: number; meta: number; isFuture?: boolean; hasEntry?: boolean }[],
+  monthlyData: { dia: string; diaNum?: number; producao: number; repasse: number; meta: number; isFuture?: boolean; hasEntry?: boolean; isCutDate?: boolean }[],
   metaDiaria: number
 ) {
   // Container
@@ -1765,16 +1773,41 @@ function drawBoletimLineChart(
   monthlyData.forEach((item, idx) => {
     const centerX = plotLeft + (idx + 0.5) * dayStepX;
 
-    // Tick e label no eixo X (sempre visível para todos os dias do mês)
+    // Se for o dia de referência/corte, isola visualmente com coluna e indicador
+    if (item.isCutDate) {
+      doc.setFillColor(254, 242, 242); // rose-50
+      doc.roundedRect(centerX - dayStepX * 0.46, plotTop, dayStepX * 0.92, plotHeight, 0.4, 0.4, 'F');
+      doc.setDrawColor(254, 205, 211); // rose-200
+      doc.setLineWidth(0.2);
+      doc.line(centerX - dayStepX * 0.46, plotTop, centerX - dayStepX * 0.46, plotBottom);
+      doc.line(centerX + dayStepX * 0.46, plotTop, centerX + dayStepX * 0.46, plotBottom);
+
+      doc.setFontSize(3.8);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(136, 19, 55);
+      doc.text('CORTE', centerX, plotTop - 1.0, { align: 'center' });
+    }
+
+    // Tick e label no eixo X
     doc.setDrawColor(203, 213, 225);
     doc.setLineWidth(0.2);
     doc.line(centerX, plotBottom, centerX, plotBottom + 1.2);
 
-    doc.setFontSize(4.6);
-    doc.setFont('helvetica', item.isFuture ? 'normal' : 'bold');
-    doc.setTextColor(item.isFuture ? 148 : 51, item.isFuture ? 163 : 65, item.isFuture ? 184 : 85);
     const dayLabel = String(item.diaNum || (idx + 1)).padStart(2, '0');
-    doc.text(dayLabel, centerX, plotBottom + 3.8, { align: 'center' });
+
+    if (item.isCutDate) {
+      doc.setFillColor(136, 19, 55); // burgundy
+      doc.roundedRect(centerX - 3.2, plotBottom + 1.0, 6.4, 3.5, 0.6, 0.6, 'F');
+      doc.setFontSize(4.6);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(255, 255, 255);
+      doc.text(dayLabel, centerX, plotBottom + 3.5, { align: 'center' });
+    } else {
+      doc.setFontSize(4.6);
+      doc.setFont('helvetica', item.isFuture ? 'normal' : 'bold');
+      doc.setTextColor(item.isFuture ? 148 : 51, item.isFuture ? 163 : 65, item.isFuture ? 184 : 85);
+      doc.text(dayLabel, centerX, plotBottom + 3.8, { align: 'center' });
+    }
 
     // CRÍTICO: Se o dia for futuro em relação ao corte do relatório, NÃO plota barras
     if (item.isFuture) {
