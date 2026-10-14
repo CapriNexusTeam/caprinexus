@@ -31,6 +31,7 @@ const AlmoxarifadoModuleView = lazyRetry(() => import('./components/almoxarifado
 const GlpModuleView = lazyRetry(() => import('./components/glp/GlpModuleView').then(m => ({ default: m.GlpModuleView })), 'GlpModuleView');
 const FogModuleView = lazyRetry(() => import('./components/fog/FogModuleView').then(m => ({ default: m.FogModuleView })), 'FogModuleView');
 const HorasExtrasModuleView = lazyRetry(() => import('./components/horasExtras/HorasExtrasModuleView').then(m => ({ default: m.HorasExtrasModuleView })), 'HorasExtrasModuleView');
+const CadastroColaboradoresModuleView = lazyRetry(() => import('./components/colaboradores/CadastroColaboradoresModuleView').then(m => ({ default: m.CadastroColaboradoresModuleView })), 'CadastroColaboradoresModuleView');
 const OrdensServicoModuleView = lazyRetry(() => import('./components/ordensServico/OrdensServicoModuleView').then(m => ({ default: m.OrdensServicoModuleView })), 'OrdensServicoModuleView');
 const PlanoAcaoModuleView = lazyRetry(() => import('./components/planoAcao/PlanoAcaoModuleView').then(m => ({ default: m.PlanoAcaoModuleView })), 'PlanoAcaoModuleView');
 const InventarioPatrimonialModuleView = lazyRetry(() => import('./components/inventarioPatrimonial/InventarioPatrimonialModuleView').then(m => ({ default: m.InventarioPatrimonialModuleView })), 'InventarioPatrimonialModuleView');
@@ -327,6 +328,8 @@ const App: React.FC = () => {
         <Route path="/consumo_glp" element={<ProtectedRoute requiredView="consumo_glp"><GlpModuleView /></ProtectedRoute>} />
         <Route path="/fog" element={<ProtectedRoute requiredView="fog"><FogModuleView /></ProtectedRoute>} />
         <Route path="/horas_extras" element={<ProtectedRoute requiredView="horas_extras"><HorasExtrasModuleView /></ProtectedRoute>} />
+        <Route path="/colaboradores" element={<ProtectedRoute requiredView="cadastro_colaboradores"><CadastroColaboradoresModuleView /></ProtectedRoute>} />
+        <Route path="/cadastro_colaboradores" element={<Navigate to="/colaboradores" replace />} />
         <Route path="/ordens_servico" element={<ProtectedRoute requiredView="ordens_servico"><OrdensServicoModuleView /></ProtectedRoute>} />
         <Route path="/plano_acao" element={<ProtectedRoute requiredView="plano_acao"><PlanoAcaoModuleView /></ProtectedRoute>} />
         <Route path="/inventario_patrimonial" element={<ProtectedRoute requiredView="inventario_patrimonial"><InventarioPatrimonialModuleView /></ProtectedRoute>} />

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import { OvertimeRecord, Collaborator, DOCUMENT_CODE, isRhUser } from '../types';
 import { calculateMinutes, formatMinutesToHHMM, parseExcelTime, sanitizeOvertimeRecord } from '../mockData';
@@ -15,8 +15,6 @@ import {
   Trash2, 
   Edit3, 
   Download, 
-  Upload,
-  ChevronDown,
   FileSpreadsheet,
   CheckCheck, 
   Calendar, 
@@ -25,7 +23,12 @@ import {
   AlertTriangle,
   RotateCcw,
   Lock,
-  ShieldCheck
+  ShieldCheck,
+  ArrowDown,
+  ArrowUp,
+  ChevronLeft,
+  ChevronRight,
+  Sparkles
 } from 'lucide-react';
 
 interface HeRegistroTabProps {
@@ -81,13 +84,17 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
     }
   };
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'validated'>('all');
+  // Status Filter: Padrão 'pending' com prioridade visual nas pendências
+  const [statusFilter, setStatusFilter] = useState<'pending' | 'validated' | 'all'>('pending');
   const [selectedColabFilter, setSelectedColabFilter] = useState<string>('all');
   
-  // Menu de Dados (Modelo / Exportar XLSX)
-  const [isDataMenuOpen, setIsDataMenuOpen] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  
+  // Ordenação por Data (Mais recente primeiro por padrão)
+  const [dateSortOrder, setDateSortOrder] = useState<'desc' | 'asc'>('desc');
+
+  // Paginação com 20 registros por página
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 20;
+
   // Modal de Adicionar / Editar
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<OvertimeRecord | null>(null);
@@ -97,13 +104,13 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
   const [batchNewDate, setBatchNewDate] = useState(new Date().toISOString().split('T')[0]);
   const [isBatchDeleteModalOpen, setIsBatchDeleteModalOpen] = useState(false);
 
-  // Form State
+  // Form State: justificativa inicia em branco (vazia)
   const [formData, setFormData] = useState({
     data: new Date().toISOString().split('T')[0],
     colaborador: '',
     horaInicio: '17:00',
     horaFim: '19:30',
-    justificativa: 'Recebimento de Café',
+    justificativa: '',
     assinatura: '',
     validadoRh: false,
   });
@@ -131,7 +138,7 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
       colaborador: '',
       horaInicio: '17:00',
       horaFim: '19:30',
-      justificativa: 'Recebimento de Café',
+      justificativa: '', // Inicia em branco
       assinatura: '',
       validadoRh: false,
     });
@@ -201,9 +208,36 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
     return records.map(sanitizeOvertimeRecord);
   }, [records]);
 
-  // Filtragem dos registros
+  // Contagens para os badges de status
+  const pendingCount = useMemo(() => safeRecords.filter(r => !r.validadoRh).length, [safeRecords]);
+  const validatedCount = useMemo(() => safeRecords.filter(r => r.validadoRh).length, [safeRecords]);
+
+  // Sugestões dinâmicas de motivos (Padrão + Histórico já utilizado nos registros existentes)
+  const dynamicSuggestions = useMemo(() => {
+    const set = new Set<string>(COMMON_JUSTIFICATIONS);
+    records.forEach(r => {
+      if (r.justificativa && r.justificativa.trim()) {
+        set.add(r.justificativa.trim());
+      }
+    });
+    return Array.from(set);
+  }, [records]);
+
+  // Colaboradores disponíveis para seleção no modal (apenas ativos para novos registros)
+  const modalCollaborators = useMemo(() => {
+    const activeList = collaborators.filter(c => (c.status || 'Ativo') === 'Ativo');
+    if (editingRecord) {
+      const current = collaborators.find(c => c.name === editingRecord.colaborador);
+      if (current && !activeList.some(c => c.name === current.name)) {
+        return [current, ...activeList];
+      }
+    }
+    return activeList;
+  }, [collaborators, editingRecord]);
+
+  // Filtragem e ordenação dos registros
   const filteredRecords = useMemo(() => {
-    return safeRecords.filter(r => {
+    const list = safeRecords.filter(r => {
       const matchSearch = 
         r.colaborador.toLowerCase().includes(searchTerm.toLowerCase()) ||
         r.justificativa.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -220,7 +254,45 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
 
       return matchSearch && matchStatus && matchColab;
     });
-  }, [safeRecords, searchTerm, statusFilter, selectedColabFilter]);
+
+    return list.sort((a, b) => {
+      // Se statusFilter for 'all' (Todos), pendentes vêm OBRIGATORIAMENTE no topo
+      if (statusFilter === 'all') {
+        const aPending = !a.validadoRh ? 1 : 0;
+        const bPending = !b.validadoRh ? 1 : 0;
+        if (aPending !== bPending) {
+          return bPending - aPending; // pendente (1) antes de validado (0)
+        }
+      }
+
+      // Ordenação por Data
+      const dateA = a.data;
+      const dateB = b.data;
+      if (dateA !== dateB) {
+        return dateSortOrder === 'desc' 
+          ? dateB.localeCompare(dateA) 
+          : dateA.localeCompare(dateB);
+      }
+      return 0;
+    });
+  }, [safeRecords, searchTerm, statusFilter, selectedColabFilter, dateSortOrder]);
+
+  // Paginação: 20 registros por página
+  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / PAGE_SIZE));
+  const paginatedRecords = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return filteredRecords.slice(start, start + PAGE_SIZE);
+  }, [filteredRecords, currentPage]);
+
+  // Resetar para primeira página ao alterar filtros
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, statusFilter, selectedColabFilter, dateSortOrder]);
+
+  // Alternar ordenação por data
+  const toggleDateSort = () => {
+    setDateSortOrder(prev => prev === 'desc' ? 'asc' : 'desc');
+  };
 
   // Total de horas extras calculadas estritamente com base em horaInicio e horaFim
   const totalFilteredMinutes = useMemo(() => {
@@ -243,12 +315,14 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
     );
   };
 
-  // Toggle Selecionar Todos Visíveis
+  // Toggle Selecionar Todos Visíveis na Página Atual
   const toggleSelectAll = () => {
-    if (selectedIds.length === filteredRecords.length) {
-      setSelectedIds([]);
+    const pageIds = paginatedRecords.map(r => r.id);
+    const allPageSelected = pageIds.length > 0 && pageIds.every(id => selectedIds.includes(id));
+    if (allPageSelected) {
+      setSelectedIds(prev => prev.filter(id => !pageIds.includes(id)));
     } else {
-      setSelectedIds(filteredRecords.map(r => r.id));
+      setSelectedIds(prev => Array.from(new Set([...prev, ...pageIds])));
     }
   };
 
@@ -270,195 +344,7 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
     }
   };
 
-  // 1. Importação de Dados de Planilha (.xlsx, .xls, .csv) - Mapeamento estrito das 8 colunas
-  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!canCreate) {
-      safeShowToast('Seu perfil possui permissão apenas de visualização. Criação e importação não autorizadas.', 'warning');
-      if (e.target) e.target.value = '';
-      return;
-    }
-
-    try {
-      const data = await file.arrayBuffer();
-      const workbook = XLSX.read(data, { type: 'array' });
-      const firstSheetName = workbook.SheetNames[0];
-      const worksheet = workbook.Sheets[firstSheetName];
-      const rows: any[] = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
-
-      if (rows.length === 0) {
-        notify.warning({
-          title: 'Planilha Vazia',
-          message: 'Nenhum registro encontrado na planilha selecionada.'
-        });
-        return;
-      }
-
-      let countSuccess = 0;
-      let unauthorizedRhValidations = 0;
-      const parsedRecords: Omit<OvertimeRecord, 'id'>[] = [];
-
-      for (const row of rows) {
-        // Encontra os valores das colunas com flexibilidade de cabeçalho
-        const rawData = row['Data'] || row['DATA'] || row['data'] || '';
-        const rawColab = row['Colaborador'] || row['COLABORADOR'] || row['colaborador'] || row['Nome'] || '';
-        const rawHoraInicio = row['Hora Início'] || row['Hora Inicio'] || row['HORA INÍCIO'] || row['HORA INICIO'] || row['horaInicio'] || '17:00';
-        const rawHoraFim = row['Hora Fim'] || row['HORA FIM'] || row['horaFim'] || '19:30';
-        const rawTotalHe = row['Total HE'] || row['TOTAL HE'] || row['totalHe'] || '';
-        const rawAssinatura = row['Assinatura'] || row['ASSINATURA'] || row['assinatura'] || rawColab;
-        const rawObs = row['Obs / Justificativa'] || row['OBS / JUSTIFICATIVA'] || row['Justificativa'] || row['JUSTIFICATIVA'] || row['Observação'] || row['Obs'] || 'Recebimento de Café';
-        const rawValidado = row['Validado RH'] || row['VALIDADO RH'] || row['validadoRh'] || row['Validado'] || false;
-
-        if (!rawColab || !String(rawColab).trim()) continue;
-
-        // Formata Data
-        let dataFormatada = new Date().toISOString().split('T')[0];
-        if (typeof rawData === 'number') {
-          // Serial Excel date
-          const dateObj = new Date(Math.round((rawData - 25569) * 86400 * 1000));
-          dataFormatada = dateObj.toISOString().split('T')[0];
-        } else if (typeof rawData === 'string' && rawData.trim()) {
-          const str = rawData.trim();
-          if (str.includes('/')) {
-            const parts = str.split('/');
-            if (parts.length === 3) {
-              dataFormatada = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
-            }
-          } else if (str.includes('-')) {
-            dataFormatada = str;
-          }
-        }
-
-        // Formata Horários com suporte completo a números do Excel (0.333, 0.770) e texto (HH:mm)
-        const horaInicioStr = parseExcelTime(rawHoraInicio);
-        const horaFimStr = parseExcelTime(rawHoraFim);
-
-        // Calcula total HE em minutos e formatado estritamente com base no que está lançado na hora início e hora fim
-        const min = calculateMinutes(horaInicioStr, horaFimStr);
-        const totalHeStr = formatMinutesToHHMM(min);
-
-        // Validação RH estrita: apenas usuários autenticados com perfil RH/Admin podem validar
-        let isValidRh = false;
-        const valStr = String(rawValidado).toUpperCase().trim();
-        if (rawValidado === true || valStr === 'SIM' || valStr === 'S' || valStr === 'TRUE' || valStr === '1') {
-          if (canValidateRh) {
-            isValidRh = true;
-          } else {
-            unauthorizedRhValidations++;
-          }
-        }
-
-        parsedRecords.push({
-          data: dataFormatada,
-          colaborador: String(rawColab).trim(),
-          horaInicio: horaInicioStr,
-          horaFim: horaFimStr,
-          totalHeMinutos: min,
-          totalHeFormatado: totalHeStr,
-          assinatura: String(rawAssinatura).trim() || String(rawColab).trim(),
-          justificativa: String(rawObs).trim(),
-          validadoRh: isValidRh,
-          dataValidacao: isValidRh ? new Date().toISOString().split('T')[0] : undefined,
-          validadoPor: isValidRh ? (user?.username || user?.email || 'RH') : undefined,
-        });
-
-        countSuccess++;
-      }
-
-      if (parsedRecords.length > 0 && onBatchAddRecords) {
-        await onBatchAddRecords(parsedRecords);
-        notify.success({
-          title: 'Importação Concluída',
-          message: `${parsedRecords.length} lançamentos de Horas Extras importados com sucesso!`
-        });
-
-        if (unauthorizedRhValidations > 0) {
-          notify.info({
-            title: 'Validação RH Restrita',
-            message: `${unauthorizedRhValidations} registro(s) tinham validação RH marcada na planilha, mas foram importados como pendentes por restrição do seu perfil.`
-          });
-        }
-      }
-    } catch (err: any) {
-      console.error('Erro ao importar planilha de Horas Extras:', err);
-      notify.error({
-        title: 'Erro na Importação',
-        message: 'Não foi possível ler o arquivo. Verifique se o formato é .xlsx ou .csv válido.'
-      });
-    } finally {
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
-    }
-  };
-
-  // 2. Download do Modelo Oficial de Planilha (.xlsx) com as 7 Colunas Estritas (Sem Assinatura)
-  const handleDownloadTemplate = () => {
-    try {
-      const hoje = new Date().toISOString().split('T')[0];
-      const templateData = [
-        {
-          'Data': hoje,
-          'Colaborador': collaborators.length > 0 ? collaborators[0].name : 'João da Silva',
-          'Hora Início': '17:00',
-          'Hora Fim': '19:30',
-          'Total HE': '02:30',
-          'Obs / Justificativa': 'Recebimento de Café',
-          'Validado RH': 'NÃO'
-        },
-        {
-          'Data': hoje,
-          'Colaborador': collaborators.length > 1 ? collaborators[1].name : 'Maria Oliveira',
-          'Hora Início': '17:30',
-          'Hora Fim': '20:00',
-          'Total HE': '02:30',
-          'Obs / Justificativa': 'Embarque',
-          'Validado RH': 'SIM'
-        },
-        {
-          'Data': hoje,
-          'Colaborador': collaborators.length > 2 ? collaborators[2].name : 'Carlos Santos',
-          'Hora Início': '07:00',
-          'Hora Fim': '12:00',
-          'Total HE': '05:00',
-          'Obs / Justificativa': 'Feriado X2',
-          'Validado RH': 'NÃO'
-        }
-      ];
-
-      const ws = XLSX.utils.json_to_sheet(templateData);
-
-      // Definição das larguras ideais de colunas no Excel para as 7 colunas (sem Assinatura)
-      ws['!cols'] = [
-        { wch: 14 }, // Data
-        { wch: 28 }, // Colaborador
-        { wch: 14 }, // Hora Início
-        { wch: 14 }, // Hora Fim
-        { wch: 14 }, // Total HE
-        { wch: 36 }, // Obs / Justificativa
-        { wch: 16 }  // Validado RH
-      ];
-
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Horas Extras');
-      XLSX.writeFile(wb, 'modelo_importacao_horas_extras.xlsx');
-
-      notify.success({
-        title: 'Modelo XLSX Baixado',
-        message: 'Planilha modelo oficial (.xlsx) baixada com sucesso!'
-      });
-    } catch (err: any) {
-      console.error('Erro ao gerar modelo XLSX de Horas Extras:', err);
-      notify.error({
-        title: 'Erro ao Baixar Modelo',
-        message: 'Não foi possível gerar a planilha modelo XLSX.'
-      });
-    }
-  };
-
-  // 3. Exportar dados para planilha Excel (.xlsx) mapeando estritamente as colunas oficiais (sem Assinatura)
+  // Exportar dados selecionados para planilha Excel (.xlsx) na barra de ações em lote
   const handleExportExcel = (recordsToExport?: OvertimeRecord[]) => {
     const list = recordsToExport && recordsToExport.length > 0 ? recordsToExport : filteredRecords;
     if (list.length === 0) {
@@ -497,9 +383,7 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
 
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Horas Extras');
-      const filename = recordsToExport && recordsToExport.length > 0
-        ? `horas_extras_selecionados_${new Date().toISOString().split('T')[0]}.xlsx`
-        : `registro_he_talos_${new Date().toISOString().split('T')[0]}.xlsx`;
+      const filename = `horas_extras_${new Date().toISOString().split('T')[0]}.xlsx`;
       XLSX.writeFile(wb, filename);
 
       notify.success({
@@ -515,44 +399,15 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
     }
   };
 
-  // 3. Exportar CSV
-  const handleExportCSV = () => {
-    const headers = ["Data", "Colaborador", "Hora Inicio", "Hora Fim", "Total HE", "Obs / Justificativa", "Validado RH"];
-    const rows = filteredRecords.map(r => [
-      r.data,
-      `"${r.colaborador}"`,
-      r.horaInicio,
-      r.horaFim,
-      r.totalHeFormatado,
-      `"${r.justificativa}"`,
-      r.validadoRh ? "SIM" : "NAO"
-    ]);
-
-    const csvContent = "data:text/csv;charset=utf-8," 
-      + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `registro_he_talos_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    notify.success({
-      title: 'Exportação Concluída',
-      message: `Base de ${filteredRecords.length} registros exportada para CSV!`
-    });
-  };
-
   return (
     <div className="space-y-4 animate-reveal-down">
       {/* Search & Filters Bar */}
-      <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col lg:flex-row items-center justify-between gap-4">
         
         {/* Left Side: Search & Filters */}
-        <div className="flex items-center gap-3 w-full md:w-auto flex-wrap">
+        <div className="flex items-center gap-3 w-full lg:w-auto flex-wrap">
           {/* Search Box */}
-          <div className="relative w-full sm:w-64">
+          <div className="relative w-full sm:w-60">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
@@ -563,16 +418,59 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
             />
           </div>
 
-          {/* Status Filter */}
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as any)}
-            className="px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-indigo-700 cursor-pointer font-medium"
-          >
-            <option value="all">Status: Todos</option>
-            <option value="pending">Apenas Pendentes (Não Validado)</option>
-            <option value="validated">Apenas Validados pelo RH</option>
-          </select>
+          {/* Status Filter (1 clique: Pendentes | Validados | Todos) */}
+          <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setStatusFilter('pending')}
+              className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+                statusFilter === 'pending'
+                  ? 'bg-amber-500 text-white shadow-xs font-bold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              <span>Pendentes</span>
+              {pendingCount > 0 && (
+                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                  statusFilter === 'pending' ? 'bg-white/25 text-white' : 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400'
+                }`}>
+                  {pendingCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatusFilter('validated')}
+              className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+                statusFilter === 'validated'
+                  ? 'bg-emerald-600 text-white shadow-xs font-bold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              <span>Validados</span>
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                statusFilter === 'validated' ? 'bg-white/25 text-white' : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400'
+              }`}>
+                {validatedCount}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatusFilter('all')}
+              className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+                statusFilter === 'all'
+                  ? 'bg-indigo-600 text-white shadow-xs font-bold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              <span>Todos</span>
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                statusFilter === 'all' ? 'bg-white/25 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+              }`}>
+                {safeRecords.length}
+              </span>
+            </button>
+          </div>
 
           {/* Colaborador Filter */}
           <select
@@ -587,96 +485,8 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
           </select>
         </div>
 
-        {/* Right Side: Action Buttons */}
-        <div className="flex items-center gap-2 w-full md:w-auto justify-end flex-wrap">
-          {/* Input oculto para importação de planilha de HE */}
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={handleImportFile}
-            accept=".xlsx, .xls, .csv"
-            className="hidden"
-          />
-
-          {/* Dropdown Unificado de Dados: Importar, Exportar e Baixar Modelo */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setIsDataMenuOpen(prev => !prev)}
-              className="px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 border border-slate-200 dark:border-slate-700 cursor-pointer"
-              title="Importar planilhas, exportar registros ou baixar modelo oficial"
-            >
-              <FileSpreadsheet size={15} className="text-emerald-600 dark:text-emerald-400" />
-              <span>Importar / Exportar</span>
-              <ChevronDown size={14} className={`transition-transform duration-150 ${isDataMenuOpen ? 'rotate-180' : ''}`} />
-            </button>
-
-            {isDataMenuOpen && (
-              <div 
-                className="absolute right-0 mt-1.5 w-64 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100"
-                onMouseLeave={() => setIsDataMenuOpen(false)}
-              >
-                {/* 1. Importar Dados */}
-                {canCreate ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsDataMenuOpen(false);
-                      fileInputRef.current?.click();
-                    }}
-                    className="w-full px-3.5 py-2 text-left text-xs font-semibold text-indigo-700 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 flex items-center gap-2.5 transition-colors cursor-pointer border-b border-slate-100 dark:border-slate-800"
-                  >
-                    <Upload size={16} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
-                    <div className="flex-1">
-                      <div className="font-bold">Importar Dados (.xlsx / .csv)</div>
-                      <div className="text-[10px] font-normal text-slate-500 dark:text-slate-400">Ler 8 colunas e mapear registros</div>
-                    </div>
-                  </button>
-                ) : (
-                  <div
-                    onClick={() => safeShowToast('Seu perfil possui permissão apenas de visualização. Importação não autorizada.', 'warning')}
-                    className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-400 dark:text-slate-500 flex items-center gap-2.5 opacity-60 cursor-not-allowed border-b border-slate-100 dark:border-slate-800"
-                  >
-                    <Lock size={15} className="text-slate-400 shrink-0" />
-                    <div className="flex-1">
-                      <div className="font-bold">Importar Dados (Restrito)</div>
-                      <div className="text-[10px] font-normal text-slate-400">Requer permissão de criação</div>
-                    </div>
-                  </div>
-                )}
-
-                {/* 2. Exportar Excel (.xlsx) */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsDataMenuOpen(false);
-                    handleExportExcel();
-                  }}
-                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5 transition-colors cursor-pointer border-b border-slate-100 dark:border-slate-800"
-                >
-                  <Download size={15} className="text-teal-600 dark:text-teal-400 shrink-0" />
-                  <span>Exportar Dados (.xlsx)</span>
-                </button>
-
-                {/* 3. Baixar Modelo XLSX */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsDataMenuOpen(false);
-                    handleDownloadTemplate();
-                  }}
-                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 flex items-center gap-2.5 transition-colors cursor-pointer"
-                >
-                  <FileSpreadsheet size={16} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <div className="flex-1">
-                    <div className="font-bold">Baixar Modelo (.xlsx)</div>
-                    <div className="text-[10px] font-normal text-slate-500 dark:text-slate-400">Planilha Excel oficial com 8 colunas</div>
-                  </div>
-                </button>
-              </div>
-            )}
-          </div>
-
+        {/* Right Side: Batch Actions Only */}
+        <div className="flex items-center gap-2 w-full lg:w-auto justify-end flex-wrap">
           {/* Botão de Validação Rápida em Lote (Quando houver seleção) */}
           {selectedIds.length > 0 && (
             canValidateRh ? (
@@ -701,46 +511,38 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
               </button>
             )
           )}
-
-          {canCreate ? (
-            <button
-              type="button"
-              onClick={openNewRecordModal}
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-bold rounded-lg shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <Plus size={15} />
-              <span>Novo Lançamento HE</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => safeShowToast('Seu perfil possui permissão apenas de visualização. Criação não autorizada.', 'warning')}
-              className="px-4 py-2 bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 text-xs font-bold rounded-lg border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 cursor-not-allowed opacity-60"
-              title="Apenas Visualização (Sem permissão para criar lançamentos)"
-            >
-              <Lock size={14} />
-              <span>Novo Lançamento HE</span>
-            </button>
-          )}
         </div>
       </div>
 
-      {/* Main Table (TabelaHE3 - 8 Colunas Estritas) */}
+      {/* Main Table: Compacta, Rolagem Interna (~10 linhas visíveis), Cabeçalho Fixo e Ordenação por Data */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto max-h-[490px] overflow-y-auto">
           <table className="w-full text-left text-xs border-collapse min-w-[900px]">
-            <thead>
-              <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold uppercase text-[10px]">
+            <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-700 shadow-xs">
+              <tr className="text-slate-600 dark:text-slate-300 font-bold uppercase text-[10px]">
                 <th className="py-3 px-3 w-10 text-center">
                   <input
                     type="checkbox"
-                    checked={filteredRecords.length > 0 && selectedIds.length === filteredRecords.length}
+                    checked={paginatedRecords.length > 0 && paginatedRecords.every(r => selectedIds.includes(r.id))}
                     onChange={toggleSelectAll}
                     className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer border-slate-300 dark:border-slate-600"
-                    title={selectedIds.length === filteredRecords.length ? 'Desmarcar todos' : 'Selecionar todos'}
+                    title={paginatedRecords.length > 0 && paginatedRecords.every(r => selectedIds.includes(r.id)) ? 'Desmarcar página' : 'Selecionar página'}
                   />
                 </th>
-                <th className="py-3 px-3 w-24">Data</th>
+                <th 
+                  onClick={toggleDateSort}
+                  className="py-3 px-3 w-28 cursor-pointer select-none hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+                  title={`Clique para ordenar por data (${dateSortOrder === 'desc' ? 'Mais recentes primeiro' : 'Mais antigas primeiro'})`}
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span>Data</span>
+                    {dateSortOrder === 'desc' ? (
+                      <ArrowDown size={13} className="text-indigo-600 dark:text-indigo-400" />
+                    ) : (
+                      <ArrowUp size={13} className="text-indigo-600 dark:text-indigo-400" />
+                    )}
+                  </div>
+                </th>
                 <th className="py-3 px-3">Colaborador</th>
                 <th className="py-3 px-3 min-w-[90px] whitespace-nowrap text-center">Hora Início</th>
                 <th className="py-3 px-3 min-w-[90px] whitespace-nowrap text-center">Hora Fim</th>
@@ -759,9 +561,9 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
                       Nenhum registro de hora extra encontrado com os filtros atuais.
                     </p>
                     <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1 max-w-md mx-auto">
-                      Você pode realizar novos lançamentos manualmente ou baixar a planilha modelo oficial em Excel (.xlsx).
+                      Utilize o botão flutuante (+) no canto inferior direito para adicionar um novo lançamento.
                     </p>
-                    <div className="flex items-center justify-center gap-2.5 mt-4 flex-wrap">
+                    <div className="flex items-center justify-center gap-2.5 mt-4">
                       <button
                         type="button"
                         onClick={openNewRecordModal}
@@ -770,19 +572,11 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
                         <Plus size={14} />
                         <span>Novo Lançamento</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={handleDownloadTemplate}
-                        className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold rounded-lg shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"
-                      >
-                        <FileSpreadsheet size={14} className="text-emerald-600 dark:text-emerald-400" />
-                        <span>Baixar Modelo (.xlsx)</span>
-                      </button>
                     </div>
                   </td>
                 </tr>
               ) : (
-                filteredRecords.map((r) => {
+                paginatedRecords.map((r) => {
                   const isSelected = selectedIds.includes(r.id);
                   const isDone = r.validadoRh;
 
@@ -958,27 +752,62 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
           </table>
         </div>
 
-        {/* Table Footer Stats */}
-        <div className="bg-slate-50 dark:bg-slate-800/60 px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between text-xs text-slate-500 dark:text-slate-400 gap-3">
-          <span>
-            Exibindo <strong>{filteredRecords.length}</strong> de <strong>{records.length}</strong> lançamentos
-            {selectedIds.length > 0 && (
-              <strong className="text-indigo-600 dark:text-indigo-400 ml-2">({selectedIds.length} selecionados)</strong>
-            )}
-          </span>
-          <div className="flex items-center gap-4 flex-wrap">
+
+        {/* Table Pagination & Footer Stats */}
+        <div className="bg-slate-50 dark:bg-slate-800/60 px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 dark:text-slate-400 gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
+            <span>
+              Exibindo <strong>{filteredRecords.length > 0 ? (currentPage - 1) * PAGE_SIZE + 1 : 0}</strong> - <strong>{Math.min(filteredRecords.length, currentPage * PAGE_SIZE)}</strong> de <strong>{filteredRecords.length}</strong> lançamentos
+              {selectedIds.length > 0 && (
+                <strong className="text-indigo-600 dark:text-indigo-400 ml-2">({selectedIds.length} selecionados)</strong>
+              )}
+            </span>
+            <span className="hidden sm:inline text-slate-300 dark:text-slate-700">|</span>
             <span className="flex items-center gap-1.5">
               <span className="font-semibold text-slate-600 dark:text-slate-300">Total HE Filtrado:</span>
-              <span className="px-2.5 py-0.5 rounded-md font-mono font-bold text-xs bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+              <span className="px-2 py-0.5 rounded-md font-mono font-bold text-xs bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                 {totalFilteredFormatted}h ({Math.floor(totalFilteredMinutes / 60)}h {totalFilteredMinutes % 60}m)
               </span>
             </span>
-            <span>
-              Pendentes: <strong className="text-amber-600 dark:text-amber-400">{safeRecords.filter(r => !r.validadoRh).length}</strong>
-            </span>
-            <span>
-              Validados RH: <strong className="text-emerald-600 dark:text-emerald-400">{safeRecords.filter(r => r.validadoRh).length}</strong>
-            </span>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 text-[11px]">
+              <span>
+                Pendentes: <strong className="text-amber-600 dark:text-amber-400">{pendingCount}</strong>
+              </span>
+              <span>•</span>
+              <span>
+                Validados: <strong className="text-emerald-600 dark:text-emerald-400">{validatedCount}</strong>
+              </span>
+            </div>
+
+            {/* Pagination Controls */}
+            {totalPages > 1 && (
+              <div className="flex items-center gap-1 ml-2">
+                <button
+                  type="button"
+                  disabled={currentPage === 1}
+                  onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                  className="p-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                  title="Página Anterior"
+                >
+                  <ChevronLeft size={14} />
+                </button>
+                <span className="px-2 font-semibold text-slate-700 dark:text-slate-300 text-[11px]">
+                  {currentPage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={currentPage === totalPages}
+                  onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                  className="p-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                  title="Próxima Página"
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -996,10 +825,38 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
         showToast={safeShowToast}
       />
 
-      {/* Modal de Criação / Edição de Registro */}
+      {/* Botão Flutuante de Cadastro (+) Fixo no Canto Inferior Direito */}
+      <div className="fixed bottom-6 right-6 sm:bottom-8 sm:right-8 z-40">
+        {canCreate ? (
+          <button
+            type="button"
+            onClick={openNewRecordModal}
+            className="group relative flex items-center justify-center w-14 h-14 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white rounded-full shadow-2xl hover:shadow-indigo-500/50 transition-all duration-300 hover:scale-110 active:scale-95 cursor-pointer ring-4 ring-white dark:ring-slate-900"
+            title="Novo Lançamento de Hora Extra (+)"
+            aria-label="Adicionar Novo Lançamento de Hora Extra"
+          >
+            <Plus size={28} className="transition-transform duration-300 group-hover:rotate-90" />
+            {/* Tooltip flutuante no hover */}
+            <span className="absolute right-16 top-1/2 -translate-y-1/2 whitespace-nowrap bg-slate-900/95 dark:bg-slate-800/95 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-xl opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-200 border border-slate-700/50">
+              Novo Lançamento HE
+            </span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => safeShowToast('Seu perfil possui permissão apenas de visualização. Criação não autorizada.', 'warning')}
+            className="w-14 h-14 bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 rounded-full shadow-lg flex items-center justify-center cursor-not-allowed opacity-60 ring-4 ring-white dark:ring-slate-900"
+            title="Apenas Visualização (Sem permissão para criar lançamentos)"
+          >
+            <Lock size={20} />
+          </button>
+        )}
+      </div>
+
+      {/* Modal de Criação / Edição de Registro: Centralizado na Viewport */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-lg w-full p-6 animate-scale-up">
+        <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs overflow-y-auto animate-fade-in">
+          <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 my-auto max-h-[90vh] overflow-y-auto animate-scale-up">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
               <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <Clock className="text-indigo-600 dark:text-indigo-400" size={18} />
@@ -1015,7 +872,7 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
             </div>
 
             <form onSubmit={handleSaveForm} className="space-y-4 mt-4 text-xs">
-              {/* Data & Colaborador */}
+              {/* Data & Colaborador (Apenas colaboradores ativos para novos registros) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -1032,7 +889,7 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
 
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Colaborador * (Base de Usuários)
+                    Colaborador * (Ativos)
                   </label>
                   <select
                     required
@@ -1040,10 +897,10 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
                     onChange={(e) => setFormData(prev => ({ ...prev, colaborador: e.target.value, assinatura: e.target.value }))}
                     className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-indigo-600 cursor-pointer"
                   >
-                    <option value="" disabled>Selecione o colaborador...</option>
-                    {collaborators.map(c => (
+                    <option value="" disabled>Selecione um colaborador...</option>
+                    {modalCollaborators.map(c => (
                       <option key={c.id} value={c.name}>
-                        {c.name} {c.role ? `(${c.role})` : ''}
+                        {c.name} {c.role ? `(${c.role})` : ''} {c.status === 'Inativo' ? '— [Inativo]' : ''}
                       </option>
                     ))}
                   </select>
@@ -1086,33 +943,50 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
                 </div>
               </div>
 
-              {/* Justificativa / Motivo */}
+              {/* Justificativa / Motivo Operacional com Sugestões Dinâmicas */}
               <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Justificativa / Motivo Operacional *
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block font-bold text-slate-700 dark:text-slate-300">
+                    Justificativa / Motivo Operacional *
+                  </label>
+                  <span className="text-[10px] text-slate-400 dark:text-slate-500 flex items-center gap-1 font-medium">
+                    <Sparkles size={11} className="text-amber-500" />
+                    Sugestões dinâmicas
+                  </span>
+                </div>
                 <input
                   type="text"
                   required
-                  placeholder="Ex: Recebimento de Café, Embarque, Feriado X2"
+                  placeholder="Digite o motivo ou clique em uma sugestão abaixo..."
                   value={formData.justificativa}
                   onChange={(e) => setFormData(prev => ({ ...prev, justificativa: e.target.value }))}
                   className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-indigo-600"
                 />
 
-                {/* Sugestões Rápidas */}
-                <div className="flex flex-wrap gap-1.5 mt-1.5">
-                  {COMMON_JUSTIFICATIONS.slice(0, 4).map(sug => (
-                    <button
-                      key={sug}
-                      type="button"
-                      onClick={() => setFormData(prev => ({ ...prev, justificativa: sug }))}
-                      className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-[10px] text-slate-600 dark:text-slate-400 font-medium cursor-pointer"
-                    >
-                      {sug}
-                    </button>
-                  ))}
-                </div>
+                {/* Sugestões Dinâmicas (COMMON_JUSTIFICATIONS + Histórico dos Registros) */}
+                {dynamicSuggestions.length > 0 && (
+                  <div className="mt-2">
+                    <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                      Sugestões rápidas (clique para preencher):
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-1.5 bg-slate-50 dark:bg-slate-800/40 rounded-lg border border-slate-200/60 dark:border-slate-700/60">
+                      {dynamicSuggestions.map(sug => (
+                        <button
+                          key={sug}
+                          type="button"
+                          onClick={() => setFormData(prev => ({ ...prev, justificativa: sug }))}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer border ${
+                            formData.justificativa === sug
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs font-bold'
+                              : 'bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          {sug}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Botões */}

@@ -121,10 +121,17 @@ export const HeDashboardTab: React.FC<HeDashboardTabProps> = ({
         totalMinutos: val.minutes,
         totalFormatado: formatMinutesToHHMM(val.minutes),
         mediaPorRegistro: formatMinutesToHHMM(mediaMin),
+        pendingCount: val.pendingCount,
+        validatedCount: val.validatedCount,
       });
     });
 
-    return list.sort((a, b) => b.totalMinutos - a.totalMinutos);
+    return list.sort((a, b) => {
+      // Prioridade máxima: colaboradores com horas extras pendentes de validação aparecem primeiro
+      const pendDiff = (b.pendingCount || 0) - (a.pendingCount || 0);
+      if (pendDiff !== 0) return pendDiff;
+      return b.totalMinutos - a.totalMinutos;
+    });
   }, [records]);
 
   // Máximo para escala do gráfico
@@ -157,6 +164,37 @@ export const HeDashboardTab: React.FC<HeDashboardTabProps> = ({
 
   return (
     <div className="space-y-6 animate-reveal-down">
+      {/* Banner de Destaque para Lançamentos Pendentes de Homologação */}
+      {pendingRecords.length > 0 && (
+        <div className="bg-gradient-to-r from-amber-500/15 via-amber-500/10 to-transparent border-l-4 border-l-amber-500 border-y border-r border-amber-500/20 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-amber-500 text-white rounded-lg shadow-xs">
+              <AlertCircle size={20} />
+            </div>
+            <div>
+              <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <span>Lançamentos Pendentes de Homologação</span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500 text-white shadow-xs">
+                  {pendingRecords.length} pendente(s)
+                </span>
+              </h4>
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                Existem <strong>{pendingRecords.length} apontamentos</strong> somando <strong>{totalPendingHHMM}</strong> aguardando validação do Recursos Humanos (RH).
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigateToTab('registro_he')}
+            className="px-4 py-2 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white text-xs font-bold rounded-lg shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+          >
+            <span>Visualizar e Validar Registros</span>
+            <ArrowRight size={14} />
+          </button>
+        </div>
+      )}
+
       {/* 6 KPIs Analíticos Obrigatórios */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
         {/* KPI 1: Total de Horas Extras */}
@@ -326,6 +364,7 @@ export const HeDashboardTab: React.FC<HeDashboardTabProps> = ({
                   <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase text-[10px]">
                     <th className="py-2.5 px-3">Colaborador</th>
                     <th className="py-2.5 px-3 text-center">Registros</th>
+                    <th className="py-2.5 px-3 text-center">Status RH</th>
                     <th className="py-2.5 px-3 text-right">Total HE (h:mm)</th>
                     <th className="py-2.5 px-3 text-right">Média / Reg.</th>
                   </tr>
@@ -344,6 +383,19 @@ export const HeDashboardTab: React.FC<HeDashboardTabProps> = ({
                           {item.qtdRegistros}
                         </span>
                       </td>
+                      <td className="py-2.5 px-3 text-center">
+                        {(item.pendingCount || 0) > 0 ? (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 font-bold text-[10px] border border-amber-300 dark:border-amber-800/60 inline-flex items-center gap-1">
+                            <AlertCircle size={10} />
+                            <span>{item.pendingCount} pendente(s)</span>
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 font-semibold text-[10px] border border-emerald-200 dark:border-emerald-800/40 inline-flex items-center gap-1">
+                            <ShieldCheck size={10} />
+                            <span>100% Homologado</span>
+                          </span>
+                        )}
+                      </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-indigo-700 dark:text-indigo-400">
                         {item.totalFormatado}
                       </td>
@@ -357,6 +409,13 @@ export const HeDashboardTab: React.FC<HeDashboardTabProps> = ({
                   <tr className="border-t-2 border-slate-300 dark:border-slate-700 font-bold text-slate-900 dark:text-slate-100 bg-slate-50/60 dark:bg-slate-800/40">
                     <td className="py-2.5 px-3">Total Consolidado:</td>
                     <td className="py-2.5 px-3 text-center">{totalRecords}</td>
+                    <td className="py-2.5 px-3 text-center">
+                      {pendingRecords.length > 0 ? (
+                        <span className="text-amber-600 dark:text-amber-400 font-bold">{pendingRecords.length} pendentes</span>
+                      ) : (
+                        <span className="text-emerald-600 dark:text-emerald-400 font-bold">100% validado</span>
+                      )}
+                    </td>
                     <td className="py-2.5 px-3 text-right font-mono text-indigo-700 dark:text-indigo-400">{totalAllHHMM}</td>
                     <td className="py-2.5 px-3 text-right font-mono text-slate-500 dark:text-slate-400">—</td>
                   </tr>

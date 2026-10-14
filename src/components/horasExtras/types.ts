@@ -10,6 +10,10 @@ export interface Collaborator {
   email?: string;
   dataAdmissao?: string; // YYYY-MM-DD
   tempoEmpresa?: string;
+  dataDemissao?: string; // YYYY-MM-DD
+  motivoDemissao?: string;
+  observacoesDemissao?: string;
+  tempoPermanencia?: string;
 }
 
 export interface OvertimeRecord {
@@ -33,6 +37,8 @@ export interface CollaboratorSummary {
   totalMinutos: number;
   totalFormatado: string;
   mediaPorRegistro: string;
+  pendingCount?: number;
+  validatedCount?: number;
 }
 
 export const DOCUMENT_CODE = "F_000";

@@ -7,8 +7,7 @@ import { useNotify } from '../../context/NotificationContext';
 import { 
   Clock, 
   LayoutDashboard, 
-  TableProperties, 
-  Users 
+  TableProperties 
 } from 'lucide-react';
 import { HeTab, Collaborator, OvertimeRecord, DOCUMENT_CODE, DOCUMENT_REV, isRhUser } from './types';
 import { 
@@ -18,7 +17,6 @@ import {
 } from './mockData';
 import { HeDashboardTab } from './tabs/HeDashboardTab';
 import { HeRegistroTab } from './tabs/HeRegistroTab';
-import { HeColaboradoresTab } from './tabs/HeColaboradoresTab';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { notificationEngine } from '../../services/notificationEngine';
@@ -39,12 +37,9 @@ export const HorasExtrasModuleView: React.FC = () => {
     } catch {}
   }, []);
 
-  // Cadastro Local Exclusivo de Colaboradores de Horas Extras sincronizado no Firestore
+  // Cadastro Central de Colaboradores sincronizado no Firestore
   const {
     data: localCollaborators,
-    addDoc: firestoreAddColab,
-    updateDoc: firestoreUpdateColab,
-    deleteDoc: firestoreDeleteColab,
   } = useFirestoreCollection<Collaborator>('horas_extras_colaboradores', {
     orderByField: 'name',
     orderDirection: 'asc'
@@ -273,21 +268,7 @@ export const HorasExtrasModuleView: React.FC = () => {
         await firestoreAddDoc(r, r.id);
       }
     }
-    showToast(`${newRecords.length} lançamentos de Horas Extras importados com sucesso!`, 'success');
-  };
-
-  // Handlers para Cadastro Local Exclusivo de Colaboradores de Horas Extras
-  const handleAddCollaborator = async (colabData: Omit<Collaborator, 'id'>) => {
-    const id = `colab-he-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
-    await firestoreAddColab({ ...colabData, id }, id);
-  };
-
-  const handleUpdateCollaborator = async (updatedColab: Collaborator) => {
-    await firestoreUpdateColab(updatedColab.id, updatedColab);
-  };
-
-  const handleDeleteCollaborator = async (id: string) => {
-    await firestoreDeleteColab(id);
+    showToast(`${newRecords.length} lançamentos de Horas Extras adicionados com sucesso!`, 'success');
   };
 
   return (
@@ -319,7 +300,6 @@ export const HorasExtrasModuleView: React.FC = () => {
           tabs={[
             { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, badge: pendingCount > 0 ? pendingCount : undefined },
             { id: 'registro_he', label: 'Registro de Horas Extras', icon: TableProperties, badge: records.length },
-            { id: 'colaboradores', label: 'Cadastro de Colaboradores', icon: Users, badge: localCollaborators.length },
           ]}
           activeTab={activeTab}
           onChange={(tabId) => setActiveTab(tabId as HeTab)}
@@ -347,16 +327,6 @@ export const HorasExtrasModuleView: React.FC = () => {
               onBatchValidate={handleBatchValidate}
               onBatchDelete={handleBatchDelete}
               onBatchDateChange={handleBatchDateChange}
-              showToast={showToast}
-            />
-          )}
-
-          {activeTab === 'colaboradores' && (
-            <HeColaboradoresTab
-              collaborators={localCollaborators}
-              onAddCollaborator={handleAddCollaborator}
-              onUpdateCollaborator={handleUpdateCollaborator}
-              onDeleteCollaborator={handleDeleteCollaborator}
               showToast={showToast}
             />
           )}

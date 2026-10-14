@@ -34,6 +34,13 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
     defaultActions: ['view', 'create', 'edit', 'delete', 'validate']
   },
   {
+    id: 'cadastro_colaboradores',
+    label: 'Cadastro de Colaboradores',
+    category: 'Gestão',
+    description: 'Gestão centralizada do quadro de colaboradores, admissões, status e desligamentos',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
     id: 'nuvem_ideias',
     label: 'Nuvem de Ideias',
     category: 'Gestão',
@@ -251,6 +258,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'dashboard',
     'absenteismo',
     'horas_extras',
+    'cadastro_colaboradores',
     'nuvem_ideias',
     'avaliacao_desempenho',
     'controle_goteiras',
@@ -328,6 +336,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'dashboard',
     'absenteismo',
     'horas_extras',
+    'cadastro_colaboradores',
     'nuvem_ideias',
     'avaliacao_desempenho',
     'boletim_producao',
