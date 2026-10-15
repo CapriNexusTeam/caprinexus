@@ -148,63 +148,64 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       return matchSearch && matchStatus;
     });
 
-    // Regra Oficial Itens 5-9: Na aba "Concluído", a ordenação é rigorosamente decrescente pela
+    // Regra Oficial: Na aba específica "Concluído", a ordenação é rigorosamente decrescente pela
     // data/hora real de conclusão (concluidaEm), com a guia recém-concluída no topo (posição 1 da página 1).
     if (statusFilter === 'Concluído') {
       return [...list].sort((a, b) => {
         const timeA = obterTimeConclusaoGuia(a);
         const timeB = obterTimeConclusaoGuia(b);
         if (timeA !== timeB) {
-          return timeB.localeCompare(timeA); // Mais recente primeiro
+          return timeB.localeCompare(timeA); // Mais recente primeiro na aba Concluído
         }
         return (b.ordem ?? 0) - (a.ordem ?? 0);
       });
     }
 
-    if (sortDataEnvio === 'none') {
-      // Ordenação padrão da fila:
-      // Guias ativas (Em execução e Pendente) no topo pela ordem oficial da fila,
-      // seguidas por Pausadas, Concluídas e Canceladas.
-      return [...list].sort((a, b) => {
-        const getPrio = (st: GuiaStatus) => {
-          const norm = normalizarStatus(st);
-          if (norm === 'Concluído') return 2;
-          if (norm === 'Cancelado') return 3;
-          // Guias ativas na fila (Em execução, Pendente e Pausada) possuem a mesma prioridade 1,
-          // mantendo rigorosamente sua posição numérica na sequência oficial da fila (a.ordem)
-          return 1;
-        };
-        const prioA = getPrio(a.status);
-        const prioB = getPrio(b.status);
-        if (prioA !== prioB) return prioA - prioB;
-
-        // Se ambos forem Concluídos, ordenar pela conclusão mais recente no topo
-        const normA = normalizarStatus(a.status);
-        const normB = normalizarStatus(b.status);
-        if (normA === 'Concluído' && normB === 'Concluído') {
-          const timeA = obterTimeConclusaoGuia(a);
-          const timeB = obterTimeConclusaoGuia(b);
-          if (timeA !== timeB) {
-            return timeB.localeCompare(timeA);
-          }
-        }
-
-        const ordA = typeof a.ordem === 'number' ? a.ordem : 999999;
-        const ordB = typeof b.ordem === 'number' ? b.ordem : 999999;
-        if (ordA !== ordB) return ordA - ordB;
-
-        return (a.criadoEm || '').localeCompare(b.criadoEm || '');
-      });
-    }
-
+    // Regra da Fila (Aba "Todos" e demais filtros):
+    // 1. Guias Ativas (Em execução, Pendente e Pausada) têm prioridade 1 (ficam no topo pela #ordem da esteira)
+    // 2. Guias Concluídas têm prioridade 2 (vêm estritamente após todas as ativas, no final da fila)
+    // 3. Guias Canceladas têm prioridade 3 (no final de tudo)
+    // 4. Entre as guias Concluídas no filtro Todos: os últimos concluídos vão para o final absoluto da lista
     return [...list].sort((a, b) => {
-      const isoA = normalizarDataParaIso(a.dataEnvio, a.numeroGuia) || '9999-12-31';
-      const isoB = normalizarDataParaIso(b.dataEnvio, b.numeroGuia) || '9999-12-31';
-      const cmp = isoA.localeCompare(isoB);
-      if (cmp !== 0) {
-        return sortDataEnvio === 'asc' ? cmp : -cmp;
+      const getPrio = (st: GuiaStatus) => {
+        const norm = normalizarStatus(st);
+        if (norm === 'Concluído') return 2;
+        if (norm === 'Cancelado') return 3;
+        return 1;
+      };
+
+      const prioA = getPrio(a.status);
+      const prioB = getPrio(b.status);
+      if (prioA !== prioB) return prioA - prioB;
+
+      // Se ambos forem Concluídos na aba Todos: os últimos concluídos vão para o final
+      const normA = normalizarStatus(a.status);
+      const normB = normalizarStatus(b.status);
+      if (normA === 'Concluído' && normB === 'Concluído') {
+        const timeA = obterTimeConclusaoGuia(a);
+        const timeB = obterTimeConclusaoGuia(b);
+        if (timeA && timeB && timeA !== timeB) {
+          return timeA.localeCompare(timeB); // Mais antigas primeiro, os últimos concluídos vão pro final da fila!
+        }
+        return (a.ordem ?? 999999) - (b.ordem ?? 999999);
       }
-      return (a.ordem ?? 999999) - (b.ordem ?? 999999);
+
+      // Se houver ordenação de Data de Envio (aplica-se entre as guias ativas)
+      if (sortDataEnvio !== 'none') {
+        const isoA = normalizarDataParaIso(a.dataEnvio, a.numeroGuia) || '9999-12-31';
+        const isoB = normalizarDataParaIso(b.dataEnvio, b.numeroGuia) || '9999-12-31';
+        const cmp = isoA.localeCompare(isoB);
+        if (cmp !== 0) {
+          return sortDataEnvio === 'asc' ? cmp : -cmp;
+        }
+      }
+
+      // Ordenação padrão da esteira ativa por prioridade #ordem
+      const ordA = typeof a.ordem === 'number' ? a.ordem : 999999;
+      const ordB = typeof b.ordem === 'number' ? b.ordem : 999999;
+      if (ordA !== ordB) return ordA - ordB;
+
+      return (a.criadoEm || '').localeCompare(b.criadoEm || '');
     });
   }, [guias, searchTerm, statusFilter, sortDataEnvio]);
 

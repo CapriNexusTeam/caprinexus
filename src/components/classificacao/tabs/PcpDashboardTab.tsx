@@ -234,21 +234,25 @@ Equipe PCP / Armazém CAPRI NEXUS`;
       todasGuiasAtivasCliente
     } = resumoCliente;
 
+    const txtGuiasAtendidas = guiasSemanaAnteriorCount === 1 ? '1 guia' : `${guiasSemanaAnteriorCount} guias`;
+    const txtGuiasProgramadas = guiasProgramadasSemanaSeguinte.length === 1 ? '1 guia' : `${guiasProgramadasSemanaSeguinte.length} guias`;
+    const txtGuiasAtivas = todasGuiasAtivasCliente.length === 1 ? '1 guia' : `${todasGuiasAtivasCliente.length} guias`;
+
     let texto = `Olá, equipe ${nomeCliente},
 
 Segue o resumo operacional da sua programação no armazém:
 
 • REALIZADO NA SEMANA ANTERIOR (${intervaloSemanaAnterior.label}):
   - Volume Maquinado: ${sacasSemanaAnterior.toLocaleString('pt-BR')} sacas
-  - Guias Atendidas/Concluídas: ${guiasSemanaAnteriorCount} guias
+  - Guias Atendidas/Concluídas: ${txtGuiasAtendidas}
 
 • PREVISÃO PARA A PRÓXIMA SEMANA (${intervaloSemanaSeguinte.label}):
   - Volume Previsto para Maquinação: ${sacasPrevistasSemanaSeguinte.toLocaleString('pt-BR')} sacas
-  - Guias Programadas no Período: ${guiasProgramadasSemanaSeguinte.length} guias (${guiasProgramadasSemanaSeguinte.map(g => '#' + g.posicao + ' [' + g.guia.numeroGuia + ']').join(', ') || 'Nenhuma guia na esteira imediata da semana'})`;
+  - Guias Programadas no Período: ${txtGuiasProgramadas} (${guiasProgramadasSemanaSeguinte.map(g => '#' + g.posicao + ' [' + g.guia.numeroGuia + ']').join(', ') || 'Nenhuma guia na esteira imediata da semana'})`;
 
     if (todasGuiasAtivasCliente.length > 0) {
       texto += `\n\n• POSIÇÃO GERAL DA CONTA NA FILA ATIVA:
-  - Total em Fila: ${totalSacasAtivasCliente.toLocaleString('pt-BR')} sacas (${todasGuiasAtivasCliente.length} guias)
+  - Total em Fila: ${totalSacasAtivasCliente.toLocaleString('pt-BR')} sacas (${txtGuiasAtivas})
   - Estimativa de Início: ${dataEstimadaInicioCliente ? formatarDataBr(dataEstimadaInicioCliente) : '-'}
   - Previsão de Conclusão: ${dataEstimadaTerminoCliente ? formatarDataBr(dataEstimadaTerminoCliente) : '-'}`;
     }

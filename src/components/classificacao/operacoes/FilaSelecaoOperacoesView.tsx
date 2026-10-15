@@ -5,7 +5,8 @@ import {
   Truck, 
   Layers, 
   PackageCheck, 
-  ArrowRight
+  ArrowRight,
+  Tv
 } from 'lucide-react';
 
 export type OperacaoFilaTipo = 'RECEBIMENTO' | 'REBENEFICIO' | 'EXPEDICAO';
@@ -23,8 +24,8 @@ export const FilaSelecaoOperacoesView: React.FC<FilaSelecaoOperacoesViewProps> =
   recebimentoGuiasCount = 0,
   expedicaoGuiasCount = 0
 }) => {
-  // Estado de seleção visual responsiva ao passar o mouse ou focar
-  const [hoveredOperacao, setHoveredOperacao] = useState<OperacaoFilaTipo | null>('REBENEFICIO');
+  // Estado neutro inicial: nenhum card vem pré-selecionado por padrão
+  const [hoveredOperacao, setHoveredOperacao] = useState<OperacaoFilaTipo | null>(null);
 
   return (
     <div className="relative min-h-screen">
@@ -40,26 +41,23 @@ export const FilaSelecaoOperacoesView: React.FC<FilaSelecaoOperacoesViewProps> =
       </div>
 
       <ModuleContainer className="relative z-10 p-3 sm:p-5 lg:p-7 space-y-6 max-w-[1600px] mx-auto min-h-screen text-slate-800 dark:text-slate-200">
-        {/* Banner Oficial do Módulo — Título Padronizado sem & e sem badge experimental */}
+        {/* Banner Oficial do Módulo — Subtítulo único conforme solicitado */}
         <ModuleBanner
           title="FILA DE MAQUINAÇÃO E OPERAÇÕES"
-          subtitle="Gestão integrada de recepção de café, fila de rebenefício e despacho de cargas."
+          subtitle="Selecione o fluxo operacional para gerenciar filas, programações produtivas e simulações."
           icon={<Layers size={24} className="text-white" />}
           themeColor="amber"
           backgroundImage="/roasted_coffee_beans.jpg?v=1"
         />
 
-        {/* Orientação Operacional Limpa e Direta (Solicitada pelo Usuário) */}
-        <div className="flex items-center gap-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-medium px-1">
-          <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
-          <span>Selecione o fluxo operacional para gerenciar filas, programações produtivas e simulações.</span>
-        </div>
-
-        {/* Grid dos 3 Cards Principais com Seleção Ativa ao passar o mouse */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8 items-stretch pt-2">
+        {/* Grid dos 3 Cards Principais — Começam todos neutros e selecionam no hover */}
+        <div 
+          onMouseLeave={() => setHoveredOperacao(null)}
+          className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8 items-stretch pt-2"
+        >
           
           {/* ============================================================ */}
-          {/* CARD 1 — RECEBIMENTO */}
+          {/* CARD 1 — RECEBIMENTO (AZUL / CYAN) */}
           {/* ============================================================ */}
           <div
             onClick={() => onSelectOperacao('RECEBIMENTO')}
@@ -76,7 +74,7 @@ export const FilaSelecaoOperacoesView: React.FC<FilaSelecaoOperacoesViewProps> =
           >
             {/* Gradiente de Fundo Decorativo no Hover */}
             <div className={`absolute inset-0 bg-gradient-to-br from-cyan-500/[0.10] via-transparent to-transparent transition-opacity duration-200 ${
-              hoveredOperacao === 'RECEBIMENTO' ? 'opacity-100' : 'opacity-40'
+              hoveredOperacao === 'RECEBIMENTO' ? 'opacity-100' : 'opacity-0'
             }`}></div>
             
             <div className="relative z-10 space-y-5">
@@ -92,9 +90,9 @@ export const FilaSelecaoOperacoesView: React.FC<FilaSelecaoOperacoesViewProps> =
                 <span className={`px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider border transition-colors ${
                   hoveredOperacao === 'RECEBIMENTO'
                     ? 'bg-cyan-600 text-white border-cyan-500 shadow-xs'
-                    : 'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
                 }`}>
-                  {hoveredOperacao === 'RECEBIMENTO' ? 'Operação 01 • Selecionada' : 'Operação 01'}
+                  Operação 01
                 </span>
               </div>
 
@@ -119,9 +117,13 @@ export const FilaSelecaoOperacoesView: React.FC<FilaSelecaoOperacoesViewProps> =
                     {recebimentoGuiasCount > 0 ? `${recebimentoGuiasCount} guias ativas` : 'Pronta p/ operação'}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                  <span className="font-medium">Apresentação TV:</span>
-                  <span className="font-bold text-slate-700 dark:text-slate-300">TV 1 — Recebimento</span>
+                {/* Modo Apresentação com Identidade Visual Azul/Cyan */}
+                <div className="flex items-center justify-between">
+                  <span className="font-medium text-slate-500 dark:text-slate-400">Painel TV:</span>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800">
+                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-500 shrink-0"></span>
+                    Modo Apresentação — Recebimento
+                  </span>
                 </div>
               </div>
             </div>
@@ -146,7 +148,7 @@ export const FilaSelecaoOperacoesView: React.FC<FilaSelecaoOperacoesViewProps> =
           </div>
 
           {/* ============================================================ */}
-          {/* CARD 2 — REBENEFÍCIO (OPERAÇÃO ATIVA) */}
+          {/* CARD 2 — REBENEFÍCIO (LARANJA / AMBER) */}
           {/* ============================================================ */}
           <div
             onClick={() => onSelectOperacao('REBENEFICIO')}
@@ -158,16 +160,16 @@ export const FilaSelecaoOperacoesView: React.FC<FilaSelecaoOperacoesViewProps> =
             className={`group relative bg-white dark:bg-slate-900 rounded-3xl border-2 p-6 sm:p-8 transition-all duration-200 cursor-pointer flex flex-col justify-between overflow-hidden focus:outline-none ${
               hoveredOperacao === 'REBENEFICIO'
                 ? 'border-amber-500 dark:border-amber-400 shadow-2xl ring-4 ring-amber-500/30 -translate-y-2 scale-[1.015]'
-                : 'border-amber-500/50 dark:border-amber-500/40 shadow-lg'
+                : 'border-slate-200/90 dark:border-slate-800 shadow-md hover:border-amber-400'
             }`}
           >
             {/* Gradiente de Fundo Decorativo no Hover */}
             <div className={`absolute inset-0 bg-gradient-to-br from-amber-500/[0.12] via-transparent to-transparent transition-opacity duration-200 ${
-              hoveredOperacao === 'REBENEFICIO' ? 'opacity-100' : 'opacity-60'
+              hoveredOperacao === 'REBENEFICIO' ? 'opacity-100' : 'opacity-0'
             }`}></div>
             
             <div className="relative z-10 space-y-5">
-              {/* Topo com Ícone e Badge */}
+              {/* Topo com Ícone e Badge Neutro inicial */}
               <div className="flex items-center justify-between">
                 <div className={`w-16 h-16 rounded-2xl border flex items-center justify-center transition-all duration-200 shadow-sm ${
                   hoveredOperacao === 'REBENEFICIO'
@@ -179,9 +181,9 @@ export const FilaSelecaoOperacoesView: React.FC<FilaSelecaoOperacoesViewProps> =
                 <span className={`px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider border transition-colors ${
                   hoveredOperacao === 'REBENEFICIO'
                     ? 'bg-amber-600 text-white border-amber-500 shadow-xs'
-                    : 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
                 }`}>
-                  {hoveredOperacao === 'REBENEFICIO' ? 'Operação 02 • Selecionada' : 'Operação 02 • Ativa'}
+                  Operação 02
                 </span>
               </div>
 
@@ -199,33 +201,37 @@ export const FilaSelecaoOperacoesView: React.FC<FilaSelecaoOperacoesViewProps> =
               </div>
 
               {/* Destaques Operacionais */}
-              <div className="p-3.5 rounded-xl bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-900/40 space-y-2 text-xs">
-                <div className="flex items-center justify-between text-slate-700 dark:text-slate-200">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 space-y-2 text-xs">
+                <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
                   <span className="font-medium">Guias na Esteira Ativa:</span>
-                  <span className="font-mono font-black text-amber-700 dark:text-amber-300 text-sm">
+                  <span className="font-mono font-black text-amber-700 dark:text-amber-400 text-sm">
                     {rebeneficioGuiasCount} {rebeneficioGuiasCount === 1 ? 'guia' : 'guias'}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-slate-700 dark:text-slate-200">
-                  <span className="font-medium">Apresentação TV:</span>
-                  <span className="font-bold text-amber-800 dark:text-amber-200">TV 2 — Rebenefício</span>
+                {/* Modo Apresentação com Identidade Visual Laranja/Amber */}
+                <div className="flex items-center justify-between">
+                  <span className="font-medium text-slate-500 dark:text-slate-400">Painel TV:</span>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span>
+                    Modo Apresentação — Rebenefício
+                  </span>
                 </div>
               </div>
             </div>
 
             {/* Rodapé com Botão de Ação */}
-            <div className="relative z-10 pt-6 mt-6 border-t border-amber-100 dark:border-amber-900/40 flex items-center justify-between">
+            <div className="relative z-10 pt-6 mt-6 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
               <span className={`text-xs font-bold transition-colors ${
                 hoveredOperacao === 'REBENEFICIO'
                   ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-slate-600 dark:text-slate-300'
+                  : 'text-slate-500'
               }`}>
                 Acessar Fila de Rebenefício
               </span>
               <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all duration-200 shadow-sm ${
                 hoveredOperacao === 'REBENEFICIO'
                   ? 'bg-amber-600 text-white translate-x-1 shadow-md'
-                  : 'bg-amber-600/90 text-white'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
               }`}>
                 <ArrowRight size={18} />
               </div>
@@ -233,7 +239,7 @@ export const FilaSelecaoOperacoesView: React.FC<FilaSelecaoOperacoesViewProps> =
           </div>
 
           {/* ============================================================ */}
-          {/* CARD 3 — EXPEDIÇÃO */}
+          {/* CARD 3 — EXPEDIÇÃO (VERDE / EMERALD) */}
           {/* ============================================================ */}
           <div
             onClick={() => onSelectOperacao('EXPEDICAO')}
@@ -250,11 +256,11 @@ export const FilaSelecaoOperacoesView: React.FC<FilaSelecaoOperacoesViewProps> =
           >
             {/* Gradiente de Fundo Decorativo no Hover */}
             <div className={`absolute inset-0 bg-gradient-to-br from-emerald-500/[0.10] via-transparent to-transparent transition-opacity duration-200 ${
-              hoveredOperacao === 'EXPEDICAO' ? 'opacity-100' : 'opacity-40'
+              hoveredOperacao === 'EXPEDICAO' ? 'opacity-100' : 'opacity-0'
             }`}></div>
             
             <div className="relative z-10 space-y-5">
-              {/* Topo com Ícone e Badge */}
+              {/* Topo com Ícone e Badge Neutro inicial */}
               <div className="flex items-center justify-between">
                 <div className={`w-16 h-16 rounded-2xl border flex items-center justify-center transition-all duration-200 shadow-sm ${
                   hoveredOperacao === 'EXPEDICAO'
@@ -266,9 +272,9 @@ export const FilaSelecaoOperacoesView: React.FC<FilaSelecaoOperacoesViewProps> =
                 <span className={`px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider border transition-colors ${
                   hoveredOperacao === 'EXPEDICAO'
                     ? 'bg-emerald-600 text-white border-emerald-500 shadow-xs'
-                    : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
                 }`}>
-                  {hoveredOperacao === 'EXPEDICAO' ? 'Operação 03 • Selecionada' : 'Operação 03'}
+                  Operação 03
                 </span>
               </div>
 
@@ -293,9 +299,13 @@ export const FilaSelecaoOperacoesView: React.FC<FilaSelecaoOperacoesViewProps> =
                     {expedicaoGuiasCount > 0 ? `${expedicaoGuiasCount} guias ativas` : 'Pronta p/ operação'}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                  <span className="font-medium">Apresentação TV:</span>
-                  <span className="font-bold text-slate-700 dark:text-slate-300">TV 3 — Expedição</span>
+                {/* Modo Apresentação com Identidade Visual Verde/Emerald */}
+                <div className="flex items-center justify-between">
+                  <span className="font-medium text-slate-500 dark:text-slate-400">Painel TV:</span>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                    Modo Apresentação — Expedição
+                  </span>
                 </div>
               </div>
             </div>
