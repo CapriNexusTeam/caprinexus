@@ -899,3 +899,302 @@ export function sincronizarConclusaoGuia<T extends { status?: string; dataTermin
 
   return guia;
 }
+
+/**
+ * Interface que representa um intervalo semanal de segunda a sexta-feira
+ */
+export interface IntervaloSemanalInfo {
+  inicio: string;      // YYYY-MM-DD (Segunda-feira)
+  fim: string;         // YYYY-MM-DD (Sexta-feira)
+  label: string;       // "05/10 a 09/10/2026"
+  diasUteis: string[]; // Lista de dias úteis da semana [YYYY-MM-DD, ...]
+}
+
+/**
+ * Conjunto de intervalos semanais de trabalho (anterior, atual, seguinte)
+ */
+export interface IntervalosSemanaisPcp {
+  semanaAnterior: IntervaloSemanalInfo;
+  semanaAtual: IntervaloSemanalInfo;
+  semanaSeguinte: IntervaloSemanalInfo;
+  diaSemanaHoje: number; // 0 = Dom, 1 = Seg, 5 = Sex, 6 = Sáb
+  isSegundaFeira: boolean;
+  isSextaFeira: boolean;
+}
+
+/**
+ * Retorna os intervalos semanais de segunda a sexta-feira para:
+ * - Semana Anterior (passada)
+ * - Semana Atual
+ * - Semana Seguinte (próxima)
+ * Garante compatibilidade com fuso horário local e calendário de dias úteis.
+ */
+export function obterIntervalosSemanais(dataReferencia?: string): IntervalosSemanaisPcp {
+  const refStr = dataReferencia || getHojeStr();
+  const dRef = new Date(`${refStr}T12:00:00`);
+  const diaSemanaHoje = isNaN(dRef.getTime()) ? 1 : dRef.getDay();
+
+  // Calcula o offset de dias para chegar à segunda-feira da semana de referência
+  // Domingo (0) é considerado fechamento do fim de semana (-6 para segunda passada)
+  const offsetParaSegunda = diaSemanaHoje === 0 ? -6 : 1 - diaSemanaHoje;
+
+  const criarIntervalo = (offsetSemanas: number): IntervaloSemanalInfo => {
+    const dSeg = new Date(dRef);
+    dSeg.setDate(dRef.getDate() + offsetParaSegunda + (offsetSemanas * 7));
+
+    const diasUteis: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const d = new Date(dSeg);
+      d.setDate(dSeg.getDate() + i);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      diasUteis.push(`${y}-${m}-${day}`);
+    }
+
+    const inicio = diasUteis[0];
+    const fim = diasUteis[4];
+
+    const [yIni, mIni, dIni] = inicio.split('-');
+    const [yFim, mFim, dFim] = fim.split('-');
+
+    let label = `${dIni}/${mIni} a ${dFim}/${mFim}/${yFim}`;
+    if (yIni !== yFim) {
+      label = `${dIni}/${mIni}/${yIni} a ${dFim}/${mFim}/${yFim}`;
+    }
+
+    return { inicio, fim, label, diasUteis };
+  };
+
+  const semanaAnterior = criarIntervalo(-1);
+  const semanaAtual = criarIntervalo(0);
+  const semanaSeguinte = criarIntervalo(1);
+
+  return {
+    semanaAnterior,
+    semanaAtual,
+    semanaSeguinte,
+    diaSemanaHoje,
+    isSegundaFeira: diaSemanaHoje === 1,
+    isSextaFeira: diaSemanaHoje === 5
+  };
+}
+
+/**
+ * Item de cronograma detalhado de uma guia na esteira
+ */
+export interface GuiaCronogramaItem {
+  guia: GuiaRebeneficio;
+  posicao: number;
+  sacas: number;
+  diasProcessamento: number;
+  dataInicio: string;
+  dataTermino: string;
+  sacasNaFrente: number;
+}
+
+/**
+ * Calcula o cronograma sequencial de todas as guias ativas na fila de maquinação
+ * Respeita rigorosamente a prioridade (#ordem), produção média oficial e feriados/dias úteis
+ */
+export function calcularCronogramaFilaCompleta(
+  guias: GuiaRebeneficio[],
+  producaoMedia: number,
+  configCalendario: ConfiguracaoCalendarioPCP = CONFIGURACAO_CALENDARIO_PADRAO
+): GuiaCronogramaItem[] {
+  const filaAtiva = obterGuiasOrdenadasNaFila(guias);
+  if (filaAtiva.length === 0) return [];
+
+  const media = producaoMedia > 0 ? producaoMedia : 800;
+  const hoje = getHojeStr();
+
+  let cursorData = isDiaProdutivo(hoje, configCalendario) ? hoje : obterProximoDiaProdutivo(hoje, false, configCalendario);
+  let sacasAcumuladasNaFrente = 0;
+
+  return filaAtiva.map((guia, index) => {
+    const sacas = Number(guia.quantidadeSacas) || 0;
+    const dias = Math.max(0.1, Math.round((sacas / media) * 10) / 10);
+    
+    // Se a guia estiver em execução, inicia hoje; caso contrário, no cursor acumulado
+    const dataInicio = cursorData;
+    const dataTermino = avancarDiasProdutivos(dataInicio, dias, configCalendario);
+
+    const item: GuiaCronogramaItem = {
+      guia,
+      posicao: index + 1,
+      sacas,
+      diasProcessamento: dias,
+      dataInicio,
+      dataTermino,
+      sacasNaFrente: sacasAcumuladasNaFrente
+    };
+
+    sacasAcumuladasNaFrente += sacas;
+    cursorData = dataTermino;
+
+    return item;
+  });
+}
+
+/**
+ * Interface do Resumo Operacional Semanal por Cliente
+ */
+export interface ResumoClienteSemanalResultado {
+  cliente: string;
+  // Semana Anterior (Histórico / Toda Segunda-feira)
+  intervaloSemanaAnterior: IntervaloSemanalInfo;
+  sacasSemanaAnterior: number;
+  guiasSemanaAnteriorCount: number;
+  guiasConcluidasSemanaAnterior: GuiaRebeneficio[];
+  apontamentosSemanaAnterior: ProducaoApontamento[];
+  // Semana Seguinte (Previsão / Toda Sexta-feira)
+  intervaloSemanaSeguinte: IntervaloSemanalInfo;
+  sacasPrevistasSemanaSeguinte: number;
+  guiasProgramadasSemanaSeguinte: GuiaCronogramaItem[];
+  todasGuiasAtivasCliente: GuiaCronogramaItem[];
+  dataEstimadaInicioCliente?: string;
+  dataEstimadaTerminoCliente?: string;
+  totalSacasAtivasCliente: number;
+}
+
+/**
+ * Calcula o Resumo Operacional da Semana Anterior e Previsão da Semana Seguinte
+ * para um cliente específico ou consolidado para todos os clientes
+ */
+export function calcularResumoSemanalCliente(
+  clienteAlvo: string,
+  guias: GuiaRebeneficio[],
+  apontamentos: ProducaoApontamento[] = [],
+  producaoMedia: number,
+  configCalendario: ConfiguracaoCalendarioPCP = CONFIGURACAO_CALENDARIO_PADRAO
+): ResumoClienteSemanalResultado {
+  const intervalos = obterIntervalosSemanais();
+  const cronogramaCompleto = calcularCronogramaFilaCompleta(guias, producaoMedia, configCalendario);
+  
+  const isTodos = !clienteAlvo || clienteAlvo.trim().toUpperCase() === 'TODOS' || clienteAlvo.trim().toUpperCase() === 'TODOS OS CLIENTES';
+  const clienteNorm = clienteAlvo.trim().toLowerCase();
+
+  const matchCliente = (nomeCliente?: string, nomeDepositante?: string): boolean => {
+    if (isTodos) return true;
+    const c = (nomeCliente || '').trim().toLowerCase();
+    const d = (nomeDepositante || '').trim().toLowerCase();
+    return c.includes(clienteNorm) || d.includes(clienteNorm) || clienteNorm.includes(c) || clienteNorm.includes(d);
+  };
+
+  // 1. SEMANA ANTERIOR (Segunda a Sexta passada)
+  // Filtrar apontamentos de produção na semana anterior
+  const { inicio: inicioAnt, fim: fimAnt } = intervalos.semanaAnterior;
+  
+  // Mapear guias por número para recuperar cliente se o apontamento não tiver cliente explícito
+  const mapaGuias = new Map<string, GuiaRebeneficio>();
+  guias.forEach(g => {
+    if (g.numeroGuia) mapaGuias.set(g.numeroGuia.trim().toLowerCase(), g);
+  });
+
+  const apontamentosSemanaAnterior = apontamentos.filter(ap => {
+    const dataAp = ap.data ? ap.data.slice(0, 10) : '';
+    if (!dataAp || dataAp < inicioAnt || dataAp > fimAnt) return false;
+
+    if (isTodos) return true;
+
+    // Verificar cliente no apontamento
+    if (matchCliente(ap.cliente, ap.depositante)) return true;
+
+    // Verificar cliente na guia associada
+    if (ap.guiaRef) {
+      const guiaAssoc = mapaGuias.get(ap.guiaRef.trim().toLowerCase());
+      if (guiaAssoc && matchCliente(undefined, guiaAssoc.depositante)) return true;
+    }
+
+    return false;
+  });
+
+  const sacasSemanaAnterior = apontamentosSemanaAnterior.reduce(
+    (acc, ap) => acc + (Number(ap.sacasProduzidas) || 0), 
+    0
+  );
+
+  // Guias concluídas na semana anterior
+  const guiasConcluidasSemanaAnterior = guias.filter(g => {
+    if (g.status !== 'Concluído') return false;
+    const dataTerm = g.dataTermino || (g.concluidaEm ? g.concluidaEm.slice(0, 10) : '');
+    if (!dataTerm || dataTerm < inicioAnt || dataTerm > fimAnt) return false;
+    return matchCliente(undefined, g.depositante);
+  });
+
+  const guiasSemanaAnteriorCount = new Set([
+    ...apontamentosSemanaAnterior.map(a => a.guiaRef).filter(Boolean),
+    ...guiasConcluidasSemanaAnterior.map(g => g.numeroGuia)
+  ]).size;
+
+  // 2. SEMANA SEGUINTE (Próxima Segunda a Sexta)
+  const { inicio: inicioSeg, fim: fimSeg, diasUteis: diasUteisSeg } = intervalos.semanaSeguinte;
+
+  // Guias ativas do cliente na fila
+  const todasGuiasAtivasCliente = cronogramaCompleto.filter(item => 
+    matchCliente(undefined, item.guia.depositante)
+  );
+
+  const totalSacasAtivasCliente = todasGuiasAtivasCliente.reduce(
+    (acc, item) => acc + item.sacas, 
+    0
+  );
+
+  // Guias que estarão rodando na semana seguinte (o intervalo [dataInicio, dataTermino] cruza a semana seguinte)
+  const guiasProgramadasSemanaSeguinte = todasGuiasAtivasCliente.filter(item => {
+    // Cruza o período se dataInicio <= fimSeg e dataTermino >= inicioSeg
+    return item.dataInicio <= fimSeg && item.dataTermino >= inicioSeg;
+  });
+
+  // Estimar volume que será processado na semana seguinte para o cliente
+  let sacasPrevistasSemanaSeguinte = 0;
+  guiasProgramadasSemanaSeguinte.forEach(item => {
+    // Se a guia inteira começa e termina dentro da semana seguinte
+    if (item.dataInicio >= inicioSeg && item.dataTermino <= fimSeg) {
+      sacasPrevistasSemanaSeguinte += item.sacas;
+    } else {
+      // Proporção de dias úteis que a guia ocupará dentro da semana seguinte
+      const media = producaoMedia > 0 ? producaoMedia : 800;
+      // Contar quantos dias úteis da semana seguinte a guia intercepta
+      let diasNaSemana = 0;
+      diasUteisSeg.forEach(dia => {
+        if (dia >= item.dataInicio && dia <= item.dataTermino) {
+          diasNaSemana++;
+        }
+      });
+      const sacasEstimadas = Math.min(item.sacas, Math.round(diasNaSemana * media));
+      sacasPrevistasSemanaSeguinte += sacasEstimadas;
+    }
+  });
+
+  // Se calculou 0 mas o cliente tem guias programadas na semana seguinte, usar a soma das sacas das guias programadas
+  if (sacasPrevistasSemanaSeguinte === 0 && guiasProgramadasSemanaSeguinte.length > 0) {
+    sacasPrevistasSemanaSeguinte = guiasProgramadasSemanaSeguinte.reduce((acc, g) => acc + g.sacas, 0);
+  }
+
+  // Datas estimadas de início e término para o cliente
+  let dataEstimadaInicioCliente: string | undefined;
+  let dataEstimadaTerminoCliente: string | undefined;
+
+  if (todasGuiasAtivasCliente.length > 0) {
+    dataEstimadaInicioCliente = todasGuiasAtivasCliente[0].dataInicio;
+    dataEstimadaTerminoCliente = todasGuiasAtivasCliente[todasGuiasAtivasCliente.length - 1].dataTermino;
+  }
+
+  return {
+    cliente: isTodos ? 'Todos os Clientes' : clienteAlvo,
+    intervaloSemanaAnterior: intervalos.semanaAnterior,
+    sacasSemanaAnterior,
+    guiasSemanaAnteriorCount,
+    guiasConcluidasSemanaAnterior,
+    apontamentosSemanaAnterior,
+    intervaloSemanaSeguinte: intervalos.semanaSeguinte,
+    sacasPrevistasSemanaSeguinte,
+    guiasProgramadasSemanaSeguinte,
+    todasGuiasAtivasCliente,
+    dataEstimadaInicioCliente,
+    dataEstimadaTerminoCliente,
+    totalSacasAtivasCliente
+  };
+}
+

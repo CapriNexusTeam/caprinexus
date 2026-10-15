@@ -12,7 +12,12 @@ import {
   getHojeStr,
   somarDias,
   avancarDiasProdutivos,
-  obterGuiasOrdenadasNaFila
+  obterGuiasOrdenadasNaFila,
+  calcularCronogramaFilaCompleta,
+  calcularResumoSemanalCliente,
+  obterIntervalosSemanais,
+  GuiaCronogramaItem,
+  ResumoClienteSemanalResultado
 } from '../calculations';
 import { CalendarioFeriadosModal } from '../components/CalendarioFeriadosModal';
 import { 
@@ -31,7 +36,10 @@ import {
   Zap,
   BarChart3,
   Copy,
-  Check
+  Check,
+  Building2,
+  CalendarDays,
+  Filter
 } from 'lucide-react';
 
 interface PcpDashboardTabProps {
@@ -160,6 +168,93 @@ Equipe PCP / Armazém CAPRI NEXUS`;
       navigator.clipboard.writeText(texto).then(() => {
         setCopiadoSim2(true);
         setTimeout(() => setCopiadoSim2(false), 2500);
+      }).catch(err => {
+        console.error('Falha ao copiar:', err);
+      });
+    }
+  };
+
+  // ============================================================
+  // ESTADOS E CÁLCULOS DO RESUMO OPERACIONAL POR CLIENTE (REQUISITO DE ÁUDIO)
+  // ============================================================
+  const [clienteSelecionado, setClienteSelecionado] = useState<string>('TODOS');
+  const [abaResumoCliente, setAbaResumoCliente] = useState<'GERAL' | 'ANTERIOR' | 'SEGUINTE'>('GERAL');
+  const [copiadoResumoCliente, setCopiadoResumoCliente] = useState(false);
+
+  // Lista de Clientes distintos presentes nas guias e apontamentos
+  const clientesDisponiveis = useMemo(() => {
+    const setClientes = new Set<string>();
+    guias.forEach(g => {
+      if (g.depositante && g.depositante.trim()) {
+        setClientes.add(g.depositante.trim());
+      }
+    });
+    apontamentos.forEach(a => {
+      if (a.cliente && a.cliente.trim()) setClientes.add(a.cliente.trim());
+      if (a.depositante && a.depositante.trim()) setClientes.add(a.depositante.trim());
+    });
+    return Array.from(setClientes).sort((a, b) => a.localeCompare(b));
+  }, [guias, apontamentos]);
+
+  // Cronograma Completo de TODAS as guias ativas na esteira (sem limitação às primeiras 5)
+  const cronogramaFilaCompleta = useMemo(() => {
+    return calcularCronogramaFilaCompleta(guias, producaoMediaOficial);
+  }, [guias, producaoMediaOficial]);
+
+  // Resumo Operacional Semanal do Cliente (Segunda: semana anterior | Sexta: semana seguinte)
+  const resumoCliente = useMemo(() => {
+    return calcularResumoSemanalCliente(
+      clienteSelecionado,
+      guias,
+      apontamentos,
+      producaoMediaOficial
+    );
+  }, [clienteSelecionado, guias, apontamentos, producaoMediaOficial]);
+
+  const handleCopiarEmailCliente = () => {
+    const nomeCliente = clienteSelecionado === 'TODOS' ? 'Prezado Cliente' : clienteSelecionado;
+    const { 
+      intervaloSemanaAnterior, 
+      intervaloSemanaSeguinte, 
+      sacasSemanaAnterior, 
+      guiasSemanaAnteriorCount, 
+      sacasPrevistasSemanaSeguinte, 
+      guiasProgramadasSemanaSeguinte, 
+      dataEstimadaInicioCliente, 
+      dataEstimadaTerminoCliente,
+      totalSacasAtivasCliente,
+      todasGuiasAtivasCliente
+    } = resumoCliente;
+
+    let texto = `Olá, equipe ${nomeCliente},
+
+Segue o resumo operacional da sua programação no Armazém CAPRI NEXUS:
+
+• REALIZADO NA SEMANA ANTERIOR (${intervaloSemanaAnterior.label}):
+  - Volume Maquinado: ${sacasSemanaAnterior.toLocaleString('pt-BR')} sacas
+  - Guias Atendidas/Concluídas: ${guiasSemanaAnteriorCount} guias
+
+• PREVISÃO PARA A PRÓXIMA SEMANA (${intervaloSemanaSeguinte.label}):
+  - Volume Previsto para Maquinação: ${sacasPrevistasSemanaSeguinte.toLocaleString('pt-BR')} sacas
+  - Guias Programadas no Período: ${guiasProgramadasSemanaSeguinte.length} guias (${guiasProgramadasSemanaSeguinte.map(g => '#' + g.posicao + ' [' + g.guia.numeroGuia + ']').join(', ') || 'Nenhuma guia na esteira imediata da semana'})`;
+
+    if (todasGuiasAtivasCliente.length > 0) {
+      texto += `\n\n• POSIÇÃO GERAL DA CONTA NA FILA ATIVA:
+  - Total em Fila: ${totalSacasAtivasCliente.toLocaleString('pt-BR')} sacas (${todasGuiasAtivasCliente.length} guias)
+  - Estimativa de Início: ${dataEstimadaInicioCliente ? formatarDataBr(dataEstimadaInicioCliente) : '-'}
+  - Previsão de Conclusão: ${dataEstimadaTerminoCliente ? formatarDataBr(dataEstimadaTerminoCliente) : '-'}`;
+    }
+
+    texto += `\n\nProdução média diária considerada: ${producaoMediaOficial.toLocaleString('pt-BR')} sc/dia útil (dias úteis de operação, considerando feriados).
+
+Qualquer dúvida, estamos à inteira disposição.
+Atenciosamente,
+Equipe PCP / Armazém CAPRI NEXUS`;
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(texto).then(() => {
+        setCopiadoResumoCliente(true);
+        setTimeout(() => setCopiadoResumoCliente(false), 2500);
       }).catch(err => {
         console.error('Falha ao copiar:', err);
       });
@@ -786,84 +881,483 @@ Equipe PCP / Armazém CAPRI NEXUS`;
         </div>
       </div>
 
-      {/* 3. VISÃO RÁPIDA DA SEQUÊNCIA DE MAQUINAÇÃO (ESTEIRA ATIVA) */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-xs space-y-4 w-full min-w-0 overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <BarChart3 size={18} className="text-amber-600 dark:text-amber-400 shrink-0" />
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wide">
-              Sequência Programada da Fila de Maquinação
-            </h3>
+      {/* 3. PROGRAMAÇÃO DA FILA E RESUMO OPERACIONAL POR CLIENTE (GRID 2 COLUNAS DE MESMA ALTURA) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 items-stretch">
+        {/* ============================================================ */}
+        {/* CARD 1 (ESQUERDA): SEQUÊNCIA PROGRAMADA DA FILA COM SCROLL TOTAL */}
+        {/* ============================================================ */}
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-xs flex flex-col justify-between w-full min-w-0 max-w-full overflow-hidden h-[595px] min-h-[595px] max-h-[595px]">
+          {/* Cabeçalho Padronizado e Alinhado aos Simuladores */}
+          <div className="h-[76px] min-h-[76px] max-h-[76px] flex flex-col justify-center">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="p-1.5 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 shrink-0">
+                  <BarChart3 size={18} />
+                </span>
+                <h3 className="text-base sm:text-lg font-black uppercase tracking-wide text-amber-600 dark:text-amber-400 truncate">
+                  SEQUÊNCIA PROGRAMADA DA FILA
+                </h3>
+              </div>
+              {onNavigateToFila && (
+                <button
+                  type="button"
+                  onClick={onNavigateToFila}
+                  className="px-2.5 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 font-bold text-xs flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0 shadow-xs active:scale-95"
+                  title="Abrir aba de Fila Completa"
+                >
+                  <span>Ver Fila</span>
+                  <ArrowRight size={13} />
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">
+              Esteira ativa completa com scroll • {cronogramaFilaCompleta.length} guias ({filaAtualSacas.toLocaleString('pt-BR')} sacas)
+            </p>
           </div>
-          {onNavigateToFila && (
-            <button
-              type="button"
-              onClick={onNavigateToFila}
-              className="px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer w-fit self-end sm:self-auto shrink-0"
-            >
-              <span>Ver Fila</span>
-              <ArrowRight size={14} />
-            </button>
-          )}
+
+          {/* Sub-cabeçalho de Status e Ordenação com Altura Fixa (96px) */}
+          <div className="h-[96px] min-h-[96px] max-h-[96px] flex flex-col justify-between my-2">
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="p-2 sm:p-2.5 bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-900/40 rounded-xl flex items-center justify-between">
+                <div className="min-w-0">
+                  <span className="text-[10px] font-black text-emerald-700 dark:text-emerald-400 uppercase tracking-wider block">
+                    Em Execução
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold font-mono text-emerald-800 dark:text-emerald-300">
+                    {guiasEmExecucao.length} {guiasEmExecucao.length === 1 ? 'guia' : 'guias'}
+                  </span>
+                </div>
+                <span className="font-mono text-xs font-black text-emerald-700 dark:text-emerald-400">
+                  {sacasEmExecucao.toLocaleString('pt-BR')} sc
+                </span>
+              </div>
+
+              <div className="p-2 sm:p-2.5 bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/40 rounded-xl flex items-center justify-between">
+                <div className="min-w-0">
+                  <span className="text-[10px] font-black text-amber-700 dark:text-amber-400 uppercase tracking-wider block">
+                    Aguardando Fila
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold font-mono text-amber-800 dark:text-amber-300">
+                    {guiasPendentes.length} {guiasPendentes.length === 1 ? 'guia' : 'guias'}
+                  </span>
+                </div>
+                <span className="font-mono text-xs font-black text-amber-700 dark:text-amber-400">
+                  {sacasPendentes.toLocaleString('pt-BR')} sc
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between text-[10px] text-slate-400 font-medium px-1 pt-1">
+              <span>Sequência por prioridade (#1 a #{cronogramaFilaCompleta.length})</span>
+              <span className="font-mono font-bold text-amber-600 dark:text-amber-400">Role para navegar</span>
+            </div>
+          </div>
+
+          {/* Lista com SCROLL VERTICAL TOTAL de TODAS as Guias (Altura Reservada: 340px) */}
+          <div className="p-2 sm:p-2.5 rounded-xl bg-slate-50/60 dark:bg-slate-800/30 border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between h-[340px] min-h-[340px] max-h-[340px] overflow-hidden">
+            {cronogramaFilaCompleta.length === 0 ? (
+              <div className="flex flex-col items-center justify-center my-auto text-center p-4">
+                <div className="p-2.5 rounded-full bg-slate-200/60 dark:bg-slate-800 text-slate-400 mb-2">
+                  <Layers size={20} />
+                </div>
+                <span className="text-xs font-bold text-slate-500">Nenhuma guia na esteira ativa</span>
+                <p className="text-[11px] text-slate-400 mt-0.5">Todas as guias da fila foram concluídas ou arquivadas.</p>
+              </div>
+            ) : (
+              <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1.5 custom-scrollbar">
+                {cronogramaFilaCompleta.map((item) => (
+                  <div
+                    key={item.guia.id}
+                    className="p-2 sm:p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between gap-2.5 hover:border-amber-400 dark:hover:border-amber-500/50 transition-all text-xs"
+                  >
+                    <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+                      <span className={`w-6 h-6 rounded-lg font-mono font-black flex items-center justify-center text-[10px] shrink-0 ${
+                        item.guia.status === 'Em execução'
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : item.guia.status === 'Pausado'
+                          ? 'bg-amber-600 text-white shadow-xs'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                      }`}>
+                        #{item.posicao}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-slate-900 dark:text-slate-100 truncate max-w-[130px] sm:max-w-[170px]" title={item.guia.depositante}>
+                            {item.guia.depositante}
+                          </span>
+                          <span className="font-mono text-[10px] font-bold text-amber-600 dark:text-amber-400 shrink-0">
+                            [{item.guia.numeroGuia}]
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 text-[10px] text-slate-400 mt-0.5">
+                          <span>Início: <strong className="text-slate-600 dark:text-slate-300">{formatarDataBr(item.dataInicio)}</strong></span>
+                          <span>•</span>
+                          <span>Prev. Término: <strong className="text-amber-600 dark:text-amber-400">{formatarDataBr(item.dataTermino)}</strong></span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <div className="font-mono font-black text-xs text-slate-900 dark:text-slate-100">
+                        {item.sacas.toLocaleString('pt-BR')} sc
+                      </div>
+                      <span className={`inline-block text-[9px] font-bold px-1.5 py-0.5 rounded mt-0.5 ${
+                        item.guia.status === 'Em execução'
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                          : item.guia.status === 'Pausado'
+                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                          : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                      }`}>
+                        {item.guia.status === 'Pausado' ? 'Pausada' : item.guia.status}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Metadados Fixos de Calendário */}
+            <div className="mt-2 pt-2 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-500 font-medium px-1">
+              <span>Produção Média: <strong className="font-mono text-amber-600 dark:text-amber-400">{producaoMediaOficial.toLocaleString('pt-BR')} sc/dia</strong></span>
+              <span>•</span>
+              <span>Calendário: <strong>Dias úteis</strong></span>
+              <span>•</span>
+              <span>Feriados: <strong className="text-emerald-600 dark:text-emerald-400">Considerados</strong></span>
+            </div>
+          </div>
         </div>
 
-        {guiasAtivas.length === 0 ? (
-          <div className="py-6 text-center text-slate-400 text-xs">
-            Nenhuma guia pendente ou em execução na esteira.
+        {/* ============================================================ */}
+        {/* CARD 2 (DIREITA): RESUMO OPERACIONAL POR CLIENTE (SEMANA ANTERIOR & SEGUINTE) */}
+        {/* ============================================================ */}
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-xs flex flex-col justify-between w-full min-w-0 max-w-full overflow-hidden h-[595px] min-h-[595px] max-h-[595px]">
+          {/* Cabeçalho Padronizado e Alinhado aos Simuladores */}
+          <div className="h-[76px] min-h-[76px] max-h-[76px] flex flex-col justify-center">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 shrink-0">
+                  <Building2 size={18} />
+                </span>
+                <h3 className="text-base sm:text-lg font-black uppercase tracking-wide text-indigo-600 dark:text-indigo-400 truncate">
+                  RESUMO SEMANAL POR CLIENTE
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopiarEmailCliente}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 transition-all cursor-pointer shadow-xs active:scale-95 shrink-0"
+                title="Copiar resumo semanal formal pronto para resposta de e-mail ao cliente"
+              >
+                {copiadoResumoCliente ? <Check size={12} className="text-emerald-500 stroke-[3]" /> : <Copy size={12} />}
+                <span>{copiadoResumoCliente ? 'Copiado p/ E-mail!' : 'Copiar p/ E-mail'}</span>
+              </button>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">
+              Segunda: Maquinado na semana anterior • Sexta: Previsão da próxima semana
+            </p>
           </div>
-        ) : (
-          <div className="space-y-2">
-            {guiasAtivas.slice(0, 5).map((guia, i) => {
-              // Calcular sacas acumuladas até esta guia
-              let sacasAteAqui = 0;
-              for (let k = 0; k <= i; k++) {
-                sacasAteAqui += Number(guiasAtivas[k].quantidadeSacas) || 0;
-              }
-              const diasTermino = producaoMediaOficial > 0 ? (sacasAteAqui / producaoMediaOficial) : 0;
-              const dataTermino = avancarDiasProdutivos(getHojeStr(), diasTermino);
 
-              return (
-                <div
-                  key={guia.id}
-                  className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 text-xs"
+          {/* Seletor de Cliente e Tabs de Visualização com Altura Fixa (96px) */}
+          <div className="h-[96px] min-h-[96px] max-h-[96px] flex flex-col justify-between my-2">
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 min-w-0">
+                <select
+                  value={clienteSelecionado}
+                  onChange={e => setClienteSelecionado(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 outline-none cursor-pointer truncate"
                 >
-                  <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                    <span className="w-6 h-6 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 font-mono font-bold flex items-center justify-center text-[11px] shrink-0">
-                      {i + 1}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 flex-wrap">
-                        <span className="truncate">{guia.depositante}</span>
-                        <span className="font-mono text-amber-600 dark:text-amber-400 text-[11px] shrink-0">
-                          [{guia.numeroGuia}]
+                  <option value="TODOS">Todos os Clientes (Visão Consolidada)</option>
+                  {clientesDisponiveis.map(c => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+
+              {clienteSelecionado !== 'TODOS' && (
+                <button
+                  type="button"
+                  onClick={() => setClienteSelecionado('TODOS')}
+                  className="px-2.5 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-600 transition-colors shrink-0 cursor-pointer"
+                  title="Ver todos os clientes"
+                >
+                  Todos
+                </button>
+              )}
+            </div>
+
+            {/* Abas Rápidas de Navegação */}
+            <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => setAbaResumoCliente('GERAL')}
+                className={`flex-1 py-1 px-2 rounded-lg transition-all text-center cursor-pointer ${
+                  abaResumoCliente === 'GERAL'
+                    ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                Visão Geral
+              </button>
+              <button
+                type="button"
+                onClick={() => setAbaResumoCliente('ANTERIOR')}
+                className={`flex-1 py-1 px-2 rounded-lg transition-all text-center cursor-pointer ${
+                  abaResumoCliente === 'ANTERIOR'
+                    ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                Semana Anterior (Seg)
+              </button>
+              <button
+                type="button"
+                onClick={() => setAbaResumoCliente('SEGUINTE')}
+                className={`flex-1 py-1 px-2 rounded-lg transition-all text-center cursor-pointer ${
+                  abaResumoCliente === 'SEGUINTE'
+                    ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                Próxima Semana (Sex)
+              </button>
+            </div>
+          </div>
+
+          {/* Área Central com Altura Fixa Reservada (340px) */}
+          <div className="p-3.5 sm:p-4 rounded-xl bg-indigo-50/40 dark:bg-indigo-950/20 border border-indigo-200/70 dark:border-indigo-900/40 flex flex-col justify-between h-[340px] min-h-[340px] max-h-[340px] overflow-hidden">
+            {/* Modo 1: VISÃO GERAL (Cards das duas semanas lado a lado + guias da conta) */}
+            {abaResumoCliente === 'GERAL' && (
+              <div className="flex-1 flex flex-col justify-between min-h-0 space-y-2.5">
+                {/* 2 Blocos Principais: Semana Anterior vs Semana Seguinte */}
+                <div className="grid grid-cols-2 gap-2 sm:gap-2.5 text-xs">
+                  {/* Bloco Semana Anterior */}
+                  <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-indigo-200/60 dark:border-indigo-900/40 shadow-xs flex flex-col justify-between">
+                    <div>
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">
+                          Semana Anterior
+                        </span>
+                        <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                          Segunda-feira
                         </span>
                       </div>
-                      <span className="text-[11px] text-slate-400 block truncate">
-                        Envio: {formatarDataBr(guia.dataEnvio)} • Status: {guia.status}
+                      <div className="text-lg sm:text-xl font-black text-indigo-700 dark:text-indigo-300 font-mono leading-none my-1">
+                        {resumoCliente.sacasSemanaAnterior.toLocaleString('pt-BR')} sc
+                      </div>
+                    </div>
+                    <div className="text-[10px] text-slate-500 mt-1 pt-1 border-t border-slate-100 dark:border-slate-800/80">
+                      <span>Período: {resumoCliente.intervaloSemanaAnterior.label}</span>
+                      <span className="block font-medium text-slate-700 dark:text-slate-300">
+                        {resumoCliente.guiasSemanaAnteriorCount} {resumoCliente.guiasSemanaAnteriorCount === 1 ? 'guia atendida' : 'guias atendidas'}
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-200/60 dark:border-slate-700/40 shrink-0">
-                    <div className="text-left sm:text-right">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase block">Volume</span>
-                      <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                        {Number(guia.quantidadeSacas).toLocaleString('pt-BR')} sc
-                      </span>
+                  {/* Bloco Próxima Semana */}
+                  <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-emerald-200/60 dark:border-emerald-900/40 shadow-xs flex flex-col justify-between">
+                    <div>
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="text-[10px] font-black text-emerald-700 dark:text-emerald-400 uppercase tracking-wider block">
+                          Próxima Semana
+                        </span>
+                        <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
+                          Sexta-feira
+                        </span>
+                      </div>
+                      <div className="text-lg sm:text-xl font-black text-emerald-600 dark:text-emerald-400 font-mono leading-none my-1">
+                        {resumoCliente.sacasPrevistasSemanaSeguinte.toLocaleString('pt-BR')} sc
+                      </div>
                     </div>
-
-                    <div className="text-right min-w-[85px]">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase block">Prev. Término (Útil)</span>
-                      <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
-                        {formatarDataBr(dataTermino)}
+                    <div className="text-[10px] text-slate-500 mt-1 pt-1 border-t border-slate-100 dark:border-slate-800/80">
+                      <span>Período: {resumoCliente.intervaloSemanaSeguinte.label}</span>
+                      <span className="block font-medium text-emerald-700 dark:text-emerald-300">
+                        {resumoCliente.guiasProgramadasSemanaSeguinte.length} {resumoCliente.guiasProgramadasSemanaSeguinte.length === 1 ? 'guia prevista' : 'guias previstas'}
                       </span>
                     </div>
                   </div>
                 </div>
-              );
-            })}
+
+                {/* Status da Programação da Conta Selecionada */}
+                <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 flex-1 min-h-0 flex flex-col justify-between">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider">
+                      {clienteSelecionado === 'TODOS' ? 'Posição Consolidada da Fila' : `Guias Ativas de ${clienteSelecionado}`}
+                    </span>
+                    <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 font-mono">
+                      {resumoCliente.totalSacasAtivasCliente.toLocaleString('pt-BR')} sc ({resumoCliente.todasGuiasAtivasCliente.length} {resumoCliente.todasGuiasAtivasCliente.length === 1 ? 'guia' : 'guias'})
+                    </span>
+                  </div>
+
+                  {resumoCliente.todasGuiasAtivasCliente.length === 0 ? (
+                    <div className="my-auto py-2 text-center text-[11px] text-slate-400">
+                      Nenhuma guia ativa deste cliente na esteira no momento.
+                    </div>
+                  ) : (
+                    <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar my-1">
+                      {resumoCliente.todasGuiasAtivasCliente.map(item => (
+                        <div
+                          key={item.guia.id}
+                          className="flex items-center justify-between text-xs p-1.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200/60 dark:border-slate-700/50"
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="w-5 h-5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-mono font-bold flex items-center justify-center text-[10px] shrink-0">
+                              #{item.posicao}
+                            </span>
+                            <span className="font-mono font-bold text-slate-800 dark:text-slate-200 truncate">
+                              {item.guia.numeroGuia}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 font-mono text-[11px] text-slate-500">
+                            <span>{formatarDataBr(item.dataInicio)} → <strong className="text-indigo-600 dark:text-indigo-400">{formatarDataBr(item.dataTermino)}</strong></span>
+                            <span className="font-bold text-slate-700 dark:text-slate-300">{item.sacas.toLocaleString('pt-BR')} sc</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Previsão de Atendimento do Cliente */}
+                  <div className="flex items-center justify-between text-[10px] text-slate-600 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800">
+                    <span>Estimativa de Início: <strong className="text-slate-800 dark:text-slate-200">{formatarDataBr(resumoCliente.dataEstimadaInicioCliente)}</strong></span>
+                    <span>•</span>
+                    <span>Conclusão: <strong className="text-indigo-600 dark:text-indigo-400">{formatarDataBr(resumoCliente.dataEstimadaTerminoCliente)}</strong></span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Modo 2: ABA SEMANA ANTERIOR (Foco no Realizado / Segunda-feira) */}
+            {abaResumoCliente === 'ANTERIOR' && (
+              <div className="flex-1 flex flex-col justify-between min-h-0 space-y-2">
+                <div className="p-2.5 bg-gradient-to-r from-indigo-700 to-indigo-800 rounded-xl text-white shadow-xs flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] uppercase font-black text-indigo-200 block">Total Maquinado na Semana Anterior</span>
+                    <div className="text-2xl font-black font-mono leading-tight">
+                      {resumoCliente.sacasSemanaAnterior.toLocaleString('pt-BR')} sacas
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[10px] text-indigo-200 block">Período</span>
+                    <span className="text-xs font-bold font-mono">{resumoCliente.intervaloSemanaAnterior.label}</span>
+                  </div>
+                </div>
+
+                <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 flex-1 min-h-0 flex flex-col justify-between">
+                  <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider block mb-1">
+                    Apontamentos Registrados ({resumoCliente.apontamentosSemanaAnterior.length} registros)
+                  </span>
+                  {resumoCliente.apontamentosSemanaAnterior.length === 0 ? (
+                    <div className="my-auto py-4 text-center text-xs text-slate-400">
+                      Nenhum apontamento de maquinação registrado no período para este cliente.
+                    </div>
+                  ) : (
+                    <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
+                      {resumoCliente.apontamentosSemanaAnterior.map(ap => (
+                        <div
+                          key={ap.id}
+                          className="flex items-center justify-between p-1.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg text-xs border border-slate-200/60 dark:border-slate-700/50"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-mono text-slate-600 dark:text-slate-400 text-[11px]">
+                              {formatarDataBr(ap.data)}
+                            </span>
+                            {ap.guiaRef && (
+                              <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-[11px]">
+                                [{ap.guiaRef}]
+                              </span>
+                            )}
+                            <span className="truncate text-slate-800 dark:text-slate-200 text-[11px]">
+                              {ap.cliente || ap.depositante || 'Produção Geral'}
+                            </span>
+                          </div>
+                          <span className="font-mono font-black text-slate-900 dark:text-slate-100">
+                            {Number(ap.sacasProduzidas).toLocaleString('pt-BR')} sc
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Modo 3: ABA PRÓXIMA SEMANA (Foco na Previsão / Sexta-feira) */}
+            {abaResumoCliente === 'SEGUINTE' && (
+              <div className="flex-1 flex flex-col justify-between min-h-0 space-y-2">
+                <div className="p-2.5 bg-gradient-to-r from-emerald-600 to-emerald-700 rounded-xl text-white shadow-xs flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] uppercase font-black text-emerald-100 block">Previsão de Maquinação da Próxima Semana</span>
+                    <div className="text-2xl font-black font-mono leading-tight">
+                      {resumoCliente.sacasPrevistasSemanaSeguinte.toLocaleString('pt-BR')} sacas
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[10px] text-emerald-100 block">Período</span>
+                    <span className="text-xs font-bold font-mono">{resumoCliente.intervaloSemanaSeguinte.label}</span>
+                  </div>
+                </div>
+
+                <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 flex-1 min-h-0 flex flex-col justify-between">
+                  <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider block mb-1">
+                    Guias com Maquinação Programada na Próxima Semana
+                  </span>
+                  {resumoCliente.guiasProgramadasSemanaSeguinte.length === 0 ? (
+                    <div className="my-auto py-4 text-center text-xs text-slate-400">
+                      Nenhuma guia deste cliente prevista para maquinação no intervalo da próxima semana.
+                    </div>
+                  ) : (
+                    <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
+                      {resumoCliente.guiasProgramadasSemanaSeguinte.map(item => (
+                        <div
+                          key={item.guia.id}
+                          className="flex items-center justify-between p-1.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg text-xs border border-slate-200/60 dark:border-slate-700/50"
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="w-5 h-5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-mono font-bold flex items-center justify-center text-[10px] shrink-0">
+                              #{item.posicao}
+                            </span>
+                            <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
+                              {item.guia.numeroGuia}
+                            </span>
+                            <span className="truncate text-slate-500 text-[11px] max-w-[120px]">
+                              {item.guia.depositante}
+                            </span>
+                          </div>
+                          <div className="text-right">
+                            <div className="font-mono font-black text-emerald-600 dark:text-emerald-400">
+                              {item.sacas.toLocaleString('pt-BR')} sc
+                            </div>
+                            <span className="text-[10px] text-slate-400">
+                              {formatarDataBr(item.dataInicio)} → {formatarDataBr(item.dataTermino)}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Metadados Fixos de Calendário */}
+            <div className="flex items-center justify-between text-[11px] text-indigo-900/80 dark:text-indigo-200/90 font-medium px-2.5 py-1.5 bg-white/80 dark:bg-slate-900/80 rounded-lg border border-indigo-300/60 dark:border-indigo-900/50 mt-2">
+              <span className="flex items-center gap-1">
+                <span>Produção Média:</span>
+                <strong className="font-mono font-bold text-indigo-700 dark:text-indigo-400">{producaoMediaOficial.toLocaleString('pt-BR')} sc/dia</strong>
+              </span>
+              <span>•</span>
+              <span className="flex items-center gap-1">
+                <span>Calendário:</span>
+                <strong className="font-bold text-slate-700 dark:text-slate-300">Dias úteis</strong>
+              </span>
+              <span>•</span>
+              <span className="flex items-center gap-1">
+                <span>Feriados:</span>
+                <strong className="font-bold text-emerald-600 dark:text-emerald-400">Considerados</strong>
+              </span>
+            </div>
           </div>
-        )}
+        </div>
       </div>
 
       {/* Modal Informativo e Homologado de Feriados & Calendário Produtivo */}
