@@ -21,7 +21,9 @@ import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../services/firebaseConfig';
 import { getHojeStr, calcularPrevisaoTerminoAutomatica, calcularMetricasApontamentos, calcularMediaProducao30DiasOficial, sincronizarConclusaoGuia, normalizarDataParaIso } from './calculations';
-import { Layers } from 'lucide-react';
+import { Layers, ArrowLeft } from 'lucide-react';
+import { FilaSelecaoOperacoesView, OperacaoFilaTipo } from './operacoes/FilaSelecaoOperacoesView';
+import { FilaOperacaoGenericModuleView } from './operacoes/FilaOperacaoGenericModuleView';
 
 const STORAGE_KEY_PRODUCAO = 'talos_rebeneficio_producao_v2';
 const STORAGE_KEY_LOGS = 'talos_rebeneficio_logs_v1';
@@ -91,6 +93,9 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
   const currentUserName = useMemo(() => {
     return user?.username || user?.email?.split('@')[0] || 'Wilianjcr';
   }, [user]);
+
+  // Estado da Operação Ativa no Experimento de 3 Operações
+  const [operacaoAtiva, setOperacaoAtiva] = useState<'SELECAO' | 'RECEBIMENTO' | 'REBENEFICIO' | 'EXPEDICAO'>('SELECAO');
 
   // 1. Conexão Firestore: Guias
   const {
@@ -986,13 +991,72 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
 
 
 
+  const guiasAtivasCount = useMemo(() => {
+    return guias.filter(g => g.status === 'Pendente' || g.status === 'Em execução' || g.status === 'Pausado').length;
+  }, [guias]);
+
+  const recebimentoGuiasCount = useMemo(() => {
+    try {
+      const saved = localStorage.getItem('capri_recebimento_guias_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return parsed.filter((g: any) => g.status === 'Pendente' || g.status === 'Em execução' || g.status === 'Pausado').length;
+      }
+    } catch {}
+    return 0;
+  }, [operacaoAtiva]);
+
+  const expedicaoGuiasCount = useMemo(() => {
+    try {
+      const saved = localStorage.getItem('capri_expedicao_guias_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return parsed.filter((g: any) => g.status === 'Pendente' || g.status === 'Em execução' || g.status === 'Pausado').length;
+      }
+    } catch {}
+    return 0;
+  }, [operacaoAtiva]);
+
+  // TELA INICIAL: SELEÇÃO OPERACIONAL (RECEBIMENTO | REBENEFÍCIO | EXPEDIÇÃO)
+  if (operacaoAtiva === 'SELECAO') {
+    return (
+      <FilaSelecaoOperacoesView
+        onSelectOperacao={setOperacaoAtiva}
+        rebeneficioGuiasCount={guiasAtivasCount}
+        recebimentoGuiasCount={recebimentoGuiasCount}
+        expedicaoGuiasCount={expedicaoGuiasCount}
+      />
+    );
+  }
+
+  // OPERAÇÃO 1: FILA DE RECEBIMENTO
+  if (operacaoAtiva === 'RECEBIMENTO') {
+    return (
+      <FilaOperacaoGenericModuleView
+        operacaoTipo="RECEBIMENTO"
+        onVoltar={() => setOperacaoAtiva('SELECAO')}
+      />
+    );
+  }
+
+  // OPERAÇÃO 3: FILA DE EXPEDIÇÃO
+  if (operacaoAtiva === 'EXPEDICAO') {
+    return (
+      <FilaOperacaoGenericModuleView
+        operacaoTipo="EXPEDICAO"
+        onVoltar={() => setOperacaoAtiva('SELECAO')}
+      />
+    );
+  }
+
+  // OPERAÇÃO 2: FILA DE REBENEFÍCIO (SISTEMA ATUAL 100% PRESERVADO)
   return (
     <div className="relative min-h-screen">
       {/* Background Temático Homologado TALOS (35% Opacidade) */}
       <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
         <img 
           src="/roasted_coffee_beans.jpg?v=1" 
-          alt="Identificação Visual de Fila de Maquinação e PCP" 
+          alt="Identificação Visual de Fila de Rebenefício e PCP" 
           className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]"
         />
         <div className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/65"></div>
@@ -1000,23 +1064,36 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       </div>
 
       <ModuleContainer className="relative z-10 p-3 sm:p-5 lg:p-7 space-y-6 max-w-[1600px] mx-auto min-h-screen text-slate-800 dark:text-slate-200">
-        {/* Banner Oficial do Módulo com Sino de Notificações Exclusivo no Cabeçalho */}
+        {/* Banner Oficial do Módulo com Botão de Retorno e Sino de Notificações */}
         <ModuleBanner
-          title="FILA DE MAQUINAÇÃO"
-          subtitle=""
+          title="FILA DE REBENEFÍCIO"
+          subtitle="Sequenciamento oficial da fila de maquinação, PCP e simuladores operacionais de beneficiamento."
           icon={<Layers size={24} className="text-white" />}
           themeColor="amber"
           backgroundImage="/roasted_coffee_beans.jpg?v=1"
           actions={
-            <FilaNotificacoesPopover
-              notificacoesDb={localNotificacoes}
-              sugestoes={localSugestoes}
-              guias={guias}
-              logs={logs}
-              onDeleteNotificacao={handleDeleteNotificacao}
-              onClearNotificacoes={handleClearNotificacoes}
-              onNavigateToTab={(tab) => setCurrentSubTab(tab)}
-            />
+            <div className="flex items-center gap-2 sm:gap-3 flex-wrap justify-end">
+              {/* Botão de Retorno à Seleção de Operações */}
+              <button
+                type="button"
+                onClick={() => setOperacaoAtiva('SELECAO')}
+                className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs backdrop-blur-md border border-white/20 transition-all cursor-pointer shadow-xs active:scale-95"
+                title="Voltar para a tela de seleção das 3 Operações"
+              >
+                <ArrowLeft size={14} />
+                <span>Voltar às Operações</span>
+              </button>
+
+              <FilaNotificacoesPopover
+                notificacoesDb={localNotificacoes}
+                sugestoes={localSugestoes}
+                guias={guias}
+                logs={logs}
+                onDeleteNotificacao={handleDeleteNotificacao}
+                onClearNotificacoes={handleClearNotificacoes}
+                onNavigateToTab={(tab) => setCurrentSubTab(tab)}
+              />
+            </div>
           }
         />
 

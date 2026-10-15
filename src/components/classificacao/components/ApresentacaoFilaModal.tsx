@@ -24,6 +24,9 @@ interface ApresentacaoFilaModalProps {
   onClose: () => void;
   guias: GuiaRebeneficio[];
   apontamentos?: ProducaoApontamento[];
+  tituloPainel?: string;
+  tvLabel?: string;
+  themeColor?: 'amber' | 'cyan' | 'emerald';
 }
 
 /**
@@ -169,7 +172,10 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
   isOpen,
   onClose,
   guias,
-  apontamentos = []
+  apontamentos = [],
+  tituloPainel,
+  tvLabel,
+  themeColor = 'amber'
 }) => {
   const [currentTime, setCurrentTime] = useState(new Date());
   // Escala automática proporcional para compensar zoom do navegador (110%, 125%, 150%)
@@ -482,8 +488,14 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                  PAINEL OPERACIONAL DE MAQUINAÇÃO E CONTROLE DE FILA (Em uma única linha)
               ========================================================================= */}
           <div className="shrink-0 text-center flex items-center justify-center px-1">
-            <p className="text-[10px] xs:text-[11px] sm:text-xs md:text-sm lg:text-base font-extrabold text-amber-400/90 tracking-[0.05em] sm:tracking-[0.15em] lg:tracking-[0.25em] uppercase text-center whitespace-nowrap">
-              PAINEL OPERACIONAL DE MAQUINAÇÃO E CONTROLE DE FILA
+            <p className={`text-[10px] xs:text-[11px] sm:text-xs md:text-sm lg:text-base font-extrabold tracking-[0.05em] sm:tracking-[0.15em] lg:tracking-[0.25em] uppercase text-center whitespace-nowrap ${
+              themeColor === 'cyan'
+                ? 'text-cyan-400/90'
+                : themeColor === 'emerald'
+                ? 'text-emerald-400/90'
+                : 'text-amber-400/90'
+            }`}>
+              {tvLabel ? `${tvLabel} • ` : ''}{tituloPainel || 'PAINEL OPERACIONAL DE MAQUINAÇÃO E CONTROLE DE FILA'}
             </p>
           </div>
         </div>

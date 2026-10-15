@@ -1,0 +1,32 @@
+﻿{
+  "timestamp": "2026-10-15T13:16:42-03:00",
+  "versao": "1.0.0-pre-experimento",
+  "descricao": "Backup pre-experimento da Fila de Maquinacao antes da reestruturacao em 3 Operacoes (Recebimento, Rebeneficio e Expedicao)",
+  "arquivos_originais": [
+    {
+      "origem": "src/components/classificacao/FilaMaquinacaoModuleView.tsx",
+      "backup": "src/components/classificacao/_backup_pre_experimento/FilaMaquinacaoModuleView.tsx.bak"
+    }
+  ],
+  "colecoes_preservadas": [
+    "rebeneficio_guias",
+    "rebeneficio_producao",
+    "rebeneficio_logs",
+    "rebeneficio_sugestoes",
+    "rebeneficio_notificacoes"
+  ],
+  "chaves_local_storage_preservadas": [
+    "capri_rebeneficio_guias_v1",
+    "capri_rebeneficio_apontamentos_v1",
+    "capri_rebeneficio_logs_v1",
+    "capri_rebeneficio_sugestoes_v1",
+    "capri_rebeneficio_notificacoes_v1",
+    "talos_fila_maquinacao_subtab"
+  ],
+  "procedimento_reversao_comando_REMOVER": {
+    "etapa_1": "Restaurar FilaMaquinacaoModuleView.tsx a partir de FilaMaquinacaoModuleView.tsx.bak",
+    "etapa_2": "Remover os novos componentes criados na pasta operacoes",
+    "etapa_3": "Compilar com npx tsc --noEmit para validar zero erros",
+    "etapa_4": "Efetuar commit de restauracao e deploy para main"
+  }
+}
