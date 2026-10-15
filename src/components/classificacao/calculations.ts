@@ -514,12 +514,16 @@ export function calcularFilaAtualSacas(guias: GuiaRebeneficio[]): number {
  */
 export function obterGuiasOrdenadasNaFila(guias: GuiaRebeneficio[]): GuiaRebeneficio[] {
   return guias
-    .filter(g => g.status === 'Pendente' || g.status === 'Em execução' || g.status === 'Pausado')
+    .filter(g => {
+      const s = (g.status || '').trim().toLowerCase();
+      if (s.includes('conclu') || s.includes('final') || s.includes('cancel')) return false;
+      return s.includes('pend') || s.includes('exec') || s.includes('paus') || s === '';
+    })
     .sort((a, b) => {
       const ordA = typeof a.ordem === 'number' && !isNaN(a.ordem) ? a.ordem : 999999;
       const ordB = typeof b.ordem === 'number' && !isNaN(b.ordem) ? b.ordem : 999999;
       if (ordA !== ordB) return ordA - ordB;
-      return a.numeroGuia.localeCompare(b.numeroGuia);
+      return (a.criadoEm || '').localeCompare(b.criadoEm || '');
     });
 }
 
@@ -627,11 +631,24 @@ export function calcularSimuladorConsultaGuia(
   const filaAtiva = obterGuiasOrdenadasNaFila(guias);
 
   // 2. Busca apenas entre as guias ativas (ignora terminantemente Concluídas e Canceladas)
-  const guia = filaAtiva.find(g => 
+  let guia = filaAtiva.find(g => 
     g.numeroGuia.trim().toLowerCase() === termo || 
-    g.id === termo ||
-    g.numeroGuia.trim().toLowerCase().includes(termo)
+    g.id === termo
   );
+
+  // Se o operador buscou por posição na fila (ex: "#6" ou "6")
+  if (!guia) {
+    const limpo = termo.replace('#', '').trim();
+    const posNum = parseInt(limpo, 10);
+    if (!isNaN(posNum) && posNum >= 1 && posNum <= filaAtiva.length && !/\D/.test(limpo)) {
+      guia = filaAtiva[posNum - 1];
+    }
+  }
+
+  // Se ainda não encontrou, busca por substring do código da guia
+  if (!guia) {
+    guia = filaAtiva.find(g => g.numeroGuia.trim().toLowerCase().includes(termo));
+  }
 
   if (!guia) return null;
 

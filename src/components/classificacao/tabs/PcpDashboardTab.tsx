@@ -116,12 +116,12 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
 Com base na nossa programação atual da Fila de Maquinação:
 
 • Volume Simulado: ${sim1Sacas.toLocaleString('pt-BR')} sacas
-• Fila Atual em Espera: ${sim1Resultado.filaAtualSacas.toLocaleString('pt-BR')} sacas (~${String(sim1Resultado.diasAguardandoInicio).replace('.', ',')} dias úteis)
+• Fila Atual em Espera: ${sim1Resultado.filaAtualSacas.toLocaleString('pt-BR')} sacas (${String(sim1Resultado.diasAguardandoInicio).replace('.', ',')} dias úteis)
 • Estimativa de Início: ${formatarDataBr(sim1Resultado.dataDisponivelInicio)}
-• Tempo de Maquinação: ~${String(sim1Resultado.diasProcessamento).replace('.', ',')} dias úteis
+• Tempo de Maquinação: ${String(sim1Resultado.diasProcessamento).replace('.', ',')} dias úteis
 • Previsão de Término: ${formatarDataBr(sim1Resultado.dataEstimadaTermino)} (prazo total de ${(sim1Resultado.diasAguardandoInicio + sim1Resultado.diasProcessamento).toFixed(1).replace('.', ',')} dias úteis)
 
-Produção média diária considerada: ${producaoMediaOficial.toLocaleString('pt-BR')} sc/dia (dias úteis de operação, considerando feriados).
+Produção média diária considerada: ${producaoMediaOficial.toLocaleString('pt-BR')} sc/dia em dias úteis de operação.
 
 Qualquer dúvida, estamos à disposição.
 Atenciosamente,
@@ -147,10 +147,10 @@ Com base na nossa programação atual da Fila de Maquinação:
 • Depositante: ${sim2Resultado.guia.depositante}
 • Volume: ${sim2Resultado.sacasDaGuia.toLocaleString('pt-BR')} sacas (${sim2Resultado.guia.status === 'Pausado' ? 'Pausada' : sim2Resultado.guia.status})
 • Posição na Fila: ${sim2Resultado.posicaoFila}ª de ${sim2Resultado.totalGuiasNaFila} guias ativas (${sim2Resultado.sacasNaFrente.toLocaleString('pt-BR')} sacas à frente)
-• Estimativa de Início: ${formatarDataBr(sim2Resultado.dataEstimadaInicio)} (~${sim2Resultado.diasAteInicio.toFixed(1).replace('.', ',')} dias úteis de espera)
+• Estimativa de Início: ${formatarDataBr(sim2Resultado.dataEstimadaInicio)} (${sim2Resultado.diasAteInicio.toFixed(1).replace('.', ',')} dias úteis de espera)
 • Previsão de Término: ${formatarDataBr(sim2Resultado.dataEstimadaTermino)} (tempo total estimado de ${sim2Resultado.diasTotais.toFixed(1).replace('.', ',')} dias úteis)
 
-Produção média diária considerada: ${producaoMediaOficial.toLocaleString('pt-BR')} sc/dia (dias úteis de operação, considerando feriados).
+Produção média diária considerada: ${producaoMediaOficial.toLocaleString('pt-BR')} sc/dia em dias úteis de operação.
 
 Qualquer dúvida, estamos à disposição.
 Atenciosamente,
@@ -589,7 +589,7 @@ Equipe PCP / Armazém CAPRI NEXUS`;
                   <option value="">Selecione Guia Ativa...</option>
                   {guiasAtivas.map((g, idx) => (
                     <option key={g.id} value={g.numeroGuia}>
-                      #{g.ordem || idx + 1} {g.numeroGuia} ({g.status === 'Pausado' ? 'Pausada' : g.status})
+                      #{idx + 1} {g.numeroGuia} ({g.status === 'Pausado' ? 'Pausada' : g.status})
                     </option>
                   ))}
                 </select>
@@ -658,7 +658,7 @@ Equipe PCP / Armazém CAPRI NEXUS`;
                     {sim2Resultado.sacasNaFrente.toLocaleString('pt-BR')} sacas
                   </div>
                   <span className="text-[11px] text-slate-500 font-medium">
-                    (~{sim2Resultado.diasAteInicio.toFixed(1).replace('.', ',')} dias úteis de espera na fila)
+                    ({sim2Resultado.diasAteInicio.toFixed(1).replace('.', ',')} dias úteis de espera na fila)
                   </span>
                 </div>
               </div>
@@ -693,7 +693,7 @@ Equipe PCP / Armazém CAPRI NEXUS`;
                       {formatarDataBr(sim2Resultado.dataEstimadaInicio)}
                     </div>
                     <span className="text-[10px] text-indigo-200/90 block mt-1 truncate">
-                      (espera útil: ~{sim2Resultado.diasAteInicio.toFixed(1).replace('.', ',')} d)
+                      (espera útil: {sim2Resultado.diasAteInicio.toFixed(1).replace('.', ',')} d)
                     </span>
                   </div>
 
@@ -706,7 +706,7 @@ Equipe PCP / Armazém CAPRI NEXUS`;
                       {formatarDataBr(sim2Resultado.dataEstimadaTermino)}
                     </div>
                     <span className="text-[10px] text-emerald-100/90 block mt-1 truncate">
-                      (processamento: ~{sim2Resultado.diasProcessamento.toFixed(1).replace('.', ',')} d)
+                      (processamento: {sim2Resultado.diasProcessamento.toFixed(1).replace('.', ',')} d)
                     </span>
                   </div>
                 </div>
