@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import * as XLSX from 'xlsx';
-import { GuiaRebeneficio, GuiaStatus, ReorderDetalhe, ProducaoApontamento } from '../types';
+import { GuiaRebeneficio, GuiaStatus, ReorderDetalhe, ProducaoApontamento, FilaLog } from '../types';
 import { GuiaModal } from '../components/GuiaModal';
+import { GuiaDetalhesTempoModal } from '../components/GuiaDetalhesTempoModal';
 import { formatarDataBr, formatarDataHoraBR, formatarTerminoGuia, obterTimeConclusaoGuia, somarDias, getHojeStr, parseExcelDate, calcularMediaProducao30DiasOficial, normalizarDataParaIso, calcularMapaPrevisoesFila } from '../calculations';
 import { 
   Plus, 
@@ -29,7 +30,8 @@ import {
   EyeOff,
   Check,
   X,
-  Filter
+  Filter,
+  HelpCircle
 } from 'lucide-react';
 
 // Senha oficial única para operações restritas na Fila
@@ -38,6 +40,8 @@ const FILA_SECURITY_PASSWORD = '3Amcfrenadacg';
 interface RebeneficioFilaTabProps {
   guias: GuiaRebeneficio[];
   apontamentos?: ProducaoApontamento[];
+  logs?: FilaLog[];
+  themeColor?: 'amber' | 'cyan' | 'emerald';
   onAddGuia: (guia: Omit<GuiaRebeneficio, 'id'>) => void;
   onBatchAddGuias: (guias: Omit<GuiaRebeneficio, 'id'>[]) => Promise<void> | void;
   onUpdateGuia: (guia: GuiaRebeneficio) => void;
@@ -49,6 +53,8 @@ interface RebeneficioFilaTabProps {
 export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
   guias,
   apontamentos = [],
+  logs = [],
+  themeColor = 'amber',
   onAddGuia,
   onBatchAddGuias,
   onUpdateGuia,
@@ -67,6 +73,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
   const [isExcelMenuOpen, setIsExcelMenuOpen] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [guiaDetalhesTempo, setGuiaDetalhesTempo] = useState<GuiaRebeneficio | null>(null);
 
   // Proteção por senha no botão Planilha Excel (.xlsx)
   const [isExcelUnlocked, setIsExcelUnlocked] = useState(false);
@@ -899,17 +906,31 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       {/* Tabela Principal da Fila de Maquinação */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse min-w-[1050px]">
+          <table className="w-full text-left text-xs border-collapse min-w-[1200px] table-fixed">
+            <colgroup>
+              <col className="w-[80px]" />   {/* Fila */}
+              <col className="w-[220px]" />  {/* Depositante */}
+              <col className="w-[110px]" />  {/* Nº Guia */}
+              <col className="w-[110px]" />  {/* Certificado */}
+              <col className="w-[115px]" />  {/* Qtd Sacas */}
+              <col className="w-[105px]" />  {/* Data Envio */}
+              <col className="w-[105px]" />  {/* Data Início */}
+              <col className="w-[110px]" />  {/* Prev. Término */}
+              <col className="w-[110px]" />  {/* Data Término */}
+              <col className="w-[125px]" />  {/* Status */}
+              <col className="w-[185px]" />  {/* Observações */}
+              <col className="w-[125px]" />  {/* Ações */}
+            </colgroup>
             <thead>
-              <tr className="bg-slate-900 dark:bg-slate-950 border-b border-slate-800 text-white font-bold uppercase text-[10px] tracking-wider select-none">
-                <th className="py-3 px-3 w-16 text-center border-r border-slate-800">Fila</th>
-                <th className="py-3 px-4 border-r border-slate-800">Depositante</th>
-                <th className="py-3 px-3 text-center border-r border-slate-800">Nº Guia</th>
-                <th className="py-3 px-3 text-center border-r border-slate-800">Certificado</th>
+              <tr className="bg-slate-900 dark:bg-slate-950 border-b border-slate-800 text-white font-bold uppercase text-[10px] tracking-wider select-none whitespace-nowrap">
+                <th className="py-3 px-2 text-center border-r border-slate-800">Fila</th>
+                <th className="py-3 px-3.5 border-r border-slate-800 truncate">Depositante</th>
+                <th className="py-3 px-2 text-center border-r border-slate-800">Nº Guia</th>
+                <th className="py-3 px-2 text-center border-r border-slate-800">Certificado</th>
                 <th className="py-3 px-3 text-right border-r border-slate-800">Qtd Sacas</th>
                 <th 
                   onClick={() => setSortDataEnvio(prev => prev === 'none' ? 'asc' : prev === 'asc' ? 'desc' : 'none')}
-                  className="py-3 px-3 text-center border-r border-slate-800 cursor-pointer hover:bg-slate-800 transition-colors select-none"
+                  className="py-3 px-2 text-center border-r border-slate-800 cursor-pointer hover:bg-slate-800 transition-colors select-none"
                   title={`Ordenar por Data de Envio (${sortDataEnvio === 'none' ? 'Clique para ordenar mais antigas primeiro' : sortDataEnvio === 'asc' ? 'Mais antigas primeiro (clique para mais recentes)' : 'Mais recentes primeiro (clique para voltar à ordem da fila)'})`}
                 >
                   <div className="flex items-center justify-center gap-1">
@@ -917,12 +938,12 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                     <ArrowUpDown size={11} className={sortDataEnvio !== 'none' ? 'text-amber-400' : 'opacity-60'} />
                   </div>
                 </th>
-                <th className="py-3 px-3 text-center border-r border-slate-800">Data Início</th>
-                <th className="py-3 px-3 text-center border-r border-slate-800">Prev. Término</th>
-                <th className="py-3 px-3 text-center border-r border-slate-800">Data Término</th>
-                <th className="py-3 px-3 text-center border-r border-slate-800">Status</th>
-                <th className="py-3 px-4 border-r border-slate-800">Observações</th>
-                <th className="py-3 px-3 text-center w-24">Ações</th>
+                <th className="py-3 px-2 text-center border-r border-slate-800">Data Início</th>
+                <th className="py-3 px-2 text-center border-r border-slate-800">Prev. Término</th>
+                <th className="py-3 px-2 text-center border-r border-slate-800">Data Término</th>
+                <th className="py-3 px-2 text-center border-r border-slate-800">Status</th>
+                <th className="py-3 px-3.5 border-r border-slate-800 truncate">Observações</th>
+                <th className="py-3 px-2 text-center">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1208,9 +1229,17 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                         </div>
                       </td>
 
-                      {/* 12. Ações (Editar e Exclusão Segura) */}
-                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                      {/* 12. Ações (Detalhes, Editar e Exclusão Segura) */}
+                      <td className="py-3 px-2 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setGuiaDetalhesTempo(guia)}
+                            className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-lg transition-colors cursor-pointer"
+                            title="Ver detalhes de tempo, histórico e observações da guia"
+                          >
+                            <HelpCircle size={15} />
+                          </button>
                           <button
                             type="button"
                             onClick={() => {
@@ -1803,6 +1832,17 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         }}
         editingGuia={editingGuia}
         producaoMedia={producaoMediaOficial}
+      />
+
+      {/* Modal de Detalhes de Tempo, Histórico e Observações */}
+      <GuiaDetalhesTempoModal
+        isOpen={Boolean(guiaDetalhesTempo)}
+        onClose={() => setGuiaDetalhesTempo(null)}
+        guia={guiaDetalhesTempo}
+        logs={logs}
+        posicaoFila={guiaDetalhesTempo ? (guiasAtivas.findIndex(g => g.id === guiaDetalhesTempo.id) + 1 || undefined) : undefined}
+        previsaoTerminoCalculada={guiaDetalhesTempo ? (mapaPrevisoesFila.get(guiaDetalhesTempo.id) || guiaDetalhesTempo.previsaoTermino) : undefined}
+        themeColor={themeColor}
       />
     </div>
   );

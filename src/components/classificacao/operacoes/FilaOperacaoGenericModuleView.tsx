@@ -13,7 +13,7 @@ import {
   FilaNotificacaoTipo,
   FilaSubTab
 } from '../types';
-import { normalizarNomeCliente } from '../calculations';
+import { normalizarNomeCliente, getHojeStr } from '../calculations';
 import { FilaMaquinacaoTab } from '../tabs/FilaMaquinacaoTab';
 import { FilaNotificacoesPopover } from '../components/FilaNotificacoesPopover';
 import { ApresentacaoFilaModal } from '../components/ApresentacaoFilaModal';
@@ -402,8 +402,28 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
     const guiaAlvo = guias.find(g => g.id === id);
     if (!guiaAlvo) return;
 
+    let updatedDataInicio = guiaAlvo.dataInicioProcessamento;
+    let updatedDataTermino = guiaAlvo.dataTermino;
+    let updatedConcluidaEm = guiaAlvo.concluidaEm;
+
+    if (newStatus === 'Em execução') {
+      if (!updatedDataInicio) {
+        updatedDataInicio = getHojeStr();
+      }
+    } else if (newStatus === 'Concluído') {
+      if (!updatedDataTermino) {
+        updatedDataTermino = getHojeStr();
+      }
+      if (!updatedConcluidaEm) {
+        updatedConcluidaEm = new Date().toISOString();
+      }
+    }
+
     const updates: Partial<GuiaRebeneficio> = {
       status: newStatus,
+      dataInicioProcessamento: updatedDataInicio,
+      dataTermino: updatedDataTermino,
+      concluidaEm: updatedConcluidaEm,
       atualizadoEm: new Date().toISOString()
     };
 
@@ -559,7 +579,8 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
     ? 'Sequenciamento de descarga, agendamento de lotes de entrada e simulação de capacidade para o próximo dia operacional.'
     : 'Programação de saída e carregamento, controle de caminhões para embarque e expedição de sacas.';
   const themeColor = isRecebimento ? 'cyan' : 'emerald';
-  const tvLabel = isRecebimento ? 'TV 1 — RECEBIMENTO' : 'TV 3 — EXPEDIÇÃO';
+  const tvLabel = isRecebimento ? 'Modo Apresentação Recebimento' : 'Modo Apresentação Expedição';
+  const modalTvLabel = isRecebimento ? 'MODO APRESENTAÇÃO RECEBIMENTO' : 'MODO APRESENTAÇÃO EXPEDIÇÃO';
   const tituloPainel = isRecebimento ? 'PAINEL OPERACIONAL DE RECEBIMENTO' : 'PAINEL OPERACIONAL DE EXPEDIÇÃO';
 
   return (
@@ -628,6 +649,8 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
             apontamentos={apontamentos}
             logs={logs}
             sugestoes={localSugestoes}
+            operacaoNome={isRecebimento ? 'Recebimento' : 'Expedição'}
+            themeColor={themeColor}
             onAddGuia={handleAddGuia}
             onBatchAddGuias={handleBatchAddGuias}
             onUpdateGuia={handleUpdateGuia}
@@ -657,7 +680,7 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
         guias={guias}
         apontamentos={apontamentos}
         tituloPainel={tituloPainel}
-        tvLabel={tvLabel}
+        tvLabel={modalTvLabel}
         themeColor={themeColor}
       />
     </div>

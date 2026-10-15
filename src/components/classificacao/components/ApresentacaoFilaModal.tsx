@@ -406,6 +406,69 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
     ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 2xl:grid-cols-5'
     : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-5';
 
+  const isCyanTheme = themeColor === 'cyan';
+  const isEmeraldTheme = themeColor === 'emerald';
+
+  const relogioColorClass = isCyanTheme
+    ? 'text-cyan-400 drop-shadow-[0_0_14px_rgba(6,182,212,0.4)]'
+    : isEmeraldTheme
+    ? 'text-emerald-400 drop-shadow-[0_0_14px_rgba(16,185,129,0.4)]'
+    : 'text-amber-400 drop-shadow-[0_0_14px_rgba(245,158,11,0.4)]';
+
+  const card1BorderClass = isCyanTheme
+    ? 'border-cyan-500/40 shadow-cyan-500/5'
+    : isEmeraldTheme
+    ? 'border-emerald-500/40 shadow-emerald-500/5'
+    : 'border-amber-500/40 shadow-amber-500/5';
+
+  const card1TextColor = isCyanTheme
+    ? 'text-cyan-400'
+    : isEmeraldTheme
+    ? 'text-emerald-400'
+    : 'text-amber-400';
+
+  const card2HoverBorder = isCyanTheme
+    ? 'hover:border-cyan-500/30'
+    : isEmeraldTheme
+    ? 'hover:border-emerald-500/30'
+    : 'hover:border-amber-500/30';
+
+  const card2IconColor = isCyanTheme
+    ? 'text-cyan-500'
+    : isEmeraldTheme
+    ? 'text-emerald-500'
+    : 'text-amber-500';
+
+  const card2TextColor = isCyanTheme
+    ? 'text-cyan-400'
+    : isEmeraldTheme
+    ? 'text-emerald-400'
+    : 'text-amber-400';
+
+  const cardGuiaNormalClass = isCyanTheme
+    ? 'bg-slate-950/90 border-2 border-cyan-500/80 hover:border-cyan-400 text-slate-200 shadow-md shadow-cyan-500/10'
+    : isEmeraldTheme
+    ? 'bg-slate-950/90 border-2 border-emerald-500/80 hover:border-emerald-400 text-slate-200 shadow-md shadow-emerald-500/10'
+    : 'bg-slate-950/90 border-2 border-amber-500/80 hover:border-amber-400 text-slate-200 shadow-md shadow-amber-500/10';
+
+  const cardGuiaNormalNumeroColor = isCyanTheme
+    ? 'text-cyan-400'
+    : isEmeraldTheme
+    ? 'text-emerald-400'
+    : 'text-amber-400';
+
+  const cardGuiaNormalStatusColor = isCyanTheme
+    ? 'text-cyan-400/90'
+    : isEmeraldTheme
+    ? 'text-emerald-400/90'
+    : 'text-amber-400/90';
+
+  const cardGuiaNormalBorderTop = isCyanTheme
+    ? 'border-cyan-500/20'
+    : isEmeraldTheme
+    ? 'border-emerald-500/20'
+    : 'border-amber-500/20';
+
   const modalContent = (
     <div className="fixed inset-0 z-[999999] bg-slate-950 text-slate-100 w-screen h-screen max-w-none max-h-none overflow-y-auto overflow-x-hidden flex flex-col justify-between p-2.5 sm:p-4 lg:p-5 xl:p-6 pb-8 sm:pb-6 lg:pb-6 select-none font-sans">
       {/* Container 100% Fullscreen sem largura máxima fixa com ajuste de escala anti-zoom */}
@@ -464,7 +527,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
 
             {/* Canto Direito: Horário em Destaque + Botão Fechar ('X') */}
             <div className="w-full md:col-span-4 flex items-center justify-center md:justify-end gap-4 sm:gap-6 lg:gap-8">
-              <span className="text-xl sm:text-4xl lg:text-5xl xl:text-6xl font-black font-mono text-amber-400 tracking-tight leading-none drop-shadow-[0_0_14px_rgba(245,158,11,0.4)] whitespace-nowrap">
+              <span className={`text-xl sm:text-4xl lg:text-5xl xl:text-6xl font-black font-mono tracking-tight leading-none whitespace-nowrap ${relogioColorClass}`}>
                 {horaFormatada}
               </span>
 
@@ -507,18 +570,18 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
            ========================================================================= */}
         <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3 lg:gap-3.5 shrink-0">
           {/* Card 1: Produção Média Diária — Destaque Maior */}
-          <div className="bg-slate-900/95 backdrop-blur-md rounded-2xl p-3 sm:p-3.5 lg:p-4 border-2 border-amber-500/40 shadow-xl shadow-amber-500/5 relative overflow-hidden flex flex-col justify-between">
+          <div className={`bg-slate-900/95 backdrop-blur-md rounded-2xl p-3 sm:p-3.5 lg:p-4 border-2 shadow-xl relative overflow-hidden flex flex-col justify-between ${card1BorderClass}`}>
             <div className="flex items-center justify-between">
-              <span className="text-xs sm:text-sm font-black text-amber-400 uppercase tracking-wider truncate">
+              <span className={`text-xs sm:text-sm font-black uppercase tracking-wider truncate ${card1TextColor}`}>
                 Média Diária (30 Dias)
               </span>
-              <TrendingUp size={18} className="text-amber-400 shrink-0" />
+              <TrendingUp size={18} className={`${card1TextColor} shrink-0`} />
             </div>
             <div className="mt-1.5 flex items-baseline gap-2">
               <span className="text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-black text-white font-mono tracking-tight leading-none">
                 {producaoMedia30Dias.toLocaleString('pt-BR')}
               </span>
-              <span className="text-xs sm:text-sm font-extrabold text-amber-400 font-sans">
+              <span className={`text-xs sm:text-sm font-extrabold font-sans ${card1TextColor}`}>
                 sc / dia
               </span>
             </div>
@@ -528,15 +591,15 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
           </div>
 
           {/* Card 2: Fila de Espera Total — Destaque Maior */}
-          <div className="bg-slate-900/95 backdrop-blur-md rounded-2xl p-3 sm:p-3.5 lg:p-4 border-2 border-slate-800 hover:border-amber-500/30 shadow-xl relative overflow-hidden flex flex-col justify-between">
+          <div className={`bg-slate-900/95 backdrop-blur-md rounded-2xl p-3 sm:p-3.5 lg:p-4 border-2 border-slate-800 shadow-xl relative overflow-hidden flex flex-col justify-between ${card2HoverBorder}`}>
             <div className="flex items-center justify-between">
               <span className="text-xs sm:text-sm font-black text-slate-300 uppercase tracking-wider truncate">
                 Fila de Espera Total
               </span>
-              <Layers size={18} className="text-amber-500 shrink-0" />
+              <Layers size={18} className={`${card2IconColor} shrink-0`} />
             </div>
             <div className="mt-1.5 flex items-baseline gap-2">
-              <span className="text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-black text-amber-400 font-mono tracking-tight leading-none">
+              <span className={`text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-black font-mono tracking-tight leading-none ${card2TextColor}`}>
                 {filaAtualSacas.toLocaleString('pt-BR')}
               </span>
               <span className="text-xs sm:text-sm font-extrabold text-slate-400 font-sans">
@@ -836,7 +899,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                         ? 'bg-gradient-to-br from-purple-950/40 via-slate-950 to-slate-950 border-2 border-purple-500 text-slate-200 shadow-xl shadow-purple-500/25 ring-2 ring-purple-500/50 animate-pulse'
                         : isPausado
                         ? 'bg-gradient-to-br from-amber-950/50 via-slate-950 to-slate-950 border-2 border-amber-400 text-slate-200 shadow-xl shadow-amber-500/25 ring-1 ring-amber-400/50'
-                        : 'bg-slate-950/90 border-2 border-amber-500/80 hover:border-amber-400 text-slate-200 shadow-md shadow-amber-500/10'
+                        : cardGuiaNormalClass
                     }`}
                   >
                     {/* Divisão Superior: Flex responsivo sem quebras nem sobreposição no celular */}
@@ -860,7 +923,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                               ? 'text-base sm:text-lg lg:text-xl xl:text-2xl text-emerald-400 drop-shadow-[0_0_12px_rgba(52,211,153,0.35)]'
                               : isPausado
                               ? 'text-sm sm:text-base lg:text-lg xl:text-xl text-amber-300'
-                              : 'text-sm sm:text-base lg:text-lg xl:text-xl text-amber-400'
+                              : `text-sm sm:text-base lg:text-lg xl:text-xl ${cardGuiaNormalNumeroColor}`
                           }`}
                         >
                           {g.numeroGuia}
@@ -905,7 +968,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                             ● PAUSADA
                           </span>
                         ) : (
-                          <span className="text-[9px] sm:text-[10px] lg:text-xs font-black text-amber-400/90 uppercase tracking-wider text-right mt-0.5 whitespace-nowrap">
+                          <span className={`text-[9px] sm:text-[10px] lg:text-xs font-black uppercase tracking-wider text-right mt-0.5 whitespace-nowrap ${cardGuiaNormalStatusColor}`}>
                             PENDENTE
                           </span>
                         )}
@@ -921,7 +984,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                           ? 'border-purple-500/40' 
                           : isPausado
                           ? 'border-amber-400/40'
-                          : 'border-amber-500/20'
+                          : cardGuiaNormalBorderTop
                       }`}
                     >
                       <div className="flex items-center gap-1 min-w-0 text-left flex-1 overflow-hidden">

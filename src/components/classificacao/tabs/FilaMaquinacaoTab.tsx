@@ -31,6 +31,8 @@ interface FilaMaquinacaoTabProps {
   currentUser?: string;
   activeSubTab?: FilaSubTab;
   onSubTabChange?: (subTab: FilaSubTab) => void;
+  operacaoNome?: string;
+  themeColor?: 'amber' | 'cyan' | 'emerald';
 }
 
 export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
@@ -38,6 +40,8 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
   apontamentos = [],
   logs = [],
   sugestoes = [],
+  operacaoNome = 'Rebenefício',
+  themeColor = 'amber',
   onAddGuia,
   onBatchAddGuias,
   onUpdateGuia,
@@ -224,11 +228,23 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
                 // Silently handle if browser blocks
               }
             }}
-            className="w-full sm:w-auto justify-center px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer bg-slate-900 hover:bg-slate-800 text-white dark:bg-amber-600 dark:hover:bg-amber-500 shadow-md shadow-slate-900/20 dark:shadow-amber-600/20 shrink-0"
-            title="Abrir Dashboard de Apresentação em Tela Cheia para TV (ESC para fechar)"
+            className={`w-full sm:w-auto justify-center px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer bg-slate-900 hover:bg-slate-800 text-white shadow-md shadow-slate-900/20 shrink-0 ${
+              themeColor === 'cyan'
+                ? 'dark:bg-cyan-600 dark:hover:bg-cyan-500 dark:shadow-cyan-600/20'
+                : themeColor === 'emerald'
+                ? 'dark:bg-emerald-600 dark:hover:bg-emerald-500 dark:shadow-emerald-600/20'
+                : 'dark:bg-amber-600 dark:hover:bg-amber-500 dark:shadow-amber-600/20'
+            }`}
+            title={`Abrir Dashboard de Apresentação em Tela Cheia para ${operacaoNome} (ESC para fechar)`}
           >
-            <Tv size={15} className="text-amber-400 dark:text-white" />
-            <span>Modo Apresentação</span>
+            <Tv size={15} className={
+              themeColor === 'cyan' 
+                ? 'text-cyan-400 dark:text-white' 
+                : themeColor === 'emerald'
+                ? 'text-emerald-400 dark:text-white'
+                : 'text-amber-400 dark:text-white'
+            } />
+            <span>Modo Apresentação — {operacaoNome}</span>
           </button>
         </div>
       </div>
@@ -247,6 +263,8 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
           <RebeneficioFilaTab
             guias={guias}
             apontamentos={apontamentos}
+            logs={logs}
+            themeColor={themeColor}
             onAddGuia={onAddGuia}
             onBatchAddGuias={onBatchAddGuias}
             onUpdateGuia={onUpdateGuia}
@@ -292,6 +310,15 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
         onClose={() => setIsApresentacaoOpen(false)}
         guias={guias}
         apontamentos={apontamentos}
+        themeColor={themeColor}
+        tvLabel={`MODO APRESENTAÇÃO ${operacaoNome.toUpperCase()}`}
+        tituloPainel={
+          operacaoNome === 'Recebimento' 
+            ? 'PAINEL OPERACIONAL DE RECEBIMENTO' 
+            : operacaoNome === 'Expedição' 
+            ? 'PAINEL OPERACIONAL DE EXPEDIÇÃO' 
+            : 'PAINEL OPERACIONAL DE MAQUINAÇÃO E CONTROLE DE FILA'
+        }
       />
     </div>
   );
