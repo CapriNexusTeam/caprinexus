@@ -4,6 +4,7 @@ import {
   calcularDataDisponivelInicio, 
   obterProximoDiaProdutivo, 
   isDiaProdutivo,
+  somarUmDiaIso,
   obterInfoDiaCalendario,
   getFeriadosEPontosDoAno,
   CONFIGURACAO_CALENDARIO_PADRAO,
@@ -16,6 +17,7 @@ export {
   calcularDataDisponivelInicio, 
   obterProximoDiaProdutivo, 
   isDiaProdutivo,
+  somarUmDiaIso,
   obterInfoDiaCalendario,
   getFeriadosEPontosDoAno,
   CONFIGURACAO_CALENDARIO_PADRAO
@@ -1012,16 +1014,20 @@ export function calcularCronogramaFilaCompleta(
   const media = producaoMedia > 0 ? producaoMedia : 800;
   const hoje = getHojeStr();
 
-  let cursorData = isDiaProdutivo(hoje, configCalendario) ? hoje : obterProximoDiaProdutivo(hoje, false, configCalendario);
   let sacasAcumuladasNaFrente = 0;
 
   return filaAtiva.map((guia, index) => {
     const sacas = Number(guia.quantidadeSacas) || 0;
     const dias = Math.max(0.1, Math.round((sacas / media) * 10) / 10);
     
-    // Se a guia estiver em execução, inicia hoje; caso contrário, no cursor acumulado
-    const dataInicio = cursorData;
-    const dataTermino = avancarDiasProdutivos(dataInicio, dias, configCalendario);
+    // Início e Término 100% sincronizados com o Simulador 2 (calcularSimuladorConsultaGuia):
+    // 1. Data Estimada de Início: quando as sacas da frente forem concluídas a partir de hoje
+    const infoInicio = calcularDataDisponivelInicio(sacasAcumuladasNaFrente, media, hoje, configCalendario);
+    const dataInicio = infoInicio.dataInicio;
+
+    // 2. Data Estimada de Término: quando as sacas da frente + as sacas da própria guia forem concluídas
+    const diasTotais = (sacasAcumuladasNaFrente + sacas) / media;
+    const dataTermino = avancarDiasProdutivos(hoje, diasTotais, configCalendario);
 
     const item: GuiaCronogramaItem = {
       guia,
@@ -1034,7 +1040,6 @@ export function calcularCronogramaFilaCompleta(
     };
 
     sacasAcumuladasNaFrente += sacas;
-    cursorData = dataTermino;
 
     return item;
   });
@@ -1106,12 +1111,26 @@ export function calcularResumoSemanalCliente(
 ): ResumoClienteSemanalResultado {
   const padrao = obterIntervalosSemanais();
 
+  const calcularDiasUteisIntervalo = (ini: string, fim: string): string[] => {
+    const dias: string[] = [];
+    let d = ini;
+    let guard = 0;
+    while (d <= fim && guard < 60) {
+      if (isDiaProdutivo(d, configCalendario)) {
+        dias.push(d);
+      }
+      d = somarUmDiaIso(d);
+      guard++;
+    }
+    return dias;
+  };
+
   const semanaAnteriorInfo = (intervalosCustom?.semanaAnterior?.inicio && intervalosCustom?.semanaAnterior?.fim)
     ? {
         inicio: intervalosCustom.semanaAnterior.inicio,
         fim: intervalosCustom.semanaAnterior.fim,
         label: `${formatarDataBr(intervalosCustom.semanaAnterior.inicio)} a ${formatarDataBr(intervalosCustom.semanaAnterior.fim)}`,
-        diasUteis: padrao.semanaAnterior.diasUteis
+        diasUteis: calcularDiasUteisIntervalo(intervalosCustom.semanaAnterior.inicio, intervalosCustom.semanaAnterior.fim)
       }
     : padrao.semanaAnterior;
 
@@ -1120,7 +1139,7 @@ export function calcularResumoSemanalCliente(
         inicio: intervalosCustom.semanaSeguinte.inicio,
         fim: intervalosCustom.semanaSeguinte.fim,
         label: `${formatarDataBr(intervalosCustom.semanaSeguinte.inicio)} a ${formatarDataBr(intervalosCustom.semanaSeguinte.fim)}`,
-        diasUteis: padrao.semanaSeguinte.diasUteis
+        diasUteis: calcularDiasUteisIntervalo(intervalosCustom.semanaSeguinte.inicio, intervalosCustom.semanaSeguinte.fim)
       }
     : padrao.semanaSeguinte;
 
