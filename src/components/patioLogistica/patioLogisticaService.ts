@@ -167,10 +167,25 @@ export function subscribePatioMotoristas(
 // -------------------------------------------------------------
 
 export async function salvarDocumentoFirestore(doc: DocumentacaoEmbarque): Promise<void> {
-  const clean = sanitizeFirestoreDoc({
+  const docParaSalvar: DocumentacaoEmbarque = {
     ...doc,
     atualizadoEm: new Date().toISOString()
-  });
+  };
+
+  let clean = sanitizeFirestoreDoc(docParaSalvar);
+  // Verificação de segurança: Firestore rejeita documentos > 1MB (1.048.576 bytes)
+  try {
+    const jsonStr = JSON.stringify(clean);
+    if (jsonStr.length > 920_000 && clean.photos && Array.isArray(clean.photos) && clean.photos.length > 0) {
+      console.warn('[PatioService] Payload próximo ao limite do Firestore (>920KB). Ajustando fotos para segurança de sincronização.');
+      const fotosSeguras = clean.photos.slice(-10);
+      clean = sanitizeFirestoreDoc({
+        ...docParaSalvar,
+        photos: fotosSeguras
+      });
+    }
+  } catch (_) {}
+
   await db.collection(PATIO_COLLECTIONS.DOCUMENTOS).doc(doc.id).set(clean, { merge: true });
 }
 

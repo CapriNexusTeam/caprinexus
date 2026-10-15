@@ -30,7 +30,11 @@ import {
   Share2,
   FolderOpen,
   FolderArchive,
-  BookmarkCheck
+  BookmarkCheck,
+  Save,
+  Search,
+  Smartphone,
+  Loader2
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { useData } from '../../../context/DataContext';
@@ -166,9 +170,18 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
   const [modalImpressao, setModalImpressao] = useState<DocumentacaoEmbarque | null>(null);
 
   // Estados para Gestão de Salvos (Rascunhos e Finalizados)
+  const [modalSalvosAberto, setModalSalvosAberto] = useState(false);
+  const [filtroBuscaSalvos, setFiltroBuscaSalvos] = useState('');
   const [abaSalvosAtiva, setAbaSalvosAtiva] = useState<'rascunhos' | 'finalizados'>('rascunhos');
   const [docEmEdicaoId, setDocEmEdicaoId] = useState<string | null>(null);
   const [statusEmEdicao, setStatusEmEdicao] = useState<'rascunho' | 'finalizado'>('rascunho');
+  const [processandoFotos, setProcessandoFotos] = useState(false);
+
+  // Detecção de dispositivo móvel
+  const isMobileDevice = () => {
+    if (typeof window === 'undefined') return false;
+    return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || ('ontouchstart' in window && window.innerWidth < 800);
+  };
 
   // Estados de importação de PDF
   const [pdfCarregando, setPdfCarregando] = useState(false);
@@ -697,15 +710,24 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
   const capturarFotoCamera = () => {
     if (!videoRef.current) return;
     const v = videoRef.current;
-    if (!v.videoWidth || !v.videoHeight) return;
+    const maxDim = 900;
+    let width = v.videoWidth;
+    let height = v.videoHeight;
+    if (width > height && width > maxDim) {
+      height = Math.round((height * maxDim) / width);
+      width = maxDim;
+    } else if (height > maxDim) {
+      width = Math.round((width * maxDim) / height);
+      height = maxDim;
+    }
 
     const canvas = document.createElement('canvas');
-    canvas.width = v.videoWidth;
-    canvas.height = v.videoHeight;
+    canvas.width = width;
+    canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+    ctx.drawImage(v, 0, 0, width, height);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.68);
 
     const nova: FotoEvidencia = {
       id: `doc_foto_${Date.now()}`,
@@ -717,41 +739,64 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
 
     setFotos(prev => [...prev, nova]);
     fecharCamera();
+    mostrarToast('📷 Foto capturada com sucesso! Lembre-se de salvar.');
   };
 
-  // Compressão inteligente para evidências fotográficas (garante carregamento veloz e compatibilidade com Firestore)
-  const compressImageFile = (file: File): Promise<string> => {
+  // Disparo inteligente da câmera (prioriza câmera nativa no celular para evitar travamentos ou telas pretas)
+  const handleAcionarCamera = () => {
+    if (isMobileDevice() && cameraNativaInputRef.current) {
+      cameraNativaInputRef.current.click();
+    } else {
+      abrirCamera();
+    }
+  };
+
+  // Compressão inteligente e ultraleve para evidências fotográficas (garante carregamento veloz, compatibilidade total com celular e Firestore sem exceder 1MB)
+  const compressImageFile = (file: File, maxDim = 900, quality = 0.68): Promise<string> => {
     return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
+      try {
+        const objectUrl = URL.createObjectURL(file);
         const img = new Image();
         img.onload = () => {
-          const canvas = document.createElement('canvas');
-          let width = img.width;
-          let height = img.height;
-          const maxDim = 1200;
-          if (width > height && width > maxDim) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
-          } else if (height > maxDim) {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
-          }
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.drawImage(img, 0, 0, width, height);
-            resolve(canvas.toDataURL('image/jpeg', 0.8));
-          } else {
-            resolve((e.target?.result as string) || '');
+          try {
+            URL.revokeObjectURL(objectUrl);
+            let width = img.width;
+            let height = img.height;
+            if (width > height && width > maxDim) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else if (height > maxDim) {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              ctx.drawImage(img, 0, 0, width, height);
+              resolve(canvas.toDataURL('image/jpeg', quality));
+            } else {
+              resolve('');
+            }
+          } catch (_) {
+            resolve('');
           }
         };
-        img.onerror = () => resolve((e.target?.result as string) || '');
-        img.src = (e.target?.result as string) || '';
-      };
-      reader.onerror = () => resolve('');
-      reader.readAsDataURL(file);
+        img.onerror = () => {
+          URL.revokeObjectURL(objectUrl);
+          const reader = new FileReader();
+          reader.onload = (e) => resolve((e.target?.result as string) || '');
+          reader.onerror = () => resolve('');
+          reader.readAsDataURL(file);
+        };
+        img.src = objectUrl;
+      } catch (_) {
+        const reader = new FileReader();
+        reader.onload = (e) => resolve((e.target?.result as string) || '');
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(file);
+      }
     });
   };
 
@@ -760,22 +805,32 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
-    for (let index = 0; index < files.length; index++) {
-      const file = files[index];
-      const compressedUrl = await compressImageFile(file);
-      if (compressedUrl) {
-        const nova: FotoEvidencia = {
-          id: `doc_foto_${Date.now()}_${index}`,
-          tipo: 'carga',
-          url: compressedUrl,
-          descricao: `Evidência · ${file.name}`,
-          data: new Date().toLocaleDateString('pt-BR')
-        };
-        setFotos(prev => [...prev, nova]);
+    setProcessandoFotos(true);
+    try {
+      const novasFotos: FotoEvidencia[] = [];
+      for (let index = 0; index < files.length; index++) {
+        const file = files[index];
+        const compressedUrl = await compressImageFile(file, 900, 0.68);
+        if (compressedUrl) {
+          novasFotos.push({
+            id: `doc_foto_${Date.now()}_${index}_${Math.random().toString(36).substring(2, 6)}`,
+            tipo: 'carga',
+            url: compressedUrl,
+            descricao: `Evidência · ${file.name || 'Foto'}`,
+            data: new Date().toLocaleDateString('pt-BR')
+          });
+        }
       }
+      if (novasFotos.length > 0) {
+        setFotos(prev => [...prev, ...novasFotos]);
+        mostrarToast(`📷 ${novasFotos.length} foto(s) anexada(s)! Use o botão "Salvar Fotos Agora" para sincronizar.`);
+      }
+    } catch (err) {
+      console.error('Erro ao processar fotos:', err);
+    } finally {
+      setProcessandoFotos(false);
+      e.target.value = '';
     }
-
-    e.target.value = '';
   };
 
   // Tratar resposta do Checklist de Contêiner (SIM / NÃO) com suporte a desmarcar
@@ -831,6 +886,7 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
     if (doc.checkerName) setCheckerName(doc.checkerName);
     if (doc.driverSignName) setDriverSignName(doc.driverSignName);
     setFotos(doc.photos || []);
+    setModalSalvosAberto(false);
 
     const nomeRef = doc.contract || doc.reference || doc.container || 'Embarque';
     mostrarToast(`📂 Embarque "${nomeRef}" aberto no formulário!`);
@@ -940,6 +996,20 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
 
   const docsAtuais = abaSalvosAtiva === 'rascunhos' ? docsRascunhos : docsFinalizados;
 
+  const docsFiltradosPorBusca = React.useMemo(() => {
+    if (!filtroBuscaSalvos.trim()) return docsAtuais;
+    const q = filtroBuscaSalvos.toLowerCase().trim();
+    return docsAtuais.filter(doc => {
+      const matchContrato = (doc.contract || '').toLowerCase().includes(q);
+      const matchRef = (doc.reference || '').toLowerCase().includes(q);
+      const matchBooking = (doc.booking || '').toLowerCase().includes(q);
+      const matchContainer = (doc.container || '').toLowerCase().includes(q);
+      const matchDriver = (doc.driver || '').toLowerCase().includes(q);
+      const matchTruck = (doc.truck || '').toLowerCase().includes(q);
+      return matchContrato || matchRef || matchBooking || matchContainer || matchDriver || matchTruck;
+    });
+  }, [docsAtuais, filtroBuscaSalvos]);
+
   return (
     <div className="space-y-6">
       {/* Hidden inputs para arquivos */}
@@ -985,12 +1055,9 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => {
-              const el = document.getElementById('secao-salvos-embarque');
-              if (el) el.scrollIntoView({ behavior: 'smooth' });
-            }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-purple-50 dark:bg-purple-950/60 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 text-xs font-black hover:bg-purple-100 transition cursor-pointer"
-            title="Ir para a seção de Rascunhos e Finalizados Salvos"
+            onClick={() => setModalSalvosAberto(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/60 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 text-xs font-black shadow-xs transition active:scale-95 cursor-pointer"
+            title="Abrir janela de Rascunhos e Finalizados Salvos"
           >
             <FolderArchive size={15} />
             Salvos <small className="font-normal opacity-80">({documentos.length})</small>
@@ -1668,15 +1735,30 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
 
         {/* SEÇÃO 02: PHOTO RECORD / REGISTRO FOTOGRÁFICO (100% IDÊNTICO AO CAPRIFLOW) */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xs space-y-4">
-          <div className="flex items-center gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-            <span className="w-8 h-8 rounded-xl bg-pink-100 dark:bg-pink-950 text-pink-700 dark:text-pink-300 text-sm font-black flex items-center justify-center">
-              02
-            </span>
-            <div>
-              <h3 className="text-base font-black text-slate-900 dark:text-white">
-                Photo record <small className="text-slate-400 font-normal">/ Registro fotográfico</small>
-              </h3>
+          <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center gap-3">
+              <span className="w-8 h-8 rounded-xl bg-pink-100 dark:bg-pink-950 text-pink-700 dark:text-pink-300 text-sm font-black flex items-center justify-center">
+                02
+              </span>
+              <div>
+                <h3 className="text-base font-black text-slate-900 dark:text-white">
+                  Photo record <small className="text-slate-400 font-normal">/ Registro fotográfico</small>
+                </h3>
+              </div>
             </div>
+
+            {/* Botão de Salvar Rápido no Topo da Seção 02 */}
+            {fotos.length > 0 && (
+              <button
+                type="button"
+                onClick={() => handleSalvarComStatus('rascunho')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 text-white text-xs font-black shadow-sm transition active:scale-95 cursor-pointer"
+                title="Salvar fotos no rascunho imediatamente sem precisar rolar a tela"
+              >
+                <Save size={14} />
+                <span>Salvar Fotos ({fotos.length})</span>
+              </button>
+            )}
           </div>
 
           {/* Nota descritiva */}
@@ -1702,20 +1784,22 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
             <div className="flex flex-col sm:flex-row items-center gap-3 w-full max-w-md justify-center">
               <button
                 type="button"
-                onClick={abrirCamera}
-                className="w-full sm:w-auto flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 text-white text-xs font-black shadow-md shadow-pink-600/20 transition cursor-pointer"
+                onClick={handleAcionarCamera}
+                className="w-full sm:w-auto flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 text-white text-xs font-black shadow-md shadow-pink-600/20 transition cursor-pointer active:scale-95"
               >
                 <Camera size={18} />
                 <span>
                   <strong>Tirar Foto</strong>
-                  <small className="block text-[10px] font-normal opacity-90">Abrir Câmera</small>
+                  <small className="block text-[10px] font-normal opacity-90">
+                    {isMobileDevice() ? 'Câmera do Celular' : 'Abrir Câmera'}
+                  </small>
                 </span>
               </button>
 
               <button
                 type="button"
                 onClick={() => galeriaInputRef.current?.click()}
-                className="w-full sm:w-auto flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-black shadow-md transition cursor-pointer"
+                className="w-full sm:w-auto flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-black shadow-md transition cursor-pointer active:scale-95"
               >
                 <ImageIcon size={18} className="text-teal-400" />
                 <span>
@@ -1725,33 +1809,74 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
               </button>
             </div>
 
+            {/* Barra de Status e Ação Rápida de Salvar Fotos */}
+            {fotos.length > 0 && (
+              <div className="w-full max-w-md p-3 rounded-2xl bg-pink-50 dark:bg-pink-950/40 border border-pink-200 dark:border-pink-900/60 flex items-center justify-between gap-3 shadow-xs">
+                <div className="flex items-center gap-2 text-left">
+                  <CheckCircle2 size={16} className="text-pink-600 dark:text-pink-400 shrink-0" />
+                  <span className="text-xs font-bold text-pink-950 dark:text-pink-200">
+                    {fotos.length} foto(s) anexada(s)
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSalvarComStatus('rascunho')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-black shadow-md shadow-pink-600/25 transition cursor-pointer active:scale-95 shrink-0"
+                >
+                  <Save size={14} />
+                  <span>Salvar Fotos Agora</span>
+                </button>
+              </div>
+            )}
+
+            {processandoFotos && (
+              <div className="w-full max-w-md p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-xs font-bold flex items-center justify-center gap-2 animate-pulse">
+                <Loader2 size={16} className="animate-spin text-amber-600 dark:text-amber-400" />
+                <span>Otimizando fotos para celular e nuvem...</span>
+              </div>
+            )}
+
             <div className="text-[11px] text-slate-400">
-              JPG, PNG ou HEIC · Até 200 fotos · Compactação automática
+              JPG, PNG ou HEIC · Otimização ultraleve para celular · Compactação automática
             </div>
           </div>
 
           {/* Miniaturas de fotos anexadas */}
           {fotos.length > 0 && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 pt-2">
-              {fotos.map((f, i) => (
-                <div
-                  key={f.id}
-                  className="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 aspect-video bg-slate-950 flex flex-col justify-end"
-                >
-                  <img src={f.url} alt={f.descricao} className="w-full h-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => setFotos(prev => prev.filter((_, idx) => idx !== i))}
-                    className="absolute top-1 right-1 p-1 rounded-full bg-rose-600 text-white opacity-0 group-hover:opacity-100 transition shadow-sm"
-                    title="Remover foto"
+            <div className="space-y-3 pt-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+                {fotos.map((f, i) => (
+                  <div
+                    key={f.id}
+                    className="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 aspect-video bg-slate-950 flex flex-col justify-end"
                   >
-                    <Trash2 size={12} />
-                  </button>
-                  <div className="p-1 bg-black/70 text-[10px] text-slate-200 truncate">
-                    {f.descricao}
+                    <img src={f.url} alt={f.descricao} className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => setFotos(prev => prev.filter((_, idx) => idx !== i))}
+                      className="absolute top-1 right-1 p-1 rounded-full bg-rose-600 text-white opacity-0 group-hover:opacity-100 transition shadow-sm"
+                      title="Remover foto"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                    <div className="p-1 bg-black/70 text-[10px] text-slate-200 truncate">
+                      {f.descricao}
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
+
+              {/* Botão de Salvar Rápido Abaixo da Galeria */}
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleSalvarComStatus('rascunho')}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-black shadow-sm transition active:scale-95 cursor-pointer"
+                >
+                  <Save size={14} />
+                  <span>Salvar Fotos no Rascunho</span>
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -1979,185 +2104,19 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
               <CheckCircle2 size={16} />
               Finalizar Embarque
             </button>
+
+            <button
+              type="button"
+              onClick={() => setModalSalvosAberto(true)}
+              className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-purple-950/40 hover:bg-purple-900/50 text-purple-200 border border-purple-800/40 text-xs font-bold shadow-xs transition cursor-pointer active:scale-95"
+              title="Ver e gerenciar rascunhos e finalizados salvos"
+            >
+              <FolderArchive size={15} className="text-purple-400" />
+              Ver Salvos ({documentos.length})
+            </button>
           </div>
         </div>
       </form>
-
-      {/* SEÇÃO DE SALVOS: RASCUNHOS E FINALIZADOS */}
-      <div id="secao-salvos-embarque" className="bg-[#1b1422] dark:bg-[#130d1a] border border-[#36233a] dark:border-pink-950/40 rounded-3xl p-6 shadow-xl space-y-5 text-white">
-        {/* Abas Rascunhos / Finalizados com Estilo CapriFlow */}
-        <div className="flex items-center gap-8 border-b border-white/10 dark:border-pink-950/50 pb-2 text-sm">
-          <button
-            type="button"
-            onClick={() => setAbaSalvosAtiva('rascunhos')}
-            className={`relative pb-2 transition cursor-pointer flex items-center gap-2 ${
-              abaSalvosAtiva === 'rascunhos'
-                ? 'text-pink-500 font-bold'
-                : 'text-slate-400 hover:text-slate-200 font-semibold'
-            }`}
-          >
-            <span>Rascunhos</span>
-            {docsRascunhos.length > 0 && (
-              <span className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
-                abaSalvosAtiva === 'rascunhos' ? 'bg-pink-500/20 text-pink-300' : 'bg-white/10 text-slate-400'
-              }`}>
-                {docsRascunhos.length}
-              </span>
-            )}
-            {abaSalvosAtiva === 'rascunhos' && (
-              <span className="absolute -bottom-[9px] left-0 right-0 h-0.5 bg-pink-500 rounded-full" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setAbaSalvosAtiva('finalizados')}
-            className={`relative pb-2 transition cursor-pointer flex items-center gap-2 ${
-              abaSalvosAtiva === 'finalizados'
-                ? 'text-pink-500 font-bold'
-                : 'text-slate-400 hover:text-slate-200 font-semibold'
-            }`}
-          >
-            <span>Finalizados</span>
-            {docsFinalizados.length > 0 && (
-              <span className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
-                abaSalvosAtiva === 'finalizados' ? 'bg-pink-500/20 text-pink-300' : 'bg-white/10 text-slate-400'
-              }`}>
-                {docsFinalizados.length}
-              </span>
-            )}
-            {abaSalvosAtiva === 'finalizados' && (
-              <span className="absolute -bottom-[9px] left-0 right-0 h-0.5 bg-pink-500 rounded-full" />
-            )}
-          </button>
-        </div>
-
-        {/* Lista de Registros Salvos */}
-        {docsAtuais.length === 0 ? (
-          <div className="py-12 text-center text-slate-400 text-xs">
-            Nenhum documento {abaSalvosAtiva === 'rascunhos' ? 'em rascunho' : 'finalizado'} no momento.
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {docsAtuais.map(doc => {
-              const tituloCard = doc.contract || doc.reference || doc.container || 'Sem Identificação';
-              const isRascunho = (doc.status || 'rascunho') === 'rascunho';
-
-              return (
-                <div
-                  key={doc.id}
-                  className={`rounded-2xl border p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition shadow-xs ${
-                    docEmEdicaoId === doc.id
-                      ? 'border-pink-500 bg-[#25192c] ring-1 ring-pink-500/30'
-                      : 'border-[#332238] dark:border-pink-950/40 bg-[#1c1424] hover:border-[#4d3054]'
-                  }`}
-                >
-                  <div className="space-y-1.5 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h4 className="font-black text-white text-base tracking-tight truncate">
-                        {tituloCard}
-                      </h4>
-                      <span
-                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                          isRascunho
-                            ? 'bg-[#3d192c] text-[#f472b6] border border-[#501e38]'
-                            : 'bg-[#143224] text-[#4ade80] border border-[#1b4d35]'
-                        }`}
-                      >
-                        {isRascunho ? 'Rascunho' : 'Finalizado'}
-                      </span>
-                      {docEmEdicaoId === doc.id && (
-                        <span className="text-[10px] font-bold text-amber-300 bg-amber-500/20 px-2 py-0.5 rounded-full border border-amber-500/30">
-                          ● Aberto no Formulário
-                        </span>
-                      )}
-                    </div>
-
-                    <p className="text-xs text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1 font-normal">
-                      <span>Data {formatarDataBr(doc.date)}</span>
-                      <span>·</span>
-                      <span>{doc.movementType || 'Exit / Saída'}</span>
-                      {doc.reference && (
-                        <>
-                          <span>·</span>
-                          <span>Referência {doc.reference}</span>
-                        </>
-                      )}
-                      {doc.booking && (
-                        <>
-                          <span>·</span>
-                          <span>Reserva {doc.booking}</span>
-                        </>
-                      )}
-                      {doc.container && (
-                        <>
-                          <span>·</span>
-                          <span>Contêiner {doc.container}</span>
-                        </>
-                      )}
-                      {doc.photos && doc.photos.length > 0 && (
-                        <>
-                          <span>·</span>
-                          <span className="text-pink-400 font-semibold">{doc.photos.length} foto(s)</span>
-                        </>
-                      )}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2.5 shrink-0 self-end md:self-center">
-                    <button
-                      type="button"
-                      onClick={() => handleAbrirDocumento(doc)}
-                      className="px-5 py-2 rounded-xl bg-[#2e1d32] hover:bg-[#3d2743] text-pink-100 font-bold text-xs transition cursor-pointer active:scale-95 border border-pink-900/30 flex items-center gap-1.5 shadow-xs"
-                      title="Abrir este documento no formulário acima"
-                    >
-                      <FolderOpen size={14} className="text-pink-300" />
-                      <span>Open / Abrir</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (window.confirm(`Deseja realmente excluir "${tituloCard}"?`)) {
-                          onExcluirDocumento(doc.id);
-                          if (docEmEdicaoId === doc.id) {
-                            handleLimparFormulario();
-                          }
-                        }
-                      }}
-                      className="px-5 py-2 rounded-xl bg-[#ffebee] hover:bg-[#ffcdd2] text-[#c62828] font-bold text-xs transition cursor-pointer active:scale-95 flex items-center gap-1.5 shadow-xs"
-                      title="Excluir este documento"
-                    >
-                      <Trash2 size={14} />
-                      <span>Excluir</span>
-                    </button>
-
-                    {/* Ações Rápidas de Exportação / Envio */}
-                    <button
-                      type="button"
-                      onClick={() => handleExportarPdfOficial(doc)}
-                      disabled={gerandoPdf}
-                      className="p-2 rounded-xl bg-[#2e1d32] hover:bg-[#3d2743] text-slate-300 hover:text-white transition cursor-pointer"
-                      title="Baixar PDF Oficial"
-                    >
-                      <Download size={14} />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleAbrirModalOutlook(doc)}
-                      className="p-2 rounded-xl bg-indigo-900/60 hover:bg-indigo-800 text-indigo-200 transition cursor-pointer"
-                      title="Enviar p/ Outlook"
-                    >
-                      <Mail size={14} />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
 
       {/* MODAL CÂMERA AO VIVO */}
       {cameraAberta && (
@@ -2643,6 +2602,245 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
                   {gerandoPdf ? 'Preparando...' : 'Abrir no Outlook Web 🚀'}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE DOCUMENTOS SALVOS (RASCUNHOS E FINALIZADOS) */}
+      {modalSalvosAberto && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-[#18111e] dark:bg-[#120b17] border border-pink-950/60 rounded-3xl p-5 sm:p-7 shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col text-white space-y-4">
+            {/* Cabeçalho do Modal */}
+            <div className="flex items-center justify-between pb-3 border-b border-white/10 dark:border-pink-950/50">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-2xl bg-pink-500/10 text-pink-400 border border-pink-500/20">
+                  <FolderArchive size={22} />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-white flex items-center gap-2">
+                    Documentos e Rascunhos Salvos
+                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-pink-500/20 text-pink-300 font-bold">
+                      {documentos.length}
+                    </span>
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Acesse e edite rascunhos em andamento ou consulte embarques finalizados
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setModalSalvosAberto(false)}
+                className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                title="Fechar"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Abas Rascunhos / Finalizados e Campo de Busca */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3">
+              <div className="flex items-center gap-6 text-sm">
+                <button
+                  type="button"
+                  onClick={() => setAbaSalvosAtiva('rascunhos')}
+                  className={`relative pb-1 transition cursor-pointer flex items-center gap-2 ${
+                    abaSalvosAtiva === 'rascunhos'
+                      ? 'text-pink-500 font-bold'
+                      : 'text-slate-400 hover:text-slate-200 font-semibold'
+                  }`}
+                >
+                  <span>Rascunhos</span>
+                  {docsRascunhos.length > 0 && (
+                    <span className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
+                      abaSalvosAtiva === 'rascunhos' ? 'bg-pink-500/20 text-pink-300' : 'bg-white/10 text-slate-400'
+                    }`}>
+                      {docsRascunhos.length}
+                    </span>
+                  )}
+                  {abaSalvosAtiva === 'rascunhos' && (
+                    <span className="absolute -bottom-[13px] left-0 right-0 h-0.5 bg-pink-500 rounded-full" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setAbaSalvosAtiva('finalizados')}
+                  className={`relative pb-1 transition cursor-pointer flex items-center gap-2 ${
+                    abaSalvosAtiva === 'finalizados'
+                      ? 'text-pink-500 font-bold'
+                      : 'text-slate-400 hover:text-slate-200 font-semibold'
+                  }`}
+                >
+                  <span>Finalizados</span>
+                  {docsFinalizados.length > 0 && (
+                    <span className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
+                      abaSalvosAtiva === 'finalizados' ? 'bg-pink-500/20 text-pink-300' : 'bg-white/10 text-slate-400'
+                    }`}>
+                      {docsFinalizados.length}
+                    </span>
+                  )}
+                  {abaSalvosAtiva === 'finalizados' && (
+                    <span className="absolute -bottom-[13px] left-0 right-0 h-0.5 bg-pink-500 rounded-full" />
+                  )}
+                </button>
+              </div>
+
+              {/* Input de Busca Rápida */}
+              <div className="relative w-full sm:w-64">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={filtroBuscaSalvos}
+                  onChange={e => setFiltroBuscaSalvos(e.target.value)}
+                  placeholder="Buscar por contêiner, ref..."
+                  className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-pink-500"
+                />
+              </div>
+            </div>
+
+            {/* Lista de Registros Salvos com Scroll */}
+            <div className="overflow-y-auto max-h-[58vh] pr-1 space-y-3">
+              {docsFiltradosPorBusca.length === 0 ? (
+                <div className="py-12 text-center text-slate-400 text-xs">
+                  {filtroBuscaSalvos
+                    ? 'Nenhum documento encontrado com este filtro de busca.'
+                    : `Nenhum documento ${abaSalvosAtiva === 'rascunhos' ? 'em rascunho' : 'finalizado'} no momento.`}
+                </div>
+              ) : (
+                docsFiltradosPorBusca.map(doc => {
+                  const tituloCard = doc.contract || doc.reference || doc.container || 'Sem Identificação';
+                  const isRascunho = (doc.status || 'rascunho') === 'rascunho';
+
+                  return (
+                    <div
+                      key={doc.id}
+                      className={`rounded-2xl border p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition shadow-xs ${
+                        docEmEdicaoId === doc.id
+                          ? 'border-pink-500 bg-[#25192c] ring-1 ring-pink-500/30'
+                          : 'border-[#332238] dark:border-pink-950/40 bg-[#1c1424] hover:border-[#4d3054]'
+                      }`}
+                    >
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="font-black text-white text-base tracking-tight truncate">
+                            {tituloCard}
+                          </h4>
+                          <span
+                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                              isRascunho
+                                ? 'bg-[#3d192c] text-[#f472b6] border border-[#501e38]'
+                                : 'bg-[#143224] text-[#4ade80] border border-[#1b4d35]'
+                            }`}
+                          >
+                            {isRascunho ? 'Rascunho' : 'Finalizado'}
+                          </span>
+                          {docEmEdicaoId === doc.id && (
+                            <span className="text-[10px] font-bold text-amber-300 bg-amber-500/20 px-2 py-0.5 rounded-full border border-amber-500/30">
+                              ● Aberto no Formulário
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="text-xs text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1 font-normal">
+                          <span>Data {formatarDataBr(doc.date)}</span>
+                          <span>·</span>
+                          <span>{doc.movementType || 'Exit / Saída'}</span>
+                          {doc.reference && (
+                            <>
+                              <span>·</span>
+                              <span>Referência {doc.reference}</span>
+                            </>
+                          )}
+                          {doc.booking && (
+                            <>
+                              <span>·</span>
+                              <span>Reserva {doc.booking}</span>
+                            </>
+                          )}
+                          {doc.container && (
+                            <>
+                              <span>·</span>
+                              <span>Contêiner {doc.container}</span>
+                            </>
+                          )}
+                          {doc.photos && doc.photos.length > 0 && (
+                            <>
+                              <span>·</span>
+                              <span className="text-pink-400 font-semibold">{doc.photos.length} foto(s)</span>
+                            </>
+                          )}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2.5 shrink-0 self-end md:self-center">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleAbrirDocumento(doc);
+                            setModalSalvosAberto(false);
+                          }}
+                          className="px-5 py-2 rounded-xl bg-[#2e1d32] hover:bg-[#3d2743] text-pink-100 font-bold text-xs transition cursor-pointer active:scale-95 border border-pink-900/30 flex items-center gap-1.5 shadow-xs"
+                          title="Abrir este documento no formulário"
+                        >
+                          <FolderOpen size={14} className="text-pink-300" />
+                          <span>Open / Abrir</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm(`Deseja realmente excluir "${tituloCard}"?`)) {
+                              onExcluirDocumento(doc.id);
+                              if (docEmEdicaoId === doc.id) {
+                                handleLimparFormulario();
+                              }
+                            }
+                          }}
+                          className="px-5 py-2 rounded-xl bg-[#ffebee] hover:bg-[#ffcdd2] text-[#c62828] font-bold text-xs transition cursor-pointer active:scale-95 flex items-center gap-1.5 shadow-xs"
+                          title="Excluir este documento"
+                        >
+                          <Trash2 size={14} />
+                          <span>Excluir</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleExportarPdfOficial(doc)}
+                          disabled={gerandoPdf}
+                          className="p-2 rounded-xl bg-[#2e1d32] hover:bg-[#3d2743] text-slate-300 hover:text-white transition cursor-pointer"
+                          title="Baixar PDF Oficial"
+                        >
+                          <Download size={14} />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleAbrirModalOutlook(doc)}
+                          className="p-2 rounded-xl bg-indigo-900/60 hover:bg-indigo-800 text-indigo-200 transition cursor-pointer"
+                          title="Enviar p/ Outlook"
+                        >
+                          <Mail size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Rodapé do Modal */}
+            <div className="pt-3 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
+              <span>Mostrando {docsFiltradosPorBusca.length} de {documentos.length} documento(s)</span>
+              <button
+                type="button"
+                onClick={() => setModalSalvosAberto(false)}
+                className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold transition cursor-pointer"
+              >
+                Fechar
+              </button>
             </div>
           </div>
         </div>

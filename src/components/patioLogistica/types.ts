@@ -130,6 +130,7 @@ export interface DocumentacaoEmbarque {
   driverSignName?: string;
   photos: FotoEvidencia[];
   criadoEm: string;
+  atualizadoEm?: string;
 }
 
 export interface CadastroMotoristaHistorico {
