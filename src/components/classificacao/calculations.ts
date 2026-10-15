@@ -524,17 +524,15 @@ export function obterGuiasOrdenadasNaFila(guias: GuiaRebeneficio[]): GuiaRebenef
 }
 
 /**
- * Formata o tempo em dias de forma simples e intuitiva (ex: "1 dia", "1,5 dias", "2 dias", "2,5 dias").
- * Evita casas decimais excessivas mantendo clareza para o operador.
+ * Formata o tempo em dias com 1 casa decimal e indicador de dias úteis (ex: "1,4 dias úteis", "10,7 dias úteis", "12,1 dias úteis").
+ * Mantém clareza e precisão para o operador do armazém e sincronismo com as previsões de término.
  */
 export function formatarTempoDias(dias: number): string {
-  if (!dias || isNaN(dias) || dias <= 0) return '0 dias';
-  const arredondado = Math.round(dias * 2) / 2;
-  if (arredondado <= 0.5) return '0,5 dia';
-  if (arredondado === 1) return '1 dia';
-  if (arredondado === 1.5) return '1,5 dias';
-  const str = String(arredondado).replace('.', ',');
-  return `${str} dias`;
+  if (!dias || isNaN(dias) || dias <= 0) return '0 dias úteis';
+  const val = Math.round(dias * 10) / 10;
+  const str = val.toFixed(1).replace('.', ',');
+  if (val <= 1) return `${str} dia útil`;
+  return `${str} dias úteis`;
 }
 
 /**

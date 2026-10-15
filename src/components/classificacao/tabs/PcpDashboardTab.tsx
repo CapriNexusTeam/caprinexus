@@ -384,7 +384,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                   {formatarDataBr(sim1Resultado.dataDisponivelInicio)}
                 </div>
                 <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                  (após {sim1Resultado.diasAguardandoInicio} {sim1Resultado.diasAguardandoInicio === 1 ? 'dia útil' : 'dias úteis'} de fila)
+                  (após {String(sim1Resultado.diasAguardandoInicio).replace('.', ',')} {sim1Resultado.diasAguardandoInicio <= 1 ? 'dia útil' : 'dias úteis'} de fila)
                 </span>
               </div>
 
@@ -394,7 +394,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                   Tempo de Maquinação
                 </span>
                 <div className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 font-mono leading-none my-1">
-                  {typeof sim1Sacas === 'number' && sim1Sacas > 0 ? `${sim1Resultado.diasProcessamento} ${sim1Resultado.diasProcessamento === 1 ? 'dia útil' : 'dias úteis'}` : '-'}
+                  {typeof sim1Sacas === 'number' && sim1Sacas > 0 ? `${String(sim1Resultado.diasProcessamento).replace('.', ',')} ${sim1Resultado.diasProcessamento <= 1 ? 'dia útil' : 'dias úteis'}` : '-'}
                 </div>
                 <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
                   {typeof sim1Sacas === 'number' && sim1Sacas > 0
@@ -438,7 +438,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                 <div className="text-xs uppercase font-black tracking-wider text-amber-100">Prazo Total:</div>
                 <div className="font-mono text-xl sm:text-2xl font-black text-white leading-tight">
                   {typeof sim1Sacas === 'number' && sim1Sacas > 0
-                    ? `${(sim1Resultado.diasAguardandoInicio + sim1Resultado.diasProcessamento).toFixed(1)} dias úteis`
+                    ? `${(sim1Resultado.diasAguardandoInicio + sim1Resultado.diasProcessamento).toFixed(1).replace('.', ',')} dias úteis`
                     : '-'}
                 </div>
               </div>
@@ -495,7 +495,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                 <select
                   value={sim2GuiaTerm}
                   onChange={e => setSim2GuiaTerm(e.target.value)}
-                  className="w-full sm:w-auto px-3 py-2.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 outline-none cursor-pointer sm:max-w-[210px] shrink-0"
+                  className="w-full sm:w-auto px-3 py-2.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 outline-none cursor-pointer sm:min-w-[240px] sm:max-w-[320px] shrink-0"
                 >
                   <option value="">Selecione Guia Ativa...</option>
                   {guiasAtivas.map((g, idx) => (
@@ -569,7 +569,7 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                     {sim2Resultado.sacasNaFrente.toLocaleString('pt-BR')} sacas
                   </div>
                   <span className="text-[11px] text-slate-500 font-medium">
-                    (~{formatarTempoDias(sim2Resultado.diasAteInicio)} de espera útil na fila)
+                    (~{sim2Resultado.diasAteInicio.toFixed(1).replace('.', ',')} dias úteis de espera na fila)
                   </span>
                 </div>
               </div>
@@ -605,10 +605,10 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                 <div className="text-left sm:text-right pt-2 sm:pt-0 border-t sm:border-t-0 border-white/20">
                   <div className="text-xs uppercase font-black tracking-wider text-indigo-100">Tempo Total Restante:</div>
                   <div className="font-mono text-xl sm:text-2xl font-black text-white leading-tight">
-                    {sim2Resultado.tempoTotalFormatado || formatarTempoDias(sim2Resultado.diasTotais)}
+                    {sim2Resultado.diasTotais.toFixed(1).replace('.', ',')} dias úteis
                   </div>
                   <div className="text-[10px] opacity-80 mt-0.5">
-                    (espera útil + processamento)
+                    (~{sim2Resultado.diasAteInicio.toFixed(1).replace('.', ',')}d espera + ~{sim2Resultado.diasProcessamento.toFixed(1).replace('.', ',')}d processo)
                   </div>
                 </div>
               </div>
