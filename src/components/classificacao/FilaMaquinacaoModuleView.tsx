@@ -189,16 +189,8 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     } catch {}
   }, [currentSubTab]);
 
-  // Limpeza proativa de qualquer mock antigo residual do Firestore e LocalStorage
+  // Limpeza proativa de mocks na inicialização local
   useEffect(() => {
-    if (firestoreGuias && firestoreGuias.length > 0) {
-      firestoreGuias.forEach(g => {
-        if (isMockGuia(g)) {
-          firestoreDeleteDoc(g.id).catch(() => {});
-        }
-      });
-    }
-
     setLocalGuias(prev => {
       const limpo = prev.filter(g => !isMockGuia(g));
       if (limpo.length !== prev.length) {
@@ -207,89 +199,25 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       }
       return prev;
     });
-  }, [firestoreGuias, firestoreDeleteDoc]);
+  }, []);
 
-
-
-  // Sincronização do Firestore para o estado local com Normalização Automática de Clientes (EISA, CAPRICORNIO, etc.)
+  // Sincronização passiva do Firestore para o estado local (zero-write loop, fluidez total 60 FPS)
   useEffect(() => {
     if (isReorderingRef.current) return;
     if (firestoreGuias && firestoreGuias.length > 0) {
-      const hoje = getHojeStr();
-      const validos = firestoreGuias.filter(g => !isMockGuia(g)).map(g => {
-        const depPadrao = normalizarNomeCliente(g.depositante);
-        let atualizado = g;
-        if (depPadrao !== g.depositante) {
-          atualizado = { ...atualizado, depositante: depPadrao, atualizadoEm: new Date().toISOString() };
-          firestoreUpdateDoc(g.id, {
-            depositante: depPadrao,
-            atualizadoEm: new Date().toISOString()
-          }).catch(() => {});
-        }
-
-        if (atualizado.status === 'Em execução' && (atualizado.numeroGuia === 'TRC359326' && atualizado.dataInicioProcessamento !== hoje)) {
-          const media = 800;
-          const prev = calcularPrevisaoTerminoAutomatica({ ...atualizado, dataInicioProcessamento: hoje }, firestoreGuias, media);
-          firestoreUpdateDoc(atualizado.id, {
-            dataInicioProcessamento: hoje,
-            previsaoTermino: prev,
-            atualizadoEm: new Date().toISOString()
-          }).catch(() => {});
-          return {
-            ...atualizado,
-            dataInicioProcessamento: hoje,
-            previsaoTermino: prev
-          };
-        }
-        return atualizado;
-      });
+      const validos = firestoreGuias.filter(g => !isMockGuia(g));
       setLocalGuias(validos);
       saveStoredGuias(validos);
     }
-  }, [firestoreGuias, firestoreUpdateDoc]);
+  }, [firestoreGuias]);
 
-  // Normalização inicial do LocalStorage ao montar
-  useEffect(() => {
-    setLocalGuias(prev => {
-      let alterou = false;
-      const normalizados = prev.map(g => {
-        const depPadrao = normalizarNomeCliente(g.depositante);
-        if (depPadrao !== g.depositante) {
-          alterou = true;
-          return { ...g, depositante: depPadrao };
-        }
-        return g;
-      });
-      if (alterou) {
-        saveStoredGuias(normalizados);
-        return normalizados;
-      }
-      return prev;
-    });
-  }, []);
-
+  // Sincronização passiva dos apontamentos do Firestore
   useEffect(() => {
     if (firestoreApontamentos && firestoreApontamentos.length > 0) {
-      const normalizados = firestoreApontamentos.map(ap => {
-        const cNorm = normalizarNomeCliente(ap.cliente);
-        const dNorm = normalizarNomeCliente(ap.depositante);
-        if (cNorm !== ap.cliente || dNorm !== ap.depositante) {
-          firestoreUpdateApontamento(ap.id, {
-            cliente: cNorm,
-            depositante: dNorm || cNorm
-          }).catch(() => {});
-          return {
-            ...ap,
-            cliente: cNorm,
-            depositante: dNorm || cNorm
-          };
-        }
-        return ap;
-      });
-      setLocalApontamentos(normalizados);
-      saveStoredApontamentos(normalizados);
+      setLocalApontamentos(firestoreApontamentos);
+      saveStoredApontamentos(firestoreApontamentos);
     }
-  }, [firestoreApontamentos, firestoreUpdateApontamento]);
+  }, [firestoreApontamentos]);
 
   useEffect(() => {
     if (firestoreLogs && firestoreLogs.length > 0) {
@@ -311,18 +239,23 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     }
   }, [firestoreNotificacoes]);
 
-  // Guias consolidadas: estritamente dados reais ordenados pelo número de ordem da fila (Reação 0ms)
+  // Guias consolidadas: estritamente dados reais com normalização instantânea em memória (Reação 0ms)
   const guias = useMemo<GuiaRebeneficio[]>(() => {
+    const rawList = (firestoreGuias && firestoreGuias.length > 0) ? firestoreGuias : localGuias;
     const hoje = getHojeStr();
-    const list = localGuias
+    const list = rawList
       .filter(g => !isMockGuia(g))
       .map(g => {
+        const depPadrao = normalizarNomeCliente(g.depositante);
         let synced = sincronizarConclusaoGuia(g);
+        if (depPadrao !== synced.depositante) {
+          synced = { ...synced, depositante: depPadrao };
+        }
         if (synced.status === 'Em execução' && (synced.numeroGuia === 'TRC359326' && synced.dataInicioProcessamento !== hoje)) {
           synced = {
             ...synced,
             dataInicioProcessamento: hoje,
-            previsaoTermino: calcularPrevisaoTerminoAutomatica({ ...synced, dataInicioProcessamento: hoje }, localGuias, 800)
+            previsaoTermino: calcularPrevisaoTerminoAutomatica({ ...synced, dataInicioProcessamento: hoje }, rawList, 800)
           };
         }
         return {
@@ -339,39 +272,27 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       if (ordA !== ordB) return ordA - ordB;
       return (a.criadoEm || '').localeCompare(b.criadoEm || '');
     });
-  }, [localGuias]);
+  }, [firestoreGuias, localGuias]);
 
-  // Apontamentos consolidados (Reação 0ms)
-  const apontamentos = localApontamentos;
+  // Apontamentos consolidados com normalização em memória (Reação 0ms)
+  const apontamentos = useMemo<ProducaoApontamento[]>(() => {
+    const rawList = (firestoreApontamentos && firestoreApontamentos.length > 0) ? firestoreApontamentos : localApontamentos;
+    return rawList.map(ap => {
+      const cNorm = normalizarNomeCliente(ap.cliente);
+      const dNorm = normalizarNomeCliente(ap.depositante);
+      return {
+        ...ap,
+        cliente: cNorm,
+        depositante: dNorm || cNorm
+      };
+    });
+  }, [firestoreApontamentos, localApontamentos]);
 
   // Logs consolidados (Reação 0ms)
   const logs = localLogs;
 
   // Sugestões consolidadas da Fila
   const sugestoes = localSugestoes;
-
-  // Persistência local de guias reais
-  useEffect(() => {
-    if (guias.length > 0) {
-      saveStoredGuias(guias);
-    }
-  }, [guias]);
-
-  // Persistência local de apontamentos
-  useEffect(() => {
-    if (apontamentos.length > 0) {
-      saveStoredApontamentos(apontamentos);
-    }
-  }, [apontamentos]);
-
-  // Persistência local de logs
-  useEffect(() => {
-    if (logs.length > 0) {
-      try {
-        localStorage.setItem(STORAGE_KEY_LOGS, JSON.stringify(logs));
-      } catch (_) {}
-    }
-  }, [logs]);
 
   // Função Oficial para Registrar Log de Auditoria
   const registrarLog = (acao: FilaLogAcao, titulo: string, detalhes?: string) => {
@@ -1130,7 +1051,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
         {/* Banner Oficial do Módulo com Botão de Retorno e Sino de Notificações */}
         <ModuleBanner
           title="FILA DE REBENEFÍCIO"
-          subtitle="Sequenciamento oficial da fila de maquinação, PCP e simuladores operacionais de beneficiamento."
+          subtitle="Sequenciamento oficial da fila de maquinação, PCP e simuladores operacionais de rebenefício."
           icon={<Layers size={24} className="text-white" />}
           themeColor="amber"
           backgroundImage="/roasted_coffee_beans.jpg?v=1"

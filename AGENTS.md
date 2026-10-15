@@ -77,4 +77,10 @@ Este documento estabelece as **regras obrigatórias e inegociáveis** para qualq
 - **Não Abrir o Navegador Automaticamente:** É estritamente proibido abrir o navegador ou iniciar ferramentas automatizadas de inspeção web (`browser_subagent`) para validar alterações sem que o usuário peça explicitamente.
 - **Validação Ágil e Sem Demora:** As validações do assistente devem ser feitas exclusivamente via compilação estática (`npx tsc --noEmit`) e comandos de terminal rápidos, entregando diretamente o link local (`http://localhost:3000`) para que o usuário teste no próprio navegador.
 
+---
+
+## 8. Padronização Textual e Terminologia Oficial
+- **Proibição Absoluta do Caractere `&`:** É expressamente proibido o uso do caractere comercial `&` em títulos, banners, menus laterais, abas, botões e qualquer elemento de interface do sistema. Deve-se empregar invariavelmente a conjunção gramatical `e` por extenso (ex: *"Fila de Maquinação e Operações"*, *"Maquinação e Rebenefício"*).
+- **Terminologia Oficial de Processamento:** É estritamente vedado o uso da palavra *"beneficiamento"*. O termo técnico, operacional e homologado em todo o ecossistema CAPRI_NEXUS é exclusivamente **Rebenefício** (ex: *"Fila de Rebenefício"*, *"Maquinação e Rebenefício"*, *"operacionais de rebenefício"*).
+
 
