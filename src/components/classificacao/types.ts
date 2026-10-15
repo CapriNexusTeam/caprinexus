@@ -116,6 +116,7 @@ export interface SimuladorConsultaGuiaResultado {
   sacasNaFrente: number;
   sacasDaGuia: number;
   diasAteInicio: number;
+  dataEstimadaInicio: string;
   diasProcessamento: number;
   diasTotais: number;
   dataEstimadaTermino: string;

@@ -29,7 +29,9 @@ import {
   HelpCircle,
   Sparkles,
   Zap,
-  BarChart3
+  BarChart3,
+  Copy,
+  Check
 } from 'lucide-react';
 
 interface PcpDashboardTabProps {
@@ -102,6 +104,67 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
     }
     return calcularSimuladorConsultaGuia(sim2GuiaTerm.trim(), guias, producaoMediaOficial);
   }, [sim2GuiaTerm, guias, producaoMediaOficial]);
+
+  // Estados de feedback de cópia rápida para e-mail
+  const [copiadoSim1, setCopiadoSim1] = useState(false);
+  const [copiadoSim2, setCopiadoSim2] = useState(false);
+
+  const handleCopiarEmailSim1 = () => {
+    if (typeof sim1Sacas !== 'number' || sim1Sacas <= 0) return;
+    const texto = `Olá,
+
+Com base na nossa programação atual da Fila de Maquinação:
+
+• Volume Simulado: ${sim1Sacas.toLocaleString('pt-BR')} sacas
+• Fila Atual em Espera: ${sim1Resultado.filaAtualSacas.toLocaleString('pt-BR')} sacas (~${String(sim1Resultado.diasAguardandoInicio).replace('.', ',')} dias úteis)
+• Estimativa de Início: ${formatarDataBr(sim1Resultado.dataDisponivelInicio)}
+• Tempo de Maquinação: ~${String(sim1Resultado.diasProcessamento).replace('.', ',')} dias úteis
+• Previsão de Término: ${formatarDataBr(sim1Resultado.dataEstimadaTermino)} (prazo total de ${(sim1Resultado.diasAguardandoInicio + sim1Resultado.diasProcessamento).toFixed(1).replace('.', ',')} dias úteis)
+
+Produção média diária considerada: ${producaoMediaOficial.toLocaleString('pt-BR')} sc/dia (dias úteis de operação, considerando feriados).
+
+Qualquer dúvida, estamos à disposição.
+Atenciosamente,
+Equipe PCP / Armazém CAPRI NEXUS`;
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(texto).then(() => {
+        setCopiadoSim1(true);
+        setTimeout(() => setCopiadoSim1(false), 2500);
+      }).catch(err => {
+        console.error('Falha ao copiar:', err);
+      });
+    }
+  };
+
+  const handleCopiarEmailSim2 = () => {
+    if (!sim2Resultado) return;
+    const texto = `Olá,
+
+Com base na nossa programação atual da Fila de Maquinação:
+
+• Guia: ${sim2Resultado.guia.numeroGuia}
+• Depositante: ${sim2Resultado.guia.depositante}
+• Volume: ${sim2Resultado.sacasDaGuia.toLocaleString('pt-BR')} sacas (${sim2Resultado.guia.status === 'Pausado' ? 'Pausada' : sim2Resultado.guia.status})
+• Posição na Fila: ${sim2Resultado.posicaoFila}ª de ${sim2Resultado.totalGuiasNaFila} guias ativas (${sim2Resultado.sacasNaFrente.toLocaleString('pt-BR')} sacas à frente)
+• Estimativa de Início: ${formatarDataBr(sim2Resultado.dataEstimadaInicio)} (~${sim2Resultado.diasAteInicio.toFixed(1).replace('.', ',')} dias úteis de espera)
+• Previsão de Término: ${formatarDataBr(sim2Resultado.dataEstimadaTermino)} (tempo total estimado de ${sim2Resultado.diasTotais.toFixed(1).replace('.', ',')} dias úteis)
+
+Produção média diária considerada: ${producaoMediaOficial.toLocaleString('pt-BR')} sc/dia (dias úteis de operação, considerando feriados).
+
+Qualquer dúvida, estamos à disposição.
+Atenciosamente,
+Equipe PCP / Armazém CAPRI NEXUS`;
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(texto).then(() => {
+        setCopiadoSim2(true);
+        setTimeout(() => setCopiadoSim2(false), 2500);
+      }).catch(err => {
+        console.error('Falha ao copiar:', err);
+      });
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -318,9 +381,22 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
 
           {/* Input Volume com Formatação Numérica Brasileira Automática */}
           <div className="space-y-2 h-[96px] min-h-[96px] max-h-[96px] flex flex-col justify-between my-2">
-            <label className="block text-xs font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider">
-              Quantidade de Sacas a Enviar
-            </label>
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider">
+                Quantidade de Sacas a Enviar
+              </label>
+              {typeof sim1Sacas === 'number' && sim1Sacas > 0 && (
+                <button
+                  type="button"
+                  onClick={handleCopiarEmailSim1}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition-all cursor-pointer shadow-xs active:scale-95"
+                  title="Copiar texto formal da previsão para resposta de e-mail"
+                >
+                  {copiadoSim1 ? <Check size={12} className="text-emerald-500 stroke-[3]" /> : <Copy size={12} />}
+                  <span>{copiadoSim1 ? 'Copiado para E-mail!' : 'Copiar p/ E-mail'}</span>
+                </button>
+              )}
+            </div>
             <div className="relative">
               <input
                 type="text"
@@ -467,9 +543,22 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
 
           {/* Input Número da Guia com Seleção Rápida */}
           <div className="space-y-2 min-w-0 h-[96px] min-h-[96px] max-h-[96px] flex flex-col justify-between my-2">
-            <label className="block text-xs font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider">
-              Número da Guia a Consultar
-            </label>
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider">
+                Número da Guia a Consultar
+              </label>
+              {sim2Resultado && (
+                <button
+                  type="button"
+                  onClick={handleCopiarEmailSim2}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 transition-all cursor-pointer shadow-xs active:scale-95"
+                  title="Copiar texto formal da previsão para resposta de e-mail"
+                >
+                  {copiadoSim2 ? <Check size={12} className="text-emerald-500 stroke-[3]" /> : <Copy size={12} />}
+                  <span>{copiadoSim2 ? 'Copiado para o E-mail!' : 'Copiar p/ E-mail'}</span>
+                </button>
+              )}
+            </div>
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full min-w-0">
               <div className="relative flex-1 min-w-0">
                 <input
@@ -592,23 +681,44 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
                 </span>
               </div>
 
-              {/* Previsão Término da Guia */}
-              <div className="p-3 sm:p-3.5 bg-gradient-to-r from-indigo-600 to-indigo-700 rounded-xl text-white shadow-md shadow-indigo-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <span className="text-xs uppercase font-black tracking-wider text-indigo-100 block mb-1">
-                    Data Estimada de Término dessa Guia
-                  </span>
-                  <div className="text-2xl sm:text-3xl font-black font-mono leading-none">
-                    {formatarDataBr(sim2Resultado.dataEstimadaTermino)}
+              {/* Previsão de Início, Término e Prazo da Guia */}
+              <div className="p-3 sm:p-3.5 bg-gradient-to-r from-indigo-600 via-indigo-700 to-indigo-800 rounded-xl text-white shadow-md shadow-indigo-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="grid grid-cols-2 gap-3 sm:gap-4 flex-1 min-w-0">
+                  {/* Estimativa de Início */}
+                  <div className="min-w-0">
+                    <span className="text-[10px] sm:text-xs uppercase font-black tracking-wider text-indigo-200 block mb-0.5 truncate">
+                      Estimativa de Início
+                    </span>
+                    <div className="text-lg sm:text-2xl font-black font-mono leading-none text-white">
+                      {formatarDataBr(sim2Resultado.dataEstimadaInicio)}
+                    </div>
+                    <span className="text-[10px] text-indigo-200/90 block mt-1 truncate">
+                      (espera útil: ~{sim2Resultado.diasAteInicio.toFixed(1).replace('.', ',')} d)
+                    </span>
+                  </div>
+
+                  {/* Previsão de Término */}
+                  <div className="min-w-0 border-l border-white/20 pl-3 sm:pl-4">
+                    <span className="text-[10px] sm:text-xs uppercase font-black tracking-wider text-emerald-200 block mb-0.5 truncate">
+                      Previsão de Término
+                    </span>
+                    <div className="text-lg sm:text-2xl font-black font-mono leading-none text-emerald-300">
+                      {formatarDataBr(sim2Resultado.dataEstimadaTermino)}
+                    </div>
+                    <span className="text-[10px] text-emerald-100/90 block mt-1 truncate">
+                      (processamento: ~{sim2Resultado.diasProcessamento.toFixed(1).replace('.', ',')} d)
+                    </span>
                   </div>
                 </div>
-                <div className="text-left sm:text-right pt-2 sm:pt-0 border-t sm:border-t-0 border-white/20">
-                  <div className="text-xs uppercase font-black tracking-wider text-indigo-100">Tempo Total Restante:</div>
-                  <div className="font-mono text-xl sm:text-2xl font-black text-white leading-tight">
+
+                {/* Prazo Total */}
+                <div className="text-left sm:text-right pt-2 sm:pt-0 border-t sm:border-t-0 sm:border-l sm:border-white/20 sm:pl-3 shrink-0">
+                  <div className="text-[11px] sm:text-xs uppercase font-black tracking-wider text-indigo-100">Prazo Total:</div>
+                  <div className="font-mono text-lg sm:text-2xl font-black text-white leading-tight">
                     {sim2Resultado.diasTotais.toFixed(1).replace('.', ',')} dias úteis
                   </div>
                   <div className="text-[10px] opacity-80 mt-0.5">
-                    (~{sim2Resultado.diasAteInicio.toFixed(1).replace('.', ',')}d espera + ~{sim2Resultado.diasProcessamento.toFixed(1).replace('.', ',')}d processo)
+                    (espera útil + processo)
                   </div>
                 </div>
               </div>

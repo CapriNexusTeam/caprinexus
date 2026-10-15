@@ -659,6 +659,10 @@ export function calcularSimuladorConsultaGuia(
   // Dias úteis de espera até a guia entrar em máquina
   const diasAteInicio = Math.round((sacasNaFrente / safeProdMedia) * 10) / 10;
 
+  // Data Estimada de Início de maquinação (quando as sacas da frente forem concluídas)
+  const infoInicio = calcularDataDisponivelInicio(sacasNaFrente, safeProdMedia, hoje, configCalendario);
+  const dataEstimadaInicio = infoInicio.dataInicio;
+
   // Dias úteis de processamento da própria guia
   const diasProcessamento = Math.round((sacasDaGuia / safeProdMedia) * 10) / 10;
   
@@ -679,6 +683,7 @@ export function calcularSimuladorConsultaGuia(
     sacasNaFrente,
     sacasDaGuia,
     diasAteInicio,
+    dataEstimadaInicio,
     diasProcessamento,
     diasTotais,
     dataEstimadaTermino,
