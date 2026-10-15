@@ -617,17 +617,6 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
                 <span>Voltar às Operações</span>
               </button>
 
-              {/* Botao Direto Modo Apresentacao TV */}
-              <button
-                type="button"
-                onClick={() => setIsApresentacaoOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-900 text-white font-bold text-xs border border-white/10 transition-all cursor-pointer shadow-xs active:scale-95"
-                title={`Abrir Modo Apresentação em Tela Cheia (${tvLabel})`}
-              >
-                <Tv size={14} className={isRecebimento ? 'text-cyan-400' : 'text-emerald-400'} />
-                <span>{tvLabel}</span>
-              </button>
-
               {/* Popover de Notificacoes */}
               <FilaNotificacoesPopover
                 notificacoesDb={localNotificacoes}

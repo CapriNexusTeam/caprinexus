@@ -31,7 +31,7 @@ import {
   Check,
   X,
   Filter,
-  HelpCircle
+  AlertCircle
 } from 'lucide-react';
 
 // Senha oficial única para operações restritas na Fila
@@ -906,20 +906,20 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       {/* Tabela Principal da Fila de Maquinação */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse min-w-[1200px] table-fixed">
+          <table className="w-full text-left text-xs border-collapse min-w-[1400px] table-fixed">
             <colgroup>
-              <col className="w-[80px]" />   {/* Fila */}
-              <col className="w-[220px]" />  {/* Depositante */}
-              <col className="w-[110px]" />  {/* Nº Guia */}
-              <col className="w-[110px]" />  {/* Certificado */}
+              <col className="w-[100px]" />  {/* Fila */}
+              <col className="w-[210px]" />  {/* Depositante */}
+              <col className="w-[105px]" />  {/* Nº Guia */}
+              <col className="w-[100px]" />  {/* Certificado */}
               <col className="w-[115px]" />  {/* Qtd Sacas */}
               <col className="w-[105px]" />  {/* Data Envio */}
               <col className="w-[105px]" />  {/* Data Início */}
               <col className="w-[110px]" />  {/* Prev. Término */}
-              <col className="w-[110px]" />  {/* Data Término */}
-              <col className="w-[125px]" />  {/* Status */}
-              <col className="w-[185px]" />  {/* Observações */}
-              <col className="w-[125px]" />  {/* Ações */}
+              <col className="w-[130px]" />  {/* Data Término */}
+              <col className="w-[140px]" />  {/* Status */}
+              <col className="w-[180px]" />  {/* Observações */}
+              <col className="w-[100px]" />  {/* Ações */}
             </colgroup>
             <thead>
               <tr className="bg-slate-900 dark:bg-slate-950 border-b border-slate-800 text-white font-bold uppercase text-[10px] tracking-wider select-none whitespace-nowrap">
@@ -1032,78 +1032,80 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                       }`}
                     >
                       {/* 1. Fila / Ordem (Drag Handle + Posição + Duas Setas para Alterar Ordem) */}
-                      <td className="py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
-                        {isConcluido || isCancelado ? (
-                          <span className="font-mono text-xs text-slate-400 dark:text-slate-600 select-none font-medium">
-                            -
-                          </span>
-                        ) : (
-                          <div className="flex items-center justify-center gap-1.5 text-slate-400">
-                            {sortDataEnvio === 'none' && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openRepositionModal(guia, globalIdx);
-                                }}
-                                className="cursor-pointer p-1 rounded hover:bg-amber-100 dark:hover:bg-amber-950/60 text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
-                                title="Clique para definir nova posição na fila ou arraste a linha"
-                              >
-                                <GripVertical size={15} />
-                              </button>
-                            )}
-
-                            <div className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800/90 py-1 px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 shadow-2xs">
+                      <td className="py-2 px-2 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
+                        <div className="flex items-center justify-center min-h-[30px]">
+                          {isConcluido || isCancelado ? (
+                            <span className="inline-flex items-center justify-center h-[26px] px-2 font-mono text-xs text-slate-400 dark:text-slate-600 select-none font-medium">
+                              -
+                            </span>
+                          ) : (
+                            <div className="flex items-center justify-center gap-1 text-slate-400">
                               {sortDataEnvio === 'none' && (
                                 <button
                                   type="button"
-                                  disabled={globalIdx === 0}
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    requestMoveGuia(globalIdx, globalIdx - 1);
+                                    openRepositionModal(guia, globalIdx);
                                   }}
-                                  title="Subir na fila (mover para posição anterior)"
-                                  className="p-1 rounded hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 disabled:opacity-20 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                  className="cursor-pointer p-0.5 rounded hover:bg-amber-100 dark:hover:bg-amber-950/60 text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
+                                  title="Clique para definir nova posição na fila ou arraste a linha"
                                 >
-                                  <ChevronUp size={14} className="stroke-[2.5]" />
+                                  <GripVertical size={14} />
                                 </button>
                               )}
 
-                              {(() => {
-                                const posAtiva = guiasAtivas.findIndex(g => g.id === guia.id);
-                                const posNum = posAtiva !== -1 ? posAtiva + 1 : globalIdx + 1;
-                                return (
+                              <div className="inline-flex items-center gap-0.5 bg-slate-100 dark:bg-slate-800/90 h-[26px] px-1 rounded-md border border-slate-200 dark:border-slate-700 shadow-2xs">
+                                {sortDataEnvio === 'none' && (
                                   <button
                                     type="button"
+                                    disabled={globalIdx === 0}
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      openRepositionModal(guia, globalIdx);
+                                      requestMoveGuia(globalIdx, globalIdx - 1);
                                     }}
-                                    title="Clique para alterar a posição desta guia"
-                                    className="font-mono font-bold text-xs text-slate-700 dark:text-slate-200 min-w-[28px] text-center hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
+                                    title="Subir na fila (mover para posição anterior)"
+                                    className="p-0.5 rounded hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 disabled:opacity-20 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors cursor-pointer"
                                   >
-                                    #{posNum}
+                                    <ChevronUp size={12} className="stroke-[2.5]" />
                                   </button>
-                                );
-                              })()}
+                                )}
 
-                              {sortDataEnvio === 'none' && (
-                                <button
-                                  type="button"
-                                  disabled={globalIdx === filteredGuias.length - 1}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    requestMoveGuia(globalIdx, globalIdx + 1);
-                                  }}
-                                  title="Descer na fila (mover para próxima posição)"
-                                  className="p-1 rounded hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 disabled:opacity-20 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors cursor-pointer"
-                                >
-                                  <ChevronDown size={14} className="stroke-[2.5]" />
-                                </button>
-                              )}
+                                {(() => {
+                                  const posAtiva = guiasAtivas.findIndex(g => g.id === guia.id);
+                                  const posNum = posAtiva !== -1 ? posAtiva + 1 : globalIdx + 1;
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        openRepositionModal(guia, globalIdx);
+                                      }}
+                                      title="Clique para alterar a posição desta guia"
+                                      className="font-mono font-bold text-[11px] text-slate-700 dark:text-slate-200 min-w-[26px] text-center hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
+                                    >
+                                      #{posNum}
+                                    </button>
+                                  );
+                                })()}
+
+                                {sortDataEnvio === 'none' && (
+                                  <button
+                                    type="button"
+                                    disabled={globalIdx === filteredGuias.length - 1}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      requestMoveGuia(globalIdx, globalIdx + 1);
+                                    }}
+                                    title="Descer na fila (mover para próxima posição)"
+                                    className="p-0.5 rounded hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 disabled:opacity-20 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                  >
+                                    <ChevronDown size={12} className="stroke-[2.5]" />
+                                  </button>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        )}
+                          )}
+                        </div>
                       </td>
 
                       {/* 2. Depositante */}
@@ -1157,49 +1159,67 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                       </td>
 
                       {/* 9. Data Real de Término */}
-                      <td className="py-3 px-3 text-center whitespace-nowrap font-mono border-r border-slate-100 dark:border-slate-800/60">
+                      <td className="py-2.5 px-2 text-center whitespace-nowrap font-mono border-r border-slate-100 dark:border-slate-800/60">
                         {(() => {
                           const terminoTxt = formatarTerminoGuia(guia);
                           if (!terminoTxt || terminoTxt === '-') {
                             return <span className="text-slate-400 dark:text-slate-600 font-medium">-</span>;
                           }
+                          const parts = terminoTxt.split(' — ');
+                          const dataPart = parts[0];
+                          const horaPart = parts[1];
                           return (
-                            <span 
-                              className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-200/60 dark:border-emerald-800/40" 
+                            <div 
+                              className="inline-flex flex-col items-center justify-center text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-200/60 dark:border-emerald-800/40 leading-tight" 
                               title={`Concluída em: ${terminoTxt}`}
                             >
-                              <CheckCircle2 size={12} className="shrink-0" />
-                              {terminoTxt}
-                            </span>
+                              <div className="flex items-center gap-1 font-mono text-[11px]">
+                                <CheckCircle2 size={11} className="shrink-0 text-emerald-500" />
+                                <span>{dataPart}</span>
+                              </div>
+                              {horaPart && (
+                                <span className="text-[10px] text-emerald-600/80 dark:text-emerald-400/80 font-mono tracking-tight mt-0.5">
+                                  {horaPart}
+                                </span>
+                              )}
+                            </div>
                           );
                         })()}
                       </td>
 
-                      {/* 10. Status com Dropdown Rápido */}
-                      <td className="py-3 px-3 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
-                        <div className="inline-block relative">
-                          <select
-                            value={guia.status}
-                            onChange={e => onStatusChange(guia.id, e.target.value as GuiaStatus)}
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer outline-none transition-all shadow-xs ${
-                              guia.status === 'Em execução'
-                                ? 'bg-emerald-500/15 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-400/80 dark:border-emerald-600 font-black shadow-[0_0_8px_rgba(16,185,129,0.2)]'
-                                : guia.status === 'Pausado'
-                                ? 'bg-amber-500/15 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border-amber-400/80 dark:border-amber-600 font-black shadow-[0_0_8px_rgba(245,158,11,0.2)]'
-                                : guia.status === 'Concluído'
-                                ? 'bg-blue-500/15 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border-blue-400/80 dark:border-blue-600 font-black shadow-[0_0_8px_rgba(59,130,246,0.2)]'
-                                : guia.status === 'Cancelado'
-                                ? 'bg-rose-500/15 dark:bg-rose-950/70 text-rose-700 dark:text-rose-400 border-rose-400/80 dark:border-rose-600 font-black shadow-[0_0_8px_rgba(244,63,94,0.2)]'
-                                : 'bg-slate-100 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 font-bold'
-                            }`}
+                      {/* 10. Status com Dropdown Rápido (ou Badge Fixo se Concluído) */}
+                      <td className="py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
+                        {isConcluido ? (
+                          <span 
+                            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-black bg-blue-500/15 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border border-blue-400/80 dark:border-blue-600 shadow-xs select-none"
+                            title="Guia Concluída (Status Finalizado — Não é permitido alterar)"
                           >
-                            <option value="Pendente" className="bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200">Pendente</option>
-                            <option value="Em execução" className="bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 font-bold">Em execução</option>
-                            <option value="Pausado" className="bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 font-bold">Pausada</option>
-                            <option value="Concluído" className="bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 font-bold">Concluído</option>
-                            <option value="Cancelado" className="bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 font-bold">Cancelado</option>
-                          </select>
-                        </div>
+                            <CheckCircle2 size={12} className="text-blue-500 shrink-0" />
+                            <span>Concluído</span>
+                          </span>
+                        ) : (
+                          <div className="inline-block relative">
+                            <select
+                              value={guia.status}
+                              onChange={e => onStatusChange(guia.id, e.target.value as GuiaStatus)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer outline-none transition-all shadow-xs ${
+                                guia.status === 'Em execução'
+                                  ? 'bg-emerald-500/15 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-400/80 dark:border-emerald-600 font-black shadow-[0_0_8px_rgba(16,185,129,0.2)]'
+                                  : guia.status === 'Pausado'
+                                  ? 'bg-amber-500/15 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border-amber-400/80 dark:border-amber-600 font-black shadow-[0_0_8px_rgba(245,158,11,0.2)]'
+                                  : guia.status === 'Cancelado'
+                                  ? 'bg-rose-500/15 dark:bg-rose-950/70 text-rose-700 dark:text-rose-400 border-rose-400/80 dark:border-rose-600 font-black shadow-[0_0_8px_rgba(244,63,94,0.2)]'
+                                  : 'bg-slate-100 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 font-bold'
+                              }`}
+                            >
+                              <option value="Pendente" className="bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200">Pendente</option>
+                              <option value="Em execução" className="bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 font-bold">Em execução</option>
+                              <option value="Pausado" className="bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 font-bold">Pausada</option>
+                              <option value="Concluído" className="bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 font-bold">Concluído</option>
+                              <option value="Cancelado" className="bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 font-bold">Cancelado</option>
+                            </select>
+                          </div>
+                        )}
                       </td>
 
                       {/* 11. Observações com Alerta Visual em Vermelho Pulsante para Limpeza de Linha */}
@@ -1230,27 +1250,29 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                       </td>
 
                       {/* 12. Ações (Detalhes, Editar e Exclusão Segura) */}
-                      <td className="py-3 px-2 text-center whitespace-nowrap">
+                      <td className="py-2.5 px-2 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1">
                           <button
                             type="button"
                             onClick={() => setGuiaDetalhesTempo(guia)}
-                            className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-lg transition-colors cursor-pointer"
+                            className="p-1.5 text-amber-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50 rounded-lg transition-colors cursor-pointer"
                             title="Ver detalhes de tempo, histórico e observações da guia"
                           >
-                            <HelpCircle size={15} />
+                            <AlertCircle size={15} />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setGuiaToEditPrompt(guia);
-                              setEditConfirmText('');
-                            }}
-                            className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50 rounded-lg transition-colors cursor-pointer"
-                            title="Editar Guia (com confirmação de segurança)"
-                          >
-                            <Edit3 size={14} />
-                          </button>
+                          {!isConcluido && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setGuiaToEditPrompt(guia);
+                                setEditConfirmText('');
+                              }}
+                              className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50 rounded-lg transition-colors cursor-pointer"
+                              title="Editar Guia (com confirmação de segurança)"
+                            >
+                              <Edit3 size={14} />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => {
@@ -1259,7 +1281,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                               setDeleteStep(1);
                             }}
                             className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors cursor-pointer"
-                            title="Excluir Guia (com confirmação segura)"
+                            title="Excluir Guia da Fila (com confirmação)"
                           >
                             <Trash2 size={14} />
                           </button>
