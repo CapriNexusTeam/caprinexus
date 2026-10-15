@@ -133,23 +133,34 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
       depositante: depositantePadrao
     };
 
-    let updatedConcluidaEm = dadosAtualizados.concluidaEm ?? editingGuia.concluidaEm;
-    const finalDataTermino = dadosAtualizados.dataTermino ? (normalizarDataParaIso(dadosAtualizados.dataTermino, dadosAtualizados.numeroGuia) || dadosAtualizados.dataTermino) : '';
+    let finalDataTermino = editingGuia.dataTermino || '';
+    let updatedConcluidaEm = editingGuia.concluidaEm;
 
     if (dadosAtualizados.status === 'Concluído') {
-      if (finalDataTermino) {
+      // Se o usuário digitou/alterou a data de término explicitamente no campo
+      if (dadosAtualizados.dataTermino && dadosAtualizados.dataTermino !== editingGuia.dataTermino) {
+        finalDataTermino = normalizarDataParaIso(dadosAtualizados.dataTermino, dadosAtualizados.numeroGuia) || dadosAtualizados.dataTermino;
         if (updatedConcluidaEm && updatedConcluidaEm.includes('T')) {
           const timePart = updatedConcluidaEm.split('T')[1];
           updatedConcluidaEm = `${finalDataTermino}T${timePart}`;
         } else {
           updatedConcluidaEm = `${finalDataTermino}T12:00:00.000Z`;
         }
+      } else if (editingGuia.status === 'Concluído') {
+        // Preserva rigorosamente as datas originais da guia já fechada
+        finalDataTermino = editingGuia.dataTermino || (editingGuia.concluidaEm ? editingGuia.concluidaEm.slice(0, 10) : '');
+        updatedConcluidaEm = editingGuia.concluidaEm;
       } else {
+        // Transição nova para Concluído: define hoje se não houver data
+        if (!finalDataTermino) {
+          finalDataTermino = dadosAtualizados.dataTermino ? (normalizarDataParaIso(dadosAtualizados.dataTermino, dadosAtualizados.numeroGuia) || dadosAtualizados.dataTermino) : getHojeStr();
+        }
         if (!updatedConcluidaEm) {
           updatedConcluidaEm = new Date().toISOString();
         }
       }
     } else {
+      finalDataTermino = '';
       updatedConcluidaEm = undefined;
     }
 
@@ -332,11 +343,16 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
 
                   let updatedConcluidaEm = formData.concluidaEm;
                   if (newStatus === 'Concluído') {
-                    if (!updatedDataTermino) {
-                      updatedDataTermino = getHojeStr();
-                    }
-                    if (!updatedConcluidaEm) {
-                      updatedConcluidaEm = new Date().toISOString();
+                    if (editingGuia?.status === 'Concluído') {
+                      updatedDataTermino = formData.dataTermino || editingGuia.dataTermino || (editingGuia.concluidaEm ? editingGuia.concluidaEm.slice(0, 10) : getHojeStr());
+                      updatedConcluidaEm = formData.concluidaEm || editingGuia.concluidaEm;
+                    } else {
+                      if (!updatedDataTermino) {
+                        updatedDataTermino = getHojeStr();
+                      }
+                      if (!updatedConcluidaEm) {
+                        updatedConcluidaEm = new Date().toISOString();
+                      }
                     }
                   } else {
                     updatedConcluidaEm = undefined;

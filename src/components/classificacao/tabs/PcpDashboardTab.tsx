@@ -182,6 +182,32 @@ Equipe PCP / Armazém CAPRI NEXUS`;
   const [abaResumoCliente, setAbaResumoCliente] = useState<'GERAL' | 'ANTERIOR' | 'SEGUINTE'>('GERAL');
   const [copiadoResumoCliente, setCopiadoResumoCliente] = useState(false);
 
+  // Intervalos padrão automáticos da semana
+  const intervalosPadrao = useMemo(() => obterIntervalosSemanais(), []);
+  const [customInicioAnterior, setCustomInicioAnterior] = useState<string>('');
+  const [customFimAnterior, setCustomFimAnterior] = useState<string>('');
+  const [customInicioSeguinte, setCustomInicioSeguinte] = useState<string>('');
+  const [customFimSeguinte, setCustomFimSeguinte] = useState<string>('');
+
+  const efetivoInicioAnterior = customInicioAnterior || intervalosPadrao.semanaAnterior.inicio;
+  const efetivoFimAnterior = customFimAnterior || intervalosPadrao.semanaAnterior.fim;
+  const efetivoInicioSeguinte = customInicioSeguinte || intervalosPadrao.semanaSeguinte.inicio;
+  const efetivoFimSeguinte = customFimSeguinte || intervalosPadrao.semanaSeguinte.fim;
+
+  const temFiltroDatasCustomizado = Boolean(
+    (customInicioAnterior && customInicioAnterior !== intervalosPadrao.semanaAnterior.inicio) ||
+    (customFimAnterior && customFimAnterior !== intervalosPadrao.semanaAnterior.fim) ||
+    (customInicioSeguinte && customInicioSeguinte !== intervalosPadrao.semanaSeguinte.inicio) ||
+    (customFimSeguinte && customFimSeguinte !== intervalosPadrao.semanaSeguinte.fim)
+  );
+
+  const handleResetDatasSemanais = () => {
+    setCustomInicioAnterior('');
+    setCustomFimAnterior('');
+    setCustomInicioSeguinte('');
+    setCustomFimSeguinte('');
+  };
+
   // Lista de Clientes distintos presentes nas guias e apontamentos (sempre padronizados)
   const clientesDisponiveis = useMemo(() => {
     const setClientes = new Set<string>();
@@ -209,15 +235,29 @@ Equipe PCP / Armazém CAPRI NEXUS`;
     return calcularCronogramaFilaCompleta(guias, producaoMediaOficial);
   }, [guias, producaoMediaOficial]);
 
-  // Resumo Operacional Semanal do Cliente (Segunda: semana anterior | Sexta: semana seguinte)
+  // Resumo Operacional Semanal do Cliente (com datas customizáveis pelo operador)
   const resumoCliente = useMemo(() => {
     return calcularResumoSemanalCliente(
       clienteSelecionado,
       guias,
       apontamentos,
-      producaoMediaOficial
+      producaoMediaOficial,
+      undefined,
+      {
+        semanaAnterior: { inicio: efetivoInicioAnterior, fim: efetivoFimAnterior },
+        semanaSeguinte: { inicio: efetivoInicioSeguinte, fim: efetivoFimSeguinte }
+      }
     );
-  }, [clienteSelecionado, guias, apontamentos, producaoMediaOficial]);
+  }, [
+    clienteSelecionado,
+    guias,
+    apontamentos,
+    producaoMediaOficial,
+    efetivoInicioAnterior,
+    efetivoFimAnterior,
+    efetivoInicioSeguinte,
+    efetivoFimSeguinte
+  ]);
 
   const handleCopiarEmailCliente = () => {
     const nomeCliente = clienteSelecionado === 'TODOS' ? 'Prezado Cliente' : normalizarNomeCliente(clienteSelecionado);
@@ -666,20 +706,20 @@ Equipe PCP / Armazém`;
                 </button>
               )}
             </div>
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full min-w-0">
-              <div className="relative flex-1 min-w-0">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full min-w-0">
+              <div className="relative min-w-0">
                 <input
                   type="text"
                   value={sim2GuiaTerm}
                   onChange={e => setSim2GuiaTerm(e.target.value)}
-                  placeholder="Digite o número da guia (ex: CE056026)..."
-                  className="w-full px-3.5 sm:px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border-2 border-indigo-500/40 focus:border-indigo-500 rounded-xl text-sm font-mono font-bold text-slate-900 dark:text-slate-100 outline-none truncate pr-9"
+                  placeholder="Digite o número da guia..."
+                  className="w-full px-3 sm:px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border-2 border-indigo-500/40 focus:border-indigo-500 rounded-xl text-xs sm:text-sm font-mono font-bold text-slate-900 dark:text-slate-100 outline-none truncate pr-8"
                 />
                 {sim2GuiaTerm && (
                   <button
                     type="button"
                     onClick={() => setSim2GuiaTerm('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-lg text-xs font-bold text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 flex items-center justify-center rounded-lg text-xs font-bold text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
                     title="Limpar consulta"
                   >
                     ✕
@@ -687,20 +727,23 @@ Equipe PCP / Armazém`;
                 )}
               </div>
 
-              {guiasAtivas.length > 0 && (
+              <div className="relative min-w-0">
                 <select
                   value={sim2GuiaTerm}
                   onChange={e => setSim2GuiaTerm(e.target.value)}
-                  className="w-full sm:w-auto px-3 py-2.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 outline-none cursor-pointer sm:min-w-[240px] sm:max-w-[320px] shrink-0"
+                  className="w-full px-3 py-2.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 outline-none cursor-pointer truncate"
                 >
                   <option value="">Selecione Guia Ativa...</option>
-                  {guiasAtivas.map((g, idx) => (
-                    <option key={g.id} value={g.numeroGuia}>
-                      #{idx + 1} {g.numeroGuia} ({g.status === 'Pausado' ? 'Pausada' : g.status})
-                    </option>
-                  ))}
+                  {guiasAtivas.map((g, idx) => {
+                    const statusLabel = g.status === 'Pausado' ? 'Pausada' : g.status;
+                    return (
+                      <option key={g.id} value={g.numeroGuia}>
+                        #{idx + 1} [{g.numeroGuia}] • {statusLabel} • {g.depositante}
+                      </option>
+                    );
+                  })}
                 </select>
-              )}
+              </div>
             </div>
 
             {/* Linha de status auxiliar para estabilizar alinhamento com atalhos de sacas */}
@@ -1095,6 +1138,17 @@ Equipe PCP / Armazém`;
                   Todos
                 </button>
               )}
+
+              {temFiltroDatasCustomizado && (
+                <button
+                  type="button"
+                  onClick={handleResetDatasSemanais}
+                  className="px-2 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition-all shrink-0 cursor-pointer shadow-xs active:scale-95"
+                  title="Restaurar períodos semanais pré-definidos (Segunda / Sexta)"
+                >
+                  Padrão Semanal
+                </button>
+              )}
             </div>
 
             {/* Abas Rápidas de Navegação */}
@@ -1158,7 +1212,26 @@ Equipe PCP / Armazém`;
                       </div>
                     </div>
                     <div className="text-[10px] text-slate-500 mt-1 pt-1 border-t border-slate-100 dark:border-slate-800/80">
-                      <span>Período: {resumoCliente.intervaloSemanaAnterior.label}</span>
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="font-semibold text-slate-600 dark:text-slate-400">Período:</span>
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="date"
+                            value={efetivoInicioAnterior}
+                            onChange={e => setCustomInicioAnterior(e.target.value)}
+                            className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-mono text-[9px] outline-none cursor-pointer focus:ring-1 focus:ring-indigo-500"
+                            title="Data Inicial da Semana Anterior (clique para alterar)"
+                          />
+                          <span className="text-slate-400">a</span>
+                          <input
+                            type="date"
+                            value={efetivoFimAnterior}
+                            onChange={e => setCustomFimAnterior(e.target.value)}
+                            className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-mono text-[9px] outline-none cursor-pointer focus:ring-1 focus:ring-indigo-500"
+                            title="Data Final da Semana Anterior (clique para alterar)"
+                          />
+                        </div>
+                      </div>
                       <span className="block font-medium text-slate-700 dark:text-slate-300">
                         {resumoCliente.guiasSemanaAnteriorCount} {resumoCliente.guiasSemanaAnteriorCount === 1 ? 'guia atendida' : 'guias atendidas'}
                       </span>
@@ -1181,7 +1254,26 @@ Equipe PCP / Armazém`;
                       </div>
                     </div>
                     <div className="text-[10px] text-slate-500 mt-1 pt-1 border-t border-slate-100 dark:border-slate-800/80">
-                      <span>Período: {resumoCliente.intervaloSemanaSeguinte.label}</span>
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="font-semibold text-emerald-700 dark:text-emerald-400">Período:</span>
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="date"
+                            value={efetivoInicioSeguinte}
+                            onChange={e => setCustomInicioSeguinte(e.target.value)}
+                            className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-mono text-[9px] outline-none cursor-pointer focus:ring-1 focus:ring-emerald-500"
+                            title="Data Inicial da Próxima Semana (clique para alterar)"
+                          />
+                          <span className="text-slate-400">a</span>
+                          <input
+                            type="date"
+                            value={efetivoFimSeguinte}
+                            onChange={e => setCustomFimSeguinte(e.target.value)}
+                            className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-mono text-[9px] outline-none cursor-pointer focus:ring-1 focus:ring-emerald-500"
+                            title="Data Final da Próxima Semana (clique para alterar)"
+                          />
+                        </div>
+                      </div>
                       <span className="block font-medium text-emerald-700 dark:text-emerald-300">
                         {resumoCliente.guiasProgramadasSemanaSeguinte.length} {resumoCliente.guiasProgramadasSemanaSeguinte.length === 1 ? 'guia prevista' : 'guias previstas'}
                       </span>
@@ -1249,8 +1341,24 @@ Equipe PCP / Armazém`;
                     </div>
                   </div>
                   <div className="text-right">
-                    <span className="text-[10px] text-indigo-200 block">Período</span>
-                    <span className="text-xs font-bold font-mono">{resumoCliente.intervaloSemanaAnterior.label}</span>
+                    <span className="text-[10px] text-indigo-200 block mb-0.5">Período (Clique para Alterar)</span>
+                    <div className="flex items-center justify-end gap-1">
+                      <input
+                        type="date"
+                        value={efetivoInicioAnterior}
+                        onChange={e => setCustomInicioAnterior(e.target.value)}
+                        className="px-1.5 py-0.5 rounded bg-indigo-950/90 text-white border border-indigo-400 font-mono text-[10px] outline-none cursor-pointer focus:ring-1 focus:ring-white"
+                        title="Alterar Data Inicial da Semana Anterior"
+                      />
+                      <span className="text-indigo-200 text-xs">a</span>
+                      <input
+                        type="date"
+                        value={efetivoFimAnterior}
+                        onChange={e => setCustomFimAnterior(e.target.value)}
+                        className="px-1.5 py-0.5 rounded bg-indigo-950/90 text-white border border-indigo-400 font-mono text-[10px] outline-none cursor-pointer focus:ring-1 focus:ring-white"
+                        title="Alterar Data Final da Semana Anterior"
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -1304,8 +1412,24 @@ Equipe PCP / Armazém`;
                     </div>
                   </div>
                   <div className="text-right">
-                    <span className="text-[10px] text-emerald-100 block">Período</span>
-                    <span className="text-xs font-bold font-mono">{resumoCliente.intervaloSemanaSeguinte.label}</span>
+                    <span className="text-[10px] text-emerald-100 block mb-0.5">Período (Clique para Alterar)</span>
+                    <div className="flex items-center justify-end gap-1">
+                      <input
+                        type="date"
+                        value={efetivoInicioSeguinte}
+                        onChange={e => setCustomInicioSeguinte(e.target.value)}
+                        className="px-1.5 py-0.5 rounded bg-emerald-800/90 text-white border border-emerald-400 font-mono text-[10px] outline-none cursor-pointer focus:ring-1 focus:ring-white"
+                        title="Alterar Data Inicial da Próxima Semana"
+                      />
+                      <span className="text-emerald-100 text-xs">a</span>
+                      <input
+                        type="date"
+                        value={efetivoFimSeguinte}
+                        onChange={e => setCustomFimSeguinte(e.target.value)}
+                        className="px-1.5 py-0.5 rounded bg-emerald-800/90 text-white border border-emerald-400 font-mono text-[10px] outline-none cursor-pointer focus:ring-1 focus:ring-white"
+                        title="Alterar Data Final da Próxima Semana"
+                      />
+                    </div>
                   </div>
                 </div>
 

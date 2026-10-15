@@ -818,14 +818,18 @@ export function formatarDataHoraBR(data?: string, hora?: string): string {
 export function obterTimeConclusaoGuia(guia: { dataTermino?: string; concluidaEm?: string; atualizadoEm?: string; criadoEm?: string; numeroGuia?: string }): string {
   const dataIso = guia.dataTermino ? (normalizarDataParaIso(guia.dataTermino, guia.numeroGuia) || guia.dataTermino) : '';
   if (dataIso) {
-    let hora = '23:59:59';
+    let hora = '12:00:00';
     if (guia.concluidaEm && guia.concluidaEm.includes('T')) {
       const parts = guia.concluidaEm.split('T');
       if (parts[1]) hora = parts[1];
     }
     return `${dataIso}T${hora}`;
   }
-  return guia.concluidaEm || (guia.atualizadoEm ? `${guia.atualizadoEm}` : '') || guia.criadoEm || '';
+  if (guia.concluidaEm) {
+    return guia.concluidaEm;
+  }
+  // Estritamente proibido usar atualizadoEm para evitar que edição mude a data da conclusão
+  return guia.criadoEm || '';
 }
 
 /**
@@ -1094,9 +1098,37 @@ export function calcularResumoSemanalCliente(
   guias: GuiaRebeneficio[],
   apontamentos: ProducaoApontamento[] = [],
   producaoMedia: number,
-  configCalendario: ConfiguracaoCalendarioPCP = CONFIGURACAO_CALENDARIO_PADRAO
+  configCalendario: ConfiguracaoCalendarioPCP = CONFIGURACAO_CALENDARIO_PADRAO,
+  intervalosCustom?: {
+    semanaAnterior?: { inicio: string; fim: string };
+    semanaSeguinte?: { inicio: string; fim: string };
+  }
 ): ResumoClienteSemanalResultado {
-  const intervalos = obterIntervalosSemanais();
+  const padrao = obterIntervalosSemanais();
+
+  const semanaAnteriorInfo = (intervalosCustom?.semanaAnterior?.inicio && intervalosCustom?.semanaAnterior?.fim)
+    ? {
+        inicio: intervalosCustom.semanaAnterior.inicio,
+        fim: intervalosCustom.semanaAnterior.fim,
+        label: `${formatarDataBr(intervalosCustom.semanaAnterior.inicio)} a ${formatarDataBr(intervalosCustom.semanaAnterior.fim)}`,
+        diasUteis: padrao.semanaAnterior.diasUteis
+      }
+    : padrao.semanaAnterior;
+
+  const semanaSeguinteInfo = (intervalosCustom?.semanaSeguinte?.inicio && intervalosCustom?.semanaSeguinte?.fim)
+    ? {
+        inicio: intervalosCustom.semanaSeguinte.inicio,
+        fim: intervalosCustom.semanaSeguinte.fim,
+        label: `${formatarDataBr(intervalosCustom.semanaSeguinte.inicio)} a ${formatarDataBr(intervalosCustom.semanaSeguinte.fim)}`,
+        diasUteis: padrao.semanaSeguinte.diasUteis
+      }
+    : padrao.semanaSeguinte;
+
+  const intervalos = {
+    ...padrao,
+    semanaAnterior: semanaAnteriorInfo,
+    semanaSeguinte: semanaSeguinteInfo
+  };
   const cronogramaCompleto = calcularCronogramaFilaCompleta(guias, producaoMedia, configCalendario);
   
   const isTodos = !clienteAlvo || clienteAlvo.trim().toUpperCase() === 'TODOS' || clienteAlvo.trim().toUpperCase() === 'TODOS OS CLIENTES';

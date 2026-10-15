@@ -604,6 +604,10 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     }
 
     if (finalGuia.status === 'Concluído') {
+      if (guiaAnterior?.status === 'Concluído') {
+        finalGuia.dataTermino = finalGuia.dataTermino || guiaAnterior.dataTermino;
+        finalGuia.concluidaEm = finalGuia.concluidaEm || guiaAnterior.concluidaEm;
+      }
       finalGuia = sincronizarConclusaoGuia(finalGuia);
     } else {
       finalGuia.concluidaEm = undefined;

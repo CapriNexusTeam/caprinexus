@@ -61,7 +61,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     return calcularMediaProducao30DiasOficial(apontamentos).mediaDiaria;
   }, [apontamentos]);
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'Todos' | GuiaStatus>('Todos');
+  const [statusFilter, setStatusFilter] = useState<'Fila' | 'Todos' | GuiaStatus>('Todos');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingGuia, setEditingGuia] = useState<GuiaRebeneficio | null>(null);
   const [isExcelMenuOpen, setIsExcelMenuOpen] = useState(false);
@@ -143,29 +143,62 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         (g.certificado && g.certificado.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (g.observacoes && g.observacoes.toLowerCase().includes(searchTerm.toLowerCase()));
 
-      const matchStatus = statusFilter === 'Todos' ? true : normalizarStatus(g.status) === statusFilter;
+      let matchStatus = true;
+      if (statusFilter === 'Fila') {
+        const norm = normalizarStatus(g.status);
+        matchStatus = norm === 'Em execução' || norm === 'Pendente' || norm === 'Pausado';
+      } else if (statusFilter === 'Todos') {
+        matchStatus = true;
+      } else {
+        matchStatus = normalizarStatus(g.status) === statusFilter;
+      }
 
       return matchSearch && matchStatus;
     });
 
-    // Regra Oficial: Na aba específica "Concluído", a ordenação é rigorosamente decrescente pela
-    // data/hora real de conclusão (concluidaEm), com a guia recém-concluída no topo (posição 1 da página 1).
+    // Caso 1: Se o usuário clicou para ordenar pela coluna "Data Envio", aplica a ordenação em toda a lista filtrada
+    if (sortDataEnvio !== 'none') {
+      return [...list].sort((a, b) => {
+        const isoA = normalizarDataParaIso(a.dataEnvio, a.numeroGuia) || '9999-12-31';
+        const isoB = normalizarDataParaIso(b.dataEnvio, b.numeroGuia) || '9999-12-31';
+        const cmp = isoA.localeCompare(isoB);
+        if (cmp !== 0) {
+          return sortDataEnvio === 'asc' ? cmp : -cmp;
+        }
+        const ordA = typeof a.ordem === 'number' ? a.ordem : 999999;
+        const ordB = typeof b.ordem === 'number' ? b.ordem : 999999;
+        return ordA - ordB;
+      });
+    }
+
+    // Caso 2: Na aba específica "Concluído", os mais novos/recentemente finalizados aparecem no topo (página 1)
     if (statusFilter === 'Concluído') {
       return [...list].sort((a, b) => {
         const timeA = obterTimeConclusaoGuia(a);
         const timeB = obterTimeConclusaoGuia(b);
         if (timeA !== timeB) {
-          return timeB.localeCompare(timeA); // Mais recente primeiro na aba Concluído
+          return timeB.localeCompare(timeA); // Mais recente no topo
         }
         return (b.ordem ?? 0) - (a.ordem ?? 0);
       });
     }
 
-    // Regra da Fila (Aba "Todos" e demais filtros):
+    // Caso 3: Na aba específica "Fila", exibe apenas as guias ativas ordenadas por prioridade (#ordem)
+    if (statusFilter === 'Fila') {
+      return [...list].sort((a, b) => {
+        const ordA = typeof a.ordem === 'number' ? a.ordem : 999999;
+        const ordB = typeof b.ordem === 'number' ? b.ordem : 999999;
+        if (ordA !== ordB) return ordA - ordB;
+        return (a.criadoEm || '').localeCompare(b.criadoEm || '');
+      });
+    }
+
+    // Caso 4: Regra da Aba "Todos" e demais filtros:
     // 1. Guias Ativas (Em execução, Pendente e Pausada) têm prioridade 1 (ficam no topo pela #ordem da esteira)
-    // 2. Guias Concluídas têm prioridade 2 (vêm estritamente após todas as ativas, no final da fila)
+    // 2. Guias Concluídas têm prioridade 2 (logo após a última guia ativa).
+    //    E entre as guias Concluídas: o último a ser fechado é o primeiro que aparece logo após a fila ativa,
+    //    descendo até a data de conclusão mais antiga no final da lista.
     // 3. Guias Canceladas têm prioridade 3 (no final de tudo)
-    // 4. Entre as guias Concluídas no filtro Todos: os últimos concluídos vão para o final absoluto da lista
     return [...list].sort((a, b) => {
       const getPrio = (st: GuiaStatus) => {
         const norm = normalizarStatus(st);
@@ -178,26 +211,17 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       const prioB = getPrio(b.status);
       if (prioA !== prioB) return prioA - prioB;
 
-      // Se ambos forem Concluídos na aba Todos: os últimos concluídos vão para o final
+      // Se ambos forem Concluídos na aba Todos:
+      // O último a ser fechado é o primeiro logo após as ativas (decrescente: mais recente -> mais antigo)
       const normA = normalizarStatus(a.status);
       const normB = normalizarStatus(b.status);
       if (normA === 'Concluído' && normB === 'Concluído') {
         const timeA = obterTimeConclusaoGuia(a);
         const timeB = obterTimeConclusaoGuia(b);
         if (timeA && timeB && timeA !== timeB) {
-          return timeA.localeCompare(timeB); // Mais antigas primeiro, os últimos concluídos vão pro final da fila!
+          return timeB.localeCompare(timeA); // Mais recente no topo do bloco de concluídos
         }
-        return (a.ordem ?? 999999) - (b.ordem ?? 999999);
-      }
-
-      // Se houver ordenação de Data de Envio (aplica-se entre as guias ativas)
-      if (sortDataEnvio !== 'none') {
-        const isoA = normalizarDataParaIso(a.dataEnvio, a.numeroGuia) || '9999-12-31';
-        const isoB = normalizarDataParaIso(b.dataEnvio, b.numeroGuia) || '9999-12-31';
-        const cmp = isoA.localeCompare(isoB);
-        if (cmp !== 0) {
-          return sortDataEnvio === 'asc' ? cmp : -cmp;
-        }
+        return (b.ordem ?? 0) - (a.ordem ?? 0);
       }
 
       // Ordenação padrão da esteira ativa por prioridade #ordem
@@ -246,9 +270,11 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     const sacasPausadas = pausadas.reduce((acc, g) => acc + (Number(g.quantidadeSacas) || 0), 0);
     const sacasFilaAtiva = sacasPendentes + sacasEmExecucao + sacasPausadas;
     const sacasConcluidas = concluidas.reduce((acc, g) => acc + (Number(g.quantidadeSacas) || 0), 0);
+    const filaCount = pendentes.length + emExecucao.length + pausadas.length;
 
     return {
       total: guias.length,
+      filaCount,
       pendentesCount: pendentes.length,
       emExecucaoCount: emExecucao.length,
       pausadasCount: pausadas.length,
@@ -732,6 +758,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                 className="w-full pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none cursor-pointer appearance-none transition-all shadow-xs"
                 title="Filtrar por Status"
               >
+                <option value="Fila">Status: Fila ({stats.filaCount})</option>
                 <option value="Todos">Status: Todos ({stats.total})</option>
                 <option value="Pendente">Status: Pendentes ({stats.pendentesCount})</option>
                 <option value="Em execução">Status: Em execução ({stats.emExecucaoCount})</option>
@@ -746,6 +773,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
           {/* Desktop: Filtros Visíveis Lado a Lado como Abas/Botões Horizontais */}
           <div className="hidden md:flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 rounded-xl border border-slate-200 dark:border-slate-700/80 shrink-0 overflow-x-auto">
             {[
+              { id: 'Fila', label: 'Fila', count: stats.filaCount },
               { id: 'Todos', label: 'Todos', count: stats.total },
               { id: 'Pendente', label: 'Pendente', count: stats.pendentesCount },
               { id: 'Em execução', label: 'Em execução', count: stats.emExecucaoCount },
