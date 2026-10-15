@@ -1058,6 +1058,34 @@ export interface ResumoClienteSemanalResultado {
 }
 
 /**
+ * Padroniza o nome do cliente / depositante para a Fila de Maquinação e PCP:
+ * - "EISA" para qualquer variação (eisa, Eisa, EISA, etc.)
+ * - "CAPRICORNIO" para qualquer variação (capricórnio, capricornio, Capricornio, etc., sem acento no O e maiúsculo)
+ * - Em geral, converte para caixa alta sem espaços extras nas extremidades
+ */
+export function normalizarNomeCliente(nome?: string): string {
+  if (!nome) return '';
+  const limpo = nome.trim();
+  if (!limpo) return '';
+
+  const lower = limpo.toLowerCase();
+  const semAcentos = lower.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+  // 1. Regra EISA
+  if (lower === 'eisa' || lower.startsWith('eisa ') || lower.endsWith(' eisa') || lower.includes('eisa')) {
+    return 'EISA';
+  }
+
+  // 2. Regra CAPRICORNIO (sempre em maiúsculo, sem acento no O)
+  if (semAcentos === 'capricornio' || semAcentos.startsWith('capricornio') || semAcentos.includes('capricornio')) {
+    return 'CAPRICORNIO';
+  }
+
+  // 3. Qualquer outro cliente: tudo em maiúsculo
+  return limpo.toUpperCase();
+}
+
+/**
  * Calcula o Resumo Operacional da Semana Anterior e Previsão da Semana Seguinte
  * para um cliente específico ou consolidado para todos os clientes
  */
@@ -1072,13 +1100,24 @@ export function calcularResumoSemanalCliente(
   const cronogramaCompleto = calcularCronogramaFilaCompleta(guias, producaoMedia, configCalendario);
   
   const isTodos = !clienteAlvo || clienteAlvo.trim().toUpperCase() === 'TODOS' || clienteAlvo.trim().toUpperCase() === 'TODOS OS CLIENTES';
-  const clienteNorm = clienteAlvo.trim().toLowerCase();
+  const clienteAlvoNorm = normalizarNomeCliente(clienteAlvo);
 
   const matchCliente = (nomeCliente?: string, nomeDepositante?: string): boolean => {
     if (isTodos) return true;
-    const c = (nomeCliente || '').trim().toLowerCase();
-    const d = (nomeDepositante || '').trim().toLowerCase();
-    return c.includes(clienteNorm) || d.includes(clienteNorm) || clienteNorm.includes(c) || clienteNorm.includes(d);
+    const cNorm = normalizarNomeCliente(nomeCliente);
+    const dNorm = normalizarNomeCliente(nomeDepositante);
+
+    if (clienteAlvoNorm === 'EISA') {
+      return cNorm === 'EISA' || dNorm === 'EISA';
+    }
+    if (clienteAlvoNorm === 'CAPRICORNIO') {
+      return cNorm === 'CAPRICORNIO' || dNorm === 'CAPRICORNIO';
+    }
+
+    return Boolean(
+      (cNorm && (cNorm === clienteAlvoNorm || cNorm.includes(clienteAlvoNorm))) ||
+      (dNorm && (dNorm === clienteAlvoNorm || dNorm.includes(clienteAlvoNorm)))
+    );
   };
 
   // 1. SEMANA ANTERIOR (Segunda a Sexta passada)
@@ -1088,7 +1127,7 @@ export function calcularResumoSemanalCliente(
   // Mapear guias por número para recuperar cliente se o apontamento não tiver cliente explícito
   const mapaGuias = new Map<string, GuiaRebeneficio>();
   guias.forEach(g => {
-    if (g.numeroGuia) mapaGuias.set(g.numeroGuia.trim().toLowerCase(), g);
+    if (g.numeroGuia) mapaGuias.set(g.numeroGuia.trim().toUpperCase(), g);
   });
 
   const apontamentosSemanaAnterior = apontamentos.filter(ap => {
@@ -1102,7 +1141,7 @@ export function calcularResumoSemanalCliente(
 
     // Verificar cliente na guia associada
     if (ap.guiaRef) {
-      const guiaAssoc = mapaGuias.get(ap.guiaRef.trim().toLowerCase());
+      const guiaAssoc = mapaGuias.get(ap.guiaRef.trim().toUpperCase());
       if (guiaAssoc && matchCliente(undefined, guiaAssoc.depositante)) return true;
     }
 
@@ -1114,23 +1153,28 @@ export function calcularResumoSemanalCliente(
     0
   );
 
-  // Guias concluídas na semana anterior
-  const guiasConcluidasSemanaAnterior = guias.filter(g => {
-    if (g.status !== 'Concluído') return false;
-    const dataTerm = g.dataTermino || (g.concluidaEm ? g.concluidaEm.slice(0, 10) : '');
-    if (!dataTerm || dataTerm < inicioAnt || dataTerm > fimAnt) return false;
-    return matchCliente(undefined, g.depositante);
-  });
+  // Guias concluídas na semana anterior:
+  // REGRA DO USUÁRIO: Se o volume é 0, então não teve guias atendidas/concluídas!
+  const guiasConcluidasSemanaAnterior = sacasSemanaAnterior > 0 
+    ? guias.filter(g => {
+        if (g.status !== 'Concluído') return false;
+        const dataTerm = g.dataTermino || (g.concluidaEm ? g.concluidaEm.slice(0, 10) : '');
+        if (!dataTerm || dataTerm < inicioAnt || dataTerm > fimAnt) return false;
+        return matchCliente(undefined, g.depositante);
+      })
+    : [];
 
-  const guiasSemanaAnteriorCount = new Set([
-    ...apontamentosSemanaAnterior.map(a => a.guiaRef).filter(Boolean),
-    ...guiasConcluidasSemanaAnterior.map(g => g.numeroGuia)
-  ]).size;
+  const guiasSemanaAnteriorCount = sacasSemanaAnterior > 0
+    ? new Set([
+        ...apontamentosSemanaAnterior.map(a => a.guiaRef).filter(Boolean),
+        ...guiasConcluidasSemanaAnterior.map(g => g.numeroGuia)
+      ]).size
+    : 0;
 
   // 2. SEMANA SEGUINTE (Próxima Segunda a Sexta)
   const { inicio: inicioSeg, fim: fimSeg, diasUteis: diasUteisSeg } = intervalos.semanaSeguinte;
 
-  // Guias ativas do cliente na fila
+  // Guias ativas exclusivamente do cliente na fila
   const todasGuiasAtivasCliente = cronogramaCompleto.filter(item => 
     matchCliente(undefined, item.guia.depositante)
   );
@@ -1182,7 +1226,7 @@ export function calcularResumoSemanalCliente(
   }
 
   return {
-    cliente: isTodos ? 'Todos os Clientes' : clienteAlvo,
+    cliente: isTodos ? 'Todos os Clientes' : (clienteAlvoNorm || clienteAlvo),
     intervaloSemanaAnterior: intervalos.semanaAnterior,
     sacasSemanaAnterior,
     guiasSemanaAnteriorCount,

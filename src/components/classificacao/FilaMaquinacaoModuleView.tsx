@@ -20,7 +20,7 @@ import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../services/firebaseConfig';
-import { getHojeStr, calcularPrevisaoTerminoAutomatica, calcularMetricasApontamentos, calcularMediaProducao30DiasOficial, sincronizarConclusaoGuia, normalizarDataParaIso } from './calculations';
+import { getHojeStr, calcularPrevisaoTerminoAutomatica, calcularMetricasApontamentos, calcularMediaProducao30DiasOficial, sincronizarConclusaoGuia, normalizarDataParaIso, normalizarNomeCliente } from './calculations';
 import { Layers, ArrowLeft } from 'lucide-react';
 import { FilaSelecaoOperacoesView, OperacaoFilaTipo } from './operacoes/FilaSelecaoOperacoesView';
 import { FilaOperacaoGenericModuleView } from './operacoes/FilaOperacaoGenericModuleView';
@@ -211,38 +211,85 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
 
 
 
-  // Sincronização do Firestore para o estado local quando há novos dados remotos
+  // Sincronização do Firestore para o estado local com Normalização Automática de Clientes (EISA, CAPRICORNIO, etc.)
   useEffect(() => {
     if (isReorderingRef.current) return;
     if (firestoreGuias && firestoreGuias.length > 0) {
       const hoje = getHojeStr();
       const validos = firestoreGuias.filter(g => !isMockGuia(g)).map(g => {
-        if (g.status === 'Em execução' && (g.numeroGuia === 'TRC359326' && g.dataInicioProcessamento !== hoje)) {
-          const media = 800;
-          const prev = calcularPrevisaoTerminoAutomatica({ ...g, dataInicioProcessamento: hoje }, firestoreGuias, media);
+        const depPadrao = normalizarNomeCliente(g.depositante);
+        let atualizado = g;
+        if (depPadrao !== g.depositante) {
+          atualizado = { ...atualizado, depositante: depPadrao, atualizadoEm: new Date().toISOString() };
           firestoreUpdateDoc(g.id, {
+            depositante: depPadrao,
+            atualizadoEm: new Date().toISOString()
+          }).catch(() => {});
+        }
+
+        if (atualizado.status === 'Em execução' && (atualizado.numeroGuia === 'TRC359326' && atualizado.dataInicioProcessamento !== hoje)) {
+          const media = 800;
+          const prev = calcularPrevisaoTerminoAutomatica({ ...atualizado, dataInicioProcessamento: hoje }, firestoreGuias, media);
+          firestoreUpdateDoc(atualizado.id, {
             dataInicioProcessamento: hoje,
             previsaoTermino: prev,
             atualizadoEm: new Date().toISOString()
           }).catch(() => {});
           return {
-            ...g,
+            ...atualizado,
             dataInicioProcessamento: hoje,
             previsaoTermino: prev
           };
         }
-        return g;
+        return atualizado;
       });
       setLocalGuias(validos);
+      saveStoredGuias(validos);
     }
   }, [firestoreGuias, firestoreUpdateDoc]);
 
+  // Normalização inicial do LocalStorage ao montar
+  useEffect(() => {
+    setLocalGuias(prev => {
+      let alterou = false;
+      const normalizados = prev.map(g => {
+        const depPadrao = normalizarNomeCliente(g.depositante);
+        if (depPadrao !== g.depositante) {
+          alterou = true;
+          return { ...g, depositante: depPadrao };
+        }
+        return g;
+      });
+      if (alterou) {
+        saveStoredGuias(normalizados);
+        return normalizados;
+      }
+      return prev;
+    });
+  }, []);
+
   useEffect(() => {
     if (firestoreApontamentos && firestoreApontamentos.length > 0) {
-      setLocalApontamentos(firestoreApontamentos);
-      saveStoredApontamentos(firestoreApontamentos);
+      const normalizados = firestoreApontamentos.map(ap => {
+        const cNorm = normalizarNomeCliente(ap.cliente);
+        const dNorm = normalizarNomeCliente(ap.depositante);
+        if (cNorm !== ap.cliente || dNorm !== ap.depositante) {
+          firestoreUpdateApontamento(ap.id, {
+            cliente: cNorm,
+            depositante: dNorm || cNorm
+          }).catch(() => {});
+          return {
+            ...ap,
+            cliente: cNorm,
+            depositante: dNorm || cNorm
+          };
+        }
+        return ap;
+      });
+      setLocalApontamentos(normalizados);
+      saveStoredApontamentos(normalizados);
     }
-  }, [firestoreApontamentos]);
+  }, [firestoreApontamentos, firestoreUpdateApontamento]);
 
   useEffect(() => {
     if (firestoreLogs && firestoreLogs.length > 0) {
@@ -485,8 +532,10 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       media
     );
 
+    const depPadrao = normalizarNomeCliente(guiaData.depositante);
     const newGuia: GuiaRebeneficio = {
       ...guiaData,
+      depositante: depPadrao,
       id,
       dataInicioProcessamento: dataInicio,
       previsaoTermino: prevCalculada,
@@ -539,9 +588,11 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
           ? gNova.certificado.trim()
           : undefined;
 
+        const depFinal = normalizarNomeCliente(gNova.depositante) || normalizarNomeCliente(guiaExistente.depositante);
+
         const mesclada: GuiaRebeneficio = {
           ...guiaExistente,
-          depositante: gNova.depositante || guiaExistente.depositante,
+          depositante: depFinal,
           certificado: certFinal,
           quantidadeSacas: gNova.quantidadeSacas > 0 ? gNova.quantidadeSacas : guiaExistente.quantidadeSacas,
           dataEnvio: gNova.dataEnvio || guiaExistente.dataEnvio,
@@ -559,8 +610,10 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       } else {
         // Nova guia: insere no final da fila na sequência da planilha
         currentMaxOrdem += 1;
+        const depFinal = normalizarNomeCliente(gNova.depositante);
         const novaGuia: GuiaRebeneficio = {
           ...gNova,
+          depositante: depFinal,
           id: `guia-${Date.now()}-${Math.random().toString(36).substr(2, 6)}-${countNovas}`,
           ordem: currentMaxOrdem,
           criadoEm: new Date().toISOString()
@@ -610,8 +663,10 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       return;
     }
 
+    const depPadrao = normalizarNomeCliente(updatedGuia.depositante);
     let finalGuia: GuiaRebeneficio = {
       ...updatedGuia,
+      depositante: depPadrao,
       atualizadoEm: new Date().toISOString()
     };
 
@@ -908,8 +963,12 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
   // Handlers de Apontamentos de Produtividade Diária
   const handleAddApontamento = async (apontamentoData: Omit<ProducaoApontamento, 'id'>) => {
     const id = `prod-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
+    const cPadrao = normalizarNomeCliente(apontamentoData.cliente);
+    const dPadrao = normalizarNomeCliente(apontamentoData.depositante || apontamentoData.cliente);
     const newApontamento: ProducaoApontamento = {
       ...apontamentoData,
+      cliente: cPadrao,
+      depositante: dPadrao,
       id,
       criadoEm: new Date().toISOString(),
       criadoPor: currentUserName
@@ -938,8 +997,12 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
   };
 
   const handleUpdateApontamento = async (updated: ProducaoApontamento) => {
+    const cPadrao = normalizarNomeCliente(updated.cliente);
+    const dPadrao = normalizarNomeCliente(updated.depositante || updated.cliente);
     const comAtualizacao: ProducaoApontamento = {
       ...updated,
+      cliente: cPadrao,
+      depositante: dPadrao,
       atualizadoEm: new Date().toISOString()
     };
 

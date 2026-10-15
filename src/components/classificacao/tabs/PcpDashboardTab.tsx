@@ -15,6 +15,7 @@ import {
   obterGuiasOrdenadasNaFila,
   calcularCronogramaFilaCompleta,
   calcularResumoSemanalCliente,
+  normalizarNomeCliente,
   obterIntervalosSemanais,
   GuiaCronogramaItem,
   ResumoClienteSemanalResultado
@@ -181,17 +182,24 @@ Equipe PCP / Armazém CAPRI NEXUS`;
   const [abaResumoCliente, setAbaResumoCliente] = useState<'GERAL' | 'ANTERIOR' | 'SEGUINTE'>('GERAL');
   const [copiadoResumoCliente, setCopiadoResumoCliente] = useState(false);
 
-  // Lista de Clientes distintos presentes nas guias e apontamentos
+  // Lista de Clientes distintos presentes nas guias e apontamentos (sempre padronizados)
   const clientesDisponiveis = useMemo(() => {
     const setClientes = new Set<string>();
     guias.forEach(g => {
       if (g.depositante && g.depositante.trim()) {
-        setClientes.add(g.depositante.trim());
+        const norm = normalizarNomeCliente(g.depositante);
+        if (norm) setClientes.add(norm);
       }
     });
     apontamentos.forEach(a => {
-      if (a.cliente && a.cliente.trim()) setClientes.add(a.cliente.trim());
-      if (a.depositante && a.depositante.trim()) setClientes.add(a.depositante.trim());
+      if (a.cliente && a.cliente.trim()) {
+        const norm = normalizarNomeCliente(a.cliente);
+        if (norm) setClientes.add(norm);
+      }
+      if (a.depositante && a.depositante.trim()) {
+        const norm = normalizarNomeCliente(a.depositante);
+        if (norm) setClientes.add(norm);
+      }
     });
     return Array.from(setClientes).sort((a, b) => a.localeCompare(b));
   }, [guias, apontamentos]);
@@ -212,7 +220,7 @@ Equipe PCP / Armazém CAPRI NEXUS`;
   }, [clienteSelecionado, guias, apontamentos, producaoMediaOficial]);
 
   const handleCopiarEmailCliente = () => {
-    const nomeCliente = clienteSelecionado === 'TODOS' ? 'Prezado Cliente' : clienteSelecionado;
+    const nomeCliente = clienteSelecionado === 'TODOS' ? 'Prezado Cliente' : normalizarNomeCliente(clienteSelecionado);
     const { 
       intervaloSemanaAnterior, 
       intervaloSemanaSeguinte, 
@@ -228,7 +236,7 @@ Equipe PCP / Armazém CAPRI NEXUS`;
 
     let texto = `Olá, equipe ${nomeCliente},
 
-Segue o resumo operacional da sua programação no Armazém CAPRI NEXUS:
+Segue o resumo operacional da sua programação no armazém:
 
 • REALIZADO NA SEMANA ANTERIOR (${intervaloSemanaAnterior.label}):
   - Volume Maquinado: ${sacasSemanaAnterior.toLocaleString('pt-BR')} sacas
@@ -249,7 +257,7 @@ Segue o resumo operacional da sua programação no Armazém CAPRI NEXUS:
 
 Qualquer dúvida, estamos à inteira disposição.
 Atenciosamente,
-Equipe PCP / Armazém CAPRI NEXUS`;
+Equipe PCP / Armazém`;
 
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(texto).then(() => {

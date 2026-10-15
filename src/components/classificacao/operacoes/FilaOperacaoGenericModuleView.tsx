@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { ModuleContainer } from '../../ModuleContainer';
 import { ModuleBanner } from '../../ModuleBanner';
 import { 
@@ -13,6 +13,7 @@ import {
   FilaNotificacaoTipo,
   FilaSubTab
 } from '../types';
+import { normalizarNomeCliente } from '../calculations';
 import { FilaMaquinacaoTab } from '../tabs/FilaMaquinacaoTab';
 import { FilaNotificacoesPopover } from '../components/FilaNotificacoesPopover';
 import { ApresentacaoFilaModal } from '../components/ApresentacaoFilaModal';
@@ -302,8 +303,10 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
   // Handlers de Guias
   const handleAddGuia = async (guiaData: Omit<GuiaRebeneficio, 'id'>) => {
     const id = `guia-${operacaoTipo.toLowerCase()}-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+    const depPadrao = normalizarNomeCliente(guiaData.depositante);
     const novaGuia: GuiaRebeneficio = {
       ...guiaData,
+      depositante: depPadrao,
       id,
       criadoEm: new Date().toISOString(),
       atualizadoEm: new Date().toISOString()
@@ -332,6 +335,7 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
     if (guiasData.length === 0) return;
     const novasGuias: GuiaRebeneficio[] = guiasData.map((g, idx) => ({
       ...g,
+      depositante: normalizarNomeCliente(g.depositante),
       id: `guia-${operacaoTipo.toLowerCase()}-${Date.now()}-${idx}-${Math.random().toString(36).substr(2, 4)}`,
       criadoEm: new Date().toISOString(),
       atualizadoEm: new Date().toISOString()
@@ -355,8 +359,10 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
   };
 
   const handleUpdateGuia = async (guiaAtualizada: GuiaRebeneficio) => {
+    const depPadrao = normalizarNomeCliente(guiaAtualizada.depositante);
     const atualizada: GuiaRebeneficio = {
       ...guiaAtualizada,
+      depositante: depPadrao,
       atualizadoEm: new Date().toISOString()
     };
 

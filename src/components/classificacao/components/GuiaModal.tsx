@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { GuiaRebeneficio, GuiaStatus } from '../types';
-import { getHojeStr, somarDias, normalizarDataParaIso } from '../calculations';
+import { getHojeStr, somarDias, normalizarDataParaIso, normalizarNomeCliente } from '../calculations';
 import { X, Save, CheckCircle2, PlayCircle, AlertTriangle, Check } from 'lucide-react';
 
 interface GuiaModalProps {
@@ -86,14 +86,20 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
       return;
     }
 
+    const depositantePadrao = normalizarNomeCliente(formData.depositante);
+    const dadosAtualizados = {
+      ...formData,
+      depositante: depositantePadrao
+    };
+
     if (editingGuia) {
       setShowSaveConfirmDialog(true);
       return;
     }
 
-    let updatedConcluidaEm = formData.concluidaEm;
-    const finalDataTermino = formData.dataTermino ? (normalizarDataParaIso(formData.dataTermino, formData.numeroGuia) || formData.dataTermino) : '';
-    if (formData.status === 'Concluído') {
+    let updatedConcluidaEm = dadosAtualizados.concluidaEm;
+    const finalDataTermino = dadosAtualizados.dataTermino ? (normalizarDataParaIso(dadosAtualizados.dataTermino, dadosAtualizados.numeroGuia) || dadosAtualizados.dataTermino) : '';
+    if (dadosAtualizados.status === 'Concluído') {
       if (finalDataTermino) {
         if (updatedConcluidaEm && updatedConcluidaEm.includes('T')) {
           const timePart = updatedConcluidaEm.split('T')[1];
@@ -111,7 +117,7 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
     }
 
     onSave({
-      ...formData,
+      ...dadosAtualizados,
       dataTermino: finalDataTermino,
       concluidaEm: updatedConcluidaEm
     });
@@ -121,10 +127,16 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
   const handleConfirmSaveEditedGuia = () => {
     if (!editingGuia) return;
 
-    let updatedConcluidaEm = formData.concluidaEm ?? editingGuia.concluidaEm;
-    const finalDataTermino = formData.dataTermino ? (normalizarDataParaIso(formData.dataTermino, formData.numeroGuia) || formData.dataTermino) : '';
+    const depositantePadrao = normalizarNomeCliente(formData.depositante);
+    const dadosAtualizados = {
+      ...formData,
+      depositante: depositantePadrao
+    };
 
-    if (formData.status === 'Concluído') {
+    let updatedConcluidaEm = dadosAtualizados.concluidaEm ?? editingGuia.concluidaEm;
+    const finalDataTermino = dadosAtualizados.dataTermino ? (normalizarDataParaIso(dadosAtualizados.dataTermino, dadosAtualizados.numeroGuia) || dadosAtualizados.dataTermino) : '';
+
+    if (dadosAtualizados.status === 'Concluído') {
       if (finalDataTermino) {
         if (updatedConcluidaEm && updatedConcluidaEm.includes('T')) {
           const timePart = updatedConcluidaEm.split('T')[1];
@@ -143,7 +155,7 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
 
     onSave({
       ...editingGuia,
-      ...formData,
+      ...dadosAtualizados,
       dataTermino: finalDataTermino,
       concluidaEm: updatedConcluidaEm
     });
@@ -179,17 +191,49 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* Depositante */}
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Depositante / Cliente *
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Depositante / Cliente *
+                </label>
+                <div className="flex items-center gap-1.5 text-[10px]">
+                  <span className="text-slate-400">Sugestões rápidas:</span>
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, depositante: 'EISA' })}
+                    className="px-2 py-0.5 rounded bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 font-bold border border-amber-500/30 transition-colors cursor-pointer"
+                  >
+                    EISA
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, depositante: 'CAPRICORNIO' })}
+                    className="px-2 py-0.5 rounded bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-500/30 transition-colors cursor-pointer"
+                  >
+                    CAPRICORNIO
+                  </button>
+                </div>
+              </div>
               <input
                 type="text"
                 required
+                list="modal-depositantes-list"
                 value={formData.depositante}
-                onChange={e => setFormData({ ...formData, depositante: e.target.value })}
-                placeholder="Ex: Fazenda Santa Maria - José Carlos"
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none"
+                onChange={e => {
+                  const val = e.target.value.toUpperCase();
+                  setFormData({ ...formData, depositante: val });
+                }}
+                onBlur={() => {
+                  if (formData.depositante) {
+                    setFormData({ ...formData, depositante: normalizarNomeCliente(formData.depositante) });
+                  }
+                }}
+                placeholder="Ex: EISA, CAPRICORNIO..."
+                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-900 dark:text-slate-100 uppercase focus:ring-2 focus:ring-amber-500 outline-none"
               />
+              <datalist id="modal-depositantes-list">
+                <option value="EISA" />
+                <option value="CAPRICORNIO" />
+              </datalist>
             </div>
 
             {/* Número da Guia */}

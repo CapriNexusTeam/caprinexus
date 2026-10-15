@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { GuiaRebeneficio, ProducaoApontamento, TipoProducaoApontamento } from '../types';
-import { formatarDataBr, getHojeStr, calcularMetricasApontamentos } from '../calculations';
+import { formatarDataBr, getHojeStr, calcularMetricasApontamentos, normalizarNomeCliente } from '../calculations';
 import { 
   TrendingUp, 
   Calendar, 
@@ -135,12 +135,13 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
     }
   };
 
-  // Ao digitar o nome do cliente no Tipo Terceiro, envia automaticamente para Observações
+  // Ao digitar o nome do cliente no Tipo Terceiro, envia automaticamente para Observações em maiúsculo
   const handleClienteChange = (nomeCliente: string) => {
+    const limpo = nomeCliente.toUpperCase();
     setFormData(prev => ({
       ...prev,
-      cliente: nomeCliente,
-      observacoes: nomeCliente
+      cliente: limpo,
+      observacoes: limpo
     }));
   };
 
@@ -149,9 +150,10 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
     const selected = guias.find(g => g.numeroGuia.trim().toUpperCase() === numeroGuia.trim().toUpperCase());
     setFormData(prev => {
       if (selected) {
-        const isCapricornio = selected.depositante.toUpperCase().includes('CAPRICORNIO');
+        const depNorm = normalizarNomeCliente(selected.depositante);
+        const isCapricornio = depNorm === 'CAPRICORNIO';
         const autoTipo: TipoProducaoApontamento = isCapricornio ? 'Própria' : 'Terceiro';
-        const autoCliente = selected.depositante;
+        const autoCliente = depNorm;
         return {
           ...prev,
           guiaRef: numeroGuia,
@@ -180,7 +182,7 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
       return;
     }
 
-    const clienteFinal = formData.tipo === 'Própria' ? 'CAPRICORNIO' : formData.cliente.trim();
+    const clienteFinal = normalizarNomeCliente(formData.tipo === 'Própria' ? 'CAPRICORNIO' : formData.cliente);
     const payload = {
       data: formData.data,
       guiaRef: formData.guiaRef.trim(),
@@ -721,17 +723,46 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
                 {/* Campo Adicional Cliente (exibido apenas quando Tipo === 'Terceiro') */}
                 {formData.tipo === 'Terceiro' && (
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Cliente *
-                    </label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Cliente *
+                      </label>
+                      <div className="flex items-center gap-1.5 text-[10px]">
+                        <span className="text-slate-400">Sugestões:</span>
+                        <button
+                          type="button"
+                          onClick={() => handleClienteChange('EISA')}
+                          className="px-2 py-0.5 rounded bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 font-bold border border-amber-500/30 transition-colors cursor-pointer"
+                        >
+                          EISA
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleClienteChange('CAPRICORNIO')}
+                          className="px-2 py-0.5 rounded bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-500/30 transition-colors cursor-pointer"
+                        >
+                          CAPRICORNIO
+                        </button>
+                      </div>
+                    </div>
                     <input
                       type="text"
                       required
+                      list="produtividade-clientes-sugestoes"
                       value={formData.cliente}
                       onChange={e => handleClienteChange(e.target.value)}
-                      placeholder="Nome do produtor / cliente terceiro..."
-                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none font-medium"
+                      onBlur={() => {
+                        if (formData.cliente) {
+                          handleClienteChange(normalizarNomeCliente(formData.cliente));
+                        }
+                      }}
+                      placeholder="Ex: EISA, CAPRICORNIO..."
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 uppercase font-bold focus:ring-2 focus:ring-amber-500 outline-none"
                     />
+                    <datalist id="produtividade-clientes-sugestoes">
+                      <option value="EISA" />
+                      <option value="CAPRICORNIO" />
+                    </datalist>
                   </div>
                 )}
 
