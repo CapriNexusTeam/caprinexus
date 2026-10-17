@@ -3,6 +3,7 @@
 
 import { db } from '../../../services/firebaseConfig';
 import { GuiaRebeneficio } from '../../classificacao/types';
+import { normalizarNomeCliente } from '../../classificacao/calculations';
 import { 
   RegistroOperacionalGuia, 
   AberturaGuiaData, 
@@ -19,6 +20,11 @@ export const loadLocalRegistrosOperacionais = (): Record<string, RegistroOperaci
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
+        for (const k of Object.keys(parsed)) {
+          if (parsed[k] && parsed[k].cliente) {
+            parsed[k].cliente = normalizarNomeCliente(parsed[k].cliente);
+          }
+        }
         return parsed;
       }
     }
@@ -49,6 +55,7 @@ export const saveRegistroOperacional = async (registro: RegistroOperacionalGuia)
   const current = loadLocalRegistrosOperacionais();
   current[registro.guiaId] = {
     ...registro,
+    cliente: normalizarNomeCliente(registro.cliente),
     atualizadoEm: new Date().toISOString()
   };
   saveLocalRegistrosOperacionais(current);
@@ -107,7 +114,7 @@ export const criarRegistroOperacionalInicial = (
     id: `reg-op-${guia.id}`,
     guiaId: guia.id,
     numeroGuia: guia.numeroGuia,
-    cliente: guia.depositante,
+    cliente: normalizarNomeCliente(guia.depositante),
     certificacaoRfa: isRfa,
     volumeProgramadoSacas: guia.quantidadeSacas || 0,
     abertura,
