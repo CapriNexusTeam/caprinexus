@@ -7,7 +7,8 @@ import { normalizarNomeCliente } from '../../classificacao/calculations';
 import { 
   RegistroOperacionalGuia, 
   AberturaGuiaData, 
-  BalancoMassaResultado 
+  BalancoMassaResultado,
+  MesaEletronicaConfigItem
 } from '../types';
 
 export const REGISTRO_OPERACIONAL_STORAGE_KEY = 'talos_rebeneficio_registros_operacionais_v1';
@@ -77,6 +78,39 @@ export const saveRegistroOperacional = async (registro: RegistroOperacionalGuia)
   }
 };
 
+// Configurações padrão oficiais da Planilha de Chão de Fábrica (DADOS DA GUIA GERAL)
+export const DEFAULT_CLASSIFICADOR_PENEIRAS: string[] = [
+  '15 - 23%',
+  '16 - 21%',
+  '17/18 - 13%',
+  '14 - 12%',
+  'MK - 7%',
+  '12/13 - 3%',
+  '-'
+];
+
+export const DEFAULT_MESAS_ELETRONICAS: MesaEletronicaConfigItem[] = [
+  { peneira: '17/18', tipoMesa: '1', tipoEletronica: '2' },
+  { peneira: '16', tipoMesa: '1', tipoEletronica: '2' },
+  { peneira: 'MK', tipoMesa: '2', tipoEletronica: '3' },
+  { peneira: '15', tipoMesa: '2/3', tipoEletronica: '3/4' },
+  { peneira: '14', tipoMesa: '2/3', tipoEletronica: '3/4' },
+  { peneira: '12/13', tipoMesa: '4/5', tipoEletronica: '5/6' },
+  { peneira: '-', tipoMesa: '-', tipoEletronica: '-' }
+];
+
+export const formatarNumeroGuiaComBarra = (num?: string): string => {
+  if (!num) return '';
+  const limpo = num.trim();
+  if (limpo.includes('/')) return limpo;
+  if (limpo.length >= 6 && /\d{2}$/.test(limpo)) {
+    const ano = limpo.slice(-2);
+    const prefixo = limpo.slice(0, -2);
+    return `${prefixo}/${ano}`;
+  }
+  return limpo;
+};
+
 // Criar estrutura inicial em branco para uma guia da fila
 export const criarRegistroOperacionalInicial = (
   guia: GuiaRebeneficio, 
@@ -94,6 +128,10 @@ export const criarRegistroOperacionalInicial = (
     usuarioAbertura: usuario,
     pesoReferenciaSacaKg: 60, // Padrão homologado inicial: 60kg por saca
     quantidadePrevistaSacas: guia.quantidadeSacas || 0,
+    guiaServicoFormatada: formatarNumeroGuiaComBarra(guia.numeroGuia),
+    certificadoRfaConfirmado: isRfa,
+    classificadorPeneirasAlvo: [...DEFAULT_CLASSIFICADOR_PENEIRAS],
+    mesasEletronicas: DEFAULT_MESAS_ELETRONICAS.map(m => ({ ...m })),
     peneirasAlvo: ['16/18', '14/15', 'Moca', 'Fundo'],
     distribuicaoPercentualPrevista: {
       '16/18': 60,

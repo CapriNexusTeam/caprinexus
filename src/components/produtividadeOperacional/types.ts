@@ -230,12 +230,25 @@ export interface FechamentoFinalGuia {
   observacoes?: string;
 }
 
+export interface MesaEletronicaConfigItem {
+  peneira: string;
+  tipoMesa: string;       // ex: "1", "2", "2/3", "4/5" (TIPO X - 1)
+  tipoEletronica: string;  // ex: "2", "3", "3/4", "5/6"
+}
+
 export interface AberturaGuiaData {
   iniciado: boolean;
   dataHoraAbertura: string;
   usuarioAbertura: string;
   pesoReferenciaSacaKg: number; // Ex: 60 kg por padrão
   quantidadePrevistaSacas: number;
+  
+  // Planilha Oficial de Abertura (Conforme modelo de chão de fábrica)
+  guiaServicoFormatada?: string; // ex: "RC0646/26"
+  certificadoRfaConfirmado?: boolean; // true = SIM, false = NÃO
+  classificadorPeneirasAlvo?: string[]; // ['15 - 23%', '16 - 21%', '17/18 - 13%', '14 - 12%', 'MK - 7%', '12/13 - 3%', '-']
+  mesasEletronicas?: MesaEletronicaConfigItem[];
+
   peneirasAlvo: string[];
   distribuicaoPercentualPrevista: Record<string, number>;
   parametrosReferencia?: {
