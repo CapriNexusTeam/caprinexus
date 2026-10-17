@@ -131,7 +131,7 @@ export const RecebimentoTab: React.FC = () => {
       </div>
 
       {/* =========================================================================
-          3. ESTRUTURA PARA REGISTROS HISTÓRICOS & ANÁLISES (LAYOUT LIMPO)
+          3. ESTRUTURA PARA REGISTROS HISTÓRICOS E ANÁLISES (LAYOUT LIMPO)
          ========================================================================= */}
       <div className="rounded-2xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 shadow-md p-6 sm:p-8">
         <div className="flex flex-col items-center justify-center text-center max-w-xl mx-auto py-8">

@@ -48,9 +48,9 @@ export const ProdutividadeOperacionalModuleView: React.FC = () => {
       <ModuleContainer className="relative z-10">
         {/* Banner Oficial do Módulo */}
         <ModuleBanner
-          title="PRODUTIVIDADE OPERACIONAL"
-          subtitle="Registros históricos de produtividade, metas e indicadores dos setores operacionais do armazém."
-          badgeText="Setores Operacionais"
+          title="REGISTRO OPERACIONAL"
+          subtitle="Central de registros operacionais e chão de fábrica integrados às filas de movimentação do armazém."
+          badgeText="Chão de Fábrica • Operações"
           icon={<TrendingUp size={24} />}
           themeColor="emerald"
           backgroundImage="/boletim_producao_bg.jpg?v=1"

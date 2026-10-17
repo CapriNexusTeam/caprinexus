@@ -351,12 +351,12 @@ export const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
   { view: 'nuvem_ideias', label: 'Nuvem de Ideias', icon: <Lightbulb size={18} />, group: 'gestao' },
 
   // Operações Armazém
-  { view: 'boletim_producao', label: 'Registro Operacional', icon: <FileSpreadsheet size={18} />, group: 'operacoes_armazem' },
+  { view: 'boletim_producao', label: 'Boletim de Produção', icon: <FileSpreadsheet size={18} />, group: 'operacoes_armazem' },
   { view: 'movimentacao_carga', label: 'Movimentação de Carga', icon: <Truck size={18} />, group: 'operacoes_armazem' },
   { view: 'cafe_terceiros', label: 'Café de Terceiros', icon: <Layers size={18} />, group: 'operacoes_armazem' },
   { view: 'logistica_armazem', label: 'Logística Armazém', icon: <Warehouse size={18} />, group: 'operacoes_armazem' },
   { view: 'consumo_glp', label: 'Consumo de Gás GLP', icon: <Flame size={18} />, group: 'operacoes_armazem' },
-  { view: 'produtividade_operacional', label: 'Produtividade Operacional', icon: <TrendingUp size={18} />, group: 'operacoes_armazem' },
+  { view: 'produtividade_operacional', label: 'Registro Operacional', icon: <TrendingUp size={18} />, group: 'operacoes_armazem' },
 
   // Operações Classificação
   { view: 'classificacao_registro', label: 'Registro Operacional', icon: <SlidersHorizontal size={18} />, group: 'operacoes_classificacao' },
