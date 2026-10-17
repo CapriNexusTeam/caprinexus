@@ -38,8 +38,9 @@ interface SetorVisualCard {
 }
 
 export const ProdutividadeOperacionalModuleView: React.FC = () => {
-  // Setor Ativo — Padrão inicial: Rebenefício (foco principal do chão de fábrica) ou Recebimento
-  const [activeSetor, setActiveSetor] = useState<SetorProdutividade>('rebeneficio');
+  // Setor Ativo — Padrão inicial: SELECAO (mostra exclusivamente os 4 cards visuais)
+  const [activeSetor, setActiveSetor] = useState<'SELECAO' | SetorProdutividade>('SELECAO');
+  const [hoveredSetor, setHoveredSetor] = useState<SetorProdutividade | null>(null);
 
   // Conexão passiva com guias da fila para indicador em tempo real no card de Rebenefício
   const { data: firestoreGuias } = useFirestoreCollection<GuiaRebeneficio>('rebeneficio_guias');
@@ -94,6 +95,44 @@ export const ProdutividadeOperacionalModuleView: React.FC = () => {
     }
   ];
 
+  // =========================================================================
+  // SE UM SETOR ESTIVER ATIVO: RENDERIZA EXCLUSIVAMENTE O SETOR COM O BOTÃO VOLTAR
+  // =========================================================================
+  if (activeSetor !== 'SELECAO') {
+    return (
+      <div className="relative min-h-screen">
+        {/* Background Exclusivo do Módulo Produtividade Operacional (35% Opacidade - Regra 3) */}
+        <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
+          <img 
+            src="/boletim_producao_bg.jpg?v=1" 
+            alt="Registro Operacional de Armazém" 
+            className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]"
+          />
+          <div className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/65"></div>
+          <div className="absolute inset-0 bg-radial from-emerald-500/5 via-transparent to-slate-950/70"></div>
+        </div>
+
+        <ModuleContainer className="relative z-10">
+          {activeSetor === 'recebimento' && (
+            <RecebimentoTab onVoltar={() => setActiveSetor('SELECAO')} />
+          )}
+          {activeSetor === 'rebeneficio' && (
+            <RebeneficioTab onVoltar={() => setActiveSetor('SELECAO')} />
+          )}
+          {activeSetor === 'expedicao' && (
+            <ExpedicaoTab onVoltar={() => setActiveSetor('SELECAO')} />
+          )}
+          {activeSetor === 'embalagem' && (
+            <EmbalagemTab onVoltar={() => setActiveSetor('SELECAO')} />
+          )}
+        </ModuleContainer>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // TELA INICIAL: SELEÇÃO DOS 4 CARDS (HUB OPERACIONAL LIMPO E ELEGANTE)
+  // =========================================================================
   return (
     <div className="relative min-h-screen">
       {/* Background Exclusivo do Módulo Produtividade Operacional (35% Opacidade - Regra 3) */}
@@ -118,12 +157,22 @@ export const ProdutividadeOperacionalModuleView: React.FC = () => {
           backgroundImage="/boletim_producao_bg.jpg?v=1"
         />
 
+        {/* Guia Visual de Orientação */}
+        <div className="flex items-center justify-between px-1 pt-1">
+          <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+            Selecione o setor operacional para abrir os registros e apontamentos de chão de fábrica:
+          </p>
+        </div>
+
         {/* =========================================================================
             CARDS VISUAIS DOS SETORES (PADRÃO FILA DE MAQUINAÇÃO PARA O CHÃO DE FÁBRICA)
            ========================================================================= */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 items-stretch pt-1">
+        <div 
+          onMouseLeave={() => setHoveredSetor(null)}
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-6 items-stretch pt-2"
+        >
           {setores.map((setor) => {
-            const isActive = activeSetor === setor.id;
+            const isHovered = hoveredSetor === setor.id;
             const Icon = setor.icon;
 
             // Cores dinâmicas para cada setor
@@ -136,7 +185,8 @@ export const ProdutividadeOperacionalModuleView: React.FC = () => {
                 badgeActive: 'bg-cyan-600 text-white border-cyan-500',
                 category: 'text-cyan-600 dark:text-cyan-400',
                 bgGlow: 'bg-gradient-to-br from-cyan-500/[0.12] via-transparent to-transparent',
-                btnActive: 'bg-cyan-600 text-white shadow-md'
+                btnActive: 'bg-cyan-600 text-white shadow-md',
+                btnHover: 'bg-cyan-600 text-white'
               },
               amber: {
                 activeBorder: 'border-amber-500 dark:border-amber-400 ring-4 ring-amber-500/25',
@@ -146,7 +196,8 @@ export const ProdutividadeOperacionalModuleView: React.FC = () => {
                 badgeActive: 'bg-amber-600 text-white border-amber-500',
                 category: 'text-amber-600 dark:text-amber-400',
                 bgGlow: 'bg-gradient-to-br from-amber-500/[0.12] via-transparent to-transparent',
-                btnActive: 'bg-amber-600 text-white shadow-md'
+                btnActive: 'bg-amber-600 text-white shadow-md',
+                btnHover: 'bg-amber-600 text-white'
               },
               emerald: {
                 activeBorder: 'border-emerald-500 dark:border-emerald-400 ring-4 ring-emerald-500/25',
@@ -156,7 +207,8 @@ export const ProdutividadeOperacionalModuleView: React.FC = () => {
                 badgeActive: 'bg-emerald-600 text-white border-emerald-500',
                 category: 'text-emerald-600 dark:text-emerald-400',
                 bgGlow: 'bg-gradient-to-br from-emerald-500/[0.12] via-transparent to-transparent',
-                btnActive: 'bg-emerald-600 text-white shadow-md'
+                btnActive: 'bg-emerald-600 text-white shadow-md',
+                btnHover: 'bg-emerald-600 text-white'
               },
               indigo: {
                 activeBorder: 'border-indigo-500 dark:border-indigo-400 ring-4 ring-indigo-500/25',
@@ -166,7 +218,8 @@ export const ProdutividadeOperacionalModuleView: React.FC = () => {
                 badgeActive: 'bg-indigo-600 text-white border-indigo-500',
                 category: 'text-indigo-600 dark:text-indigo-400',
                 bgGlow: 'bg-gradient-to-br from-indigo-500/[0.12] via-transparent to-transparent',
-                btnActive: 'bg-indigo-600 text-white shadow-md'
+                btnActive: 'bg-indigo-600 text-white shadow-md',
+                btnHover: 'bg-indigo-600 text-white'
               }
             }[setor.themeColor];
 
@@ -174,40 +227,36 @@ export const ProdutividadeOperacionalModuleView: React.FC = () => {
               <div
                 key={setor.id}
                 onClick={() => setActiveSetor(setor.id)}
+                onMouseEnter={() => setHoveredSetor(setor.id)}
+                onFocus={() => setHoveredSetor(setor.id)}
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setActiveSetor(setor.id); }}
-                className={`group relative bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl sm:rounded-3xl border-2 p-5 transition-all duration-200 cursor-pointer flex flex-col justify-between overflow-hidden focus:outline-none select-none ${
-                  isActive
-                    ? `${corConfig.activeBorder} shadow-xl -translate-y-1.5 scale-[1.015]`
-                    : `border-slate-200/90 dark:border-slate-800 shadow-sm ${corConfig.hoverBorder} hover:shadow-md hover:-translate-y-0.5`
+                className={`group relative bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl sm:rounded-3xl border-2 p-6 transition-all duration-200 cursor-pointer flex flex-col justify-between overflow-hidden focus:outline-none select-none ${
+                  isHovered
+                    ? `${corConfig.activeBorder} shadow-2xl -translate-y-2 scale-[1.015]`
+                    : `border-slate-200/90 dark:border-slate-800 shadow-md ${corConfig.hoverBorder} hover:shadow-xl hover:-translate-y-1`
                 }`}
               >
-                {/* Efeito Glow Gradiente quando Ativo */}
+                {/* Efeito Glow Gradiente no Hover */}
                 <div className={`absolute inset-0 ${corConfig.bgGlow} transition-opacity duration-200 ${
-                  isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-60'
+                  isHovered ? 'opacity-100' : 'opacity-0'
                 }`}></div>
 
-                <div className="relative z-10 space-y-3.5">
+                <div className="relative z-10 space-y-4">
                   {/* Topo: Ícone e Badge do Setor */}
                   <div className="flex items-center justify-between">
-                    <div className={`w-12 h-12 rounded-xl border flex items-center justify-center transition-all duration-200 shadow-sm ${
-                      isActive
+                    <div className={`w-14 h-14 rounded-2xl border flex items-center justify-center transition-all duration-200 shadow-sm ${
+                      isHovered
                         ? `${corConfig.iconActive} scale-105 shadow-md`
                         : corConfig.iconInactive
                     }`}>
-                      <Icon size={24} />
+                      <Icon size={26} />
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                      {isActive && (
-                        <span className="flex h-2 w-2 relative">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                        </span>
-                      )}
-                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border transition-colors font-mono ${
-                        isActive
+                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border transition-colors font-mono ${
+                        isHovered
                           ? `${corConfig.badgeActive} shadow-xs`
                           : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
                       }`}>
@@ -218,57 +267,50 @@ export const ProdutividadeOperacionalModuleView: React.FC = () => {
 
                   {/* Título e Categoria */}
                   <div>
-                    <span className={`text-[10px] font-black uppercase tracking-widest block mb-0.5 ${corConfig.category}`}>
+                    <span className={`text-[10px] font-black uppercase tracking-widest block mb-1 ${corConfig.category}`}>
                       {setor.categoria}
                     </span>
-                    <h3 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight leading-tight">
+                    <h3 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight leading-tight">
                       {setor.nome}
                     </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-snug line-clamp-2">
+                    <p className="text-xs font-semibold text-slate-400 dark:text-slate-500 mt-0.5">
+                      {setor.subtitulo}
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
                       {setor.descricao}
                     </p>
                   </div>
 
                   {/* Detalhe Operacional */}
                   {setor.id === 'rebeneficio' && (
-                    <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] font-bold text-amber-700 dark:text-amber-300 flex items-center justify-between font-mono">
+                    <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs font-bold text-amber-700 dark:text-amber-300 flex items-center justify-between font-mono">
                       <span>Fila de Maquinação:</span>
-                      <span className="px-1.5 py-0.2 rounded bg-amber-500/20 font-black">
+                      <span className="px-2 py-0.5 rounded-md bg-amber-500/20 font-black">
                         {rebeneficioGuiasCount} guias ativas
                       </span>
                     </div>
                   )}
                 </div>
 
-                {/* Rodapé: Botão de Ação / Status */}
-                <div className="relative z-10 pt-4 mt-4 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
+                {/* Rodapé: Botão de Ação */}
+                <div className="relative z-10 pt-5 mt-5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
                   <span className={`text-xs font-bold transition-colors ${
-                    isActive ? corConfig.category : 'text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300'
+                    isHovered ? corConfig.category : 'text-slate-500 group-hover:text-slate-800 dark:group-hover:text-slate-200'
                   }`}>
-                    {isActive ? 'Setor Ativo no Momento' : `Acessar ${setor.nome}`}
+                    Acessar {setor.nome}
                   </span>
 
-                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all duration-200 ${
-                    isActive
-                      ? corConfig.btnActive
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200 group-hover:translate-x-0.5'
+                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-200 ${
+                    isHovered
+                      ? corConfig.btnHover
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200'
                   }`}>
-                    {isActive ? <CheckCircle2 size={16} /> : <ArrowRight size={14} />}
+                    <ArrowRight size={16} className="group-hover:translate-x-0.5 transition-transform" />
                   </div>
                 </div>
               </div>
             );
           })}
-        </div>
-
-        {/* =========================================================================
-            CONTEÚDO DO SETOR SELECIONADO
-           ========================================================================= */}
-        <div className="mt-6">
-          {activeSetor === 'recebimento' && <RecebimentoTab />}
-          {activeSetor === 'rebeneficio' && <RebeneficioTab />}
-          {activeSetor === 'expedicao' && <ExpedicaoTab />}
-          {activeSetor === 'embalagem' && <EmbalagemTab />}
         </div>
       </ModuleContainer>
     </div>

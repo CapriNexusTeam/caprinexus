@@ -21,7 +21,8 @@ import {
   TrendingUp, 
   RotateCcw,
   LayoutGrid,
-  TableProperties
+  TableProperties,
+  ArrowLeft
 } from 'lucide-react';
 import { GuiaRebeneficio, GuiaStatus } from '../../classificacao/types';
 import { loadStoredGuias, isMockGuia } from '../../classificacao/mockData';
@@ -56,7 +57,11 @@ const normalizarStatus = (st?: string): GuiaStatus => {
   return 'Pendente';
 };
 
-export const RebeneficioTab: React.FC = () => {
+interface RebeneficioTabProps {
+  onVoltar?: () => void;
+}
+
+export const RebeneficioTab: React.FC<RebeneficioTabProps> = ({ onVoltar }) => {
   const { user } = useAuth();
   const currentUserName = useMemo(() => {
     return user?.username || user?.email?.split('@')[0] || 'Operador Capri';
@@ -319,9 +324,23 @@ export const RebeneficioTab: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-mono font-bold text-slate-500 bg-slate-100 dark:bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
-            <User size={14} className="text-cyan-500" />
-            <span>Operador: <strong>{currentUserName}</strong></span>
+          <div className="flex items-center gap-2 flex-wrap">
+            {onVoltar && (
+              <button
+                type="button"
+                onClick={onVoltar}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95 border border-slate-200 dark:border-slate-700"
+                title="Voltar para a tela de seleção dos 4 Setores"
+              >
+                <ArrowLeft size={14} />
+                <span>Voltar aos Setores</span>
+              </button>
+            )}
+
+            <div className="flex items-center gap-2 text-xs font-mono font-bold text-slate-500 bg-slate-100 dark:bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
+              <User size={14} className="text-cyan-500" />
+              <span>Operador: <strong>{currentUserName}</strong></span>
+            </div>
           </div>
         </div>
       </div>
