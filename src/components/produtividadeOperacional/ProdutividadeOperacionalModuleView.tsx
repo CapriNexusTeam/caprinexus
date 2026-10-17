@@ -67,9 +67,9 @@ export const ProdutividadeOperacionalModuleView: React.FC = () => {
       id: 'rebeneficio',
       nome: 'Rebenefício',
       setorNumero: 'Setor 02',
-      categoria: 'Usinagem e Maquinação',
-      subtitulo: 'Chão de Fábrica e PCP',
-      descricao: 'Inspeções de linha, mesas densimétricas, selecionadoras, bags e fechamentos.',
+      categoria: 'Registro Operacional',
+      subtitulo: 'Registro Operacional',
+      descricao: 'Inspeção de linha, mesa densimétrica, selecionadoras, bags e fechamentos.',
       icon: Layers,
       themeColor: 'amber'
     },

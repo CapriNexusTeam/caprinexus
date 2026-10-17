@@ -78,24 +78,30 @@ export const saveRegistroOperacional = async (registro: RegistroOperacionalGuia)
   }
 };
 
-// Configurações padrão oficiais da Planilha de Chão de Fábrica (DADOS DA GUIA GERAL)
+// Configurações padrão oficiais de Chão de Fábrica (até 10 peneiras)
 export const DEFAULT_CLASSIFICADOR_PENEIRAS: string[] = [
-  '15 - 23%',
-  '16 - 21%',
-  '17/18 - 13%',
-  '14 - 12%',
-  'MK - 7%',
+  '17/18 - 30%',
+  '16 - 25%',
+  '15 - 20%',
+  '14 - 10%',
+  'MK - 8%',
   '12/13 - 3%',
+  '11 - 2%',
+  '10 - 1%',
+  'Fundo - 1%',
   '-'
 ];
 
 export const DEFAULT_MESAS_ELETRONICAS: MesaEletronicaConfigItem[] = [
   { peneira: '17/18', tipoMesa: '1', tipoEletronica: '2' },
   { peneira: '16', tipoMesa: '1', tipoEletronica: '2' },
-  { peneira: 'MK', tipoMesa: '2', tipoEletronica: '3' },
   { peneira: '15', tipoMesa: '2/3', tipoEletronica: '3/4' },
   { peneira: '14', tipoMesa: '2/3', tipoEletronica: '3/4' },
+  { peneira: 'MK', tipoMesa: '2', tipoEletronica: '3' },
   { peneira: '12/13', tipoMesa: '4/5', tipoEletronica: '5/6' },
+  { peneira: '11', tipoMesa: '4/5', tipoEletronica: '5/6' },
+  { peneira: '10', tipoMesa: '5/6', tipoEletronica: '6/7' },
+  { peneira: 'Fundo', tipoMesa: 'Resíduo', tipoEletronica: 'Resíduo' },
   { peneira: '-', tipoMesa: '-', tipoEletronica: '-' }
 ];
 

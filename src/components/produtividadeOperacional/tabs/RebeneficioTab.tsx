@@ -22,7 +22,8 @@ import {
   RotateCcw,
   LayoutGrid,
   TableProperties,
-  ArrowLeft
+  ArrowLeft,
+  ListOrdered
 } from 'lucide-react';
 import { GuiaRebeneficio, GuiaStatus } from '../../classificacao/types';
 import { loadStoredGuias, isMockGuia } from '../../classificacao/mockData';
@@ -312,7 +313,7 @@ export const RebeneficioTab: React.FC<RebeneficioTabProps> = ({ onVoltar }) => {
                   SETOR 02 • PROCESSAMENTO
                 </span>
                 <span className="text-[10px] font-bold text-slate-400">
-                  Usinagem e Maquinação
+                  Registro Operacional
                 </span>
               </div>
               <h2 className="text-xl font-black text-slate-900 dark:text-white uppercase tracking-tight mt-0.5">
@@ -422,15 +423,12 @@ export const RebeneficioTab: React.FC<RebeneficioTabProps> = ({ onVoltar }) => {
           />
         </div>
 
-        {/* Abas de Filtros de Status (Pendentes como primeira opção e selecionado por padrão) */}
+        {/* Abas de Filtros Simplificados (Pendentes por padrão, Em execução e Fila Completa) */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
           {[
-            { id: 'Pendente', label: 'Pendentes', count: stats.pendentesCount },
-            { id: 'Fila', label: 'Fila Ativa', count: stats.filaCount },
-            { id: 'Em execução', label: 'Em execução', count: stats.emExecucaoCount },
-            { id: 'Pausado', label: 'Pausadas', count: stats.pausadasCount },
-            { id: 'Concluído', label: 'Concluídas', count: stats.concluidasCount },
-            { id: 'Todos', label: 'Todas', count: stats.total },
+            { id: 'Pendente', label: 'Pendentes na Fila', count: stats.pendentesCount },
+            { id: 'Em execução', label: 'Em Execução', count: stats.emExecucaoCount },
+            { id: 'Fila', label: 'Fila Sequencial Completa', count: stats.filaCount },
           ].map((f) => {
             const isSelected = statusFilter === f.id;
             return (
@@ -438,7 +436,7 @@ export const RebeneficioTab: React.FC<RebeneficioTabProps> = ({ onVoltar }) => {
                 key={f.id}
                 type="button"
                 onClick={() => setStatusFilter(f.id as any)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer flex items-center gap-2 ${
                   isSelected
                     ? 'bg-cyan-600 text-white shadow-xs'
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -465,7 +463,7 @@ export const RebeneficioTab: React.FC<RebeneficioTabProps> = ({ onVoltar }) => {
                 ? 'bg-white dark:bg-slate-900 text-cyan-600 dark:text-cyan-400 shadow-xs'
                 : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'
             }`}
-            title="Visualização em Cards de Chão de Fábrica"
+            title="Visualização em Cards Compactos (Estilo Modo Apresentação)"
           >
             <LayoutGrid size={16} />
           </button>
@@ -485,151 +483,214 @@ export const RebeneficioTab: React.FC<RebeneficioTabProps> = ({ onVoltar }) => {
       </div>
 
       {/* =========================================================================
-          4. LISTA DAS GUIAS DA FILA DE REBENEFÍCIO (ORDENADA: #1, #2, #3...)
+          4. GUIA EM EXECUÇÃO NA LINHA (CARD DE DESTAQUE SUPERIOR ESTILO APRESENTAÇÃO)
          ========================================================================= */}
-      {guiasFiltradas.length === 0 ? (
-        <div className="p-12 text-center rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-dashed border-slate-200 dark:border-slate-800">
-          <Layers size={40} className="mx-auto text-slate-300 dark:text-slate-600 mb-3" />
-          <h3 className="text-sm font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-            Nenhuma guia encontrada com o filtro selecionado
-          </h3>
-          <p className="text-xs text-slate-400 mt-1">
-            Alterne o filtro para <strong>Pendentes</strong> ou <strong>Fila Ativa</strong> para conferir as guias da programação.
-          </p>
-        </div>
-      ) : viewMode === 'cards' ? (
-        /* VISÃO 1: CARDS MODERNOS COM POSIÇÃO OFICIAL DA FILA (#1, #2, #3...) */
-        <div className="space-y-3">
-          {guiasFiltradas.map((guia, index) => {
-            const reg = mapaRegistros[guia.id];
-            const temRegistro = !!reg;
-            const statusReg = reg?.statusGeral || 'NAO_INICIADO';
-            const countBags = reg?.producao?.bags?.length || 0;
-            const countParadas = reg?.paradas?.length || 0;
-            const isConcluidoReg = statusReg === 'CONCLUIDO';
-            const isRfa = !!(guia.certificado && /rfa|rainforest/i.test(guia.certificado));
+      {guiasAtivas.some(g => normalizarStatus(g.status) === 'Em execução') && (statusFilter === 'Pendente' || statusFilter === 'Fila' || statusFilter === 'Em execução') && (
+        (() => {
+          const guiaExec = guiasAtivas.find(g => normalizarStatus(g.status) === 'Em execução');
+          if (!guiaExec) return null;
+          const regExec = mapaRegistros[guiaExec.id];
+          const isLimparLinha = Boolean(guiaExec.necessarioLimparLinha);
+          const isRfa = !!(guiaExec.certificado && /rfa|rainforest/i.test(guiaExec.certificado));
 
-            // Posição oficial na esteira ativa da fila (1, 2, 3...) igual na Fila de Rebenefício
-            const isAtiva = guia.status === 'Em execução' || guia.status === 'Pendente' || guia.status === 'Pausado';
-            const posAtivaIndex = guiasAtivas.findIndex(g => g.id === guia.id);
-            const posNumero = posAtivaIndex !== -1 ? posAtivaIndex + 1 : (isAtiva ? (index + 1) : null);
+          return (
+            <div 
+              key={`exec-${guiaExec.id}`}
+              className={`rounded-2xl p-4 sm:p-5 shadow-xl relative overflow-hidden transition-all ${
+                isLimparLinha
+                  ? 'bg-gradient-to-r from-slate-900 via-rose-950/40 to-slate-900 border-2 border-rose-500 shadow-rose-500/20'
+                  : 'bg-gradient-to-r from-slate-900 via-emerald-950/30 to-slate-900 border-2 border-emerald-500/80 shadow-emerald-500/20'
+              } text-white space-y-3`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="px-2.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400 font-bold uppercase tracking-wider border border-emerald-500/40 flex items-center gap-1.5 text-xs font-mono">
+                    <span className="relative flex h-2 w-2">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                    </span>
+                    EM EXECUÇÃO NA MÁQUINA
+                  </span>
 
-            return (
-              <div 
-                key={guia.id}
-                className="p-4 sm:p-5 rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 hover:border-cyan-500/40 shadow-sm transition-all hover:shadow-md flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4"
-              >
-                {/* Identificação e Posição na Sequência Oficial da Fila */}
-                <div className="flex items-start gap-3.5 w-full lg:w-auto">
-                  {/* Posição na Fila (#1, #2, #3...) */}
-                  <div className="w-12 h-12 rounded-xl bg-cyan-500/10 border border-cyan-500/25 flex flex-col items-center justify-center text-cyan-600 dark:text-cyan-400 shrink-0 font-mono shadow-inner">
-                    <span className="text-[9px] uppercase font-bold text-slate-400">POS</span>
-                    <span className="text-lg font-black leading-tight">{posNumero ? `#${posNumero}` : '—'}</span>
-                  </div>
+                  <span className="px-2.5 py-0.5 rounded-md bg-amber-500/20 text-amber-400 border border-amber-500/40 text-xs font-mono font-black">
+                    POSIÇÃO #{guiaExec.ordem || 1}
+                  </span>
 
-                  <div className="space-y-1 w-full">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {/* Número da Guia */}
-                      <span className="text-xs font-mono font-black text-cyan-600 dark:text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded border border-cyan-500/20">
-                        {guia.numeroGuia}
-                      </span>
+                  {isRfa && (
+                    <span className="px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 text-xs font-bold font-mono flex items-center gap-1">
+                      <ShieldCheck size={12} /> RFA
+                    </span>
+                  )}
 
-                      {/* Status da Fila */}
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded font-mono ${
-                        guia.status === 'Em execução' ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30' :
-                        guia.status === 'Pendente' ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30' :
-                        guia.status === 'Pausado' ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30' :
-                        guia.status === 'Concluído' ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30' :
-                        'bg-slate-500/15 text-slate-600 dark:text-slate-400 border border-slate-500/30'
-                      }`}>
-                        Fila: {guia.status}
-                      </span>
-
-                      {/* Certificação RFA */}
-                      {isRfa && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-1 font-mono">
-                          <ShieldCheck size={11} /> RFA
-                        </span>
-                      )}
-
-                      {/* Limpeza de Linha Obrigatória */}
-                      {guia.necessarioLimparLinha && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 flex items-center gap-1">
-                          <AlertCircle size={11} /> Limpeza de Linha
-                        </span>
-                      )}
-
-                      {/* Status do Registro Operacional de Chão de Fábrica */}
-                      <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded font-mono ${
-                        statusReg === 'CONCLUIDO' ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30' :
-                        statusReg === 'FECHADO_DIARIO' ? 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30' :
-                        statusReg === 'EM_ANDAMENTO' ? 'bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30' :
-                        'bg-slate-100 dark:bg-slate-800 text-slate-400 border border-slate-200 dark:border-slate-700'
-                      }`}>
-                        Registro: {
-                          statusReg === 'CONCLUIDO' ? 'Concluído' :
-                          statusReg === 'FECHADO_DIARIO' ? 'Fechamento Diário Ativo' :
-                          statusReg === 'EM_ANDAMENTO' ? 'Em Andamento' : 'Não Iniciado'
-                        }
-                      </span>
-                    </div>
-
-                    {/* Nome do Cliente Padronizado com o Cadastro Oficial */}
-                    <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white uppercase tracking-tight">
-                      {guia.depositante}
-                    </h3>
-
-                    <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 font-mono">
-                      <span>Volume Programado: <strong className="text-slate-800 dark:text-slate-200">{Number(guia.quantidadeSacas).toLocaleString('pt-BR')} sacas</strong></span>
-                      {guia.certificado && <span>Certificação: <strong className="text-slate-700 dark:text-slate-300">{guia.certificado}</strong></span>}
-                      {guia.dataEnvio && <span>Envio: <strong className="text-slate-600 dark:text-slate-400">{formatarDataBr(guia.dataEnvio, guia.numeroGuia)}</strong></span>}
-                      {guia.observacoes && (
-                        <span className="text-slate-400 italic truncate max-w-sm font-sans" title={guia.observacoes}>
-                          "{guia.observacoes}"
-                        </span>
-                      )}
-                    </div>
-                  </div>
+                  {isLimparLinha && (
+                    <span className="px-2.5 py-0.5 rounded-md bg-rose-500/30 text-rose-300 text-xs font-bold border border-rose-500 animate-pulse flex items-center gap-1">
+                      ⚠ NECESSÁRIO LIMPAR A LINHA
+                    </span>
+                  )}
                 </div>
 
-                {/* Resumo dos Apontamentos e Botão de Ação */}
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto lg:shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100 dark:border-slate-800">
-                  {temRegistro && (
-                    <div className="flex items-center gap-3 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 text-xs font-mono">
-                      <div>
-                        <span className="text-[10px] text-slate-400 block">Bags</span>
-                        <strong className="text-cyan-600 dark:text-cyan-400">{countBags} un</strong>
-                      </div>
-                      <div className="w-px h-6 bg-slate-200 dark:bg-slate-800" />
-                      <div>
-                        <span className="text-[10px] text-slate-400 block">Paradas</span>
-                        <strong className="text-amber-600 dark:text-amber-400">{countParadas}</strong>
-                      </div>
-                    </div>
+                <span className="text-xs font-mono text-slate-400">
+                  Lote ativo na esteira
+                </span>
+              </div>
+
+              <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-baseline gap-3">
+                    <span className="text-2xl sm:text-3xl font-black text-white font-mono tracking-tight">
+                      {guiaExec.numeroGuia}
+                    </span>
+                    <span className="text-xs uppercase font-bold text-slate-400">
+                      Volume: <strong className="text-emerald-400 font-mono text-base">{Number(guiaExec.quantidadeSacas).toLocaleString('pt-BR')} scs</strong>
+                    </span>
+                  </div>
+                  <h3 className="text-lg font-black text-amber-400 uppercase tracking-wide">
+                    {guiaExec.depositante}
+                  </h3>
+                </div>
+
+                <div className="flex items-center gap-3 w-full lg:w-auto justify-end">
+                  {regExec && (
+                    <span className="text-xs font-mono text-slate-400 bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-700">
+                      Bags: <strong className="text-cyan-400">{regExec.producao?.bags?.length || 0} un</strong> • Paradas: <strong className="text-amber-400">{regExec.paradas?.length || 0}</strong>
+                    </span>
                   )}
 
                   <button
                     type="button"
-                    onClick={() => handleSelecionarGuia(guia)}
-                    className={`flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer shadow-md active:scale-95 ${
-                      isConcluidoReg
-                        ? 'bg-slate-800 hover:bg-slate-700 text-white dark:bg-slate-700 dark:hover:bg-slate-600'
-                        : temRegistro
-                        ? 'bg-cyan-600 hover:bg-cyan-500 text-white'
-                        : 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                    }`}
+                    onClick={() => handleSelecionarGuia(guiaExec)}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider transition-all cursor-pointer shadow-md active:scale-95 shrink-0"
                   >
                     <PlayCircle size={16} />
-                    <span>
-                      {isConcluidoReg ? 'Ver Registros' : temRegistro ? 'Continuar Registros' : 'Iniciar Registros'}
-                    </span>
+                    <span>Acessar Registro Operacional →</span>
                   </button>
                 </div>
               </div>
-            );
-          })}
+            </div>
+          );
+        })()
+      )}
+
+      {/* =========================================================================
+          5. SEQUÊNCIA PROGRAMADA DA FILA (CARDS COMPACTOS ESTILO APRESENTAÇÃO)
+         ========================================================================= */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 font-mono flex items-center gap-2">
+            <ListOrdered size={16} className="text-amber-500" />
+            <span>SEQUÊNCIA PROGRAMADA DA FILA — {guiasFiltradas.length} GUIAS</span>
+          </h3>
         </div>
-      ) : (
+
+        {guiasFiltradas.length === 0 ? (
+          <div className="p-12 text-center rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-dashed border-slate-200 dark:border-slate-800">
+            <Layers size={40} className="mx-auto text-slate-300 dark:text-slate-600 mb-3" />
+            <h3 className="text-sm font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+              Nenhuma guia encontrada com o filtro selecionado
+            </h3>
+            <p className="text-xs text-slate-400 mt-1">
+              Alterne o filtro para <strong>Pendentes na Fila</strong> para conferir as guias da programação.
+            </p>
+          </div>
+        ) : viewMode === 'cards' ? (
+          /* VISÃO 1: CARDS COMPACTOS INSPIRADOS NO MODO APRESENTAÇÃO */
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {guiasFiltradas.map((guia, index) => {
+              const reg = mapaRegistros[guia.id];
+              const temRegistro = !!reg;
+              const statusReg = reg?.statusGeral || 'NAO_INICIADO';
+              const isExec = guia.status === 'Em execução';
+              const isPausado = guia.status === 'Pausado';
+              const isRfa = !!(guia.certificado && /rfa|rainforest/i.test(guia.certificado));
+
+              const posAtivaIndex = guiasAtivas.findIndex(g => g.id === guia.id);
+              const posNumero = posAtivaIndex !== -1 ? posAtivaIndex + 1 : (index + 1);
+
+              return (
+                <div 
+                  key={guia.id}
+                  onClick={() => handleSelecionarGuia(guia)}
+                  className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between space-y-3 hover:shadow-md active:scale-[0.99] ${
+                    isExec
+                      ? 'bg-gradient-to-br from-emerald-500/10 via-white dark:via-slate-900 to-emerald-500/5 border-emerald-500/50 hover:border-emerald-500'
+                      : isPausado
+                      ? 'bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 opacity-75'
+                      : 'bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-slate-200/80 dark:border-slate-800/80 hover:border-cyan-500/40'
+                  }`}
+                >
+                  {/* Linha 1: Posição, Guia e Sacas */}
+                  <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2">
+                    <div className="flex items-center gap-2">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-black font-mono uppercase tracking-wider ${
+                        isExec
+                          ? 'bg-emerald-500 text-white'
+                          : 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border border-cyan-500/25'
+                      }`}>
+                        POS #{posNumero}
+                      </span>
+                      <span className="text-xs font-black font-mono text-slate-900 dark:text-white">
+                        {guia.numeroGuia}
+                      </span>
+                    </div>
+
+                    <div className="text-xs font-mono font-black text-cyan-600 dark:text-cyan-400">
+                      {Number(guia.quantidadeSacas).toLocaleString('pt-BR')} scs
+                    </div>
+                  </div>
+
+                  {/* Linha 2: Cliente em Dourado/Âmbar (Padrão de Apresentação) */}
+                  <div>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block font-mono">
+                      Cliente / Depositante
+                    </span>
+                    <h4 className="text-sm font-black text-amber-500 dark:text-amber-400 uppercase tracking-tight truncate mt-0.5" title={guia.depositante}>
+                      {guia.depositante}
+                    </h4>
+                  </div>
+
+                  {/* Linha 3: Badges e Status do Registro */}
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[10px] font-mono">
+                    {isRfa && (
+                      <span className="px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-bold">
+                        RFA
+                      </span>
+                    )}
+
+                    {guia.necessarioLimparLinha && (
+                      <span className="px-1.5 py-0.2 rounded bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 font-bold">
+                        Limpeza Linha
+                      </span>
+                    )}
+
+                    <span className={`px-2 py-0.5 rounded font-bold uppercase ml-auto ${
+                      statusReg === 'CONCLUIDO' ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' :
+                      statusReg === 'FECHADO_DIARIO' ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400' :
+                      statusReg === 'EM_ANDAMENTO' ? 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400' :
+                      'bg-slate-100 dark:bg-slate-800 text-slate-400'
+                    }`}>
+                      {statusReg === 'CONCLUIDO' ? 'Concluído' :
+                       statusReg === 'FECHADO_DIARIO' ? 'Fechado no Dia' :
+                       statusReg === 'EM_ANDAMENTO' ? 'Em Andamento' : 'Não Iniciado'}
+                    </span>
+                  </div>
+
+                  {/* Botão de Abrir */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleSelecionarGuia(guia);
+                    }}
+                    className="w-full py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer shadow-xs active:scale-95 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5"
+                  >
+                    <PlayCircle size={14} className="text-cyan-500" />
+                    <span>Abrir Registro Operacional</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
         /* VISÃO 2: TABELA OFICIAL IDÊNTICA À FILA DE REBENEFÍCIO */
         <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-md overflow-hidden">
           <div className="overflow-x-auto">
@@ -762,6 +823,7 @@ export const RebeneficioTab: React.FC<RebeneficioTabProps> = ({ onVoltar }) => {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };

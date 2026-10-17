@@ -424,8 +424,8 @@ export const GuiaRegistroWorkspace: React.FC<GuiaRegistroWorkspaceProps> = ({
       icon: ShieldCheck,
       badge: countLiberacao > 0 ? `${countLiberacao}` : undefined,
       status: countLiberacao > 0 ? 'CONCLUIDA' : (isAberturaLiberada ? 'EM_ANDAMENTO' : 'NAO_INICIADA'),
-      isLocked: !isAberturaLiberada,
-      lockMessage: 'A aba "Liberação de Linha" será desbloqueada assim que a Abertura da Guia for preenchida e liberada.'
+      isLocked: false,
+      lockMessage: ''
     },
     {
       id: 'pre_limpeza',
@@ -433,10 +433,8 @@ export const GuiaRegistroWorkspace: React.FC<GuiaRegistroWorkspaceProps> = ({
       icon: Filter,
       badge: countPreLimpeza > 0 ? `${countPreLimpeza}` : undefined,
       status: countPreLimpeza > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA',
-      isLocked: !isLinhaLiberada,
-      lockMessage: !isAberturaLiberada 
-        ? 'Aba bloqueada: preencha e libere a Abertura da Guia primeiro.'
-        : 'Aba bloqueada: registre a inspeção na aba "Liberação de Linha" para desbloquear os demais formulários.'
+      isLocked: false,
+      lockMessage: ''
     },
     {
       id: 'classificador',
@@ -444,10 +442,8 @@ export const GuiaRegistroWorkspace: React.FC<GuiaRegistroWorkspaceProps> = ({
       icon: Sliders,
       badge: countClassificador > 0 ? `${countClassificador}` : undefined,
       status: countClassificador > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA',
-      isLocked: !isLinhaLiberada,
-      lockMessage: !isAberturaLiberada 
-        ? 'Aba bloqueada: preencha e libere a Abertura da Guia primeiro.'
-        : 'Aba bloqueada: registre a inspeção na aba "Liberação de Linha" para desbloquear os demais formulários.'
+      isLocked: false,
+      lockMessage: ''
     },
     {
       id: 'mesa_densimetrica',
@@ -455,10 +451,8 @@ export const GuiaRegistroWorkspace: React.FC<GuiaRegistroWorkspaceProps> = ({
       icon: Activity,
       badge: countMesa > 0 ? `${countMesa}` : undefined,
       status: countMesa > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA',
-      isLocked: !isLinhaLiberada,
-      lockMessage: !isAberturaLiberada 
-        ? 'Aba bloqueada: preencha e libere a Abertura da Guia primeiro.'
-        : 'Aba bloqueada: registre a inspeção na aba "Liberação de Linha" para desbloquear os demais formulários.'
+      isLocked: false,
+      lockMessage: ''
     },
     {
       id: 'selecionadoras',
@@ -466,10 +460,8 @@ export const GuiaRegistroWorkspace: React.FC<GuiaRegistroWorkspaceProps> = ({
       icon: Eye,
       badge: countSelecionadoras > 0 ? `${countSelecionadoras}` : undefined,
       status: countSelecionadoras > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA',
-      isLocked: !isLinhaLiberada,
-      lockMessage: !isAberturaLiberada 
-        ? 'Aba bloqueada: preencha e libere a Abertura da Guia primeiro.'
-        : 'Aba bloqueada: registre a inspeção na aba "Liberação de Linha" para desbloquear os demais formulários.'
+      isLocked: false,
+      lockMessage: ''
     },
     {
       id: 'producao',
@@ -477,10 +469,8 @@ export const GuiaRegistroWorkspace: React.FC<GuiaRegistroWorkspaceProps> = ({
       icon: Package,
       badge: countBags > 0 ? `${countBags} bags` : undefined,
       status: countBags > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA',
-      isLocked: !isLinhaLiberada,
-      lockMessage: !isAberturaLiberada 
-        ? 'Aba bloqueada: preencha e libere a Abertura da Guia primeiro.'
-        : 'Aba bloqueada: registre a inspeção na aba "Liberação de Linha" para desbloquear os demais formulários.'
+      isLocked: false,
+      lockMessage: ''
     },
     {
       id: 'paradas',
@@ -488,20 +478,16 @@ export const GuiaRegistroWorkspace: React.FC<GuiaRegistroWorkspaceProps> = ({
       icon: Clock,
       badge: countParadas > 0 ? `${countParadas}` : undefined,
       status: countParadas > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA',
-      isLocked: !isLinhaLiberada,
-      lockMessage: !isAberturaLiberada 
-        ? 'Aba bloqueada: preencha e libere a Abertura da Guia primeiro.'
-        : 'Aba bloqueada: registre a inspeção na aba "Liberação de Linha" para desbloquear os demais formulários.'
+      isLocked: false,
+      lockMessage: ''
     },
     {
       id: 'produtividade_perdas',
       label: 'Produtividade e Perdas',
       icon: TrendingUp,
       status: countBags > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA',
-      isLocked: !isLinhaLiberada,
-      lockMessage: !isAberturaLiberada 
-        ? 'Aba bloqueada: preencha e libere a Abertura da Guia primeiro.'
-        : 'Aba bloqueada: registre a inspeção na aba "Liberação de Linha" para desbloquear os demais formulários.'
+      isLocked: false,
+      lockMessage: ''
     },
     {
       id: 'fechamento',
@@ -509,10 +495,8 @@ export const GuiaRegistroWorkspace: React.FC<GuiaRegistroWorkspaceProps> = ({
       icon: CalendarCheck,
       badge: isConcluido ? 'Finalizado' : (countFechamentos > 0 ? `${countFechamentos} diário(s)` : undefined),
       status: isConcluido ? 'CONCLUIDA' : (countFechamentos > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA'),
-      isLocked: !isLinhaLiberada,
-      lockMessage: !isAberturaLiberada 
-        ? 'Aba bloqueada: preencha e libere a Abertura da Guia primeiro.'
-        : 'Aba bloqueada: registre a inspeção na aba "Liberação de Linha" para desbloquear os demais formulários.'
+      isLocked: false,
+      lockMessage: ''
     }
   ];
 
