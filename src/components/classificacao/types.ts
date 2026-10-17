@@ -7,6 +7,7 @@ export interface GuiaRebeneficio {
   depositante: string;          // Col. B
   numeroGuia: string;           // Col. C
   certificado?: string;         // Certificado (UTZ, Rainforest, Fairtrade, Orgânico, etc.)
+  aspecto?: string;             // Flag/Padrão de aspecto de qualidade do café ('Peliculado', 'Barrento', 'Bom', 'Regular', 'Rendido', etc.)
   quantidadeSacas: number;      // Col. E
   dataEnvio: string;            // Col. F (YYYY-MM-DD)
   dataInicioProcessamento?: string; // Col. G (YYYY-MM-DD)

@@ -23,6 +23,7 @@ import {
   FileDown
 } from 'lucide-react';
 import { GuiaRebeneficio } from '../../classificacao/types';
+import { obterAspectoBadgeStyle } from '../../classificacao/calculations';
 import { 
   RegistroOperacionalGuia, 
   SubTabDocumentacao, 
@@ -577,6 +578,20 @@ export const GuiaRegistroWorkspace: React.FC<GuiaRegistroWorkspaceProps> = ({
               <ShieldCheck size={15} className={(registro.certificacaoRfa || registro.abertura.certificadoRfaConfirmado) ? 'text-emerald-500' : 'text-slate-400'} />
               <span>{(registro.certificacaoRfa || registro.abertura.certificadoRfaConfirmado) ? 'RFA CERTIFICADO' : 'CONVENCIONAL (NÃO RFA)'}</span>
             </span>
+
+            {/* Aspecto do Café (Qualidade e Padrão) */}
+            {guia.aspecto && (
+              <span className={`px-3 py-1.5 rounded-xl text-xs font-mono font-black uppercase tracking-wider border flex items-center gap-1.5 shadow-xs ${
+                obterAspectoBadgeStyle(guia.aspecto)?.bg || 'bg-slate-100 dark:bg-slate-800'
+              } ${
+                obterAspectoBadgeStyle(guia.aspecto)?.text || 'text-slate-600 dark:text-slate-300'
+              } ${
+                obterAspectoBadgeStyle(guia.aspecto)?.border || 'border-slate-200 dark:border-slate-700'
+              }`}>
+                <Filter size={15} className="text-amber-500" />
+                <span>ASPECTO: {guia.aspecto}</span>
+              </span>
+            )}
 
             {/* Etapa Operacional Ativa */}
             <span className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 shadow-xs ${

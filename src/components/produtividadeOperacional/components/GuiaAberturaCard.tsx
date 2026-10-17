@@ -330,6 +330,9 @@ export const GuiaAberturaCard: React.FC<GuiaAberturaCardProps> = ({
 
         <div className="text-[11px] text-slate-400 flex flex-wrap items-center justify-between border-t border-slate-100 dark:border-slate-800/80 pt-2.5 gap-2 font-mono">
           <span>Responsável pelo Registro: <strong className="text-slate-700 dark:text-slate-300">{formData.usuarioAbertura}</strong></span>
+          {guia.aspecto && (
+            <span>Padrão de Aspecto: <strong className="text-amber-500 dark:text-amber-400 font-bold">{guia.aspecto}</strong></span>
+          )}
           <span>Abertura da Guia: <strong className="text-slate-700 dark:text-slate-300">{new Date(formData.dataHoraAbertura).toLocaleDateString('pt-BR')}</strong></span>
         </div>
       </div>

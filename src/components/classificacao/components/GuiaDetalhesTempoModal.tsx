@@ -1,6 +1,6 @@
 import React from 'react';
 import { GuiaRebeneficio, FilaLog } from '../types';
-import { formatarDataBr, formatarDataHoraBR, normalizarDataParaIso } from '../calculations';
+import { formatarDataBr, formatarDataHoraBR, normalizarDataParaIso, obterAspectoBadgeStyle } from '../calculations';
 import { 
   X, 
   Clock, 
@@ -342,7 +342,7 @@ export const GuiaDetalhesTempoModal: React.FC<GuiaDetalhesTempoModalProps> = ({
           </div>
 
           {/* 3. Metadados Gerais da Guia */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs">
             <div className="p-2.5 rounded-xl bg-slate-100/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/50">
               <span className="text-[10px] text-slate-400 block font-medium">Data Envio</span>
               <strong className="font-mono text-slate-800 dark:text-slate-200">
@@ -355,6 +355,21 @@ export const GuiaDetalhesTempoModal: React.FC<GuiaDetalhesTempoModalProps> = ({
               <strong className="text-slate-800 dark:text-slate-200">
                 {guia.certificado || 'Padrão'}
               </strong>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-slate-100/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/50">
+              <span className="text-[10px] text-slate-400 block font-medium">Aspecto (Qualidade)</span>
+              {(() => {
+                const estilo = obterAspectoBadgeStyle(guia.aspecto);
+                if (estilo) {
+                  return (
+                    <span className={`inline-block px-2 py-0.5 rounded text-[11px] font-black border mt-0.5 ${estilo.bg} ${estilo.text} ${estilo.border}`}>
+                      {guia.aspecto}
+                    </span>
+                  );
+                }
+                return <span className="text-slate-400 italic font-medium">Não informado</span>;
+              })()}
             </div>
 
             <div className="p-2.5 rounded-xl bg-slate-100/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/50">

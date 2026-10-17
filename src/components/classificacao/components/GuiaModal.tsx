@@ -23,6 +23,7 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
     depositante: '',
     numeroGuia: '',
     certificado: '',
+    aspecto: '',
     quantidadeSacas: 0,
     dataEnvio: getHojeStr(),
     dataInicioProcessamento: '',
@@ -41,6 +42,7 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
         depositante: editingGuia.depositante || '',
         numeroGuia: editingGuia.numeroGuia || '',
         certificado: editingGuia.certificado || '',
+        aspecto: editingGuia.aspecto || '',
         quantidadeSacas: editingGuia.quantidadeSacas || 0,
         dataEnvio: normalizarDataParaIso(editingGuia.dataEnvio, editingGuia.numeroGuia) || editingGuia.dataEnvio || getHojeStr(),
         dataInicioProcessamento: normalizarDataParaIso(editingGuia.dataInicioProcessamento, editingGuia.numeroGuia) || editingGuia.dataInicioProcessamento || '',
@@ -56,6 +58,7 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
         depositante: '',
         numeroGuia: '',
         certificado: '',
+        aspecto: '',
         quantidadeSacas: 0,
         dataEnvio: getHojeStr(),
         dataInicioProcessamento: '',
@@ -284,6 +287,56 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
                 <option value="4C Association" />
                 <option value="Certifica Minas" />
                 <option value="Convencional" />
+              </datalist>
+            </div>
+
+            {/* Aspecto do Café (Qualidade e Chão de Fábrica) */}
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Aspecto do Café (Qualidade)
+                </label>
+                <div className="flex items-center gap-1 text-[10px]">
+                  <span className="text-slate-400">Padrão:</span>
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, aspecto: 'Bom' })}
+                    className="px-1.5 py-0.2 rounded bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-500/30 transition-colors cursor-pointer"
+                  >
+                    Bom
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, aspecto: 'Peliculado' })}
+                    className="px-1.5 py-0.2 rounded bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 font-bold border border-amber-500/30 transition-colors cursor-pointer"
+                  >
+                    Peliculado
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, aspecto: 'Barrento' })}
+                    className="px-1.5 py-0.2 rounded bg-orange-500/10 hover:bg-orange-500/20 text-orange-700 dark:text-orange-400 font-bold border border-orange-500/30 transition-colors cursor-pointer"
+                  >
+                    Barrento
+                  </button>
+                </div>
+              </div>
+              <input
+                type="text"
+                list="modal-aspectos-list"
+                value={formData.aspecto || ''}
+                onChange={e => setFormData({ ...formData, aspecto: e.target.value })}
+                placeholder="Ex: Peliculado, Barrento, Bom, Regular..."
+                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none"
+              />
+              <datalist id="modal-aspectos-list">
+                <option value="Bom" />
+                <option value="Peliculado" />
+                <option value="Barrento" />
+                <option value="Regular" />
+                <option value="Rendido" />
+                <option value="Verde" />
+                <option value="Chocho" />
               </datalist>
             </div>
 

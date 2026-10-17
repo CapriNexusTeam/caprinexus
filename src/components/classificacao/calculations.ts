@@ -1293,3 +1293,95 @@ export function calcularResumoSemanalCliente(
   };
 }
 
+/**
+ * Opções homologadas de Aspecto do Café para Qualidade e Operação
+ */
+export const OPCOES_ASPECTO_PADRAO = [
+  'Bom',
+  'Peliculado',
+  'Barrento',
+  'Regular',
+  'Rendido',
+  'Verde',
+  'Chocho'
+] as const;
+
+/**
+ * Retorna as classes Tailwind para identificação visual e rápida do aspecto do café
+ */
+export function obterAspectoBadgeStyle(aspecto?: string) {
+  if (!aspecto || !aspecto.trim()) return null;
+  const lower = aspecto.trim().toLowerCase();
+  if (lower.includes('bom') || lower.includes('ótimo') || lower.includes('otimo')) {
+    return {
+      bg: 'bg-emerald-500/15 dark:bg-emerald-950/60',
+      text: 'text-emerald-700 dark:text-emerald-400',
+      border: 'border-emerald-500/30 dark:border-emerald-500/50',
+      dot: 'bg-emerald-500',
+      label: aspecto
+    };
+  }
+  if (lower.includes('pelicul')) {
+    return {
+      bg: 'bg-amber-500/15 dark:bg-amber-950/60',
+      text: 'text-amber-700 dark:text-amber-400',
+      border: 'border-amber-500/30 dark:border-amber-500/50',
+      dot: 'bg-amber-500',
+      label: aspecto
+    };
+  }
+  if (lower.includes('barrent')) {
+    return {
+      bg: 'bg-orange-500/15 dark:bg-orange-950/60',
+      text: 'text-orange-700 dark:text-orange-400',
+      border: 'border-orange-500/30 dark:border-orange-500/50',
+      dot: 'bg-orange-500',
+      label: aspecto
+    };
+  }
+  if (lower.includes('regular')) {
+    return {
+      bg: 'bg-sky-500/15 dark:bg-sky-950/60',
+      text: 'text-sky-700 dark:text-sky-400',
+      border: 'border-sky-500/30 dark:border-sky-500/50',
+      dot: 'bg-sky-500',
+      label: aspecto
+    };
+  }
+  if (lower.includes('rendid')) {
+    return {
+      bg: 'bg-purple-500/15 dark:bg-purple-950/60',
+      text: 'text-purple-700 dark:text-purple-400',
+      border: 'border-purple-500/30 dark:border-purple-500/50',
+      dot: 'bg-purple-500',
+      label: aspecto
+    };
+  }
+  if (lower.includes('verd')) {
+    return {
+      bg: 'bg-teal-500/15 dark:bg-teal-950/60',
+      text: 'text-teal-700 dark:text-teal-400',
+      border: 'border-teal-500/30 dark:border-teal-500/50',
+      dot: 'bg-teal-500',
+      label: aspecto
+    };
+  }
+  if (lower.includes('choch')) {
+    return {
+      bg: 'bg-rose-500/15 dark:bg-rose-950/60',
+      text: 'text-rose-700 dark:text-rose-400',
+      border: 'border-rose-500/30 dark:border-rose-500/50',
+      dot: 'bg-rose-500',
+      label: aspecto
+    };
+  }
+  return {
+    bg: 'bg-slate-100 dark:bg-slate-800',
+    text: 'text-slate-700 dark:text-slate-300',
+    border: 'border-slate-300 dark:border-slate-700',
+    dot: 'bg-slate-400',
+    label: aspecto
+  };
+}
+
+

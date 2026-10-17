@@ -523,6 +523,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
           status: gNova.status || guiaExistente.status,
           observacoes: gNova.observacoes !== undefined ? gNova.observacoes : guiaExistente.observacoes,
           necessarioLimparLinha: gNova.necessarioLimparLinha !== undefined ? gNova.necessarioLimparLinha : guiaExistente.necessarioLimparLinha,
+          aspecto: gNova.aspecto !== undefined ? gNova.aspecto : guiaExistente.aspecto,
           atualizadoEm: new Date().toISOString()
         };
         mapaGuias.set(numLimpo, mesclada);

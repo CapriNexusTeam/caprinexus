@@ -31,7 +31,8 @@ import {
   normalizarNomeCliente, 
   normalizarDataParaIso, 
   formatarDataBr, 
-  obterTimeConclusaoGuia 
+  obterTimeConclusaoGuia,
+  obterAspectoBadgeStyle 
 } from '../../classificacao/calculations';
 import { useFirestoreCollection } from '../../../hooks/useFirestoreCollection';
 import { useAuth } from '../../../context/AuthContext';
@@ -527,6 +528,18 @@ export const RebeneficioTab: React.FC<RebeneficioTabProps> = ({ onVoltar }) => {
                       ⚠ NECESSÁRIO LIMPAR A LINHA
                     </span>
                   )}
+
+                  {guiaExec.aspecto && (
+                    <span className={`px-2 py-0.5 rounded-md text-xs font-bold font-mono border ${
+                      obterAspectoBadgeStyle(guiaExec.aspecto)?.bg || 'bg-slate-800'
+                    } ${
+                      obterAspectoBadgeStyle(guiaExec.aspecto)?.text || 'text-slate-200'
+                    } ${
+                      obterAspectoBadgeStyle(guiaExec.aspecto)?.border || 'border-slate-700'
+                    }`}>
+                      ASPECTO: {guiaExec.aspecto}
+                    </span>
+                  )}
                 </div>
 
                 <span className="text-xs font-mono text-slate-400">
@@ -662,6 +675,18 @@ export const RebeneficioTab: React.FC<RebeneficioTabProps> = ({ onVoltar }) => {
                       </span>
                     )}
 
+                    {guia.aspecto && (
+                      <span className={`px-1.5 py-0.2 rounded font-bold border ${
+                        obterAspectoBadgeStyle(guia.aspecto)?.bg || 'bg-slate-800'
+                      } ${
+                        obterAspectoBadgeStyle(guia.aspecto)?.text || 'text-slate-200'
+                      } ${
+                        obterAspectoBadgeStyle(guia.aspecto)?.border || 'border-slate-700'
+                      }`}>
+                        {guia.aspecto}
+                      </span>
+                    )}
+
                     <span className={`px-2 py-0.5 rounded font-bold uppercase ml-auto ${
                       statusReg === 'CONCLUIDO' ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' :
                       statusReg === 'FECHADO_DIARIO' ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400' :
@@ -701,6 +726,7 @@ export const RebeneficioTab: React.FC<RebeneficioTabProps> = ({ onVoltar }) => {
                   <th className="py-3 px-4">Depositante / Cliente</th>
                   <th className="py-3 px-3 text-center">Nº Guia</th>
                   <th className="py-3 px-3 text-center">Certificado</th>
+                  <th className="py-3 px-3 text-center">Aspecto</th>
                   <th className="py-3 px-3 text-right">Volume (Sacas)</th>
                   <th className="py-3 px-3 text-center">Data Envio</th>
                   <th className="py-3 px-3 text-center">Status Fila</th>
@@ -756,6 +782,21 @@ export const RebeneficioTab: React.FC<RebeneficioTabProps> = ({ onVoltar }) => {
                         ) : (
                           <span className="text-slate-400">—</span>
                         )}
+                      </td>
+
+                      {/* Aspecto do Café */}
+                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                        {(() => {
+                          const estilo = obterAspectoBadgeStyle(guia.aspecto);
+                          if (estilo) {
+                            return (
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border font-mono ${estilo.bg} ${estilo.text} ${estilo.border}`}>
+                                {guia.aspecto}
+                              </span>
+                            );
+                          }
+                          return <span className="text-slate-400">—</span>;
+                        })()}
                       </td>
 
                       {/* Volume Sacas */}

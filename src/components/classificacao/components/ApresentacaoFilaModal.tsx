@@ -6,7 +6,8 @@ import {
   getHojeStr, 
   somarDias, 
   calcularFilaAtualSacas,
-  calcularMediaProducao30DiasOficial 
+  calcularMediaProducao30DiasOficial,
+  obterAspectoBadgeStyle 
 } from '../calculations';
 import { TalosBrainLogo } from '../../TalosBrainLogo';
 import { 
@@ -740,6 +741,22 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                     </>
                   )}
 
+                  {/* 5. Aspecto do Café (Qualidade) */}
+                  {guiaPrincipalExecucao.aspecto && (
+                    <>
+                      <span className="text-slate-600 font-bold">|</span>
+                      <span className={`inline-block px-2.5 py-0.5 rounded-md text-[11px] sm:text-xs font-black border uppercase tracking-wider shadow-xs ${
+                        obterAspectoBadgeStyle(guiaPrincipalExecucao.aspecto)?.bg || 'bg-slate-800'
+                      } ${
+                        obterAspectoBadgeStyle(guiaPrincipalExecucao.aspecto)?.text || 'text-slate-200'
+                      } ${
+                        obterAspectoBadgeStyle(guiaPrincipalExecucao.aspecto)?.border || 'border-slate-700'
+                      }`}>
+                        ASPECTO: {guiaPrincipalExecucao.aspecto}
+                      </span>
+                    </>
+                  )}
+
                   {isLimparLinhaExecucao && (
                     <>
                       <span className="text-slate-600 font-bold">|</span>
@@ -928,6 +945,18 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                         >
                           {g.numeroGuia}
                         </span>
+
+                        {g.aspecto && (
+                          <span className={`px-1.5 py-0.2 rounded font-mono font-bold text-[9px] sm:text-[10px] uppercase border shrink-0 ${
+                            obterAspectoBadgeStyle(g.aspecto)?.bg || 'bg-slate-800'
+                          } ${
+                            obterAspectoBadgeStyle(g.aspecto)?.text || 'text-slate-200'
+                          } ${
+                            obterAspectoBadgeStyle(g.aspecto)?.border || 'border-slate-700'
+                          }`}>
+                            {g.aspecto}
+                          </span>
+                        )}
                       </div>
 
                       {/* Lado Direito: Volume de Sacas no topo e Status logo abaixo alinhados à direita */}

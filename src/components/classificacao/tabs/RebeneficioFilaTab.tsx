@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx';
 import { GuiaRebeneficio, GuiaStatus, ReorderDetalhe, ProducaoApontamento, FilaLog } from '../types';
 import { GuiaModal } from '../components/GuiaModal';
 import { GuiaDetalhesTempoModal } from '../components/GuiaDetalhesTempoModal';
-import { formatarDataBr, formatarDataHoraBR, formatarTerminoGuia, obterTimeConclusaoGuia, somarDias, getHojeStr, parseExcelDate, calcularMediaProducao30DiasOficial, normalizarDataParaIso, calcularMapaPrevisoesFila } from '../calculations';
+import { formatarDataBr, formatarDataHoraBR, formatarTerminoGuia, obterTimeConclusaoGuia, somarDias, getHojeStr, parseExcelDate, calcularMediaProducao30DiasOficial, normalizarDataParaIso, calcularMapaPrevisoesFila, obterAspectoBadgeStyle, OPCOES_ASPECTO_PADRAO } from '../calculations';
 import { 
   Plus, 
   Search, 
@@ -441,6 +441,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         'Depositante': g.depositante,
         'Número da Guia': g.numeroGuia,
         'Certificado': g.certificado || '',
+        'Aspecto': g.aspecto || '',
         'Quantidade de Sacas': g.quantidadeSacas,
         'Data de Envio': g.dataEnvio,
         'Data Início Processamento': g.dataInicioProcessamento || '',
@@ -456,6 +457,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         { wch: 32 }, // Depositante
         { wch: 18 }, // Número da Guia
         { wch: 22 }, // Certificado
+        { wch: 18 }, // Aspecto
         { wch: 18 }, // Quantidade de Sacas
         { wch: 16 }, // Data de Envio
         { wch: 22 }, // Data Início
@@ -546,6 +548,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         const depositante = row['Depositante'] || row['DEPOSITANTE'] || row['depositante'] || row['Cliente'] || '';
         const numeroGuia = row['Número da Guia'] || row['Numero da Guia'] || row['Nº Guia'] || row['Guia'] || row['GUIA'] || '';
         const rawCertificado = row['Certificado'] || row['CERTIFICADO'] || row['Certificação'] || row['Certificacao'] || '';
+        const rawAspecto = row['Aspecto'] || row['ASPECTO'] || row['Aspecto do Café'] || row['Padrão'] || row['Padrao'] || '';
         const rawSacas = row['Quantidade de Sacas'] || row['Quantidade'] || row['Sacas'] || row['Qtd Sacas'] || row['SACAS'] || 0;
         const rawDataEnvio = row['Data de Envio'] || row['Data Envio'] || row['Envio'] || '';
         const rawDataInicio = row['Data Início processamento'] || row['Data Início'] || row['Data Inicio'] || row['Data Início Processamento'] || '';
@@ -598,6 +601,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
           depositante: String(depositante).trim() || 'Depositante não informado',
           numeroGuia: String(numeroGuia).trim(),
           certificado: certTratado,
+          aspecto: rawAspecto ? String(rawAspecto).trim() : undefined,
           quantidadeSacas: Number(rawSacas) || 0,
           dataEnvio: parsedDataEnvio,
           dataInicioProcessamento: parsedDataInicio,
@@ -909,10 +913,11 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
           <table className="w-full text-left text-xs border-collapse min-w-[1400px] table-fixed">
             <colgroup>
               <col className="w-[100px]" />  {/* Fila */}
-              <col className="w-[210px]" />  {/* Depositante */}
+              <col className="w-[200px]" />  {/* Depositante */}
               <col className="w-[105px]" />  {/* Nº Guia */}
               <col className="w-[100px]" />  {/* Certificado */}
-              <col className="w-[115px]" />  {/* Qtd Sacas */}
+              <col className="w-[125px]" />  {/* Aspecto */}
+              <col className="w-[110px]" />  {/* Qtd Sacas */}
               <col className="w-[105px]" />  {/* Data Envio */}
               <col className="w-[105px]" />  {/* Data Início */}
               <col className="w-[110px]" />  {/* Prev. Término */}
@@ -927,6 +932,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                 <th className="py-3 px-3.5 border-r border-slate-800 truncate">Depositante</th>
                 <th className="py-3 px-2 text-center border-r border-slate-800">Nº Guia</th>
                 <th className="py-3 px-2 text-center border-r border-slate-800">Certificado</th>
+                <th className="py-3 px-2 text-center border-r border-slate-800">Aspecto</th>
                 <th className="py-3 px-3 text-right border-r border-slate-800">Qtd Sacas</th>
                 <th 
                   onClick={() => setSortDataEnvio(prev => prev === 'none' ? 'asc' : prev === 'asc' ? 'desc' : 'none')}
@@ -949,7 +955,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {filteredGuias.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="py-12 text-center text-slate-400">
+                  <td colSpan={13} className="py-12 text-center text-slate-400">
                     <Layers size={36} className="mx-auto mb-2 text-slate-400 dark:text-slate-600" />
                     <p className="font-semibold text-xs text-slate-600 dark:text-slate-400">
                       Nenhuma guia de rebenefício encontrada.
@@ -1125,7 +1131,64 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                         {renderCertificadoBadge(guia.certificado)}
                       </td>
 
-                      {/* 5. Quantidade de Sacas */}
+                      {/* 5. Aspecto do Café (Qualidade e Chão de Fábrica) */}
+                      <td className="py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
+                        {(() => {
+                          const estilo = obterAspectoBadgeStyle(guia.aspecto);
+                          return (
+                            <div className="inline-block relative">
+                              <select
+                                value={guia.aspecto || ''}
+                                onChange={(e) => {
+                                  const novoAspecto = e.target.value;
+                                  onUpdateGuia({
+                                    ...guia,
+                                    aspecto: novoAspecto || undefined
+                                  });
+                                }}
+                                className={`px-2 py-0.5 rounded-md text-[11px] font-bold border cursor-pointer outline-none transition-all shadow-2xs ${
+                                  estilo
+                                    ? `${estilo.bg} ${estilo.text} ${estilo.border}`
+                                    : 'bg-slate-50 dark:bg-slate-800/80 text-slate-400 border-slate-200 dark:border-slate-700 hover:border-slate-400'
+                                }`}
+                                title="Identificação rápida do padrão de aspecto e qualidade do café (clique para alterar)"
+                              >
+                                <option value="" className="bg-white dark:bg-slate-900 text-slate-400 font-normal">
+                                  - Aspecto -
+                                </option>
+                                <option value="Bom" className="bg-white dark:bg-slate-900 text-emerald-600 font-bold">
+                                  Bom
+                                </option>
+                                <option value="Peliculado" className="bg-white dark:bg-slate-900 text-amber-600 font-bold">
+                                  Peliculado
+                                </option>
+                                <option value="Barrento" className="bg-white dark:bg-slate-900 text-orange-600 font-bold">
+                                  Barrento
+                                </option>
+                                <option value="Regular" className="bg-white dark:bg-slate-900 text-sky-600 font-bold">
+                                  Regular
+                                </option>
+                                <option value="Rendido" className="bg-white dark:bg-slate-900 text-purple-600 font-bold">
+                                  Rendido
+                                </option>
+                                <option value="Verde" className="bg-white dark:bg-slate-900 text-teal-600 font-bold">
+                                  Verde
+                                </option>
+                                <option value="Chocho" className="bg-white dark:bg-slate-900 text-rose-600 font-bold">
+                                  Chocho
+                                </option>
+                                {guia.aspecto && !['Bom', 'Peliculado', 'Barrento', 'Regular', 'Rendido', 'Verde', 'Chocho'].includes(guia.aspecto) && (
+                                  <option value={guia.aspecto} className="bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-bold">
+                                    {guia.aspecto}
+                                  </option>
+                                )}
+                              </select>
+                            </div>
+                          );
+                        })()}
+                      </td>
+
+                      {/* 6. Quantidade de Sacas */}
                       <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
                         {Number(guia.quantidadeSacas).toLocaleString('pt-BR')}
                       </td>
