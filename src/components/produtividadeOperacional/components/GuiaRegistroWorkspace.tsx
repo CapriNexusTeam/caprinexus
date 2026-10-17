@@ -18,7 +18,8 @@ import {
   AlertCircle, 
   User, 
   Scale, 
-  Layers 
+  Layers,
+  Lock
 } from 'lucide-react';
 import { GuiaRebeneficio } from '../../classificacao/types';
 import { 
@@ -391,86 +392,146 @@ export const GuiaRegistroWorkspace: React.FC<GuiaRegistroWorkspaceProps> = ({
   const countParadas = registro.paradas?.length || 0;
   const countFechamentos = registro.fechamentosDiarios?.length || 0;
 
-  // Lista de Abas do Chão de Fábrica
-  const subTabsConfig: { id: SubTabDocumentacao; label: string; icon: React.ElementType; badge?: string | number; status: 'NAO_INICIADA' | 'EM_ANDAMENTO' | 'CONCLUIDA' }[] = [
+  // Estados de liberação sequencial de etapas (Regra de Negócio: Abertura -> Liberação de Linha -> Demais Abas)
+  const isAberturaLiberada = registro.abertura.statusAbertura === 'LIBERADO';
+  const isLinhaLiberada = isAberturaLiberada && countLiberacao > 0;
+  const [lockedNotice, setLockedNotice] = useState<string | null>(null);
+
+  // Lista de Abas do Chão de Fábrica com Bloqueio Sequencial
+  const subTabsConfig: { 
+    id: SubTabDocumentacao; 
+    label: string; 
+    icon: React.ElementType; 
+    badge?: string | number; 
+    status: 'NAO_INICIADA' | 'EM_ANDAMENTO' | 'CONCLUIDA';
+    isLocked: boolean;
+    lockMessage: string;
+  }[] = [
     {
       id: 'abertura',
       label: 'Abertura',
       icon: FileCheck2,
-      badge: isLiberado ? 'Liberado' : 'Rascunho',
-      status: isLiberado ? 'CONCLUIDA' : 'EM_ANDAMENTO'
+      badge: isAberturaLiberada ? 'Liberado' : 'Rascunho',
+      status: isAberturaLiberada ? 'CONCLUIDA' : 'EM_ANDAMENTO',
+      isLocked: false,
+      lockMessage: ''
     },
     {
       id: 'liberacao_linha',
       label: 'Liberação de Linha',
       icon: ShieldCheck,
       badge: countLiberacao > 0 ? `${countLiberacao}` : undefined,
-      status: countLiberacao > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA'
+      status: countLiberacao > 0 ? 'CONCLUIDA' : (isAberturaLiberada ? 'EM_ANDAMENTO' : 'NAO_INICIADA'),
+      isLocked: !isAberturaLiberada,
+      lockMessage: 'A aba "Liberação de Linha" será desbloqueada assim que a Abertura da Guia for preenchida e liberada.'
     },
     {
       id: 'pre_limpeza',
       label: 'Pré-Limpeza',
       icon: Filter,
       badge: countPreLimpeza > 0 ? `${countPreLimpeza}` : undefined,
-      status: countPreLimpeza > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA'
+      status: countPreLimpeza > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA',
+      isLocked: !isLinhaLiberada,
+      lockMessage: !isAberturaLiberada 
+        ? 'Aba bloqueada: preencha e libere a Abertura da Guia primeiro.'
+        : 'Aba bloqueada: registre a inspeção na aba "Liberação de Linha" para desbloquear os demais formulários.'
     },
     {
       id: 'classificador',
       label: 'Classificador',
       icon: Sliders,
       badge: countClassificador > 0 ? `${countClassificador}` : undefined,
-      status: countClassificador > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA'
+      status: countClassificador > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA',
+      isLocked: !isLinhaLiberada,
+      lockMessage: !isAberturaLiberada 
+        ? 'Aba bloqueada: preencha e libere a Abertura da Guia primeiro.'
+        : 'Aba bloqueada: registre a inspeção na aba "Liberação de Linha" para desbloquear os demais formulários.'
     },
     {
       id: 'mesa_densimetrica',
       label: 'Mesa Densimétrica',
       icon: Activity,
       badge: countMesa > 0 ? `${countMesa}` : undefined,
-      status: countMesa > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA'
+      status: countMesa > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA',
+      isLocked: !isLinhaLiberada,
+      lockMessage: !isAberturaLiberada 
+        ? 'Aba bloqueada: preencha e libere a Abertura da Guia primeiro.'
+        : 'Aba bloqueada: registre a inspeção na aba "Liberação de Linha" para desbloquear os demais formulários.'
     },
     {
       id: 'selecionadoras',
       label: 'Selecionadoras',
       icon: Eye,
       badge: countSelecionadoras > 0 ? `${countSelecionadoras}` : undefined,
-      status: countSelecionadoras > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA'
+      status: countSelecionadoras > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA',
+      isLocked: !isLinhaLiberada,
+      lockMessage: !isAberturaLiberada 
+        ? 'Aba bloqueada: preencha e libere a Abertura da Guia primeiro.'
+        : 'Aba bloqueada: registre a inspeção na aba "Liberação de Linha" para desbloquear os demais formulários.'
     },
     {
       id: 'producao',
       label: 'Produção',
       icon: Package,
       badge: countBags > 0 ? `${countBags} bags` : undefined,
-      status: countBags > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA'
+      status: countBags > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA',
+      isLocked: !isLinhaLiberada,
+      lockMessage: !isAberturaLiberada 
+        ? 'Aba bloqueada: preencha e libere a Abertura da Guia primeiro.'
+        : 'Aba bloqueada: registre a inspeção na aba "Liberação de Linha" para desbloquear os demais formulários.'
     },
     {
       id: 'paradas',
       label: 'Paradas',
       icon: Clock,
       badge: countParadas > 0 ? `${countParadas}` : undefined,
-      status: countParadas > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA'
+      status: countParadas > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA',
+      isLocked: !isLinhaLiberada,
+      lockMessage: !isAberturaLiberada 
+        ? 'Aba bloqueada: preencha e libere a Abertura da Guia primeiro.'
+        : 'Aba bloqueada: registre a inspeção na aba "Liberação de Linha" para desbloquear os demais formulários.'
     },
     {
       id: 'produtividade_perdas',
       label: 'Produtividade e Perdas',
       icon: TrendingUp,
-      status: countBags > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA'
+      status: countBags > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA',
+      isLocked: !isLinhaLiberada,
+      lockMessage: !isAberturaLiberada 
+        ? 'Aba bloqueada: preencha e libere a Abertura da Guia primeiro.'
+        : 'Aba bloqueada: registre a inspeção na aba "Liberação de Linha" para desbloquear os demais formulários.'
     },
     {
       id: 'fechamento',
       label: 'Fechamento',
       icon: CalendarCheck,
       badge: isConcluido ? 'Finalizado' : (countFechamentos > 0 ? `${countFechamentos} diário(s)` : undefined),
-      status: isConcluido ? 'CONCLUIDA' : (countFechamentos > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA')
+      status: isConcluido ? 'CONCLUIDA' : (countFechamentos > 0 ? 'EM_ANDAMENTO' : 'NAO_INICIADA'),
+      isLocked: !isLinhaLiberada,
+      lockMessage: !isAberturaLiberada 
+        ? 'Aba bloqueada: preencha e libere a Abertura da Guia primeiro.'
+        : 'Aba bloqueada: registre a inspeção na aba "Liberação de Linha" para desbloquear os demais formulários.'
     }
   ];
+
+  // Handler de clique nas abas com validação de bloqueio
+  const handleTabClick = (tab: typeof subTabsConfig[0]) => {
+    if (tab.isLocked) {
+      setLockedNotice(tab.lockMessage);
+      return;
+    }
+    setLockedNotice(null);
+    setActiveTab(tab.id);
+  };
 
   return (
     <div className="space-y-5">
       {/* =========================================================================
           CABEÇALHO FIXO DE NAVEGAÇÃO DA GUIA
+          (Informações unificadas e completas, aproveitando todo o espaço disponível)
          ========================================================================= */}
       <div className="p-4 sm:p-5 rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-cyan-500/30 shadow-md">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -502,12 +563,6 @@ export const GuiaRegistroWorkspace: React.FC<GuiaRegistroWorkspaceProps> = ({
                   }
                 </span>
 
-                {registro.certificacaoRfa && (
-                  <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-mono">
-                    RFA Certificado
-                  </span>
-                )}
-
                 {guia.necessarioLimparLinha && (
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
                     Limpeza de Linha Obrigatória
@@ -524,11 +579,56 @@ export const GuiaRegistroWorkspace: React.FC<GuiaRegistroWorkspaceProps> = ({
               </p>
             </div>
           </div>
+
+          {/* Lado Direito do Cabeçalho: Badges de Certificação e Etapas do Fluxo */}
+          <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto justify-start lg:justify-end border-t lg:border-t-0 pt-3 lg:pt-0 border-slate-100 dark:border-slate-800">
+            {/* Certificação RFA Pré-definida */}
+            <span className={`px-3 py-1.5 rounded-xl text-xs font-mono font-black uppercase tracking-wider border flex items-center gap-1.5 shadow-xs ${
+              (registro.certificacaoRfa || registro.abertura.certificadoRfaConfirmado)
+                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
+            }`}>
+              <ShieldCheck size={15} className={(registro.certificacaoRfa || registro.abertura.certificadoRfaConfirmado) ? 'text-emerald-500' : 'text-slate-400'} />
+              <span>{(registro.certificacaoRfa || registro.abertura.certificadoRfaConfirmado) ? 'RFA CERTIFICADO' : 'CONVENCIONAL (NÃO RFA)'}</span>
+            </span>
+
+            {/* Etapa Operacional Ativa */}
+            <span className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 shadow-xs ${
+              !isAberturaLiberada
+                ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30'
+                : !isLinhaLiberada
+                ? 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border border-cyan-500/30'
+                : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+            }`}>
+              {!isAberturaLiberada ? (
+                <>
+                  <AlertCircle size={15} className="text-amber-500" />
+                  <span>Etapa 1: Abertura</span>
+                </>
+              ) : !isLinhaLiberada ? (
+                <>
+                  <Clock size={15} className="text-cyan-500" />
+                  <span>Etapa 2: Liberação de Linha</span>
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 size={15} className="text-emerald-500" />
+                  <span>Etapa 3: Linha em Execução</span>
+                </>
+              )}
+            </span>
+
+            {/* Data e Hora de Abertura */}
+            <span className="text-xs text-slate-400 dark:text-slate-500 font-mono hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/60">
+              <Clock size={13} className="text-cyan-500" />
+              <span>{new Date(registro.abertura.dataHoraAbertura || Date.now()).toLocaleDateString('pt-BR')}</span>
+            </span>
+          </div>
         </div>
       </div>
 
       {/* =========================================================================
-          BARRA DE SUB-ABAS DOS FORMULÁRIOS DIGITAIS (TOUCH-PAN RESPONSIVO)
+          BARRA DE SUB-ABAS DOS FORMULÁRIOS DIGITAIS (COM GATING E BLOQUEIO VISUAL)
          ========================================================================= */}
       <div className="overflow-x-auto pb-1 scrollbar-none">
         <div className="flex items-center gap-1.5 min-w-max p-1 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800/80">
@@ -540,18 +640,25 @@ export const GuiaRegistroWorkspace: React.FC<GuiaRegistroWorkspaceProps> = ({
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
+                onClick={() => handleTabClick(tab)}
+                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap active:scale-95 ${
                   isActive
-                    ? 'bg-cyan-600 text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60'
+                    ? 'bg-cyan-600 text-white shadow-sm cursor-pointer'
+                    : tab.isLocked
+                    ? 'text-slate-400 dark:text-slate-600 opacity-60 cursor-not-allowed hover:bg-transparent'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 cursor-pointer'
                 }`}
+                title={tab.isLocked ? tab.lockMessage : tab.label}
               >
-                <Icon size={14} className={isActive ? 'text-white' : 'text-cyan-500'} />
+                {tab.isLocked ? (
+                  <Lock size={13} className="text-slate-400" />
+                ) : (
+                  <Icon size={14} className={isActive ? 'text-white' : 'text-cyan-500'} />
+                )}
                 <span>{tab.label}</span>
 
                 {/* Badge ou status */}
-                {tab.badge && (
+                {tab.badge && !tab.isLocked && (
                   <span className={`text-[10px] px-1.5 py-0.2 rounded-md font-mono ${
                     isActive 
                       ? 'bg-white/20 text-white' 
@@ -564,10 +671,11 @@ export const GuiaRegistroWorkspace: React.FC<GuiaRegistroWorkspaceProps> = ({
                 {/* Status Dot */}
                 <span 
                   className={`w-1.5 h-1.5 rounded-full ${
+                    tab.isLocked ? 'bg-slate-300 dark:bg-slate-700' :
                     tab.status === 'CONCLUIDA' ? 'bg-emerald-400' :
                     tab.status === 'EM_ANDAMENTO' ? 'bg-cyan-400' : 'bg-slate-300 dark:bg-slate-600'
                   }`} 
-                  title={tab.status === 'CONCLUIDA' ? 'Concluída' : tab.status === 'EM_ANDAMENTO' ? 'Em andamento' : 'Não iniciada'}
+                  title={tab.isLocked ? 'Bloqueada' : tab.status === 'CONCLUIDA' ? 'Concluída' : 'Em andamento'}
                 />
               </button>
             );
@@ -575,22 +683,72 @@ export const GuiaRegistroWorkspace: React.FC<GuiaRegistroWorkspaceProps> = ({
         </div>
       </div>
 
-      {/* Alerta se os formulários ainda estiverem em Rascunho */}
-      {!isLiberado && activeTab !== 'abertura' && (
+      {/* Alerta de Notificação ao tentar acessar aba bloqueada */}
+      {lockedNotice && (
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-800 dark:text-amber-300 flex items-center justify-between gap-3 animate-in fade-in duration-200">
+          <div className="flex items-center gap-2">
+            <Lock size={15} className="text-amber-500 shrink-0" />
+            <span>{lockedNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setLockedNotice(null)}
+            className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-900 dark:text-amber-200 font-bold text-xs shrink-0 cursor-pointer"
+          >
+            Entendido
+          </button>
+        </div>
+      )}
+
+      {/* Banner de Orientação da Etapa Atual */}
+      {!isAberturaLiberada && (
         <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-800 dark:text-amber-300 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <AlertCircle size={16} className="text-amber-500 shrink-0" />
             <span>
-              A abertura desta guia está como <strong>Rascunho</strong>. Você pode fazer apontamentos parciais livremente, mas lembre-se de salvar os dados iniciais da guia na aba <strong>Abertura</strong>.
+              <strong>Etapa 1 em Andamento:</strong> Preencha as instruções de maquinação e parâmetros técnicos na aba <strong>Abertura</strong> e clique em <strong>Salvar e Liberar para Linha</strong> para desbloquear a Liberação de Linha.
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => setActiveTab('abertura')}
-            className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs shrink-0 cursor-pointer"
-          >
-            Ir para Abertura
-          </button>
+          {activeTab !== 'abertura' && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('abertura')}
+              className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs shrink-0 cursor-pointer"
+            >
+              Ir para Abertura
+            </button>
+          )}
+        </div>
+      )}
+
+      {isAberturaLiberada && !isLinhaLiberada && (
+        <div className="p-3.5 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-xs text-cyan-800 dark:text-cyan-300 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <ShieldCheck size={16} className="text-cyan-500 shrink-0" />
+            <span>
+              <strong>Etapa 2 em Andamento:</strong> Abertura concluída! Registre a inspeção de conformidade na aba <strong>Liberação de Linha</strong> para liberar as demais abas operacionais do rebenefício.
+            </span>
+          </div>
+          {activeTab !== 'liberacao_linha' && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('liberacao_linha')}
+              className="px-3 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs shrink-0 cursor-pointer"
+            >
+              Ir para Liberação de Linha →
+            </button>
+          )}
+        </div>
+      )}
+
+      {isLinhaLiberada && (
+        <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-800 dark:text-emerald-300 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 size={16} className="text-emerald-500 shrink-0" />
+            <span>
+              <strong>Fluxo Totalmente Liberado:</strong> Abertura e Liberação de Linha confirmadas. Todos os formulários operacionais de chão de fábrica estão liberados para esta guia.
+            </span>
+          </div>
         </div>
       )}
 

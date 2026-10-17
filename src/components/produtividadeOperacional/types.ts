@@ -256,6 +256,8 @@ export interface AberturaGuiaData {
     umidadeAlvo?: number;
     tipoCafe?: string;
   };
+  instrucoesMaquinacao?: string; // Instruções operacionais de chão de fábrica sobre como maquinar o lote
+  observacoesQualidade?: string; // Observações da Qualidade e PCP
   observacoes?: string;
   statusAbertura: 'RASCUNHO' | 'LIBERADO';
 }

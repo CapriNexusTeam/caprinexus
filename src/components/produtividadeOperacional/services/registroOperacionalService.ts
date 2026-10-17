@@ -144,6 +144,8 @@ export const criarRegistroOperacionalInicial = (
       umidadeAlvo: 11.5,
       tipoCafe: 'Arábica Bica Corrida'
     },
+    instrucoesMaquinacao: guia.observacoes ? `Observações da fila: ${guia.observacoes}` : 'Processamento padrão de rebenefício. Atentar para corte de peneiras e regulagem das mesas densimétricas conforme instrução técnica.',
+    observacoesQualidade: 'Acompanhar padrão de bebida e monitorar defeitos de catação e umidade durante o rebenefício.',
     observacoes: guia.observacoes || '',
     statusAbertura: 'RASCUNHO'
   };
