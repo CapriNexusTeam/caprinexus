@@ -19,7 +19,8 @@ import {
   User, 
   Scale, 
   Layers,
-  Lock
+  Lock,
+  FileDown
 } from 'lucide-react';
 import { GuiaRebeneficio } from '../../classificacao/types';
 import { 
@@ -39,6 +40,7 @@ import {
   FechamentoFinalGuia 
 } from '../types';
 import { saveRegistroOperacional } from '../services/registroOperacionalService';
+import { exportarBoletimOperacionalPdf } from '../services/boletimOperacionalPdfService';
 
 // Componentes dos Formulários
 import { GuiaAberturaCard } from './GuiaAberturaCard';
@@ -623,6 +625,17 @@ export const GuiaRegistroWorkspace: React.FC<GuiaRegistroWorkspaceProps> = ({
               <Clock size={13} className="text-cyan-500" />
               <span>{new Date(registro.abertura.dataHoraAbertura || Date.now()).toLocaleDateString('pt-BR')}</span>
             </span>
+
+            {/* Botão de Exportação Oficial do Boletim Operacional em PDF */}
+            <button
+              type="button"
+              onClick={() => exportarBoletimOperacionalPdf(guia, registro)}
+              className="px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-400 text-white flex items-center gap-2 shadow-sm transition-all active:scale-95 cursor-pointer shrink-0"
+              title="Gerar e Baixar Boletim Operacional de Rebenefício Oficial em PDF (RFA e Auditorias)"
+            >
+              <FileDown size={15} />
+              <span>Boletim PDF</span>
+            </button>
           </div>
         </div>
       </div>
@@ -860,6 +873,7 @@ export const GuiaRegistroWorkspace: React.FC<GuiaRegistroWorkspaceProps> = ({
         {activeTab === 'fechamento' && (
           <FechamentoForm
             registro={registro}
+            guia={guia}
             currentUser={currentUser}
             onSalvarFechamentoDiario={handleSalvarFechamentoDiario}
             onConcluirFechamentoFinal={handleConcluirFechamentoFinal}
