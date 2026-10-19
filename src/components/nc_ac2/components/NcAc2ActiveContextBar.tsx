@@ -162,13 +162,15 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
     {
       num: '4',
       id: 'eficacia',
-      label: !temCausaRaiz 
+      label: isEncerrada
+        ? '4. Eficácia e Auditoria'
+        : !temCausaRaiz 
         ? '4. Aguardando causa raiz' 
         : temAcoesBloqueandoEficacia 
         ? '4. Aguardando conclusão das ações' 
         : '4. Eficácia & Aprovação',
       sublabel: isEncerrada 
-        ? 'Validado' 
+        ? 'Validado e Homologado' 
         : !temCausaRaiz
         ? 'Bloqueado (Causa raiz não homologada)'
         : temAcoesBloqueandoEficacia
@@ -653,23 +655,30 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <span className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1.5 ${
-              validacao.podeEncerrar 
-                ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300/50' 
-                : 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300/50'
-            }`}>
-              {validacao.podeEncerrar ? (
-                <>
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>Apta a Encerrar</span>
-                </>
-              ) : (
-                <>
-                  <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                  <span>Próximo Passo: <strong>{validacao.proximaAcao}</strong></span>
-                </>
-              )}
-            </span>
+            {isEncerrada ? (
+              <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1.5 bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300/50">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>Encerrada (Auditada e Homologada)</span>
+              </span>
+            ) : (
+              <span className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1.5 ${
+                validacao.podeEncerrar 
+                  ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300/50' 
+                  : 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300/50'
+              }`}>
+                {validacao.podeEncerrar ? (
+                  <>
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>Apta a Encerrar</span>
+                  </>
+                ) : (
+                  <>
+                    <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                    <span>Próximo Passo: <strong>{validacao.proximaAcao}</strong></span>
+                  </>
+                )}
+              </span>
+            )}
           </div>
         </div>
       </div>
