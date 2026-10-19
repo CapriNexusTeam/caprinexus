@@ -162,11 +162,17 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
     {
       num: '4',
       id: 'eficacia',
-      label: temAcoesBloqueandoEficacia ? '4. Aguardando conclusão das ações' : '4. Eficácia & Aprovação',
+      label: !temCausaRaiz 
+        ? '4. Aguardando causa raiz' 
+        : temAcoesBloqueandoEficacia 
+        ? '4. Aguardando conclusão das ações' 
+        : '4. Eficácia & Aprovação',
       sublabel: isEncerrada 
         ? 'Validado' 
+        : !temCausaRaiz
+        ? 'Bloqueado (Causa raiz não homologada)'
         : temAcoesBloqueandoEficacia
-        ? `Bloqueado (${totalPlanos - concluidosPlanos} ação(ões) pendente(s))`
+        ? `Bloqueado (${totalPlanos === 0 ? 'Plano ainda não criado' : `${totalPlanos - concluidosPlanos} ação(ões) pendente(s)`})`
         : eficaciaAvaliada 
         ? (exigencias.requerAprovacaoFormal ? (isAprovado ? 'Aprovado' : 'Aguardando Aprovação') : 'Eficaz') 
         : 'Validar Eficácia',
@@ -174,7 +180,9 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
       icon: CheckCircle2,
       tab: 'plano_5w2h' as NcAc2SubTab,
       status: isEncerrada ? ('concluido' as const) : eficaciaAvaliada && (!exigencias.requerAprovacaoFormal || isAprovado) ? ('concluido' as const) : ('pendente' as const),
-      pendencia: temAcoesBloqueandoEficacia 
+      pendencia: !temCausaRaiz
+        ? 'Causa raiz pendente'
+        : temAcoesBloqueandoEficacia 
         ? `${totalPlanos === 0 ? 'Plano de ação pendente' : `${totalPlanos - concluidosPlanos} ação(ões) 5W2H pendente(s)`}`
         : !eficaciaAvaliada 
         ? 'Eficácia pendente' 
@@ -515,6 +523,9 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
             if (etapa.id === 'plano_de_acao' && !temCausaRaiz && exigencias.requerIshikawa) {
               isBloqueado = true;
               motivoBloqueio = 'Investigação de causa pendente';
+            } else if (etapa.id === 'eficacia' && !temCausaRaiz) {
+              isBloqueado = true;
+              motivoBloqueio = 'Aguardando causa raiz. Homologue a causa no Ishikawa 6M ou 5 Porquês antes da eficácia.';
             } else if (etapa.id === 'eficacia' && !temPlanos) {
               isBloqueado = true;
               motivoBloqueio = 'Plano de ação ainda não criado.';

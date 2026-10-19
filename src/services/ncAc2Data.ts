@@ -626,3 +626,45 @@ export function validarEncerramentoNc(nc: NcAc2Record): NcAc2ValidacaoEncerramen
   };
 }
 
+// ---------------------------------------------------------------------------
+// GERAÇÃO ATÔMICA E VALIDAÇÃO DE UNICIDADE DO NÚMERO DE REGISTRO (ITEM 1)
+// ---------------------------------------------------------------------------
+export function generateNextNcAc2NumRegistro(records: NcAc2Record[]): string {
+  const currentYear = new Date().getFullYear();
+  const officialPrefix = `NC/AC-${currentYear}-`;
+  const legacyPrefix = `NC-${currentYear}-`;
+  
+  let maxSeq = 0;
+  records.forEach(r => {
+    if (r.numRegistro) {
+      let numPart = NaN;
+      if (r.numRegistro.startsWith(officialPrefix)) {
+        numPart = parseInt(r.numRegistro.slice(officialPrefix.length), 10);
+      } else if (r.numRegistro.startsWith(legacyPrefix)) {
+        numPart = parseInt(r.numRegistro.slice(legacyPrefix.length), 10);
+      }
+      if (!isNaN(numPart) && numPart > maxSeq) {
+        maxSeq = numPart;
+      }
+    }
+  });
+
+  const nextSeq = maxSeq + 1;
+  return `${officialPrefix}${String(nextSeq).padStart(3, '0')}`;
+}
+
+export function validateAndEnsureUniqueNcAc2NumRegistro(
+  candidateNum: string, 
+  records: NcAc2Record[]
+): { numRegistro: string; wasCollided: boolean } {
+  const isDuplicated = records.some(r => r.numRegistro === candidateNum);
+  if (!isDuplicated) {
+    return { numRegistro: candidateNum, wasCollided: false };
+  }
+
+  // Em caso de colisão, recalcula com base no maior número disponível
+  const nextUnique = generateNextNcAc2NumRegistro(records);
+  console.warn(`[NC/AC 2] Colisão detectada para "${candidateNum}". Gerado identificador único: "${nextUnique}".`);
+  return { numRegistro: nextUnique, wasCollided: true };
+}
+

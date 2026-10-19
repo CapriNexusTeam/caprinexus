@@ -23,7 +23,8 @@ import {
   clearStoredNcAc2Logs,
   addNcAc2Log,
   loadStoredNcAc2Setores,
-  saveStoredNcAc2Setores
+  saveStoredNcAc2Setores,
+  validateAndEnsureUniqueNcAc2NumRegistro
 } from '../../services/ncAc2Data';
 
 // 7 Abas Oficiais Reestruturadas
@@ -129,20 +130,38 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
 
   // Salvar/Atualizar Registro na base central
   const handleSaveRecord = (savedRecord: NcAc2Record) => {
+    let finalRecord = savedRecord;
+
     setRecords(prev => {
       const exists = prev.some(r => r.id === savedRecord.id);
       let updated: NcAc2Record[];
       if (exists) {
         updated = prev.map(r => (r.id === savedRecord.id ? savedRecord : r));
       } else {
-        updated = [savedRecord, ...prev];
+        // Validação estrita de unicidade atômica para novos registros (Item 1)
+        const outros = prev.filter(r => r.id !== savedRecord.id);
+        const { numRegistro, wasCollided } = validateAndEnsureUniqueNcAc2NumRegistro(savedRecord.numRegistro, outros);
+        if (wasCollided) {
+          finalRecord = {
+            ...savedRecord,
+            numRegistro
+          };
+          addNcAc2Log(
+            'Ajuste Automático de Numeração',
+            `Número colidido corrigido para identificador único: ${numRegistro}`,
+            `O identificador "${savedRecord.numRegistro}" já existia na base. Foi gerado o próximo consecutivo único: "${numRegistro}".`,
+            currentUserName,
+            finalRecord.id
+          );
+        }
+        updated = [finalRecord, ...prev];
       }
       saveStoredNcAc2Records(updated);
       return updated;
     });
 
-    setActiveRecordId(savedRecord.id);
-    syncNcAc2ToFirestore(savedRecord);
+    setActiveRecordId(finalRecord.id);
+    syncNcAc2ToFirestore(finalRecord);
     refreshLogs();
   };
 
@@ -457,7 +476,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             handleSelectRecord(recordId, tab);
           }}
           currentUser={currentUser}
-          totalExistingRecords={records.length}
+          records={records}
         />
 
         {/* Modal do Dossiê Completo 8D para Visualização e Impressão */}

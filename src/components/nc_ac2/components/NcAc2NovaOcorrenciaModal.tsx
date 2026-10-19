@@ -43,7 +43,10 @@ import {
   loadPatrimonioEquipamentos,
   isValidEvidenceUrl,
   saveStoredNcAc2Notificacoes,
-  loadStoredNcAc2Notificacoes
+  loadStoredNcAc2Notificacoes,
+  generateNextNcAc2NumRegistro,
+  validateAndEnsureUniqueNcAc2NumRegistro,
+  loadStoredNcAc2Records
 } from '../../../services/ncAc2Data';
 
 interface NcAc2NovaOcorrenciaModalProps {
@@ -56,6 +59,7 @@ interface NcAc2NovaOcorrenciaModalProps {
     email?: string;
     role?: string;
   };
+  records?: NcAc2Record[];
   totalExistingRecords?: number;
   onNavigateAfterSave?: (tab: 'lista_mestre' | 'analises' | 'plano_5w2h', recordId: string) => void;
 }
@@ -66,6 +70,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   onSave,
   setores,
   currentUser,
+  records,
   totalExistingRecords = 0,
   onNavigateAfterSave
 }) => {
@@ -160,6 +165,46 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     }
   }, [maquinaSelecionada]);
 
+  // Limpeza completa do estado ao fechar o modal (Item 4)
+  const resetFormState = () => {
+    setTitulo('');
+    setDescricaoDesvio('');
+    setDepartamento(setoresDisponiveis[0]?.nome || 'Produção');
+    setLocalEspecifico('');
+    setGravidade('Média');
+    setTipo('NC');
+    setResponsavelInicial(currentUserName);
+    setPrazoInicial('');
+    setLote('');
+    setQuantidade('');
+    setDisposicao('Retrabalho');
+    setDisposicaoDescricaoOutro('');
+    setOrigem('Interno');
+    setOrigemEmpresa('');
+    setEvidenciasAnexo('');
+    setEnvolveMaquina(false);
+    setSelectedEquipamentoTag('');
+    setDescricaoFalhaMaquina('');
+    setGerarOsSimultanea(false);
+    setErro(null);
+    setIsSubmitting(false);
+    setRegistroSucesso(null);
+  };
+
+  const handleCloseModal = () => {
+    resetFormState();
+    onClose();
+  };
+
+  // Resetar feedback de sucesso se modal for fechado externamente
+  useEffect(() => {
+    if (!isOpen) {
+      setRegistroSucesso(null);
+      setErro(null);
+      setIsSubmitting(false);
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -184,8 +229,9 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     setIsSubmitting(true);
 
     try {
-      const nextSeq = totalExistingRecords + 1;
-      const numRegistro = `NC/AC-${new Date().getFullYear()}-${String(nextSeq).padStart(3, '0')}`;
+      // 1. Obter base de registros mais atualizada para cálculo atômico único (Item 1)
+      const baseRegistros = (records && records.length > 0) ? records : loadStoredNcAc2Records();
+      const numRegistro = generateNextNcAc2NumRegistro(baseRegistros);
       const id = `ncac2-${Date.now()}`;
       const nowIso = new Date().toISOString();
 
@@ -407,7 +453,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
               <button
                 type="button"
                 onClick={() => {
-                  onClose();
+                  handleCloseModal();
                   if (onNavigateAfterSave) {
                     onNavigateAfterSave('lista_mestre', registroSucesso.id);
                   }
@@ -421,7 +467,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
               <button
                 type="button"
                 onClick={() => {
-                  onClose();
+                  handleCloseModal();
                   if (onNavigateAfterSave) {
                     onNavigateAfterSave('analises', registroSucesso.id);
                   }
@@ -461,7 +507,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
 
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleCloseModal}
                 className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -883,7 +929,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 <div className="flex items-center space-x-2">
                   <button
                     type="button"
-                    onClick={onClose}
+                    onClick={handleCloseModal}
                     className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold transition cursor-pointer"
                   >
                     Cancelar
