@@ -2,7 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { 
   AlmoxarifadoItem, 
   AlmoxarifadoMovimentacao, 
-  AlmoxarifadoSolicitacao 
+  AlmoxarifadoSolicitacao,
+  AlmoxarifadoArea
 } from '../../../types/almoxarifadoTypes';
 import { 
   Boxes, 
@@ -35,6 +36,7 @@ interface AlmoxarifadoDashboardTabProps {
   itens: AlmoxarifadoItem[];
   movimentacoes: AlmoxarifadoMovimentacao[];
   solicitacoes: AlmoxarifadoSolicitacao[];
+  area?: AlmoxarifadoArea;
   onOpenNovoItem: () => void;
   onOpenMovimento: (tipo?: 'ENTRADA' | 'SAIDA' | 'AJUSTE', itemPreSelecionado?: AlmoxarifadoItem) => void;
   onOpenFichaItem: (item: AlmoxarifadoItem) => void;
@@ -46,6 +48,7 @@ export const AlmoxarifadoDashboardTab: React.FC<AlmoxarifadoDashboardTabProps> =
   itens,
   movimentacoes,
   solicitacoes,
+  area = 'armazem',
   onOpenNovoItem,
   onOpenMovimento,
   onOpenFichaItem,
@@ -126,8 +129,8 @@ export const AlmoxarifadoDashboardTab: React.FC<AlmoxarifadoDashboardTabProps> =
 
   // Análise Avançada de Catálogo, Giro e Criticidade
   const analiseGeral = useMemo(() => {
-    return almoxarifadoService.analisarCatalogoCompleto();
-  }, [itens, movimentacoes]);
+    return almoxarifadoService.analisarCatalogoCompleto(area);
+  }, [itens, movimentacoes, area]);
 
   // Movimentações recentes
   const ultimasMovimentacoes = useMemo(() => {

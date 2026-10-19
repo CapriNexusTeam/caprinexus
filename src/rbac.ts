@@ -148,12 +148,33 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
 
-  // --- MANUTENÇÃO & QUALIDADE ---
+  // --- MANUTENÇÃO E QUALIDADE ---
+  {
+    id: 'almoxarifado_armazem',
+    label: 'Almoxarifado do Armazém',
+    category: 'Manutenção e Qualidade',
+    description: 'Gestão de materiais e peças do Armazém, integrado à Ordem de Serviço e Registro Patrimonial',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'almoxarifado_embalagem',
+    label: 'Almoxarifado Embalagem',
+    category: 'Manutenção e Qualidade',
+    description: 'Gestão exclusiva de sacarias, embalagens, fitas e insumos de embalagem',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'almoxarifado_administrativo',
+    label: 'Almoxarifado Administrativo',
+    category: 'Manutenção e Qualidade',
+    description: 'Gestão de materiais de escritório, suprimentos administrativos e insumos prediais',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
   {
     id: 'almoxarifado',
-    label: 'Almoxarifado',
-    category: 'Manutenção & Qualidade',
-    description: 'Controle de saldo físico, requisições, entradas e compras',
+    label: 'Almoxarifado Geral (Portal)',
+    category: 'Manutenção e Qualidade',
+    description: 'Acesso unificado e seletor dos 3 almoxarifados independentes',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
@@ -276,6 +297,9 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'calculadora_paletizacao',
     'consumo_glp',
     'almoxarifado',
+    'almoxarifado_armazem',
+    'almoxarifado_embalagem',
+    'almoxarifado_administrativo',
     'ordens_servico',
     'fog',
     'inventario_patrimonial',
@@ -303,6 +327,9 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'dashboard',
     'nuvem_ideias',
     'almoxarifado',
+    'almoxarifado_armazem',
+    'almoxarifado_embalagem',
+    'almoxarifado_administrativo',
     'ordens_servico',
     'fog',
     'inventario_patrimonial',
@@ -425,6 +452,22 @@ export const hasPermission = (
           if (!action) return true;
           return balancaPerm.includes(action);
         }
+      }
+
+      // Almoxarifado: Se verificar o portal 'almoxarifado', tem acesso se possuir acesso a qualquer um dos três
+      if (viewOrModule === 'almoxarifado') {
+        const hasAnyAlmox = 
+          (perms['almoxarifado'] && perms['almoxarifado'].length > 0) ||
+          (perms['almoxarifado_armazem'] && perms['almoxarifado_armazem'].length > 0) ||
+          (perms['almoxarifado_embalagem'] && perms['almoxarifado_embalagem'].length > 0) ||
+          (perms['almoxarifado_administrativo'] && perms['almoxarifado_administrativo'].length > 0);
+        if (hasAnyAlmox) return true;
+      }
+
+      // Se usuário legado tem permissão 'almoxarifado', herda para 'almoxarifado_armazem'
+      if (viewOrModule === 'almoxarifado_armazem' && perms['almoxarifado'] && perms['almoxarifado'].length > 0) {
+        if (!action) return true;
+        return perms['almoxarifado'].includes(action);
       }
 
       const modulePerms = perms[viewOrModule];

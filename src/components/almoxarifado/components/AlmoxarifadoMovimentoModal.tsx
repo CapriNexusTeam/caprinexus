@@ -24,7 +24,7 @@ import {
   ShieldCheck,
   Clock
 } from 'lucide-react';
-import { AlmoxarifadoItem, AlmoxarifadoTipoMovimento, AlmoxarifadoConfig } from '../../../types/almoxarifadoTypes';
+import { AlmoxarifadoItem, AlmoxarifadoTipoMovimento, AlmoxarifadoConfig, AlmoxarifadoArea } from '../../../types/almoxarifadoTypes';
 import { almoxarifadoService } from '../../../services/almoxarifadoService';
 import { manutencaoService } from '../../../services/manutencaoService';
 import { OrdemServico, OsMaterialItem, OsLogEntry } from '../../ordensServico/types';
@@ -38,6 +38,7 @@ interface AlmoxarifadoMovimentoModalProps {
   selectedItem?: AlmoxarifadoItem | null;
   itens: AlmoxarifadoItem[];
   config: AlmoxarifadoConfig;
+  area?: AlmoxarifadoArea;
   userEmail?: string;
   onSuccess?: () => void;
 }
@@ -49,6 +50,7 @@ export const AlmoxarifadoMovimentoModal: React.FC<AlmoxarifadoMovimentoModalProp
   selectedItem = null,
   itens,
   config,
+  area = 'armazem',
   userEmail = 'Operador',
   onSuccess,
 }) => {
@@ -222,11 +224,11 @@ export const AlmoxarifadoMovimentoModal: React.FC<AlmoxarifadoMovimentoModalProp
     setIsNovoMaterial(true);
     setItemId('');
     setDescricaoNova(itemBusca.trim() || 'Novo Material');
-    setCodigoNovo(almoxarifadoService.getNextCodigoItem('PEC'));
+    setCodigoNovo(almoxarifadoService.getNextCodigoItem('PEC', area));
     setUnidadeNova('UN');
     const firstCat = config.categorias && config.categorias[0];
     setCategoriaNova(typeof firstCat === 'string' ? firstCat : (firstCat?.nome || 'Peças & Mecânica'));
-    setLocalizacaoNova('Almoxarifado Geral');
+    setLocalizacaoNova(area === 'embalagem' ? 'Almoxarifado Embalagem' : area === 'administrativo' ? 'Almoxarifado Administrativo' : 'Almoxarifado Geral');
     setEstoqueMinimoNovo(1);
     setIsDropdownOpen(false);
   };
@@ -318,15 +320,16 @@ export const AlmoxarifadoMovimentoModal: React.FC<AlmoxarifadoMovimentoModalProp
       // 1. Se for novo material na Entrada, cria primeiro no catálogo
       if (isNovoMaterial) {
         const novoItemCriado = await almoxarifadoService.saveItem({
-          codigo: codigoNovo.trim().toUpperCase() || almoxarifadoService.getNextCodigoItem('PEC'),
+          area,
+          codigo: codigoNovo.trim().toUpperCase() || almoxarifadoService.getNextCodigoItem('PEC', area),
           descricao: descricaoNova.trim(),
           unidade: unidadeNova || 'UN',
           categoria: categoriaNova || 'Peças & Mecânica',
-          localizacao: localizacaoNova.trim() || 'Almoxarifado Geral',
+          localizacao: localizacaoNova.trim() || (area === 'embalagem' ? 'Almoxarifado Embalagem' : area === 'administrativo' ? 'Almoxarifado Administrativo' : 'Almoxarifado Geral'),
           estoqueMinimo: Number(estoqueMinimoNovo) || 1,
           custoUnitario: custoUnitario !== '' ? Number(custoUnitario) : undefined,
           estoqueAtual: 0
-        });
+        }, area);
         targetItem = novoItemCriado;
       }
 
@@ -955,29 +958,30 @@ export const AlmoxarifadoMovimentoModal: React.FC<AlmoxarifadoMovimentoModalProp
                 />
               </div>
 
-              {/* Caixinha de Vínculo de Ordem de Serviço (O.S) */}
-              <div className="p-4 rounded-2xl bg-rose-50/50 dark:bg-rose-950/20 border border-rose-200/60 dark:border-rose-900/50 space-y-3">
-                <label className="flex items-center justify-between cursor-pointer select-none">
-                  <div className="flex items-center gap-2">
-                    <Wrench size={16} className="text-rose-600 dark:text-rose-400" />
-                    <span className="text-xs font-bold uppercase tracking-wider text-rose-800 dark:text-rose-200">
-                      Vincular a Ordem de Serviço (O.S)?
-                    </span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={vincularOs}
-                    onChange={(e) => {
-                      setVincularOs(e.target.checked);
-                      if (!e.target.checked) {
-                        setSelectedOs(null);
-                        setNumeroOs('');
-                        setOsBusca('');
-                      }
-                    }}
-                    className="w-4 h-4 rounded text-rose-600 focus:ring-rose-500 border-slate-300 cursor-pointer"
-                  />
-                </label>
+              {/* Caixinha de Vínculo de Ordem de Serviço (O.S) - SOMENTE PARA ALMOXARIFADO DO ARMAZÉM */}
+              {area === 'armazem' && (
+                <div className="p-4 rounded-2xl bg-rose-50/50 dark:bg-rose-950/20 border border-rose-200/60 dark:border-rose-900/50 space-y-3">
+                  <label className="flex items-center justify-between cursor-pointer select-none">
+                    <div className="flex items-center gap-2">
+                      <Wrench size={16} className="text-rose-600 dark:text-rose-400" />
+                      <span className="text-xs font-bold uppercase tracking-wider text-rose-800 dark:text-rose-200">
+                        Vincular a Ordem de Serviço (O.S)?
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={vincularOs}
+                      onChange={(e) => {
+                        setVincularOs(e.target.checked);
+                        if (!e.target.checked) {
+                          setSelectedOs(null);
+                          setNumeroOs('');
+                          setOsBusca('');
+                        }
+                      }}
+                      className="w-4 h-4 rounded text-rose-600 focus:ring-rose-500 border-slate-300 cursor-pointer"
+                    />
+                  </label>
 
                 {vincularOs && (
                   <div className="space-y-3 pt-2 border-t border-rose-200/50 dark:border-rose-900/40">
@@ -1069,6 +1073,7 @@ export const AlmoxarifadoMovimentoModal: React.FC<AlmoxarifadoMovimentoModalProp
                   </div>
                 )}
               </div>
+              )}
 
               {/* Setor e Solicitante (Preenchidos automaticamente se houver O.S) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

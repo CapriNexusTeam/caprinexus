@@ -2,7 +2,8 @@ import React, { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   AlmoxarifadoItem, 
-  AlmoxarifadoMovimentacao 
+  AlmoxarifadoMovimentacao,
+  AlmoxarifadoArea
 } from '../../../types/almoxarifadoTypes';
 import { almoxarifadoService } from '../../../services/almoxarifadoService';
 import { useNotify } from '../../../context/NotificationContext';
@@ -32,6 +33,7 @@ import {
 interface AlmoxarifadoMovimentacoesTabProps {
   movimentacoes: AlmoxarifadoMovimentacao[];
   itens: AlmoxarifadoItem[];
+  area?: AlmoxarifadoArea;
   onOpenMovimento: (tipo: 'ENTRADA' | 'SAIDA' | 'AJUSTE') => void;
   onOpenFichaItem: (item: AlmoxarifadoItem) => void;
 }
@@ -41,6 +43,7 @@ type PeriodoKey = 'HOJE' | '7_DIAS' | '30_DIAS' | 'MES_ATUAL' | 'TODOS';
 export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTabProps> = ({
   movimentacoes,
   itens,
+  area = 'armazem',
   onOpenMovimento,
   onOpenFichaItem,
 }) => {

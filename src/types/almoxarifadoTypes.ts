@@ -1,4 +1,4 @@
-// src/types/almoxarifadoTypes.ts - Tipagens Oficiais do Novo Módulo Almoxarifado TALOS
+export type AlmoxarifadoArea = 'armazem' | 'embalagem' | 'administrativo';
 
 export type AlmoxarifadoTab = 
   | 'dashboard'
@@ -115,6 +115,7 @@ export interface AlmoxarifadoItem {
   validade?: string; // Alias compatível com movimentações
   equipamentosCompativeis?: string[]; // TAGs ou nomes dos ativos/máquinas compatíveis (BOM - Lista Técnica)
   observacoes?: string;
+  area?: AlmoxarifadoArea; // 'armazem' | 'embalagem' | 'administrativo'
   criadoEm: string;
   atualizadoEm: string;
   atualizadoPor?: string;
@@ -132,6 +133,7 @@ export interface AlmoxarifadoItem {
  */
 export interface AlmoxarifadoMovimentacao {
   id: string;
+  area?: AlmoxarifadoArea; // 'armazem' | 'embalagem' | 'administrativo'
   itemId: string;
   codigo: string;
   descricao: string;
@@ -149,7 +151,7 @@ export interface AlmoxarifadoMovimentacao {
   solicitante?: string;
   fornecedor?: string;
   motivo?: string;
-  numeroOs?: string; // Vínculo direto com Ordem de Serviço
+  numeroOs?: string; // Vínculo direto com Ordem de Serviço (somente Almoxarifado do Armazém)
   equipamento?: string; // Nome/descrição do equipamento
   ativoTag?: string; // TAG oficial do Registro Patrimonial
   ativoId?: string; // ID do ativo patrimonial

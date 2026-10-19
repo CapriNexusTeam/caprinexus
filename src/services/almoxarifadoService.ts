@@ -15,7 +15,8 @@ import {
   AlmoxarifadoAnaliseItem,
   AlmoxarifadoAnaliseGeral,
   AlmoxarifadoConsumoMes,
-  AlmoxarifadoClassificacaoConsumo
+  AlmoxarifadoClassificacaoConsumo,
+  AlmoxarifadoArea
 } from '../types/almoxarifadoTypes';
 
 const COLS = {
@@ -412,6 +413,7 @@ class AlmoxarifadoService {
             return {
               id: doc.id,
               ...data,
+              area: (data.area as AlmoxarifadoArea) || 'armazem',
               estoqueAtual: estoque,
               quantidade: estoque,
               custoMedio: cMedio,
@@ -438,6 +440,7 @@ class AlmoxarifadoService {
           return {
             id: doc.id,
             ...data,
+            area: (data.area as AlmoxarifadoArea) || 'armazem',
             codigoItem: data.codigo || data.codigoItem,
             descricaoItem: data.descricao || data.descricaoItem,
             saldoNovo: sRes,
@@ -485,31 +488,45 @@ class AlmoxarifadoService {
 
   // --- CONSULTAS ---
 
-  public getItens(): AlmoxarifadoItem[] {
-    return [...this.itens];
+  public getItens(area?: AlmoxarifadoArea): AlmoxarifadoItem[] {
+    if (!area) return [...this.itens];
+    return this.itens.filter(i => (i.area || 'armazem') === area);
   }
 
-  public getItem(idOrCode: string): AlmoxarifadoItem | undefined {
+  public getItem(idOrCode: string, area?: AlmoxarifadoArea): AlmoxarifadoItem | undefined {
     const clean = idOrCode.trim().toLowerCase();
-    return this.itens.find(i => i.id.toLowerCase() === clean || i.codigo.toLowerCase() === clean);
+    return this.itens.find(i => {
+      const matchIdOrCode = i.id.toLowerCase() === clean || i.codigo.toLowerCase() === clean;
+      if (!matchIdOrCode) return false;
+      if (area) return (i.area || 'armazem') === area;
+      return true;
+    });
   }
 
-  public getMovimentacoes(): AlmoxarifadoMovimentacao[] {
-    return [...this.movimentacoes];
+  public getMovimentacoes(area?: AlmoxarifadoArea): AlmoxarifadoMovimentacao[] {
+    if (!area) return [...this.movimentacoes];
+    return this.movimentacoes.filter(m => (m.area || 'armazem') === area);
   }
 
-  public getMovimentacoesByItem(idOrCode: string): AlmoxarifadoMovimentacao[] {
-    const item = this.getItem(idOrCode);
+  public getMovimentacoesByItem(idOrCode: string, area?: AlmoxarifadoArea): AlmoxarifadoMovimentacao[] {
+    const item = this.getItem(idOrCode, area);
     if (!item) return [];
-    return this.movimentacoes.filter(m => m.itemId === item.id || m.codigo === item.codigo);
+    return this.movimentacoes.filter(m => {
+      const match = m.itemId === item.id || m.codigo === item.codigo;
+      if (!match) return false;
+      if (area) return (m.area || 'armazem') === area;
+      return true;
+    });
   }
 
   public getMovimentacoesByOs(numeroOs: string | number): AlmoxarifadoMovimentacao[] {
     const osStr = String(numeroOs).trim();
-    return this.movimentacoes.filter(m => String(m.numeroOs || '').trim() === osStr);
+    // Somente Almoxarifado do Armazém se vincula a Ordens de Serviço
+    return this.movimentacoes.filter(m => (m.area || 'armazem') === 'armazem' && String(m.numeroOs || '').trim() === osStr);
   }
 
-  public getSolicitacoes(): AlmoxarifadoSolicitacao[] {
+  public getSolicitacoes(area?: AlmoxarifadoArea): AlmoxarifadoSolicitacao[] {
+    // Se no futuro houver área em solicitações, filtramos aqui; por padrão retorna todas ou armazém
     return [...this.solicitacoes];
   }
 
@@ -519,10 +536,11 @@ class AlmoxarifadoService {
 
   // --- CRUD DE ITENS ---
 
-  public async saveItem(itemData: Partial<AlmoxarifadoItem> & { codigo: string; descricao: string }): Promise<AlmoxarifadoItem> {
+  public async saveItem(itemData: Partial<AlmoxarifadoItem> & { codigo: string; descricao: string }, area: AlmoxarifadoArea = 'armazem'): Promise<AlmoxarifadoItem> {
     const now = new Date().toISOString();
     const codigoUpper = itemData.codigo.trim().toUpperCase();
-    const id = itemData.id || `item_${codigoUpper}`;
+    const targetArea: AlmoxarifadoArea = itemData.area || area || 'armazem';
+    const id = itemData.id || `item_${targetArea}_${codigoUpper}`;
 
     const estoqueAtual = Number(itemData.estoqueAtual ?? 0);
     const estoqueMinimo = Number(itemData.estoqueMinimo ?? 0);
@@ -533,6 +551,7 @@ class AlmoxarifadoService {
 
     const itemFinal: AlmoxarifadoItem = {
       id,
+      area: targetArea,
       codigo: codigoUpper,
       descricao: itemData.descricao.trim(),
       categoria: itemData.categoria || 'Geral',
@@ -587,13 +606,14 @@ class AlmoxarifadoService {
   }
 
   /**
-   * Gera o próximo código sequencial padronizado por categoria (ex: EPI-001, PEC-042, INS-005)
+   * Gera o próximo código sequencial padronizado por categoria e área
    */
-  public getNextCodigoItem(prefixo: string = 'PEC'): string {
+  public getNextCodigoItem(prefixo: string = 'PEC', area: AlmoxarifadoArea = 'armazem'): string {
     const pref = (prefixo || 'PEC').trim().toUpperCase();
     let maxNum = 0;
 
-    this.itens.forEach(item => {
+    const itensArea = this.getItens(area);
+    itensArea.forEach(item => {
       const cod = (item.codigo || '').trim().toUpperCase();
       // Busca estritamente pelo prefixo da categoria solicitada (ex: EPI-001)
       const match = cod.match(new RegExp(`^${pref}-?(\\d+)`));
@@ -673,8 +693,18 @@ class AlmoxarifadoService {
     const dataHoraIso = now.toISOString();
     const dataFormatada = dataHoraIso.split('T')[0];
 
+    const targetArea: AlmoxarifadoArea = item.area || 'armazem';
+
+    // Regra: Somente o Almoxarifado do Armazém pode vincular a Ordem de Serviço ou Registro Patrimonial
+    const hasOsVinculo = targetArea === 'armazem' && Boolean(params.numeroOs);
+    const numeroOsFinal = hasOsVinculo ? String(params.numeroOs) : undefined;
+    const equipamentoFinal = hasOsVinculo ? (params.equipamento || undefined) : undefined;
+    const ativoTagFinal = hasOsVinculo ? (params.ativoTag || undefined) : undefined;
+    const ativoIdFinal = hasOsVinculo ? (params.ativoId || undefined) : undefined;
+
     const novaMovimentacao: AlmoxarifadoMovimentacao = {
       id: movId,
+      area: targetArea,
       itemId: item.id,
       codigo: item.codigo,
       descricao: item.descricao,
@@ -687,15 +717,15 @@ class AlmoxarifadoService {
       dataHora: dataHoraIso,
       data: dataFormatada,
       usuario: params.usuario,
-      origem: params.tipo === 'ENTRADA' ? (params.fornecedor || 'Fornecedor') : 'Almoxarifado',
+      origem: params.tipo === 'ENTRADA' ? (params.fornecedor || 'Fornecedor') : (targetArea === 'armazem' ? 'Almoxarifado do Armazém' : targetArea === 'embalagem' ? 'Almoxarifado Embalagem' : 'Almoxarifado Administrativo'),
       destino: params.tipo === 'SAIDA' ? (params.setor || 'Operação') : 'Estoque Físico',
       solicitante: params.solicitante || '',
       fornecedor: params.fornecedor || '',
       motivo: params.motivo || '',
-      numeroOs: params.numeroOs ? String(params.numeroOs) : undefined,
-      equipamento: params.equipamento || undefined,
-      ativoTag: params.ativoTag || undefined,
-      ativoId: params.ativoId || undefined,
+      numeroOs: numeroOsFinal,
+      equipamento: equipamentoFinal,
+      ativoTag: ativoTagFinal,
+      ativoId: ativoIdFinal,
       lote: params.lote || '',
       validade: params.validade || '',
       observacao: params.observacao || '',
@@ -1207,10 +1237,11 @@ class AlmoxarifadoService {
   }
 
   /**
-   * Realiza a análise global do catálogo para alimentar Dashboard e Indicadores
+   * Realiza a análise global do catálogo para alimentar Dashboard e Indicadores por Área
    */
-  public analisarCatalogoCompleto(): AlmoxarifadoAnaliseGeral {
-    const analises = this.itens.map(i => this.analisarConsumoItem(i.id));
+  public analisarCatalogoCompleto(area?: AlmoxarifadoArea): AlmoxarifadoAnaliseGeral {
+    const itensParaAnalise = this.getItens(area);
+    const analises = itensParaAnalise.map(i => this.analisarConsumoItem(i.id));
 
     const totalValorEstoque = analises.reduce((acc, a) => acc + a.valorTotalEstoque, 0);
     const totalItensAbaixoMinimo = analises.filter(a => a.estoqueAtual <= a.estoqueMinimoAtual && a.estoqueAtual > 0).length;

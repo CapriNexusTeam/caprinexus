@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { AlmoxarifadoItem, AlmoxarifadoAnaliseItem } from '../../../types/almoxarifadoTypes';
+import { AlmoxarifadoItem, AlmoxarifadoAnaliseItem, AlmoxarifadoArea } from '../../../types/almoxarifadoTypes';
 import { 
   Search, 
   Filter, 
@@ -43,6 +43,7 @@ import { AlmoxarifadoPedidoCompraModal } from '../components/AlmoxarifadoPedidoC
 
 interface AlmoxarifadoEstoqueTabProps {
   itens: AlmoxarifadoItem[];
+  area?: AlmoxarifadoArea;
   onOpenNovoItem: () => void;
   onOpenEditarItem: (item: AlmoxarifadoItem) => void;
   onOpenFichaItem: (item: AlmoxarifadoItem) => void;
@@ -53,6 +54,7 @@ type StatusFiltroEstoque = 'TODOS' | 'REPOSICAO_NECESSARIA' | 'ESTOQUE_BAIXO' | 
 
 export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
   itens,
+  area = 'armazem',
   onOpenNovoItem,
   onOpenEditarItem,
   onOpenFichaItem,

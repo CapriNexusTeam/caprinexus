@@ -15,7 +15,7 @@ import {
   Wrench,
   ShieldCheck
 } from 'lucide-react';
-import { AlmoxarifadoItem, AlmoxarifadoConfig } from '../../../types/almoxarifadoTypes';
+import { AlmoxarifadoItem, AlmoxarifadoConfig, AlmoxarifadoArea } from '../../../types/almoxarifadoTypes';
 import { almoxarifadoService, getPrefixoPorCategoria } from '../../../services/almoxarifadoService';
 import { useNotify } from '../../../context/NotificationContext';
 import { useFirestoreCollection } from '../../../hooks/useFirestoreCollection';
@@ -26,6 +26,7 @@ interface AlmoxarifadoItemFormModalProps {
   onClose: () => void;
   itemToEdit?: AlmoxarifadoItem | null;
   config: AlmoxarifadoConfig;
+  area?: AlmoxarifadoArea;
   userEmail?: string;
   onSuccess?: (item: AlmoxarifadoItem) => void;
 }
@@ -35,6 +36,7 @@ export const AlmoxarifadoItemFormModal: React.FC<AlmoxarifadoItemFormModalProps>
   onClose,
   itemToEdit = null,
   config,
+  area = 'armazem',
   userEmail = 'Operador',
   onSuccess,
 }) => {
@@ -79,7 +81,7 @@ export const AlmoxarifadoItemFormModal: React.FC<AlmoxarifadoItemFormModalProps>
     setCategoria(novaCategoria);
     if (!itemToEdit) {
       const prefixo = getPrefixoPorCategoria(novaCategoria, config.categorias);
-      const novoCodigo = almoxarifadoService.getNextCodigoItem(prefixo);
+      const novoCodigo = almoxarifadoService.getNextCodigoItem(prefixo, area);
       setCodigo(novoCodigo);
     }
   };
@@ -110,17 +112,17 @@ export const AlmoxarifadoItemFormModal: React.FC<AlmoxarifadoItemFormModalProps>
       setQuantidadeEntradaInicial('');
       setMotivoEntradaInicial('Saldo de Implantação / Cadastro Inicial');
     } else {
-      // Gera automaticamente o código dinâmico baseado no prefixo da categoria inicial
+      // Gera automaticamente o código dinâmico baseado no prefixo da categoria inicial e área
       const initialCat = getCatNome(config.categorias?.[0]) || 'Peças & Mecânica';
       setCategoria(initialCat);
       const prefixo = getPrefixoPorCategoria(initialCat, config.categorias);
-      const autoCode = almoxarifadoService.getNextCodigoItem(prefixo);
+      const autoCode = almoxarifadoService.getNextCodigoItem(prefixo, area);
       setCodigo(autoCode);
       setDescricao('');
       setUnidade(config.unidades?.[0] || 'UN');
       setEstoqueMinimo(10);
       setEstoqueMaximo('');
-      setLocalizacao('');
+      setLocalizacao(area === 'embalagem' ? 'Almoxarifado Embalagem' : area === 'administrativo' ? 'Almoxarifado Administrativo' : 'Almoxarifado Geral');
       setFornecedorPadrao('');
       setCustoUnitario('');
       setObservacoes('');
@@ -134,7 +136,7 @@ export const AlmoxarifadoItemFormModal: React.FC<AlmoxarifadoItemFormModalProps>
       setQuantidadeEntradaInicial('');
       setMotivoEntradaInicial('Saldo de Implantação / Cadastro Inicial');
     }
-  }, [itemToEdit, config, isOpen]);
+  }, [itemToEdit, config, isOpen, area]);
 
   // Análise histórica inteligente para itens existentes
   const analiseItem = useMemo(() => {
@@ -184,6 +186,7 @@ export const AlmoxarifadoItemFormModal: React.FC<AlmoxarifadoItemFormModalProps>
       // Cria ou atualiza o item com valores sanitizados (sem undefined para o Firestore)
       const saved = await almoxarifadoService.saveItem({
         id: itemToEdit?.id,
+        area: itemToEdit?.area || area,
         codigo: codigo.trim().toUpperCase(),
         descricao: descricao.trim(),
         categoria,
@@ -191,7 +194,7 @@ export const AlmoxarifadoItemFormModal: React.FC<AlmoxarifadoItemFormModalProps>
         estoqueAtual: itemToEdit ? itemToEdit.estoqueAtual : 0, // se houver entrada, registrarMovimentacao atualizará para o saldo correto
         estoqueMinimo: Number(estoqueMinimo) || 0,
         estoqueMaximo: (estoqueMaximo !== '' && estoqueMaximo !== null) ? Number(estoqueMaximo) : null,
-        localizacao: localizacao.trim() || 'Almoxarifado Geral',
+        localizacao: localizacao.trim() || (area === 'embalagem' ? 'Almoxarifado Embalagem' : area === 'administrativo' ? 'Almoxarifado Administrativo' : 'Almoxarifado Geral'),
         fornecedorPadrao: fornecedorPadrao.trim() || null,
         custoUnitario: custoNum,
         custoMedio: custoNum,
@@ -199,10 +202,10 @@ export const AlmoxarifadoItemFormModal: React.FC<AlmoxarifadoItemFormModalProps>
         caValidade: caValidade.trim() || null,
         lote: lote.trim() || null,
         dataValidade: dataValidade.trim() || null,
-        equipamentosCompativeis,
+        equipamentosCompativeis: area === 'armazem' ? equipamentosCompativeis : [],
         observacoes: observacoes.trim() || null,
         atualizadoPor: userEmail,
-      });
+      }, area);
 
       // Se marcou para registrar entrada inicial, cria a movimentação oficial com histórico
       if (!itemToEdit && jaDarEntrada && qtdInicialNum > 0) {
@@ -566,7 +569,8 @@ export const AlmoxarifadoItemFormModal: React.FC<AlmoxarifadoItemFormModalProps>
             </div>
           )}
 
-          {/* Lista Técnica de Equipamentos Compatíveis (BOM - Bill of Materials) */}
+          {/* Lista Técnica de Equipamentos Compatíveis (BOM - Bill of Materials) - SOMENTE ALMOXARIFADO DO ARMAZÉM */}
+          {area === 'armazem' && (
           <div className="p-4 rounded-2xl bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/50 space-y-3">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold uppercase tracking-wider text-blue-900 dark:text-blue-300 flex items-center gap-1.5">
@@ -645,6 +649,7 @@ export const AlmoxarifadoItemFormModal: React.FC<AlmoxarifadoItemFormModalProps>
               </div>
             )}
           </div>
+          )}
 
           {/* Validade, Lote & Certificado de Aprovação (NR-6) */}
           <div className="p-4 rounded-2xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-900/50 space-y-3">
