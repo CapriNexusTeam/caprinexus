@@ -800,15 +800,23 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
             </select>
           )}
 
-          <button
-            type="button"
-            onClick={handleOpenNewActionModal}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold flex items-center space-x-2 shadow-lg shadow-emerald-600/20 transition-all whitespace-nowrap cursor-pointer"
-            title="Criar nova ação 5W2H vinculada à ocorrência"
-          >
-            <Plus className="w-4 h-4" />
-            <span>+ NOVA AÇÃO</span>
-          </button>
+          {/* O botão de criar nova ação fica desabilitado para NCs já encerradas */}
+          {activeRecord.status !== 'ENCERRADA' ? (
+            <button
+              type="button"
+              onClick={handleOpenNewActionModal}
+              className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold flex items-center space-x-2 shadow-lg shadow-emerald-600/20 transition-all whitespace-nowrap cursor-pointer"
+              title="Criar nova ação 5W2H vinculada à ocorrência"
+            >
+              <Plus className="w-4 h-4" />
+              <span>+ NOVA AÇÃO</span>
+            </button>
+          ) : (
+            <span className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 text-xs font-bold flex items-center gap-1.5 border border-slate-200 dark:border-slate-700">
+              <Lock className="w-3.5 h-3.5 text-slate-400" />
+              <span>NC Encerrada (Modo Consulta)</span>
+            </span>
+          )}
         </div>
       </div>
 
@@ -1159,22 +1167,28 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                         </div>
                       </td>
                       <td className="py-3 px-3 text-right whitespace-nowrap space-x-1">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEditActionModal(action)}
-                          className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
-                          title="Editar Ação"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteAction(action.id, action.parentRecord)}
-                          className="p-1 rounded text-slate-400 hover:text-rose-500 transition-colors"
-                          title="Excluir Ação"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {action.parentRecord.status !== 'ENCERRADA' ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditActionModal(action)}
+                              className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+                              title="Editar Ação"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteAction(action.id, action.parentRecord)}
+                              className="p-1 rounded text-slate-400 hover:text-rose-500 transition-colors"
+                              title="Excluir Ação"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        ) : (
+                          <span className="text-[10px] text-slate-400 font-semibold italic pr-1">Auditado</span>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -1246,20 +1260,28 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                 </span>
 
                 <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEditActionModal(action)}
-                    className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteAction(action.id, action.parentRecord)}
-                    className="p-1 rounded text-slate-400 hover:text-rose-500"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {action.parentRecord.status !== 'ENCERRADA' ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditActionModal(action)}
+                        className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                        title="Editar Ação"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteAction(action.id, action.parentRecord)}
+                        className="p-1 rounded text-slate-400 hover:text-rose-500"
+                        title="Excluir Ação"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  ) : (
+                    <span className="text-[10px] text-slate-400 font-semibold italic">Auditado</span>
+                  )}
                 </div>
               </div>
             </div>
@@ -1267,8 +1289,31 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
         </div>
       )}
 
-      {/* Botão de Conexão Rápida para a Etapa 4 */}
+      {/* Botão de Conexão Rápida para a Etapa 4 (apenas para NCs ativas / em andamento) */}
       {scopeFilter === 'nc_ativa' && (() => {
+        if (activeRecord.status === 'ENCERRADA') {
+          return (
+            <div className="flex flex-col sm:flex-row items-center justify-between p-4 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-xs gap-3">
+              <div className="flex items-center gap-2 text-emerald-900 dark:text-emerald-200">
+                <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
+                <span>
+                  Esta Não Conformidade está <strong>ENCERRADA</strong> e auditada. Todas as ações 5W2H e validações de eficácia foram concluídas com sucesso.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const el = document.getElementById('secao-encerramento');
+                  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer shrink-0"
+              >
+                <span>Ver Resumo de Encerramento & Auditoria ↓</span>
+              </button>
+            </div>
+          );
+        }
+
         const total = activeRecord.planos5W2H?.length || 0;
         const concluidos = activeRecord.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
         const acoesPendentes = total === 0 || concluidos < total;
@@ -1285,7 +1330,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                 {acoesPendentes ? (
                   <>Ações 5W2H em andamento ({concluidos}/{total} concluídas). A etapa de eficácia estará liberada após a conclusão de todas as ações.</>
                 ) : (
-                  <>Todas as ações 5W2H foram concluídas com sucesso. O próximo passo do SGQ é a <strong>Verificação de Eficácia & Encerramento</strong>.</>
+                  <>Todas as ações 5W2H foram concluídas com sucesso. O próximo passo do SGQ é a <strong>Verificação de Eficácia e Encerramento</strong>.</>
                 )}
               </span>
             </div>
@@ -1311,6 +1356,151 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
       {/* BLOCO MANDATÓRIO: VERIFICAÇÃO DE EFICÁCIA (ITEM 11 DO PROMPT)         */}
       {/* ===================================================================== */}
       {scopeFilter === 'nc_ativa' && (() => {
+        // CASO 1: A OCORRÊNCIA JÁ ESTÁ ENCERRADA (SOMENTE LEITURA / AUDITORIA DEFINITIVA)
+        if (activeRecord.status === 'ENCERRADA') {
+          const dataEncerramentoFormatada = (activeRecord.atualizadoEm || activeRecord.eficacia?.dataValidacao || hojeStr).split('T')[0].split('-').reverse().join('/');
+          const aprovadorFinal = activeRecord.aprovacao?.aprovador || activeRecord.eficacia?.responsavel || currentUserName;
+          const parecerFinal = activeRecord.eficacia?.parecer || 'Não Conformidade analisada, contramedidas 5W2H implementadas e eficácia técnica comprovada com êxito.';
+          const parecerAprovacaoFinal = activeRecord.aprovacao?.parecer || 'Aprovação formal registrada no encerramento definitivo.';
+          const evidenciasFinais = activeRecord.eficacia?.evidencias;
+
+          return (
+            <div id="secao-encerramento" className="p-6 rounded-2xl border border-emerald-500/40 bg-gradient-to-br from-emerald-500/10 via-teal-500/5 to-slate-100 dark:from-emerald-950/30 dark:via-slate-900 dark:to-slate-900 shadow-lg space-y-5 animate-fadeIn">
+              
+              {/* Cabeçalho do Resumo de Encerramento */}
+              <div className="border-b border-emerald-500/20 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center space-x-3">
+                  <div className="p-2.5 rounded-xl text-white font-bold bg-emerald-600 shadow-md shadow-emerald-600/30">
+                    <ShieldCheck className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-sm text-slate-900 dark:text-white flex items-center space-x-2">
+                      <span>Não Conformidade Encerrada Definitivamente ({activeRecord.numRegistro})</span>
+                      <span className="text-[10px] px-2.5 py-0.5 rounded-full text-white font-extrabold uppercase bg-emerald-600 tracking-wider">
+                        Ciclo Concluído
+                      </span>
+                    </h4>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Esta ocorrência cumpriu todos os requisitos normativos do SGQ CAPRI NEXUS. Os dados abaixo são imutáveis e auditados.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/80 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 text-xs font-bold flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>Status: ENCERRADA</span>
+                  </span>
+                </div>
+              </div>
+
+              {/* Grid com Dados Oficiais de Auditoria */}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+                <div className="p-3.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 space-y-1">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block font-medium">Resultado de Eficácia</span>
+                  <div className="flex items-center gap-1.5 font-bold text-emerald-600 dark:text-emerald-400 text-sm">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Eficaz (Causa Raiz Bloqueada)</span>
+                  </div>
+                  <span className="text-[10px] text-slate-400 block">Validação técnica homologada</span>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 space-y-1">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block font-medium">Data do Encerramento</span>
+                  <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-200 text-sm">
+                    <Calendar className="w-4 h-4 text-emerald-600" />
+                    <span>{dataEncerramentoFormatada}</span>
+                  </div>
+                  <span className="text-[10px] text-slate-400 block">Registrado na base de auditoria</span>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 space-y-1">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block font-medium">Responsável / Aprovador</span>
+                  <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-200 text-sm">
+                    <UserCheck className="w-4 h-4 text-emerald-600" />
+                    <span>{aprovadorFinal}</span>
+                  </div>
+                  <span className="text-[10px] text-slate-400 block">Liderança / Gestão da Qualidade</span>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 space-y-1">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block font-medium">Criticidade & Ações</span>
+                  <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-200 text-sm">
+                    <ShieldAlert className="w-4 h-4 text-emerald-600" />
+                    <span>{activeRecord.gravidade} • {activeRecord.planos5W2H?.length || 0} ações 100% concluídas</span>
+                  </div>
+                  <span className="text-[10px] text-slate-400 block">Plano 5W2H finalizado</span>
+                </div>
+              </div>
+
+              {/* Detalhes do Parecer Técnico e Evidências em Somente Leitura */}
+              <div className="space-y-3 pt-2 text-xs">
+                <div className="p-4 rounded-xl bg-white/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                  <span className="font-bold text-slate-800 dark:text-slate-200 block text-xs">
+                    Parecer Técnico Conclusivo de Eficácia
+                  </span>
+                  <p className="text-slate-700 dark:text-slate-300 italic leading-relaxed">
+                    "{parecerFinal}"
+                  </p>
+                </div>
+
+                {parecerAprovacaoFinal && (
+                  <div className="p-4 rounded-xl bg-white/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                    <span className="font-bold text-slate-800 dark:text-slate-200 block text-xs">
+                      Decisão Formal da Liderança / SGQ
+                    </span>
+                    <p className="text-slate-700 dark:text-slate-300 italic leading-relaxed">
+                      "{parecerAprovacaoFinal}"
+                    </p>
+                  </div>
+                )}
+
+                {evidenciasFinais && (
+                  <div className="p-4 rounded-xl bg-white/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                    <span className="font-bold text-slate-800 dark:text-slate-200 block text-xs">
+                      Evidências Objetivas Comprovatórias
+                    </span>
+                    <p className="text-slate-700 dark:text-slate-300 leading-relaxed font-mono text-[11px]">
+                      {evidenciasFinais}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Barra de Ações de Consulta (Dossiê 8D e Navegação) */}
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-emerald-500/20 text-xs">
+                <div className="text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                  <span>Registro finalizado. Não são permitidas novas alterações nesta ocorrência.</span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {onOpenDossieModal && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenDossieModal(activeRecord)}
+                      className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-md shadow-emerald-600/20 transition cursor-pointer"
+                      title="Visualizar Dossiê Completo 8D da Não Conformidade"
+                    >
+                      <FileText className="w-4 h-4" />
+                      <span>Ver Dossiê 8D Completo</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('visao_geral')}
+                    className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs transition cursor-pointer"
+                  >
+                    Voltar para Visão Geral
+                  </button>
+                </div>
+              </div>
+
+            </div>
+          );
+        }
+
+        // CASO 2: A OCORRÊNCIA ESTÁ ATIVA / EM ANDAMENTO (FORMULÁRIO INTERATIVO NORMAL)
         const total = activeRecord.planos5W2H?.length || 0;
         const concluidos = activeRecord.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
         const atrasados = activeRecord.planos5W2H?.filter(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < hojeStr).length || 0;
@@ -1643,7 +1833,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                 </button>
               )}
 
-              {onOpenDossieModal && (activeRecord.status === 'ENCERRADA' || eficaciaStatus === 'Eficaz') && (
+              {onOpenDossieModal && eficaciaStatus === 'Eficaz' && (
                 <button
                   type="button"
                   onClick={() => onOpenDossieModal(activeRecord)}
