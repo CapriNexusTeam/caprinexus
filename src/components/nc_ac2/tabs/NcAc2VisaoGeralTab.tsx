@@ -35,7 +35,8 @@ import {
   Ruler,
   Leaf,
   Users,
-  Wrench
+  Wrench,
+  Lock
 } from 'lucide-react';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 
@@ -656,104 +657,192 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
         ) : (
           <div className="space-y-2.5">
             {records.slice(0, 6).map(rec => {
-              const temCausa = Boolean(rec.ishikawa?.causaRaizConclusiva);
-              const qtdPlanos = rec.planos5W2H?.length || 0;
-              const concluidos = rec.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
-              const isEncerrada = rec.status === 'ENCERRADA';
+              const temCausa = Boolean(rec.ishikawa?.causaRaizConclusiva || rec.cincoPorques?.causaRaizFinal);
+              const totalPlanos = rec.planos5W2H?.length || 0;
+              const concluidosPlanos = rec.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
+              const hojeStr = new Date().toISOString().split('T')[0];
+              const atrasadosPlanos = rec.planos5W2H?.filter(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < hojeStr).length || 0;
+              const pendentesPlanos = totalPlanos - concluidosPlanos;
+              const isEncerrada = rec.status === 'ENCERRADA' || rec.workflowStage === 'encerrada';
+
+              // Categorias 6M confirmadas
+              const categorias6MConfirmadas: string[] = [];
+              if (rec.ishikawa) {
+                if (rec.ishikawa.metodo && rec.ishikawa.metodo.length > 0) categorias6MConfirmadas.push('Método');
+                if (rec.ishikawa.maquina && rec.ishikawa.maquina.length > 0) categorias6MConfirmadas.push('Máquina');
+                if (rec.ishikawa.maoDeObra && rec.ishikawa.maoDeObra.length > 0) categorias6MConfirmadas.push('Mão de Obra');
+                if (rec.ishikawa.material && rec.ishikawa.material.length > 0) categorias6MConfirmadas.push('Material');
+                if (rec.ishikawa.medicao && rec.ishikawa.medicao.length > 0) categorias6MConfirmadas.push('Medição');
+                if (rec.ishikawa.meioAmbiente && rec.ishikawa.meioAmbiente.length > 0) categorias6MConfirmadas.push('Meio Ambiente');
+              }
+              if (rec.cincoPorques?.categoriaInvestigada && !categorias6MConfirmadas.includes(rec.cincoPorques.categoriaInvestigada)) {
+                categorias6MConfirmadas.push(rec.cincoPorques.categoriaInvestigada);
+              }
+
+              // Próxima etapa válida do fluxo (respeitando regra de pendências)
+              let proximaEtapaValida = '';
+              let proximaEtapaCor = 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
+              if (isEncerrada) {
+                proximaEtapaValida = 'NC Concluída e Arquivada';
+                proximaEtapaCor = 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300';
+              } else if (!temCausa && (!rec.ishikawa || categorias6MConfirmadas.length === 0)) {
+                proximaEtapaValida = 'Próxima etapa: Investigação 6M (Ishikawa)';
+                proximaEtapaCor = 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300';
+              } else if (!temCausa) {
+                proximaEtapaValida = 'Próxima etapa: Conclusão da Causa Raiz';
+                proximaEtapaCor = 'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300';
+              } else if (totalPlanos === 0) {
+                proximaEtapaValida = 'Próxima etapa: Elaboração do Plano 5W2H';
+                proximaEtapaCor = 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300';
+              } else if (pendentesPlanos > 0) {
+                proximaEtapaValida = atrasadosPlanos > 0 
+                  ? `Próxima etapa: Conclusão das Ações (${atrasadosPlanos} atrasada(s))`
+                  : `Próxima etapa: Conclusão das Ações (${pendentesPlanos} pendente(s))`;
+                proximaEtapaCor = atrasadosPlanos > 0 
+                  ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 font-extrabold'
+                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300';
+              } else {
+                proximaEtapaValida = 'Próxima etapa: Validar Eficácia e Aprovação';
+                proximaEtapaCor = 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 font-bold';
+              }
 
               return (
                 <div
                   key={rec.id}
-                  className="p-3 sm:p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 hover:border-emerald-500/50 transition flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs"
+                  className="p-3.5 sm:p-4 rounded-xl bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 hover:border-emerald-500/50 transition flex flex-col space-y-3 text-xs"
                 >
-                  <div className="space-y-1 min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                        {rec.numRegistro}
-                      </span>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                        rec.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300' :
-                        rec.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300' :
-                        rec.gravidade === 'Média' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' :
-                        'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                      }`}>
-                        {rec.gravidade}
-                      </span>
-                      <span className="text-slate-400">•</span>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                        {rec.departamento}
-                      </span>
-                      {rec.equipamentoTag && (
-                        <span className="text-[10px] font-mono text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-950/60 px-1.5 py-0.2 rounded">
-                          ⚙️ {rec.equipamentoTag}
+                  <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
+                    <div className="space-y-1.5 min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                          {rec.numRegistro}
                         </span>
-                      )}
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          rec.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300' :
+                          rec.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300' :
+                          rec.gravidade === 'Média' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' :
+                          'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                        }`}>
+                          {rec.gravidade}
+                        </span>
+                        <span className="text-slate-400">•</span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {rec.departamento}
+                        </span>
+                        {rec.equipamentoTag && (
+                          <span className="text-[10px] font-mono text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-950/60 px-1.5 py-0.2 rounded">
+                            ⚙️ {rec.equipamentoTag}
+                          </span>
+                        )}
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-semibold ${proximaEtapaCor}`}>
+                          {proximaEtapaValida}
+                        </span>
+                      </div>
+                      <div className="font-bold text-slate-900 dark:text-white">
+                        {rec.titulo || rec.descricaoDesvio}
+                      </div>
+
+                      {/* Resumo das Categorias 6M Confirmadas */}
+                      <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                        <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                          Categorias 6M:
+                        </span>
+                        {categorias6MConfirmadas.length > 0 ? (
+                          categorias6MConfirmadas.map((cat, i) => (
+                            <span key={i} className="text-[10px] px-1.5 py-0.2 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold">
+                              {cat}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-[10px] text-slate-400 italic">
+                            Nenhuma categoria confirmada ainda
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Indicadores de Ações: Totais, Concluídas, Pendentes e Atrasadas */}
+                      <div className="flex items-center gap-3 text-[11px] text-slate-600 dark:text-slate-400 pt-1">
+                        <span>Ações 5W2H: <strong>{totalPlanos}</strong> total</span>
+                        <span>•</span>
+                        <span className="text-emerald-600 dark:text-emerald-400 font-bold">✓ {concluidosPlanos} concluída(s)</span>
+                        <span>•</span>
+                        <span className={pendentesPlanos > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : ''}>
+                          ⏳ {pendentesPlanos} pendente(s)
+                        </span>
+                        {atrasadosPlanos > 0 && (
+                          <>
+                            <span>•</span>
+                            <span className="text-rose-600 dark:text-rose-400 font-extrabold bg-rose-50 dark:bg-rose-950/60 px-1.5 py-0.5 rounded">
+                              ⚠ {atrasadosPlanos} atrasada(s)
+                            </span>
+                          </>
+                        )}
+                      </div>
                     </div>
-                    <div className="font-bold text-slate-900 dark:text-white truncate">
-                      {rec.titulo || rec.descricaoDesvio}
+
+                    {/* 4 Botões Diretos de Fluxo */}
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-end lg:self-center">
+                      <button
+                        type="button"
+                        onClick={() => onSelectRecord(rec.id, 'lista_mestre')}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-[11px] flex items-center gap-1 transition cursor-pointer"
+                        title="Ver Ficha de Abertura na Lista Mestre"
+                      >
+                        <Layers className="w-3 h-3 text-slate-400" />
+                        <span>1. Abertura</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onSelectRecord(rec.id, 'analises')}
+                        className={`px-2.5 py-1.5 rounded-lg font-bold text-[11px] flex items-center gap-1 transition cursor-pointer border ${
+                          temCausa 
+                            ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300' 
+                            : 'border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100'
+                        }`}
+                        title="Abrir Análise 6M Ishikawa e FMEA desta ocorrência"
+                      >
+                        <GitFork className="w-3 h-3" />
+                        <span>2. Analisar 6M</span>
+                        {temCausa && <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onSelectRecord(rec.id, 'plano_5w2h')}
+                        className={`px-2.5 py-1.5 rounded-lg font-bold text-[11px] flex items-center gap-1 transition cursor-pointer border ${
+                          totalPlanos > 0 
+                            ? 'border-indigo-300 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300' 
+                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100'
+                        }`}
+                        title="Gerenciar Plano de Ação 5W2H desta ocorrência"
+                      >
+                        <Target className="w-3 h-3" />
+                        <span>3. Ações ({concluidosPlanos}/{totalPlanos})</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectRecord(rec.id, 'plano_5w2h');
+                          setTimeout(() => {
+                            const el = document.getElementById('secao-encerramento');
+                            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          }, 150);
+                        }}
+                        className={`px-2.5 py-1.5 rounded-lg font-bold text-[11px] flex items-center gap-1 transition cursor-pointer border ${
+                          isEncerrada 
+                            ? 'border-emerald-500 bg-emerald-600 text-white' 
+                            : pendentesPlanos > 0
+                            ? 'border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100'
+                            : 'border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 hover:bg-teal-100'
+                        }`}
+                        title={pendentesPlanos > 0 ? "Ações pendentes: aguardando conclusão para eficácia" : "Avaliar Eficácia e Encerrar ocorrência"}
+                      >
+                        {pendentesPlanos > 0 && !isEncerrada ? <Lock className="w-3 h-3 text-amber-600" /> : <CheckCircle2 className="w-3 h-3" />}
+                        <span>4. {isEncerrada ? 'Encerrada' : pendentesPlanos > 0 ? 'Aguardando Ações' : 'Eficácia'}</span>
+                      </button>
                     </div>
-                  </div>
-
-                  {/* 4 Botões Diretos de Fluxo */}
-                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => onSelectRecord(rec.id, 'lista_mestre')}
-                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-[11px] flex items-center gap-1 transition cursor-pointer"
-                      title="Ver Ficha de Abertura na Lista Mestre"
-                    >
-                      <Layers className="w-3 h-3 text-slate-400" />
-                      <span>1. Abertura</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => onSelectRecord(rec.id, 'analises')}
-                      className={`px-2.5 py-1.5 rounded-lg font-bold text-[11px] flex items-center gap-1 transition cursor-pointer border ${
-                        temCausa 
-                          ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300' 
-                          : 'border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100'
-                      }`}
-                      title="Abrir Análise 6M Ishikawa e FMEA desta ocorrência"
-                    >
-                      <GitFork className="w-3 h-3" />
-                      <span>2. Analisar 6M</span>
-                      {temCausa && <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => onSelectRecord(rec.id, 'plano_5w2h')}
-                      className={`px-2.5 py-1.5 rounded-lg font-bold text-[11px] flex items-center gap-1 transition cursor-pointer border ${
-                        qtdPlanos > 0 
-                          ? 'border-indigo-300 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300' 
-                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100'
-                      }`}
-                      title="Gerenciar Plano de Ação 5W2H desta ocorrência"
-                    >
-                      <Target className="w-3 h-3" />
-                      <span>3. Ações 5W2H ({concluidos}/{qtdPlanos})</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSelectRecord(rec.id, 'plano_5w2h');
-                        setTimeout(() => {
-                          const el = document.getElementById('secao-encerramento');
-                          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                        }, 150);
-                      }}
-                      className={`px-2.5 py-1.5 rounded-lg font-bold text-[11px] flex items-center gap-1 transition cursor-pointer border ${
-                        isEncerrada 
-                          ? 'border-emerald-500 bg-emerald-600 text-white' 
-                          : 'border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 hover:bg-teal-100'
-                      }`}
-                      title="Avaliar Eficácia e Encerrar ocorrência"
-                    >
-                      <CheckCircle2 className="w-3 h-3" />
-                      <span>4. {isEncerrada ? 'Encerrada' : 'Encerramento'}</span>
-                    </button>
                   </div>
                 </div>
               );

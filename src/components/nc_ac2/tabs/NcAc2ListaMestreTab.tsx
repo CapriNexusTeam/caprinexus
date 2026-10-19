@@ -990,6 +990,39 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
               {filteredRecords.map(rec => {
                 const totalPlanos = rec.planos5W2H?.length || 0;
                 const concluidosPlanos = rec.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
+                const pendentesPlanos = totalPlanos - concluidosPlanos;
+                const hojeStr = new Date().toISOString().split('T')[0];
+                const atrasadosPlanos = rec.planos5W2H?.filter(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < hojeStr).length || 0;
+                
+                // Categorias 6M confirmadas
+                const categorias6MConfirmadas: string[] = [];
+                if (rec.ishikawa) {
+                  if (rec.ishikawa.metodo && rec.ishikawa.metodo.length > 0) categorias6MConfirmadas.push('Método');
+                  if (rec.ishikawa.maquina && rec.ishikawa.maquina.length > 0) categorias6MConfirmadas.push('Máquina');
+                  if (rec.ishikawa.maoDeObra && rec.ishikawa.maoDeObra.length > 0) categorias6MConfirmadas.push('Mão de Obra');
+                  if (rec.ishikawa.material && rec.ishikawa.material.length > 0) categorias6MConfirmadas.push('Material');
+                  if (rec.ishikawa.medicao && rec.ishikawa.medicao.length > 0) categorias6MConfirmadas.push('Medição');
+                  if (rec.ishikawa.meioAmbiente && rec.ishikawa.meioAmbiente.length > 0) categorias6MConfirmadas.push('Meio Ambiente');
+                }
+                if (rec.cincoPorques?.categoriaInvestigada && !categorias6MConfirmadas.includes(rec.cincoPorques.categoriaInvestigada)) {
+                  categorias6MConfirmadas.push(rec.cincoPorques.categoriaInvestigada);
+                }
+
+                // Próxima etapa válida
+                const proximaEtapaValida = (() => {
+                  if (rec.status === 'ENCERRADA') return 'Processo Concluído';
+                  if (!rec.ishikawa?.categoriaPrincipal && categorias6MConfirmadas.length === 0) {
+                    return 'Investigar 6M / Ishikawa';
+                  }
+                  if (totalPlanos === 0) {
+                    return 'Definir Plano 5W2H';
+                  }
+                  if (pendentesPlanos > 0) {
+                    return 'Aguardando conclusão das ações';
+                  }
+                  return 'Validar Eficácia e Encerrar';
+                })();
+
                 const responsavel = rec.responsavelInicial || rec.emitente || '-';
                 const prazo = rec.prazoInicial 
                   ? rec.prazoInicial.split('-').reverse().join('/') 
@@ -1041,18 +1074,12 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                             <span className="truncate">Em Revisão • {rec.revisaoResponsavel || 'Revisor'}</span>
                           </div>
                         )}
-                        {(() => {
-                          const temAtrasos = rec.planos5W2H?.some(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < new Date().toISOString().split('T')[0]);
-                          if (temAtrasos) {
-                            return (
-                              <div className="p-1 rounded bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700/60 flex items-center gap-1 text-[10px] font-bold text-rose-800 dark:text-rose-300 animate-pulse">
-                                <Clock className="w-3 h-3 text-rose-600 shrink-0" />
-                                <span>Ação 5W2H em atraso</span>
-                              </div>
-                            );
-                          }
-                          return null;
-                        })()}
+                        {atrasadosPlanos > 0 && (
+                          <div className="p-1 rounded bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700/60 flex items-center gap-1 text-[10px] font-bold text-rose-800 dark:text-rose-300 animate-pulse">
+                            <Clock className="w-3 h-3 text-rose-600 shrink-0" />
+                            <span>{atrasadosPlanos} ação(ões) 5W2H em atraso</span>
+                          </div>
+                        )}
                         {rec.aprovacao?.status === 'Aprovado' && (
                           <div className="p-0.5 px-2 rounded bg-teal-50 dark:bg-teal-950/60 border border-teal-300/40 flex items-center gap-1 text-[10px] font-bold text-teal-800 dark:text-teal-300">
                             <span>✓ Aprovado formalmente</span>
@@ -1085,8 +1112,49 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                       </div>
                     </div>
 
+                    {/* Resumo de Categorias 6M Confirmadas */}
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                      <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1 flex items-center justify-between">
+                        <span>Causas 6M Confirmadas:</span>
+                        <span className="font-mono text-emerald-600 dark:text-emerald-400 font-extrabold">{categorias6MConfirmadas.length}</span>
+                      </div>
+                      {categorias6MConfirmadas.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {categorias6MConfirmadas.map(c => (
+                            <span key={c} className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                              {c}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-[10px] text-slate-400 italic">Nenhuma causa 6M confirmada</span>
+                      )}
+                    </div>
+
+                    {/* Balanço de Ações 5W2H: Total, Concluídas, Pendentes e Atrasadas */}
+                    <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 space-y-1">
+                      <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 flex items-center justify-between">
+                        <span>Ações 5W2H:</span>
+                        <span className="font-mono text-slate-700 dark:text-slate-300">Total: {totalPlanos}</span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1 text-[10px] font-bold text-center">
+                        <div className="p-1 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
+                          <div>{concluidosPlanos}</div>
+                          <div className="text-[8px] font-normal uppercase">Concluídas</div>
+                        </div>
+                        <div className="p-1 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
+                          <div>{pendentesPlanos}</div>
+                          <div className="text-[8px] font-normal uppercase">Pendentes</div>
+                        </div>
+                        <div className={`p-1 rounded ${atrasadosPlanos > 0 ? 'bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300 font-black' : 'bg-slate-200/70 dark:bg-slate-800 text-slate-500'}`}>
+                          <div>{atrasadosPlanos}</div>
+                          <div className="text-[8px] font-normal uppercase">Atrasadas</div>
+                        </div>
+                      </div>
+                    </div>
+
                     {/* Metadados Resumidos */}
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-1.5 text-[11px]">
+                    <div className="space-y-1 text-[11px]">
                       {(rec.lote || rec.quantidade) && (
                         <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
                           <span>Lote / Qtd:</span>
@@ -1126,6 +1194,20 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
                         }`}>
                           {rec.status || 'ABERTA'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Próxima Etapa Válida do Fluxo */}
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className="text-slate-500 dark:text-slate-400 font-medium">Próxima Etapa:</span>
+                        <span className={`px-2 py-0.5 rounded-md font-extrabold ${
+                          proximaEtapaValida.includes('Aguardando') ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' :
+                          proximaEtapaValida.includes('Concluído') ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' :
+                          'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300'
+                        }`}>
+                          {proximaEtapaValida}
                         </span>
                       </div>
                     </div>

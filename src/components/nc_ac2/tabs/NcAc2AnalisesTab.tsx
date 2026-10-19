@@ -1156,11 +1156,9 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
               >
                 <Sparkles className="w-4 h-4 text-purple-300" />
                 <span>5 Porquês</span>
-                {exigencias?.requerCincoPorques && (
-                  <span className="text-[9px] px-1 py-0.2 rounded bg-purple-200 dark:bg-purple-900/80 text-purple-900 dark:text-purple-200 font-extrabold uppercase">
-                    Raiz
-                  </span>
-                )}
+                <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-200 dark:bg-purple-900/80 text-purple-900 dark:text-purple-200 font-extrabold uppercase">
+                  Recomendado (Aprofundamento)
+                </span>
               </button>
 
               <button
@@ -1174,9 +1172,15 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
               >
                 <TrendingUp className="w-4 h-4" />
                 <span>Pareto 80/20</span>
-                <span className="text-[9px] px-1 py-0.2 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold uppercase">
-                  Opcional
-                </span>
+                {paretoNcFilter === 'TODAS' ? (
+                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-200 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 font-extrabold uppercase">
+                    Recomendado (Consolidado)
+                  </span>
+                ) : (
+                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold uppercase">
+                    Opcional (Individual)
+                  </span>
+                )}
               </button>
 
               <button
@@ -1190,15 +1194,27 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
               >
                 <Flame className="w-4 h-4" />
                 <span>Matriz FMEA</span>
-                {exigencias?.requerFmea ? (
-                  <span className="text-[9px] px-1 py-0.2 rounded bg-rose-200 dark:bg-rose-950 text-rose-800 dark:text-rose-200 font-extrabold uppercase">
-                    Obrigatório (Crítica)
-                  </span>
-                ) : (
-                  <span className="text-[9px] px-1 py-0.2 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-medium uppercase">
-                    Opcional
-                  </span>
-                )}
+                {(() => {
+                  const isCriticaOuAlta = activeRecord && (
+                    activeRecord.gravidade === 'Crítica' || 
+                    activeRecord.gravidade === 'Alta' || 
+                    Boolean(exigencias?.requerFmea) ||
+                    activeRecord.origem === 'Cliente' ||
+                    activeRecord.origem === 'Reclamação'
+                  );
+                  if (isCriticaOuAlta) {
+                    return (
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-200 dark:bg-rose-950 text-rose-800 dark:text-rose-200 font-extrabold uppercase">
+                        Obrigatório (Alta/Risco)
+                      </span>
+                    );
+                  }
+                  return (
+                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-medium uppercase">
+                      Opcional (Média/Leve)
+                    </span>
+                  );
+                })()}
               </button>
             </div>
           );
@@ -1713,6 +1729,20 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                 value={ishikawaState.causaRaizConclusiva}
                 onChange={(e) => setIshikawaState(prev => ({ ...prev, causaRaizConclusiva: e.target.value }))}
                 className="w-full px-4 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+
+            {/* Justificativa Técnica caso encerre a investigação no 6M sem necessidade dos 5 Porquês */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                Justificativa Técnica (Opcional - caso a Causa Raiz esteja comprovada no 6M dispensando os 5 Porquês):
+              </label>
+              <input
+                type="text"
+                value={cincoPorquesState.justificativaEncerramentoPrecoce || ''}
+                onChange={(e) => setCincoPorquesState(prev => ({ ...prev, justificativaEncerramentoPrecoce: e.target.value }))}
+                placeholder="Ex: Causa raiz física comprovada e testada no 6M com evidência técnica irrefutável, sem necessidade de desdobramento adicional."
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 outline-none focus:ring-1 focus:ring-emerald-500"
               />
             </div>
 
@@ -2567,82 +2597,123 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                   </p>
                 ) : (
                   registrosDaCategoriaPareto.map(rec => {
-                    const isCausaRaiz = (rec.cincoPorques?.categoriaInvestigada === selectedParetoCategory && rec.cincoPorques?.causaRaizFinal) ||
-                      (rec.ishikawa?.categoriaPrincipal === selectedParetoCategory && rec.ishikawa?.causaRaizConclusiva);
-                    
-                    const catKeyMap: Record<string, MType> = {
-                      'Método': 'metodo',
-                      'Máquina': 'maquina',
-                      'Mão de Obra': 'maoDeObra',
-                      'Material': 'material',
-                      'Medição': 'medicao',
-                      'Meio Ambiente': 'meioAmbiente'
-                    };
-                    const mKey = catKeyMap[selectedParetoCategory];
-                    const causasEspecificas = (mKey && rec.ishikawa?.[mKey]) ? rec.ishikawa[mKey] : [];
+                      {
+                        const isCausaRaiz = (rec.cincoPorques?.categoriaInvestigada === selectedParetoCategory && rec.cincoPorques?.causaRaizFinal) ||
+                          (rec.ishikawa?.categoriaPrincipal === selectedParetoCategory && rec.ishikawa?.causaRaizConclusiva);
+                        
+                        const catKeyMap: Record<string, MType> = {
+                          'Método': 'metodo',
+                          'Máquina': 'maquina',
+                          'Mão de Obra': 'maoDeObra',
+                          'Material': 'material',
+                          'Medição': 'medicao',
+                          'Meio Ambiente': 'meioAmbiente'
+                        };
+                        const mKey = catKeyMap[selectedParetoCategory];
+                        const causasEspecificas = (mKey && rec.ishikawa?.[mKey]) ? rec.ishikawa[mKey] : [];
+                        const causaPrincipalTexto = rec.cincoPorques?.causaRaizFinal || rec.ishikawa?.causaRaizConclusiva || (causasEspecificas.length > 0 ? causasEspecificas[0] : rec.descricaoDesvio);
+                        const responsavelCausa = rec.cincoPorques?.responsavel || rec.responsavelInicial || rec.emitente || 'Não atribuído';
+                        const dataFormatada = rec.dataAbertura ? rec.dataAbertura.split('-').reverse().join('/') : '-';
 
-                    return (
-                      <div 
-                        key={rec.id}
-                        className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
-                      >
-                        <div className="space-y-1.5 flex-1">
-                          <div className="flex items-center space-x-2 flex-wrap">
-                            <span className="font-bold text-slate-900 dark:text-white">{rec.numRegistro}</span>
-                            <span className="text-slate-500">•</span>
-                            <span className="font-semibold text-slate-700 dark:text-slate-300">{rec.titulo}</span>
-                            <span className="px-2 py-0.5 rounded text-[10px] bg-slate-200 dark:bg-slate-700 font-bold">
-                              {rec.departamento}
-                            </span>
-                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300">
-                              Origem da Contagem: {isCausaRaiz ? 'Causa Raiz Homologada' : 'Causa Confirmada no 6M'}
-                            </span>
-                          </div>
-                          <p className="text-slate-600 dark:text-slate-400 line-clamp-1">
-                            <strong>Desvio:</strong> {rec.descricaoDesvio}
-                          </p>
-                          {rec.ishikawa?.causaRaizConclusiva && (
-                            <p className="text-emerald-600 dark:text-emerald-400 font-semibold text-[11px]">
-                              ★ Causa Raiz Homologada: {rec.ishikawa.causaRaizConclusiva}
-                            </p>
-                          )}
-                          {causasEspecificas.length > 0 && (
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                              <span className="font-semibold text-slate-700 dark:text-slate-300">Causas confirmadas nesta categoria ({causasEspecificas.length}):</span>
-                              <ul className="list-disc list-inside mt-0.5 space-y-0.5 pl-1">
-                                {causasEspecificas.map((c, i) => (
-                                  <li key={i} className="truncate">{c}</li>
-                                ))}
-                              </ul>
+                        return (
+                          <div 
+                            key={rec.id}
+                            className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 flex flex-col md:flex-row md:items-start justify-between gap-4 text-xs hover:border-emerald-500/40 transition"
+                          >
+                            <div className="space-y-2 flex-1">
+                              {/* Linha 1: Número da NC, Título, Categoria, Setor e Status */}
+                              <div className="flex items-center space-x-2 flex-wrap gap-y-1">
+                                <span 
+                                  onClick={() => {
+                                    onSelectRecord(rec.id);
+                                    onNavigateTab('lista_mestre');
+                                  }}
+                                  className="font-mono font-black text-xs text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                                  title="Abrir ocorrência na Lista Mestre"
+                                >
+                                  {rec.numRegistro}
+                                </span>
+                                <span className="text-slate-400">•</span>
+                                <span className="font-bold text-slate-900 dark:text-white">{rec.titulo}</span>
+                                <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 font-extrabold">
+                                  Categoria: {selectedParetoCategory}
+                                </span>
+                                <span className="px-2 py-0.5 rounded text-[10px] bg-slate-200 dark:bg-slate-700 font-bold text-slate-700 dark:text-slate-300">
+                                  Setor: {rec.departamento}
+                                </span>
+                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                  rec.status === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' :
+                                  rec.status === 'ENCERRADA' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' :
+                                  'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'
+                                }`}>
+                                  Status: {rec.status || 'ABERTA'}
+                                </span>
+                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300">
+                                  {isCausaRaiz ? '★ Causa Raiz Homologada' : 'Causa Confirmada no 6M'}
+                                </span>
+                              </div>
+
+                              {/* Linha 2: Causa detalhada */}
+                              <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1">
+                                <div className="text-[11px] text-slate-800 dark:text-slate-200">
+                                  <strong className="text-slate-900 dark:text-white">Causa identificada:</strong> {causaPrincipalTexto}
+                                </div>
+                                {causasEspecificas.length > 1 && (
+                                  <div className="text-[10px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800">
+                                    <span>Outras causas confirmadas nesta categoria: </span>
+                                    {causasEspecificas.filter(c => c !== causaPrincipalTexto).join('; ')}
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Linha 3: Metadados (Responsável, Data de Abertura e Desvio) */}
+                              <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+                                <span>Responsável: <strong className="text-slate-700 dark:text-slate-300">{responsavelCausa}</strong></span>
+                                <span>•</span>
+                                <span>Data de Abertura: <strong className="text-slate-700 dark:text-slate-300">{dataFormatada}</strong></span>
+                                <span>•</span>
+                                <span className="truncate max-w-md">Desvio: {rec.descricaoDesvio}</span>
+                              </div>
                             </div>
-                          )}
-                        </div>
 
-                        <div className="flex items-center space-x-2 shrink-0 self-end md:self-center">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onSelectRecord(rec.id);
-                              setCurrentView('6M');
-                            }}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center space-x-1 transition-colors cursor-pointer"
-                          >
-                            <GitFork className="w-3.5 h-3.5" />
-                            <span>Ver 6M</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onSelectRecord(rec.id);
-                              onNavigateTab('plano_5w2h');
-                            }}
-                            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs transition-colors cursor-pointer"
-                          >
-                            <span>Plano 5W2H</span>
-                          </button>
-                        </div>
-                      </div>
-                    );
+                            {/* Ações e Link para abrir a ocorrência */}
+                            <div className="flex items-center space-x-2 shrink-0 self-end md:self-center">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onSelectRecord(rec.id);
+                                  onNavigateTab('lista_mestre');
+                                }}
+                                className="px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-bold text-xs flex items-center space-x-1 transition cursor-pointer"
+                                title="Abrir registro completo desta Não Conformidade"
+                              >
+                                <span>Abrir Ocorrência ↗</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onSelectRecord(rec.id);
+                                  setCurrentView('6M');
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center space-x-1 transition-colors cursor-pointer"
+                              >
+                                <GitFork className="w-3.5 h-3.5" />
+                                <span>Ver 6M</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onSelectRecord(rec.id);
+                                  onNavigateTab('plano_5w2h');
+                                }}
+                                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs transition-colors cursor-pointer"
+                              >
+                                <span>Plano 5W2H</span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      }
                   })
                 )}
               </div>

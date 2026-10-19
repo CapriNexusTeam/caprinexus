@@ -1134,74 +1134,103 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
         </div>
       )}
 
-      {/* Botão de Conexão Rápida para a Etapa 4: Encerramento */}
-      {scopeFilter === 'nc_ativa' && (
-        <div className="flex flex-col sm:flex-row items-center justify-between p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs gap-3">
-          <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
-            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-            <span>
-              Ações 5W2H planejadas? O próximo passo do SGQ é a <strong>Verificação de Eficácia & Encerramento</strong>.
-            </span>
+      {/* Botão de Conexão Rápida para a Etapa 4 */}
+      {scopeFilter === 'nc_ativa' && (() => {
+        const total = activeRecord.planos5W2H?.length || 0;
+        const concluidos = activeRecord.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
+        const acoesPendentes = total === 0 || concluidos < total;
+
+        return (
+          <div className="flex flex-col sm:flex-row items-center justify-between p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs gap-3">
+            <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+              {acoesPendentes ? (
+                <Clock className="w-4 h-4 text-amber-500 shrink-0" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+              )}
+              <span>
+                {acoesPendentes ? (
+                  <>Ações 5W2H em andamento ({concluidos}/{total} concluídas). A etapa de eficácia estará liberada após a conclusão de todas as ações.</>
+                ) : (
+                  <>Todas as ações 5W2H foram concluídas com sucesso. O próximo passo do SGQ é a <strong>Verificação de Eficácia & Encerramento</strong>.</>
+                )}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const el = document.getElementById('secao-encerramento');
+                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              className={`px-4 py-2 rounded-xl text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer shrink-0 ${
+                acoesPendentes
+                  ? 'bg-gradient-to-r from-amber-600 to-slate-600 hover:from-amber-500 hover:to-slate-500'
+                  : 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500'
+              }`}
+            >
+              <span>{acoesPendentes ? 'Ver Etapa 4: Aguardando conclusão das ações ↓' : 'Ir para Etapa 4: Avaliar Eficácia ↓'}</span>
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              const el = document.getElementById('secao-encerramento');
-              if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer shrink-0"
-          >
-            <span>Ir para Etapa 4: Avaliar Eficácia ↓</span>
-          </button>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ===================================================================== */}
       {/* BLOCO MANDATÓRIO: VERIFICAÇÃO DE EFICÁCIA (ITEM 11 DO PROMPT)         */}
       {/* ===================================================================== */}
-      {scopeFilter === 'nc_ativa' && (
-        <div id="secao-encerramento" className="p-6 rounded-2xl bg-gradient-to-br from-emerald-500/10 via-teal-500/5 to-slate-100 dark:from-emerald-950/30 dark:via-slate-900 dark:to-slate-900 border border-emerald-500/40 shadow-lg space-y-5 animate-fadeIn">
-          
-          <div className="border-b border-emerald-500/20 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center space-x-3">
-              <div className="p-2.5 rounded-xl bg-emerald-600 text-white font-bold">
-                <FileCheck2 className="w-5 h-5" />
+      {scopeFilter === 'nc_ativa' && (() => {
+        const total = activeRecord.planos5W2H?.length || 0;
+        const concluidos = activeRecord.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
+        const atrasados = activeRecord.planos5W2H?.filter(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < hojeStr).length || 0;
+        const acoesBloqueando = activeRecord.planos5W2H?.filter(p => p.status !== 'Concluído') || [];
+        const bloqueado = total === 0 || concluidos < total || atrasados > 0;
+
+        return (
+          <div id="secao-encerramento" className={`p-6 rounded-2xl border shadow-lg space-y-5 animate-fadeIn ${
+            bloqueado 
+              ? 'bg-slate-50/70 dark:bg-slate-900/80 border-slate-300 dark:border-slate-800' 
+              : 'bg-gradient-to-br from-emerald-500/10 via-teal-500/5 to-slate-100 dark:from-emerald-950/30 dark:via-slate-900 dark:to-slate-900 border-emerald-500/40'
+          }`}>
+            
+            <div className={`border-b pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              bloqueado ? 'border-slate-200 dark:border-slate-800' : 'border-emerald-500/20'
+            }`}>
+              <div className="flex items-center space-x-3">
+                <div className={`p-2.5 rounded-xl text-white font-bold ${bloqueado ? 'bg-amber-600' : 'bg-emerald-600'}`}>
+                  {bloqueado ? <Lock className="w-5 h-5" /> : <FileCheck2 className="w-5 h-5" />}
+                </div>
+                <div>
+                  <h4 className="font-bold text-sm text-slate-900 dark:text-white flex items-center space-x-2">
+                    <span>{bloqueado ? 'Etapa 4: Aguardando conclusão das ações' : 'Etapa 4: Verificação de Eficácia da Não Conformidade'} ({activeRecord.numRegistro})</span>
+                    <span className={`text-[10px] px-2 py-0.5 rounded text-white font-extrabold uppercase ${
+                      bloqueado ? 'bg-amber-600' : 'bg-emerald-600'
+                    }`}>
+                      {bloqueado ? 'Bloqueada por Ações' : 'Etapa Decisória'}
+                    </span>
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {bloqueado 
+                      ? 'A verificação de eficácia permanece visível, porém desabilitada até que todas as ações do plano 5W2H sejam concluídas.'
+                      : 'Uma ação não é encerrada só por ser executada. A eficácia comprova que o problema raiz foi definitivamente resolvido.'}
+                  </p>
+                </div>
               </div>
-              <div>
-                <h4 className="font-bold text-sm text-slate-900 dark:text-white flex items-center space-x-2">
-                  <span>Verificação de Eficácia da Não Conformidade ({activeRecord.numRegistro})</span>
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-600 text-white font-extrabold uppercase">
-                    Etapa Decisória
-                  </span>
-                </h4>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Uma ação não é encerrada só por ser executada. A eficácia comprova que o problema raiz foi definitivamente resolvido.
-                </p>
-              </div>
+
+              {eficaciaSalvaMsg && (
+                <span className="inline-flex items-center space-x-1 text-xs text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-100 dark:bg-emerald-950/60 px-3 py-1.5 rounded-lg border border-emerald-300">
+                  <Check className="w-4 h-4" />
+                  <span>{eficaciaSalvaMsg}</span>
+                </span>
+              )}
             </div>
 
-            {eficaciaSalvaMsg && (
-              <span className="inline-flex items-center space-x-1 text-xs text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-100 dark:bg-emerald-950/60 px-3 py-1.5 rounded-lg border border-emerald-300">
-                <Check className="w-4 h-4" />
-                <span>{eficaciaSalvaMsg}</span>
-              </span>
-            )}
-          </div>
-
-          {/* Bloqueio pedagógico: a etapa de eficácia só é liberada para avaliação quando todas as ações obrigatórias estiverem concluídas */}
-          {(() => {
-            const total = activeRecord.planos5W2H?.length || 0;
-            const concluidos = activeRecord.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
-            const atrasados = activeRecord.planos5W2H?.filter(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < hojeStr).length || 0;
-            const bloqueado = total === 0 || concluidos < total || atrasados > 0;
-
-            if (bloqueado) {
-              return (
-                <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 flex items-start gap-3 text-xs">
+            {/* Bloqueio pedagógico: a etapa de eficácia só é liberada para avaliação quando todas as ações obrigatórias estiverem concluídas */}
+            {bloqueado && (
+              <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 space-y-2.5 text-xs">
+                <div className="flex items-start gap-2.5">
                   <Lock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                   <div>
                     <h5 className="font-bold text-amber-900 dark:text-amber-200">
-                      Verificação de Eficácia Bloqueada
+                      Aguardando conclusão das ações para liberar a avaliação de eficácia
                     </h5>
                     <p className="text-amber-800 dark:text-amber-300 mt-0.5">
                       {total === 0 
@@ -1212,17 +1241,46 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                     </p>
                   </div>
                 </div>
-              );
-            }
-            return null;
-          })()}
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
+                {/* Lista explícita das ações que bloqueiam a evolução */}
+                {acoesBloqueando.length > 0 && (
+                  <div className="pt-2 border-t border-amber-200 dark:border-amber-800/60">
+                    <span className="font-bold text-amber-900 dark:text-amber-200 block mb-1">
+                      Ações que bloqueiam a evolução da eficácia ({acoesBloqueando.length}):
+                    </span>
+                    <div className="space-y-1.5">
+                      {acoesBloqueando.map((acao) => (
+                        <div key={acao.id} className="p-2 rounded-lg bg-white/70 dark:bg-slate-900/60 border border-amber-200 dark:border-amber-800 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="font-bold text-slate-800 dark:text-slate-200 block truncate">
+                              • {acao.what}
+                            </span>
+                            <span className="text-[10px] text-slate-500">
+                              Responsável: <strong>{acao.who}</strong> | Prazo: <strong>{acao.whenDeadline?.split('-').reverse().join('/') || 'Sem prazo'}</strong>
+                            </span>
+                          </div>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                            acao.whenDeadline && acao.whenDeadline < hojeStr
+                              ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 font-extrabold'
+                              : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                          }`}>
+                            {acao.whenDeadline && acao.whenDeadline < hojeStr ? 'Atrasada' : acao.status}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+          <div className={`grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs ${bloqueado ? 'opacity-60' : ''}`}>
             <div>
               <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Resultado da Verificação de Eficácia *
               </label>
               <select
+                disabled={bloqueado}
                 value={eficaciaStatus}
                 onChange={(e) => setEficaciaStatus(e.target.value as NcAc2EficaciaStatus)}
                 className={`w-full px-3 py-2.5 rounded-xl font-bold border outline-none text-xs transition-colors ${
@@ -1231,7 +1289,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                     : eficaciaStatus === 'Ineficaz'
                     ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-500 text-rose-800 dark:text-rose-200'
                     : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200'
-                }`}
+                } ${bloqueado ? 'cursor-not-allowed bg-slate-100 dark:bg-slate-800' : ''}`}
               >
                 <option value="Pendente">Pendente (Aguardando período de teste/batelada)</option>
                 <option value="Em Análise">Em Análise (Acompanhamento estatístico)</option>
@@ -1246,10 +1304,11 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
               </label>
               <input
                 type="text"
-                placeholder="Ex: Após 15 lotes subsequentes processados, nenhuma contaminação por pó residual foi detectada..."
+                disabled={bloqueado}
+                placeholder={bloqueado ? "Aguardando conclusão das ações do plano 5W2H..." : "Ex: Após 15 lotes subsequentes processados, nenhuma contaminação por pó residual foi detectada..."}
                 value={eficaciaParecer}
                 onChange={(e) => setEficaciaParecer(e.target.value)}
-                className="w-full px-3 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs outline-none focus:ring-2 focus:ring-emerald-500"
+                className={`w-full px-3 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs outline-none focus:ring-2 focus:ring-emerald-500 ${bloqueado ? 'cursor-not-allowed bg-slate-100 dark:bg-slate-800' : ''}`}
               />
             </div>
 
@@ -1259,16 +1318,17 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
               </label>
               <input
                 type="text"
-                placeholder="Ex: Laudos laboratoriais nº 5580 a 5620 sem desvios; inspeção de manutenção validada..."
+                disabled={bloqueado}
+                placeholder={bloqueado ? "Evidências poderão ser anexadas assim que as ações forem concluídas..." : "Ex: Laudos laboratoriais nº 5580 a 5620 sem desvios; inspeção de manutenção validada..."}
                 value={eficaciaEvidencias}
                 onChange={(e) => setEficaciaEvidencias(e.target.value)}
-                className="w-full px-3 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs outline-none focus:ring-2 focus:ring-emerald-500"
+                className={`w-full px-3 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs outline-none focus:ring-2 focus:ring-emerald-500 ${bloqueado ? 'cursor-not-allowed bg-slate-100 dark:bg-slate-800' : ''}`}
               />
             </div>
           </div>
 
           {/* PAINEL DE APROVAÇÃO FORMAL DA QUALIDADE / GESTÃO (OBRIGATÓRIO PARA NC CRÍTICA) */}
-          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-3">
+          <div className={`p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-3 ${bloqueado ? 'opacity-60' : ''}`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-center space-x-2">
                 <Award className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -1299,24 +1359,27 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
               <div className="sm:col-span-3">
                 <input
                   type="text"
+                  disabled={bloqueado}
                   placeholder="Parecer ou decisão da liderança/gestão da qualidade sobre o encerramento do desvio..."
                   value={aprovacaoParecer}
                   onChange={(e) => setAprovacaoParecer(e.target.value)}
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs outline-none focus:ring-1 focus:ring-emerald-500"
+                  className={`w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs outline-none focus:ring-1 focus:ring-emerald-500 ${bloqueado ? 'cursor-not-allowed bg-slate-100 dark:bg-slate-800' : ''}`}
                 />
               </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  disabled={bloqueado}
                   onClick={() => handleSalvarAprovacao('Aprovado')}
-                  className="flex-1 py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition cursor-pointer"
+                  className="flex-1 py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs transition cursor-pointer"
                 >
                   Aprovar NC
                 </button>
                 <button
                   type="button"
+                  disabled={bloqueado}
                   onClick={() => handleSalvarAprovacao('Rejeitado')}
-                  className="py-2 px-3 rounded-lg border border-rose-300 hover:bg-rose-50 text-rose-700 font-bold text-xs transition cursor-pointer"
+                  className="py-2 px-3 rounded-lg border border-rose-300 hover:bg-rose-50 disabled:opacity-50 disabled:cursor-not-allowed text-rose-700 font-bold text-xs transition cursor-pointer"
                 >
                   Rejeitar
                 </button>
@@ -1380,8 +1443,9 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                disabled={bloqueado}
                 onClick={handleSalvarApenasEficacia}
-                className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs transition-colors"
+                className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Salvar Parecer
               </button>
@@ -1389,8 +1453,9 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
               {eficaciaStatus === 'Ineficaz' && (
                 <button
                   type="button"
+                  disabled={bloqueado}
                   onClick={handleReabrirPorIneficacia}
-                  className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center space-x-2 shadow-lg shadow-rose-600/20 transition-all"
+                  className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center space-x-2 shadow-lg shadow-rose-600/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <RotateCcw className="w-4 h-4" />
                   <span>Ineficaz: Reabrir & Gerar Nova Ação</span>
@@ -1400,8 +1465,9 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
               {eficaciaStatus === 'Eficaz' && (
                 <button
                   type="button"
+                  disabled={bloqueado}
                   onClick={handleEncerrarPorEficacia}
-                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs flex items-center space-x-2 shadow-lg shadow-emerald-600/30 transition-all cursor-pointer"
+                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs flex items-center space-x-2 shadow-lg shadow-emerald-600/30 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <ShieldCheck className="w-4 h-4" />
                   <span>Eficaz: Encerrar NC Definitivamente</span>
@@ -1423,7 +1489,8 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
           </div>
 
         </div>
-      )}
+        );
+      })()}
 
       {/* MODAL PARA ADICIONAR / EDITAR AÇÃO 5W2H */}
       {isModalOpen && (

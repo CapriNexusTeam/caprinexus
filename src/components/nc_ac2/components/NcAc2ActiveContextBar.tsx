@@ -116,6 +116,7 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
   const temFmea = Boolean(activeRecord.fmea && activeRecord.fmea.length > 0);
   const temPlanos = totalPlanos > 0;
   const planosTodosConcluidos = temPlanos && concluidosPlanos === totalPlanos;
+  const temAcoesBloqueandoEficacia = !planosTodosConcluidos;
   const eficaciaAvaliada = activeRecord.eficacia?.status === 'Eficaz';
   const isAprovado = activeRecord.aprovacao?.status === 'Aprovado';
   const isEncerrada = activeRecord.status === 'ENCERRADA' || activeRecord.workflowStage === 'encerrada';
@@ -160,9 +161,11 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
     {
       num: '4',
       id: 'eficacia',
-      label: '4. Eficácia & Aprovação',
+      label: temAcoesBloqueandoEficacia ? '4. Aguardando conclusão das ações' : '4. Eficácia & Aprovação',
       sublabel: isEncerrada 
         ? 'Validado' 
+        : temAcoesBloqueandoEficacia
+        ? `Bloqueado (${totalPlanos - concluidosPlanos} ação(ões) pendente(s))`
         : eficaciaAvaliada 
         ? (exigencias.requerAprovacaoFormal ? (isAprovado ? 'Aprovado' : 'Aguardando Aprovação') : 'Eficaz') 
         : 'Validar Eficácia',
@@ -170,7 +173,11 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
       icon: CheckCircle2,
       tab: 'plano_5w2h' as NcAc2SubTab,
       status: isEncerrada ? ('concluido' as const) : eficaciaAvaliada && (!exigencias.requerAprovacaoFormal || isAprovado) ? ('concluido' as const) : ('pendente' as const),
-      pendencia: !eficaciaAvaliada ? 'Eficácia pendente' : (exigencias.requerAprovacaoFormal && !isAprovado ? 'Aprovação pendente' : null)
+      pendencia: temAcoesBloqueandoEficacia 
+        ? `${totalPlanos === 0 ? 'Plano de ação pendente' : `${totalPlanos - concluidosPlanos} ação(ões) 5W2H pendente(s)`}`
+        : !eficaciaAvaliada 
+        ? 'Eficácia pendente' 
+        : (exigencias.requerAprovacaoFormal && !isAprovado ? 'Aprovação pendente' : null)
     },
     {
       num: '5',
