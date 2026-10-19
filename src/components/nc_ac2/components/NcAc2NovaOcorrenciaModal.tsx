@@ -693,6 +693,10 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                   </div>
                 </label>
 
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 ml-6.5">
+                  <span className="font-semibold text-sky-700 dark:text-sky-300">Contexto Operacional:</span> Este campo apenas disponibiliza o equipamento e falha como contexto para investigação humana. Não cria incidência automática na categoria Máquina do Ishikawa nem no Pareto.
+                </p>
+
                 {envolveMaquina && (
                   <div className="mt-3 pt-3 border-t border-sky-200 dark:border-sky-800/60 space-y-3 animate-fadeIn">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -317,15 +317,17 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     }
   }, [activeRecord?.id]);
 
-  const handleAddCause = (category: MType) => {
-    const text = newCauseInputs[category].trim();
+  const handleAddCause = (category: MType, textToAdd?: string, sourceInfo?: string) => {
+    const text = (textToAdd !== undefined ? textToAdd : newCauseInputs[category]).trim();
     if (!text || !activeRecord) return;
     const updatedIshikawa: NcAc2IshikawaData = {
       ...ishikawaState,
       [category]: [...(ishikawaState[category] || []), text]
     };
     setIshikawaState(updatedIshikawa);
-    setNewCauseInputs(prev => ({ ...prev, [category]: '' }));
+    if (textToAdd === undefined) {
+      setNewCauseInputs(prev => ({ ...prev, [category]: '' }));
+    }
 
     // Persistência imediata vinculada à NC ativa
     const updatedRecord: NcAc2Record = {
@@ -337,6 +339,36 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
       atualizadoPor: currentUserName
     };
     onSaveRecord(updatedRecord);
+    setSaveSuccessMsg(`Causa confirmada e adicionada em ${category.toUpperCase()} por ${currentUserName}.`);
+    setTimeout(() => setSaveSuccessMsg(null), 3000);
+  };
+
+  const handleReclassifyCause = (fromCat: MType, toCat: MType, index: number) => {
+    if (!activeRecord || fromCat === toCat) return;
+    const causeText = ishikawaState[fromCat]?.[index];
+    if (!causeText) return;
+
+    const fromList = (ishikawaState[fromCat] || []).filter((_, idx) => idx !== index);
+    const toList = [...(ishikawaState[toCat] || []), causeText];
+
+    const updatedIshikawa: NcAc2IshikawaData = {
+      ...ishikawaState,
+      [fromCat]: fromList,
+      [toCat]: toList
+    };
+    setIshikawaState(updatedIshikawa);
+
+    const updatedRecord: NcAc2Record = {
+      ...activeRecord,
+      ishikawa: updatedIshikawa,
+      status: activeRecord.status === 'ABERTA' ? 'EM ANÁLISE' : activeRecord.status,
+      workflowStage: activeRecord.workflowStage === 'aberto' ? 'analise_causa' : activeRecord.workflowStage,
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+    onSaveRecord(updatedRecord);
+    setSaveSuccessMsg(`Causa reclassificada de "${fromCat}" para "${toCat}" com sucesso!`);
+    setTimeout(() => setSaveSuccessMsg(null), 3000);
   };
 
   const handleRemoveCause = (category: MType, index: number) => {
@@ -669,84 +701,23 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     }, 1200);
   };
 
-  // Sincronizar e auto-alimentar dados da Abertura para o 6M e FMEA (Mapeamento de TODAS as 10 Origens)
+  // Sincronizar contexto da Abertura para auxiliar os analistas (SEM CLASSIFICAÇÃO AUTOMÁTICA DE CAUSAS)
   const handleSincronizarAberturaCom6M = () => {
     if (!activeRecord) return;
-    const ishi = { ...ishikawaState };
-    let adicionou = false;
     const origemNome = activeRecord.origem || 'Interno';
-    const normOrigem = (activeRecord.origem || '').toLowerCase();
 
-    // 1. Apenas se houver máquina real apontada na abertura
-    if (activeRecord.envolveMaquina && (activeRecord.equipamentoTag || activeRecord.descricaoFalhaMaquina)) {
-      const causaMaquina = `Equipamento ${activeRecord.equipamentoTag || 'Ativo'}: ${activeRecord.descricaoFalhaMaquina || activeRecord.tipoFalhaMaquina || 'Desvio mecânico/elétrico relatado'}`;
-      if (!ishi.maquina.includes(causaMaquina)) {
-        ishi.maquina = [...ishi.maquina, causaMaquina];
-        adicionou = true;
-      }
-    }
-
-    // 2. Se a origem for Fornecedor/Matéria-prima e houver lote suspeito
-    if ((normOrigem.includes('fornecedor') || normOrigem.includes('matéria') || normOrigem.includes('insumo')) && (activeRecord.lote || activeRecord.empresaOrigem)) {
-      const causaMaterial = `Lote sob investigação: ${activeRecord.lote || 'Sem lote informado'}${activeRecord.empresaOrigem ? ` (Fornecedor: ${activeRecord.empresaOrigem})` : ''}`;
-      if (!ishi.material.includes(causaMaterial)) {
-        ishi.material = [...ishi.material, causaMaterial];
-        adicionou = true;
-      }
-    }
-
-    // REGRA CRÍTICA: Contenção NUNCA é causa no Ishikawa nem no Método.
-    // Causas do Método, Medição, Mão de Obra e Meio Ambiente devem ser levantadas pelos analistas.
-
-    // Sincroniza também no ponto de partida dos 5 Porquês
+    // Sincroniza apenas ponto de partida dos 5 Porquês se ainda não preenchido
     if (!cincoPorquesState.causaInvestigada || cincoPorquesState.causaInvestigada === activeRecord.titulo) {
-      const novaCausaInvestigada = ishi.causaRaizConclusiva || activeRecord.titulo || activeRecord.descricaoDesvio;
+      const novaCausaInvestigada = ishikawaState.causaRaizConclusiva || activeRecord.titulo || activeRecord.descricaoDesvio;
       setCincoPorquesState(prev => ({
         ...prev,
         causaInvestigada: novaCausaInvestigada,
-        categoriaInvestigada: ishi.categoriaPrincipal || prev.categoriaInvestigada,
+        categoriaInvestigada: ishikawaState.categoriaPrincipal || prev.categoriaInvestigada,
         p1: `1º Por quê: Por que ocorreu "${novaCausaInvestigada}"?`
       }));
     }
 
-    // Rascunho de FMEA se ainda não tiver itens
-    let updatedFmea = activeRecord.fmea || [];
-    if (updatedFmea.length === 0 && (activeRecord.envolveMaquina || ishi.causaRaizConclusiva)) {
-      const novoFmea: NcAc2FmeaItem = {
-        id: `fmea-auto-${Date.now()}`,
-        processo: activeRecord.departamento || 'Operação',
-        modoFalha: activeRecord.titulo || activeRecord.descricaoDesvio.slice(0, 45),
-        efeitoPotencial: activeRecord.descricaoDesvio,
-        causaPotencial: ishi.causaRaizConclusiva || (activeRecord.envolveMaquina ? `Falha em ${activeRecord.equipamentoTag}` : 'Desvio operacional'),
-        controlesExistentes: activeRecord.acaoImediataContencao || 'Controle operacional padrão',
-        severidade: activeRecord.gravidade === 'Crítica' ? 9 : activeRecord.gravidade === 'Alta' ? 8 : activeRecord.gravidade === 'Média' ? 6 : 4,
-        ocorrencia: 5,
-        deteccao: 4,
-        rpn: (activeRecord.gravidade === 'Crítica' ? 9 : activeRecord.gravidade === 'Alta' ? 8 : activeRecord.gravidade === 'Média' ? 6 : 4) * 5 * 4,
-        acaoRecomendada: 'Implementar barreira preventiva e plano de ação 5W2H',
-        responsavel: activeRecord.responsavelInicial || currentUserName,
-        prazo: activeRecord.prazoInicial || new Date(Date.now() + 15 * 86400000).toISOString().split('T')[0],
-        status: 'Não Iniciado'
-      };
-      updatedFmea = [novoFmea];
-      setFmeaList(updatedFmea);
-      adicionou = true;
-    }
-
-    setIshikawaState(ishi);
-
-    const updatedRecord: NcAc2Record = {
-      ...activeRecord,
-      ishikawa: ishi,
-      fmea: updatedFmea,
-      status: activeRecord.status === 'ABERTA' ? 'EM ANÁLISE' : activeRecord.status,
-      workflowStage: activeRecord.workflowStage === 'aberto' ? 'analise_causa' : activeRecord.workflowStage,
-      atualizadoEm: new Date().toISOString(),
-      atualizadoPor: currentUserName
-    };
-
-    onSaveRecord(updatedRecord);
-    setSaveSuccessMsg(`Dados da Abertura (Origem: ${origemNome}) sincronizados com sucesso no 6M, 5 Porquês e FMEA!`);
+    setSaveSuccessMsg(`Contexto da Abertura (Origem: ${origemNome}) disponibilizado para análise! Utilize os botões nos braços do 6M para confirmar causas.`);
     setTimeout(() => setSaveSuccessMsg(null), 3500);
   };
 
@@ -1411,41 +1382,112 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
             </div>
           )}
 
-          {/* Banner Pedagógico de Amarracão do Fluxo SGQ */}
-          <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-slate-50 dark:to-slate-900 border border-emerald-500/30 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs shadow-xs">
-            <div className="flex items-center space-x-3">
-              <div className="p-2 rounded-xl bg-emerald-600 text-white shrink-0">
-                <GitFork className="w-4 h-4" />
+          {/* Painel Exclusivo: Contexto Herdado da Abertura (Não é Causa Automática) */}
+          <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2.5">
+              <div className="flex items-center space-x-2">
+                <span className="p-1.5 rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 font-bold text-xs">
+                  ℹ️ Contexto da Abertura
+                </span>
+                <h4 className="font-bold text-xs sm:text-sm text-slate-800 dark:text-slate-200">
+                  Dados Registrados no Registro de Abertura (Referência para Investigação)
+                </h4>
               </div>
-              <div>
-                <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
-                  <span>Fluxo Integrado da Ocorrência:</span>
-                  <span className="text-slate-400">1. Abertura</span>
-                  <ArrowRight className="w-3 h-3 text-slate-400 inline" />
-                  <span className="text-emerald-600 dark:text-emerald-400 font-extrabold bg-emerald-100 dark:bg-emerald-950/80 px-2 py-0.5 rounded">
-                    2. Análise 6M (Você está aqui)
-                  </span>
-                  <ArrowRight className="w-3 h-3 text-slate-400 inline" />
-                  <span className="text-slate-400">3. Plano 5W2H</span>
-                  <ArrowRight className="w-3 h-3 text-slate-400 inline" />
-                  <span className="text-slate-400">4. Encerramento</span>
-                </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Preencha as causas ou clique no botão ao lado para herdar automaticamente máquina, lote e contenção cadastrados na abertura.
-                </p>
-              </div>
+              <span className="text-[11px] text-slate-500 italic">
+                Atenção: Os dados abaixo fornecem apenas contexto operacional e não são considerados causas até confirmação pelo analista.
+              </span>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleSincronizarAberturaCom6M}
-                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-                title="Puxar equipamento, lote e apontamentos da abertura para os braços do Ishikawa e FMEA"
-              >
-                <Zap className="w-3.5 h-3.5" />
-                <span>Sincronizar Abertura no 6M</span>
-              </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              {/* Contexto: Máquina/Equipamento */}
+              <div className="p-3 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-1.5 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between text-slate-500 font-semibold text-[11px]">
+                    <span className="flex items-center gap-1"><Cpu className="w-3.5 h-3.5 text-sky-500" /> Máquina/Equipamento:</span>
+                    <span className={activeRecord.envolveMaquina ? 'text-sky-600 dark:text-sky-400 font-bold' : 'text-slate-400'}>
+                      {activeRecord.envolveMaquina ? 'Sim (Envolve)' : 'Não'}
+                    </span>
+                  </div>
+                  <p className="text-slate-800 dark:text-slate-200 font-medium text-[11px] mt-1">
+                    {activeRecord.equipamentoTag ? `Tag: ${activeRecord.equipamentoTag}` : 'Nenhum equipamento específico'}: {activeRecord.descricaoFalhaMaquina || activeRecord.tipoFalhaMaquina || 'Sem detalhe de falha cadastrado'}
+                  </p>
+                </div>
+                {activeRecord.envolveMaquina && activeRecord.equipamentoTag && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const causaTexto = `Equipamento ${activeRecord.equipamentoTag}: ${activeRecord.descricaoFalhaMaquina || activeRecord.tipoFalhaMaquina || 'Desvio mecânico/elétrico relatado na abertura'}`;
+                      if (!ishikawaState.maquina.includes(causaTexto)) {
+                        handleAddCause('maquina', causaTexto);
+                      } else {
+                        alert('Esta causa já foi importada no braço Máquina.');
+                      }
+                    }}
+                    className="w-full mt-2 py-1.5 px-2 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/60 border border-sky-300 dark:border-sky-800 text-sky-700 dark:text-sky-300 font-bold text-[11px] flex items-center justify-center gap-1 transition cursor-pointer"
+                    title="Importar os dados da máquina explicitamente como causa investigada no braço Máquina"
+                  >
+                    <Plus className="w-3 h-3 text-sky-600" />
+                    <span>Importar para Máquina</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Contexto: Lote / Insumo */}
+              <div className="p-3 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-1.5 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between text-slate-500 font-semibold text-[11px]">
+                    <span className="flex items-center gap-1"><Box className="w-3.5 h-3.5 text-amber-500" /> Lote e Matéria-prima:</span>
+                  </div>
+                  <p className="text-slate-800 dark:text-slate-200 font-medium text-[11px] mt-1">
+                    {activeRecord.lote ? `Lote: ${activeRecord.lote}` : 'Sem lote apontado'} {activeRecord.empresaOrigem ? `• Fornecedor: ${activeRecord.empresaOrigem}` : ''}
+                  </p>
+                </div>
+                {activeRecord.lote && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const causaTexto = `Lote investigado: ${activeRecord.lote}${activeRecord.empresaOrigem ? ` (Fornecedor: ${activeRecord.empresaOrigem})` : ''}`;
+                      if (!ishikawaState.material.includes(causaTexto)) {
+                        handleAddCause('material', causaTexto);
+                      } else {
+                        alert('Esta causa já foi importada no braço Material.');
+                      }
+                    }}
+                    className="w-full mt-2 py-1.5 px-2 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 border border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300 font-bold text-[11px] flex items-center justify-center gap-1 transition cursor-pointer"
+                    title="Importar lote sob investigação para o braço Material"
+                  >
+                    <Plus className="w-3 h-3 text-amber-600" />
+                    <span>Importar para Material</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Contexto: Contenção Imediata (Segregada) */}
+              <div className="p-3 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-1.5">
+                <div className="flex items-center justify-between text-slate-500 font-semibold text-[11px]">
+                  <span className="flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> Ação de Contenção:</span>
+                  <span className="text-[10px] text-emerald-600 font-bold uppercase">Segregada</span>
+                </div>
+                <p className="text-slate-800 dark:text-slate-200 font-medium text-[11px] mt-1">
+                  {activeRecord.acaoImediataContencao || 'Nenhuma contenção imediata registrada'}
+                </p>
+                <span className="text-[10px] text-slate-400 block italic">
+                  A contenção trata o sintoma imediato; não deve ser inserida como causa do 6M.
+                </span>
+              </div>
+
+              {/* Contexto: Origem & Gravidade */}
+              <div className="p-3 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-1.5">
+                <div className="flex items-center justify-between text-slate-500 font-semibold text-[11px]">
+                  <span className="flex items-center gap-1"><Layers className="w-3.5 h-3.5 text-purple-500" /> Origem e Gravidade:</span>
+                </div>
+                <p className="text-slate-800 dark:text-slate-200 font-medium text-[11px] mt-1">
+                  Origem: <strong>{activeRecord.origem || 'Interno'}</strong> • Gravidade: <strong>{activeRecord.gravidade}</strong>
+                </p>
+                <span className="text-[10px] text-slate-400 block italic">
+                  Setor: {activeRecord.departamento} • Abertura: {activeRecord.dataAbertura}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -1481,10 +1523,29 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                             )}
                           </h4>
                           <span className="text-[10px] text-slate-400 dark:text-slate-500">
-                            {causas.length} {causas.length === 1 ? 'causa apontada' : 'causas apontadas'}
+                            {causas.length} {causas.length === 1 ? 'causa confirmada' : 'causas confirmadas'}
                           </span>
                         </div>
                       </div>
+
+                      {/* Ação explícita no cabeçalho se houver contexto disponível para esta categoria */}
+                      {cat.key === 'maquina' && activeRecord.envolveMaquina && activeRecord.equipamentoTag && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const causaTexto = `Equipamento ${activeRecord.equipamentoTag}: ${activeRecord.descricaoFalhaMaquina || activeRecord.tipoFalhaMaquina || 'Desvio reportado na abertura'}`;
+                            if (!causas.includes(causaTexto)) {
+                              handleAddCause('maquina', causaTexto);
+                            } else {
+                              alert('Esta causa já foi confirmada no braço Máquina.');
+                            }
+                          }}
+                          className="text-[10px] px-2 py-1 rounded bg-sky-100 hover:bg-sky-200 dark:bg-sky-950 text-sky-700 dark:text-sky-300 font-bold transition cursor-pointer"
+                          title="Importar tag do equipamento da abertura como causa potencial"
+                        >
+                          + Puxar Máquina
+                        </button>
+                      )}
                     </div>
 
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">
@@ -1495,23 +1556,47 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                     <div className="space-y-2 pt-2 min-h-[90px]">
                       {causas.length === 0 ? (
                         <p className="text-xs text-slate-400 italic py-2">
-                          Nenhuma causa inserida para {cat.label.toLowerCase()}.
+                          Nenhuma causa confirmada para {cat.label.toLowerCase()}.
                         </p>
                       ) : (
                         causas.map((causa, idx) => {
                           const isPrincipal = ishikawaState.causaRaizConclusiva === causa;
+                          const isImportada = causa.startsWith('Equipamento ') || causa.startsWith('Lote investigado:');
                           return (
                             <div 
                               key={idx}
-                              className={`p-2.5 rounded-xl border text-xs flex items-start justify-between gap-2 transition-all ${
+                              className={`p-2.5 rounded-xl border text-xs space-y-2 transition-all ${
                                 isPrincipal 
                                   ? 'bg-emerald-100/70 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 font-semibold' 
                                   : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200'
                               }`}
                             >
-                              <div className="flex-1">
-                                <p className="leading-snug">{causa}</p>
-                                <div className="mt-1 flex flex-wrap items-center gap-2">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex-1">
+                                  <p className="leading-snug">{causa}</p>
+                                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+                                    <span className="px-1.5 py-0.2 rounded bg-slate-200/80 dark:bg-slate-700 font-semibold">
+                                      Categoria: {cat.label}
+                                    </span>
+                                    <span className="px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 font-bold">
+                                      Fonte: {isImportada ? 'Importado da Abertura' : 'Analista (Manual)'}
+                                    </span>
+                                    <span>Resp: {currentUserName}</span>
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveCause(cat.key, idx)}
+                                  className="text-slate-400 hover:text-rose-500 p-1 rounded transition-colors"
+                                  title="Remover ou recusar causa"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+
+                              {/* Ações da Causa: Eleger Raiz, Reclassificar Categoria, Aprofundar 5 Porquês */}
+                              <div className="pt-1.5 border-t border-slate-200/60 dark:border-slate-700/60 flex flex-wrap items-center justify-between gap-1.5">
+                                <div className="flex items-center gap-2">
                                   <button
                                     type="button"
                                     onClick={() => handleSetCausaRaiz(cat.label, causa)}
@@ -1522,7 +1607,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                                     }`}
                                   >
                                     <Target className="w-3 h-3" />
-                                    <span>{isPrincipal ? '★ Causa Raiz Eleita' : 'Definir como Causa Raiz'}</span>
+                                    <span>{isPrincipal ? '★ Causa Raiz Eleita' : 'Eleger como Causa Raiz'}</span>
                                   </button>
 
                                   <button
@@ -1532,18 +1617,31 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                                     title="Aprofundar esta causa verticalmente utilizando a técnica dos 5 Porquês"
                                   >
                                     <Sparkles className="w-3 h-3 text-purple-500" />
-                                    <span>Investigar nos 5 Porquês ➔</span>
+                                    <span>5 Porquês ➔</span>
                                   </button>
                                 </div>
+
+                                {/* Reclassificar para outra categoria 6M */}
+                                <div className="flex items-center space-x-1 text-[10px] text-slate-400">
+                                  <span>Mover:</span>
+                                  <select
+                                    defaultValue=""
+                                    onChange={(e) => {
+                                      const targetCat = e.target.value as MType;
+                                      if (targetCat) {
+                                        handleReclassifyCause(cat.key, targetCat, idx);
+                                        e.target.value = '';
+                                      }
+                                    }}
+                                    className="px-1 py-0.5 rounded text-[10px] border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 cursor-pointer outline-none"
+                                  >
+                                    <option value="" disabled>Reclassificar...</option>
+                                    {CATEGORIAS_6M.filter(c => c.key !== cat.key).map(c => (
+                                      <option key={c.key} value={c.key}>→ {c.label}</option>
+                                    ))}
+                                  </select>
+                                </div>
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveCause(cat.key, idx)}
-                                className="text-slate-400 hover:text-rose-500 p-1 rounded transition-colors"
-                                title="Remover causa"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
                             </div>
                           );
                         })
@@ -1551,11 +1649,11 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                     </div>
                   </div>
 
-                  {/* Input de Nova Causa */}
+                  {/* Input de Nova Causa Confirmada */}
                   <div className="pt-3 border-t border-slate-100 dark:border-slate-800 mt-3 flex items-center space-x-2">
                     <input
                       type="text"
-                      placeholder={`Nova causa em ${cat.label}...`}
+                      placeholder={`Nova causa confirmada em ${cat.label}...`}
                       value={newCauseInputs[cat.key]}
                       onChange={(e) => setNewCauseInputs(prev => ({ ...prev, [cat.key]: e.target.value }))}
                       onKeyDown={(e) => {
@@ -1570,7 +1668,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                       type="button"
                       onClick={() => handleAddCause(cat.key)}
                       className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
-                      title="Adicionar causa"
+                      title="Confirmar e adicionar causa"
                     >
                       <Plus className="w-4 h-4" />
                     </button>
@@ -2468,55 +2566,84 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                     Nenhum registro específico vinculado no filtro selecionado.
                   </p>
                 ) : (
-                  registrosDaCategoriaPareto.map(rec => (
-                    <div 
-                      key={rec.id}
-                      className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex items-center space-x-2">
-                          <span className="font-bold text-slate-900 dark:text-white">{rec.numRegistro}</span>
-                          <span className="text-slate-500">•</span>
-                          <span className="font-semibold text-slate-700 dark:text-slate-300">{rec.titulo}</span>
-                          <span className="px-2 py-0.5 rounded text-[10px] bg-slate-200 dark:bg-slate-700 font-bold">
-                            {rec.departamento}
-                          </span>
-                        </div>
-                        <p className="text-slate-600 dark:text-slate-400 line-clamp-1">
-                          {rec.descricaoDesvio}
-                        </p>
-                        {rec.ishikawa?.causaRaizConclusiva && (
-                          <p className="text-emerald-600 dark:text-emerald-400 font-semibold text-[11px]">
-                            Causa Raiz: {rec.ishikawa.causaRaizConclusiva}
-                          </p>
-                        )}
-                      </div>
+                  registrosDaCategoriaPareto.map(rec => {
+                    const isCausaRaiz = (rec.cincoPorques?.categoriaInvestigada === selectedParetoCategory && rec.cincoPorques?.causaRaizFinal) ||
+                      (rec.ishikawa?.categoriaPrincipal === selectedParetoCategory && rec.ishikawa?.causaRaizConclusiva);
+                    
+                    const catKeyMap: Record<string, MType> = {
+                      'Método': 'metodo',
+                      'Máquina': 'maquina',
+                      'Mão de Obra': 'maoDeObra',
+                      'Material': 'material',
+                      'Medição': 'medicao',
+                      'Meio Ambiente': 'meioAmbiente'
+                    };
+                    const mKey = catKeyMap[selectedParetoCategory];
+                    const causasEspecificas = (mKey && rec.ishikawa?.[mKey]) ? rec.ishikawa[mKey] : [];
 
-                      <div className="flex items-center space-x-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSelectRecord(rec.id);
-                            setCurrentView('6M');
-                          }}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center space-x-1 transition-colors"
-                        >
-                          <GitFork className="w-3.5 h-3.5" />
-                          <span>Ver 6M</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSelectRecord(rec.id);
-                            onNavigateTab('plano_5w2h');
-                          }}
-                          className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs transition-colors"
-                        >
-                          <span>Plano 5W2H</span>
-                        </button>
+                    return (
+                      <div 
+                        key={rec.id}
+                        className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="space-y-1.5 flex-1">
+                          <div className="flex items-center space-x-2 flex-wrap">
+                            <span className="font-bold text-slate-900 dark:text-white">{rec.numRegistro}</span>
+                            <span className="text-slate-500">•</span>
+                            <span className="font-semibold text-slate-700 dark:text-slate-300">{rec.titulo}</span>
+                            <span className="px-2 py-0.5 rounded text-[10px] bg-slate-200 dark:bg-slate-700 font-bold">
+                              {rec.departamento}
+                            </span>
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300">
+                              Origem da Contagem: {isCausaRaiz ? 'Causa Raiz Homologada' : 'Causa Confirmada no 6M'}
+                            </span>
+                          </div>
+                          <p className="text-slate-600 dark:text-slate-400 line-clamp-1">
+                            <strong>Desvio:</strong> {rec.descricaoDesvio}
+                          </p>
+                          {rec.ishikawa?.causaRaizConclusiva && (
+                            <p className="text-emerald-600 dark:text-emerald-400 font-semibold text-[11px]">
+                              ★ Causa Raiz Homologada: {rec.ishikawa.causaRaizConclusiva}
+                            </p>
+                          )}
+                          {causasEspecificas.length > 0 && (
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              <span className="font-semibold text-slate-700 dark:text-slate-300">Causas confirmadas nesta categoria ({causasEspecificas.length}):</span>
+                              <ul className="list-disc list-inside mt-0.5 space-y-0.5 pl-1">
+                                {causasEspecificas.map((c, i) => (
+                                  <li key={i} className="truncate">{c}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex items-center space-x-2 shrink-0 self-end md:self-center">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSelectRecord(rec.id);
+                              setCurrentView('6M');
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center space-x-1 transition-colors cursor-pointer"
+                          >
+                            <GitFork className="w-3.5 h-3.5" />
+                            <span>Ver 6M</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSelectRecord(rec.id);
+                              onNavigateTab('plano_5w2h');
+                            }}
+                            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs transition-colors cursor-pointer"
+                          >
+                            <span>Plano 5W2H</span>
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </div>

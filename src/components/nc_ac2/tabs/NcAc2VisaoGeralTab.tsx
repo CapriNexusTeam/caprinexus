@@ -206,35 +206,59 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
   }, [records]);
 
-  // Distribuição Ishikawa 6M (Causas Diagnosticadas no Ciclo SGQ)
+  // Estado do Modal de Detalhamento 6M (Exibe as NCs e causas que justificam o indicador)
+  const [selected6mDrilldown, setSelected6mDrilldown] = useState<string | null>(null);
+
+  // Distribuição Ishikawa 6M (Contabiliza APENAS causas adicionadas e confirmadas pelo usuário)
+  // Regra Inegociável: Abertura, título, contenção, gravidade, setor, máquina envolvida ou origem NÃO contam como causa.
   const ishikawa6mDist = useMemo(() => {
-    const counts: Record<string, { count: number; ncs: string[] }> = {
-      'Método': { count: 0, ncs: [] },
-      'Máquina': { count: 0, ncs: [] },
-      'Material': { count: 0, ncs: [] },
-      'Mão de Obra': { count: 0, ncs: [] },
-      'Medição': { count: 0, ncs: [] },
-      'Meio Ambiente': { count: 0, ncs: [] }
+    const counts: Record<string, { count: number; justificativas: Array<{ numRegistro: string; titulo: string; causas: string[]; id: string }> }> = {
+      'Método': { count: 0, justificativas: [] },
+      'Máquina': { count: 0, justificativas: [] },
+      'Material': { count: 0, justificativas: [] },
+      'Mão de Obra': { count: 0, justificativas: [] },
+      'Medição': { count: 0, justificativas: [] },
+      'Meio Ambiente': { count: 0, justificativas: [] }
     };
 
     records.forEach(r => {
       const ish = r.ishikawa;
       const cincoP = r.cincoPorques || ish?.cincoPorques;
       
-      const catPrincipal = ish?.categoriaPrincipal || cincoP?.categoriaInvestigada;
-      if (catPrincipal && counts[catPrincipal]) {
-        counts[catPrincipal].count += 1;
-        counts[catPrincipal].ncs.push(r.numRegistro);
-        return;
-      }
+      const mapeamento: Array<{ cat: string; lista?: string[] }> = [
+        { cat: 'Método', lista: ish?.metodo },
+        { cat: 'Máquina', lista: ish?.maquina },
+        { cat: 'Material', lista: ish?.material },
+        { cat: 'Mão de Obra', lista: ish?.maoDeObra },
+        { cat: 'Medição', lista: ish?.medicao },
+        { cat: 'Meio Ambiente', lista: ish?.meioAmbiente }
+      ];
 
-      // Se houver itens apontados individualmente nos 6Ms
-      if (ish?.metodo?.length) { counts['Método'].count += 1; counts['Método'].ncs.push(r.numRegistro); }
-      if (ish?.maquina?.length) { counts['Máquina'].count += 1; counts['Máquina'].ncs.push(r.numRegistro); }
-      if (ish?.material?.length) { counts['Material'].count += 1; counts['Material'].ncs.push(r.numRegistro); }
-      if (ish?.maoDeObra?.length) { counts['Mão de Obra'].count += 1; counts['Mão de Obra'].ncs.push(r.numRegistro); }
-      if (ish?.medicao?.length) { counts['Medição'].count += 1; counts['Medição'].ncs.push(r.numRegistro); }
-      if (ish?.meioAmbiente?.length) { counts['Meio Ambiente'].count += 1; counts['Meio Ambiente'].ncs.push(r.numRegistro); }
+      mapeamento.forEach(({ cat, lista }) => {
+        const causasConfirmadas = (lista || []).filter(c => Boolean(c && c.trim()));
+        
+        // Verifica também se foi eleita a causa raiz nesta categoria
+        const ehCausaRaiz = (cincoP?.categoriaInvestigada === cat && cincoP?.causaRaizFinal?.trim()) ||
+          (ish?.categoriaPrincipal === cat && ish?.causaRaizConclusiva?.trim());
+
+        if (causasConfirmadas.length > 0 || ehCausaRaiz) {
+          const todasCausas = [...causasConfirmadas];
+          if (ehCausaRaiz) {
+            const causaRaizTxt = cincoP?.causaRaizFinal?.trim() || ish?.causaRaizConclusiva?.trim();
+            if (causaRaizTxt && !todasCausas.includes(causaRaizTxt)) {
+              todasCausas.unshift(`★ Causa Raiz: ${causaRaizTxt}`);
+            }
+          }
+
+          counts[cat].count += 1;
+          counts[cat].justificativas.push({
+            id: r.id,
+            numRegistro: r.numRegistro,
+            titulo: r.titulo || r.descricaoDesvio,
+            causas: todasCausas
+          });
+        }
+      });
     });
 
     return Object.entries(counts).sort((a, b) => b[1].count - a[1].count);
@@ -844,12 +868,18 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
                 <button
                   key={cat}
                   type="button"
-                  onClick={() => onFilterNavigate('ishikawa', cat)}
-                  className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 hover:border-indigo-500 text-left transition cursor-pointer"
+                  onClick={() => setSelected6mDrilldown(cat)}
+                  className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 hover:border-indigo-500 text-left transition cursor-pointer group"
+                  title={`Ver lista de NCs e causas confirmadas em ${cat}`}
                 >
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                    {iconsMap[cat] || <Sparkles size={13} className="text-slate-400" />}
-                    <span>{cat}</span>
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                      {iconsMap[cat] || <Sparkles size={13} className="text-slate-400" />}
+                      <span>{cat}</span>
+                    </div>
+                    <span className="text-[10px] text-indigo-500 opacity-0 group-hover:opacity-100 transition font-bold">
+                      Ver causas →
+                    </span>
                   </div>
                   <div className="text-base font-black font-mono text-slate-900 dark:text-white mt-1">
                     {info.count} <span className="text-[10px] font-normal text-slate-400">ocorrência{info.count === 1 ? '' : 's'}</span>
@@ -860,6 +890,96 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Modal de Detalhamento das Causas 6M Justificadoras */}
+      {selected6mDrilldown && (() => {
+        const item6m = ishikawa6mDist.find(([cat]) => cat === selected6mDrilldown);
+        const justificativas = item6m ? item6m[1].justificativas : [];
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
+            <div className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+              <div className="px-5 py-4 bg-gradient-to-r from-indigo-600 to-purple-600 text-white flex items-center justify-between shrink-0">
+                <div className="flex items-center space-x-2">
+                  <GitFork className="w-5 h-5" />
+                  <div>
+                    <h4 className="font-bold text-sm sm:text-base">
+                      Causas Justificadoras: {selected6mDrilldown}
+                    </h4>
+                    <p className="text-[11px] text-indigo-100">
+                      {justificativas.length} ocorrência{justificativas.length === 1 ? '' : 's'} com causa confirmada nesta categoria (Contagem 100% real)
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelected6mDrilldown(null)}
+                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-5 overflow-y-auto space-y-3 flex-1 text-xs">
+                {justificativas.length === 0 ? (
+                  <div className="p-8 text-center text-slate-400 italic">
+                    Nenhuma causa confirmada cadastrada para esta categoria do 6M.
+                  </div>
+                ) : (
+                  justificativas.map(j => (
+                    <div 
+                      key={j.id}
+                      className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 space-y-2"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono font-bold text-slate-900 dark:text-white bg-slate-200 dark:bg-slate-700 px-2 py-0.5 rounded">
+                          {j.numRegistro}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelected6mDrilldown(null);
+                            onSelectRecord(j.id, 'analises');
+                          }}
+                          className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                        >
+                          Abrir Ishikawa ➔
+                        </button>
+                      </div>
+                      <p className="font-semibold text-slate-800 dark:text-slate-200">
+                        {j.titulo}
+                      </p>
+                      <div className="pt-1 border-t border-slate-200 dark:border-slate-700/60">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+                          Causas que justificam esta incidência:
+                        </span>
+                        <ul className="list-disc list-inside space-y-1 text-slate-700 dark:text-slate-300">
+                          {j.causas.map((c, idx) => (
+                            <li key={idx} className="leading-snug">{c}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 flex items-center justify-between text-xs shrink-0">
+                <span className="text-slate-500 italic">
+                  Apenas causas adicionadas ou homologadas pelo analista são contabilizadas.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelected6mDrilldown(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold hover:bg-slate-300 transition cursor-pointer"
+                >
+                  Fechar
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Botão Flutuante + Nova Ocorrência (Canto Inferior Direito - Padrão Pluviometria / Goteiras) */}
       <div className="fixed bottom-24 sm:bottom-8 right-5 sm:right-7 z-50 flex flex-col items-end gap-2 print:hidden">
