@@ -32,7 +32,7 @@ export const FilaSelecaoOperacoesView: React.FC<FilaSelecaoOperacoesViewProps> =
       {/* Background Temático Homologado TALOS (35% Opacidade) */}
       <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
         <img 
-          src="/roasted_coffee_beans.jpg?v=1" 
+          src="/fila_maquinacao_bg.jpg?v=1" 
           alt="Identificação Visual de Fila de Operações" 
           className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]"
         />
@@ -47,7 +47,7 @@ export const FilaSelecaoOperacoesView: React.FC<FilaSelecaoOperacoesViewProps> =
           subtitle="Selecione o fluxo operacional para gerenciar filas, programações produtivas e simulações."
           icon={<Layers size={24} className="text-white" />}
           themeColor="amber"
-          backgroundImage="/roasted_coffee_beans.jpg?v=1"
+          backgroundImage="/fila_maquinacao_bg.jpg?v=1"
         />
 
         {/* Grid dos 3 Cards Principais — Começam todos neutros e selecionam no hover */}

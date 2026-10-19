@@ -1044,7 +1044,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       {/* Background Temático Homologado TALOS (35% Opacidade) */}
       <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
         <img 
-          src="/roasted_coffee_beans.jpg?v=1" 
+          src="/fila_maquinacao_bg.jpg?v=1" 
           alt="Identificação Visual de Fila de Rebenefício e PCP" 
           className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]"
         />
@@ -1059,7 +1059,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
           subtitle="Sequenciamento oficial da fila de maquinação, PCP e simuladores operacionais de rebenefício."
           icon={<Layers size={24} className="text-white" />}
           themeColor="amber"
-          backgroundImage="/roasted_coffee_beans.jpg?v=1"
+          backgroundImage="/fila_maquinacao_bg.jpg?v=1"
           actions={
             <div className="flex items-center gap-2 sm:gap-3 flex-wrap justify-end">
               {/* Botão de Retorno à Seleção de Operações */}
