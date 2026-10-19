@@ -709,8 +709,8 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
                 proximaEtapaValida = 'Próxima etapa: Conclusão da Causa Raiz';
                 proximaEtapaCor = 'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300';
               } else if (totalPlanos === 0) {
-                proximaEtapaValida = 'Próxima etapa: Elaboração do Plano 5W2H';
-                proximaEtapaCor = 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300';
+                proximaEtapaValida = 'Próxima etapa: Criar plano 5W2H';
+                proximaEtapaCor = 'bg-purple-100 text-purple-900 dark:bg-purple-950 dark:text-purple-200 font-extrabold';
               } else if (pendentesPlanos > 0) {
                 proximaEtapaValida = atrasadosPlanos > 0 
                   ? `Próxima etapa: Conclusão das Ações (${atrasadosPlanos} atrasada(s))`

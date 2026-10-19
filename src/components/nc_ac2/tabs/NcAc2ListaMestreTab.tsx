@@ -181,6 +181,33 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     return Array.from(set).sort();
   }, [records]);
 
+  // Função utilitária central para apuração do status contextual real da NC (Ajuste de Experiência)
+  const getStatusReal = (r: NcAc2Record): string => {
+    if (r.status === 'ENCERRADA' || r.workflowStage === 'encerrada') return 'ENCERRADA';
+    if (r.status === 'CANCELADA') return 'CANCELADA';
+
+    const temCausaRaiz = Boolean(
+      r.cincoPorques?.causaRaizFinal?.trim() ||
+      r.ishikawa?.cincoPorques?.causaRaizFinal?.trim() ||
+      r.ishikawa?.causaRaizConclusiva?.trim()
+    );
+    const totalPlanos = r.planos5W2H?.length || 0;
+
+    // Quando a causa raiz estiver homologada e ainda não existir plano 5W2H
+    if (temCausaRaiz && totalPlanos === 0) {
+      return 'Aguardando Plano de Ação';
+    }
+
+    if (r.status) return r.status;
+
+    if (r.workflowStage === 'aberto') return 'ABERTA';
+    if (r.workflowStage === 'analise_causa') return 'EM ANÁLISE';
+    if (r.workflowStage === 'plano_5w2h') return 'PLANO DE AÇÃO';
+    if (r.workflowStage === 'execucao') return 'EM EXECUÇÃO';
+    if (r.workflowStage === 'validacao_eficacia') return 'AGUARDANDO EFICÁCIA';
+    return 'ENCERRADA';
+  };
+
   // Registros Filtrados
   const filteredRecords = useMemo(() => {
     const hoje = new Date();
@@ -202,16 +229,11 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         (r.ishikawa?.causaRaizConclusiva || '').toLowerCase().includes(term);
 
       // Status
-      const currentStatus = r.status || (
-        r.workflowStage === 'aberto' ? 'ABERTA' :
-        r.workflowStage === 'analise_causa' ? 'EM ANÁLISE' :
-        r.workflowStage === 'plano_5w2h' ? 'PLANO DE AÇÃO' :
-        r.workflowStage === 'execucao' ? 'EM EXECUÇÃO' :
-        r.workflowStage === 'validacao_eficacia' ? 'AGUARDANDO EFICÁCIA' :
-        'ENCERRADA'
-      );
+      const currentStatus = getStatusReal(r);
 
-      const matchStatus = statusFilter === 'TODOS' || currentStatus === statusFilter;
+      const matchStatus = statusFilter === 'TODOS' || 
+        currentStatus === statusFilter || 
+        (statusFilter === 'EM ANÁLISE' && (currentStatus === 'EM ANÁLISE' || currentStatus === 'Aguardando Plano de Ação'));
       const matchOrigem = origemFilter === 'TODAS' || r.origem === origemFilter;
       const matchDepto = deptoFilter === 'TODOS' || r.departamento === deptoFilter;
       const matchGravidade = gravidadeFilter === 'TODAS' || r.gravidade === gravidadeFilter;
@@ -511,6 +533,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             <option value="TODOS">Todos os Status</option>
             <option value="ABERTA">Aberta</option>
             <option value="EM ANÁLISE">Em Análise</option>
+            <option value="Aguardando Plano de Ação">Aguardando Plano de Ação</option>
             <option value="PLANO DE AÇÃO">Plano de Ação</option>
             <option value="EM EXECUÇÃO">Em Execução</option>
             <option value="AGUARDANDO EFICÁCIA">Aguardando Eficácia</option>
@@ -768,16 +791,22 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         </td>
 
                         <td className="py-3 px-4 text-center">
-                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                            rec.status === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
-                            rec.status === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
-                            rec.status === 'PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' :
-                            rec.status === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300' :
-                            rec.status === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300' :
-                            'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
-                          }`}>
-                            {rec.status || 'ABERTA'}
-                          </span>
+                          {(() => {
+                            const stReal = getStatusReal(rec);
+                            return (
+                              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                stReal === 'Aguardando Plano de Ação' ? 'bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-200 border border-purple-300 dark:border-purple-700 font-extrabold animate-pulse' :
+                                stReal === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
+                                stReal === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
+                                stReal === 'PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' :
+                                stReal === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300' :
+                                stReal === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300' :
+                                'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                              }`}>
+                                {stReal}
+                              </span>
+                            );
+                          })()}
                         </td>
 
                         <td className="py-3 px-4 text-center whitespace-nowrap">
@@ -1011,8 +1040,16 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                 // Próxima etapa válida
                 const proximaEtapaValida = (() => {
                   if (rec.status === 'ENCERRADA') return 'Processo Concluído';
-                  if (!rec.ishikawa?.categoriaPrincipal && categorias6MConfirmadas.length === 0) {
+                  const temCausa = Boolean(
+                    rec.cincoPorques?.causaRaizFinal?.trim() ||
+                    rec.ishikawa?.cincoPorques?.causaRaizFinal?.trim() ||
+                    rec.ishikawa?.causaRaizConclusiva?.trim()
+                  );
+                  if (!temCausa && (!rec.ishikawa?.categoriaPrincipal && categorias6MConfirmadas.length === 0)) {
                     return 'Investigar 6M / Ishikawa';
+                  }
+                  if (temCausa && totalPlanos === 0) {
+                    return 'Criar plano 5W2H';
                   }
                   if (totalPlanos === 0) {
                     return 'Definir Plano 5W2H';
@@ -1030,6 +1067,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                   ? rec.dataAbertura.split('-').reverse().join('/') 
                   : '-';
                 const etapaAtual = getEtapaLabel(rec);
+                const stReal = getStatusReal(rec);
 
                 return (
                   <div
@@ -1186,14 +1224,15 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                       <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
                         <span>Status:</span>
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          rec.status === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
-                          rec.status === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
-                          rec.status === 'PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' :
-                          rec.status === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300' :
-                          rec.status === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300' :
+                          stReal === 'Aguardando Plano de Ação' ? 'bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-200 border border-purple-300 dark:border-purple-700 font-extrabold animate-pulse' :
+                          stReal === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
+                          stReal === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
+                          stReal === 'PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' :
+                          stReal === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300' :
+                          stReal === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300' :
                           'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
                         }`}>
-                          {rec.status || 'ABERTA'}
+                          {stReal}
                         </span>
                       </div>
                     </div>
@@ -1372,6 +1411,44 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                             <p className="text-[11px] text-slate-500 line-clamp-2">
                               {rec.descricaoDesvio}
                             </p>
+
+                            {/* Status Contextual e Próxima Ação */}
+                            {(() => {
+                              const stReal = getStatusReal(rec);
+                              const temCausa = Boolean(
+                                rec.cincoPorques?.causaRaizFinal?.trim() ||
+                                rec.ishikawa?.cincoPorques?.causaRaizFinal?.trim() ||
+                                rec.ishikawa?.causaRaizConclusiva?.trim()
+                              );
+                              const proximaAcao = temCausa && totalPlanos === 0 ? 'Criar plano 5W2H' : null;
+
+                              return (
+                                <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800 space-y-1">
+                                  <div className="flex items-center justify-between text-[10px]">
+                                    <span className="text-slate-500 dark:text-slate-400">Status:</span>
+                                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${
+                                      stReal === 'Aguardando Plano de Ação' ? 'bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-200 border border-purple-300 font-extrabold animate-pulse' :
+                                      stReal === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
+                                      stReal === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
+                                      stReal === 'PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' :
+                                      stReal === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300' :
+                                      stReal === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300' :
+                                      'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                                    }`}>
+                                      {stReal}
+                                    </span>
+                                  </div>
+                                  {proximaAcao && (
+                                    <div className="flex items-center justify-between text-[10px] pt-1 border-t border-slate-200/50 dark:border-slate-800">
+                                      <span className="text-purple-700 dark:text-purple-300 font-bold">Próxima ação:</span>
+                                      <span className="font-extrabold text-purple-700 dark:text-purple-300 underline cursor-pointer" onClick={(e) => { e.stopPropagation(); onSelectRecord(rec.id, 'plano_5w2h'); }}>
+                                        {proximaAcao} →
+                                      </span>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
 
                             <div className="pt-2 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between text-[10px] text-slate-400">
                               <span className="truncate max-w-[120px]" title={rec.departamento}>Setor: <strong>{rec.departamento}</strong></span>

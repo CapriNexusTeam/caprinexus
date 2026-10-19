@@ -24,7 +24,8 @@ import {
   addNcAc2Log,
   loadStoredNcAc2Setores,
   saveStoredNcAc2Setores,
-  validateAndEnsureUniqueNcAc2NumRegistro
+  validateAndEnsureUniqueNcAc2NumRegistro,
+  repairAndDeduplicateNcAc2Records
 } from '../../services/ncAc2Data';
 
 // 7 Abas Oficiais Reestruturadas
@@ -105,8 +106,12 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             prev.forEach(r => map.set(r.id, r));
             cloudDocs.forEach(r => map.set(r.id, r));
             const merged = Array.from(map.values());
-            saveStoredNcAc2Records(merged);
-            return merged;
+            const { repairedRecords, correctionsCount } = repairAndDeduplicateNcAc2Records(merged, currentUserName);
+            saveStoredNcAc2Records(repairedRecords);
+            if (correctionsCount > 0) {
+              refreshLogs();
+            }
+            return repairedRecords;
           });
         }
       } catch (err) {
@@ -114,7 +119,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       }
     }
     carregarDadosCloud();
-  }, []);
+  }, [currentUserName]);
 
   // Recarregar logs quando alterados
   const refreshLogs = () => {

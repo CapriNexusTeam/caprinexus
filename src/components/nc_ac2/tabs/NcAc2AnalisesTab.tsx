@@ -1301,16 +1301,31 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                   </span>
 
                   {/* Status do Workflow */}
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                    activeRecord.status === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' :
-                    activeRecord.status === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300' :
-                    activeRecord.status === 'PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300' :
-                    activeRecord.status === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300' :
-                    activeRecord.status === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300' :
-                    'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                  }`}>
-                    {activeRecord.status || 'ABERTA'}
-                  </span>
+                  {(() => {
+                    const temCausa = Boolean(
+                      activeRecord.cincoPorques?.causaRaizFinal?.trim() ||
+                      activeRecord.ishikawa?.cincoPorques?.causaRaizFinal?.trim() ||
+                      activeRecord.ishikawa?.causaRaizConclusiva?.trim()
+                    );
+                    const totalPlanos = activeRecord.planos5W2H?.length || 0;
+                    const st = (temCausa && totalPlanos === 0 && activeRecord.status !== 'ENCERRADA')
+                      ? 'Aguardando Plano de Ação'
+                      : (activeRecord.status || 'ABERTA');
+
+                    return (
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        st === 'Aguardando Plano de Ação' ? 'bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-200 border border-purple-300 font-extrabold animate-pulse' :
+                        st === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' :
+                        st === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300' :
+                        st === 'PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300' :
+                        st === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300' :
+                        st === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300' :
+                        'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                      }`}>
+                        {st}
+                      </span>
+                    );
+                  })()}
                 </div>
 
                 <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">

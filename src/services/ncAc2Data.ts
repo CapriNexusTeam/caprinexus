@@ -29,7 +29,12 @@ export function loadStoredNcAc2Records(): NcAc2Record[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        return parsed;
+        // Validação e cura automática de duplicidades pré-existentes (Itens 5 e 6)
+        const { repairedRecords, correctionsCount } = repairAndDeduplicateNcAc2Records(parsed);
+        if (correctionsCount > 0) {
+          saveStoredNcAc2Records(repairedRecords);
+        }
+        return repairedRecords;
       }
     }
   } catch (_) {}
@@ -667,4 +672,70 @@ export function validateAndEnsureUniqueNcAc2NumRegistro(
   console.warn(`[NC/AC 2] Colisão detectada para "${candidateNum}". Gerado identificador único: "${nextUnique}".`);
   return { numRegistro: nextUnique, wasCollided: true };
 }
+
+/**
+ * Função de autocura e saneamento de registros duplicados (Item 5 e 6).
+ * Analisa todos os registros; se houver numRegistro duplicado (ex: dois 'NC/AC-2026-001'),
+ * mantém o mais antigo e renumera atomicamente o registro mais recente, preservando 100% de
+ * seu id técnico imutável, investigações 6M, 5 Porquês, FMEA, 5W2H, Eficácia, Dossiê e histórico.
+ * Registra formalmente cada correção no log de auditoria com número anterior, novo e data.
+ */
+export function repairAndDeduplicateNcAc2Records(
+  records: NcAc2Record[], 
+  usuario: string = 'Sistema (Auto-recuperação)'
+): { repairedRecords: NcAc2Record[]; correctionsCount: number } {
+  if (!records || records.length === 0) {
+    return { repairedRecords: [], correctionsCount: 0 };
+  }
+
+  const seenNumbers = new Set<string>();
+  const repaired: NcAc2Record[] = [];
+  let correctionsCount = 0;
+  const now = new Date();
+  const dataIso = now.toISOString();
+
+  // Ordena por data de criação / id para preservar o registro mais antigo com o número original
+  const sorted = [...records].sort((a, b) => {
+    const timeA = a.criadoEm ? new Date(a.criadoEm).getTime() : 0;
+    const timeB = b.criadoEm ? new Date(b.criadoEm).getTime() : 0;
+    return timeA - timeB;
+  });
+
+  for (const rec of sorted) {
+    let currentNum = rec.numRegistro;
+
+    if (!currentNum || seenNumbers.has(currentNum)) {
+      // Duplicidade detectada! Calcula o próximo identificador atômico baseado em todos já avaliados + restantes
+      const allActive = [...repaired, ...records.filter(r => r.id !== rec.id)];
+      const novoNum = generateNextNcAc2NumRegistro(allActive);
+      const anteriorNum = currentNum || 'SEM_NUMERO';
+
+      const correctedRecord: NcAc2Record = {
+        ...rec,
+        numRegistro: novoNum,
+        atualizadoEm: dataIso,
+        atualizadoPor: usuario
+      };
+
+      repaired.push(correctedRecord);
+      seenNumbers.add(novoNum);
+      correctionsCount++;
+
+      // Registra no log de auditoria oficial (Critério 6)
+      addNcAc2Log(
+        'Correção de Numeração Duplicada',
+        `Identificador duplicado corrigido: ${anteriorNum} ➔ ${novoNum}`,
+        `Registro com ID técnico "${rec.id}" possuía número duplicado "${anteriorNum}". Foi atribuído o número sequencial exclusivo "${novoNum}" em ${now.toLocaleString('pt-BR')}. Todas as análises 6M, 5 Porquês, FMEA e planos 5W2H foram integralmente preservados.`,
+        usuario,
+        rec.id
+      );
+    } else {
+      seenNumbers.add(currentNum);
+      repaired.push(rec);
+    }
+  }
+
+  return { repairedRecords: repaired, correctionsCount };
+}
+
 

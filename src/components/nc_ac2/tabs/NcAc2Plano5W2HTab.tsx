@@ -725,16 +725,31 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                     <strong>{origemInfo.label}</strong>
                   </span>
 
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                    activeRecord.status === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' :
-                    activeRecord.status === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300' :
-                    activeRecord.status === 'PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300' :
-                    activeRecord.status === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300' :
-                    activeRecord.status === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300' :
-                    'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                  }`}>
-                    {activeRecord.status || 'ABERTA'}
-                  </span>
+                  {(() => {
+                    const temCausa = Boolean(
+                      activeRecord.cincoPorques?.causaRaizFinal?.trim() ||
+                      activeRecord.ishikawa?.cincoPorques?.causaRaizFinal?.trim() ||
+                      activeRecord.ishikawa?.causaRaizConclusiva?.trim()
+                    );
+                    const totalPlanos = activeRecord.planos5W2H?.length || 0;
+                    const st = (temCausa && totalPlanos === 0 && activeRecord.status !== 'ENCERRADA')
+                      ? 'Aguardando Plano de Ação'
+                      : (activeRecord.status || 'ABERTA');
+
+                    return (
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        st === 'Aguardando Plano de Ação' ? 'bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-200 border border-purple-300 font-extrabold animate-pulse' :
+                        st === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' :
+                        st === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300' :
+                        st === 'PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300' :
+                        st === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300' :
+                        st === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300' :
+                        'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                      }`}>
+                        {st}
+                      </span>
+                    );
+                  })()}
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 line-clamp-2">
                   <strong>Desvio:</strong> {activeRecord.descricaoDesvio}
@@ -1230,7 +1245,9 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                   <Lock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                   <div>
                     <h5 className="font-bold text-amber-900 dark:text-amber-200">
-                      Aguardando conclusão das ações para liberar a avaliação de eficácia
+                      {total === 0 
+                        ? 'Plano de ação ainda não criado' 
+                        : 'Aguardando conclusão das ações para liberar a avaliação de eficácia'}
                     </h5>
                     <p className="text-amber-800 dark:text-amber-300 mt-0.5">
                       {total === 0 

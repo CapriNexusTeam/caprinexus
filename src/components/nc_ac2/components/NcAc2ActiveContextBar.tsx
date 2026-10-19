@@ -327,6 +327,26 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
                 {activeRecord.gravidade}
               </span>
 
+              {/* Status Contextual */}
+              {(() => {
+                const st = (temCausaRaiz && !temPlanos && !isEncerrada) 
+                  ? 'Aguardando Plano de Ação' 
+                  : (activeRecord.status || 'ABERTA');
+                return (
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                    st === 'Aguardando Plano de Ação' ? 'bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-200 border border-purple-300 font-extrabold animate-pulse' :
+                    st === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300' :
+                    st === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300' :
+                    st === 'PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/80 dark:text-purple-300' :
+                    st === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/80 dark:text-indigo-300' :
+                    st === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/80 dark:text-teal-300' :
+                    'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300'
+                  }`}>
+                    {st}
+                  </span>
+                );
+              })()}
+
               {activeRecord.osVinculadaNumero && (
                 <span className="text-[10px] font-bold font-mono bg-sky-100 text-sky-800 dark:bg-sky-950/80 dark:text-sky-300 px-2 py-0.5 rounded-md flex items-center gap-1 border border-sky-300/30">
                   <Wrench className="w-3 h-3" />
@@ -451,12 +471,12 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
           proximaAcaoBadge = 'Etapa 3: Execução 5W2H';
           corTema = 'amber';
         } else if (temCausaRaiz && !temPlanos) {
-          proximaAcaoTitulo = 'Criar plano de ação';
-          proximaAcaoDesc = 'A causa raiz foi definida. Cadastre as ações 5W2H preventivas e corretivas para neutralizar o desvio.';
+          proximaAcaoTitulo = 'Criar plano 5W2H';
+          proximaAcaoDesc = 'A causa raiz foi definida e homologada. Cadastre as ações preventivas e corretivas no Plano 5W2H para neutralizar o desvio.';
           proximaAcaoIcon = Plus;
           proximaAcaoHandler = () => onNavigateTab('plano_5w2h');
           proximaAcaoBadge = 'Etapa 3: Plano 5W2H';
-          corTema = 'emerald';
+          corTema = 'purple';
         } else if (!temCausaRaiz && activeRecord.status !== 'ABERTA') {
           proximaAcaoTitulo = 'Definir causa raiz';
           proximaAcaoDesc = 'A investigação está em andamento. Homologue a causa raiz primária no Ishikawa 6M ou 5 Porquês.';
