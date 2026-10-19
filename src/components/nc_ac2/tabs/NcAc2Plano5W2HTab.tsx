@@ -131,6 +131,10 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
   // Estado de carregamento e proteção contra duplo clique
   const [isSavingEficacia, setIsSavingEficacia] = useState(false);
 
+  // Modal de confirmação visual não-bloqueante para encerramento
+  const [isConfirmarEncerramentoModalOpen, setIsConfirmarEncerramentoModalOpen] = useState(false);
+  const [erroEncerramentoMsg, setErroEncerramentoMsg] = useState<string | null>(null);
+
   // Sincroniza Eficácia e Aprovação ao mudar a NC selecionada
   useEffect(() => {
     if (activeRecord) {
@@ -141,6 +145,8 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
       setAprovacaoParecer(activeRecord.aprovacao?.parecer || '');
       setEficaciaSalvaMsg(null);
       setAprovacaoSalvaMsg(null);
+      setIsConfirmarEncerramentoModalOpen(false);
+      setErroEncerramentoMsg(null);
     }
   }, [activeRecord?.id]);
 
@@ -517,9 +523,10 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
     }
   };
 
-  // FLUXO SEGURO DE ENCERRAMENTO COM MOTOR DE BLOQUEIOS
-  const handleEncerrarPorEficacia = async () => {
+  // ABRIR CONFIRMAÇÃO DE ENCERRAMENTO COM VERIFICAÇÃO PRELIMINAR DE BLOQUEIOS
+  const handleEncerrarPorEficacia = () => {
     if (isSavingEficacia) return;
+    setErroEncerramentoMsg(null);
 
     if (!eficaciaParecer.trim()) {
       alert('Por favor, informe o parecer técnico conclusivo antes de encerrar a Não Conformidade.');
@@ -557,12 +564,17 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
       return;
     }
 
-    if (!confirm(`Confirma o encerramento definitivo da ${activeRecord.numRegistro}? Todos os critérios de criticidade (${activeRecord.gravidade}) foram atendidos e auditados.`)) {
-      return;
-    }
+    // Abre o modal visual dedicado de confirmação segura
+    setIsConfirmarEncerramentoModalOpen(true);
+  };
+
+  // EXECUÇÃO DEFINITIVA DO ENCERRAMENTO APÓS CONFIRMAÇÃO DO USUÁRIO
+  const handleConfirmarEncerramentoDefinitivo = async () => {
+    if (isSavingEficacia) return;
 
     try {
       setIsSavingEficacia(true);
+      setErroEncerramentoMsg(null);
 
       const evidenciasAtuais = activeRecord.evidencias || [];
       const novasEvidencias = [...evidenciasAtuais];
@@ -613,12 +625,15 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
       setEficaciaStatus('Eficaz');
       setEficaciaSalvaMsg('Não Conformidade encerrada com sucesso!');
       setAprovacaoSalvaMsg('Aprovação da liderança e encerramento concluídos.');
+      setIsConfirmarEncerramentoModalOpen(false);
 
-      alert(`Não Conformidade ${activeRecord.numRegistro} encerrada com sucesso! O ciclo SGQ foi concluído.`);
-      onNavigateTab('visao_geral');
+      // Transição suave para a Visão Geral com delay imperceptível para fechar o modal
+      setTimeout(() => {
+        onNavigateTab('visao_geral');
+      }, 350);
     } catch (err: any) {
       console.error('Erro ao encerrar NC:', err);
-      alert('Falha ao registrar o encerramento da Não Conformidade. Verifique a conexão e tente novamente.');
+      setErroEncerramentoMsg('Falha ao registrar o encerramento da Não Conformidade. Verifique a conexão e tente novamente.');
     } finally {
       setIsSavingEficacia(false);
     }
@@ -1888,6 +1903,106 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE CONFIRMAÇÃO SEGURO DE ENCERRAMENTO DEFINITIVO */}
+      {isConfirmarEncerramentoModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm animate-fadeIn">
+          <div className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
+            <div className="px-6 py-4 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white flex items-center justify-between">
+              <div className="flex items-center space-x-2.5">
+                <ShieldCheck className="w-6 h-6 text-emerald-200" />
+                <div>
+                  <h4 className="font-bold text-base leading-tight">
+                    Confirmar Encerramento Definitivo
+                  </h4>
+                  <span className="text-[11px] text-emerald-100 font-medium">
+                    {activeRecord.numRegistro} • Gravidade: {activeRecord.gravidade}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isSavingEficacia}
+                onClick={() => {
+                  if (!isSavingEficacia) {
+                    setIsConfirmarEncerramentoModalOpen(false);
+                    setErroEncerramentoMsg(null);
+                  }
+                }}
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white disabled:opacity-50"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 text-xs">
+              <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 space-y-1.5">
+                <div className="font-bold flex items-center gap-1.5 text-xs">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <span>Todos os critérios do SGQ atendidos:</span>
+                </div>
+                <ul className="list-disc pl-5 space-y-0.5 text-[11px] text-emerald-800 dark:text-emerald-300">
+                  <li>Causa raiz apurada e homologada.</li>
+                  <li>100% das ações 5W2H concluídas com evidências.</li>
+                  <li>Eficácia técnica atestada como "Eficaz".</li>
+                  <li>Aprovação da liderança e parecer registrados.</li>
+                </ul>
+              </div>
+
+              <div className="space-y-1 text-slate-600 dark:text-slate-300">
+                <p>
+                  <strong>Título:</strong> {activeRecord.titulo}
+                </p>
+                <p>
+                  <strong>Parecer Conclusivo:</strong> "{eficaciaParecer}"
+                </p>
+                <p className="text-[11px] text-slate-500 pt-1">
+                  Ao confirmar, o status será alterado para <strong>ENCERRADA</strong>, a ocorrência deixará de constar como ativa e o ciclo de auditoria será concluído.
+                </p>
+              </div>
+
+              {erroEncerramentoMsg && (
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs font-semibold flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{erroEncerramentoMsg}</span>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end space-x-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  disabled={isSavingEficacia}
+                  onClick={() => {
+                    setIsConfirmarEncerramentoModalOpen(false);
+                    setErroEncerramentoMsg(null);
+                  }}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs transition cursor-pointer disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={isSavingEficacia}
+                  onClick={handleConfirmarEncerramentoDefinitivo}
+                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs shadow-lg shadow-emerald-600/25 transition cursor-pointer disabled:opacity-50 flex items-center space-x-1.5"
+                >
+                  {isSavingEficacia ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Encerrando ocorrência...</span>
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck className="w-4 h-4" />
+                      <span>Confirmar Encerramento</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
