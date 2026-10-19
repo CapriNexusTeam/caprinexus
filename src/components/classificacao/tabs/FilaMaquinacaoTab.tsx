@@ -8,6 +8,7 @@ import { LogsFilaTab } from './LogsFilaTab';
 import { FilaCadastrosTab } from './FilaCadastrosTab';
 import { ItemCadastroFila, loadStoredDepositantes, loadStoredAspectos } from '../cadastrosData';
 import { ApresentacaoFilaModal } from '../components/ApresentacaoFilaModal';
+import { FilaSenhaModal } from '../components/FilaSenhaModal';
 import { LayoutDashboard, Layers, ListOrdered, TrendingUp, Lightbulb, FileText, Tv, Eye, Sliders } from 'lucide-react';
 
 interface FilaMaquinacaoTabProps {
@@ -95,6 +96,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
   });
   const subTab = activeSubTab || localSubTab;
   const [isApresentacaoOpen, setIsApresentacaoOpen] = useState(false);
+  const [isSenhaCadastroOpen, setIsSenhaCadastroOpen] = useState(false);
 
   // Auto-reabertura do Modo Apresentação caso o sistema tenha sido atualizado silenciosamente na TV
   useEffect(() => {
@@ -187,7 +189,24 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
             )}
           </button>
 
-          {/* Sub-Aba 4: Sugestões (Posicionada antes do Log) */}
+          {/* Sub-Aba 4: Cadastro Centralizado (Depositantes e Aspectos) - Protegido por Senha */}
+          <button
+            type="button"
+            onClick={() => {
+              if (subTab === 'cadastros') return;
+              setIsSenhaCadastroOpen(true);
+            }}
+            className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer select-none ${
+              subTab === 'cadastros'
+                ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Sliders size={15} className="shrink-0" />
+            <span className="truncate">Cadastro</span>
+          </button>
+
+          {/* Sub-Aba 5: Sugestões (Exibe contador SOMENTE quando houver pendentes) */}
           <button
             type="button"
             onClick={() => handleSubTabChange('sugestoes')}
@@ -199,22 +218,16 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
           >
             <Lightbulb size={15} className="shrink-0" />
             <span className="truncate">Sugestões</span>
-            {sugestoesPendentesCount > 0 ? (
+            {sugestoesPendentesCount > 0 && (
               <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
                 subTab === 'sugestoes' ? 'bg-white/25 text-white' : 'bg-amber-500/20 text-amber-600 dark:text-amber-400'
               }`}>
                 {sugestoesPendentesCount}
               </span>
-            ) : sugestoes.length > 0 ? (
-              <span className={`text-xs font-mono font-bold shrink-0 ${
-                subTab === 'sugestoes' ? 'text-amber-100' : 'text-slate-500 dark:text-slate-400'
-              }`}>
-                {sugestoes.length}
-              </span>
-            ) : null}
+            )}
           </button>
 
-          {/* Sub-Aba 5: Logs de Atividade */}
+          {/* Sub-Aba 6: Logs de Atividade */}
           <button
             type="button"
             onClick={() => handleSubTabChange('logs')}
@@ -233,20 +246,6 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
                 {logs.length}
               </span>
             )}
-          </button>
-
-          {/* Sub-Aba 6: Cadastro Centralizado (Depositantes e Aspectos) */}
-          <button
-            type="button"
-            onClick={() => handleSubTabChange('cadastros')}
-            className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer select-none ${
-              subTab === 'cadastros'
-                ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Sliders size={15} className="shrink-0" />
-            <span className="truncate">Cadastro</span>
           </button>
         </div>
 
@@ -372,6 +371,19 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
             ? 'PAINEL OPERACIONAL DE EXPEDIÇÃO' 
             : 'PAINEL OPERACIONAL DE MAQUINAÇÃO E CONTROLE DE FILA'
         }
+      />
+
+      {/* Modal de Senha para Acesso à Aba Cadastro */}
+      <FilaSenhaModal
+        isOpen={isSenhaCadastroOpen}
+        onClose={() => setIsSenhaCadastroOpen(false)}
+        onSuccess={() => {
+          setIsSenhaCadastroOpen(false);
+          handleSubTabChange('cadastros');
+        }}
+        acaoNome="Acessar Central de Cadastros"
+        descricao="Informe a senha de autorização para acessar a Central de Cadastros de Depositantes e Aspectos da Fila."
+        requiredPassword="REBENEFICIO"
       />
     </div>
   );

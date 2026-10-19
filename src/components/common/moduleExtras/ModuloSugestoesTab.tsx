@@ -533,14 +533,6 @@ export const ModuloSugestoesTab: React.FC<ModuloSugestoesTabProps> = ({
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-850 text-slate-600 dark:text-slate-300 font-bold uppercase tracking-wider text-[11px]">
-                  <th className="py-3 px-3 w-10 text-center">
-                    <input
-                      type="checkbox"
-                      checked={selectedIds.length > 0 && selectedIds.length === paginatedSugestoes.length}
-                      onChange={toggleSelectAll}
-                      className="rounded text-amber-600 focus:ring-amber-500 cursor-pointer"
-                    />
-                  </th>
                   <th className="py-3 px-3 w-32">Data / Hora</th>
                   <th className="py-3 px-3 w-44">Onde se Aplica</th>
                   <th className="py-3 px-4">Sugestão / Ideia / Melhoria</th>
@@ -551,24 +543,12 @@ export const ModuloSugestoesTab: React.FC<ModuloSugestoesTabProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {paginatedSugestoes.map((item) => {
-                  const isSelected = selectedIds.includes(item.id);
                   const isAplicada = item.status === 'APLICADO';
                   return (
                     <tr
                       key={item.id}
-                      className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors ${
-                        isSelected ? 'bg-amber-50/50 dark:bg-amber-950/20' : ''
-                      }`}
+                      className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
                     >
-                      {/* Checkbox */}
-                      <td className="py-3 px-3 text-center">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleSelectOne(item.id)}
-                          className="rounded text-amber-600 focus:ring-amber-500 cursor-pointer"
-                        />
-                      </td>
 
                       {/* Data / Hora */}
                       <td className="py-3 px-3 font-mono text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap">

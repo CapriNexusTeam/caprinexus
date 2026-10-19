@@ -279,19 +279,13 @@ export const CalculadoraPaletizacaoModuleView: React.FC = () => {
             >
               <Lightbulb size={15} />
               <span>Sugestões</span>
-              {pendentesSugestoesCount > 0 ? (
+              {pendentesSugestoesCount > 0 && (
                 <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
                   activeSubTab === 'sugestoes' ? 'bg-white/25 text-white' : 'bg-amber-500/20 text-amber-600 dark:text-amber-400'
                 }`}>
                   {pendentesSugestoesCount}
                 </span>
-              ) : localSugestoes.length > 0 ? (
-                <span className={`text-xs font-mono font-bold ${
-                  activeSubTab === 'sugestoes' ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
-                }`}>
-                  {localSugestoes.length}
-                </span>
-              ) : null}
+              )}
             </button>
 
             {/* Sub-Aba 3: Logs */}

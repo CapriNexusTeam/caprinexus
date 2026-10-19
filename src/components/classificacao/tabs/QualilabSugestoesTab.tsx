@@ -403,21 +403,6 @@ export const QualilabSugestoesTab: React.FC<QualilabSugestoesTabProps> = ({
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-slate-50 dark:bg-slate-950/80 sticky top-0 z-10 border-b border-slate-200 dark:border-slate-800 select-none">
               <tr className="text-slate-500 dark:text-slate-400 font-bold uppercase text-[11px]">
-                <th className="py-3 px-3 w-10 text-center">
-                  <input
-                    type="checkbox"
-                    checked={paginatedSugestoes.length > 0 && paginatedSugestoes.every(s => selectedIds.includes(s.id))}
-                    onChange={(e) => {
-                      if (e.target.checked) {
-                        const newIds = Array.from(new Set([...selectedIds, ...paginatedSugestoes.map(s => s.id)]));
-                        setSelectedIds(newIds);
-                      } else {
-                        setSelectedIds(selectedIds.filter(id => !paginatedSugestoes.some(s => s.id === id)));
-                      }
-                    }}
-                    className="rounded text-amber-600 focus:ring-amber-500 cursor-pointer"
-                  />
-                </th>
                 <th className="py-3 px-3">Status</th>
                 <th className="py-3 px-4">Sugestão / Melhoria</th>
                 <th className="py-3 px-3">Onde se Aplica</th>
@@ -429,7 +414,7 @@ export const QualilabSugestoesTab: React.FC<QualilabSugestoesTabProps> = ({
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-300">
               {paginatedSugestoes.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400 dark:text-slate-500">
+                  <td colSpan={6} className="py-12 text-center text-slate-400 dark:text-slate-500">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <Lightbulb size={32} className="text-slate-300 dark:text-slate-700" />
                       <p className="text-xs">Nenhuma sugestão encontrada no Registro Operacional.</p>
@@ -445,32 +430,13 @@ export const QualilabSugestoesTab: React.FC<QualilabSugestoesTabProps> = ({
                 </tr>
               ) : (
                 paginatedSugestoes.map((item) => {
-                  const isSelected = selectedIds.includes(item.id);
                   const isAplicada = item.status === 'APLICADO';
 
                   return (
                     <tr 
                       key={item.id}
-                      className={`hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition group ${
-                        isSelected ? 'bg-amber-50/60 dark:bg-amber-950/20' : ''
-                      }`}
+                      className="hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition group"
                     >
-                      {/* Checkbox */}
-                      <td className="py-3 px-3 text-center">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setSelectedIds([...selectedIds, item.id]);
-                            } else {
-                              setSelectedIds(selectedIds.filter(id => id !== item.id));
-                            }
-                          }}
-                          className="rounded text-amber-600 focus:ring-amber-500 cursor-pointer"
-                        />
-                      </td>
-
                       {/* Status com Botão de Toggle */}
                       <td className="py-3 px-3 whitespace-nowrap">
                         <button

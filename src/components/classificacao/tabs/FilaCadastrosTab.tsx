@@ -111,11 +111,6 @@ export const FilaCadastrosTab: React.FC<FilaCadastrosTabProps> = ({
             </p>
           </div>
         </div>
-
-        <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700">
-          <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
-          <span>Sincronização em tempo real na fila ativa</span>
-        </div>
       </div>
 
       {/* Grid com 2 Blocos Independentes */}

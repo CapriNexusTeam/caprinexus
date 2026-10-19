@@ -10,6 +10,7 @@ interface FilaSenhaModalProps {
   onSuccess: () => void | Promise<void>;
   acaoNome: string;
   descricao?: string;
+  requiredPassword?: string;
   onLogTentativa?: (sucesso: boolean, acaoNome: string) => void;
 }
 
@@ -21,6 +22,7 @@ export const FilaSenhaModal: React.FC<FilaSenhaModalProps> = ({
   onSuccess,
   acaoNome,
   descricao = 'Esta ação exige confirmação da senha de autorização da Fila de Maquinação.',
+  requiredPassword = FILA_SECURITY_PASSWORD,
   onLogTentativa
 }) => {
   const [senhaInput, setSenhaInput] = useState('');
@@ -41,7 +43,7 @@ export const FilaSenhaModal: React.FC<FilaSenhaModalProps> = ({
 
     setIsVerifying(true);
 
-    if (senhaInput === FILA_SECURITY_PASSWORD) {
+    if (senhaInput === requiredPassword) {
       if (onLogTentativa) {
         onLogTentativa(true, acaoNome);
       }
