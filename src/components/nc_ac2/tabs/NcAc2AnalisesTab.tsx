@@ -430,10 +430,32 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
   // Salvar e Homologar a Causa Raiz apurada via 5 Porquês
   const handleSaveCincoPorques = () => {
     if (!activeRecord) return;
-    const causaFinal = cincoPorquesState.causaRaizFinal.trim() || cincoPorquesState.r5.trim() || cincoPorquesState.r4.trim();
+    const causaFinal = cincoPorquesState.causaRaizFinal.trim() || cincoPorquesState.r5.trim() || cincoPorquesState.r4.trim() || cincoPorquesState.r3.trim() || cincoPorquesState.r2.trim() || cincoPorquesState.r1.trim();
     if (!causaFinal) {
-      alert('Por favor, informe a Causa Raiz Final Sistêmica ou preencha a resposta do 5º Porquê.');
+      alert('Por favor, informe a Causa Raiz Sistêmica Homologada.');
       return;
+    }
+
+    // Se concluiu antes do 5º Porquê, verificar justificativa
+    const respostasPreenchidas = [
+      cincoPorquesState.r1.trim(),
+      cincoPorquesState.r2.trim(),
+      cincoPorquesState.r3.trim(),
+      cincoPorquesState.r4.trim(),
+      cincoPorquesState.r5.trim()
+    ].filter(Boolean).length;
+
+    if (respostasPreenchidas < 5 && !cincoPorquesState.justificativaEncerramentoPrecoce?.trim()) {
+      const justificativaPrompt = prompt(
+        'A causa raiz foi identificada antes do 5º Porquê.\n\nInforme a justificativa técnica para encerramento neste nível (SGQ ISO 9001):',
+        'Causa raiz sistêmica e fator causal comprovados objetivamente neste nível de investigação.'
+      );
+      if (!justificativaPrompt || !justificativaPrompt.trim()) {
+        alert('É obrigatório registrar uma justificativa técnica ao concluir os 5 Porquês antes do 5º nível.');
+        return;
+      }
+      cincoPorquesState.justificativaEncerramentoPrecoce = justificativaPrompt.trim();
+      cincoPorquesState.nivelEncerramento = respostasPreenchidas;
     }
 
     const cpAtualizado: NcAc2CincoPorques = {
@@ -653,117 +675,28 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     const ishi = { ...ishikawaState };
     let adicionou = false;
     const origemNome = activeRecord.origem || 'Interno';
+    const normOrigem = (activeRecord.origem || '').toLowerCase();
 
-    // 1. Mapeamento Específico das 10 Origens da Abertura da NC
-    const normOrigem = origemNome.toLowerCase();
-
-    // A) Fornecedor / Matéria-prima / Insumo -> Braço Material
-    if (normOrigem.includes('fornecedor') || normOrigem.includes('matéria') || normOrigem.includes('materia') || normOrigem.includes('insumo')) {
-      const causaMaterial = `[Origem: ${origemNome}] Insumo/Matéria-prima sob suspeita${activeRecord.empresaOrigem ? ` (Fornecedor: ${activeRecord.empresaOrigem})` : ''} - Lote: ${activeRecord.lote || 'N/A'}${activeRecord.quantidade ? ` (Qtd: ${activeRecord.quantidade})` : ''}`;
-      if (!ishi.material.includes(causaMaterial)) {
-        ishi.material = [...ishi.material, causaMaterial];
-        adicionou = true;
-      }
-    }
-
-    // B) Cliente / Reclamação / Devolução -> Braço Medição e Método
-    if (normOrigem.includes('cliente') || normOrigem.includes('reclamação') || normOrigem.includes('reclamacao') || normOrigem.includes('devolução') || normOrigem.includes('devolucao')) {
-      const causaMedicao = `[Origem: ${origemNome}] Requisito ou especificação de qualidade divergente do acordado com o cliente${activeRecord.empresaOrigem ? ` (${activeRecord.empresaOrigem})` : ''}`;
-      if (!ishi.medicao.includes(causaMedicao)) {
-        ishi.medicao = [...ishi.medicao, causaMedicao];
-        adicionou = true;
-      }
-      const causaMetodoCliente = `[Origem: ${origemNome}] Falha ou lacuna nos critérios de liberação e inspeção final antes da expedição`;
-      if (!ishi.metodo.includes(causaMetodoCliente)) {
-        ishi.metodo = [...ishi.metodo, causaMetodoCliente];
-        adicionou = true;
-      }
-    }
-
-    // C) Auditoria -> Braço Método
-    if (normOrigem.includes('auditoria')) {
-      const causaAuditoria = `[Origem: Auditoria] Não conformidade com procedimentos operacionais e instruções de trabalho vigentes`;
-      if (!ishi.metodo.includes(causaAuditoria)) {
-        ishi.metodo = [...ishi.metodo, causaAuditoria];
-        adicionou = true;
-      }
-    }
-
-    // D) Processo de Produção -> Braço Método e Máquina
-    if (normOrigem.includes('processo')) {
-      const causaProcesso = `[Origem: Processo de Produção] Desvio nos parâmetros operacionais da linha (${activeRecord.onde || 'Chão de fábrica'})`;
-      if (!ishi.metodo.includes(causaProcesso)) {
-        ishi.metodo = [...ishi.metodo, causaProcesso];
-        adicionou = true;
-      }
-    }
-
-    // E) Interno -> Braço Mão de Obra e Método
-    if (normOrigem.includes('interno')) {
-      const causaInterna = `[Origem: Interno] Desvio reportado internamente pela equipe operacional do setor ${activeRecord.departamento}`;
-      if (!ishi.maoDeObra.includes(causaInterna)) {
-        ishi.maoDeObra = [...ishi.maoDeObra, causaInterna];
-        adicionou = true;
-      }
-    }
-
-    // F) Empresa / Parceiro -> Braço Material e Método
-    if (normOrigem.includes('empresa') || normOrigem.includes('parceiro')) {
-      const causaParceiro = `[Origem: Empresa/Parceiro] Desvio em produto, insumo ou serviço terceirizado (${activeRecord.empresaOrigem || 'Parceiro'})`;
-      if (!ishi.material.includes(causaParceiro)) {
-        ishi.material = [...ishi.material, causaParceiro];
-        adicionou = true;
-      }
-      const causaMetodoParceiro = `[Origem: Empresa/Parceiro] Fragilidade no monitoramento e homologação contínua de parceiros`;
-      if (!ishi.metodo.includes(causaMetodoParceiro)) {
-        ishi.metodo = [...ishi.metodo, causaMetodoParceiro];
-        adicionou = true;
-      }
-    }
-
-    // 2. Braço Máquina (Se envolve máquina)
+    // 1. Apenas se houver máquina real apontada na abertura
     if (activeRecord.envolveMaquina && (activeRecord.equipamentoTag || activeRecord.descricaoFalhaMaquina)) {
-      const causaMaquina = `Falha em ${activeRecord.equipamentoTag || 'Equipamento'}: ${activeRecord.descricaoFalhaMaquina || activeRecord.tipoFalhaMaquina || 'Desvio mecânico/elétrico'}`;
+      const causaMaquina = `Equipamento ${activeRecord.equipamentoTag || 'Ativo'}: ${activeRecord.descricaoFalhaMaquina || activeRecord.tipoFalhaMaquina || 'Desvio mecânico/elétrico relatado'}`;
       if (!ishi.maquina.includes(causaMaquina)) {
         ishi.maquina = [...ishi.maquina, causaMaquina];
         adicionou = true;
       }
     }
 
-    // 3. Braço Material (Lote e Quantidade)
-    if (activeRecord.lote || activeRecord.quantidade) {
-      const causaMaterialGeral = `Material/Insumo rastreado: Lote ${activeRecord.lote || 'N/A'} ${activeRecord.quantidade ? `(Qtd: ${activeRecord.quantidade})` : ''}`;
-      if (!ishi.material.includes(causaMaterialGeral)) {
-        ishi.material = [...ishi.material, causaMaterialGeral];
+    // 2. Se a origem for Fornecedor/Matéria-prima e houver lote suspeito
+    if ((normOrigem.includes('fornecedor') || normOrigem.includes('matéria') || normOrigem.includes('insumo')) && (activeRecord.lote || activeRecord.empresaOrigem)) {
+      const causaMaterial = `Lote sob investigação: ${activeRecord.lote || 'Sem lote informado'}${activeRecord.empresaOrigem ? ` (Fornecedor: ${activeRecord.empresaOrigem})` : ''}`;
+      if (!ishi.material.includes(causaMaterial)) {
+        ishi.material = [...ishi.material, causaMaterial];
         adicionou = true;
       }
     }
 
-    // 4. Braço Método (Contenção Imediata realizada)
-    if (activeRecord.acaoImediataContencao) {
-      const causaMetodoContencao = `Revisão de método: Contenção imediata aplicada (${activeRecord.acaoImediataContencao})`;
-      if (!ishi.metodo.includes(causaMetodoContencao)) {
-        ishi.metodo = [...ishi.metodo, causaMetodoContencao];
-        adicionou = true;
-      }
-    }
-
-    // 5. Sugestão automática de causa raiz no 6M se ainda vazia
-    if (!ishi.causaRaizConclusiva) {
-      if (ishi.material.length > 0 && (normOrigem.includes('fornecedor') || normOrigem.includes('matéria') || normOrigem.includes('insumo'))) {
-        ishi.categoriaPrincipal = 'Material';
-        ishi.causaRaizConclusiva = ishi.material[0];
-        adicionou = true;
-      } else if (ishi.maquina.length > 0) {
-        ishi.categoriaPrincipal = 'Máquina';
-        ishi.causaRaizConclusiva = ishi.maquina[0];
-        adicionou = true;
-      } else if (ishi.metodo.length > 0) {
-        ishi.categoriaPrincipal = 'Método';
-        ishi.causaRaizConclusiva = ishi.metodo[0];
-        adicionou = true;
-      }
-    }
+    // REGRA CRÍTICA: Contenção NUNCA é causa no Ishikawa nem no Método.
+    // Causas do Método, Medição, Mão de Obra e Meio Ambiente devem ser levantadas pelos analistas.
 
     // Sincroniza também no ponto de partida dos 5 Porquês
     if (!cincoPorquesState.causaInvestigada || cincoPorquesState.causaInvestigada === activeRecord.titulo) {
@@ -871,36 +804,50 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
       const ishi = r.ishikawa;
       let teveClassificacao = false;
 
-      if (ishi) {
-        const addCategoryOccurrences = (catName: string, items?: string[]) => {
-          if (items && items.length > 0) {
-            counts[catName].total += items.length;
-            teveClassificacao = true;
-            if (!counts[catName].ncs.some(x => x.id === r.id)) {
-              counts[catName].ncs.push(r);
-            }
-          }
-        };
+      // 1. Prioridade Absoluta: Causa Raiz Homologada (5 Porquês ou Conclusão 6M)
+      const causaRaizHomologada = r.cincoPorques?.causaRaizFinal?.trim() || ishi?.cincoPorques?.causaRaizFinal?.trim() || ishi?.causaRaizConclusiva?.trim();
+      const categoriaHomologada = (r.cincoPorques?.categoriaInvestigada as any) || ishi?.categoriaPrincipal;
 
-        addCategoryOccurrences('Método', ishi.metodo);
-        addCategoryOccurrences('Máquina', ishi.maquina);
-        addCategoryOccurrences('Mão de Obra', ishi.maoDeObra);
-        addCategoryOccurrences('Material', ishi.material);
-        addCategoryOccurrences('Medição', ishi.medicao);
-        addCategoryOccurrences('Meio Ambiente', ishi.meioAmbiente);
+      if (causaRaizHomologada && categoriaHomologada && counts[categoriaHomologada]) {
+        counts[categoriaHomologada].total += 1;
+        teveClassificacao = true;
+        if (!counts[categoriaHomologada].ncs.some(x => x.id === r.id)) {
+          counts[categoriaHomologada].ncs.push(r);
+        }
+      } else if (ishi) {
+        // 2. Se ainda não há causa raiz homologada mas analistas registraram causas no 6M (sem duplicar contenções ou hipóteses)
+        const categorias: Array<{ nome: string; itens?: string[] }> = [
+          { nome: 'Método', itens: ishi.metodo },
+          { nome: 'Máquina', itens: ishi.maquina },
+          { nome: 'Mão de Obra', itens: ishi.maoDeObra },
+          { nome: 'Material', itens: ishi.material },
+          { nome: 'Medição', itens: ishi.medicao },
+          { nome: 'Meio Ambiente', itens: ishi.meioAmbiente }
+        ];
 
-        // Causa raiz identificada confere peso adicional de 2 ocorrências
+        // Se houver uma categoria principal definida
         if (ishi.categoriaPrincipal && counts[ishi.categoriaPrincipal]) {
-          counts[ishi.categoriaPrincipal].total += 2;
+          counts[ishi.categoriaPrincipal].total += 1;
           teveClassificacao = true;
           if (!counts[ishi.categoriaPrincipal].ncs.some(x => x.id === r.id)) {
             counts[ishi.categoriaPrincipal].ncs.push(r);
           }
+        } else {
+          // Contabiliza cada categoria que contenha causas reais adicionadas (apenas 1 incidência por categoria por NC para não inflar)
+          categorias.forEach(cat => {
+            if (cat.itens && cat.itens.length > 0) {
+              counts[cat.nome].total += 1;
+              teveClassificacao = true;
+              if (!counts[cat.nome].ncs.some(x => x.id === r.id)) {
+                counts[cat.nome].ncs.push(r);
+              }
+            }
+          });
         }
       }
 
-      // Se a ocorrência ainda não possui causas registradas no 6M, contabiliza como "Sem classificação"
-      if (!teveClassificacao) {
+      // Se a ocorrência ainda não possui análise ou causas validadas, marca como Sem classificação (apenas no consolidado geral)
+      if (!teveClassificacao && paretoNcFilter === 'TODAS') {
         counts['Sem classificação'].total += 1;
         if (!counts['Sem classificação'].ncs.some(x => x.id === r.id)) {
           counts['Sem classificação'].ncs.push(r);
@@ -2159,10 +2106,24 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
               </label>
               <textarea
                 rows={2}
-                value={cincoPorquesState.causaRaizFinal || cincoPorquesState.r5 || ''}
+                value={cincoPorquesState.causaRaizFinal || cincoPorquesState.r5 || cincoPorquesState.r4 || cincoPorquesState.r3 || cincoPorquesState.r2 || cincoPorquesState.r1 || ''}
                 onChange={(e) => setCincoPorquesState(prev => ({ ...prev, causaRaizFinal: e.target.value }))}
                 placeholder="Ex: Fragilidade no procedimento IT-REC-02 por ausência de rotina preventiva diária de limpeza e calibração das sondas de recepção..."
                 className="w-full px-4 py-2.5 text-xs rounded-xl border-2 border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-bold outline-none focus:ring-2 focus:ring-purple-500"
+              />
+            </div>
+
+            {/* Justificativa Técnica quando encerrado antes do 5º Porquê */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                Justificativa Técnica (Caso a causa raiz tenha sido comprovada antes do 5º nível):
+              </label>
+              <input
+                type="text"
+                value={cincoPorquesState.justificativaEncerramentoPrecoce || ''}
+                onChange={(e) => setCincoPorquesState(prev => ({ ...prev, justificativaEncerramentoPrecoce: e.target.value }))}
+                placeholder="Ex: Causa raiz de processo já evidenciada tecnicamente no 3º por quê, dispensando níveis adicionais."
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 outline-none focus:ring-1 focus:ring-purple-500"
               />
             </div>
 
@@ -2600,12 +2561,22 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
               <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center space-x-2">
                 <Flame className="w-4 h-4 text-orange-500" />
                 <span>Matriz FMEA - Análise de Modos de Falha e Efeitos</span>
-                <span className="text-[10px] px-2 py-0.5 rounded bg-orange-100 dark:bg-orange-950/70 text-orange-800 dark:text-orange-300 font-extrabold uppercase">
-                  NPR Automatizado (S × O × D)
-                </span>
+                {activeRecord.gravidade === 'Crítica' ? (
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300 font-extrabold uppercase border border-rose-300">
+                    Obrigatório (NC Crítica: Alto Risco de Impacto Sistêmico)
+                  </span>
+                ) : activeRecord.gravidade === 'Alta' ? (
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-orange-100 dark:bg-orange-950/70 text-orange-800 dark:text-orange-300 font-bold uppercase border border-orange-300">
+                    Recomendado (NC Alta: Risco de Cliente / Processo)
+                  </span>
+                ) : (
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium uppercase border border-slate-300">
+                    Opcional ({activeRecord.gravidade})
+                  </span>
+                )}
               </h4>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                O Número de Prioridade de Risco (NPR) é calculado automaticamente multiplicando Severidade, Ocorrência e Detecção (1 a 10).
+                O Número de Prioridade de Risco (NPR) é calculado automaticamente multiplicando Severidade, Ocorrência e Detecção (1 a 10). {activeRecord.gravidade === 'Média' || activeRecord.gravidade === 'Baixa' ? 'Para ocorrências deste nível, o FMEA é opcional e voltado à análise de risco de processo.' : 'Para NCs Críticas, o preenchimento de ao menos um modo de falha com NPR é mandatório para encerramento.'}
               </p>
             </div>
 

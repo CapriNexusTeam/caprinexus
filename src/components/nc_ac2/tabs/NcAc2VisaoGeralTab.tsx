@@ -93,10 +93,15 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
   }, [records]);
 
   const aguardandoEficacia = useMemo(() => {
-    return records.filter(r => 
-      (r.status === 'AGUARDANDO EFICÁCIA' || r.workflowStage === 'validacao_eficacia' || r.eficacia?.status === 'Pendente') &&
-      r.status !== 'ENCERRADA' && r.status !== 'CANCELADA'
-    ).length;
+    return records.filter(r => {
+      if (r.status === 'ENCERRADA' || r.status === 'CANCELADA' || r.workflowStage === 'encerrada') return false;
+      const totalPlanos = r.planos5W2H?.length || 0;
+      const concluidosPlanos = r.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
+      // Regra: só aguarda eficácia se o status for explicitamente esse ou se houver ações e 100% delas estiverem concluídas
+      const estaMarcadaAguardando = r.status === 'AGUARDANDO EFICÁCIA' || r.workflowStage === 'validacao_eficacia';
+      const acoesConcluidasComSucesso = totalPlanos > 0 && concluidosPlanos === totalPlanos;
+      return estaMarcadaAguardando || acoesConcluidasComSucesso;
+    }).length;
   }, [records]);
 
   const encerradas = useMemo(() => {
@@ -171,10 +176,14 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
   }, [records]);
 
   const aguardandoEficaciaList = useMemo(() => {
-    return records.filter(r => 
-      (r.status === 'AGUARDANDO EFICÁCIA' || r.workflowStage === 'validacao_eficacia' || r.eficacia?.status === 'Pendente') &&
-      r.status !== 'ENCERRADA' && r.status !== 'CANCELADA'
-    );
+    return records.filter(r => {
+      if (r.status === 'ENCERRADA' || r.status === 'CANCELADA' || r.workflowStage === 'encerrada') return false;
+      const totalPlanos = r.planos5W2H?.length || 0;
+      const concluidosPlanos = r.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
+      const estaMarcadaAguardando = r.status === 'AGUARDANDO EFICÁCIA' || r.workflowStage === 'validacao_eficacia';
+      const acoesConcluidasComSucesso = totalPlanos > 0 && concluidosPlanos === totalPlanos;
+      return estaMarcadaAguardando || acoesConcluidasComSucesso;
+    });
   }, [records]);
 
   // Distribuição por Setor
@@ -568,7 +577,13 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
                       {nc.descricaoDesvio}
                     </p>
                     <div className="text-[10px] text-slate-400 mt-1">
-                      Ações concluídas • Pendente parecer de eficácia
+                      {(() => {
+                        const total = nc.planos5W2H?.length || 0;
+                        const concluidos = nc.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
+                        if (total === 0) return 'Aguardando elaboração do plano de ação';
+                        if (concluidos === total) return `${total} ação(ões) concluída(s) • Pendente parecer de eficácia`;
+                        return `${concluidos}/${total} ações concluídas • Em execução`;
+                      })()}
                     </div>
                   </div>
                 ))}

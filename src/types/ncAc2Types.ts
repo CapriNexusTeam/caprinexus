@@ -65,6 +65,8 @@ export interface NcAc2CincoPorques {
   causaRaizFinal: string;
   concluidoEm?: string;
   responsavel?: string;
+  nivelEncerramento?: number;
+  justificativaEncerramentoPrecoce?: string;
 }
 
 export interface NcAc2IshikawaData {

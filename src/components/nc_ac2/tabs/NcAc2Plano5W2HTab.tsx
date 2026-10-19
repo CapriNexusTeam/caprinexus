@@ -7,7 +7,8 @@ import {
   NcAc2Plano5W2HItem, 
   Plano5W2HPriority, 
   Plano5W2HStatus,
-  NcAc2EficaciaStatus 
+  NcAc2EficaciaStatus,
+  NcAc2Status
 } from '../../../types/ncAc2Types';
 import { 
   Target, 
@@ -328,10 +329,27 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
       atualizados = [...planosAtuais, novaAcao];
     }
 
-    // Atualiza status da NC para 'PLANO DE AÇÃO' ou 'EM EXECUÇÃO'
-    let novoStatus = activeRecord.status;
-    if (activeRecord.status === 'ABERTA' || activeRecord.status === 'EM ANÁLISE') {
-      novoStatus = formStatus === 'Em Andamento' ? 'EM EXECUÇÃO' : 'PLANO DE AÇÃO';
+    // Atualiza status da NC conforme o ciclo real das ações:
+    // - Plano de Ação: após existir ao menos uma ação
+    // - Em Execução: quando houver ação em andamento
+    // - Aguardando Eficácia: quando 100% das ações estiverem concluídas
+    let novoStatus: NcAc2Status = activeRecord.status || 'ABERTA';
+    let novoStage = activeRecord.workflowStage;
+
+    const temEmAndamento = atualizados.some(p => p.status === 'Em Andamento');
+    const todosConcluidos = atualizados.length > 0 && atualizados.every(p => p.status === 'Concluído');
+
+    if (activeRecord.status !== 'ENCERRADA') {
+      if (todosConcluidos) {
+        novoStatus = 'AGUARDANDO EFICÁCIA';
+        novoStage = 'validacao_eficacia';
+      } else if (temEmAndamento) {
+        novoStatus = 'EM EXECUÇÃO';
+        novoStage = 'execucao';
+      } else if (atualizados.length > 0) {
+        novoStatus = 'PLANO DE AÇÃO';
+        novoStage = 'plano_5w2h';
+      }
     }
 
     // Registra evidência por etapa
@@ -352,7 +370,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
       ...activeRecord,
       planos5W2H: atualizados,
       status: novoStatus,
-      workflowStage: 'plano_5w2h',
+      workflowStage: novoStage,
       evidencias: novasEvidencias,
       atualizadoEm: new Date().toISOString(),
       atualizadoPor: currentUserName
@@ -374,9 +392,34 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
     if (!confirm('Deseja realmente remover esta ação 5W2H?')) return;
 
     const atualizados = (parentRecord.planos5W2H || []).filter(a => a.id !== actionId);
+    let novoStatus = parentRecord.status;
+    let novoStage = parentRecord.workflowStage;
+
+    if (parentRecord.status !== 'ENCERRADA') {
+      if (atualizados.length === 0) {
+        novoStatus = 'EM ANÁLISE';
+        novoStage = 'analise_causa';
+      } else {
+        const temEmAndamento = atualizados.some(p => p.status === 'Em Andamento');
+        const todosConcluidos = atualizados.every(p => p.status === 'Concluído');
+        if (todosConcluidos) {
+          novoStatus = 'AGUARDANDO EFICÁCIA';
+          novoStage = 'validacao_eficacia';
+        } else if (temEmAndamento) {
+          novoStatus = 'EM EXECUÇÃO';
+          novoStage = 'execucao';
+        } else {
+          novoStatus = 'PLANO DE AÇÃO';
+          novoStage = 'plano_5w2h';
+        }
+      }
+    }
+
     const updatedRecord: NcAc2Record = {
       ...parentRecord,
       planos5W2H: atualizados,
+      status: novoStatus,
+      workflowStage: novoStage,
       atualizadoEm: new Date().toISOString(),
       atualizadoPor: currentUserName
     };
@@ -395,6 +438,19 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
   // VERIFICAÇÃO DE EFICÁCIA (FLUXO CONFORME ITEM 11 DO PROMPT)
   // ---------------------------------------------------------------------------
   const handleSalvarApenasEficacia = () => {
+    const totalPlanos = activeRecord.planos5W2H?.length || 0;
+    const concluidosPlanos = activeRecord.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
+    const atrasadosPlanos = activeRecord.planos5W2H?.filter(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < hojeStr).length || 0;
+
+    if (totalPlanos === 0) {
+      alert('Bloqueio: É necessário cadastrar ao menos uma ação no Plano 5W2H antes de validar a eficácia.');
+      return;
+    }
+    if (concluidosPlanos < totalPlanos || atrasadosPlanos > 0) {
+      alert(`Bloqueio: A verificação de eficácia exige que 100% das ações obrigatórias estejam concluídas sem atrasos.\n\nAções concluídas: ${concluidosPlanos}/${totalPlanos}.${atrasadosPlanos > 0 ? `\nAções vencidas: ${atrasadosPlanos}.` : ''}`);
+      return;
+    }
+
     const evidenciasAtuais = activeRecord.evidencias || [];
     const novasEvidencias = [...evidenciasAtuais];
     if (eficaciaEvidencias.trim()) {
@@ -417,7 +473,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
         parecer: eficaciaParecer.trim() || undefined,
         evidencias: eficaciaEvidencias.trim() || undefined
       },
-      status: eficaciaStatus === 'Eficaz' ? 'AGUARDANDO EFICÁCIA' : activeRecord.status,
+      status: 'AGUARDANDO EFICÁCIA',
       workflowStage: 'validacao_eficacia',
       evidencias: novasEvidencias,
       atualizadoEm: new Date().toISOString(),
@@ -1131,6 +1187,35 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
               </span>
             )}
           </div>
+
+          {/* Bloqueio pedagógico: a etapa de eficácia só é liberada para avaliação quando todas as ações obrigatórias estiverem concluídas */}
+          {(() => {
+            const total = activeRecord.planos5W2H?.length || 0;
+            const concluidos = activeRecord.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
+            const atrasados = activeRecord.planos5W2H?.filter(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < hojeStr).length || 0;
+            const bloqueado = total === 0 || concluidos < total || atrasados > 0;
+
+            if (bloqueado) {
+              return (
+                <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 flex items-start gap-3 text-xs">
+                  <Lock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <h5 className="font-bold text-amber-900 dark:text-amber-200">
+                      Verificação de Eficácia Bloqueada
+                    </h5>
+                    <p className="text-amber-800 dark:text-amber-300 mt-0.5">
+                      {total === 0 
+                        ? 'É necessário cadastrar e concluir as ações do Plano 5W2H antes de avaliar a eficácia técnica da solução.' 
+                        : atrasados > 0 
+                        ? `Existem ${atrasados} ação(ões) com prazo vencido no plano de ação. Regularize os prazos ou conclua as ações para liberar a eficácia.` 
+                        : `Ainda existem ${total - concluidos} de ${total} ação(ões) pendente(s) de conclusão no Plano 5W2H.`}
+                    </p>
+                  </div>
+                </div>
+              );
+            }
+            return null;
+          })()}
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
             <div>

@@ -275,6 +275,20 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     const statusAnterior = record.status || 'ABERTA';
     if (statusAnterior === targetStatus) return;
 
+    // Bloqueio inteligente: se tentar mover para AGUARDANDO EFICÁCIA sem ações concluídas
+    if (targetStatus === 'AGUARDANDO EFICÁCIA') {
+      const totalPlanos = record.planos5W2H?.length || 0;
+      const concluidosPlanos = record.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
+      if (totalPlanos === 0) {
+        alert(`⛔ Não é possível mover para "Aguardando Eficácia" sem antes cadastrar e concluir as ações do Plano 5W2H.`);
+        return;
+      }
+      if (concluidosPlanos < totalPlanos) {
+        alert(`⛔ Não é possível mover para "Aguardando Eficácia": existem ações pendentes (${concluidosPlanos}/${totalPlanos} concluídas).`);
+        return;
+      }
+    }
+
     // Bloqueio inteligente: se tentar encerrar pelo Kanban, validar critérios de criticidade e integridade
     if (targetStatus === 'ENCERRADA') {
       const validacao = validarEncerramentoNc(record);

@@ -200,7 +200,8 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         quantidade.trim() ? `Qtd: ${quantidade.trim()}` : null
       ].filter(Boolean).join(' | ');
 
-        // Herança inteligente de TODAS as Origens e dados da Abertura para o 6M e FMEA
+        // A abertura cria estritamente o registro mestre, sua contenção e contexto.
+        // O Diagrama de Ishikawa 6M deve iniciar completamente limpo, sem hipóteses sintéticas nem contenção como causa.
         const causasIniciaisMetodo: string[] = [];
         const causasIniciaisMaquina: string[] = [];
         const causasIniciaisMaoDeObra: string[] = [];
@@ -208,63 +209,8 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         const causasIniciaisMedicao: string[] = [];
         const causasIniciaisMeioAmbiente: string[] = [];
 
-        // 1. Se envolve máquina cadastrada
-        if (envolveMaquina && (maquinaSelecionada || descricaoFalhaMaquina)) {
-          causasIniciaisMaquina.push(
-            maquinaSelecionada 
-              ? `Equipamento ${maquinaSelecionada.tag} (${maquinaSelecionada.description}) — Falha ${tipoFalhaMaquina}: ${descricaoFalhaMaquina || descricaoDesvio}`
-              : `Falha ${tipoFalhaMaquina}: ${descricaoFalhaMaquina || descricaoDesvio}`
-          );
-        }
-
-        // 2. Mapeamento inteligente de acordo com a ORIGEM selecionada
-        const origemDesc = origemEmpresa.trim() ? `${origem} (${origemEmpresa.trim()})` : origem;
-
-        if (origem === 'Fornecedor' || origem === 'Matéria-prima' || origem === 'Insumo') {
-          const det = lote.trim() ? `Lote ${lote.trim()} (${quantidade.trim() || 'qtd não inf.'})` : 'Lote sob suspeita';
-          causasIniciaisMaterial.push(`Origem: ${origemDesc} — ${det}: ${descricaoDesvio}`);
-        } else if (lote.trim() || quantidade.trim()) {
-          causasIniciaisMaterial.push(`Lote/Material afetado: ${lote.trim() || 'N/A'} ${quantidade.trim() ? `(Qtd: ${quantidade.trim()})` : ''} — ${descricaoDesvio}`);
-        }
-
-        if (origem === 'Auditoria') {
-          causasIniciaisMetodo.push(`Origem: Auditoria — Desvio de conformidade em relação ao procedimento ou instrução de trabalho padrão`);
-        } else if (origem === 'Processo de produção' || origem === 'Interno') {
-          causasIniciaisMetodo.push(`Origem: ${origemDesc} — Possível desvio na execução de rotina operacional ou método de trabalho`);
-        }
-
-        if (origem === 'Cliente' || origem === 'Reclamação' || origem === 'Devolução') {
-          causasIniciaisMedicao.push(`Origem: ${origemDesc} — Falha na detecção interna durante a inspeção/conferência final pré-embarque`);
-          causasIniciaisMetodo.push(`Origem: ${origemDesc} — Revisão de especificação contratual e manuseio na expedição`);
-        }
-
-        if (origem === 'Empresa/Parceiro') {
-          causasIniciaisMetodo.push(`Origem: Parceria (${origemEmpresa.trim() || 'Parceiro'}) — Interface operacional e alinhamento de procedimentos conjuntos`);
-        }
-
-        // Se houver ação imediata de contenção, registra no Método
-        if (acaoImediataTexto) {
-          causasIniciaisMetodo.push(`Medida de Contenção Adotada na Abertura: ${acaoImediataTexto}`);
-        }
-
-        const fmeaInicial: NcAc2FmeaItem[] = (envolveMaquina && maquinaSelecionada) ? [
-          {
-            id: `fmea-${Date.now()}`,
-            processo: departamento || 'Produção',
-            modoFalha: `Falha ${tipoFalhaMaquina} no equipamento ${maquinaSelecionada.tag}`,
-            efeitoPotencial: descricaoDesvio || 'Desvio operacional identificado na abertura',
-            causaPotencial: descricaoFalhaMaquina || `Desvio mecânico/elétrico no equipamento ${maquinaSelecionada.tag}`,
-            controlesExistentes: 'Plano de manutenção preventiva e inspeção periódica',
-            severidade: gravidade === 'Crítica' ? 9 : gravidade === 'Alta' ? 8 : gravidade === 'Média' ? 6 : 4,
-            ocorrencia: 5,
-            deteccao: 4,
-            rpn: (gravidade === 'Crítica' ? 9 : gravidade === 'Alta' ? 8 : gravidade === 'Média' ? 6 : 4) * 5 * 4,
-            acaoRecomendada: 'Inspeção técnica detalhada e revisão das condições do equipamento',
-            responsavel: responsavelInicial.trim() || currentUserName,
-            prazo: prazoInicial || undefined,
-            status: 'Não Iniciado'
-          }
-        ] : [];
+        // FMEA deve ser opcional e não criado automaticamente na abertura
+        const fmeaInicial: NcAc2FmeaItem[] = [];
 
         const newRecord: NcAc2Record = {
           id,
