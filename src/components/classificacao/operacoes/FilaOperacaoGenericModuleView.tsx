@@ -583,12 +583,14 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
   const modalTvLabel = isRecebimento ? 'MODO APRESENTAÇÃO RECEBIMENTO' : 'MODO APRESENTAÇÃO EXPEDIÇÃO';
   const tituloPainel = isRecebimento ? 'PAINEL OPERACIONAL DE RECEBIMENTO' : 'PAINEL OPERACIONAL DE EXPEDIÇÃO';
 
+  const backgroundImageSrc = isRecebimento ? '/recebimento_bg.jpg?v=1' : '/expedicao_bg.jpg?v=1';
+
   return (
     <div className="relative min-h-screen">
       {/* Background Tematico Homologado TALOS (35% Opacidade) */}
       <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
         <img 
-          src="/roasted_coffee_beans.jpg?v=1" 
+          src={backgroundImageSrc} 
           alt={tituloOperacao} 
           className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]"
         />
@@ -603,7 +605,7 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
           subtitle={subtituloOperacao}
           icon={isRecebimento ? <Truck size={24} className="text-white" /> : <PackageCheck size={24} className="text-white" />}
           themeColor={themeColor}
-          backgroundImage="/roasted_coffee_beans.jpg?v=1"
+          backgroundImage={backgroundImageSrc}
           actions={
             <div className="flex items-center gap-2 sm:gap-3 flex-wrap justify-end">
               {/* Botao de Retorno as Operacoes */}
