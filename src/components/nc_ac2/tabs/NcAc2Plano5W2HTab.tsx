@@ -41,7 +41,8 @@ import {
   Cpu,
   Lock,
   Award,
-  Link as LinkIcon
+  Link as LinkIcon,
+  Loader2
 } from 'lucide-react';
 import { 
   addNcAc2Log, 
@@ -120,11 +121,15 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
   const [eficaciaEvidencias, setEficaciaEvidencias] = useState(activeRecord?.eficacia?.evidencias || '');
   const [eficaciaSalvaMsg, setEficaciaSalvaMsg] = useState<string | null>(null);
 
-  // Bloco de Aprovação Formal da Qualidade (para Críticas)
+  // Bloco de Aprovação Formal da Qualidade (para Críticas e Liderança)
   const [aprovacaoStatus, setAprovacaoStatus] = useState<'Pendente' | 'Aprovado' | 'Rejeitado'>(
     activeRecord?.aprovacao?.status || 'Pendente'
   );
   const [aprovacaoParecer, setAprovacaoParecer] = useState(activeRecord?.aprovacao?.parecer || '');
+  const [aprovacaoSalvaMsg, setAprovacaoSalvaMsg] = useState<string | null>(null);
+
+  // Estado de carregamento e proteção contra duplo clique
+  const [isSavingEficacia, setIsSavingEficacia] = useState(false);
 
   // Sincroniza Eficácia e Aprovação ao mudar a NC selecionada
   useEffect(() => {
@@ -134,6 +139,8 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
       setEficaciaEvidencias(activeRecord.eficacia?.evidencias || '');
       setAprovacaoStatus(activeRecord.aprovacao?.status || 'Pendente');
       setAprovacaoParecer(activeRecord.aprovacao?.parecer || '');
+      setEficaciaSalvaMsg(null);
+      setAprovacaoSalvaMsg(null);
     }
   }, [activeRecord?.id]);
 
@@ -437,7 +444,9 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
   // ---------------------------------------------------------------------------
   // VERIFICAÇÃO DE EFICÁCIA (FLUXO CONFORME ITEM 11 DO PROMPT)
   // ---------------------------------------------------------------------------
-  const handleSalvarApenasEficacia = () => {
+  const handleSalvarApenasEficacia = async () => {
+    if (isSavingEficacia) return;
+
     const totalPlanos = activeRecord.planos5W2H?.length || 0;
     const concluidosPlanos = activeRecord.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
     const atrasadosPlanos = activeRecord.planos5W2H?.filter(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < hojeStr).length || 0;
@@ -451,56 +460,73 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
       return;
     }
 
-    const evidenciasAtuais = activeRecord.evidencias || [];
-    const novasEvidencias = [...evidenciasAtuais];
-    if (eficaciaEvidencias.trim()) {
-      novasEvidencias.push({
-        id: `evid-ef-${Date.now()}`,
-        etapa: 'validacao_eficacia',
-        autor: currentUserName,
-        dataHora: new Date().toISOString(),
-        finalidade: 'Evidência da verificação de eficácia técnica',
-        urlOuDescricao: eficaciaEvidencias.trim()
-      });
+    try {
+      setIsSavingEficacia(true);
+
+      const evidenciasAtuais = activeRecord.evidencias || [];
+      const novasEvidencias = [...evidenciasAtuais];
+      if (eficaciaEvidencias.trim()) {
+        novasEvidencias.push({
+          id: `evid-ef-${Date.now()}`,
+          etapa: 'validacao_eficacia',
+          autor: currentUserName,
+          dataHora: new Date().toISOString(),
+          finalidade: 'Evidência da verificação de eficácia técnica',
+          urlOuDescricao: eficaciaEvidencias.trim()
+        });
+      }
+
+      const updatedRecord: NcAc2Record = {
+        ...activeRecord,
+        eficacia: {
+          status: eficaciaStatus,
+          dataValidacao: hojeStr,
+          responsavel: currentUserName,
+          parecer: eficaciaParecer.trim() || undefined,
+          evidencias: eficaciaEvidencias.trim() || undefined
+        },
+        aprovacao: aprovacaoStatus !== 'Pendente' || aprovacaoParecer.trim() ? {
+          status: aprovacaoStatus,
+          aprovador: activeRecord.aprovacao?.aprovador || currentUserName,
+          dataAprovacao: activeRecord.aprovacao?.dataAprovacao || hojeStr,
+          parecer: aprovacaoParecer.trim() || activeRecord.aprovacao?.parecer || undefined
+        } : activeRecord.aprovacao,
+        status: 'AGUARDANDO EFICÁCIA',
+        workflowStage: 'validacao_eficacia',
+        evidencias: novasEvidencias,
+        atualizadoEm: new Date().toISOString(),
+        atualizadoPor: currentUserName
+      };
+
+      onSaveRecord(updatedRecord);
+      addNcAc2Log(
+        'Verificação de Eficácia',
+        `Parecer de eficácia atualizado para ${activeRecord.numRegistro}`,
+        `Status: ${eficaciaStatus}. Parecer: "${eficaciaParecer || 'Sem parecer'}".`,
+        currentUserName,
+        activeRecord.id
+      );
+
+      setEficaciaSalvaMsg('Parecer de eficácia e dados salvos com sucesso!');
+      setTimeout(() => setEficaciaSalvaMsg(null), 4000);
+    } catch (err: any) {
+      console.error('Erro ao salvar eficácia:', err);
+      alert('Ocorreu um erro ao salvar o parecer de eficácia. Os dados preenchidos foram preservados na tela.');
+    } finally {
+      setIsSavingEficacia(false);
     }
-
-    const updatedRecord: NcAc2Record = {
-      ...activeRecord,
-      eficacia: {
-        status: eficaciaStatus,
-        dataValidacao: hojeStr,
-        responsavel: currentUserName,
-        parecer: eficaciaParecer.trim() || undefined,
-        evidencias: eficaciaEvidencias.trim() || undefined
-      },
-      status: 'AGUARDANDO EFICÁCIA',
-      workflowStage: 'validacao_eficacia',
-      evidencias: novasEvidencias,
-      atualizadoEm: new Date().toISOString(),
-      atualizadoPor: currentUserName
-    };
-
-    onSaveRecord(updatedRecord);
-    addNcAc2Log(
-      'Verificação de Eficácia',
-      `Parecer de eficácia atualizado para ${activeRecord.numRegistro}`,
-      `Status: ${eficaciaStatus}. Parecer: "${eficaciaParecer || 'Sem parecer'}".`,
-      currentUserName,
-      activeRecord.id
-    );
-
-    setEficaciaSalvaMsg('Parecer de eficácia salvo com sucesso!');
-    setTimeout(() => setEficaciaSalvaMsg(null), 3500);
   };
 
   // FLUXO SEGURO DE ENCERRAMENTO COM MOTOR DE BLOQUEIOS
-  const handleEncerrarPorEficacia = () => {
+  const handleEncerrarPorEficacia = async () => {
+    if (isSavingEficacia) return;
+
     if (!eficaciaParecer.trim()) {
       alert('Por favor, informe o parecer técnico conclusivo antes de encerrar a Não Conformidade.');
       return;
     }
 
-    // 1. Simula o registro proposto com eficácia para validação contra regras de criticidade
+    // 1. Simula o registro proposto com eficácia e aprovação combinadas para validação contra regras de criticidade
     const registroParaValidar: NcAc2Record = {
       ...activeRecord,
       eficacia: {
@@ -535,100 +561,177 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
       return;
     }
 
-    const updatedRecord: NcAc2Record = {
-      ...activeRecord,
-      status: 'ENCERRADA',
-      workflowStage: 'encerrada',
-      statusGeral: 'Concluído',
-      eficacia: {
-        status: 'Eficaz',
-        dataValidacao: hojeStr,
-        responsavel: currentUserName,
-        parecer: eficaciaParecer.trim(),
-        evidencias: eficaciaEvidencias.trim() || undefined
-      },
-      aprovacao: activeRecord.aprovacao || {
-        status: 'Aprovado',
-        aprovador: currentUserName,
-        dataAprovacao: hojeStr,
-        parecer: aprovacaoParecer.trim() || 'Aprovação formal registrada no encerramento da ocorrência.'
-      },
-      atualizadoEm: new Date().toISOString(),
-      atualizadoPor: currentUserName
-    };
+    try {
+      setIsSavingEficacia(true);
 
-    onSaveRecord(updatedRecord);
-    addNcAc2Log(
-      'Encerramento de NC',
-      `Não Conformidade ${activeRecord.numRegistro} ENCERRADA com sucesso`,
-      `Gravidade: ${activeRecord.gravidade}. Ações 100% eficazes. Parecer conclusivo: "${eficaciaParecer}". Aprovador: ${currentUserName}.`,
-      currentUserName,
-      activeRecord.id
-    );
+      const evidenciasAtuais = activeRecord.evidencias || [];
+      const novasEvidencias = [...evidenciasAtuais];
+      if (eficaciaEvidencias.trim()) {
+        novasEvidencias.push({
+          id: `evid-ef-${Date.now()}`,
+          etapa: 'validacao_eficacia',
+          autor: currentUserName,
+          dataHora: new Date().toISOString(),
+          finalidade: 'Evidência conclusiva de encerramento de Não Conformidade',
+          urlOuDescricao: eficaciaEvidencias.trim()
+        });
+      }
 
-    alert(`Não Conformidade ${activeRecord.numRegistro} encerrada com sucesso! O ciclo SGQ foi concluído.`);
-    onNavigateTab('visao_geral');
+      const updatedRecord: NcAc2Record = {
+        ...activeRecord,
+        status: 'ENCERRADA',
+        workflowStage: 'encerrada',
+        statusGeral: 'Concluído',
+        evidencias: novasEvidencias,
+        eficacia: {
+          status: 'Eficaz',
+          dataValidacao: hojeStr,
+          responsavel: currentUserName,
+          parecer: eficaciaParecer.trim(),
+          evidencias: eficaciaEvidencias.trim() || undefined
+        },
+        aprovacao: {
+          status: 'Aprovado',
+          aprovador: activeRecord.aprovacao?.aprovador || currentUserName,
+          dataAprovacao: activeRecord.aprovacao?.dataAprovacao || hojeStr,
+          parecer: aprovacaoParecer.trim() || activeRecord.aprovacao?.parecer || 'Aprovação formal registrada no encerramento da ocorrência.'
+        },
+        atualizadoEm: new Date().toISOString(),
+        atualizadoPor: currentUserName
+      };
+
+      onSaveRecord(updatedRecord);
+      addNcAc2Log(
+        'Encerramento de NC',
+        `Não Conformidade ${activeRecord.numRegistro} ENCERRADA com sucesso`,
+        `Gravidade: ${activeRecord.gravidade}. Ações 100% eficazes. Parecer conclusivo: "${eficaciaParecer}". Aprovador: ${currentUserName}.`,
+        currentUserName,
+        activeRecord.id
+      );
+
+      setAprovacaoStatus('Aprovado');
+      setEficaciaStatus('Eficaz');
+      setEficaciaSalvaMsg('Não Conformidade encerrada com sucesso!');
+      setAprovacaoSalvaMsg('Aprovação da liderança e encerramento concluídos.');
+
+      alert(`Não Conformidade ${activeRecord.numRegistro} encerrada com sucesso! O ciclo SGQ foi concluído.`);
+      onNavigateTab('visao_geral');
+    } catch (err: any) {
+      console.error('Erro ao encerrar NC:', err);
+      alert('Falha ao registrar o encerramento da Não Conformidade. Verifique a conexão e tente novamente.');
+    } finally {
+      setIsSavingEficacia(false);
+    }
   };
 
   // Salvar Aprovação Formal da Qualidade (Liderança / SGQ)
-  const handleSalvarAprovacao = (decisao: 'Aprovado' | 'Rejeitado') => {
-    setAprovacaoStatus(decisao);
-    const updatedRecord: NcAc2Record = {
-      ...activeRecord,
-      aprovacao: {
-        status: decisao,
-        aprovador: currentUserName,
-        dataAprovacao: hojeStr,
-        parecer: aprovacaoParecer.trim() || undefined
-      },
-      atualizadoEm: new Date().toISOString(),
-      atualizadoPor: currentUserName
-    };
+  const handleSalvarAprovacao = async (decisao: 'Aprovado' | 'Rejeitado') => {
+    if (isSavingEficacia) return;
 
-    onSaveRecord(updatedRecord);
-    addNcAc2Log(
-      'Aprovação da Qualidade',
-      `Ocorrência ${activeRecord.numRegistro}: Parecer da liderança definido como "${decisao}"`,
-      `Aprovador: ${currentUserName}. Parecer: "${aprovacaoParecer || 'Sem parecer adicional'}".`,
-      currentUserName,
-      activeRecord.id
-    );
-    alert(`Decisão formal de liderança salva como: ${decisao}.`);
+    try {
+      setIsSavingEficacia(true);
+      setAprovacaoStatus(decisao);
+
+      const evidenciasAtuais = activeRecord.evidencias || [];
+      const novasEvidencias = [...evidenciasAtuais];
+      if (eficaciaEvidencias.trim()) {
+        novasEvidencias.push({
+          id: `evid-aprov-${Date.now()}`,
+          etapa: 'validacao_eficacia',
+          autor: currentUserName,
+          dataHora: new Date().toISOString(),
+          finalidade: 'Evidência anexada durante a aprovação formal de eficácia',
+          urlOuDescricao: eficaciaEvidencias.trim()
+        });
+      }
+
+      // Preservar e persistir atomicamente eficácia + aprovação
+      const updatedRecord: NcAc2Record = {
+        ...activeRecord,
+        evidencias: novasEvidencias,
+        aprovacao: {
+          status: decisao,
+          aprovador: currentUserName,
+          dataAprovacao: hojeStr,
+          parecer: aprovacaoParecer.trim() || undefined
+        },
+        eficacia: {
+          status: eficaciaStatus,
+          dataValidacao: hojeStr,
+          responsavel: currentUserName,
+          parecer: eficaciaParecer.trim() || activeRecord.eficacia?.parecer || undefined,
+          evidencias: eficaciaEvidencias.trim() || activeRecord.eficacia?.evidencias || undefined
+        },
+        atualizadoEm: new Date().toISOString(),
+        atualizadoPor: currentUserName
+      };
+
+      onSaveRecord(updatedRecord);
+      addNcAc2Log(
+        'Aprovação da Qualidade',
+        `Ocorrência ${activeRecord.numRegistro}: Parecer da liderança definido como "${decisao}"`,
+        `Aprovador: ${currentUserName}. Decisão: ${decisao}. Eficácia vinculada: ${eficaciaStatus}. Parecer: "${aprovacaoParecer || 'Sem parecer adicional'}".`,
+        currentUserName,
+        activeRecord.id
+      );
+
+      const msg = decisao === 'Aprovado' 
+        ? 'Aprovação formal salva com sucesso! Parecer e eficácia persistidos.'
+        : 'Registro de reprovação salvo com sucesso.';
+      setAprovacaoSalvaMsg(msg);
+      setTimeout(() => setAprovacaoSalvaMsg(null), 4000);
+    } catch (err: any) {
+      console.error('Erro ao salvar aprovação:', err);
+      alert('Ocorreu um erro ao salvar a aprovação. Os campos digitados foram preservados.');
+    } finally {
+      setIsSavingEficacia(false);
+    }
   };
 
   // FLUXO: Ineficaz → Reabrir / Gerar Nova Ação
-  const handleReabrirPorIneficacia = () => {
+  const handleReabrirPorIneficacia = async () => {
+    if (isSavingEficacia) return;
+
     if (!confirm(`A validação indicou INEFICÁCIA da ação. Deseja reabrir a ${activeRecord.numRegistro} para inclusão de novas ações corretivas?`)) {
       return;
     }
 
-    const updatedRecord: NcAc2Record = {
-      ...activeRecord,
-      status: 'EM EXECUÇÃO',
-      workflowStage: 'plano_5w2h',
-      statusGeral: 'Em Andamento',
-      eficacia: {
-        status: 'Ineficaz',
-        dataValidacao: hojeStr,
-        responsavel: currentUserName,
-        parecer: eficaciaParecer.trim() || 'Ação anterior ineficaz. Reabertura para novas contramedidas.',
-        evidencias: eficaciaEvidencias.trim() || undefined
-      },
-      atualizadoEm: new Date().toISOString(),
-      atualizadoPor: currentUserName
-    };
+    try {
+      setIsSavingEficacia(true);
 
-    onSaveRecord(updatedRecord);
-    addNcAc2Log(
-      'Reabertura por Ineficácia',
-      `Ocorrência ${activeRecord.numRegistro} REABERTA após teste de eficácia negativo`,
-      `Parecer: "${eficaciaParecer || 'Reabertura de ciclo'}". Retornada para elaboração de novas ações corretivas.`,
-      currentUserName,
-      activeRecord.id
-    );
+      const updatedRecord: NcAc2Record = {
+        ...activeRecord,
+        status: 'EM EXECUÇÃO',
+        workflowStage: 'plano_5w2h',
+        statusGeral: 'Em Andamento',
+        eficacia: {
+          status: 'Ineficaz',
+          dataValidacao: hojeStr,
+          responsavel: currentUserName,
+          parecer: eficaciaParecer.trim() || 'Ação anterior ineficaz. Reabertura para novas contramedidas.',
+          evidencias: eficaciaEvidencias.trim() || undefined
+        },
+        atualizadoEm: new Date().toISOString(),
+        atualizadoPor: currentUserName
+      };
 
-    alert(`A ocorrência foi reaberta para 'EM EXECUÇÃO'. Você pode agora cadastrar novas ações complementares.`);
-    handleOpenNewActionModal();
+      onSaveRecord(updatedRecord);
+      addNcAc2Log(
+        'Reabertura por Ineficácia',
+        `Ocorrência ${activeRecord.numRegistro} REABERTA após teste de eficácia negativo`,
+        `Parecer: "${eficaciaParecer || 'Reabertura de ciclo'}". Retornada para elaboração de novas ações corretivas.`,
+        currentUserName,
+        activeRecord.id
+      );
+
+      alert(`A ocorrência foi reaberta para 'EM EXECUÇÃO'. Você pode agora cadastrar novas ações complementares.`);
+      handleOpenNewActionModal();
+    } catch (err: any) {
+      console.error('Erro ao reabrir por ineficácia:', err);
+      alert('Falha ao reabrir a ocorrência. Tente novamente.');
+    } finally {
+      setIsSavingEficacia(false);
+    }
   };
 
   return (
@@ -1372,11 +1475,18 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
               </div>
             </div>
 
+            {aprovacaoSalvaMsg && (
+              <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs flex items-center space-x-2 animate-fadeIn font-semibold">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{aprovacaoSalvaMsg}</span>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
               <div className="sm:col-span-3">
                 <input
                   type="text"
-                  disabled={bloqueado}
+                  disabled={bloqueado || isSavingEficacia}
                   placeholder="Parecer ou decisão da liderança/gestão da qualidade sobre o encerramento do desvio..."
                   value={aprovacaoParecer}
                   onChange={(e) => setAprovacaoParecer(e.target.value)}
@@ -1386,17 +1496,28 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  disabled={bloqueado}
+                  disabled={bloqueado || isSavingEficacia}
                   onClick={() => handleSalvarAprovacao('Aprovado')}
-                  className="flex-1 py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs transition cursor-pointer"
+                  className="flex-1 py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs transition cursor-pointer flex items-center justify-center space-x-1.5 shadow-sm"
+                  title="Salvar aprovação formal e associar à eficácia da ocorrência"
                 >
-                  Aprovar NC
+                  {isSavingEficacia ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Salvando...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>{(activeRecord.aprovacao?.status || aprovacaoStatus) === 'Aprovado' ? 'Aprovado ✓' : 'Aprovar NC'}</span>
+                    </>
+                  )}
                 </button>
                 <button
                   type="button"
-                  disabled={bloqueado}
+                  disabled={bloqueado || isSavingEficacia}
                   onClick={() => handleSalvarAprovacao('Rejeitado')}
-                  className="py-2 px-3 rounded-lg border border-rose-300 hover:bg-rose-50 disabled:opacity-50 disabled:cursor-not-allowed text-rose-700 font-bold text-xs transition cursor-pointer"
+                  className="py-2 px-3 rounded-lg border border-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-50 disabled:cursor-not-allowed text-rose-700 dark:text-rose-300 font-bold text-xs transition cursor-pointer flex items-center justify-center"
                 >
                   Rejeitar
                 </button>
@@ -1460,17 +1581,24 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                disabled={bloqueado}
+                disabled={bloqueado || isSavingEficacia}
                 onClick={handleSalvarApenasEficacia}
-                className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-1.5"
               >
-                Salvar Parecer
+                {isSavingEficacia ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Salvando...</span>
+                  </>
+                ) : (
+                  <span>Salvar Parecer</span>
+                )}
               </button>
 
               {eficaciaStatus === 'Ineficaz' && (
                 <button
                   type="button"
-                  disabled={bloqueado}
+                  disabled={bloqueado || isSavingEficacia}
                   onClick={handleReabrirPorIneficacia}
                   className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center space-x-2 shadow-lg shadow-rose-600/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                 >
@@ -1482,12 +1610,21 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
               {eficaciaStatus === 'Eficaz' && (
                 <button
                   type="button"
-                  disabled={bloqueado}
+                  disabled={bloqueado || isSavingEficacia}
                   onClick={handleEncerrarPorEficacia}
                   className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs flex items-center space-x-2 shadow-lg shadow-emerald-600/30 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>Eficaz: Encerrar NC Definitivamente</span>
+                  {isSavingEficacia ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Encerrando NC...</span>
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck className="w-4 h-4" />
+                      <span>Eficaz: Encerrar NC Definitivamente</span>
+                    </>
+                  )}
                 </button>
               )}
 
