@@ -196,13 +196,27 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     onClose();
   };
 
-  // Resetar feedback de sucesso se modal for fechado externamente
+  // Resetar completamente o formulário e status sempre que isOpen mudar ou for aberto
   useEffect(() => {
     if (!isOpen) {
-      setRegistroSucesso(null);
-      setErro(null);
-      setIsSubmitting(false);
+      resetFormState();
     }
+  }, [isOpen]);
+
+  // Fechar com tecla Escape
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleCloseModal();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -407,7 +421,18 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         {/* TELA DE CONFIRMAÇÃO DE REGISTRO REALIZADO COM SUCESSO (ITEM 3)     */}
         {/* =================================================================== */}
         {registroSucesso ? (
-          <div className="p-8 text-center space-y-6">
+          <div className="relative p-8 text-center space-y-6">
+            {/* Botão de Fechar no topo direito do modal de sucesso */}
+            <button
+              type="button"
+              onClick={handleCloseModal}
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              title="Fechar (Esc)"
+              aria-label="Fechar modal de sucesso"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
             <div className="w-16 h-16 rounded-3xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 mx-auto flex items-center justify-center shadow-inner">
               <CheckCircle2 className="w-10 h-10" />
             </div>
@@ -450,6 +475,15 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={handleCloseModal}
+                className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <X className="w-4 h-4 text-slate-500" />
+                <span>Fechar</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => {

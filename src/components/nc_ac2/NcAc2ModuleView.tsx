@@ -126,9 +126,10 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     setLogs(loadStoredNcAc2Logs());
   };
 
-  // Troca de aba com reset de scroll
+  // Troca de aba com reset de scroll e fechamento de modais
   const handleTabChange = (tabId: string) => {
     setActiveTab(tabId as NcAc2SubTab);
+    setIsNovaOcorrenciaModalOpen(false);
     resetModuleScroll();
     refreshLogs();
   };
