@@ -457,14 +457,70 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
             )}
           </div>
 
-          {/* D7 & D8: Validação de Eficácia & Encerramento */}
+          {/* D7: Evidências Vinculadas por Etapa */}
+          {record.evidencias && record.evidencias.length > 0 && (
+            <div className="space-y-4">
+              <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5">
+                <FileText className="w-4 h-4 text-emerald-500" />
+                <span>Rastreabilidade de Evidências por Etapa</span>
+              </h3>
+
+              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-semibold uppercase text-[10px] tracking-wider">
+                      <th className="py-2.5 px-3">Etapa</th>
+                      <th className="py-2.5 px-3">Finalidade / Descrição</th>
+                      <th className="py-2.5 px-3">Autor</th>
+                      <th className="py-2.5 px-3">Data</th>
+                      <th className="py-2.5 px-3 text-right">Comprovante</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {record.evidencias.map((ev, idx) => (
+                      <tr key={ev.id || idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
+                        <td className="py-2 px-3 font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                          {ev.etapa}
+                        </td>
+                        <td className="py-2 px-3 text-slate-600 dark:text-slate-400">
+                          {ev.finalidade}
+                        </td>
+                        <td className="py-2 px-3 text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                          {ev.autor}
+                        </td>
+                        <td className="py-2 px-3 text-slate-500 text-[11px] whitespace-nowrap">
+                          {ev.dataHora ? new Date(ev.dataHora).toLocaleDateString('pt-BR') : '-'}
+                        </td>
+                        <td className="py-2 px-3 text-right whitespace-nowrap">
+                          {isValidEvidenceUrl(ev.urlOuDescricao) ? (
+                            <a 
+                              href={formatEvidenceUrl(ev.urlOuDescricao)} 
+                              target="_blank" 
+                              rel="noopener noreferrer"
+                              className="font-bold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
+                            >
+                              Ver Link 🔗
+                            </a>
+                          ) : (
+                            <span className="text-slate-400 italic">{ev.urlOuDescricao || 'Documento físico / Local'}</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* D7 & D8: Validação de Eficácia & Aprovação Formal */}
           <div className="space-y-4">
             <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5">
               <CheckCircle2 className="w-4 h-4 text-teal-500" />
-              <span>D7 / D8 • Verificação de Eficácia & Encerramento</span>
+              <span>D7 / D8 • Verificação de Eficácia e Aprovação Formal</span>
             </h3>
 
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs space-y-3">
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center space-x-2">
                   <span className="font-semibold text-slate-500">Resultado da Eficácia:</span>
@@ -484,7 +540,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
               </div>
 
               {record.eficacia?.parecer ? (
-                <div className="pt-2">
+                <div>
                   <span className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
                     Parecer Técnico da Qualidade:
                   </span>
@@ -497,6 +553,41 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                   A verificação de eficácia será realizada após a conclusão e maturação das ações do plano 5W2H.
                 </p>
               )}
+
+              {/* Aprovação Formal de Liderança da Qualidade */}
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-700">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-slate-700 dark:text-slate-300">
+                      Aprovação Formal de Fechamento:
+                    </span>
+                    <span className={`px-2.5 py-0.5 rounded font-bold text-[11px] ${
+                      record.aprovacao?.status === 'Aprovado' 
+                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' 
+                        : record.aprovacao?.status === 'Rejeitado'
+                        ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+                        : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                    }`}>
+                      {record.aprovacao?.status || 'Pendente de Aprovação'}
+                    </span>
+                  </div>
+                  {record.aprovacao?.dataAprovacao && (
+                    <span className="text-[11px] text-slate-400 font-mono">
+                      Data: {record.aprovacao.dataAprovacao.split('-').reverse().join('/')}
+                    </span>
+                  )}
+                </div>
+                {record.aprovacao?.aprovador && (
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+                    Aprovador responsável: <strong>{record.aprovacao.aprovador}</strong>
+                  </p>
+                )}
+                {record.aprovacao?.parecer && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 italic">
+                    Parecer: "{record.aprovacao.parecer}"
+                  </p>
+                )}
+              </div>
             </div>
           </div>
 

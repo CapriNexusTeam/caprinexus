@@ -37,9 +37,18 @@ import {
   FileText,
   Sparkles,
   Box,
-  Cpu
+  Cpu,
+  Lock,
+  Award,
+  Link as LinkIcon
 } from 'lucide-react';
-import { addNcAc2Log } from '../../../services/ncAc2Data';
+import { 
+  addNcAc2Log, 
+  getExigenciasCriticidade, 
+  validarEncerramentoNc,
+  isValidEvidenceUrl,
+  formatEvidenceUrl
+} from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 
 interface NcAc2Plano5W2HTabProps {
@@ -99,6 +108,8 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
   const [formPriority, setFormPriority] = useState<Plano5W2HPriority>('Média');
   const [formStatus, setFormStatus] = useState<Plano5W2HStatus>('Não Iniciado');
   const [formNotes, setFormNotes] = useState('');
+  const [formEvidenciaConclusao, setFormEvidenciaConclusao] = useState('');
+  const [formJustificativaConclusao, setFormJustificativaConclusao] = useState('');
 
   // Bloco de Eficácia State
   const [eficaciaStatus, setEficaciaStatus] = useState<NcAc2EficaciaStatus>(
@@ -108,12 +119,20 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
   const [eficaciaEvidencias, setEficaciaEvidencias] = useState(activeRecord?.eficacia?.evidencias || '');
   const [eficaciaSalvaMsg, setEficaciaSalvaMsg] = useState<string | null>(null);
 
-  // Sincroniza Eficácia ao mudar a NC selecionada
+  // Bloco de Aprovação Formal da Qualidade (para Críticas)
+  const [aprovacaoStatus, setAprovacaoStatus] = useState<'Pendente' | 'Aprovado' | 'Rejeitado'>(
+    activeRecord?.aprovacao?.status || 'Pendente'
+  );
+  const [aprovacaoParecer, setAprovacaoParecer] = useState(activeRecord?.aprovacao?.parecer || '');
+
+  // Sincroniza Eficácia e Aprovação ao mudar a NC selecionada
   useEffect(() => {
     if (activeRecord) {
       setEficaciaStatus(activeRecord.eficacia?.status || 'Pendente');
       setEficaciaParecer(activeRecord.eficacia?.parecer || '');
       setEficaciaEvidencias(activeRecord.eficacia?.evidencias || '');
+      setAprovacaoStatus(activeRecord.aprovacao?.status || 'Pendente');
+      setAprovacaoParecer(activeRecord.aprovacao?.parecer || '');
     }
   }, [activeRecord?.id]);
 
@@ -230,6 +249,8 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
     setFormPriority(activeRecord.gravidade === 'Crítica' ? 'Crítica' : 'Alta');
     setFormStatus('Não Iniciado');
     setFormNotes('');
+    setFormEvidenciaConclusao('');
+    setFormJustificativaConclusao('');
     setIsModalOpen(true);
   };
 
@@ -246,6 +267,8 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
     setFormPriority(action.priority);
     setFormStatus(action.status);
     setFormNotes(action.observacoes || '');
+    setFormEvidenciaConclusao(action.evidenciaConclusao || '');
+    setFormJustificativaConclusao(action.justificativaConclusao || '');
     setIsModalOpen(true);
   };
 
@@ -254,6 +277,13 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
     if (!formWhat.trim() || !formWho.trim() || !formWhenDeadline) {
       alert('Preencha os campos obrigatórios (O quê, Quem e Prazo).');
       return;
+    }
+
+    if (formStatus === 'Concluído') {
+      if (!formEvidenciaConclusao.trim() && !formJustificativaConclusao.trim()) {
+        alert('Ações com status CONCLUÍDO devem obrigatoriamente possuir uma evidência de execução (link/laudo) ou uma justificativa técnica detalhada.');
+        return;
+      }
     }
 
     const planosAtuais = activeRecord.planos5W2H || [];
@@ -273,7 +303,9 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
         priority: formPriority,
         status: formStatus,
         concluidoEm: formStatus === 'Concluído' ? (a.concluidoEm || hojeStr) : undefined,
-        observacoes: formNotes.trim() || undefined
+        observacoes: formNotes.trim() || undefined,
+        evidenciaConclusao: formEvidenciaConclusao.trim() || undefined,
+        justificativaConclusao: formJustificativaConclusao.trim() || undefined
       } : a);
     } else {
       const novaAcao: NcAc2Plano5W2HItem = {
@@ -289,7 +321,9 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
         priority: formPriority,
         status: formStatus,
         concluidoEm: formStatus === 'Concluído' ? hojeStr : undefined,
-        observacoes: formNotes.trim() || undefined
+        observacoes: formNotes.trim() || undefined,
+        evidenciaConclusao: formEvidenciaConclusao.trim() || undefined,
+        justificativaConclusao: formJustificativaConclusao.trim() || undefined
       };
       atualizados = [...planosAtuais, novaAcao];
     }
@@ -300,11 +334,26 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
       novoStatus = formStatus === 'Em Andamento' ? 'EM EXECUÇÃO' : 'PLANO DE AÇÃO';
     }
 
+    // Registra evidência por etapa
+    const evidenciasAtuais = activeRecord.evidencias || [];
+    const novasEvidencias = [...evidenciasAtuais];
+    if (formEvidenciaConclusao.trim()) {
+      novasEvidencias.push({
+        id: `evid-acao-${Date.now()}`,
+        etapa: 'execucao',
+        autor: currentUserName,
+        dataHora: new Date().toISOString(),
+        finalidade: `Evidência de conclusão da ação 5W2H: "${formWhat.slice(0, 45)}"`,
+        urlOuDescricao: formEvidenciaConclusao.trim()
+      });
+    }
+
     const updatedRecord: NcAc2Record = {
       ...activeRecord,
       planos5W2H: atualizados,
       status: novoStatus,
       workflowStage: 'plano_5w2h',
+      evidencias: novasEvidencias,
       atualizadoEm: new Date().toISOString(),
       atualizadoPor: currentUserName
     };
@@ -313,7 +362,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
     addNcAc2Log(
       editingActionId ? 'Alteração de Ação 5W2H' : 'Criação de Plano de Ação',
       `Ação 5W2H ${editingActionId ? 'atualizada' : 'registrada'} em ${activeRecord.numRegistro}`,
-      `Ação: "${formWhat}". Responsável: ${formWho}. Prazo: ${formWhenDeadline}.`,
+      `Ação: "${formWhat}". Status: ${formStatus}. Responsável: ${formWho}. Prazo: ${formWhenDeadline}.${formEvidenciaConclusao ? ` Evidência anexada.` : ''}`,
       currentUserName,
       activeRecord.id
     );
@@ -346,6 +395,19 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
   // VERIFICAÇÃO DE EFICÁCIA (FLUXO CONFORME ITEM 11 DO PROMPT)
   // ---------------------------------------------------------------------------
   const handleSalvarApenasEficacia = () => {
+    const evidenciasAtuais = activeRecord.evidencias || [];
+    const novasEvidencias = [...evidenciasAtuais];
+    if (eficaciaEvidencias.trim()) {
+      novasEvidencias.push({
+        id: `evid-ef-${Date.now()}`,
+        etapa: 'validacao_eficacia',
+        autor: currentUserName,
+        dataHora: new Date().toISOString(),
+        finalidade: 'Evidência da verificação de eficácia técnica',
+        urlOuDescricao: eficaciaEvidencias.trim()
+      });
+    }
+
     const updatedRecord: NcAc2Record = {
       ...activeRecord,
       eficacia: {
@@ -357,6 +419,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
       },
       status: eficaciaStatus === 'Eficaz' ? 'AGUARDANDO EFICÁCIA' : activeRecord.status,
       workflowStage: 'validacao_eficacia',
+      evidencias: novasEvidencias,
       atualizadoEm: new Date().toISOString(),
       atualizadoPor: currentUserName
     };
@@ -374,14 +437,45 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
     setTimeout(() => setEficaciaSalvaMsg(null), 3500);
   };
 
-  // FLUXO: Eficaz → Encerrar NC
+  // FLUXO SEGURO DE ENCERRAMENTO COM MOTOR DE BLOQUEIOS
   const handleEncerrarPorEficacia = () => {
     if (!eficaciaParecer.trim()) {
       alert('Por favor, informe o parecer técnico conclusivo antes de encerrar a Não Conformidade.');
       return;
     }
 
-    if (!confirm(`Confirma o encerramento definitivo da ${activeRecord.numRegistro}? O status passará para ENCERRADA.`)) {
+    // 1. Simula o registro proposto com eficácia para validação contra regras de criticidade
+    const registroParaValidar: NcAc2Record = {
+      ...activeRecord,
+      eficacia: {
+        status: 'Eficaz',
+        dataValidacao: hojeStr,
+        responsavel: currentUserName,
+        parecer: eficaciaParecer.trim(),
+        evidencias: eficaciaEvidencias.trim() || undefined
+      },
+      aprovacao: activeRecord.aprovacao || (aprovacaoStatus === 'Aprovado' ? {
+        status: 'Aprovado',
+        aprovador: currentUserName,
+        dataAprovacao: hojeStr,
+        parecer: aprovacaoParecer.trim() || undefined
+      } : undefined)
+    };
+
+    // 2. Executa a validação de bloqueios
+    const validacao = validarEncerramentoNc(registroParaValidar);
+
+    if (!validacao.podeEncerrar) {
+      alert(
+        `BLOQUEIO DE ENCERRAMENTO (SGQ CAPRI NEXUS):\n\n` +
+        `Esta Não Conformidade (${activeRecord.numRegistro} - Gravidade: ${activeRecord.gravidade}) possui critérios obrigatórios não atendidos:\n\n` +
+        validacao.bloqueios.map((b, i) => `${i + 1}. ${b}`).join('\n') +
+        `\n\nPróxima Ação: ${validacao.proximaAcao}`
+      );
+      return;
+    }
+
+    if (!confirm(`Confirma o encerramento definitivo da ${activeRecord.numRegistro}? Todos os critérios de criticidade (${activeRecord.gravidade}) foram atendidos e auditados.`)) {
       return;
     }
 
@@ -397,6 +491,12 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
         parecer: eficaciaParecer.trim(),
         evidencias: eficaciaEvidencias.trim() || undefined
       },
+      aprovacao: activeRecord.aprovacao || {
+        status: 'Aprovado',
+        aprovador: currentUserName,
+        dataAprovacao: hojeStr,
+        parecer: aprovacaoParecer.trim() || 'Aprovação formal registrada no encerramento da ocorrência.'
+      },
       atualizadoEm: new Date().toISOString(),
       atualizadoPor: currentUserName
     };
@@ -405,13 +505,39 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
     addNcAc2Log(
       'Encerramento de NC',
       `Não Conformidade ${activeRecord.numRegistro} ENCERRADA com sucesso`,
-      `Ações 100% eficazes. Parecer conclusivo: "${eficaciaParecer}".`,
+      `Gravidade: ${activeRecord.gravidade}. Ações 100% eficazes. Parecer conclusivo: "${eficaciaParecer}". Aprovador: ${currentUserName}.`,
       currentUserName,
       activeRecord.id
     );
 
-    alert(`Não Conformidade ${activeRecord.numRegistro} encerrada com sucesso! O ciclo foi concluído.`);
+    alert(`Não Conformidade ${activeRecord.numRegistro} encerrada com sucesso! O ciclo SGQ foi concluído.`);
     onNavigateTab('visao_geral');
+  };
+
+  // Salvar Aprovação Formal da Qualidade (Liderança / SGQ)
+  const handleSalvarAprovacao = (decisao: 'Aprovado' | 'Rejeitado') => {
+    setAprovacaoStatus(decisao);
+    const updatedRecord: NcAc2Record = {
+      ...activeRecord,
+      aprovacao: {
+        status: decisao,
+        aprovador: currentUserName,
+        dataAprovacao: hojeStr,
+        parecer: aprovacaoParecer.trim() || undefined
+      },
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+
+    onSaveRecord(updatedRecord);
+    addNcAc2Log(
+      'Aprovação da Qualidade',
+      `Ocorrência ${activeRecord.numRegistro}: Parecer da liderança definido como "${decisao}"`,
+      `Aprovador: ${currentUserName}. Parecer: "${aprovacaoParecer || 'Sem parecer adicional'}".`,
+      currentUserName,
+      activeRecord.id
+    );
+    alert(`Decisão formal de liderança salva como: ${decisao}.`);
   };
 
   // FLUXO: Ineficaz → Reabrir / Gerar Nova Ação
@@ -826,14 +952,22 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                         </span>
                       </td>
                       <td className="py-3 px-3 text-center">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          action.status === 'Concluído' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' :
-                          action.isAtrasada ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300' :
-                          action.status === 'Em Andamento' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300' :
-                          'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                        }`}>
-                          {action.isAtrasada ? 'Atrasado' : action.status}
-                        </span>
+                        <div className="flex flex-col items-center gap-1">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            action.status === 'Concluído' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' :
+                            action.isAtrasada ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300' :
+                            action.status === 'Em Andamento' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300' :
+                            'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                          }`}>
+                            {action.isAtrasada ? 'Atrasado' : action.status}
+                          </span>
+                          {action.evidenciaConclusao && (
+                            <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-1 py-0.2 rounded border border-emerald-300/40" title={`Evidência: ${action.evidenciaConclusao}`}>
+                              <LinkIcon className="w-2.5 h-2.5" />
+                              <span>Evidência</span>
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3 px-3 text-right whitespace-nowrap space-x-1">
                         <button
@@ -1047,6 +1181,110 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
               />
             </div>
           </div>
+
+          {/* PAINEL DE APROVAÇÃO FORMAL DA QUALIDADE / GESTÃO (OBRIGATÓRIO PARA NC CRÍTICA) */}
+          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center space-x-2">
+                <Award className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span className="font-bold text-slate-800 dark:text-slate-200 text-xs">
+                  Aprovação Formal da Liderança / Gestão da Qualidade
+                </span>
+                {activeRecord.gravidade === 'Crítica' && (
+                  <span className="text-[10px] bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300 font-extrabold px-1.5 py-0.5 rounded uppercase">
+                    Obrigatório (NC Crítica)
+                  </span>
+                )}
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Aprovador: <strong>{activeRecord.aprovacao?.aprovador || currentUserName}</strong> • Status: 
+                <span className={`ml-1 font-bold ${
+                  (activeRecord.aprovacao?.status || aprovacaoStatus) === 'Aprovado' 
+                    ? 'text-emerald-600' 
+                    : (activeRecord.aprovacao?.status || aprovacaoStatus) === 'Rejeitado'
+                    ? 'text-rose-600'
+                    : 'text-amber-600'
+                }`}>
+                  {activeRecord.aprovacao?.status || aprovacaoStatus}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+              <div className="sm:col-span-3">
+                <input
+                  type="text"
+                  placeholder="Parecer ou decisão da liderança/gestão da qualidade sobre o encerramento do desvio..."
+                  value={aprovacaoParecer}
+                  onChange={(e) => setAprovacaoParecer(e.target.value)}
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs outline-none focus:ring-1 focus:ring-emerald-500"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleSalvarAprovacao('Aprovado')}
+                  className="flex-1 py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition cursor-pointer"
+                >
+                  Aprovar NC
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSalvarAprovacao('Rejeitado')}
+                  className="py-2 px-3 rounded-lg border border-rose-300 hover:bg-rose-50 text-rose-700 font-bold text-xs transition cursor-pointer"
+                >
+                  Rejeitar
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* CHECKLIST EM TEMPO REAL: MOTOR DE REGRAS E BLOQUEIOS DE ENCERRAMENTO */}
+          {(() => {
+            const validacao = validarEncerramentoNc({
+              ...activeRecord,
+              eficacia: { status: eficaciaStatus, parecer: eficaciaParecer, dataValidacao: hojeStr },
+              aprovacao: activeRecord.aprovacao || (aprovacaoStatus === 'Aprovado' ? { status: 'Aprovado', aprovador: currentUserName } : undefined)
+            });
+
+            return (
+              <div className={`p-4 rounded-xl border text-xs space-y-2 ${
+                validacao.podeEncerrar 
+                  ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-300/60 text-emerald-900 dark:text-emerald-200'
+                  : 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-300/60 text-amber-900 dark:text-amber-200'
+              }`}>
+                <div className="flex items-center justify-between font-bold">
+                  <span className="flex items-center gap-1.5">
+                    {validacao.podeEncerrar ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    ) : (
+                      <Lock className="w-4 h-4 text-amber-600 shrink-0" />
+                    )}
+                    <span>
+                      {validacao.podeEncerrar ? 'Todos os critérios atendidos para encerramento:' : 'Bloqueios Ativos para Encerramento:'}
+                    </span>
+                  </span>
+                  <span className="font-mono text-[11px]">
+                    Nível: <strong>{activeRecord.gravidade}</strong>
+                  </span>
+                </div>
+
+                {!validacao.podeEncerrar && (
+                  <ul className="list-disc pl-5 space-y-1 text-[11px] text-amber-800 dark:text-amber-300">
+                    {validacao.bloqueios.map((b, i) => (
+                      <li key={i}>{b}</li>
+                    ))}
+                  </ul>
+                )}
+
+                {validacao.podeEncerrar && (
+                  <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
+                    Causa raiz homologada, ações 5W2H concluídas sem atrasos, eficácia atestada e aprovações formalizadas. O botão de encerramento está liberado.
+                  </p>
+                )}
+              </div>
+            );
+          })()}
 
           {/* BOTÕES DE AÇÃO DO FLUXO OFICIAL */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-emerald-500/20">
@@ -1279,6 +1517,53 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                   onChange={(e) => setFormNotes(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none"
                 />
+              </div>
+
+              {/* Campos Obrigatórios para Ações Concluídas */}
+              <div className={`p-3.5 rounded-xl border transition-all ${
+                formStatus === 'Concluído' 
+                  ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800' 
+                  : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700'
+              }`}>
+                <div className="font-bold text-slate-800 dark:text-slate-200 mb-2 flex items-center justify-between">
+                  <span className="flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    <span>Evidência / Justificativa da Conclusão</span>
+                  </span>
+                  {formStatus === 'Concluído' && (
+                    <span className="text-[10px] text-emerald-700 dark:text-emerald-300 font-extrabold uppercase bg-emerald-100 dark:bg-emerald-950/80 px-2 py-0.5 rounded">
+                      Obrigatório para Conclusão
+                    </span>
+                  )}
+                </div>
+
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Evidência de Execução (Link para laudo, foto, ordem de serviço, relatório)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ex: https://capri.qualidade/laudos/revisao-valvula-03.pdf ou Laudo nº 4812"
+                      value={formEvidenciaConclusao}
+                      onChange={(e) => setFormEvidenciaConclusao(e.target.value)}
+                      className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-1 focus:ring-emerald-500 font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Justificativa Técnica da Conclusão (O que foi realizado e comprovado)
+                    </label>
+                    <textarea
+                      rows={2}
+                      placeholder="Ex: Vedação mecânica instalada e testada com 10 bateladas sem vazamento..."
+                      value={formJustificativaConclusao}
+                      onChange={(e) => setFormJustificativaConclusao(e.target.value)}
+                      className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-1 focus:ring-emerald-500"
+                    />
+                  </div>
+                </div>
               </div>
 
               <div className="flex items-center justify-end space-x-3 pt-4 border-t border-slate-200 dark:border-slate-800">

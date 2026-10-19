@@ -116,9 +116,38 @@ export interface NcAc2Plano5W2HItem {
   concluidoEm?: string;
   observacoes?: string;
   origemFmeaId?: string; // Vínculo se gerado a partir do FMEA
+  evidenciaConclusao?: string;      // Evidência obrigatória de conclusão
+  justificativaConclusao?: string;  // Justificativa quando concluída
 }
 
-// 4. VALIDAÇÃO DE EFICÁCIA
+// 4. EVIDÊNCIAS VINCULADAS POR ETAPA
+export type NcAc2EtapaEvidencia = 
+  | 'abertura' 
+  | 'analise_causa' 
+  | 'plano_5w2h' 
+  | 'execucao' 
+  | 'validacao_eficacia' 
+  | 'aprovacao' 
+  | 'encerramento';
+
+export interface NcAc2EvidenciaItem {
+  id: string;
+  etapa: NcAc2EtapaEvidencia;
+  autor: string;
+  dataHora: string;
+  finalidade: string;
+  urlOuDescricao: string;
+}
+
+// 5. APROVAÇÃO FORMAL DA QUALIDADE / GESTÃO
+export interface NcAc2AprovacaoData {
+  status: 'Pendente' | 'Aprovado' | 'Rejeitado';
+  aprovador?: string;
+  dataAprovacao?: string;
+  parecer?: string;
+}
+
+// 6. VALIDAÇÃO DE EFICÁCIA
 export type NcAc2EficaciaStatus = 'Pendente' | 'Em Análise' | 'Eficaz' | 'Ineficaz';
 
 export interface NcAc2EficaciaData {
@@ -187,6 +216,8 @@ export interface NcAc2Record {
   fmea: NcAc2FmeaItem[];
   planos5W2H: NcAc2Plano5W2HItem[];
   eficacia: NcAc2EficaciaData;
+  aprovacao?: NcAc2AprovacaoData;
+  evidencias?: NcAc2EvidenciaItem[];
 
   // Status Oficial e Retrocompatibilidade
   status?: NcAc2Status;

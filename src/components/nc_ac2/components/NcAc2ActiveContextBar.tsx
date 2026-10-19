@@ -24,9 +24,19 @@ import {
   ExternalLink,
   Layers,
   AlertTriangle,
-  ShieldCheck
+  ShieldCheck,
+  AlertCircle,
+  HelpCircle,
+  ShieldAlert as ShieldAlertIcon,
+  Award
 } from 'lucide-react';
-import { criarOsVinculadaNc, isValidEvidenceUrl, formatEvidenceUrl } from '../../../services/ncAc2Data';
+import { 
+  criarOsVinculadaNc, 
+  isValidEvidenceUrl, 
+  formatEvidenceUrl,
+  getExigenciasCriticidade,
+  validarEncerramentoNc
+} from '../../../services/ncAc2Data';
 import { getOrigemBadge } from '../tabs/NcAc2AnalisesTab';
 
 interface NcAc2ActiveContextBarProps {
@@ -92,67 +102,86 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
     );
   }
 
-  // Cálculos do Registro Ativo
+  // Cálculos do Registro Ativo e Motor de Criticidade
+  const exigencias = getExigenciasCriticidade(activeRecord.gravidade || 'Média');
+  const validacao = validarEncerramentoNc(activeRecord);
+
   const totalPlanos = activeRecord.planos5W2H?.length || 0;
   const concluidosPlanos = activeRecord.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
   const temCausaRaiz = Boolean(
-    activeRecord.cincoPorques?.causaRaizFinal || 
-    activeRecord.ishikawa?.cincoPorques?.causaRaizFinal || 
-    activeRecord.ishikawa?.causaRaizConclusiva
+    activeRecord.cincoPorques?.causaRaizFinal?.trim() || 
+    activeRecord.ishikawa?.cincoPorques?.causaRaizFinal?.trim() || 
+    activeRecord.ishikawa?.causaRaizConclusiva?.trim()
   );
+  const temFmea = Boolean(activeRecord.fmea && activeRecord.fmea.length > 0);
   const temPlanos = totalPlanos > 0;
   const planosTodosConcluidos = temPlanos && concluidosPlanos === totalPlanos;
-  const eficaciaAvaliada = activeRecord.eficacia?.status === 'Eficaz' || activeRecord.eficacia?.status === 'Ineficaz';
+  const eficaciaAvaliada = activeRecord.eficacia?.status === 'Eficaz';
+  const isAprovado = activeRecord.aprovacao?.status === 'Aprovado';
   const isEncerrada = activeRecord.status === 'ENCERRADA' || activeRecord.workflowStage === 'encerrada';
 
-  // 5 Etapas Oficiais do Fluxo da Ocorrência (Amarradas e Clicáveis)
+  // 5 Etapas Oficiais do Fluxo da Ocorrência com Rastreamento de Pendências e Responsáveis
   const etapas = [
     {
       num: '1',
       id: 'abertura',
-      label: 'Abertura da Ocorrência',
-      sublabel: activeRecord.dataAbertura ? `Ficha: ${activeRecord.dataAbertura.split('-').reverse().slice(0, 2).join('/')}` : 'Ficha Inicial',
+      label: '1. Abertura & Contenção',
+      sublabel: activeRecord.dataAbertura ? `Aberto em ${activeRecord.dataAbertura.split('-').reverse().slice(0, 2).join('/')}` : 'Ficha Inicial',
+      responsavel: activeRecord.emitente || 'Emissor',
       icon: Layers,
       tab: 'abertura' as any,
-      status: 'concluido' as const
+      status: 'concluido' as const,
+      pendencia: null
     },
     {
       num: '2',
       id: 'analise',
-      label: 'Análise de Causa',
+      label: '2. Investigação & Causa',
       sublabel: temCausaRaiz 
-        ? (activeRecord.cincoPorques?.causaRaizFinal ? 'Causa Raiz (5 Porquês)' : 'Causa Raiz 6M Concluída') 
-        : 'Investigar 6M / 5 Porquês',
+        ? (activeRecord.cincoPorques?.causaRaizFinal ? 'Causa Raiz (5 Porquês)' : 'Causa Raiz (6M)') 
+        : (exigencias.requerIshikawa ? 'Investigar Causa (Obrigatório)' : 'Análise Simplificada'),
+      responsavel: activeRecord.cincoPorques?.responsavel || activeRecord.responsavelInicial || 'Qualidade',
       icon: GitFork,
       tab: 'analises' as NcAc2SubTab,
-      status: temCausaRaiz ? ('concluido' as const) : ('ativo' as const)
+      status: temCausaRaiz ? ('concluido' as const) : (exigencias.requerIshikawa ? 'pendente' as const : 'ativo' as const),
+      pendencia: !temCausaRaiz && exigencias.requerIshikawa ? 'Causa raiz pendente' : null
     },
     {
       num: '3',
       id: 'plano_de_acao',
-      label: 'Plano de Ação 5W2H',
-      sublabel: temPlanos ? `${concluidosPlanos}/${totalPlanos} Ações 5W2H` : 'Criar Ações',
+      label: '3. Plano 5W2H & Execução',
+      sublabel: temPlanos ? `${concluidosPlanos}/${totalPlanos} Concluídas` : (exigencias.requerPlano5W2H ? 'Plano Obrigatório' : 'Plano Simplificado'),
+      responsavel: activeRecord.planos5W2H?.[0]?.who || activeRecord.responsavelInicial || 'Operação',
       icon: Target,
       tab: 'plano_5w2h' as NcAc2SubTab,
-      status: planosTodosConcluidos ? ('concluido' as const) : temPlanos ? ('ativo' as const) : ('pendente' as const)
+      status: planosTodosConcluidos ? ('concluido' as const) : temPlanos ? ('ativo' as const) : (exigencias.requerPlano5W2H ? 'pendente' as const : 'concluido' as const),
+      pendencia: !temPlanos && exigencias.requerPlano5W2H ? 'Ações não criadas' : (temPlanos && !planosTodosConcluidos ? `${totalPlanos - concluidosPlanos} pendente(s)` : null)
     },
     {
       num: '4',
-      id: 'encerramento',
-      label: 'Encerramento & Eficácia',
-      sublabel: isEncerrada ? 'Encerrada' : eficaciaAvaliada ? 'Parecer Eficaz' : 'Validar Eficácia',
+      id: 'eficacia',
+      label: '4. Eficácia & Aprovação',
+      sublabel: isEncerrada 
+        ? 'Validado' 
+        : eficaciaAvaliada 
+        ? (exigencias.requerAprovacaoFormal ? (isAprovado ? 'Aprovado' : 'Aguardando Aprovação') : 'Eficaz') 
+        : 'Validar Eficácia',
+      responsavel: activeRecord.eficacia?.responsavel || activeRecord.aprovacao?.aprovador || 'Gestor SGQ',
       icon: CheckCircle2,
       tab: 'plano_5w2h' as NcAc2SubTab,
-      status: isEncerrada ? ('concluido' as const) : eficaciaAvaliada ? ('ativo' as const) : ('pendente' as const)
+      status: isEncerrada ? ('concluido' as const) : eficaciaAvaliada && (!exigencias.requerAprovacaoFormal || isAprovado) ? ('concluido' as const) : ('pendente' as const),
+      pendencia: !eficaciaAvaliada ? 'Eficácia pendente' : (exigencias.requerAprovacaoFormal && !isAprovado ? 'Aprovação pendente' : null)
     },
     {
       num: '5',
       id: 'dossie',
-      label: 'Dossiê 8D / Relatório',
-      sublabel: 'Visão Completa 8D',
+      label: '5. Encerramento & Dossiê',
+      sublabel: isEncerrada ? 'NC Encerrada' : (validacao.podeEncerrar ? 'Apta a Encerrar' : `${validacao.bloqueios.length} Pendência(s)`),
+      responsavel: activeRecord.aprovacao?.aprovador || 'SGQ',
       icon: FileText,
       tab: 'dossie' as any,
-      status: 'concluido' as const
+      status: isEncerrada ? ('concluido' as const) : (validacao.podeEncerrar ? 'ativo' as const : 'pendente' as const),
+      pendencia: !isEncerrada && validacao.bloqueios.length > 0 ? `${validacao.bloqueios.length} bloqueio(s)` : null
     }
   ];
 
@@ -439,9 +468,50 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
                 <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
                   {etapa.sublabel}
                 </div>
+                <div className="mt-1 pt-1 border-t border-slate-200/50 dark:border-slate-800/50 flex items-center justify-between text-[9px] text-slate-400">
+                  <span className="truncate">Resp: <strong>{etapa.responsavel}</strong></span>
+                  {etapa.pendencia && (
+                    <span className="text-amber-600 dark:text-amber-400 font-bold bg-amber-50 dark:bg-amber-950/60 px-1 rounded">
+                      ⚠️ {etapa.pendencia}
+                    </span>
+                  )}
+                </div>
               </button>
             );
           })}
+        </div>
+
+        {/* Banner de Orientação Inteligente da Linha do Tempo: Criticidade, Dados Carregados e Próxima Ação */}
+        <div className="mt-3 pt-3 border-t border-slate-200/60 dark:border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-2.5 text-xs">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-1 font-bold text-slate-700 dark:text-slate-300 bg-slate-200/70 dark:bg-slate-800 px-2.5 py-1 rounded-lg text-[11px]">
+              <ShieldAlertIcon className="w-3.5 h-3.5 text-emerald-500" />
+              <span>Regra de Criticidade ({activeRecord.gravidade}):</span>
+            </span>
+            <span className="text-slate-600 dark:text-slate-400 text-[11px]">
+              {exigencias.motivo}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <span className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1.5 ${
+              validacao.podeEncerrar 
+                ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300/50' 
+                : 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300/50'
+            }`}>
+              {validacao.podeEncerrar ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>Apta a Encerrar</span>
+                </>
+              ) : (
+                <>
+                  <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  <span>Próximo Passo: <strong>{validacao.proximaAcao}</strong></span>
+                </>
+              )}
+            </span>
+          </div>
         </div>
       </div>
 

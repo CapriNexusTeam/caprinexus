@@ -39,7 +39,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { addNcAc2Log, isValidEvidenceUrl, formatEvidenceUrl } from '../../../services/ncAc2Data';
+import { addNcAc2Log, isValidEvidenceUrl, formatEvidenceUrl, validarEncerramentoNc } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 
 interface NcAc2ListaMestreTabProps {
@@ -274,6 +274,19 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   const handleMudarStatusKanban = (record: NcAc2Record, targetStatus: NcAc2Status) => {
     const statusAnterior = record.status || 'ABERTA';
     if (statusAnterior === targetStatus) return;
+
+    // Bloqueio inteligente: se tentar encerrar pelo Kanban, validar critérios de criticidade e integridade
+    if (targetStatus === 'ENCERRADA') {
+      const validacao = validarEncerramentoNc(record);
+      if (!validacao.podeEncerrar) {
+        alert(
+          `⛔ Encerramento Bloqueado para a ocorrência ${record.numRegistro}:\n\n` +
+          validacao.bloqueios.map(b => `• ${b}`).join('\n') +
+          `\n\nPróxima Ação recomendada: ${validacao.proximaAcao}`
+        );
+        return;
+      }
+    }
 
     let targetStage = record.workflowStage;
     if (targetStatus === 'ABERTA') targetStage = 'aberto';
@@ -631,6 +644,30 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                                   Em Revisão
                                 </span>
                               )}
+                              {(() => {
+                                const validacao = validarEncerramentoNc(rec);
+                                const temAtrasos = rec.planos5W2H?.some(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < new Date().toISOString().split('T')[0]);
+                                return (
+                                  <>
+                                    {temAtrasos && (
+                                      <span className="inline-flex items-center gap-0.5 text-[9px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 px-1.5 py-0.2 rounded border border-rose-300/40 animate-pulse" title="Existe ação 5W2H com prazo vencido">
+                                        <Clock className="w-2.5 h-2.5 text-rose-600" />
+                                        Atraso
+                                      </span>
+                                    )}
+                                    {rec.aprovacao?.status === 'Aprovado' && (
+                                      <span className="inline-flex items-center gap-0.5 text-[9px] font-bold bg-teal-100 text-teal-800 dark:bg-teal-950/80 dark:text-teal-300 px-1.5 py-0.2 rounded border border-teal-300/40" title={`Aprovado formalmente por ${rec.aprovacao.aprovador}`}>
+                                        ✓ Aprovado
+                                      </span>
+                                    )}
+                                    {rec.status !== 'ENCERRADA' && !validacao.podeEncerrar && validacao.bloqueios.length > 0 && (
+                                      <span className="inline-flex items-center gap-0.5 text-[9px] font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-1 py-0.2 rounded border border-slate-300/40" title={`Pendências para encerramento: ${validacao.bloqueios.join('; ')}`}>
+                                        {validacao.bloqueios.length} pendência{validacao.bloqueios.length > 1 ? 's' : ''}
+                                      </span>
+                                    )}
+                                  </>
+                                );
+                              })()}
                             </div>
                             <span 
                               onClick={() => onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id)}
@@ -982,13 +1019,32 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         </div>
                       </div>
 
-                      {/* Badge de Em Revisão (Item 15) */}
-                      {rec.emRevisao && (
-                        <div className="mb-2 p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700/60 flex items-center gap-1.5 text-[10px] font-bold text-amber-800 dark:text-amber-300">
-                          <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                          <span className="truncate">Em Revisão • {rec.revisaoResponsavel || 'Revisor'}</span>
-                        </div>
-                      )}
+                      {/* Badge de Em Revisão (Item 15) e Indicadores de Atraso / Aprovação */}
+                      <div className="flex flex-col gap-1 mb-2">
+                        {rec.emRevisao && (
+                          <div className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700/60 flex items-center gap-1.5 text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                            <span className="truncate">Em Revisão • {rec.revisaoResponsavel || 'Revisor'}</span>
+                          </div>
+                        )}
+                        {(() => {
+                          const temAtrasos = rec.planos5W2H?.some(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < new Date().toISOString().split('T')[0]);
+                          if (temAtrasos) {
+                            return (
+                              <div className="p-1 rounded bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700/60 flex items-center gap-1 text-[10px] font-bold text-rose-800 dark:text-rose-300 animate-pulse">
+                                <Clock className="w-3 h-3 text-rose-600 shrink-0" />
+                                <span>Ação 5W2H em atraso</span>
+                              </div>
+                            );
+                          }
+                          return null;
+                        })()}
+                        {rec.aprovacao?.status === 'Aprovado' && (
+                          <div className="p-0.5 px-2 rounded bg-teal-50 dark:bg-teal-950/60 border border-teal-300/40 flex items-center gap-1 text-[10px] font-bold text-teal-800 dark:text-teal-300">
+                            <span>✓ Aprovado formalmente</span>
+                          </div>
+                        )}
+                      </div>
 
                       {/* Título da NC */}
                       <h4 className="font-bold text-xs text-slate-900 dark:text-white line-clamp-2 leading-snug group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
@@ -1154,13 +1210,32 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                               </div>
                             </div>
 
-                            {/* Badge de Em Revisão (Item 15) */}
-                            {rec.emRevisao && (
-                              <div className="p-1 rounded bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700/60 flex items-center gap-1 text-[9px] font-bold text-amber-800 dark:text-amber-300">
-                                <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
-                                <span className="truncate">Em Revisão • {rec.revisaoResponsavel || 'Revisor'}</span>
-                              </div>
-                            )}
+                            {/* Badge de Em Revisão (Item 15) e Indicadores de Atraso / Aprovação */}
+                            <div className="flex flex-col gap-1">
+                              {rec.emRevisao && (
+                                <div className="p-1 rounded bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700/60 flex items-center gap-1 text-[9px] font-bold text-amber-800 dark:text-amber-300">
+                                  <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                                  <span className="truncate">Em Revisão • {rec.revisaoResponsavel || 'Revisor'}</span>
+                                </div>
+                              )}
+                              {(() => {
+                                const temAtrasos = rec.planos5W2H?.some(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < new Date().toISOString().split('T')[0]);
+                                if (temAtrasos) {
+                                  return (
+                                    <div className="p-1 rounded bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700/60 flex items-center gap-1 text-[9px] font-bold text-rose-800 dark:text-rose-300 animate-pulse">
+                                      <Clock className="w-3 h-3 text-rose-600 shrink-0" />
+                                      <span>Ação 5W2H em atraso</span>
+                                    </div>
+                                  );
+                                }
+                                return null;
+                              })()}
+                              {rec.aprovacao?.status === 'Aprovado' && (
+                                <div className="p-0.5 px-1.5 rounded bg-teal-50 dark:bg-teal-950/60 border border-teal-300/40 flex items-center gap-1 text-[9px] font-bold text-teal-800 dark:text-teal-300">
+                                  <span>✓ Aprovado pela Qualidade</span>
+                                </div>
+                              )}
+                            </div>
 
                             <h6 className="font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
                               {rec.titulo || rec.descricaoDesvio}

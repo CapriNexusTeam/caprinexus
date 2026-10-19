@@ -57,7 +57,7 @@ import {
   Legend, 
   ReferenceLine 
 } from 'recharts';
-import { addNcAc2Log, criarOsVinculadaNc } from '../../../services/ncAc2Data';
+import { addNcAc2Log, criarOsVinculadaNc, getExigenciasCriticidade } from '../../../services/ncAc2Data';
 
 interface NcAc2AnalisesTabProps {
   records: NcAc2Record[];
@@ -1205,62 +1205,86 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
       <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-4">
         
         {/* Seletor Interno das 4 Ferramentas Integradas */}
-        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700">
-          <button
-            type="button"
-            onClick={() => setCurrentView('6M')}
-            className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              currentView === '6M'
-                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <GitFork className="w-4 h-4" />
-            <span>6M (Ishikawa)</span>
-          </button>
+        {(() => {
+          const exigencias = activeRecord ? getExigenciasCriticidade(activeRecord.gravidade || 'Média') : null;
+          return (
+            <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => setCurrentView('6M')}
+                className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  currentView === '6M'
+                    ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <GitFork className="w-4 h-4" />
+                <span>6M (Ishikawa)</span>
+                {exigencias?.requerIshikawa && (
+                  <span className="text-[9px] px-1 py-0.2 rounded bg-rose-200 dark:bg-rose-950 text-rose-800 dark:text-rose-200 font-extrabold uppercase">
+                    Obrigatório
+                  </span>
+                )}
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setCurrentView('5PORQUES')}
-            className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              currentView === '5PORQUES'
-                ? 'bg-purple-600 text-white shadow-md shadow-purple-600/30'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <Sparkles className="w-4 h-4 text-purple-300" />
-            <span>5 Porquês (Causa Raiz)</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded bg-purple-200 dark:bg-purple-900/80 text-purple-900 dark:text-purple-200 font-extrabold uppercase">
-              Raiz
-            </span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setCurrentView('5PORQUES')}
+                className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  currentView === '5PORQUES'
+                    ? 'bg-purple-600 text-white shadow-md shadow-purple-600/30'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Sparkles className="w-4 h-4 text-purple-300" />
+                <span>5 Porquês</span>
+                {exigencias?.requerCincoPorques && (
+                  <span className="text-[9px] px-1 py-0.2 rounded bg-purple-200 dark:bg-purple-900/80 text-purple-900 dark:text-purple-200 font-extrabold uppercase">
+                    Raiz
+                  </span>
+                )}
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setCurrentView('PARETO')}
-            className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              currentView === 'PARETO'
-                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <TrendingUp className="w-4 h-4" />
-            <span>Pareto 80/20</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setCurrentView('PARETO')}
+                className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  currentView === 'PARETO'
+                    ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <TrendingUp className="w-4 h-4" />
+                <span>Pareto 80/20</span>
+                <span className="text-[9px] px-1 py-0.2 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold uppercase">
+                  Opcional
+                </span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setCurrentView('FMEA')}
-            className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              currentView === 'FMEA'
-                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <Flame className="w-4 h-4" />
-            <span>Matriz FMEA</span>
-          </button>
-        </div>
+              <button
+                type="button"
+                onClick={() => setCurrentView('FMEA')}
+                className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  currentView === 'FMEA'
+                    ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Flame className="w-4 h-4" />
+                <span>Matriz FMEA</span>
+                {exigencias?.requerFmea ? (
+                  <span className="text-[9px] px-1 py-0.2 rounded bg-rose-200 dark:bg-rose-950 text-rose-800 dark:text-rose-200 font-extrabold uppercase">
+                    Obrigatório (Crítica)
+                  </span>
+                ) : (
+                  <span className="text-[9px] px-1 py-0.2 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-medium uppercase">
+                    Opcional
+                  </span>
+                )}
+              </button>
+            </div>
+          );
+        })()}
 
         {/* Seletor de Ocorrência Integrado para as 4 Ferramentas */}
         <div className="flex items-center space-x-2.5">

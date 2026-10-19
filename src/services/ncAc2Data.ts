@@ -446,3 +446,183 @@ export async function criarOsVinculadaNc(
   }
 }
 
+// ---------------------------------------------------------------------------
+// MOTOR DE REGRAS DE CRITICIDADE, BLOQUEIOS DE ENCERRAMENTO E LINHA DO TEMPO
+// ---------------------------------------------------------------------------
+
+export interface NcAc2ExigenciasCriticidade {
+  requerIshikawa: boolean;
+  requerCincoPorques: boolean;
+  requerFmea: boolean;
+  requerPlano5W2H: boolean;
+  requerEficaciaFormal: boolean;
+  requerAprovacaoFormal: boolean;
+  motivo: string;
+}
+
+/**
+ * Retorna as ferramentas exigidas por nível de criticidade:
+ * - Baixa: fluxo simplificado (não exige ferramentas complexas).
+ * - Média: análise simples (6M ou 5 Porquês) e plano quando aplicável.
+ * - Alta: causa raiz, 5W2H e eficácia.
+ * - Crítica: Ishikawa, 5 Porquês, FMEA, aprovação e eficácia formal.
+ */
+export function getExigenciasCriticidade(gravidade: string): NcAc2ExigenciasCriticidade {
+  switch (gravidade) {
+    case 'Crítica':
+      return {
+        requerIshikawa: true,
+        requerCincoPorques: true,
+        requerFmea: true,
+        requerPlano5W2H: true,
+        requerEficaciaFormal: true,
+        requerAprovacaoFormal: true,
+        motivo: 'NC Crítica: Exige investigação completa (Ishikawa 6M, 5 Porquês), Matriz FMEA, Plano 5W2H concluído, validação formal de eficácia e aprovação pela liderança/gestão da qualidade.'
+      };
+    case 'Alta':
+      return {
+        requerIshikawa: true,
+        requerCincoPorques: true,
+        requerFmea: false,
+        requerPlano5W2H: true,
+        requerEficaciaFormal: true,
+        requerAprovacaoFormal: false,
+        motivo: 'NC Alta: Exige determinação de causa raiz (6M ou 5 Porquês), Plano 5W2H com todas as ações concluídas e validação de eficácia técnica.'
+      };
+    case 'Média':
+      return {
+        requerIshikawa: false,
+        requerCincoPorques: false,
+        requerFmea: false,
+        requerPlano5W2H: true, // Plano quando aplicável (se houver ações)
+        requerEficaciaFormal: true,
+        requerAprovacaoFormal: false,
+        motivo: 'NC Média: Análise simplificada e plano de ação quando aplicável, com avaliação de eficácia.'
+      };
+    case 'Baixa':
+    default:
+      return {
+        requerIshikawa: false,
+        requerCincoPorques: false,
+        requerFmea: false,
+        requerPlano5W2H: false,
+        requerEficaciaFormal: false,
+        requerAprovacaoFormal: false,
+        motivo: 'NC Baixa: Fluxo simplificado focado em contenção e disposição rápida. Não obriga Ishikawa, Pareto ou FMEA.'
+      };
+  }
+}
+
+export interface NcAc2ValidacaoEncerramento {
+  podeEncerrar: boolean;
+  bloqueios: string[];
+  alertas: string[];
+  proximaAcao: string;
+}
+
+/**
+ * Valida todos os critérios de encerramento seguro de uma Não Conformidade:
+ * - Ações 5W2H vencidas ou pendentes
+ * - Causa raiz obrigatória
+ * - Matriz FMEA (para críticas)
+ * - Eficácia técnica avaliada como 'Eficaz'
+ * - Aprovação formal da qualidade (para críticas)
+ */
+export function validarEncerramentoNc(nc: NcAc2Record): NcAc2ValidacaoEncerramento {
+  const bloqueios: string[] = [];
+  const alertas: string[] = [];
+  const exigencias = getExigenciasCriticidade(nc.gravidade || 'Média');
+  const hojeStr = new Date().toISOString().split('T')[0];
+
+  const causaRaizApurada = Boolean(
+    nc.cincoPorques?.causaRaizFinal?.trim() ||
+    nc.ishikawa?.cincoPorques?.causaRaizFinal?.trim() ||
+    nc.ishikawa?.causaRaizConclusiva?.trim()
+  );
+
+  const totalPlanos = nc.planos5W2H?.length || 0;
+  const planosNaoConcluidos = (nc.planos5W2H || []).filter(p => p.status !== 'Concluído');
+  const planosAtrasados = (nc.planos5W2H || []).filter(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < hojeStr);
+  const planosSemEvidenciaOuJustificativa = (nc.planos5W2H || []).filter(
+    p => p.status === 'Concluído' && !p.evidenciaConclusao?.trim() && !p.justificativaConclusao?.trim() && !p.observacoes?.trim()
+  );
+
+  // 1. Causa Raiz
+  if (exigencias.requerIshikawa || exigencias.requerCincoPorques) {
+    if (!causaRaizApurada) {
+      bloqueios.push(`Causa raiz obrigatória ausente para gravidade ${nc.gravidade}. Registre a conclusão no 6M ou 5 Porquês.`);
+    }
+  }
+
+  // 2. Matriz FMEA para Críticas
+  if (exigencias.requerFmea) {
+    const temFmea = Boolean(nc.fmea && nc.fmea.length > 0);
+    if (!temFmea) {
+      bloqueios.push('Matriz FMEA obrigatória para NC Crítica. Cadastre ao menos um modo de falha com cálculo do NPR.');
+    }
+  }
+
+  // 3. Plano 5W2H
+  if (exigencias.requerPlano5W2H && totalPlanos === 0) {
+    bloqueios.push(`Plano de Ação 5W2H obrigatório para gravidade ${nc.gravidade}. Cadastre as ações corretivas.`);
+  }
+
+  if (planosAtrasados.length > 0) {
+    bloqueios.push(`Existem ${planosAtrasados.length} ação(ões) 5W2H vencida(s) no plano. Atualize o prazo ou conclua as ações.`);
+  }
+
+  if (planosNaoConcluidos.length > 0 && totalPlanos > 0) {
+    bloqueios.push(`Existem ${planosNaoConcluidos.length} ação(ões) 5W2H pendente(s) de conclusão.`);
+  }
+
+  if (planosSemEvidenciaOuJustificativa.length > 0) {
+    alertas.push(`${planosSemEvidenciaOuJustificativa.length} ação(ões) concluída(s) sem registro de evidência ou justificativa.`);
+  }
+
+  // 4. Eficácia
+  if (exigencias.requerEficaciaFormal) {
+    if (!nc.eficacia || nc.eficacia.status !== 'Eficaz') {
+      bloqueios.push(`Verificação de eficácia pendente ou não aprovada (Status atual: "${nc.eficacia?.status || 'Pendente'}"). O encerramento exige parecer "Eficaz".`);
+    } else if (!nc.eficacia.parecer?.trim()) {
+      bloqueios.push('Parecer técnico conclusivo de eficácia não preenchido.');
+    }
+  } else {
+    // Para gravidade Baixa: se houver avaliação de eficácia registrada e for Ineficaz, bloqueia
+    if (nc.eficacia && nc.eficacia.status === 'Ineficaz') {
+      bloqueios.push('A ocorrência foi marcada como Ineficaz. Reabra para novas contramedidas.');
+    }
+  }
+
+  // 5. Aprovação Formal (para Crítica)
+  if (exigencias.requerAprovacaoFormal) {
+    if (!nc.aprovacao || nc.aprovacao.status !== 'Aprovado') {
+      bloqueios.push('Aprovação formal da liderança/gestão da qualidade pendente para encerramento de NC Crítica.');
+    }
+  }
+
+  // Determinar próxima ação guiada
+  let proximaAcao = 'Pronta para encerramento definitivo.';
+  if (bloqueios.length > 0) {
+    if (!causaRaizApurada && (exigencias.requerIshikawa || exigencias.requerCincoPorques)) {
+      proximaAcao = 'Etapa 2: Acessar a aba "Análises" para investigar e homologar a causa raiz.';
+    } else if (exigencias.requerFmea && (!nc.fmea || nc.fmea.length === 0)) {
+      proximaAcao = 'Etapa 2: Acessar a Matriz FMEA na aba "Análises" e documentar o modo de falha.';
+    } else if (totalPlanos === 0 || planosNaoConcluidos.length > 0) {
+      proximaAcao = 'Etapa 3: Acessar "Plano 5W2H" para elaborar e concluir a execução das ações.';
+    } else if (!nc.eficacia || nc.eficacia.status !== 'Eficaz') {
+      proximaAcao = 'Etapa 4: Avaliar e atestar a "Eficácia" na aba Plano 5W2H com evidências objetivas.';
+    } else if (exigencias.requerAprovacaoFormal && (!nc.aprovacao || nc.aprovacao.status !== 'Aprovado')) {
+      proximaAcao = 'Etapa 5: Realizar a aprovação formal da liderança da qualidade.';
+    } else {
+      proximaAcao = `Resolver pendências: ${bloqueios[0]}`;
+    }
+  }
+
+  return {
+    podeEncerrar: bloqueios.length === 0,
+    bloqueios,
+    alertas,
+    proximaAcao
+  };
+}
+
