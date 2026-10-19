@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx';
 import { GuiaRebeneficio, GuiaStatus, ReorderDetalhe, ProducaoApontamento, FilaLog } from '../types';
 import { GuiaModal } from '../components/GuiaModal';
 import { GuiaDetalhesTempoModal } from '../components/GuiaDetalhesTempoModal';
-import { formatarDataBr, formatarDataHoraBR, formatarTerminoGuia, obterTimeConclusaoGuia, somarDias, getHojeStr, parseExcelDate, calcularMediaProducao30DiasOficial, normalizarDataParaIso, calcularMapaPrevisoesFila, obterAspectoBadgeStyle, OPCOES_ASPECTO_PADRAO } from '../calculations';
+import { formatarDataBr, formatarDataHoraBR, formatarTerminoGuia, obterTimeConclusaoGuia, somarDias, getHojeStr, parseExcelDate, calcularMediaProducao30DiasOficial, normalizarDataParaIso, calcularMapaPrevisoesFila, obterAspectoBadgeStyle, OPCOES_ASPECTO_PADRAO, normalizarNomeCliente } from '../calculations';
 import { 
   Plus, 
   Search, 
@@ -34,6 +34,8 @@ import {
   AlertCircle
 } from 'lucide-react';
 
+import { ItemCadastroFila, loadStoredDepositantes, loadStoredAspectos } from '../cadastrosData';
+
 // Senha oficial única para operações restritas na Fila
 const FILA_SECURITY_PASSWORD = '3Amcfrenadacg';
 
@@ -42,6 +44,8 @@ interface RebeneficioFilaTabProps {
   apontamentos?: ProducaoApontamento[];
   logs?: FilaLog[];
   themeColor?: 'amber' | 'cyan' | 'emerald';
+  depositantesCadastrados?: ItemCadastroFila[];
+  aspectosCadastrados?: ItemCadastroFila[];
   onAddGuia: (guia: Omit<GuiaRebeneficio, 'id'>) => void;
   onBatchAddGuias: (guias: Omit<GuiaRebeneficio, 'id'>[]) => Promise<void> | void;
   onUpdateGuia: (guia: GuiaRebeneficio) => void;
@@ -55,6 +59,8 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
   apontamentos = [],
   logs = [],
   themeColor = 'amber',
+  depositantesCadastrados,
+  aspectosCadastrados,
   onAddGuia,
   onBatchAddGuias,
   onUpdateGuia,
@@ -66,6 +72,21 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
   const producaoMediaOficial = useMemo(() => {
     return calcularMediaProducao30DiasOficial(apontamentos).mediaDiaria;
   }, [apontamentos]);
+  // Listas ativas de Depositantes e Aspectos
+  const depositantesAtivos = useMemo(() => {
+    if (depositantesCadastrados && depositantesCadastrados.length > 0) {
+      return depositantesCadastrados.filter(d => d.ativo).map(d => d.nome);
+    }
+    return loadStoredDepositantes().filter(d => d.ativo).map(d => d.nome);
+  }, [depositantesCadastrados]);
+
+  const aspectosAtivos = useMemo(() => {
+    if (aspectosCadastrados && aspectosCadastrados.length > 0) {
+      return aspectosCadastrados.filter(a => a.ativo).map(a => a.nome);
+    }
+    return loadStoredAspectos().filter(a => a.ativo).map(a => a.nome);
+  }, [aspectosCadastrados]);
+
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'Fila' | 'Todos' | GuiaStatus>('Todos');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -1114,11 +1135,40 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                         </div>
                       </td>
 
-                      {/* 2. Depositante */}
-                      <td className="py-3 px-4 font-semibold border-r border-slate-100 dark:border-slate-800/60">
-                        <span className={isCancelado ? 'line-through text-slate-400' : isConcluido ? 'text-slate-600 dark:text-slate-400 font-semibold' : 'text-slate-900 dark:text-slate-100'}>
-                          {guia.depositante}
-                        </span>
+                      {/* 2. Depositante (Edição Rápida na Tabela com Lista Suspensa Dinâmica) */}
+                      <td className="py-2.5 px-3 font-semibold border-r border-slate-100 dark:border-slate-800/60">
+                        {isCancelado || isConcluido ? (
+                          <span className={isCancelado ? 'line-through text-slate-400' : 'text-slate-600 dark:text-slate-400 font-semibold'}>
+                            {guia.depositante}
+                          </span>
+                        ) : (
+                          <select
+                            value={guia.depositante || ''}
+                            onChange={(e) => {
+                              const novoDep = e.target.value;
+                              if (novoDep && novoDep !== guia.depositante) {
+                                onUpdateGuia({
+                                  ...guia,
+                                  depositante: normalizarNomeCliente(novoDep)
+                                });
+                              }
+                            }}
+                            className="w-full max-w-[200px] bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-900 dark:text-slate-100 font-bold text-xs py-1 px-1.5 rounded-lg border border-transparent hover:border-slate-300 dark:hover:border-slate-700 outline-none cursor-pointer transition-colors"
+                            title="Clique para alterar rapidamente o Depositante (lista alimentada pelo Cadastro)"
+                          >
+                            {/* Garante que o valor atual sempre apareça mesmo se não estiver na lista ativa */}
+                            {guia.depositante && !depositantesAtivos.includes(guia.depositante) && (
+                              <option value={guia.depositante} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+                                {guia.depositante}
+                              </option>
+                            )}
+                            {depositantesAtivos.map(depNome => (
+                              <option key={depNome} value={depNome} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+                                {depNome}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                       </td>
 
                       {/* 3. Nº Guia */}
@@ -1131,7 +1181,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                         {renderCertificadoBadge(guia.certificado)}
                       </td>
 
-                      {/* 5. Aspecto do Café (Qualidade e Chão de Fábrica) */}
+                      {/* 5. Aspecto do Café (Qualidade e Chão de Fábrica - Lista Suspensa Dinâmica) */}
                       <td className="py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
                         {(() => {
                           const estilo = obterAspectoBadgeStyle(guia.aspecto);
@@ -1151,37 +1201,22 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                                     ? `${estilo.bg} ${estilo.text} ${estilo.border}`
                                     : 'bg-slate-50 dark:bg-slate-800/80 text-slate-400 border-slate-200 dark:border-slate-700 hover:border-slate-400'
                                 }`}
-                                title="Identificação rápida do padrão de aspecto e qualidade do café (clique para alterar)"
+                                title="Identificação rápida do padrão de aspecto e qualidade do café (alimentado pelo Cadastro)"
                               >
                                 <option value="" className="bg-white dark:bg-slate-900 text-slate-400 font-normal">
                                   - Aspecto -
                                 </option>
-                                <option value="Bom" className="bg-white dark:bg-slate-900 text-emerald-600 font-bold">
-                                  Bom
-                                </option>
-                                <option value="Peliculado" className="bg-white dark:bg-slate-900 text-amber-600 font-bold">
-                                  Peliculado
-                                </option>
-                                <option value="Barrento" className="bg-white dark:bg-slate-900 text-orange-600 font-bold">
-                                  Barrento
-                                </option>
-                                <option value="Regular" className="bg-white dark:bg-slate-900 text-sky-600 font-bold">
-                                  Regular
-                                </option>
-                                <option value="Rendido" className="bg-white dark:bg-slate-900 text-purple-600 font-bold">
-                                  Rendido
-                                </option>
-                                <option value="Verde" className="bg-white dark:bg-slate-900 text-teal-600 font-bold">
-                                  Verde
-                                </option>
-                                <option value="Chocho" className="bg-white dark:bg-slate-900 text-rose-600 font-bold">
-                                  Chocho
-                                </option>
-                                {guia.aspecto && !['Bom', 'Peliculado', 'Barrento', 'Regular', 'Rendido', 'Verde', 'Chocho'].includes(guia.aspecto) && (
+                                {/* Garante que o aspecto atual apareça se não estiver na lista ativa */}
+                                {guia.aspecto && !aspectosAtivos.includes(guia.aspecto) && (
                                   <option value={guia.aspecto} className="bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-bold">
                                     {guia.aspecto}
                                   </option>
                                 )}
+                                {aspectosAtivos.map(aspNome => (
+                                  <option key={aspNome} value={aspNome} className="bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-bold">
+                                    {aspNome}
+                                  </option>
+                                ))}
                               </select>
                             </div>
                           );
@@ -1917,6 +1952,8 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         }}
         editingGuia={editingGuia}
         producaoMedia={producaoMediaOficial}
+        depositantesCadastrados={depositantesCadastrados}
+        aspectosCadastrados={aspectosCadastrados}
       />
 
       {/* Modal de Detalhes de Tempo, Histórico e Observações */}

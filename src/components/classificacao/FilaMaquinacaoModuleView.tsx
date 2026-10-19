@@ -24,6 +24,13 @@ import { getHojeStr, calcularPrevisaoTerminoAutomatica, calcularMetricasApontame
 import { Layers, ArrowLeft } from 'lucide-react';
 import { FilaSelecaoOperacoesView, OperacaoFilaTipo } from './operacoes/FilaSelecaoOperacoesView';
 import { FilaOperacaoGenericModuleView } from './operacoes/FilaOperacaoGenericModuleView';
+import { 
+  ItemCadastroFila, 
+  loadStoredDepositantes, 
+  saveStoredDepositantes, 
+  loadStoredAspectos, 
+  saveStoredAspectos 
+} from './cadastrosData';
 
 const STORAGE_KEY_PRODUCAO = 'talos_rebeneficio_producao_v2';
 const STORAGE_KEY_LOGS = 'talos_rebeneficio_logs_v1';
@@ -172,11 +179,101 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
   // Base local de notificações exclusivas da Fila
   const [localNotificacoes, setLocalNotificacoes] = useState<FilaNotificacaoItem[]>(() => loadStoredNotificacoes());
 
+  // Cadastros Centralizados: Depositantes e Aspectos
+  const [depositantes, setDepositantes] = useState<ItemCadastroFila[]>(() => loadStoredDepositantes());
+  const [aspectos, setAspectos] = useState<ItemCadastroFila[]>(() => loadStoredAspectos());
+
+  // Handlers Depositantes
+  const handleAddDepositante = (nome: string) => {
+    const limpo = nome.trim().toUpperCase();
+    if (!limpo) return;
+    if (depositantes.some(d => d.nome.toUpperCase() === limpo)) {
+      notify.warning('Este depositante já está cadastrado.');
+      return;
+    }
+    const novo: ItemCadastroFila = {
+      id: `dep-${Date.now()}`,
+      nome: limpo,
+      ativo: true,
+      criadoEm: new Date().toISOString()
+    };
+    const listaAtualizada = [...depositantes, novo];
+    setDepositantes(listaAtualizada);
+    saveStoredDepositantes(listaAtualizada);
+    notify.success(`Depositante "${limpo}" cadastrado com sucesso!`);
+  };
+
+  const handleEditDepositante = (id: string, novoNome: string) => {
+    const limpo = novoNome.trim().toUpperCase();
+    if (!limpo) return;
+    const listaAtualizada = depositantes.map(d => d.id === id ? { ...d, nome: limpo, atualizadoEm: new Date().toISOString() } : d);
+    setDepositantes(listaAtualizada);
+    saveStoredDepositantes(listaAtualizada);
+    notify.success(`Depositante renomeado para "${limpo}"!`);
+  };
+
+  const handleToggleDepositante = (id: string) => {
+    const listaAtualizada = depositantes.map(d => d.id === id ? { ...d, ativo: !d.ativo, atualizadoEm: new Date().toISOString() } : d);
+    setDepositantes(listaAtualizada);
+    saveStoredDepositantes(listaAtualizada);
+  };
+
+  const handleDeleteDepositante = (id: string) => {
+    const dep = depositantes.find(d => d.id === id);
+    const listaAtualizada = depositantes.filter(d => d.id !== id);
+    setDepositantes(listaAtualizada);
+    saveStoredDepositantes(listaAtualizada);
+    notify.info(`Depositante "${dep?.nome || ''}" excluído.`);
+  };
+
+  // Handlers Aspectos
+  const handleAddAspecto = (nome: string) => {
+    const limpo = nome.trim();
+    if (!limpo) return;
+    if (aspectos.some(a => a.nome.toLowerCase() === limpo.toLowerCase())) {
+      notify.warning('Este aspecto já está cadastrado.');
+      return;
+    }
+    const novo: ItemCadastroFila = {
+      id: `asp-${Date.now()}`,
+      nome: limpo,
+      ativo: true,
+      criadoEm: new Date().toISOString()
+    };
+    const listaAtualizada = [...aspectos, novo];
+    setAspectos(listaAtualizada);
+    saveStoredAspectos(listaAtualizada);
+    notify.success(`Aspecto "${limpo}" cadastrado com sucesso!`);
+  };
+
+  const handleEditAspecto = (id: string, novoNome: string) => {
+    const limpo = novoNome.trim();
+    if (!limpo) return;
+    const listaAtualizada = aspectos.map(a => a.id === id ? { ...a, nome: limpo, atualizadoEm: new Date().toISOString() } : a);
+    setAspectos(listaAtualizada);
+    saveStoredAspectos(listaAtualizada);
+    notify.success(`Aspecto renomeado para "${limpo}"!`);
+  };
+
+  const handleToggleAspecto = (id: string) => {
+    const listaAtualizada = aspectos.map(a => a.id === id ? { ...a, ativo: !a.ativo, atualizadoEm: new Date().toISOString() } : a);
+    setAspectos(listaAtualizada);
+    saveStoredAspectos(listaAtualizada);
+  };
+
+  const handleDeleteAspecto = (id: string) => {
+    const asp = aspectos.find(a => a.id === id);
+    const listaAtualizada = aspectos.filter(a => a.id !== id);
+    setAspectos(listaAtualizada);
+    saveStoredAspectos(listaAtualizada);
+    notify.info(`Aspecto "${asp?.nome || ''}" excluído.`);
+  };
+
   // Sub-aba ativa na Fila de Maquinação (recuperada do cache local para não perder ao atualizar a página)
   const [currentSubTab, setCurrentSubTab] = useState<FilaSubTab>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_SUBTAB);
-      if (saved && ['pcp_dashboard', 'sequencia', 'produtividade', 'sugestoes', 'logs'].includes(saved)) {
+      if (saved && ['pcp_dashboard', 'sequencia', 'produtividade', 'sugestoes', 'logs', 'cadastros'].includes(saved)) {
         return saved as FilaSubTab;
       }
     } catch {}
@@ -1111,6 +1208,16 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
             currentUser={currentUserName}
             activeSubTab={currentSubTab}
             onSubTabChange={setCurrentSubTab}
+            depositantesCadastrados={depositantes}
+            aspectosCadastrados={aspectos}
+            onAddDepositante={handleAddDepositante}
+            onEditDepositante={handleEditDepositante}
+            onToggleDepositante={handleToggleDepositante}
+            onDeleteDepositante={handleDeleteDepositante}
+            onAddAspecto={handleAddAspecto}
+            onEditAspecto={handleEditAspecto}
+            onToggleAspecto={handleToggleAspecto}
+            onDeleteAspecto={handleDeleteAspecto}
           />
         </div>
       </ModuleContainer>

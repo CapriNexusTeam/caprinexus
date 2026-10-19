@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { GuiaRebeneficio, GuiaStatus } from '../types';
 import { getHojeStr, somarDias, normalizarDataParaIso, normalizarNomeCliente } from '../calculations';
+import { ItemCadastroFila, loadStoredDepositantes, loadStoredAspectos } from '../cadastrosData';
 import { X, Save, CheckCircle2, PlayCircle, AlertTriangle, Check } from 'lucide-react';
 
 interface GuiaModalProps {
@@ -9,6 +10,8 @@ interface GuiaModalProps {
   onSave: (guia: Omit<GuiaRebeneficio, 'id'> | GuiaRebeneficio) => void;
   editingGuia?: GuiaRebeneficio | null;
   producaoMedia?: number;
+  depositantesCadastrados?: ItemCadastroFila[];
+  aspectosCadastrados?: ItemCadastroFila[];
 }
 
 export const GuiaModal: React.FC<GuiaModalProps> = ({
@@ -16,9 +19,28 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
   onClose,
   onSave,
   editingGuia,
-  producaoMedia = 800
+  producaoMedia = 800,
+  depositantesCadastrados,
+  aspectosCadastrados
 }) => {
   const [showSaveConfirmDialog, setShowSaveConfirmDialog] = useState(false);
+
+  // Lista de depositantes ativos
+  const depositantesAtivos = React.useMemo(() => {
+    if (depositantesCadastrados && depositantesCadastrados.length > 0) {
+      return depositantesCadastrados.filter(d => d.ativo).map(d => d.nome);
+    }
+    return loadStoredDepositantes().filter(d => d.ativo).map(d => d.nome);
+  }, [depositantesCadastrados]);
+
+  // Lista de aspectos ativos
+  const aspectosAtivos = React.useMemo(() => {
+    if (aspectosCadastrados && aspectosCadastrados.length > 0) {
+      return aspectosCadastrados.filter(a => a.ativo).map(a => a.nome);
+    }
+    return loadStoredAspectos().filter(a => a.ativo).map(a => a.nome);
+  }, [aspectosCadastrados]);
+
   const [formData, setFormData] = useState<Omit<GuiaRebeneficio, 'id'>>({
     depositante: '',
     numeroGuia: '',
@@ -209,23 +231,21 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                   Depositante / Cliente *
                 </label>
-                <div className="flex items-center gap-1.5 text-[10px]">
-                  <span className="text-slate-400">Sugestões rápidas:</span>
-                  <button
-                    type="button"
-                    onClick={() => setFormData({ ...formData, depositante: 'EISA' })}
-                    className="px-2 py-0.5 rounded bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 font-bold border border-amber-500/30 transition-colors cursor-pointer"
-                  >
-                    EISA
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFormData({ ...formData, depositante: 'CAPRICORNIO' })}
-                    className="px-2 py-0.5 rounded bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-500/30 transition-colors cursor-pointer"
-                  >
-                    CAPRICORNIO
-                  </button>
-                </div>
+                {depositantesAtivos.length > 0 && (
+                  <div className="flex items-center gap-1.5 text-[10px] flex-wrap justify-end">
+                    <span className="text-slate-400">Opções ativas:</span>
+                    {depositantesAtivos.slice(0, 4).map(depNome => (
+                      <button
+                        key={depNome}
+                        type="button"
+                        onClick={() => setFormData({ ...formData, depositante: depNome })}
+                        className="px-2 py-0.5 rounded bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 font-bold border border-amber-500/30 transition-colors cursor-pointer"
+                      >
+                        {depNome}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               <input
                 type="text"
@@ -241,12 +261,13 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
                     setFormData({ ...formData, depositante: normalizarNomeCliente(formData.depositante) });
                   }
                 }}
-                placeholder="Ex: EISA, CAPRICORNIO..."
+                placeholder="Selecione da lista ou digite o depositante..."
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-900 dark:text-slate-100 uppercase focus:ring-2 focus:ring-amber-500 outline-none"
               />
               <datalist id="modal-depositantes-list">
-                <option value="EISA" />
-                <option value="CAPRICORNIO" />
+                {depositantesAtivos.map(depNome => (
+                  <option key={depNome} value={depNome} />
+                ))}
               </datalist>
             </div>
 
@@ -296,47 +317,34 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                   Aspecto do Café (Qualidade)
                 </label>
-                <div className="flex items-center gap-1 text-[10px]">
-                  <span className="text-slate-400">Padrão:</span>
-                  <button
-                    type="button"
-                    onClick={() => setFormData({ ...formData, aspecto: 'Bom' })}
-                    className="px-1.5 py-0.2 rounded bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-500/30 transition-colors cursor-pointer"
-                  >
-                    Bom
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFormData({ ...formData, aspecto: 'Peliculado' })}
-                    className="px-1.5 py-0.2 rounded bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 font-bold border border-amber-500/30 transition-colors cursor-pointer"
-                  >
-                    Peliculado
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFormData({ ...formData, aspecto: 'Barrento' })}
-                    className="px-1.5 py-0.2 rounded bg-orange-500/10 hover:bg-orange-500/20 text-orange-700 dark:text-orange-400 font-bold border border-orange-500/30 transition-colors cursor-pointer"
-                  >
-                    Barrento
-                  </button>
-                </div>
+                {aspectosAtivos.length > 0 && (
+                  <div className="flex items-center gap-1 text-[10px] flex-wrap justify-end">
+                    <span className="text-slate-400">Opções:</span>
+                    {aspectosAtivos.slice(0, 3).map(aspNome => (
+                      <button
+                        key={aspNome}
+                        type="button"
+                        onClick={() => setFormData({ ...formData, aspecto: aspNome })}
+                        className="px-1.5 py-0.2 rounded bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-500/30 transition-colors cursor-pointer"
+                      >
+                        {aspNome}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               <input
                 type="text"
                 list="modal-aspectos-list"
                 value={formData.aspecto || ''}
                 onChange={e => setFormData({ ...formData, aspecto: e.target.value })}
-                placeholder="Ex: Peliculado, Barrento, Bom, Regular..."
+                placeholder="Selecione ou digite o aspecto..."
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none"
               />
               <datalist id="modal-aspectos-list">
-                <option value="Bom" />
-                <option value="Peliculado" />
-                <option value="Barrento" />
-                <option value="Regular" />
-                <option value="Rendido" />
-                <option value="Verde" />
-                <option value="Chocho" />
+                {aspectosAtivos.map(aspNome => (
+                  <option key={aspNome} value={aspNome} />
+                ))}
               </datalist>
             </div>
 

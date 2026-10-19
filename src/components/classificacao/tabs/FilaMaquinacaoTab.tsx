@@ -5,14 +5,26 @@ import { RebeneficioFilaTab } from './RebeneficioFilaTab';
 import { ProdutividadeFilaTab } from './ProdutividadeFilaTab';
 import { FilaSugestoesTab } from './FilaSugestoesTab';
 import { LogsFilaTab } from './LogsFilaTab';
+import { FilaCadastrosTab } from './FilaCadastrosTab';
+import { ItemCadastroFila, loadStoredDepositantes, loadStoredAspectos } from '../cadastrosData';
 import { ApresentacaoFilaModal } from '../components/ApresentacaoFilaModal';
-import { LayoutDashboard, Layers, ListOrdered, TrendingUp, Lightbulb, FileText, Tv, Eye } from 'lucide-react';
+import { LayoutDashboard, Layers, ListOrdered, TrendingUp, Lightbulb, FileText, Tv, Eye, Sliders } from 'lucide-react';
 
 interface FilaMaquinacaoTabProps {
   guias: GuiaRebeneficio[];
   apontamentos?: ProducaoApontamento[];
   logs?: FilaLog[];
   sugestoes?: FilaSugestao[];
+  depositantesCadastrados?: ItemCadastroFila[];
+  aspectosCadastrados?: ItemCadastroFila[];
+  onAddDepositante?: (nome: string) => void;
+  onEditDepositante?: (id: string, novoNome: string) => void;
+  onToggleDepositante?: (id: string) => void;
+  onDeleteDepositante?: (id: string) => void;
+  onAddAspecto?: (nome: string) => void;
+  onEditAspecto?: (id: string, novoNome: string) => void;
+  onToggleAspecto?: (id: string) => void;
+  onDeleteAspecto?: (id: string) => void;
   onAddGuia: (guia: Omit<GuiaRebeneficio, 'id'>) => void;
   onBatchAddGuias: (guias: Omit<GuiaRebeneficio, 'id'>[]) => void;
   onUpdateGuia: (guia: GuiaRebeneficio) => void;
@@ -40,6 +52,16 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
   apontamentos = [],
   logs = [],
   sugestoes = [],
+  depositantesCadastrados,
+  aspectosCadastrados,
+  onAddDepositante = () => {},
+  onEditDepositante = () => {},
+  onToggleDepositante = () => {},
+  onDeleteDepositante = () => {},
+  onAddAspecto = () => {},
+  onEditAspecto = () => {},
+  onToggleAspecto = () => {},
+  onDeleteAspecto = () => {},
   operacaoNome = 'Rebenefício',
   themeColor = 'amber',
   onAddGuia,
@@ -65,7 +87,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
   const [localSubTab, setLocalSubTab] = useState<FilaSubTab>(() => {
     try {
       const saved = localStorage.getItem('talos_fila_maquinacao_subtab');
-      if (saved && ['pcp_dashboard', 'sequencia', 'produtividade', 'sugestoes', 'logs'].includes(saved)) {
+      if (saved && ['pcp_dashboard', 'sequencia', 'produtividade', 'sugestoes', 'logs', 'cadastros'].includes(saved)) {
         return saved as FilaSubTab;
       }
     } catch {}
@@ -212,6 +234,20 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
               </span>
             )}
           </button>
+
+          {/* Sub-Aba 6: Cadastro Centralizado (Depositantes e Aspectos) */}
+          <button
+            type="button"
+            onClick={() => handleSubTabChange('cadastros')}
+            className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer select-none ${
+              subTab === 'cadastros'
+                ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Sliders size={15} className="shrink-0" />
+            <span className="truncate">Cadastro</span>
+          </button>
         </div>
 
         {/* Botão de Modo Apresentação / Painel TV com alinhamento e toque fácil em mobile */}
@@ -265,6 +301,8 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
             apontamentos={apontamentos}
             logs={logs}
             themeColor={themeColor}
+            depositantesCadastrados={depositantesCadastrados}
+            aspectosCadastrados={aspectosCadastrados}
             onAddGuia={onAddGuia}
             onBatchAddGuias={onBatchAddGuias}
             onUpdateGuia={onUpdateGuia}
@@ -300,6 +338,21 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
           <LogsFilaTab
             logs={logs}
             onClearLogs={onClearLogs}
+          />
+        )}
+
+        {subTab === 'cadastros' && (
+          <FilaCadastrosTab
+            depositantes={depositantesCadastrados || loadStoredDepositantes()}
+            aspectos={aspectosCadastrados || loadStoredAspectos()}
+            onAddDepositante={onAddDepositante}
+            onEditDepositante={onEditDepositante}
+            onToggleDepositante={onToggleDepositante}
+            onDeleteDepositante={onDeleteDepositante}
+            onAddAspecto={onAddAspecto}
+            onEditAspecto={onEditAspecto}
+            onToggleAspecto={onToggleAspecto}
+            onDeleteAspecto={onDeleteAspecto}
           />
         )}
       </div>

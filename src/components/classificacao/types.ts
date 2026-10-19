@@ -24,7 +24,7 @@ export interface GuiaRebeneficio {
   atualizadoEm?: string;
 }
 
-export type FilaSubTab = 'pcp_dashboard' | 'sequencia_fila' | 'produtividade' | 'sugestoes' | 'logs';
+export type FilaSubTab = 'pcp_dashboard' | 'sequencia_fila' | 'produtividade' | 'sugestoes' | 'logs' | 'cadastros';
 
 export type FilaLogAcao = 'CRIACAO' | 'EDICAO' | 'STATUS' | 'ORDEM' | 'EXCLUSAO' | 'PRODUCAO' | 'IMPORTACAO' | 'SUGESTAO';
 
