@@ -28,7 +28,8 @@ import {
   AlertCircle,
   HelpCircle,
   ShieldAlert as ShieldAlertIcon,
-  Award
+  Award,
+  Lock
 } from 'lucide-react';
 import { 
   criarOsVinculadaNc, 
@@ -340,43 +341,20 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
           </div>
         </div>
 
-        {/* Botões Rápidos de Ação Integrada */}
-        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto shrink-0 justify-end">
-          
-          {/* Botão de Investigação (6M) */}
-          <button
-            type="button"
-            onClick={() => onNavigateTab('analises')}
-            className="px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
-            title="Abrir Análise de Causa Raiz (Ishikawa 6M)"
-          >
-            <GitFork className="w-3.5 h-3.5" />
-            <span>Investigar 6M</span>
-          </button>
-
-          {/* Botão de Plano 5W2H */}
-          <button
-            type="button"
-            onClick={() => onNavigateTab('plano_5w2h')}
-            className="px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
-            title="Gerenciar Plano de Ação 5W2H e Eficácia"
-          >
-            <Target className="w-3.5 h-3.5" />
-            <span>Ações 5W2H</span>
-          </button>
-
-          {/* Botão de O.S. (Manutenção) */}
+        {/* Ações Secundárias Discretas (Item 2: Atalhos discretos, sem concorrência com o fluxo principal) */}
+        <div className="flex flex-wrap items-center gap-1.5 w-full lg:w-auto shrink-0 justify-end">
+          {/* Botão Discreto de O.S. (Manutenção) */}
           {activeRecord.osVinculadaNumero ? (
             <button
               type="button"
               onClick={() => {
                 alert(`Esta Não Conformidade já possui a Ordem de Serviço ${activeRecord.osVinculadaNumero} ativa no Módulo de Manutenção.`);
               }}
-              className="px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-300 dark:border-sky-800 text-sky-700 dark:text-sky-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 text-[11px] font-medium flex items-center gap-1 transition cursor-pointer"
               title="Ordem de Serviço já gerada"
             >
-              <Wrench className="w-3.5 h-3.5" />
-              <span>O.S. Ativa</span>
+              <Wrench className="w-3 h-3 text-sky-500" />
+              <span>O.S. {activeRecord.osVinculadaNumero}</span>
             </button>
           ) : (
             <button
@@ -386,81 +364,215 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
                 setMotivoOs(activeRecord.descricaoDesvio || '');
                 setOsModalAberta(true);
               }}
-              className="px-3 py-1.5 rounded-xl border border-sky-200 dark:border-sky-800/60 bg-sky-50/50 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/50 text-sky-700 dark:text-sky-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 text-[11px] font-medium flex items-center gap-1 transition cursor-pointer"
               title="Abrir Chamado / Ordem de Serviço na Manutenção"
             >
-              <Wrench className="w-3.5 h-3.5" />
+              <Wrench className="w-3 h-3 text-slate-500" />
               <span>Abrir O.S.</span>
             </button>
           )}
 
-          {/* Botão de Dossiê 8D */}
+          {/* Botão Discreto de Dossiê 8D */}
           <button
             type="button"
             onClick={() => onOpenDossieModal(activeRecord)}
-            className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+            className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 text-[11px] font-medium flex items-center gap-1 transition cursor-pointer"
             title="Visualizar Dossiê Completo / Impressão"
           >
-            <FileText className="w-3.5 h-3.5 text-slate-500" />
+            <FileText className="w-3 h-3 text-slate-500" />
             <span>Dossiê 8D</span>
           </button>
 
-          {/* Botão de Nova NC (Centralizado no botão flutuante quando na Visão Geral - Item 1) */}
+          {/* Botão Discreto de Nova NC */}
           {activeTab !== 'visao_geral' && (
             <button
               type="button"
               onClick={onOpenNewModal}
-              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 text-[11px] font-medium flex items-center gap-1 transition cursor-pointer"
               title="Abrir Nova Ocorrência"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3 h-3 text-emerald-600" />
               <span>Nova NC</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Linha Inferior: Régua / Pipeline Visual de 5 Etapas SGQ */}
+      {/* BANNER DA PRÓXIMA AÇÃO PRINCIPAL ÚNICA (Item 1 & Critério 1) */}
+      {(() => {
+        // Lógica da Próxima Ação Principal Única
+        let proximaAcaoTitulo = 'Iniciar investigação';
+        let proximaAcaoDesc = 'A Não Conformidade foi aberta. Inicie a análise e identificação de possíveis causas no Ishikawa 6M.';
+        let proximaAcaoIcon = GitFork;
+        let proximaAcaoHandler = () => onNavigateTab('analises');
+        let proximaAcaoBadge = 'Etapa 2: Investigação';
+        let corTema = 'indigo';
+
+        if (isEncerrada) {
+          proximaAcaoTitulo = 'Ver Dossiê Conclusivo';
+          proximaAcaoDesc = 'Esta Não Conformidade está formalmente encerrada no SGQ. O dossiê técnico 8D está homologado.';
+          proximaAcaoIcon = FileText;
+          proximaAcaoHandler = () => onOpenDossieModal(activeRecord);
+          proximaAcaoBadge = 'Encerrada';
+          corTema = 'emerald';
+        } else if (validacao.podeEncerrar) {
+          proximaAcaoTitulo = 'Encerrar NC';
+          proximaAcaoDesc = 'Todas as ações 5W2H foram cumpridas e a eficácia técnica foi comprovada. Conclua o encerramento formal.';
+          proximaAcaoIcon = CheckCircle2;
+          proximaAcaoHandler = () => onOpenDossieModal(activeRecord);
+          proximaAcaoBadge = 'Etapa 5: Encerramento';
+          corTema = 'emerald';
+        } else if (planosTodosConcluidos && !eficaciaAvaliada) {
+          proximaAcaoTitulo = 'Avaliar eficácia';
+          proximaAcaoDesc = 'Todas as ações do Plano 5W2H foram concluídas. Avalie e registre a eficácia da solução implementada.';
+          proximaAcaoIcon = CheckCircle2;
+          proximaAcaoHandler = () => {
+            onNavigateTab('plano_5w2h');
+            setTimeout(() => {
+              const el = document.getElementById('secao-encerramento');
+              if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 200);
+          };
+          proximaAcaoBadge = 'Etapa 4: Eficácia';
+          corTema = 'teal';
+        } else if (temPlanos && !planosTodosConcluidos) {
+          proximaAcaoTitulo = 'Ver e concluir ações';
+          proximaAcaoDesc = `Existem ${totalPlanos - concluidosPlanos} ação(ões) pendente(s) de execução no Plano 5W2H para mitigar a causa raiz.`;
+          proximaAcaoIcon = Target;
+          proximaAcaoHandler = () => onNavigateTab('plano_5w2h');
+          proximaAcaoBadge = 'Etapa 3: Execução 5W2H';
+          corTema = 'amber';
+        } else if (temCausaRaiz && !temPlanos) {
+          proximaAcaoTitulo = 'Criar plano de ação';
+          proximaAcaoDesc = 'A causa raiz foi definida. Cadastre as ações 5W2H preventivas e corretivas para neutralizar o desvio.';
+          proximaAcaoIcon = Plus;
+          proximaAcaoHandler = () => onNavigateTab('plano_5w2h');
+          proximaAcaoBadge = 'Etapa 3: Plano 5W2H';
+          corTema = 'emerald';
+        } else if (!temCausaRaiz && activeRecord.status !== 'ABERTA') {
+          proximaAcaoTitulo = 'Definir causa raiz';
+          proximaAcaoDesc = 'A investigação está em andamento. Homologue a causa raiz primária no Ishikawa 6M ou 5 Porquês.';
+          proximaAcaoIcon = Target;
+          proximaAcaoHandler = () => onNavigateTab('analises');
+          proximaAcaoBadge = 'Etapa 2: Causa Raiz';
+          corTema = 'indigo';
+        } else {
+          // NC Aberta inicial
+          proximaAcaoTitulo = 'Iniciar investigação';
+          proximaAcaoDesc = 'Abertura concluída. Inicie a investigação das causas 6M para identificar a origem do desvio.';
+          proximaAcaoIcon = GitFork;
+          proximaAcaoHandler = () => onNavigateTab('analises');
+          proximaAcaoBadge = 'Etapa 2: Investigação';
+          corTema = 'indigo';
+        }
+
+        const ActionIcon = proximaAcaoIcon;
+
+        return (
+          <div className="px-4 py-3 sm:px-5 sm:py-3.5 bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-indigo-500/10 dark:from-emerald-950/30 dark:via-slate-900 dark:to-indigo-950/20 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-center space-x-3 min-w-0">
+              <div className="p-2 rounded-xl bg-emerald-600 text-white shrink-0 shadow-sm">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                    PRÓXIMA AÇÃO PRINCIPAL
+                  </span>
+                  <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                    {proximaAcaoBadge}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300 truncate mt-0.5">
+                  {proximaAcaoDesc}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={proximaAcaoHandler}
+              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-black shadow-md shadow-emerald-600/25 flex items-center space-x-2 transition cursor-pointer shrink-0 self-stretch sm:self-auto justify-center"
+            >
+              <ActionIcon className="w-4 h-4" />
+              <span>{proximaAcaoTitulo}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        );
+      })()}
+
+      {/* Linha Inferior: Jornada Única em 5 Etapas (Navegação Operacional Principal - Itens 1, 2 e 3) */}
       <div className="p-3 sm:p-4 bg-slate-50/80 dark:bg-slate-950/40">
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-3">
-          {etapas.map((etapa, idx) => {
+        <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 sm:gap-3">
+          {etapas.map((etapa) => {
             const Icon = etapa.icon;
-            const isClickable = true;
+            
+            // Verificação de Bloqueio Objetivo (Item 3)
+            let isBloqueado = false;
+            let motivoBloqueio = '';
+
+            if (etapa.id === 'plano_de_acao' && !temCausaRaiz && exigencias.requerIshikawa) {
+              isBloqueado = true;
+              motivoBloqueio = 'Investigação de causa pendente';
+            } else if (etapa.id === 'eficacia' && !temPlanos) {
+              isBloqueado = true;
+              motivoBloqueio = 'Plano de ação ainda não criado.';
+            } else if (etapa.id === 'eficacia' && !planosTodosConcluidos) {
+              isBloqueado = true;
+              motivoBloqueio = `${totalPlanos - concluidosPlanos} ação(ões) pendente(s)`;
+            } else if (etapa.id === 'dossie' && !isEncerrada && !validacao.podeEncerrar) {
+              isBloqueado = true;
+              motivoBloqueio = validacao.bloqueios[0] || 'Etapas anteriores pendentes';
+            }
+
+            const handleClick = () => {
+              if (isBloqueado) {
+                alert(`Etapa Bloqueada: ${motivoBloqueio}`);
+                return;
+              }
+
+              if (etapa.id === 'abertura') {
+                setIsFichaAberturaModalOpen(true);
+              } else if (etapa.id === 'analise') {
+                onNavigateTab('analises');
+              } else if (etapa.id === 'plano_de_acao') {
+                onNavigateTab('plano_5w2h');
+              } else if (etapa.id === 'eficacia') {
+                onNavigateTab('plano_5w2h');
+                setTimeout(() => {
+                  const el = document.getElementById('secao-encerramento');
+                  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }, 150);
+              } else if (etapa.id === 'dossie') {
+                onOpenDossieModal(activeRecord);
+              }
+            };
 
             return (
               <button
                 key={etapa.id}
                 type="button"
-                onClick={() => {
-                  if (etapa.id === 'abertura') {
-                    setIsFichaAberturaModalOpen(true);
-                  } else if (etapa.id === 'analise') {
-                    onNavigateTab('analises');
-                  } else if (etapa.id === 'plano_de_acao') {
-                    onNavigateTab('plano_5w2h');
-                  } else if (etapa.id === 'encerramento') {
-                    onNavigateTab('plano_5w2h');
-                    setTimeout(() => {
-                      const el = document.getElementById('secao-encerramento');
-                      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }, 150);
-                  } else if (etapa.id === 'dossie') {
-                    onOpenDossieModal(activeRecord);
-                  }
-                }}
-                className={`p-2.5 rounded-xl border text-left transition-all relative overflow-hidden group cursor-pointer ${
-                  etapa.status === 'concluido'
-                    ? 'bg-emerald-500/10 border-emerald-500/30 hover:bg-emerald-500/20'
+                onClick={handleClick}
+                className={`p-2.5 rounded-xl border text-left transition-all relative overflow-hidden group ${
+                  isBloqueado
+                    ? 'bg-slate-100/70 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800/60 opacity-60 cursor-not-allowed'
+                    : etapa.status === 'concluido'
+                    ? 'bg-emerald-500/10 border-emerald-500/30 hover:bg-emerald-500/20 cursor-pointer'
                     : etapa.status === 'ativo'
-                    ? 'bg-blue-500/10 border-blue-500/30 hover:bg-blue-500/20 ring-1 ring-blue-500/30'
-                    : 'bg-white/40 dark:bg-slate-900/40 border-slate-200/70 dark:border-slate-800/70 opacity-65 hover:opacity-100'
+                    ? 'bg-blue-500/10 border-blue-500/30 hover:bg-blue-500/20 ring-1 ring-blue-500/30 cursor-pointer'
+                    : 'bg-white/40 dark:bg-slate-900/40 border-slate-200/70 dark:border-slate-800/70 opacity-80 hover:opacity-100 cursor-pointer'
                 }`}
               >
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-[10px] font-mono font-bold text-slate-400 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition">
+                  <span className={`text-[10px] font-mono font-bold transition ${
+                    isBloqueado ? 'text-slate-400' : 'text-slate-500 group-hover:text-emerald-600 dark:group-hover:text-emerald-400'
+                  }`}>
                     Etapa {etapa.num}
                   </span>
-                  {etapa.status === 'concluido' ? (
+                  {isBloqueado ? (
+                    <Lock className="w-3.5 h-3.5 text-slate-400" />
+                  ) : etapa.status === 'concluido' ? (
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   ) : etapa.status === 'ativo' ? (
                     <Clock className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 animate-spin" style={{ animationDuration: '4s' }} />
@@ -469,15 +581,24 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
                   )}
                 </div>
 
-                <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                <div className={`text-xs font-bold truncate ${isBloqueado ? 'text-slate-500 dark:text-slate-400' : 'text-slate-900 dark:text-white'}`}>
                   {etapa.label}
                 </div>
-                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                  {etapa.sublabel}
+                
+                {/* Mensagem de Bloqueio ou Sublabel (Critério 2: informa exatamente o bloqueio) */}
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                  {isBloqueado ? (
+                    <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                      🔒 {motivoBloqueio}
+                    </span>
+                  ) : (
+                    etapa.sublabel
+                  )}
                 </div>
-                <div className="mt-1 pt-1 border-t border-slate-200/50 dark:border-slate-800/50 flex items-center justify-between text-[9px] text-slate-400">
+
+                <div className="mt-1.5 pt-1 border-t border-slate-200/50 dark:border-slate-800/50 flex items-center justify-between text-[9px] text-slate-400">
                   <span className="truncate">Resp: <strong>{etapa.responsavel}</strong></span>
-                  {etapa.pendencia && (
+                  {!isBloqueado && etapa.pendencia && (
                     <span className="text-amber-600 dark:text-amber-400 font-bold bg-amber-50 dark:bg-amber-950/60 px-1 rounded">
                       ⚠️ {etapa.pendencia}
                     </span>

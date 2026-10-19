@@ -43,7 +43,9 @@ import {
   HelpCircle,
   ArrowDown,
   Play,
-  Lightbulb
+  Lightbulb,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { 
   ResponsiveContainer, 
@@ -237,6 +239,8 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
   });
 
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
+  const [isContextoAberturaExpanded, setIsContextoAberturaExpanded] = useState<boolean>(false);
+  const [showAdvancedTools, setShowAdvancedTools] = useState<boolean>(false);
 
   useEffect(() => {
     if (activeRecord?.ishikawa) {
@@ -1122,11 +1126,25 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
       {/* BARRA SUPERIOR: SELETOR DE FERRAMENTAS (6M | 5 PORQUÊS | PARETO | FMEA) + SELETOR DE NC */}
       <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-4">
         
-        {/* Seletor Interno das 4 Ferramentas Integradas */}
+        {/* Seletor com Foco no 6M e Ferramentas Complementares Recomendadas */}
         {(() => {
           const exigencias = activeRecord ? getExigenciasCriticidade(activeRecord.gravidade || 'Média') : null;
+          const temCausa = Boolean(
+            activeRecord?.cincoPorques?.causaRaizFinal?.trim() || 
+            activeRecord?.ishikawa?.causaRaizConclusiva?.trim()
+          );
+
+          const isFmeaObrigatorio = activeRecord && (
+            activeRecord.gravidade === 'Crítica' || 
+            activeRecord.gravidade === 'Alta' || 
+            Boolean(exigencias?.requerFmea) ||
+            activeRecord.origem === 'Cliente' ||
+            activeRecord.origem === 'Reclamação'
+          );
+
           return (
             <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700">
+              {/* Ferramenta Principal: 6M Ishikawa */}
               <button
                 type="button"
                 onClick={() => setCurrentView('6M')}
@@ -1137,85 +1155,84 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                 }`}
               >
                 <GitFork className="w-4 h-4" />
-                <span>6M (Ishikawa)</span>
-                {exigencias?.requerIshikawa && (
-                  <span className="text-[9px] px-1 py-0.2 rounded bg-rose-200 dark:bg-rose-950 text-rose-800 dark:text-rose-200 font-extrabold uppercase">
-                    Obrigatório
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setCurrentView('5PORQUES')}
-                className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  currentView === '5PORQUES'
-                    ? 'bg-purple-600 text-white shadow-md shadow-purple-600/30'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <Sparkles className="w-4 h-4 text-purple-300" />
-                <span>5 Porquês</span>
-                <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-200 dark:bg-purple-900/80 text-purple-900 dark:text-purple-200 font-extrabold uppercase">
-                  Recomendado (Aprofundamento)
+                <span>6M (Ishikawa Principal)</span>
+                <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-200 font-extrabold uppercase">
+                  Foco Inicial
                 </span>
               </button>
 
+              {/* Botão de Alternar Ferramentas Avançadas / Complementares */}
               <button
                 type="button"
-                onClick={() => setCurrentView('PARETO')}
-                className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  currentView === 'PARETO'
-                    ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                }`}
+                onClick={() => setShowAdvancedTools(prev => !prev)}
+                className="px-2.5 py-2 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center gap-1 transition cursor-pointer"
+                title="Mostrar/Ocultar ferramentas avançadas e complementares"
               >
-                <TrendingUp className="w-4 h-4" />
-                <span>Pareto 80/20</span>
-                {paretoNcFilter === 'TODAS' ? (
-                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-200 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 font-extrabold uppercase">
-                    Recomendado (Consolidado)
-                  </span>
-                ) : (
-                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold uppercase">
-                    Opcional (Individual)
-                  </span>
-                )}
+                <span>Ferramentas Complementares</span>
+                {showAdvancedTools ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
               </button>
 
-              <button
-                type="button"
-                onClick={() => setCurrentView('FMEA')}
-                className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  currentView === 'FMEA'
-                    ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <Flame className="w-4 h-4" />
-                <span>Matriz FMEA</span>
-                {(() => {
-                  const isCriticaOuAlta = activeRecord && (
-                    activeRecord.gravidade === 'Crítica' || 
-                    activeRecord.gravidade === 'Alta' || 
-                    Boolean(exigencias?.requerFmea) ||
-                    activeRecord.origem === 'Cliente' ||
-                    activeRecord.origem === 'Reclamação'
-                  );
-                  if (isCriticaOuAlta) {
-                    return (
-                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-200 dark:bg-rose-950 text-rose-800 dark:text-rose-200 font-extrabold uppercase">
+              {/* Ferramentas Complementares Visíveis Quando Expandido ou Quando Ativas */}
+              {(showAdvancedTools || currentView !== '6M') && (
+                <>
+                  {/* 5 Porquês */}
+                  <button
+                    type="button"
+                    onClick={() => setCurrentView('5PORQUES')}
+                    className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      currentView === '5PORQUES'
+                        ? 'bg-purple-600 text-white shadow-md shadow-purple-600/30'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-purple-400" />
+                    <span>5 Porquês</span>
+                    <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-200 dark:bg-purple-900/80 text-purple-900 dark:text-purple-200 font-bold uppercase">
+                      Recomendado para aprofundar
+                    </span>
+                  </button>
+
+                  {/* Pareto */}
+                  <button
+                    type="button"
+                    onClick={() => setCurrentView('PARETO')}
+                    className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      currentView === 'PARETO'
+                        ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <TrendingUp className="w-3.5 h-3.5" />
+                    <span>Pareto</span>
+                    <span className="text-[9px] px-1.5 py-0.2 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold uppercase">
+                      Recorrência & Consolidado
+                    </span>
+                  </button>
+
+                  {/* FMEA */}
+                  <button
+                    type="button"
+                    onClick={() => setCurrentView('FMEA')}
+                    className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      currentView === 'FMEA'
+                        ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <Flame className="w-3.5 h-3.5" />
+                    <span>FMEA</span>
+                    {isFmeaObrigatorio ? (
+                      <span className="text-[9px] px-1.5 py-0.2 rounded bg-rose-200 dark:bg-rose-950 text-rose-800 dark:text-rose-200 font-extrabold uppercase">
                         Obrigatório (Alta/Risco)
                       </span>
-                    );
-                  }
-                  return (
-                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-medium uppercase">
-                      Opcional (Média/Leve)
-                    </span>
-                  );
-                })()}
-              </button>
+                    ) : (
+                      <span className="text-[9px] px-1.5 py-0.2 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-medium uppercase">
+                        Opcional
+                      </span>
+                    )}
+                  </button>
+                </>
+              )}
             </div>
           );
         })()}
@@ -1398,21 +1415,32 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
             </div>
           )}
 
-          {/* Painel Exclusivo: Contexto Herdado da Abertura (Não é Causa Automática) */}
-          <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3 shadow-xs">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2.5">
-              <div className="flex items-center space-x-2">
+          {/* Painel Exclusivo: Contexto Herdado da Abertura (Recolhível - Item 4: foco no formulário de causa) */}
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setIsContextoAberturaExpanded(prev => !prev)}
+              className="w-full p-3.5 sm:p-4 flex items-center justify-between text-left hover:bg-slate-100/70 dark:hover:bg-slate-800/50 transition cursor-pointer"
+            >
+              <div className="flex items-center space-x-2.5">
                 <span className="p-1.5 rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 font-bold text-xs">
                   ℹ️ Contexto da Abertura
                 </span>
-                <h4 className="font-bold text-xs sm:text-sm text-slate-800 dark:text-slate-200">
-                  Dados Registrados no Registro de Abertura (Referência para Investigação)
-                </h4>
+                <span className="font-bold text-xs sm:text-sm text-slate-800 dark:text-slate-200">
+                  Dados Registrados na Abertura (Referência Operacional)
+                </span>
               </div>
-              <span className="text-[11px] text-slate-500 italic">
-                Atenção: Os dados abaixo fornecem apenas contexto operacional e não são considerados causas até confirmação pelo analista.
-              </span>
-            </div>
+              <div className="flex items-center space-x-2 text-xs font-semibold text-slate-500">
+                <span className="text-[11px] hidden sm:inline">{isContextoAberturaExpanded ? 'Ocultar detalhes' : 'Ver dados de referência'}</span>
+                {isContextoAberturaExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              </div>
+            </button>
+
+            {isContextoAberturaExpanded && (
+              <div className="p-4 sm:p-5 pt-0 border-t border-slate-200/60 dark:border-slate-800/60 mt-1 space-y-3">
+                <span className="text-[11px] text-slate-500 italic block pt-2">
+                  Atenção: Os dados abaixo fornecem apenas contexto operacional e não são considerados causas até confirmação pelo analista.
+                </span>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
               {/* Contexto: Máquina/Equipamento */}
@@ -1506,6 +1534,8 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
               </div>
             </div>
           </div>
+        )}
+      </div>
 
           {/* Grid dos 6Ms */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -1532,13 +1562,19 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                         <div>
                           <h4 className="font-bold text-sm text-slate-900 dark:text-white flex items-center space-x-1.5">
                             <span>{cat.label}</span>
+                            <span 
+                              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-help"
+                              title={cat.desc}
+                            >
+                              <HelpCircle className="w-3.5 h-3.5 inline" />
+                            </span>
                             {isSelectedRoot && (
                               <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-600 text-white font-extrabold uppercase">
                                 Causa Raiz
                               </span>
                             )}
                           </h4>
-                          <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                          <span className="text-[10px] text-slate-400 dark:text-slate-500 font-semibold">
                             {causas.length} {causas.length === 1 ? 'causa confirmada' : 'causas confirmadas'}
                           </span>
                         </div>
@@ -1563,10 +1599,6 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                         </button>
                       )}
                     </div>
-
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">
-                      {cat.desc}
-                    </p>
 
                     {/* Lista de Causas Cadastradas */}
                     <div className="space-y-2 pt-2 min-h-[90px]">
@@ -1629,11 +1661,11 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => handleInvestigarCausaNos5Porques(causa, cat.label)}
-                                    className="text-[10px] flex items-center space-x-1 text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 font-bold transition-colors cursor-pointer"
-                                    title="Aprofundar esta causa verticalmente utilizando a técnica dos 5 Porquês"
+                                    className="text-[10px] flex items-center space-x-1 text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 font-bold transition-colors cursor-pointer bg-purple-50 dark:bg-purple-950/40 px-2 py-0.5 rounded border border-purple-200 dark:border-purple-800"
+                                    title="Recomendado para aprofundar esta causa verticalmente até o nível sistêmico"
                                   >
                                     <Sparkles className="w-3 h-3 text-purple-500" />
-                                    <span>5 Porquês ➔</span>
+                                    <span>Aprofundar (5 Porquês)</span>
                                   </button>
                                 </div>
 

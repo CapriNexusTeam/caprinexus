@@ -1234,7 +1234,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                     </h5>
                     <p className="text-amber-800 dark:text-amber-300 mt-0.5">
                       {total === 0 
-                        ? 'É necessário cadastrar e concluir as ações do Plano 5W2H antes de avaliar a eficácia técnica da solução.' 
+                        ? 'Plano de ação ainda não criado. Cadastre as ações no Plano 5W2H para iniciar a execução e liberar a avaliação de eficácia.' 
                         : atrasados > 0 
                         ? `Existem ${atrasados} ação(ões) com prazo vencido no plano de ação. Regularize os prazos ou conclua as ações para liberar a eficácia.` 
                         : `Ainda existem ${total - concluidos} de ${total} ação(ões) pendente(s) de conclusão no Plano 5W2H.`}
