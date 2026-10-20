@@ -21,7 +21,10 @@ import {
   Copy,
   Check,
   Sparkles,
-  ArrowUpDown
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  Power
 } from 'lucide-react';
 import { Card, Spinner, Badge, Button } from '../../ui';
 import { AppUser, UserRole } from '../../../types';
@@ -60,9 +63,8 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
   const [selectedUser, setSelectedUser] = useState<AppUser | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'ALL' | UserRole>('ALL');
-  const [sortOrder, setSortOrder] = useState<'ALPHA' | 'NEWEST' | 'OLDEST'>('ALPHA');
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [isDeleting, setIsDeleting] = useState(false);
+  const [sortOrder, setSortOrder] = useState<'ALPHA' | 'ALPHA_DESC' | 'NEWEST' | 'OLDEST'>('ALPHA');
+  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
 
   // Gestão de Assinaturas Digitais e Modelo Outlook (CapriFlow)
   const [sigUserIdentifier, setSigUserIdentifier] = useState('default');
@@ -178,6 +180,11 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         const nameA = (a.username || a.email || '').toLowerCase();
         const nameB = (b.username || b.email || '').toLowerCase();
         return nameA.localeCompare(nameB, 'pt-BR', { sensitivity: 'base' });
+      }
+      if (sortOrder === 'ALPHA_DESC') {
+        const nameA = (a.username || a.email || '').toLowerCase();
+        const nameB = (b.username || b.email || '').toLowerCase();
+        return nameB.localeCompare(nameA, 'pt-BR', { sensitivity: 'base' });
       }
       const idxA = userIndexMap.get(a.id) ?? 0;
       const idxB = userIndexMap.get(b.id) ?? 0;
@@ -377,73 +384,53 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         motivo: 'Exclusão definitiva permanente do banco de dados'
       });
       addNotification?.(`Colaborador ${user.username || user.email} excluído definitivamente do banco de dados.`, 'info');
-      setSelectedIds((prev) => {
-        const copy = new Set(prev);
-        copy.delete(user.id);
-        return copy;
-      });
     } catch (err: any) {
       console.error(err);
       addNotification?.(`Erro ao excluir usuário: ${err.message || 'Erro'}`, 'error');
     }
   };
 
-  const handleToggleSelect = (id: string) => {
-    setSelectedIds((prev) => {
-      const copy = new Set(prev);
-      if (copy.has(id)) copy.delete(id);
-      else copy.add(id);
-      return copy;
-    });
-  };
+  const handleToggleStatus = async (user: AppUser) => {
+    const isMaster = 
+      user.username?.toLowerCase() === 'wilianjcr' || 
+      user.username?.toLowerCase() === 'wilian' || 
+      user.email.toLowerCase() === 'wilian@capricorniocoffees.com.br';
 
-  const handleSelectAll = () => {
-    if (selectedIds.size === filteredUsers.length) {
-      setSelectedIds(new Set());
-    } else {
-      setSelectedIds(new Set(filteredUsers.map((u) => u.id)));
-    }
-  };
-
-  const handleBatchDelete = async () => {
-    if (selectedIds.size === 0) return;
-    if (!window.confirm(`Deseja excluir definitivamente os ${selectedIds.size} colaboradores selecionados do banco de dados?\n\nEsta ação é permanente e irreversível.`)) {
+    if (isMaster) {
+      addNotification?.('Não é permitido inativar a conta Administrador Master.', 'error');
       return;
     }
 
-    setIsDeleting(true);
-    try {
-      const ids = Array.from(selectedIds);
-      for (const id of ids) {
-        const target = users.find((u) => u.id === id);
-        if (target && target.email.toLowerCase() !== 'wilian@capricorniocoffees.com.br') {
-          await firebaseService.deleteUser(id);
-          logAction?.('batch_delete_user', {
-            email: target.email,
-            username: target.username,
-            userId: id,
-            motivo: 'Exclusão definitiva em lote'
-          });
-        }
-      }
+    const newStatus = user.status === 'Inativo' ? 'Ativo' : 'Inativo';
+    const name = user.username || user.email;
+    setUpdatingStatusId(user.id);
 
-      // Limpeza de cache local de contas
+    try {
+      await firebaseService.updateUser(user.id, { status: newStatus });
+
+      // Atualiza catálogo local de contas
       try {
         const raw = localStorage.getItem('talos_registered_accounts_v2');
         if (raw) {
           const accounts = JSON.parse(raw);
-          const updated = accounts.filter((a: any) => !selectedIds.has(a.user?.id) && !selectedIds.has(a.user?.email));
-          localStorage.setItem('talos_registered_accounts_v2', JSON.stringify(updated));
+          const idx = accounts.findIndex((a: any) => 
+            a.user?.id === user.id || 
+            a.user?.username?.toLowerCase() === (user.username || '').toLowerCase()
+          );
+          if (idx !== -1) {
+            accounts[idx].user.status = newStatus;
+            localStorage.setItem('talos_registered_accounts_v2', JSON.stringify(accounts));
+          }
         }
       } catch (_) {}
 
-      addNotification?.(`${selectedIds.size} colaboradores excluídos definitivamente do banco de dados.`, 'info');
-      setSelectedIds(new Set());
-    } catch (e: any) {
-      console.error(e);
-      addNotification?.('Erro na exclusão em lote de usuários.', 'error');
+      logAction?.('toggle_user_status', { userId: user.id, username: name, newStatus });
+      addNotification?.(`Status de ${name} alterado para "${newStatus}".`, 'success');
+    } catch (err: any) {
+      console.error(err);
+      addNotification?.(`Erro ao alterar status: ${err?.message || 'Falha'}`, 'error');
     } finally {
-      setIsDeleting(false);
+      setUpdatingStatusId(null);
     }
   };
 
@@ -569,11 +556,12 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
             <ArrowUpDown size={15} className="text-slate-400 hidden sm:block" />
             <select
               value={sortOrder}
-              onChange={(e) => setSortOrder(e.target.value as 'ALPHA' | 'NEWEST' | 'OLDEST')}
+              onChange={(e) => setSortOrder(e.target.value as any)}
               className="px-3 py-2 text-xs font-bold rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
               title="Critério de ordenação da visualização"
             >
-              <option value="ALPHA">Ordem alfabética (A - Z)</option>
+              <option value="ALPHA">Ordem alfabética (A → Z)</option>
+              <option value="ALPHA_DESC">Ordem alfabética (Z → A)</option>
               <option value="NEWEST">Mais novo → mais antigo</option>
               <option value="OLDEST">Mais antigo → mais novo</option>
             </select>
@@ -582,17 +570,6 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
         {/* Botões de Ação */}
         <div className="flex items-center gap-2 shrink-0">
-          {selectedIds.size > 0 && (
-            <button
-              type="button"
-              onClick={handleBatchDelete}
-              disabled={isDeleting}
-              className="px-3.5 py-2 text-xs font-bold text-rose-300 bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800/60 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              <Trash2 size={14} /> Excluir ({selectedIds.size})
-            </button>
-          )}
-
           <button
             type="button"
             onClick={handleOpenCreate}
@@ -609,16 +586,22 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           <table className="w-full min-w-[700px] text-xs sm:text-sm">
             <thead className="bg-slate-50 dark:bg-slate-950/80 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
               <tr>
-                <th className="w-10 px-4 py-3.5 text-center">
-                  <input
-                    type="checkbox"
-                    checked={filteredUsers.length > 0 && selectedIds.size === filteredUsers.length}
-                    onChange={handleSelectAll}
-                    className="w-4 h-4 rounded border-slate-300 text-amber-500 focus:ring-amber-400 cursor-pointer"
-                  />
+                <th className="px-4 py-3.5 text-left">
+                  <button
+                    type="button"
+                    onClick={() => setSortOrder(prev => prev === 'ALPHA' ? 'ALPHA_DESC' : 'ALPHA')}
+                    className="flex items-center gap-1.5 hover:text-amber-500 dark:hover:text-amber-400 transition-colors uppercase tracking-wider cursor-pointer group"
+                    title="Clique para alternar ordenação alfabética (A-Z / Z-A)"
+                  >
+                    <span>Colaborador / Nome</span>
+                    <span className="p-1 rounded bg-slate-200 dark:bg-slate-800 group-hover:bg-amber-500/20 transition-colors">
+                      {sortOrder === 'ALPHA' && <ArrowUp size={12} className="text-amber-500" />}
+                      {sortOrder === 'ALPHA_DESC' && <ArrowDown size={12} className="text-amber-500" />}
+                      {sortOrder !== 'ALPHA' && sortOrder !== 'ALPHA_DESC' && <ArrowUpDown size={12} className="text-slate-400" />}
+                    </span>
+                  </button>
                 </th>
-                <th className="px-4 py-3.5 text-left">Colaborador / Nome</th>
-                <th className="px-4 py-3.5 text-center">Status</th>
+                <th className="px-4 py-3.5 text-center">Status (Clique p/ Alternar)</th>
                 <th className="px-4 py-3.5 text-left">Nível de Acesso</th>
                 <th className="px-4 py-3.5 text-right">Ações</th>
               </tr>
@@ -626,7 +609,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
               {isLoading && users.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center">
+                  <td colSpan={4} className="py-12 text-center">
                     <Spinner className="mx-auto" />
                     <p className="text-xs text-slate-400 mt-2">Carregando usuários do sistema...</p>
                   </td>
@@ -635,7 +618,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
               {!isLoading && filteredUsers.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center text-slate-400">
+                  <td colSpan={4} className="py-12 text-center text-slate-400">
                     <Users size={28} className="mx-auto mb-2 opacity-40" />
                     <p className="font-bold text-sm text-slate-300">Nenhum colaborador encontrado</p>
                     <p className="text-xs text-slate-500 mt-0.5">Tente ajustar os filtros ou cadastre um novo usuário.</p>
@@ -644,30 +627,18 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
               )}
 
               {filteredUsers.map((user) => {
-                const isSelected = selectedIds.has(user.id);
                 const isMaster = 
                   user.username?.toLowerCase() === 'wilianjcr' || 
                   user.username?.toLowerCase() === 'wilian' || 
                   user.email.toLowerCase() === 'wilian@capricorniocoffees.com.br';
                 const isUserActive = user.status !== 'Inativo';
+                const isUpdatingStatus = updatingStatusId === user.id;
 
                 return (
                   <tr
                     key={user.id}
-                    className={`hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors ${
-                      isSelected ? 'bg-amber-50/50 dark:bg-amber-950/20' : ''
-                    }`}
+                    className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
                   >
-                    <td className="px-4 py-3 text-center">
-                      <input
-                        type="checkbox"
-                        disabled={isMaster}
-                        checked={isSelected}
-                        onChange={() => handleToggleSelect(user.id)}
-                        className="w-4 h-4 rounded border-slate-300 text-amber-500 focus:ring-amber-400 cursor-pointer disabled:opacity-30"
-                      />
-                    </td>
-
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-800 flex items-center justify-center font-bold text-xs uppercase text-slate-700 dark:text-slate-300 shrink-0 border border-slate-300 dark:border-slate-700">
@@ -687,14 +658,28 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                     </td>
 
                     <td className="px-4 py-3 text-center">
-                      <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                        isUserActive
-                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
-                          : 'bg-slate-500/10 text-slate-500 border border-slate-500/30'
-                      }`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${isUserActive ? 'bg-emerald-500' : 'bg-slate-400'}`}></span>
-                        {isUserActive ? 'Ativo' : 'Inativo'}
-                      </span>
+                      <button
+                        type="button"
+                        disabled={isMaster || isUpdatingStatus}
+                        onClick={() => handleToggleStatus(user)}
+                        title={isMaster ? 'Conta Master não pode ser alterada' : `Clique para ${isUserActive ? 'inativar' : 'ativar'} colaborador`}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
+                          isMaster
+                            ? 'opacity-80 cursor-not-allowed'
+                            : 'cursor-pointer hover:scale-105 active:scale-95'
+                        } ${
+                          isUserActive
+                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 hover:bg-emerald-500/25'
+                            : 'bg-rose-500/15 text-rose-500 dark:text-rose-400 border border-rose-500/40 hover:bg-rose-500/25'
+                        }`}
+                      >
+                        {isUpdatingStatus ? (
+                          <Spinner className="w-3 h-3" />
+                        ) : (
+                          <Power size={11} className={isUserActive ? 'text-emerald-500' : 'text-rose-500'} />
+                        )}
+                        <span>{isUserActive ? 'Ativo' : 'Inativo'}</span>
+                      </button>
                     </td>
 
                     <td className="px-4 py-3">{getRoleBadge(user)}</td>
@@ -931,6 +916,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         user={selectedUser}
+        allUsers={users}
         onSave={handleSaveUser}
       />
     </div>

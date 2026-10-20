@@ -13,7 +13,9 @@ import {
   Layers,
   Crown,
   KeyRound,
-  Wrench
+  Wrench,
+  Copy,
+  UserCheck
 } from 'lucide-react';
 import { Card, Spinner } from '../../ui';
 import { AppUser, UserRole, UserPermissions, PermissionAction } from '../../../types';
@@ -23,6 +25,7 @@ export interface UserEditModalProps {
   isOpen: boolean;
   onClose: () => void;
   user: AppUser | null;
+  allUsers?: AppUser[];
   existingCargos?: string[];
   onSave: (userData: any) => Promise<void>;
 }
@@ -45,6 +48,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
   isOpen,
   onClose,
   user,
+  allUsers = [],
   onSave,
 }) => {
   const [username, setUsername] = useState('');
@@ -54,6 +58,8 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
   const [status, setStatus] = useState<'Ativo' | 'Inativo'>('Ativo');
   const [permissions, setPermissions] = useState<UserPermissions>({});
   const [isSaving, setIsSaving] = useState(false);
+  const [selectedTemplateUserId, setSelectedTemplateUserId] = useState<string>('');
+  const [activeCategoryTab, setActiveCategoryTab] = useState<string>('TODOS');
 
   const getInitialPermissionsForRole = (r: UserRole): UserPermissions => {
     const defaults: UserPermissions = {};
@@ -193,6 +199,67 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
 
   const handleDeselectAllModules = () => {
     setPermissions({});
+  };
+
+  // Lista de outros usuários disponíveis como modelo
+  const modelUsers = useMemo(() => {
+    return allUsers.filter(u => !user || u.id !== user.id);
+  }, [allUsers, user]);
+
+  const handleApplyTemplateUser = (templateUserId: string) => {
+    setSelectedTemplateUserId(templateUserId);
+    if (!templateUserId) return;
+    const target = allUsers.find(u => u.id === templateUserId);
+    if (target && target.permissions) {
+      // Clona perfeitamente as permissões do usuário modelo
+      const cloned: UserPermissions = JSON.parse(JSON.stringify(target.permissions));
+      setPermissions(cloned);
+    }
+  };
+
+  // Categorização inteligente dos módulos sem o caractere '&'
+  const MODULE_CATEGORIES: { id: string; label: string }[] = [
+    { id: 'TODOS', label: 'Todos os Módulos' },
+    { id: 'Almoxarifado', label: 'Almoxarifado' },
+    { id: 'Operações', label: 'Operações e Rebenefício' },
+    { id: 'Gestão', label: 'Gestão e Pessoal' },
+    { id: 'Manutenção', label: 'Manutenção e Qualidade' }
+  ];
+
+  const getModuleSection = (mod: typeof SYSTEM_MODULES[0]): string => {
+    if (mod.id.startsWith('almoxarifado')) return 'Almoxarifado';
+    if (mod.category === 'Gestão') return 'Gestão';
+    if (mod.category === 'Operações') return 'Operações';
+    return 'Manutenção';
+  };
+
+  const displayedModules = useMemo(() => {
+    if (activeCategoryTab === 'TODOS') return SYSTEM_MODULES;
+    return SYSTEM_MODULES.filter(m => getModuleSection(m) === activeCategoryTab);
+  }, [activeCategoryTab]);
+
+  const handleSelectTabModules = () => {
+    setPermissions(prev => {
+      const next = { ...prev };
+      displayedModules.forEach(m => {
+        const actions: PermissionAction[] = ['view'];
+        if (m.id === 'horas_extras') {
+          actions.push('validate');
+        }
+        next[m.id] = actions;
+      });
+      return next;
+    });
+  };
+
+  const handleDeselectTabModules = () => {
+    setPermissions(prev => {
+      const next = { ...prev };
+      displayedModules.forEach(m => {
+        delete next[m.id];
+      });
+      return next;
+    });
   };
 
   const handleResetToRoleDefaults = () => {
@@ -368,6 +435,47 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
 
           {/* Controle de Acesso por Módulo */}
           <div className="pt-4 border-t border-slate-800 space-y-4">
+            {/* Linha de Clonagem de Usuário Modelo (Operador Modelo) */}
+            <div className="bg-gradient-to-r from-amber-500/10 via-slate-900 to-slate-950 p-4 rounded-xl border border-amber-500/30 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-amber-400 text-slate-950 font-black shrink-0 shadow-md">
+                  <UserCheck size={18} />
+                </div>
+                <div>
+                  <h4 className="text-xs font-black text-white uppercase tracking-wider flex items-center gap-2">
+                    Copiar Permissões de um Usuário Modelo
+                  </h4>
+                  <p className="text-[11px] text-slate-400">
+                    Selecione um colaborador já configurado para clonar os mesmos módulos e acessos liberados.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <select
+                  value={selectedTemplateUserId}
+                  onChange={(e) => handleApplyTemplateUser(e.target.value)}
+                  className="px-3 py-2 text-xs font-bold rounded-xl bg-slate-950 border border-amber-500/40 text-amber-300 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer min-w-[220px]"
+                >
+                  <option value="">-- Selecionar Usuário Modelo --</option>
+                  {modelUsers.map((m) => {
+                    const count = Object.keys(m.permissions || {}).filter(k => (m.permissions?.[k] || []).length > 0).length;
+                    return (
+                      <option key={m.id} value={m.id} className="bg-slate-900 text-white">
+                        {m.username || m.email} ({count} módulos)
+                      </option>
+                    );
+                  })}
+                </select>
+                {selectedTemplateUserId && (
+                  <span className="text-[11px] font-bold text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-lg border border-emerald-500/30">
+                    Copiado!
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Cabeçalho de Status e Ações Globais */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-950/60 p-3.5 rounded-xl border border-slate-800">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0">
@@ -413,9 +521,58 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
               </div>
             </div>
 
-            {/* Grid de Módulos */}
+            {/* Abas de Categorias dos Módulos (Sem o caractere '&') */}
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-800 pb-2">
+              {MODULE_CATEGORIES.map((cat) => {
+                const isActive = activeCategoryTab === cat.id;
+                const catCount = cat.id === 'TODOS'
+                  ? SYSTEM_MODULES.length
+                  : SYSTEM_MODULES.filter(m => getModuleSection(m) === cat.id).length;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setActiveCategoryTab(cat.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                      isActive
+                        ? 'bg-amber-400 text-slate-950 shadow-md font-black'
+                        : 'bg-slate-950/60 text-slate-400 hover:text-white hover:bg-slate-800 border border-slate-800'
+                    }`}
+                  >
+                    <span>{cat.label}</span>
+                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                      isActive ? 'bg-slate-950/20 text-slate-950' : 'bg-slate-800 text-slate-400'
+                    }`}>
+                      {catCount}
+                    </span>
+                  </button>
+                );
+              })}
+
+              {activeCategoryTab !== 'TODOS' && (
+                <div className="ml-auto flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSelectTabModules}
+                    className="text-[10px] font-bold text-amber-400 hover:underline cursor-pointer"
+                  >
+                    Marcar Esta Aba
+                  </button>
+                  <span className="text-slate-600">|</span>
+                  <button
+                    type="button"
+                    onClick={handleDeselectTabModules}
+                    className="text-[10px] font-bold text-slate-400 hover:underline cursor-pointer"
+                  >
+                    Desmarcar Esta Aba
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Grid de Módulos (Filtrado por Aba Selecionada) */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {SYSTEM_MODULES.map((mod) => {
+              {displayedModules.map((mod) => {
                 const modulePerms = permissions[mod.id] || [];
                 const moduleActions = getModuleActions(mod.id);
                 const allSelected = moduleActions.every((a) => modulePerms.includes(a.id));
@@ -545,7 +702,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
               ) : (
                 <>
                   <Save size={15} />
-                  <span>Salvar Dados & Permissões</span>
+                  <span>Salvar Dados e Permissões</span>
                 </>
               )}
             </button>
