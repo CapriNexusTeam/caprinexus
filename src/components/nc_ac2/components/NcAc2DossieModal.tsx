@@ -422,7 +422,9 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                       <th className="py-2.5 px-3">O quê (What)</th>
                       <th className="py-2.5 px-3">Por quê (Why)</th>
                       <th className="py-2.5 px-3">Quem (Who)</th>
+                      <th className="py-2.5 px-3">Onde (Where)</th>
                       <th className="py-2.5 px-3">Prazo (When)</th>
+                      <th className="py-2.5 px-3">Evidência / Conclusão</th>
                       <th className="py-2.5 px-3 text-center">Status</th>
                     </tr>
                   </thead>
@@ -432,14 +434,37 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                         <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-white max-w-[200px]">
                           {item.what}
                         </td>
-                        <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 max-w-[200px]">
-                          {item.why}
+                        <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 max-w-[180px]">
+                          <div>{item.why}</div>
+                          {item.causaOrigemTexto && (
+                            <div className="text-[10px] text-purple-600 dark:text-purple-400 font-semibold mt-0.5">
+                              Causa vinculada: {item.causaOrigemTexto}
+                            </div>
+                          )}
                         </td>
-                        <td className="py-2.5 px-3 whitespace-nowrap font-medium">
+                        <td className="py-2.5 px-3 whitespace-nowrap font-medium text-slate-800 dark:text-slate-200">
                           {item.who}
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 text-[11px]">
+                          {item.where || '-'}
                         </td>
                         <td className="py-2.5 px-3 whitespace-nowrap font-mono text-[11px]">
                           {item.whenDeadline ? item.whenDeadline.split('-').reverse().join('/') : '-'}
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-700 dark:text-slate-300 max-w-[200px] text-[11px]">
+                          {item.evidenciaConclusao ? (
+                            isValidEvidenceUrl(item.evidenciaConclusao) ? (
+                              <a href={formatEvidenceUrl(item.evidenciaConclusao)} target="_blank" rel="noopener noreferrer" className="text-emerald-600 font-bold hover:underline">
+                                Ver Evidência 🔗
+                              </a>
+                            ) : (
+                              <span>{item.evidenciaConclusao}</span>
+                            )
+                          ) : item.dispensaEvidencia ? (
+                            <span className="text-amber-600 dark:text-amber-400 italic">Dispensada: {item.justificativaDispensa}</span>
+                          ) : (
+                            <span className="text-slate-400 italic">-</span>
+                          )}
                         </td>
                         <td className="py-2.5 px-3 text-center whitespace-nowrap">
                           <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${

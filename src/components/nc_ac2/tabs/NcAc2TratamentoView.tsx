@@ -127,9 +127,21 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     if (statusAtual === 'ENCERRADA') {
       return { etapa: 5, passo: 'NC Concluída e Encerrada', labelEtapa: 'Encerramento' };
     }
+    
+    // F04: Ineficácia comprovada prevalece e conduz à revisão/re-investigação do tratamento
+    if (record.eficacia?.status === 'Ineficaz') {
+      return { etapa: 2, passo: 'Revisar Investigação e Definir Novas Ações (Tratamento Ineficaz)', labelEtapa: 'Revisão da Investigação' };
+    }
+
+    // F02: Se houver pendência de reavaliação por alteração posterior no tratamento
+    if (record.eficacia?.reavaliacaoNecessaria) {
+      return { etapa: 4, passo: 'Reavaliar Eficácia (Tratamento foi alterado)', labelEtapa: 'Reavaliação de Eficácia' };
+    }
+
     if (record.eficacia?.status === 'Eficaz') {
       return { etapa: 5, passo: 'Concluir e Encerrar a NC', labelEtapa: 'Encerramento' };
     }
+
     const totalAcoes = record.planos5W2H?.length || 0;
     const acoesConcluidas = record.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
 
@@ -345,6 +357,32 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       cincoPorques: updatedCincoPorques
     };
 
+    const causaAnterior = causaRaizDefinida || record.cincoPorques?.causaRaizFinal || record.ishikawa?.causaRaizConclusiva;
+    const causaMudou = Boolean(causaAnterior && causaAnterior.trim() !== causaConfirmada.trim());
+
+    // F02 / F05: Se a causa raiz for alterada e já existia parecer conclusivo de eficácia,
+    // preservar o parecer antigo no histórico e exigir nova avaliação formal
+    let updatedEficacia = record.eficacia;
+    if (causaMudou && record.eficacia && record.eficacia.status && record.eficacia.status !== 'Pendente') {
+      const historicoAtual = record.eficacia.historicoPareceres || [];
+      const entradaHistorico = {
+        data: record.eficacia.dataValidacao || hojeStr,
+        responsavel: record.eficacia.responsavel || currentUserName,
+        status: record.eficacia.status,
+        parecer: record.eficacia.parecer,
+        evidencias: record.eficacia.evidencias,
+        motivoInvalidacao: `Causa raiz alterada de "${causaAnterior}" para "${causaConfirmada.trim()}"`
+      };
+
+      updatedEficacia = {
+        ...record.eficacia,
+        status: 'Pendente',
+        reavaliacaoNecessaria: true,
+        motivoReavaliacao: `A causa raiz foi revisada de "${causaAnterior}" para "${causaConfirmada.trim()}". As contramedidas e a eficácia técnica devem ser reavaliadas.`,
+        historicoPareceres: [entradaHistorico, ...historicoAtual]
+      };
+    }
+
     const novoStatus: NcAc2Status = record.status === 'ABERTA' || record.status === 'EM INVESTIGAÇÃO' ? 'EM PLANO DE AÇÃO' : (record.status || 'EM PLANO DE AÇÃO');
 
     const updated: NcAc2Record = {
@@ -352,6 +390,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       status: novoStatus,
       ishikawa: updatedIshikawa,
       cincoPorques: updatedCincoPorques,
+      eficacia: updatedEficacia,
       atualizadoEm: new Date().toISOString(),
       atualizadoPor: currentUserName
     };
@@ -360,12 +399,14 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     onSaveRecord(updated);
     addNcAc2Log(
       'Causa Raiz Definida',
-      `Causa raiz confirmada na NC ${record.numRegistro}`,
-      `Causa Raiz: "${causaConfirmada.trim()}". Conduzida por ${currentUserName}.`,
+      `Causa raiz ${causaMudou ? 'revisada' : 'confirmada'} na NC ${record.numRegistro}`,
+      `Causa Raiz: "${causaConfirmada.trim()}". Conduzida por ${currentUserName}.${causaMudou ? ' Eficácia anterior arquivada no histórico para nova avaliação.' : ''}`,
       currentUserName,
       record.id
     );
-    showMsg('Causa Raiz confirmada com sucesso! Ela foi integrada ao Plano de Ação.');
+    showMsg(causaMudou 
+      ? 'Causa Raiz revisada! O parecer de eficácia anterior foi arquivado e uma nova avaliação é requerida.' 
+      : 'Causa Raiz confirmada com sucesso! Ela foi integrada ao Plano de Ação.');
     setEtapaVisualizacao(3);
   };
 
@@ -433,7 +474,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   };
 
   // ---------------------------------------------------------------------------
-  // 5W2H - CRIAR AÇÃO INTEGRADA
+  // 5W2H - CRIAR AÇÃO INTEGRADA (F05: Vínculo explícito de causa / F02: Reavaliação se houver parecer prévio)
   // ---------------------------------------------------------------------------
   const handleCriarAcao5W2H = () => {
     if (!acaoWhat.trim()) {
@@ -456,16 +497,39 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       how: acaoHow.trim() || 'Executar conforme orientação técnica e procedimento operacional.',
       howMuch: typeof acaoHowMuch === 'number' ? acaoHowMuch : 0,
       priority: acaoPriority,
-      status: 'Em Andamento'
+      status: 'A Fazer' as Plano5W2HStatus, // F07: Nasce como 'A Fazer'
+      causaOrigemTexto: causaRaizDefinida || record.cincoPorques?.causaRaizFinal || record.ishikawa?.causaRaizConclusiva || 'Não especificada'
     };
 
     const listaAcoes = [...(record.planos5W2H || []), novaAcao];
     const novoStatus: NcAc2Status = 'EM EXECUÇÃO';
 
+    // F02: Se já havia eficácia avaliada, uma nova ação adicionada exige nova avaliação formal
+    let updatedEficacia = record.eficacia;
+    if (record.eficacia && record.eficacia.status && record.eficacia.status !== 'Pendente') {
+      const historicoAtual = record.eficacia.historicoPareceres || [];
+      const entradaHistorico = {
+        data: record.eficacia.dataValidacao || hojeStr,
+        responsavel: record.eficacia.responsavel || currentUserName,
+        status: record.eficacia.status,
+        parecer: record.eficacia.parecer,
+        evidencias: record.eficacia.evidencias,
+        motivoInvalidacao: `Nova ação corretiva adicionada após parecer anterior: "${novaAcao.what}"`
+      };
+      updatedEficacia = {
+        ...record.eficacia,
+        status: 'Pendente',
+        reavaliacaoNecessaria: true,
+        motivoReavaliacao: `Uma nova ação ("${novaAcao.what}") foi inserida no plano. É necessária nova verificação de eficácia após sua conclusão.`,
+        historicoPareceres: [entradaHistorico, ...historicoAtual]
+      };
+    }
+
     const updated: NcAc2Record = {
       ...record,
       planos5W2H: listaAcoes,
       status: novoStatus,
+      eficacia: updatedEficacia,
       atualizadoEm: new Date().toISOString(),
       atualizadoPor: currentUserName
     };
@@ -474,7 +538,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     addNcAc2Log(
       'Ação Criada',
       `Nova ação 5W2H vinculada à NC ${record.numRegistro}`,
-      `O quê: "${novaAcao.what}". Responsável: ${novaAcao.who}. Prazo: ${formatLocalDateBr(novaAcao.whenDeadline)}`,
+      `O quê: "${novaAcao.what}". Responsável: ${novaAcao.who}. Prazo: ${formatLocalDateBr(novaAcao.whenDeadline)}. Causa vinculada: "${novaAcao.causaOrigemTexto}".`,
       currentUserName,
       record.id
     );
@@ -483,19 +547,31 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     setAcaoWhat('');
     setAcaoHow('');
     setAcaoWhenDeadline('');
-    showMsg('Ação 5W2H criada e integrada à ocorrência.');
+    showMsg('Ação 5W2H criada com sucesso e vinculada à causa raiz.');
   };
 
-  // Concluir ação com evidência
-  const handleConcluirAcao = (acaoId: string) => {
+  // Concluir ação com evidência estrita (F03)
+  const handleConcluirAcao = (acaoId: string, dispensaFormal?: boolean, justificativaDispensaTexto?: string) => {
+    // F03: Validação estrita — proíbe campos vazios ou somente espaços quando a evidência for exigida
+    if (!dispensaFormal && !evidenciaConclusaoAcao.trim()) {
+      showMsg('Bloqueio: A evidência de conclusão é obrigatória e não pode conter apenas espaços.', 'erro');
+      return;
+    }
+    if (dispensaFormal && !justificativaDispensaTexto?.trim()) {
+      showMsg('Bloqueio: Para dispensa de evidência, informe a justificativa formal.', 'erro');
+      return;
+    }
+
     const listaAcoes = (record.planos5W2H || []).map(a => {
       if (a.id === acaoId) {
         return {
           ...a,
           status: 'Concluído' as Plano5W2HStatus,
           concluidoEm: hojeStr,
-          evidenciaConclusao: evidenciaConclusaoAcao.trim(),
-          justificativaConclusao: obsConclusaoAcao.trim() || 'Ação executada com sucesso.'
+          evidenciaConclusao: dispensaFormal ? undefined : evidenciaConclusaoAcao.trim(),
+          justificativaConclusao: obsConclusaoAcao.trim() || (dispensaFormal ? justificativaDispensaTexto?.trim() : 'Ação executada com sucesso.'),
+          dispensaEvidencia: dispensaFormal,
+          justificativaDispensa: dispensaFormal ? justificativaDispensaTexto?.trim() : undefined
         };
       }
       return a;
@@ -516,7 +592,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     addNcAc2Log(
       'Ação Concluída',
       `Ação concluída na NC ${record.numRegistro}`,
-      `Evidência: "${evidenciaConclusaoAcao.trim()}". Todas concluídas: ${todasConcluidas ? 'Sim' : 'Não'}.`,
+      `Evidência: "${dispensaFormal ? `Dispensada: ${justificativaDispensaTexto}` : evidenciaConclusaoAcao.trim()}". Todas concluídas: ${todasConcluidas ? 'Sim' : 'Não'}.`,
       currentUserName,
       record.id
     );
@@ -524,10 +600,23 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     setAcaoConcluindoId(null);
     setEvidenciaConclusaoAcao('');
     setObsConclusaoAcao('');
-    showMsg('Ação marcada como Concluída.');
+    showMsg('Ação marcada como Concluída com evidência auditada.');
   };
 
+  // Exclusão de ação com confirmação acessível, bloqueio em NC encerrada e auditoria (F06)
   const handleExcluirAcao = (acaoId: string) => {
+    if (statusAtual === 'ENCERRADA') {
+      showMsg('Bloqueio SGQ: Não é permitido remover ações de uma Não Conformidade já encerrada.', 'erro');
+      return;
+    }
+
+    const acaoParaExcluir = (record.planos5W2H || []).find(a => a.id === acaoId);
+    if (!acaoParaExcluir) return;
+
+    if (!window.confirm(`Confirmação de Exclusão (F06):\n\nDeseja realmente excluir a ação "${acaoParaExcluir.what}"?\nEsta ação será registrada formalmente no log de auditoria.`)) {
+      return;
+    }
+
     const listaAcoes = (record.planos5W2H || []).filter(a => a.id !== acaoId);
     const updated: NcAc2Record = {
       ...record,
@@ -535,14 +624,42 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       atualizadoEm: new Date().toISOString(),
       atualizadoPor: currentUserName
     };
+
     onSaveRecord(updated);
-    showMsg('Ação removida.');
+    addNcAc2Log(
+      'Exclusão de Ação 5W2H',
+      `Ação removida da NC ${record.numRegistro}`,
+      `Ação excluída: "${acaoParaExcluir.what}". Responsável anterior: ${acaoParaExcluir.who}. Prazo: ${acaoParaExcluir.whenDeadline}. Autor da exclusão: ${currentUserName}.`,
+      currentUserName,
+      record.id
+    );
+    showMsg(`Ação "${acaoParaExcluir.what}" removida com registro de auditoria.`);
   };
 
   // ---------------------------------------------------------------------------
   // ETAPA 4 - VERIFICAÇÃO DE EFICÁCIA
   // ---------------------------------------------------------------------------
   const handleSalvarEficacia = () => {
+    // F02: Bloqueio estrito de eficácia prematura
+    const totalAcoes = record.planos5W2H?.length || 0;
+    const acoesNaoConcluidas = (record.planos5W2H || []).filter(p => p.status !== 'Concluído');
+    const acoesAtrasadas = (record.planos5W2H || []).filter(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < hojeStr);
+
+    if (totalAcoes === 0 && nivelAtual !== 'SIMPLES') {
+      showMsg('Bloqueio (F02): É necessário cadastrar ao menos uma ação no plano 5W2H antes de avaliar a eficácia.', 'erro');
+      return;
+    }
+
+    if (acoesNaoConcluidas.length > 0) {
+      showMsg(`Bloqueio (F02): A eficácia só pode ser atestada após a conclusão integral de todas as ações (${acoesNaoConcluidas.length} ação(ões) pendente(s)).`, 'erro');
+      return;
+    }
+
+    if (acoesAtrasadas.length > 0) {
+      showMsg(`Bloqueio (F02): Existem ${acoesAtrasadas.length} ação(ões) com prazo vencido pendentes de tratamento.`, 'erro');
+      return;
+    }
+
     const statusEficacia: NcAc2EficaciaStatus = 
       eficaciaRespSimNao === 'Sim' && problemaVoltou === 'Não' 
         ? 'Eficaz' 
@@ -556,14 +673,15 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       responsavel: currentUserName,
       parecer: eficaciaParecer.trim() || `Avaliação de eficácia: Ação ${statusEficacia.toLowerCase()}.`,
       evidencias: eficaciaEvidencia.trim(),
-      problemaVoltouOcorrer: problemaVoltou === 'Sim'
+      problemaVoltouOcorrer: problemaVoltou === 'Sim',
+      reavaliacaoNecessaria: false
     };
 
     let novoStatusNc: NcAc2Status = record.status || 'AGUARDANDO EFICÁCIA';
     if (statusEficacia === 'Eficaz') {
       novoStatusNc = 'AGUARDANDO EFICÁCIA'; // Pronto para encerramento
     } else if (statusEficacia === 'Ineficaz') {
-      novoStatusNc = 'EM INVESTIGAÇÃO'; // Retorna ao tratamento
+      novoStatusNc = 'EM INVESTIGAÇÃO'; // Retorna imediatamente ao tratamento/investigação
     }
 
     const updated: NcAc2Record = {
@@ -1499,8 +1617,9 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                       <div className="flex items-center space-x-2 shrink-0">
                         {!isConcluida ? (
                           <button
+                            type="button"
                             onClick={() => setAcaoConcluindoId(acao.id)}
-                            className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center space-x-1"
+                            className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center space-x-1 cursor-pointer"
                           >
                             <Check className="w-3.5 h-3.5" />
                             <span>Concluir Ação</span>
@@ -1511,40 +1630,80 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                           </span>
                         )}
                         <button
+                          type="button"
                           onClick={() => handleExcluirAcao(acao.id)}
-                          className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700"
+                          aria-label={`Excluir ação ${acao.what}`}
+                          title={`Excluir ação "${acao.what}" (auditoria obrigatória)`}
+                          className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </div>
 
-                    {/* Formulário inline para conclusão com evidência */}
+                    {/* Formulário inline para conclusão com evidência estrita ou dispensa com justificativa (F03) */}
                     {acaoConcluindoId === acao.id && (
-                      <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-700 space-y-2 bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg animate-fade-in">
-                        <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                          Evidência de Conclusão da Ação (Link de foto, documento ou descrição detalhada) *
-                        </label>
-                        <input
-                          type="text"
-                          value={evidenciaConclusaoAcao}
-                          onChange={(e) => setEvidenciaConclusaoAcao(e.target.value)}
-                          placeholder="Ex: Foto do sensor limpo e checklist assinado: https://..."
-                          className="w-full p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
-                        />
-                        <div className="flex justify-end space-x-2">
+                      <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-700 space-y-3 bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg animate-fade-in">
+                        <div>
+                          <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                            Evidência de Conclusão da Ação (Link ou descrição textual válida) *
+                          </label>
+                          <input
+                            type="text"
+                            value={evidenciaConclusaoAcao}
+                            onChange={(e) => setEvidenciaConclusaoAcao(e.target.value)}
+                            placeholder="Ex: Checklist assinado ou URL: https://drive..."
+                            className="w-full p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1">
+                            Observações / Detalhes Adicionais da Execução
+                          </label>
+                          <input
+                            type="text"
+                            value={obsConclusaoAcao}
+                            onChange={(e) => setObsConclusaoAcao(e.target.value)}
+                            placeholder="Ex: Ação executada pela equipe técnica de turno"
+                            className="w-full p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200 dark:border-slate-800">
                           <button
-                            onClick={() => setAcaoConcluindoId(null)}
-                            className="px-3 py-1 text-xs text-slate-500"
+                            type="button"
+                            onClick={() => {
+                              const just = window.prompt('Informe a justificativa formal para a dispensa da evidência da ação:');
+                              if (just && just.trim()) {
+                                handleConcluirAcao(acao.id, true, just.trim());
+                              }
+                            }}
+                            className="text-xs text-amber-600 dark:text-amber-400 hover:underline font-semibold"
                           >
-                            Cancelar
+                            Solicitar dispensa formal da evidência com justificativa
                           </button>
-                          <button
-                            onClick={() => handleConcluirAcao(acao.id)}
-                            className="px-3 py-1 rounded-lg text-xs font-bold bg-emerald-600 text-white"
-                          >
-                            Confirmar Conclusão
-                          </button>
+
+                          <div className="flex space-x-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAcaoConcluindoId(null);
+                                setEvidenciaConclusaoAcao('');
+                                setObsConclusaoAcao('');
+                              }}
+                              className="px-3 py-1 text-xs text-slate-500 hover:text-slate-700"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleConcluirAcao(acao.id)}
+                              className="px-3 py-1 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                            >
+                              Confirmar Conclusão
+                            </button>
+                          </div>
                         </div>
                       </div>
                     )}

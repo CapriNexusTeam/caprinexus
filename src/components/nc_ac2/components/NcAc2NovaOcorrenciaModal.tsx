@@ -525,12 +525,12 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 onClick={() => {
                   handleCloseModal();
                   if (onNavigateAfterSave) {
-                    onNavigateAfterSave('analises', registroSucesso.id);
+                    onNavigateAfterSave(gravidade === 'Baixa' ? 'lista_mestre' : 'analises', registroSucesso.id);
                   }
                 }}
                 className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-emerald-600/20 transition cursor-pointer"
               >
-                <span>Iniciar Análise 6M</span>
+                <span>{gravidade === 'Baixa' ? 'Ir para Tratamento Direto' : 'Iniciar Análise 6M'}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -594,16 +594,25 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400"
                 />
                 {ocorrenciasSemelhantes.length > 0 && (
-                  <div className="mt-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2 text-[11px] animate-fade-in">
-                    <div className="flex items-center gap-1.5 font-medium">
-                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                      <span>
-                        Existem <strong>{ocorrenciasSemelhantes.length}</strong> ocorrência(s) semelhante(s) registrada(s) anteriormente.
+                  <div className="mt-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-[11px] space-y-2 animate-fade-in">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 font-bold">
+                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                        <span>Reincidência detectada ({ocorrenciasSemelhantes.length} ocorrência(s) encontrada(s)):</span>
+                      </div>
+                      <span className="text-[10px] text-amber-700 dark:text-amber-300 font-bold bg-amber-200/50 dark:bg-amber-900/50 px-2 py-0.5 rounded">
+                        SGQ Atenção
                       </span>
                     </div>
-                    <span className="text-[10px] text-amber-700 dark:text-amber-300 font-bold">
-                      Reincidência detectada
-                    </span>
+
+                    <div className="space-y-1 max-h-24 overflow-y-auto pl-1 border-l-2 border-amber-300 dark:border-amber-700">
+                      {ocorrenciasSemelhantes.slice(0, 3).map((sem, idx) => (
+                        <div key={idx} className="text-[10px]">
+                          <strong className="font-mono text-emerald-700 dark:text-emerald-400">{sem.numRegistro}</strong>: {sem.titulo || sem.descricaoDesvio}
+                          <span className="text-slate-500 block">Critério: Mesmo setor ({sem.departamento}){sem.equipamentoTag ? ` • Equipamento: ${sem.equipamentoTag}` : ''}</span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>

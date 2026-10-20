@@ -367,6 +367,33 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
       }
     }
 
+    // F03: Se a ação está sendo marcada como concluída, exige evidência válida (não vazia) ou dispensa formal
+    if (formStatus === 'Concluído' && !formEvidenciaConclusao.trim() && !formJustificativaConclusao.trim()) {
+      alert('Bloqueio (F03): A conclusão de uma ação exige o preenchimento de evidência válida ou justificativa formal.');
+      return;
+    }
+
+    // F02: Se uma nova ação está sendo inserida e já havia eficácia avaliada, invalidar para reavaliação
+    let updatedEficacia = activeRecord.eficacia;
+    if (!editingActionId && activeRecord.eficacia && activeRecord.eficacia.status && activeRecord.eficacia.status !== 'Pendente') {
+      const historicoAtual = activeRecord.eficacia.historicoPareceres || [];
+      const entradaHistorico = {
+        data: activeRecord.eficacia.dataValidacao || hojeStr,
+        responsavel: activeRecord.eficacia.responsavel || currentUserName,
+        status: activeRecord.eficacia.status,
+        parecer: activeRecord.eficacia.parecer,
+        evidencias: activeRecord.eficacia.evidencias,
+        motivoInvalidacao: `Nova ação inserida no 5W2H após parecer: "${formWhat}"`
+      };
+      updatedEficacia = {
+        ...activeRecord.eficacia,
+        status: 'Pendente',
+        reavaliacaoNecessaria: true,
+        motivoReavaliacao: `Nova ação corretiva ("${formWhat}") incluída. Eficácia técnica deve ser reavaliada após conclusão.`,
+        historicoPareceres: [entradaHistorico, ...historicoAtual]
+      };
+    }
+
     // Registra evidência por etapa
     const evidenciasAtuais = activeRecord.evidencias || [];
     const novasEvidencias = [...evidenciasAtuais];
@@ -386,6 +413,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
       planos5W2H: atualizados,
       status: novoStatus,
       workflowStage: novoStage,
+      eficacia: updatedEficacia,
       evidencias: novasEvidencias,
       atualizadoEm: new Date().toISOString(),
       atualizadoPor: currentUserName
@@ -404,7 +432,17 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
   };
 
   const handleDeleteAction = (actionId: string, parentRecord: NcAc2Record) => {
-    if (!confirm('Deseja realmente remover esta ação 5W2H?')) return;
+    // F06 / F01: Bloqueio estrito de exclusão em NC encerrada
+    if (parentRecord.status === 'ENCERRADA' || parentRecord.workflowStage === 'encerrada') {
+      alert('Bloqueio SGQ (F01 / F06): Não é permitido excluir ações de uma Não Conformidade já encerrada.');
+      return;
+    }
+
+    const acaoRemovida = (parentRecord.planos5W2H || []).find(a => a.id === actionId);
+
+    if (!confirm(`Confirmação de Exclusão (F06):\n\nDeseja realmente remover a ação "${acaoRemovida?.what || actionId}"?\nO evento será registrado formalmente no log de auditoria.`)) {
+      return;
+    }
 
     const atualizados = (parentRecord.planos5W2H || []).filter(a => a.id !== actionId);
     let novoStatus = parentRecord.status;

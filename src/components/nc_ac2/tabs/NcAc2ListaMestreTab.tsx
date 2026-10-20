@@ -830,14 +830,39 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         </td>
 
                         <td className="py-3 px-4 text-center">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            rec.eficacia?.status === 'Eficaz' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300' :
-                            rec.eficacia?.status === 'Ineficaz' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300' :
-                            rec.eficacia?.status === 'Em Análise' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
-                            'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-                          }`}>
-                            {rec.eficacia?.status || 'Pendente'}
-                          </span>
+                          {(() => {
+                            const exig = getExigenciasCriticidade(rec.gravidade || 'Média');
+                            const isDispensada = !exig.requerEficaciaFormal && !rec.eficacia?.status;
+                            const isReavaliacao = rec.eficacia?.reavaliacaoNecessaria;
+
+                            if (isDispensada) {
+                              return (
+                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-300 dark:border-slate-700" title="Eficácia formal dispensada pelo SGQ para esta criticidade">
+                                  Dispensada
+                                </span>
+                              );
+                            }
+
+                            if (isReavaliacao) {
+                              return (
+                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 animate-pulse" title={rec.eficacia?.motivoReavaliacao || 'Reavaliação necessária'}>
+                                  Reavaliar
+                                </span>
+                              );
+                            }
+
+                            return (
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                rec.eficacia?.status === 'Eficaz' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300' :
+                                rec.eficacia?.status === 'Ineficaz' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300' :
+                                rec.eficacia?.status === 'Parcialmente Eficaz' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
+                                rec.eficacia?.status === 'Em Análise' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
+                                'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                              }`}>
+                                {rec.eficacia?.status || 'Pendente'}
+                              </span>
+                            );
+                          })()}
                         </td>
 
                         <td className="py-3 px-4 text-right whitespace-nowrap space-x-1">

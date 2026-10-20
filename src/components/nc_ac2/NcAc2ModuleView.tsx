@@ -164,16 +164,23 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     setRecords(prev => {
       const existing = prev.find(r => r.id === savedRecord.id);
       
-      // BLOQUEIO DE PERSISTÊNCIA (CRITÉRIO 2):
+      // BLOQUEIO DE PERSISTÊNCIA (F01 - CRÍTICO):
       // Impede alterações diretas silenciosas em ocorrências já ENCERRADAS a menos que seja
       // uma retificação auditada (aditivo no histórico) ou reabertura formal autorizada
-      if (existing && existing.status === 'ENCERRADA' && savedRecord.status === 'ENCERRADA' && !isAuthorizedOverride) {
+      const isRecordEncerrado = existing && (
+        existing.status === 'ENCERRADA' || 
+        existing.workflowStage === 'encerrada' || 
+        existing.statusGeral === 'Concluído'
+      );
+
+      if (isRecordEncerrado && !isAuthorizedOverride) {
+        // Se estiver tentando reabrir formalmente, o chamador passará isAuthorizedOverride = true
         const isOnlyAddingRetificacao = 
-          (savedRecord.retificacoesPosEncerramento?.length || 0) > (existing.retificacoesPosEncerramento?.length || 0);
+          (savedRecord.retificacoesPosEncerramento?.length || 0) > (existing?.retificacoesPosEncerramento?.length || 0);
 
         if (!isOnlyAddingRetificacao) {
-          console.warn(`[SGQ Proteção] Tentativa bloqueada de alteração não autorizada na NC encerrada ${savedRecord.numRegistro}`);
-          alert(`Bloqueio de Segurança SGQ:\nA ocorrência ${savedRecord.numRegistro} está encerrada e protegida contra alterações diretas.\nPara ajustes posteriores, utilize o fluxo de Aditivo de Retificação ou Reabertura Formal.`);
+          console.warn(`[SGQ Proteção F01] Tentativa bloqueada de alteração em NC encerrada: ${savedRecord.numRegistro}`);
+          alert(`⛔ Bloqueio de Segurança SGQ (F01):\nA ocorrência ${savedRecord.numRegistro} está encerrada e protegida contra alterações.\nPara registrar ajustes, utilize o fluxo formal de Aditivo de Retificação ou Reabertura Formal.`);
           return prev;
         }
       }

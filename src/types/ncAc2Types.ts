@@ -124,6 +124,10 @@ export interface NcAc2Plano5W2HItem {
   origemFmeaId?: string; // Vínculo se gerado a partir do FMEA
   evidenciaConclusao?: string;      // Evidência obrigatória de conclusão
   justificativaConclusao?: string;  // Justificativa quando concluída
+  causaOrigemTexto?: string;        // Causa raiz vigente no momento da criação da ação (F05)
+  causaOrigemVersao?: number;       // Versão ou timestamp da causa raiz originária (F05)
+  dispensaEvidencia?: boolean;      // Quando a dispensa formal da evidência foi concedida (F03)
+  justificativaDispensa?: string;   // Justificativa obrigatória para dispensa de evidência (F03)
 }
 
 // 4. EVIDÊNCIAS VINCULADAS POR ETAPA
@@ -168,6 +172,15 @@ export interface NcAc2RetificacaoItem {
 // 6. VALIDAÇÃO DE EFICÁCIA
 export type NcAc2EficaciaStatus = 'Pendente' | 'Em Análise' | 'Eficaz' | 'Parcialmente Eficaz' | 'Ineficaz';
 
+export interface NcAc2HistoricoParecer {
+  data: string;
+  responsavel: string;
+  status: NcAc2EficaciaStatus;
+  parecer?: string;
+  evidencias?: string;
+  motivoInvalidacao?: string;
+}
+
 export interface NcAc2EficaciaData {
   status: NcAc2EficaciaStatus;
   dataValidacao?: string;
@@ -175,6 +188,9 @@ export interface NcAc2EficaciaData {
   parecer?: string;
   evidencias?: string;
   problemaVoltouOcorrer?: boolean;
+  reavaliacaoNecessaria?: boolean;
+  motivoReavaliacao?: string;
+  historicoPareceres?: NcAc2HistoricoParecer[];
 }
 
 export type NcAc2Status = 

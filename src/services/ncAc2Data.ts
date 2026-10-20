@@ -622,11 +622,19 @@ export function validarEncerramentoNc(nc: NcAc2Record): NcAc2ValidacaoEncerramen
     bloqueios.push(`Existem ${planosNaoConcluidos.length} ação(ões) 5W2H pendente(s) de conclusão.`);
   }
 
-  if (planosSemEvidenciaOuJustificativa.length > 0) {
-    alertas.push(`${planosSemEvidenciaOuJustificativa.length} ação(ões) concluída(s) sem registro de evidência ou justificativa.`);
+  // F03: Ações concluídas exigem evidência textual/URL válida ou dispensa formal autorizada com justificativa
+  const planosComEvidenciaInvalida = (nc.planos5W2H || []).filter(
+    p => p.status === 'Concluído' && !p.evidenciaConclusao?.trim() && (!p.dispensaEvidencia || !p.justificativaDispensa?.trim())
+  );
+  if (planosComEvidenciaInvalida.length > 0) {
+    bloqueios.push(`${planosComEvidenciaInvalida.length} ação(ões) concluída(s) sem evidência válida de conclusão ou dispensa formal documentada.`);
   }
 
   // 4. Eficácia
+  if (nc.eficacia?.reavaliacaoNecessaria) {
+    bloqueios.push(`A eficácia requer nova avaliação formal: ${nc.eficacia.motivoReavaliacao || 'Houve alteração material no tratamento após o parecer anterior'}.`);
+  }
+
   if (exigencias.requerEficaciaFormal) {
     if (!nc.eficacia || nc.eficacia.status !== 'Eficaz') {
       bloqueios.push(`Verificação de eficácia pendente ou não aprovada (Status atual: "${nc.eficacia?.status || 'Pendente'}"). O encerramento exige parecer "Eficaz".`);
@@ -883,6 +891,72 @@ export function encontrarOcorrenciasSemelhantes(
 
     return false;
   });
+}
+
+export interface NcAc2OcorrenciaSemelhanteDetalhe {
+  registro: NcAc2Record;
+  motivo: string;
+}
+
+/**
+ * Identifica ocorrências semelhantes retornando o motivo específico de cada uma (F10).
+ */
+export function encontrarOcorrenciasSemelhantesComMotivo(
+  titulo: string,
+  departamento: string,
+  equipamentoId?: string,
+  currentId?: string,
+  records: NcAc2Record[] = [],
+  filtroSimulacao?: boolean
+): NcAc2OcorrenciaSemelhanteDetalhe[] {
+  if (!records || records.length === 0) return [];
+  const titLower = (titulo || '').toLowerCase().trim();
+
+  const stopWords = new Set([
+    'teste', 'testes', 'testando', 'simulacao', 'simulação', 'simulacoes', 'simulações',
+    'ncac', 'nc/ac', 'ocorrencia', 'ocorrência', 'desvio', 'falha', 'problema', 'defeito',
+    'para', 'com', 'sem', 'como', 'onde', 'quando', 'qual', 'quem', 'novo', 'nova'
+  ]);
+
+  const termos = titLower
+    .split(/[\s,.;:/?!()[\]{}'"]+/)
+    .filter(t => t.length > 3 && !stopWords.has(t));
+
+  const resultados: NcAc2OcorrenciaSemelhanteDetalhe[] = [];
+
+  for (const r of records) {
+    if (currentId && r.id === currentId) continue;
+    if (r.status === 'CANCELADA') continue;
+
+    // Se solicitado segregar, não mistura registros de teste/simulação com operacionais
+    if (filtroSimulacao !== undefined) {
+      const isSimul = Boolean(r.isTestRecord || r.isSimulacao);
+      if (isSimul !== filtroSimulacao) continue;
+    }
+
+    // Critério 1: Equipamento idêntico
+    if (equipamentoId && r.equipamentoId && r.equipamentoId === equipamentoId) {
+      resultados.push({
+        registro: r,
+        motivo: `Mesmo equipamento (${r.equipamentoTag || r.equipamentoNome || equipamentoId})`
+      });
+      continue;
+    }
+
+    // Critério 2: Mesmo setor e termos comuns no título
+    if (r.departamento === departamento && termos.length > 0) {
+      const rTitLower = (r.titulo || '').toLowerCase();
+      const termosEncontrados = termos.filter(t => rTitLower.includes(t));
+      if (termosEncontrados.length > 0) {
+        resultados.push({
+          registro: r,
+          motivo: `Mesmo setor (${departamento}) e termo(s) em comum: "${termosEncontrados.join(', ')}"`
+        });
+      }
+    }
+  }
+
+  return resultados;
 }
 
 
