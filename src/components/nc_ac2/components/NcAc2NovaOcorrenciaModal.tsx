@@ -46,7 +46,8 @@ import {
   loadStoredNcAc2Notificacoes,
   generateNextNcAc2NumRegistro,
   validateAndEnsureUniqueNcAc2NumRegistro,
-  loadStoredNcAc2Records
+  loadStoredNcAc2Records,
+  getLocalDateStr
 } from '../../../services/ncAc2Data';
 
 interface NcAc2NovaOcorrenciaModalProps {
@@ -75,7 +76,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   onNavigateAfterSave
 }) => {
   const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
-  const hojeStr = new Date().toISOString().split('T')[0];
+  const hojeStr = getLocalDateStr();
   const agoraStr = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
   // 1. Setores obtidos dinamicamente da aba Cadastros (sem listas fixas)
@@ -99,6 +100,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   const [tipo, setTipo] = useState<NcAc2Type>('NC');
   const [responsavelInicial, setResponsavelInicial] = useState(currentUserName);
   const [prazoInicial, setPrazoInicial] = useState('');
+  const [isSimulacao, setIsSimulacao] = useState(false);
 
   // 1.2 Lote e Quantidade separados
   const [lote, setLote] = useState('');
@@ -344,6 +346,8 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
           status: 'ABERTA',
           workflowStage: 'aberto',
           statusGeral: 'Aberto',
+          isTestRecord: isSimulacao,
+          isSimulacao: isSimulacao,
           criadoEm: nowIso,
           atualizadoEm: nowIso,
           criadoPor: currentUserName
@@ -680,6 +684,23 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-medium"
                   />
                 </div>
+              </div>
+
+              {/* Marcação Explícita de Teste / Simulação SGQ */}
+              <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex items-start gap-2.5">
+                <input
+                  id="chk-simulacao"
+                  type="checkbox"
+                  checked={isSimulacao}
+                  onChange={(e) => setIsSimulacao(e.target.checked)}
+                  className="mt-0.5 rounded border-amber-400 text-amber-600 focus:ring-amber-500 h-4 w-4 cursor-pointer"
+                />
+                <label htmlFor="chk-simulacao" className="text-xs text-amber-900 dark:text-amber-200 cursor-pointer select-none">
+                  <span className="font-bold block">Marcar expressamente como Registro de Teste / Simulação SGQ</span>
+                  <span className="text-[11px] text-amber-700 dark:text-amber-400">
+                    Ocorrências marcadas como simulação são excluídas dos indicadores operacionais por padrão (com filtro para consulta quando desejado), evitando distorções nos totais do SGQ.
+                  </span>
+                </label>
               </div>
 
               {/* Descrição Detalhada do Desvio */}

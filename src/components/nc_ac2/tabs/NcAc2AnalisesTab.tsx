@@ -1958,7 +1958,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                   </span>
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-3xl">
-                  <strong>Como funciona:</strong> O Diagrama de Ishikawa 6M faz o levantamento horizontal de <em>todas as causas potenciais</em>. A técnica dos 5 Porquês aprofunda verticalmente na causa selecionada até atingir a <strong>falha no processo ou sistema</strong> (Causa Raiz Sistêmica). Atacar apenas o sintoma faz o defeito reincidir; atacar a Causa Raiz apurada no 5º Porquê garante que o problema seja eliminado em definitivo.
+                  <strong>Como funciona:</strong> O Diagrama de Ishikawa 6M faz o levantamento horizontal de <em>causas potenciais</em>. A técnica dos 5 Porquês aprofunda verticalmente na causa selecionada para identificar <strong>vulnerabilidades no processo ou sistema</strong>. A ferramenta orienta a investigação, mas a causa raiz definitiva e a eliminação do problema exigem comprovação técnica e verificação prática de eficácia aprovadas pelo SGQ.
                 </p>
               </div>
             </div>
@@ -2298,7 +2298,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                     Homologação da Causa Raiz Sistêmica (5 Porquês)
                   </h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Esta causa raiz oficial elimina a reincidência do defeito e alimenta diretamente o "Por quê" (Why) do Plano 5W2H.
+                    Esta causa raiz homologada fundamenta o plano de ação e alimenta diretamente o "Por quê" (Why) das ações corretivas 5W2H para neutralizar a causa apurada.
                   </p>
                 </div>
               </div>

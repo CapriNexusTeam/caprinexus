@@ -39,7 +39,7 @@ import {
   Lock
 } from 'lucide-react';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
-import { getLocalDateStr } from '../../../services/ncAc2Data';
+import { getLocalDateStr, addNcAc2Log } from '../../../services/ncAc2Data';
 
 interface NcAc2VisaoGeralTabProps {
   records: NcAc2Record[];
@@ -360,13 +360,22 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
             <button
               type="button"
               onClick={() => {
+                const userNome = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor SGQ';
+                const agora = new Date().toISOString();
                 registrosSuspeitosNaoMarcados.forEach(rec => {
                   onSaveRecord({
                     ...rec,
                     isTestRecord: true,
                     isSimulacao: true,
-                    atualizadoEm: new Date().toISOString()
+                    atualizadoEm: agora
                   });
+                  addNcAc2Log(
+                    'Classificação de Simulação / Teste',
+                    `Ocorrência ${rec.numRegistro} categorizada como registro de teste`,
+                    'Ocorrência formalmente categorizada como registro de teste/simulação e excluída dos KPIs operacionais.',
+                    userNome,
+                    rec.id
+                  );
                 });
               }}
               className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shrink-0 self-end sm:self-auto cursor-pointer shadow-xs transition"

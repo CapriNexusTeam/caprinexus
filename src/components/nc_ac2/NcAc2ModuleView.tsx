@@ -72,10 +72,25 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   const [setores, setSetores] = useState<NcAc2Setor[]>(() => loadStoredNcAc2Setores());
 
   // Aba ativa: visao_geral | analises | plano_5w2h | lista_mestre | sugestoes | cadastros | log
-  const [activeTab, setActiveTab] = useState<NcAc2SubTab>('visao_geral');
+  const [activeTab, setActiveTab] = useState<NcAc2SubTab>(() => {
+    try {
+      const savedTab = sessionStorage.getItem('capri_ncac2_active_tab');
+      if (savedTab && ['visao_geral', 'analises', 'plano_5w2h', 'lista_mestre', 'sugestoes', 'cadastros', 'log'].includes(savedTab)) {
+        return savedTab as NcAc2SubTab;
+      }
+    } catch (_) {}
+    return 'visao_geral';
+  });
 
-  // NC selecionada no contexto
+  // NC selecionada no contexto: restaurar do sessionStorage se disponível
   const [activeRecordId, setActiveRecordId] = useState<string | null>(() => {
+    try {
+      const savedId = sessionStorage.getItem('capri_ncac2_active_record_id');
+      if (savedId) {
+        const initial = loadStoredNcAc2Records();
+        if (initial.some(r => r.id === savedId)) return savedId;
+      }
+    } catch (_) {}
     const initial = loadStoredNcAc2Records();
     return initial[0]?.id || null;
   });
@@ -129,6 +144,9 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   // Troca de aba com reset de scroll e fechamento de modais
   const handleTabChange = (tabId: string) => {
     setActiveTab(tabId as NcAc2SubTab);
+    try {
+      sessionStorage.setItem('capri_ncac2_active_tab', tabId);
+    } catch (_) {}
     setIsNovaOcorrenciaModalOpen(false);
     resetModuleScroll();
     refreshLogs();
@@ -182,6 +200,9 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     });
 
     setActiveRecordId(finalRecord.id);
+    try {
+      sessionStorage.setItem('capri_ncac2_active_record_id', finalRecord.id);
+    } catch (_) {}
     syncNcAc2ToFirestore(finalRecord);
     refreshLogs();
   };
@@ -192,7 +213,12 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       const updated = prev.filter(r => r.id !== id);
       saveStoredNcAc2Records(updated);
       if (activeRecordId === id) {
-        setActiveRecordId(updated[0]?.id || null);
+        const nextId = updated[0]?.id || null;
+        setActiveRecordId(nextId);
+        try {
+          if (nextId) sessionStorage.setItem('capri_ncac2_active_record_id', nextId);
+          else sessionStorage.removeItem('capri_ncac2_active_record_id');
+        } catch (_) {}
       }
       return updated;
     });
@@ -203,8 +229,14 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   // Selecionar NC e navegar para aba alvo
   const handleSelectRecord = (recordId: string, targetTab?: NcAc2SubTab) => {
     setActiveRecordId(recordId);
+    try {
+      sessionStorage.setItem('capri_ncac2_active_record_id', recordId);
+    } catch (_) {}
     if (targetTab) {
       setActiveTab(targetTab);
+      try {
+        sessionStorage.setItem('capri_ncac2_active_tab', targetTab);
+      } catch (_) {}
       resetModuleScroll();
     }
   };

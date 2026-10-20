@@ -1698,23 +1698,36 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                 <span className="font-bold text-slate-800 dark:text-slate-200 text-xs">
                   Aprovação Formal da Liderança / Gestão da Qualidade
                 </span>
-                {activeRecord.gravidade === 'Crítica' && (
+                {activeRecord.gravidade === 'Crítica' ? (
                   <span className="text-[10px] bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300 font-extrabold px-1.5 py-0.5 rounded uppercase">
                     Obrigatório (NC Crítica)
+                  </span>
+                ) : (
+                  <span className="text-[10px] bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 font-semibold px-1.5 py-0.5 rounded">
+                    Opcional / Não exigida (NC {activeRecord.gravidade || 'Média'})
                   </span>
                 )}
               </div>
               <div className="text-[11px] text-slate-500">
-                Aprovador: <strong>{activeRecord.aprovacao?.aprovador || currentUserName}</strong> • Status: 
-                <span className={`ml-1 font-bold ${
-                  (activeRecord.aprovacao?.status || aprovacaoStatus) === 'Aprovado' 
-                    ? 'text-emerald-600' 
-                    : (activeRecord.aprovacao?.status || aprovacaoStatus) === 'Rejeitado'
-                    ? 'text-rose-600'
-                    : 'text-amber-600'
-                }`}>
-                  {activeRecord.aprovacao?.status || aprovacaoStatus}
-                </span>
+                {(() => {
+                  const reqAprov = getExigenciasCriticidade(activeRecord.gravidade || 'Média').requerAprovacaoFormal;
+                  return (
+                    <>
+                      Aprovador: <strong>{activeRecord.aprovacao?.aprovador || (reqAprov ? currentUserName : 'Dispensada')}</strong> • Status: 
+                      <span className={`ml-1 font-bold ${
+                        (activeRecord.aprovacao?.status || aprovacaoStatus) === 'Aprovado' 
+                          ? 'text-emerald-600' 
+                          : (activeRecord.aprovacao?.status || aprovacaoStatus) === 'Rejeitado'
+                          ? 'text-rose-600'
+                          : !reqAprov && !activeRecord.aprovacao
+                          ? 'text-slate-500'
+                          : 'text-amber-600'
+                      }`}>
+                        {!reqAprov && !activeRecord.aprovacao ? 'Não exigida (SGQ)' : (activeRecord.aprovacao?.status || aprovacaoStatus)}
+                      </span>
+                    </>
+                  );
+                })()}
               </div>
             </div>
 
@@ -1808,7 +1821,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
 
                 {validacao.podeEncerrar && (
                   <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
-                    Causa raiz homologada, ações 5W2H concluídas sem atrasos, eficácia atestada e aprovações formalizadas. O botão de encerramento está liberado.
+                    Causa raiz homologada, ações 5W2H concluídas sem atrasos, eficácia atestada{getExigenciasCriticidade(activeRecord.gravidade || 'Média').requerAprovacaoFormal || activeRecord.aprovacao?.status === 'Aprovado' ? ' e aprovações formalizadas' : ' e aprovação de liderança não exigida pelo SGQ'}. O botão de encerramento está liberado.
                   </p>
                 )}
               </div>
@@ -2176,7 +2189,11 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                   <li>Causa raiz apurada e homologada.</li>
                   <li>100% das ações 5W2H concluídas com evidências.</li>
                   <li>Eficácia técnica atestada como "Eficaz".</li>
-                  <li>Aprovação da liderança e parecer registrados.</li>
+                  {getExigenciasCriticidade(activeRecord.gravidade || 'Média').requerAprovacaoFormal || activeRecord.aprovacao?.status === 'Aprovado' ? (
+                    <li>Aprovação da liderança e parecer registrados ({activeRecord.aprovacao?.aprovador || currentUserName}).</li>
+                  ) : (
+                    <li>Aprovação formal: Não exigida para criticidade {activeRecord.gravidade || 'Média'} (SGQ).</li>
+                  )}
                 </ul>
               </div>
 

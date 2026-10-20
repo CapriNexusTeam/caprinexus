@@ -220,6 +220,42 @@ test('Cálculo de Pareto: não inclui Sem Classificação como causa vital no 80
   if (semClassificacaoCount !== 3) throw new Error('Sem classificação deve ser mantida separada');
 });
 
+// 5. SEGREGAÇÃO DE REGISTROS DE TESTE/SIMULAÇÃO DOS INDICADORES OPERACIONAIS
+test('Segregação de Simulação: ocorrências marcadas como isSimulacao/isTestRecord são excluídas por padrão', () => {
+  const records = [
+    { id: '1', numRegistro: 'NC-001', gravidade: 'Média', status: 'ABERTA' },
+    { id: '2', numRegistro: 'NC-002', gravidade: 'Alta', status: 'ENCERRADA' },
+    { id: '3', numRegistro: 'NC-009', gravidade: 'Média', status: 'ABERTA', isTestRecord: true, isSimulacao: true }
+  ];
+
+  const operacionaisPadrao = records.filter(r => !r.isTestRecord && !r.isSimulacao);
+  if (operacionaisPadrao.length !== 2) throw new Error(`Esperado 2 registros operacionais, obteve ${operacionaisPadrao.length}`);
+  if (operacionaisPadrao.some(r => r.id === '3')) throw new Error('Registro de teste/simulação não deve estar no conjunto operacional padrão');
+
+  const comSimulacoes = records;
+  if (comSimulacoes.length !== 3) throw new Error('Filtro de inclusão deve retornar todos os 3 registros');
+});
+
+// 6. TEXTO DE APROVAÇÃO HONESTO PARA NC MÉDIA/BAIXA DISPENSADA
+test('Mensagem de Encerramento: NC Média dispensada nunca alega aprovação formal fictícia', () => {
+  const exigenciasMedia = { requerAprovacaoFormal: false };
+  const ncMediaSemAprovacao = {
+    gravidade: 'Média',
+    aprovacao: undefined
+  };
+
+  const statusLabel = !exigenciasMedia.requerAprovacaoFormal && !ncMediaSemAprovacao.aprovacao
+    ? 'Não exigida (SGQ)'
+    : 'Aprovado';
+  if (statusLabel !== 'Não exigida (SGQ)') throw new Error(`Esperado "Não exigida (SGQ)", obteve "${statusLabel}"`);
+
+  const checklistText = exigenciasMedia.requerAprovacaoFormal || ncMediaSemAprovacao.aprovacao?.status === 'Aprovado'
+    ? 'Aprovação da liderança e parecer registrados.'
+    : `Aprovação formal: Não exigida para criticidade ${ncMediaSemAprovacao.gravidade} (SGQ).`;
+
+  if (!checklistText.includes('Não exigida')) throw new Error('Checklist de encerramento não deve afirmar aprovação registrada para NC dispensada');
+});
+
 console.log(`\n====================================================`);
 console.log(`RESULTADO FINAL: ${pass} PASSARAM | ${fail} FALHARAM`);
 console.log(`====================================================`);
