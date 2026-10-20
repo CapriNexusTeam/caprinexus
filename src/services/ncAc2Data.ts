@@ -676,12 +676,36 @@ export function validarEncerramentoNc(nc: NcAc2Record): NcAc2ValidacaoEncerramen
 // ---------------------------------------------------------------------------
 // GERAÇÃO ATÔMICA E VALIDAÇÃO DE UNICIDADE DO NÚMERO DE REGISTRO (ITEM 1)
 // ---------------------------------------------------------------------------
+export const STORAGE_KEY_NCAC2_SEQ_CURSOR = 'talos_ncac2_max_seq_cursor';
+
+export function getStoredNcAc2SeqCursor(year: number): number {
+  try {
+    const raw = localStorage.getItem(`${STORAGE_KEY_NCAC2_SEQ_CURSOR}_${year}`);
+    if (raw) {
+      const val = parseInt(raw, 10);
+      if (!isNaN(val)) return val;
+    }
+  } catch (_) {}
+  return 0;
+}
+
+export function updateStoredNcAc2SeqCursor(year: number, seq: number): void {
+  try {
+    const current = getStoredNcAc2SeqCursor(year);
+    if (seq > current) {
+      localStorage.setItem(`${STORAGE_KEY_NCAC2_SEQ_CURSOR}_${year}`, String(seq));
+    }
+  } catch (_) {}
+}
+
 export function generateNextNcAc2NumRegistro(records: NcAc2Record[]): string {
   const currentYear = new Date().getFullYear();
   const officialPrefix = `NC/AC-${currentYear}-`;
   const legacyPrefix = `NC-${currentYear}-`;
   
-  let maxSeq = 0;
+  let maxSeq = getStoredNcAc2SeqCursor(currentYear);
+
+  // 1. Analisa registros ativos
   records.forEach(r => {
     if (r.numRegistro) {
       let numPart = NaN;
@@ -696,7 +720,26 @@ export function generateNextNcAc2NumRegistro(records: NcAc2Record[]): string {
     }
   });
 
+  // 2. Analisa histórico de logs para evitar reutilização de número de ocorrências excluídas
+  const logs = loadStoredNcAc2Logs();
+  logs.forEach(log => {
+    const textToCheck = `${log.evento || ''} ${log.detalhes || ''}`;
+    const matches = textToCheck.match(/NC(?:\/AC)?-(\d{4})-(\d{3,})/g);
+    if (matches) {
+      matches.forEach(m => {
+        if (m.includes(String(currentYear))) {
+          const parts = m.split('-');
+          const numPart = parseInt(parts[parts.length - 1], 10);
+          if (!isNaN(numPart) && numPart > maxSeq) {
+            maxSeq = numPart;
+          }
+        }
+      });
+    }
+  });
+
   const nextSeq = maxSeq + 1;
+  updateStoredNcAc2SeqCursor(currentYear, nextSeq);
   return `${officialPrefix}${String(nextSeq).padStart(3, '0')}`;
 }
 

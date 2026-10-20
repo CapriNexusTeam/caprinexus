@@ -190,6 +190,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     setSelectedEquipamentoTag('');
     setDescricaoFalhaMaquina('');
     setGerarOsSimultanea(false);
+    setIsSimulacao(false);
     setErro(null);
     setIsSubmitting(false);
     setRegistroSucesso(null);
@@ -200,9 +201,11 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     onClose();
   };
 
-  // Resetar completamente o formulário e status sempre que isOpen mudar ou for aberto
+  // Resetar completamente o formulário e status sempre que isOpen mudar
   useEffect(() => {
-    if (!isOpen) {
+    if (isOpen) {
+      setIsSimulacao(false);
+    } else {
       resetFormState();
     }
   }, [isOpen]);

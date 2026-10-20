@@ -759,6 +759,17 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             <span>Prazo: <strong className="text-slate-800 dark:text-slate-200">{record.prazoInicial ? formatLocalDateBr(record.prazoInicial) : 'Não definido'}</strong></span>
           </div>
         </div>
+
+        {/* NOTA EXPLICATIVA DE CLASSIFICAÇÃO E REINCIDÊNCIA */}
+        {semelhantes.length > 0 && record.gravidade === 'Baixa' && nivelAtual !== 'SIMPLES' && (
+          <div className="mt-4 p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded-xl text-xs flex items-start gap-2.5 text-amber-900 dark:text-amber-200">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <span className="font-bold block">Critério de Reclassificação por Reincidência (SGQ):</span>
+              <span>Esta ocorrência foi registrada com Gravidade Baixa, porém o sistema identificou {semelhantes.length} ocorrência(s) anterior(es) semelhante(s) no mesmo setor ou equipamento. De acordo com as diretrizes do SGQ, a reincidência eleva o tratamento para o nível <strong>Intermediário</strong>, exigindo plano corretivo e validação de eficácia para prevenir nova reincidência.</span>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* CARD: PRÓXIMO PASSO GUIADO */}
@@ -1621,7 +1632,9 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
             <div className="p-4 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1">
               <span className="font-bold text-slate-500 uppercase text-[10px]">3. Causa Raiz Identificada</span>
-              <p className="font-semibold text-emerald-700 dark:text-emerald-300">{causaRaizPrincipal || 'Causa raiz não informada (NC Simples)'}</p>
+              <p className="font-semibold text-emerald-700 dark:text-emerald-300">
+                {causaRaizPrincipal || (nivelAtual === 'SIMPLES' ? 'Dispensada formalmente (Fluxo Simples / Sem Reincidência)' : 'Não informada / Em investigação')}
+              </p>
             </div>
 
             <div className="p-4 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1">

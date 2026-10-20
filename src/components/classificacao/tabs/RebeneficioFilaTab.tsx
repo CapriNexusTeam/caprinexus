@@ -1358,19 +1358,21 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                           >
                             <AlertCircle size={15} />
                           </button>
-                          {!isConcluido && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setGuiaToEditPrompt(guia);
-                                setEditConfirmText('');
-                              }}
-                              className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50 rounded-lg transition-colors cursor-pointer"
-                              title="Editar Guia (com confirmação de segurança)"
-                            >
-                              <Edit3 size={14} />
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setGuiaToEditPrompt(guia);
+                              setEditConfirmText('');
+                            }}
+                            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                              isConcluido
+                                ? 'text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
+                                : 'text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50'
+                            }`}
+                            title={isConcluido ? "Editar Guia Concluída (com confirmação de segurança)" : "Editar Guia (com confirmação de segurança)"}
+                          >
+                            <Edit3 size={14} />
+                          </button>
                           <button
                             type="button"
                             onClick={() => {
@@ -1691,9 +1693,14 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
             </div>
 
             <div className="p-3 bg-amber-50/50 dark:bg-amber-950/20 rounded-xl border border-amber-200 dark:border-amber-900/40 text-xs space-y-1.5 text-slate-700 dark:text-slate-300">
-              <p>
-                Guia: <strong className="font-mono text-amber-600 dark:text-amber-400">{guiaToEditPrompt.numeroGuia}</strong>
-              </p>
+              <div className="flex items-center justify-between">
+                <span>Guia: <strong className="font-mono text-amber-600 dark:text-amber-400">{guiaToEditPrompt.numeroGuia}</strong></span>
+                {guiaToEditPrompt.status === 'Concluído' && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
+                    Status: Concluído
+                  </span>
+                )}
+              </div>
               <p>
                 Depositante: <strong>{guiaToEditPrompt.depositante}</strong>
               </p>
