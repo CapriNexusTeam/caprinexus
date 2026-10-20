@@ -52,7 +52,9 @@ import {
   isValidEvidenceUrl, 
   formatEvidenceUrl,
   recomendarNivelNc,
-  encontrarOcorrenciasSemelhantes
+  encontrarOcorrenciasSemelhantes,
+  validarEncerramentoNc,
+  getExigenciasCriticidade
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 
@@ -93,6 +95,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   // Nível da NC (padrão calculado ou definido)
   const nivelAtual: NcAc2Nivel = record.nivel || recomendarNivelNc(record.gravidade, semelhantes.length > 0, record.envolveMaquina);
+  const exigencias = useMemo(() => getExigenciasCriticidade(record.gravidade || 'Média'), [record.gravidade]);
 
   // Status atual
   const statusAtual: NcAc2Status = record.status || 'ABERTA';
@@ -173,8 +176,11 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const [r5, setR5] = useState(cincoPorques.r5 || '');
   const [causaRaizDefinida, setCausaRaizDefinida] = useState(causaRaizPrincipal);
 
-  // FMEA Opcional
-  const [desejaFmea, setDesejaFmea] = useState<boolean>(() => (record.fmea && record.fmea.length > 0) || false);
+  // FMEA Contextual (Obrigatório se exigencias.requerFmea)
+  const [desejaFmea, setDesejaFmea] = useState<boolean>(() => {
+    if (exigencias.requerFmea) return true;
+    return (record.fmea && record.fmea.length > 0) || false;
+  });
   const [fmeaModoFalha, setFmeaModoFalha] = useState('');
   const [fmeaEfeito, setFmeaEfeito] = useState('');
   const [fmeaCausa, setFmeaCausa] = useState('');
@@ -207,6 +213,13 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   );
   const [eficaciaParecer, setEficaciaParecer] = useState(record.eficacia?.parecer || '');
   const [eficaciaEvidencia, setEficaciaEvidencia] = useState(record.eficacia?.evidencias || '');
+
+  // Aprovação Formal State (obrigatória para NCs críticas)
+  const [aprovacaoStatus, setAprovacaoStatus] = useState<'Aprovado' | 'Rejeitado' | 'Pendente'>(
+    record.aprovacao?.status === 'Aprovado' ? 'Aprovado' : record.aprovacao?.status === 'Rejeitado' ? 'Rejeitado' : 'Pendente'
+  );
+  const [aprovadorNome, setAprovadorNome] = useState(record.aprovacao?.aprovador || currentUserName);
+  const [aprovacaoParecer, setAprovacaoParecer] = useState(record.aprovacao?.parecer || '');
 
   // Mensagem de feedback
   const [feedbackMsg, setFeedbackMsg] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
@@ -386,6 +399,13 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       atualizadoPor: currentUserName
     };
     onSaveRecord(updated);
+    addNcAc2Log(
+      'FMEA Atualizado',
+      `Modo de falha adicionado ao FMEA da NC ${record.numRegistro}`,
+      `Modo de falha: "${novoFmea.modoFalha}". Causa: "${novoFmea.causaPotencial}". NPR: ${rpnCalc}.`,
+      currentUserName,
+      record.id
+    );
     setFmeaModoFalha('');
     setFmeaEfeito('');
     setFmeaCausa('');
@@ -393,6 +413,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   };
 
   const handleRemoveFmeaItem = (fmeaId: string) => {
+    const itemRemovido = (record.fmea || []).find(f => f.id === fmeaId);
     const listaFmea = (record.fmea || []).filter(f => f.id !== fmeaId);
     const updated: NcAc2Record = {
       ...record,
@@ -401,6 +422,14 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       atualizadoPor: currentUserName
     };
     onSaveRecord(updated);
+    addNcAc2Log(
+      'FMEA Atualizado',
+      `Item removido do FMEA da NC ${record.numRegistro}`,
+      `Item excluído: "${itemRemovido?.modoFalha || fmeaId}".`,
+      currentUserName,
+      record.id
+    );
+    showMsg('Item removido da Matriz FMEA.');
   };
 
   // ---------------------------------------------------------------------------
@@ -566,26 +595,59 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   };
 
   // ---------------------------------------------------------------------------
+  // APROVAÇÃO FORMAL DA QUALIDADE / GESTÃO (OBRIGATÓRIA PARA CRÍTICAS)
+  // ---------------------------------------------------------------------------
+  const handleSalvarAprovacaoFormal = (decisao: 'Aprovado' | 'Rejeitado') => {
+    if (decisao === 'Rejeitado' && !aprovacaoParecer.trim()) {
+      showMsg('Informe a justificativa/parecer da não aprovação.', 'erro');
+      return;
+    }
+
+    const updatedAprovacao = {
+      status: decisao,
+      aprovador: aprovadorNome.trim() || currentUserName,
+      dataAprovacao: hojeStr,
+      parecer: aprovacaoParecer.trim() || (decisao === 'Aprovado' ? 'Aprovado formalmente para encerramento após análise e verificação de eficácia.' : 'Encerramento rejeitado.')
+    };
+
+    const updated: NcAc2Record = {
+      ...record,
+      aprovacao: updatedAprovacao,
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+
+    onSaveRecord(updated);
+    addNcAc2Log(
+      'Aprovação Formal Registrada',
+      `Aprovação formal da NC ${record.numRegistro}: ${decisao}`,
+      `Aprovador: ${updatedAprovacao.aprovador}. Status: ${decisao}. Parecer: "${updatedAprovacao.parecer}".`,
+      currentUserName,
+      record.id
+    );
+
+    setAprovacaoStatus(decisao);
+    if (decisao === 'Aprovado') {
+      showMsg('Aprovação formal homologada com sucesso! NC liberada para encerramento.');
+    } else {
+      showMsg('Aprovação formal rejeitada.', 'erro');
+    }
+  };
+
+  // ---------------------------------------------------------------------------
   // ETAPA 5 - ENCERRAMENTO DEFINITIVO DA NC
   // ---------------------------------------------------------------------------
   const handleEncerrarNc = () => {
-    // Validação estrita
-    if (nivelAtual !== 'SIMPLES') {
-      const totalPlanos = record.planos5W2H?.length || 0;
-      const pendentes = record.planos5W2H?.filter(p => p.status !== 'Concluído').length || 0;
-      if (pendentes > 0) {
-        showMsg(`Não é possível encerrar: existem ${pendentes} ação(ões) pendente(s) no Plano 5W2H.`, 'erro');
-        return;
-      }
-      if (record.eficacia?.status !== 'Eficaz') {
-        showMsg('Não é possível encerrar: a Verificação de Eficácia deve estar registrada como "Eficaz".', 'erro');
-        return;
-      }
-    } else {
-      if (!record.acaoImediataContencao) {
-        showMsg('Não é possível encerrar NC simples sem o registro da Ação Imediata / Contenção.', 'erro');
-        return;
-      }
+    // Validação estrita oficial do SGQ (Causa, FMEA para Críticas, 5W2H, Eficácia e Aprovação Formal)
+    const validacao = validarEncerramentoNc(record);
+    if (!validacao.podeEncerrar) {
+      showMsg(`Encerramento bloqueado:\n${validacao.bloqueios.join(' | ')}`, 'erro');
+      return;
+    }
+
+    if (nivelAtual === 'SIMPLES' && !record.acaoImediataContencao) {
+      showMsg('Não é possível encerrar NC simples sem o registro da Ação Imediata / Contenção.', 'erro');
+      return;
     }
 
     const updated: NcAc2Record = {
@@ -1206,16 +1268,27 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             </div>
           </div>
 
-          {/* 3. FMEA OPCIONAL E CONTEXTUAL */}
+          {/* 3. FMEA CONTEXTUAL (OBRIGATÓRIO PARA CRÍTICA OU OPCIONAL) */}
           <div className="pt-6 border-t border-slate-200 dark:border-slate-800 space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <ShieldAlert className="w-4 h-4 text-purple-600" />
-                  3. Análise de Risco FMEA (Opcional)
+                  <span>3. Matriz de Risco FMEA</span>
+                  {exigencias.requerFmea ? (
+                    <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-300 dark:border-rose-700 animate-pulse">
+                      Obrigatório (NC Crítica)
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                      Opcional
+                    </span>
+                  )}
                 </h4>
-                <p className="text-xs text-slate-500">
-                  Recomendado para casos de alta criticidade, riscos operacionais e processos reincidentes.
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {exigencias.requerFmea 
+                    ? 'Obrigatório para NC de gravidade Crítica: requer ao menos um modo de falha documentado com cálculo de NPR antes do encerramento.' 
+                    : 'Recomendado para casos de média/alta criticidade, riscos operacionais e processos com histórico de reincidência.'}
                 </p>
               </div>
               <button
@@ -1223,7 +1296,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 onClick={() => setDesejaFmea(!desejaFmea)}
                 className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300"
               >
-                {desejaFmea ? 'Recolher FMEA' : 'Utilizar FMEA'}
+                {desejaFmea ? 'Recolher FMEA' : 'Expandir FMEA'}
               </button>
             </div>
 
@@ -1652,6 +1725,94 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               {record.eficacia?.parecer && <p className="text-xs text-slate-500">{record.eficacia.parecer}</p>}
             </div>
           </div>
+
+          {/* PAINEL DE APROVAÇÃO FORMAL DA GESTÃO DA QUALIDADE (OBRIGATÓRIO PARA NC CRÍTICA) */}
+          {(exigencias.requerAprovacaoFormal || record.aprovacao) && (
+            <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700 pb-3">
+                <div>
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-teal-600" />
+                    <span>Aprovação Formal da Gestão da Qualidade</span>
+                    {exigencias.requerAprovacaoFormal ? (
+                      <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-300 dark:border-rose-700">
+                        Obrigatório para NC Crítica
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+                        Opcional
+                      </span>
+                    )}
+                  </h4>
+                  <p className="text-xs text-slate-500">
+                    O encerramento definitivo desta ocorrência crítica exige parecer formal homologado pela liderança técnica.
+                  </p>
+                </div>
+                <div>
+                  <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                    record.aprovacao?.status === 'Aprovado' 
+                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300' 
+                      : record.aprovacao?.status === 'Rejeitado'
+                      ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300 border border-rose-300'
+                      : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300'
+                  }`}>
+                    {record.aprovacao?.status === 'Aprovado' ? '✓ Aprovado Formalmente' : record.aprovacao?.status === 'Rejeitado' ? '✕ Rejeitado' : '⏳ Aprovação Pendente'}
+                  </span>
+                </div>
+              </div>
+
+              {statusAtual === 'ENCERRADA' ? (
+                <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1">
+                  <p>Aprovador: <strong>{record.aprovacao?.aprovador || 'Não informado'}</strong> | Data: <strong>{formatLocalDateBr(record.aprovacao?.dataAprovacao)}</strong></p>
+                  {record.aprovacao?.parecer && <p className="italic bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800">"{record.aprovacao.parecer}"</p>}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <label className="font-semibold text-slate-700 dark:text-slate-300">Responsável pela Aprovação</label>
+                      <input
+                        type="text"
+                        value={aprovadorNome}
+                        onChange={(e) => setAprovadorNome(e.target.value)}
+                        placeholder="Nome do aprovador / gestor"
+                        className="w-full p-2.5 mt-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-semibold text-slate-700 dark:text-slate-300">Parecer Formal / Justificativa</label>
+                      <input
+                        type="text"
+                        value={aprovacaoParecer}
+                        onChange={(e) => setAprovacaoParecer(e.target.value)}
+                        placeholder="Ex: Aprovado encerramento após eficácia comprovada"
+                        className="w-full p-2.5 mt-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleSalvarAprovacaoFormal('Aprovado')}
+                      className="px-4 py-2 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white shadow-sm flex items-center gap-1.5"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Homologar Aprovação Formal</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSalvarAprovacaoFormal('Rejeitado')}
+                      className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-100 hover:bg-rose-200 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-300 flex items-center gap-1.5"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Rejeitar Aprovação</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* BOTÃO DE ENCERRAMENTO */}
           {statusAtual === 'ENCERRADA' ? (

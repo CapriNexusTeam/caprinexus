@@ -853,7 +853,17 @@ export function encontrarOcorrenciasSemelhantes(
 ): NcAc2Record[] {
   if (!records || records.length === 0) return [];
   const titLower = (titulo || '').toLowerCase().trim();
-  const termos = titLower.split(/\s+/).filter(t => t.length > 3);
+
+  // Stop words genéricas e termos comuns de teste que não devem indicar reincidência
+  const stopWords = new Set([
+    'teste', 'testes', 'testando', 'simulacao', 'simulação', 'simulacoes', 'simulações',
+    'ncac', 'nc/ac', 'ocorrencia', 'ocorrência', 'desvio', 'falha', 'problema', 'defeito',
+    'para', 'com', 'sem', 'como', 'onde', 'quando', 'qual', 'quem', 'novo', 'nova'
+  ]);
+
+  const termos = titLower
+    .split(/[\s,.;:/?!()[\]{}'"]+/)
+    .filter(t => t.length > 3 && !stopWords.has(t));
 
   return records.filter(r => {
     if (currentId && r.id === currentId) return false;
@@ -864,7 +874,7 @@ export function encontrarOcorrenciasSemelhantes(
       return true;
     }
 
-    // Mesmo setor e termos comuns no título
+    // Mesmo setor e termos específicos comuns no título
     if (r.departamento === departamento && termos.length > 0) {
       const rTitLower = (r.titulo || '').toLowerCase();
       const coincide = termos.some(t => rTitLower.includes(t));

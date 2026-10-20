@@ -25,7 +25,8 @@ import {
   loadStoredNcAc2Setores,
   saveStoredNcAc2Setores,
   validateAndEnsureUniqueNcAc2NumRegistro,
-  repairAndDeduplicateNcAc2Records
+  repairAndDeduplicateNcAc2Records,
+  validarEncerramentoNc
 } from '../../services/ncAc2Data';
 
 // 5 Abas Oficiais Reestruturadas
@@ -173,6 +174,21 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
         if (!isOnlyAddingRetificacao) {
           console.warn(`[SGQ Proteção] Tentativa bloqueada de alteração não autorizada na NC encerrada ${savedRecord.numRegistro}`);
           alert(`Bloqueio de Segurança SGQ:\nA ocorrência ${savedRecord.numRegistro} está encerrada e protegida contra alterações diretas.\nPara ajustes posteriores, utilize o fluxo de Aditivo de Retificação ou Reabertura Formal.`);
+          return prev;
+        }
+      }
+
+      // BLOQUEIO DE SEGURANÇA SGQ NA TRANSIÇÃO PARA ENCERRADA (CRITÉRIO 1):
+      // Impede que qualquer camada grave a NC como ENCERRADA sem atender às regras homologadas
+      if (savedRecord.status === 'ENCERRADA' && (!existing || existing.status !== 'ENCERRADA') && !isAuthorizedOverride) {
+        const validacao = validarEncerramentoNc(savedRecord);
+        if (!validacao.podeEncerrar) {
+          console.warn(`[SGQ Proteção] Tentativa bloqueada de encerramento sem atendimento integral aos critérios: ${savedRecord.numRegistro}`);
+          alert(
+            `⛔ Bloqueio de Segurança SGQ — Encerramento Rejeitado para ${savedRecord.numRegistro}:\n\n` +
+            validacao.bloqueios.map(b => `• ${b}`).join('\n') +
+            `\n\nPróxima ação requerida: ${validacao.proximaAcao}`
+          );
           return prev;
         }
       }

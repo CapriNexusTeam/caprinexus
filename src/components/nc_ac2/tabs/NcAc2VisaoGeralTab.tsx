@@ -147,13 +147,13 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
     ).length;
   }, [registrosOperacionais]);
 
-  // Taxa de Encerramento (%)
+  // Taxa de Encerramento (%) - Retorna null quando não há registros operacionais
   const taxaEncerramento = useMemo(() => {
-    if (totalRecords === 0) return 0;
+    if (totalRecords === 0) return null;
     return Math.round((encerradas / totalRecords) * 100);
   }, [totalRecords, encerradas]);
 
-  // Tempo Médio de Tratamento (em dias)
+  // Tempo Médio de Tratamento (em dias) - Retorna null quando não há ocorrências encerradas com dados
   const tempoMedioDias = useMemo(() => {
     const encerradasComData = registrosOperacionais.filter(r => 
       (r.status === 'ENCERRADA' || r.workflowStage === 'encerrada') && 
@@ -161,7 +161,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
       (r.atualizadoEm || r.eficacia?.dataValidacao)
     );
 
-    if (encerradasComData.length === 0) return 0;
+    if (encerradasComData.length === 0) return null;
 
     let somaDias = 0;
     encerradasComData.forEach(r => {
@@ -562,12 +562,12 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
             <TrendingUp size={15} className="text-teal-500" />
           </div>
           <div className="text-2xl font-black font-mono text-teal-600 dark:text-teal-400">
-            {taxaEncerramento}%
+            {taxaEncerramento !== null ? `${taxaEncerramento}%` : '—'}
           </div>
           <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden mt-1.5">
             <div 
               className="bg-teal-500 h-full rounded-full transition-all duration-500"
-              style={{ width: `${taxaEncerramento}%` }}
+              style={{ width: `${taxaEncerramento ?? 0}%` }}
             />
           </div>
         </div>
@@ -579,10 +579,10 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
             <Clock size={15} className="text-cyan-500" />
           </div>
           <div className="text-2xl font-black font-mono text-cyan-600 dark:text-cyan-400">
-            {tempoMedioDias}d
+            {tempoMedioDias !== null ? `${tempoMedioDias}d` : '—'}
           </div>
           <span className="text-[9px] text-slate-400 block mt-1">
-            Dias até eficácia
+            {tempoMedioDias !== null ? 'Dias até eficácia' : 'Sem registros encerrados'}
           </span>
         </div>
       </div>

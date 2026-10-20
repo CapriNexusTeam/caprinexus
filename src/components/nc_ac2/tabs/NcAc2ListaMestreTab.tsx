@@ -299,6 +299,12 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     const statusAnterior = record.status || 'ABERTA';
     if (statusAnterior === targetStatus) return;
 
+    // Bloqueio de Segurança SGQ: Uma NC Encerrada NÃO pode voltar de fase pelo Kanban
+    if (statusAnterior === 'ENCERRADA') {
+      alert(`⛔ Bloqueio SGQ:\nA ocorrência ${record.numRegistro} está ENCERRADA e protegida.\nPara retornar uma NC encerrada à execução ou investigação, utilize o procedimento formal de Reabertura com justificativa na tela de tratamento ou detalhamento.`);
+      return;
+    }
+
     // Bloqueio inteligente: se tentar mover para AGUARDANDO EFICÁCIA sem ações concluídas
     if (targetStatus === 'AGUARDANDO EFICÁCIA') {
       const totalPlanos = record.planos5W2H?.length || 0;
@@ -363,20 +369,25 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 
   const handleMoverAnteriorKanban = (record: NcAc2Record) => {
     const currentStatus = record.status || 'ABERTA';
+    if (currentStatus === 'ENCERRADA') {
+      alert(`⛔ Bloqueio SGQ:\nA ocorrência ${record.numRegistro} está ENCERRADA e protegida.\nPara reabrir, utilize a tela de tratamento da ocorrência com a justificativa formal.`);
+      return;
+    }
     const currentIndex = STATUS_PIPELINE.indexOf(currentStatus);
     if (currentIndex > 0) {
       handleMudarStatusKanban(record, STATUS_PIPELINE[currentIndex - 1]);
     }
   };
 
-  // Rótulo da Etapa Atual conforme as 5 Etapas Oficiais (Item 2)
+  // Rótulo da Etapa Atual conforme as 5 Etapas Oficiais Integradas
   const getEtapaLabel = (rec: NcAc2Record): string => {
     const st = rec.status || 'ABERTA';
-    if (st === 'ABERTA') return 'Etapa 1 — Abertura da Ocorrência';
-    if (st === 'EM ANÁLISE') return 'Etapa 2 — Análise';
-    if (st === 'PLANO DE AÇÃO' || st === 'EM EXECUÇÃO') return 'Etapa 3 — Plano de Ação';
-    if (st === 'AGUARDANDO EFICÁCIA' || st === 'ENCERRADA') return 'Etapa 4 — Encerramento';
-    return 'Etapa 5 — Lista Mestre / Registro';
+    if (st === 'ABERTA') return 'Etapa 1 — Ocorrência e Contenção';
+    if (st === 'EM ANÁLISE' || st === 'EM INVESTIGAÇÃO') return 'Etapa 2 — Investigação e Causas';
+    if (st === 'PLANO DE AÇÃO' || st === 'EM PLANO DE AÇÃO' || st === 'EM EXECUÇÃO') return 'Etapa 3 — Plano de Ação 5W2H';
+    if (st === 'AGUARDANDO EFICÁCIA') return 'Etapa 4 — Verificação de Eficácia';
+    if (st === 'ENCERRADA') return 'Etapa 5 — Encerramento';
+    return 'Etapa 1 — Ocorrência e Contenção';
   };
 
   // Alternar Condição de "Em Revisão" (Item 15)
@@ -1063,11 +1074,19 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                 })();
 
                 const responsavel = rec.responsavelInicial || rec.emitente || '-';
-                const prazo = rec.prazoInicial 
-                  ? rec.prazoInicial.split('-').reverse().join('/') 
-                  : rec.dataAbertura 
-                  ? rec.dataAbertura.split('-').reverse().join('/') 
-                  : '-';
+                
+                // Prazo oficial da NC (sem fallback para data de abertura)
+                const prazo = (() => {
+                  if (rec.prazoInicial) {
+                    return rec.prazoInicial.split('-').reverse().join('/');
+                  }
+                  // Se não tem prazo da NC mas tem prazo em ações 5W2H
+                  const prazoAcao = rec.planos5W2H?.find(p => p.whenDeadline)?.whenDeadline;
+                  if (prazoAcao) {
+                    return `Ação: ${prazoAcao.split('-').reverse().join('/')}`;
+                  }
+                  return 'Não definido';
+                })();
                 const etapaAtual = getEtapaLabel(rec);
                 const stReal = getStatusReal(rec);
 
@@ -1480,9 +1499,9 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                                   e.stopPropagation();
                                   handleMoverAnteriorKanban(rec);
                                 }}
-                                disabled={col.status === 'ABERTA'}
-                                className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-700 disabled:opacity-20 cursor-pointer"
-                                title="Mover para fase anterior"
+                                disabled={col.status === 'ABERTA' || col.status === 'ENCERRADA'}
+                                className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-700 disabled:opacity-20 cursor-pointer disabled:cursor-not-allowed"
+                                title={col.status === 'ENCERRADA' ? 'NC encerrada: utilize a reabertura formal na tela de tratamento' : 'Mover para fase anterior'}
                               >
                                 <ChevronLeft className="w-3.5 h-3.5" />
                               </button>
