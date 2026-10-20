@@ -398,13 +398,40 @@ export const HorasExtrasModuleView: React.FC = () => {
       validadoPor: nextVal ? validatorName : undefined,
     });
 
-    showToast(nextVal ? 'Lançamento validado pelo RH!' : 'Lançamento marcado como pendente.', nextVal ? 'success' : 'info');
-    logAction(nextVal ? 'Validação de Horas Extras pelo RH' : 'Revogação de Validação de HE pelo RH', {
-      id,
-      colaborador: target.colaborador,
-      validador: validatorName,
-      modulo: 'horas_extras'
+    showToast(nextVal ? 'Lançamento validado pelo RH!' : 'Lançamento retornado para pendente.', nextVal ? 'success' : 'info');
+    
+    // Registro no Log conforme item 4 e 12: Usuário, data/hora, registro, status anterior e novo status
+    await registrarLog(
+      'STATUS',
+      nextVal ? `Validação de HE: ${target.colaborador}` : `Retorno para Pendente: ${target.colaborador}`,
+      `Registro: ${target.colaborador} (${target.data} ${target.horaInicio}-${target.horaFim}) | Status anterior: ${target.validadoRh ? 'VALIDADO' : 'PENDENTE'} | Novo status: ${nextVal ? 'VALIDADO' : 'PENDENTE'} | Validador: ${validatorName}`
+    );
+  };
+
+  const handleUnvalidateRecord = async (id: string) => {
+    if (!isRhUser(user)) {
+      showToast('Apenas colaboradoras/colaboradores do setor de Recursos Humanos (RH) possuem permissão para desvalidar horas extras.', 'error');
+      return;
+    }
+
+    const target = records.find(r => r.id === id);
+    if (!target) return;
+    const validatorName = user?.username || user?.email || 'RH Corporativo';
+
+    await firestoreUpdateDoc(id, {
+      validadoRh: false,
+      dataValidacao: undefined,
+      validadoPor: undefined,
     });
+
+    showToast('Lançamento retornado para Pendente de Validação com sucesso!', 'info');
+
+    // Registrar no Log: Usuário, Data/hora, Registro, Status anterior, Novo status
+    await registrarLog(
+      'STATUS',
+      `Desvalidação de HE: ${target.colaborador}`,
+      `Registro: ${target.colaborador} (${target.data} ${target.horaInicio}-${target.horaFim}) | Status anterior: VALIDADO | Novo status: PENDENTE | Usuário: ${validatorName}`
+    );
   };
 
   const handleBatchValidate = async (ids: string[], validate: boolean) => {
@@ -535,6 +562,7 @@ export const HorasExtrasModuleView: React.FC = () => {
               onUpdateRecord={handleUpdateRecord}
               onDeleteRecord={handleDeleteRecord}
               onToggleValidate={handleToggleValidate}
+              onUnvalidateRecord={handleUnvalidateRecord}
               onBatchValidate={handleBatchValidate}
               onBatchDelete={handleBatchDelete}
               onBatchDateChange={handleBatchDateChange}

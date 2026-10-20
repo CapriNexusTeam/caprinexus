@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { NuvemIdeiaItem, IdeiaSetor, IdeiaBeneficio, AppUser } from '../../../types';
-import { SETORES_DISPONIVEIS, BENEFICIOS_DISPONIVEIS } from '../types';
+import { SETORES_PADRAO as SETORES_DISPONIVEIS, BENEFICIOS_PADRAO as BENEFICIOS_DISPONIVEIS } from '../types';
 import { Lightbulb, Send, AlertCircle, CheckCircle2, Sparkles, User, Calendar, Layers, ShieldCheck } from 'lucide-react';
 
 interface NuvemNovaIdeiaTabProps {

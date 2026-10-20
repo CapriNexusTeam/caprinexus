@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { OvertimeRecord, Collaborator, isRhUser } from '../types';
 import { calculateMinutes, formatMinutesToHHMM } from '../mockData';
-import { Clock, X, Trash2, CheckCircle2, ShieldCheck, AlertCircle } from 'lucide-react';
+import { Clock, X, Trash2, CheckCircle2, ShieldCheck, AlertCircle, Users } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 
 interface SingleRecordData {
@@ -267,31 +267,33 @@ export const HeLancamentoModal: React.FC<HeLancamentoModalProps> = ({
           </button>
         </div>
 
-        {/* Mode Selector (Apenas em Novo Lançamento) */}
+        {/* Mode Selector (Apenas em Novo Lançamento) - Mesmo peso, tamanho e estrutura simétrica */}
         {!editingRecord && (
-          <div className="flex items-center gap-2 mt-4 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl">
+          <div className="grid grid-cols-2 gap-2 mt-4 p-1.5 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
             <button
               type="button"
               onClick={() => setEntryMode('single')}
-              className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition cursor-pointer flex items-center justify-center gap-2 ${
+              className={`h-11 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 border ${
                 entryMode === 'single'
-                  ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800/80 shadow-xs ring-1 ring-indigo-500/20'
+                  : 'text-slate-600 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-700/50'
               }`}
             >
+              <Clock size={15} />
               <span>Lançamento Individual</span>
             </button>
             <button
               type="button"
               onClick={() => setEntryMode('batch')}
-              className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition cursor-pointer flex items-center justify-center gap-2 ${
+              className={`h-11 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 border ${
                 entryMode === 'batch'
-                  ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800/80 shadow-xs ring-1 ring-indigo-500/20'
+                  : 'text-slate-600 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-700/50'
               }`}
             >
-              <span>Lançamento em Lote (Vários Colaboradores)</span>
-              <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300">
+              <Users size={15} />
+              <span>Vários Colaboradores</span>
+              <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300">
                 {batchRows.length}
               </span>
             </button>
