@@ -248,6 +248,65 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
   // Estado do Modal de Detalhamento 6M (Exibe as NCs e causas que justificam o indicador)
   const [selected6mDrilldown, setSelected6mDrilldown] = useState<string | null>(null);
 
+  // ---------------------------------------------------------------------------
+  // PARETO INTELIGENTE E AUTOMÁTICO (Item 3 dos Requisitos)
+  // Análise 80/20 com dados 100% reais (Tipo, Causa Raiz, Setor, Equipamento, Origem)
+  // ---------------------------------------------------------------------------
+  const [paretoDimensao, setParetoDimensao] = useState<'causa_raiz' | 'tipo' | 'setor' | 'equipamento' | 'origem'>('causa_raiz');
+
+  const paretoCalculo = useMemo(() => {
+    const counts: Record<string, number> = {};
+
+    registrosOperacionais.forEach(r => {
+      let chave = '';
+      if (paretoDimensao === 'causa_raiz') {
+        chave = r.cincoPorques?.causaRaizFinal?.trim() || 
+                r.ishikawa?.cincoPorques?.causaRaizFinal?.trim() || 
+                r.ishikawa?.causaRaizConclusiva?.trim() || '';
+      } else if (paretoDimensao === 'tipo') {
+        chave = r.tipo || 'NC';
+      } else if (paretoDimensao === 'setor') {
+        chave = r.departamento || '';
+      } else if (paretoDimensao === 'equipamento') {
+        chave = r.equipamentoNome || r.equipamentoTag || '';
+      } else if (paretoDimensao === 'origem') {
+        chave = r.origem || '';
+      }
+
+      if (chave) {
+        counts[chave] = (counts[chave] || 0) + 1;
+      }
+    });
+
+    const entries = Object.entries(counts);
+    const totalItens = entries.reduce((acc, [, qtd]) => acc + qtd, 0);
+
+    // Se houver menos de 2 registros com a dimensão identificada, consideramos dados insuficientes
+    if (entries.length === 0 || totalItens < 2) {
+      return { temVolumeSuficiente: false, items: [], totalItens: 0 };
+    }
+
+    const sorted = entries.map(([item, qtd]) => ({
+      item,
+      qtd
+    })).sort((a, b) => b.qtd - a.qtd);
+
+    let acumulado = 0;
+    const items = sorted.map(s => {
+      acumulado += s.qtd;
+      const perc = Math.round((s.qtd / totalItens) * 100);
+      const percAcumulado = Math.min(100, Math.round((acumulado / totalItens) * 100));
+      return {
+        ...s,
+        perc,
+        percAcumulado,
+        vital: percAcumulado <= 80 || (percAcumulado - perc < 80)
+      };
+    });
+
+    return { temVolumeSuficiente: true, items, totalItens };
+  }, [registrosOperacionais, paretoDimensao]);
+
   // Distribuição Ishikawa 6M (Contabiliza APENAS causas adicionadas e confirmadas pelo usuário)
   // Regra Inegociável: Abertura, título, contenção, gravidade, setor, máquina envolvida ou origem NÃO contam como causa.
   const ishikawa6mDist = useMemo(() => {
@@ -1059,57 +1118,96 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
           )}
         </div>
 
-        {/* Bloco 2: Matriz Ishikawa 6M (Causas Diagnosticadas) */}
+        {/* Bloco 2: Pareto Inteligente e Automático 80/20 (Item 3 dos Requisitos) */}
         <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
-            <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
-              <GitFork size={15} className="text-indigo-500" />
-              <span>Incidência Ishikawa (6Ms Homologados)</span>
-            </h3>
-            <button
-              type="button"
-              onClick={() => onFilterNavigate('ishikawa', '')}
-              className="text-[10px] text-indigo-500 hover:underline font-bold cursor-pointer"
-            >
-              Abrir Análises 6M →
-            </button>
-          </div>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2 gap-2">
+            <div>
+              <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                <TrendingUp size={15} className="text-emerald-500" />
+                <span>Análise de Pareto Automática (80/20 Real)</span>
+              </h3>
+              <p className="text-[10px] text-slate-400">
+                Identificação instantânea das causas e fatores vitais baseada no histórico real das ocorrências
+              </p>
+            </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {ishikawa6mDist.map(([cat, info]) => {
-              const iconsMap: Record<string, React.ReactNode> = {
-                'Método': <Layers size={13} className="text-blue-500" />,
-                'Máquina': <Wrench size={13} className="text-amber-500" />,
-                'Material': <Box size={13} className="text-emerald-500" />,
-                'Mão de Obra': <Users size={13} className="text-purple-500" />,
-                'Medição': <Ruler size={13} className="text-cyan-500" />,
-                'Meio Ambiente': <Leaf size={13} className="text-teal-500" />
-              };
-
-              return (
+            {/* Alternador de Dimensão do Pareto */}
+            <div className="flex items-center space-x-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg text-[10px] font-bold">
+              {[
+                { key: 'causa_raiz', label: 'Causa Raiz' },
+                { key: 'tipo', label: 'Tipo' },
+                { key: 'setor', label: 'Setor' },
+                { key: 'equipamento', label: 'Equipamento' },
+                { key: 'origem', label: 'Origem' }
+              ].map(dim => (
                 <button
-                  key={cat}
+                  key={dim.key}
                   type="button"
-                  onClick={() => setSelected6mDrilldown(cat)}
-                  className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 hover:border-indigo-500 text-left transition cursor-pointer group"
-                  title={`Ver lista de NCs e causas confirmadas em ${cat}`}
+                  onClick={() => setParetoDimensao(dim.key as any)}
+                  className={`px-2 py-0.5 rounded transition ${
+                    paretoDimensao === dim.key 
+                      ? 'bg-emerald-600 text-white shadow-xs' 
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                  }`}
                 >
-                  <div className="flex items-center justify-between gap-1">
-                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                      {iconsMap[cat] || <Sparkles size={13} className="text-slate-400" />}
-                      <span>{cat}</span>
-                    </div>
-                    <span className="text-[10px] text-indigo-500 opacity-0 group-hover:opacity-100 transition font-bold">
-                      Ver causas →
-                    </span>
-                  </div>
-                  <div className="text-base font-black font-mono text-slate-900 dark:text-white mt-1">
-                    {info.count} <span className="text-[10px] font-normal text-slate-400">ocorrência{info.count === 1 ? '' : 's'}</span>
-                  </div>
+                  {dim.label}
                 </button>
-              );
-            })}
+              ))}
+            </div>
           </div>
+
+          {!paretoCalculo.temVolumeSuficiente ? (
+            <div className="p-8 text-center text-slate-400 italic text-xs bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+              Dados insuficientes para análise de Pareto.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="text-[10px] text-slate-500 flex items-center justify-between">
+                <span>Total analisado: <strong>{paretoCalculo.totalItens}</strong> ocorrências</span>
+                <span className="text-emerald-600 font-bold">80% das ocorrências concentradas nos fatores vitais</span>
+              </div>
+              <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                {paretoCalculo.items.map(p => (
+                  <div 
+                    key={p.item}
+                    className={`p-2 rounded-xl border text-xs flex items-center justify-between transition ${
+                      p.vital 
+                        ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800' 
+                        : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    <div className="space-y-0.5 max-w-[70%]">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-slate-900 dark:text-white truncate" title={p.item}>
+                          {p.item}
+                        </span>
+                        {p.vital && (
+                          <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded bg-emerald-600 text-white">
+                            Vital
+                          </span>
+                        )}
+                      </div>
+                      <div className="w-48 bg-slate-200 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
+                        <div 
+                          className={`h-full rounded-full ${p.vital ? 'bg-emerald-500' : 'bg-slate-400'}`}
+                          style={{ width: `${p.perc}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="text-right">
+                      <div className="font-mono font-bold text-slate-900 dark:text-white">
+                        {p.qtd} <span className="text-[10px] font-normal text-slate-400">({p.perc}%)</span>
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-400">
+                        Acum: {p.percAcumulado}%
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

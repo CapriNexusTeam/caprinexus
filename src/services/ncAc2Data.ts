@@ -134,7 +134,7 @@ export const INITIAL_NCAC2_SETORES: NcAc2Setor[] = [
     id: 'setor-producao', 
     nome: 'Produção', 
     ativo: true, 
-    descricao: 'Benefício, Torra e Processamento Industrial de Café',
+    descricao: 'Rebenefício, Torra e Processamento Industrial de Café',
     locais: ['Chão de Fábrica Geral', 'Moega de Recepção', 'Linha de Limpeza', 'Selecionadora Óptica', 'Torrefação', 'Silos de Descanso', 'Empacotamento'],
     localPadrao: 'Chão de Fábrica Geral',
     criadoEm: '2026-01-01' 
@@ -778,6 +778,58 @@ export function repairAndDeduplicateNcAc2Records(
   }
 
   return { repairedRecords: repaired, correctionsCount };
+}
+
+/**
+ * Recomenda o nível de tratamento da NC (Simples, Intermediária, Crítica)
+ * com base na gravidade, reincidência e características da ocorrência.
+ */
+export function recomendarNivelNc(
+  gravidade: string,
+  temReincidencia: boolean,
+  envolveMaquina?: boolean
+): 'SIMPLES' | 'INTERMEDIÁRIA' | 'CRÍTICA' {
+  if (gravidade === 'Crítica' || (gravidade === 'Alta' && temReincidencia)) {
+    return 'CRÍTICA';
+  }
+  if (gravidade === 'Baixa' && !temReincidencia && !envolveMaquina) {
+    return 'SIMPLES';
+  }
+  return 'INTERMEDIÁRIA';
+}
+
+/**
+ * Identifica ocorrências semelhantes para aviso de reincidência.
+ */
+export function encontrarOcorrenciasSemelhantes(
+  titulo: string,
+  departamento: string,
+  equipamentoId?: string,
+  currentId?: string,
+  records: NcAc2Record[] = []
+): NcAc2Record[] {
+  if (!records || records.length === 0) return [];
+  const titLower = (titulo || '').toLowerCase().trim();
+  const termos = titLower.split(/\s+/).filter(t => t.length > 3);
+
+  return records.filter(r => {
+    if (currentId && r.id === currentId) return false;
+    if (r.status === 'CANCELADA') return false;
+
+    // Equipamento idêntico
+    if (equipamentoId && r.equipamentoId && r.equipamentoId === equipamentoId) {
+      return true;
+    }
+
+    // Mesmo setor e termos comuns no título
+    if (r.departamento === departamento && termos.length > 0) {
+      const rTitLower = (r.titulo || '').toLowerCase();
+      const coincide = termos.some(t => rTitLower.includes(t));
+      if (coincide) return true;
+    }
+
+    return false;
+  });
 }
 
 

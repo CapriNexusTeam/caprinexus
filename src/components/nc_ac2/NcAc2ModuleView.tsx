@@ -28,11 +28,10 @@ import {
   repairAndDeduplicateNcAc2Records
 } from '../../services/ncAc2Data';
 
-// 7 Abas Oficiais Reestruturadas
+// 5 Abas Oficiais Reestruturadas
 import { NcAc2VisaoGeralTab } from './tabs/NcAc2VisaoGeralTab';
-import { NcAc2AnalisesTab } from './tabs/NcAc2AnalisesTab';
-import { NcAc2Plano5W2HTab } from './tabs/NcAc2Plano5W2HTab';
 import { NcAc2ListaMestreTab } from './tabs/NcAc2ListaMestreTab';
+import { NcAc2TratamentoView } from './tabs/NcAc2TratamentoView';
 import { NcAc2SugestoesTab } from './tabs/NcAc2SugestoesTab';
 import { NcAc2CadastrosTab } from './tabs/NcAc2CadastrosTab';
 import { NcAc2LogTab } from './tabs/NcAc2LogTab';
@@ -45,8 +44,6 @@ import { NcAc2DossieModal } from './components/NcAc2DossieModal';
 
 import { 
   LayoutDashboard, 
-  GitFork, 
-  Target, 
   FileSpreadsheet, 
   Lightbulb, 
   FileText, 
@@ -71,16 +68,23 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   const [logs, setLogs] = useState(() => loadStoredNcAc2Logs());
   const [setores, setSetores] = useState<NcAc2Setor[]>(() => loadStoredNcAc2Setores());
 
-  // Aba ativa: visao_geral | analises | plano_5w2h | lista_mestre | sugestoes | cadastros | log
+  // Aba ativa: visao_geral | registros | sugestoes | cadastros | log
   const [activeTab, setActiveTab] = useState<NcAc2SubTab>(() => {
     try {
       const savedTab = sessionStorage.getItem('capri_ncac2_active_tab');
-      if (savedTab && ['visao_geral', 'analises', 'plano_5w2h', 'lista_mestre', 'sugestoes', 'cadastros', 'log'].includes(savedTab)) {
+      if (savedTab && ['visao_geral', 'registros', 'sugestoes', 'cadastros', 'log'].includes(savedTab)) {
         return savedTab as NcAc2SubTab;
+      }
+      // Compatibilidade se estava em lista_mestre, analises ou plano_5w2h
+      if (savedTab && ['lista_mestre', 'analises', 'plano_5w2h'].includes(savedTab)) {
+        return 'registros';
       }
     } catch (_) {}
     return 'visao_geral';
   });
+
+  // NC em tratamento individual (Página Única da NC)
+  const [tratamentoRecordId, setTratamentoRecordId] = useState<string | null>(null);
 
   // NC selecionada no contexto: restaurar do sessionStorage se disponível
   const [activeRecordId, setActiveRecordId] = useState<string | null>(() => {
@@ -95,7 +99,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     return initial[0]?.id || null;
   });
 
-  // Filtro pré-selecionado para a Lista Mestre (ex: ao clicar num KPI da Visão Geral)
+  // Filtro pré-selecionado para Registros (ex: ao clicar num KPI da Visão Geral)
   const [filtroListaMestre, setFiltroListaMestre] = useState<string>('TODOS');
   const [filtroOrigemListaMestre, setFiltroOrigemListaMestre] = useState<string>('TODAS');
   const [filtroDeptoListaMestre, setFiltroDeptoListaMestre] = useState<string>('TODOS');
@@ -233,9 +237,10 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       sessionStorage.setItem('capri_ncac2_active_record_id', recordId);
     } catch (_) {}
     if (targetTab) {
-      setActiveTab(targetTab);
+      const finalTab = (targetTab as string) === 'lista_mestre' || (targetTab as string) === 'analises' || (targetTab as string) === 'plano_5w2h' ? 'registros' : targetTab;
+      setActiveTab(finalTab);
       try {
-        sessionStorage.setItem('capri_ncac2_active_tab', targetTab);
+        sessionStorage.setItem('capri_ncac2_active_tab', finalTab);
       } catch (_) {}
       resetModuleScroll();
     }
@@ -243,29 +248,27 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
 
   // Filtro disparado por clique nos KPIs da Visão Geral
   const handleFilterNavigateFromKpi = (filterKey: string, filterValue: string) => {
+    setTratamentoRecordId(null);
     if (filterKey === 'status') {
       setFiltroListaMestre(filterValue);
       setFiltroOrigemListaMestre('TODAS');
       setFiltroDeptoListaMestre('TODOS');
-      setActiveTab('lista_mestre');
+      setActiveTab('registros');
       resetModuleScroll();
     } else if (filterKey === 'departamento') {
       setFiltroDeptoListaMestre(filterValue);
       setFiltroListaMestre('TODOS');
       setFiltroOrigemListaMestre('TODAS');
-      setActiveTab('lista_mestre');
+      setActiveTab('registros');
       resetModuleScroll();
     } else if (filterKey === 'origem') {
       setFiltroOrigemListaMestre(filterValue);
       setFiltroListaMestre('TODOS');
       setFiltroDeptoListaMestre('TODOS');
-      setActiveTab('lista_mestre');
+      setActiveTab('registros');
       resetModuleScroll();
-    } else if (filterKey === 'ishikawa') {
-      setActiveTab('analises');
-      resetModuleScroll();
-    } else if (filterKey === 'acoes_atrasadas' || filterKey === 'planoStatus' || filterKey === 'planoProximo') {
-      setActiveTab('plano_5w2h');
+    } else if (filterKey === 'ishikawa' || filterKey === 'acoes_atrasadas' || filterKey === 'planoStatus' || filterKey === 'planoProximo' || filterKey === 'planoAtrasado' || filterKey === 'gravidade') {
+      setActiveTab('registros');
       resetModuleScroll();
     }
   };
@@ -309,7 +312,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     setLogs([]);
   };
 
-  // Definição das 7 Abas Oficiais na ordem homologada
+  // Definição das 5 Abas Oficiais na ordem homologada (Item 1 dos Requisitos)
   const tabs: TabItem[] = [
     {
       id: 'visao_geral',
@@ -317,18 +320,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       icon: LayoutDashboard
     },
     {
-      id: 'analises',
-      label: 'Análises',
-      icon: GitFork
-    },
-    {
-      id: 'plano_5w2h',
-      label: 'Plano de Ação 5W2H',
-      icon: Target
-    },
-    {
-      id: 'lista_mestre',
-      label: 'Lista Mestre',
+      id: 'registros',
+      label: 'Registros',
       icon: FileSpreadsheet
     },
     {
@@ -365,7 +358,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
         {/* Banner Temático Oficial */}
         <ModuleBanner
           title="NC/AC 2 Integrada"
-          subtitle="Fluxo Completo de Gestão de Não Conformidades: Abertura, Análise de Causa Raiz, Ação 5W2H, Eficácia e Encerramento"
+          subtitle="Fluxo Unificado de Gestão de Não Conformidades: Ocorrência, Investigação, Plano de Ação, Eficácia e Encerramento"
           themeColor="emerald"
           icon={<ShieldCheck className="w-8 h-8 text-white" />}
           backgroundImage="/nc_ac_bg.jpg?v=1"
@@ -376,8 +369,13 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                 records={records}
                 sugestoes={sugestoes}
                 onNavigateToTab={(tab, recId) => {
-                  setActiveTab(tab);
-                  if (recId) setActiveRecordId(recId);
+                  const finalTab = (tab as string) === 'lista_mestre' || (tab as string) === 'analises' || (tab as string) === 'plano_5w2h' ? 'registros' : tab;
+                  setActiveTab(finalTab as NcAc2SubTab);
+                  if (recId) {
+                    setActiveRecordId(recId);
+                    const found = records.find(r => r.id === recId);
+                    if (found) setTratamentoRecordId(found.id);
+                  }
                   resetModuleScroll();
                 }}
               />
@@ -385,103 +383,91 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
           }
         />
 
-        {/* Navegação Entre as 7 Abas Oficiais */}
+        {/* Navegação Entre as 5 Abas Oficiais */}
         <ModuleTabNav
           tabs={tabs}
-          activeTab={activeTab}
-          onChange={handleTabChange}
+          activeTab={activeTab === 'lista_mestre' as any ? 'registros' : activeTab}
+          onChange={(tabId) => {
+            setTratamentoRecordId(null);
+            handleTabChange(tabId);
+          }}
           themeColor="emerald"
         />
 
-        {/* Barra Central de Contexto Integrado "NC em Foco" & Régua de 5 Etapas SGQ */}
-        {['visao_geral', 'analises', 'plano_5w2h', 'lista_mestre'].includes(activeTab) && (
-          <div className="mt-6">
-            <NcAc2ActiveContextBar
-              records={records}
-              activeRecord={activeRecord}
-              activeTab={activeTab}
-              onSelectRecord={(id, targetTab) => handleSelectRecord(id, targetTab)}
-              onOpenNewModal={() => setIsNovaOcorrenciaModalOpen(true)}
-              onNavigateTab={(tab) => {
-                setActiveTab(tab);
-                resetModuleScroll();
-              }}
-              onOpenDossieModal={(rec) => {
-                setDossieRecord(rec);
-                setIsDossieModalOpen(true);
-              }}
-              onSaveRecord={handleSaveRecord}
-              currentUserName={currentUserName}
-            />
-          </div>
-        )}
-
         {/* Conteúdo Dinâmico Conforme a Aba Selecionada */}
-        <div className={['visao_geral', 'analises', 'plano_5w2h', 'lista_mestre'].includes(activeTab) ? 'mt-2' : 'mt-6'}>
+        <div className="mt-6">
           {activeTab === 'visao_geral' && (
             <NcAc2VisaoGeralTab
               records={records}
               onOpenNewModal={() => setIsNovaOcorrenciaModalOpen(true)}
               onFilterNavigate={handleFilterNavigateFromKpi}
-              onSelectRecord={handleSelectRecord}
+              onSelectRecord={(recId) => {
+                setActiveRecordId(recId);
+                const found = records.find(r => r.id === recId);
+                if (found) {
+                  setTratamentoRecordId(found.id);
+                  setActiveTab('registros');
+                }
+              }}
               onSaveRecord={handleSaveRecord}
               currentUser={currentUser}
             />
           )}
 
-          {activeTab === 'analises' && (
-            <NcAc2AnalisesTab
-              records={records}
-              activeRecordId={activeRecordId}
-              onSelectRecord={setActiveRecordId}
-              onSaveRecord={handleSaveRecord}
-              onNavigateTab={(tab) => {
-                setActiveTab(tab as NcAc2SubTab);
-                resetModuleScroll();
-              }}
-              currentUser={currentUser}
-            />
-          )}
-
-          {activeTab === 'plano_5w2h' && (
-            <NcAc2Plano5W2HTab
-              records={records}
-              activeRecordId={activeRecordId}
-              onSelectRecord={setActiveRecordId}
-              onSaveRecord={handleSaveRecord}
-              onNavigateTab={(tab) => {
-                setActiveTab(tab as NcAc2SubTab);
-                resetModuleScroll();
-              }}
-              onOpenDossieModal={(rec) => {
-                setDossieRecord(rec);
-                setIsDossieModalOpen(true);
-              }}
-              currentUser={currentUser}
-            />
-          )}
-
-          {activeTab === 'lista_mestre' && (
-            <NcAc2ListaMestreTab
-              records={records}
-              activeRecordId={activeRecordId}
-              onSelectRecord={handleSelectRecord}
-              onSaveRecord={handleSaveRecord}
-              onDeleteRecord={handleDeleteRecord}
-              onOpenNewModal={() => setIsNovaOcorrenciaModalOpen(true)}
-              onNavigateTab={(tab) => {
-                setActiveTab(tab);
-                resetModuleScroll();
-              }}
-              onOpenDossieModal={(rec) => {
-                setDossieRecord(rec);
-                setIsDossieModalOpen(true);
-              }}
-              initialFilterStatus={filtroListaMestre}
-              initialFilterOrigem={filtroOrigemListaMestre}
-              initialFilterDepto={filtroDeptoListaMestre}
-              currentUser={currentUser}
-            />
+          {(activeTab === 'registros' || (activeTab as string) === 'lista_mestre') && (
+            <>
+              {/* Se o usuário clicou em uma NC específica, exibe a Página Única de Tratamento */}
+              {tratamentoRecordId ? (
+                (() => {
+                  const recEmTratamento = records.find(r => r.id === tratamentoRecordId) || records[0];
+                  if (!recEmTratamento) return null;
+                  return (
+                    <NcAc2TratamentoView
+                      record={recEmTratamento}
+                      records={records}
+                      onBack={() => setTratamentoRecordId(null)}
+                      onSaveRecord={handleSaveRecord}
+                      onOpenDossieModal={(rec) => {
+                        setDossieRecord(rec);
+                        setIsDossieModalOpen(true);
+                      }}
+                      currentUser={currentUser}
+                    />
+                  );
+                })()
+              ) : (
+                /* Caso contrário, exibe a base central de Registros (Tabela | Cards | Kanban) */
+                <NcAc2ListaMestreTab
+                  records={records}
+                  activeRecordId={activeRecordId}
+                  onSelectRecord={(id) => {
+                    handleSelectRecord(id);
+                    const rec = records.find(r => r.id === id);
+                    if (rec) setTratamentoRecordId(rec.id);
+                  }}
+                  onOpenTratamento={(rec) => {
+                    setActiveRecordId(rec.id);
+                    setTratamentoRecordId(rec.id);
+                  }}
+                  onSaveRecord={handleSaveRecord}
+                  onDeleteRecord={handleDeleteRecord}
+                  onOpenNewModal={() => setIsNovaOcorrenciaModalOpen(true)}
+                  onNavigateTab={(tab) => {
+                    const finalTab = (tab as string) === 'lista_mestre' || (tab as string) === 'analises' || (tab as string) === 'plano_5w2h' ? 'registros' : tab;
+                    setActiveTab(finalTab);
+                    resetModuleScroll();
+                  }}
+                  onOpenDossieModal={(rec) => {
+                    setDossieRecord(rec);
+                    setIsDossieModalOpen(true);
+                  }}
+                  initialFilterStatus={filtroListaMestre}
+                  initialFilterOrigem={filtroOrigemListaMestre}
+                  initialFilterDepto={filtroDeptoListaMestre}
+                  currentUser={currentUser}
+                />
+              )}
+            </>
           )}
 
           {activeTab === 'sugestoes' && (

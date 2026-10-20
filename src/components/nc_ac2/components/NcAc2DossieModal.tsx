@@ -196,7 +196,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
           <div className="space-y-4">
             <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5">
               <AlertTriangle className="w-4 h-4 text-amber-500" />
-              <span>D1 / D2 • Detalhamento do Desvio & Ação Imediata</span>
+              <span>D1 / D2 • Detalhamento do Desvio e Ação Imediata</span>
             </h3>
 
             <div className="space-y-3 text-xs">
@@ -272,7 +272,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
               <div className="space-y-4">
                 <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5">
                   <GitFork className="w-4 h-4 text-indigo-500" />
-                  <span>D3 / D4 • Análise de Causa Raiz (6M Ishikawa & 5 Porquês)</span>
+                  <span>D3 / D4 • Análise de Causa Raiz (6M Ishikawa e 5 Porquês)</span>
                 </h3>
 
                 {/* Resumo da Causa Raiz Homologada */}

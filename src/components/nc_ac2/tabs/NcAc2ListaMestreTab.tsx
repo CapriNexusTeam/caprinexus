@@ -51,6 +51,7 @@ interface NcAc2ListaMestreTabProps {
   onOpenNewModal: () => void;
   onNavigateTab: (tab: NcAc2SubTab) => void;
   onOpenDossieModal?: (record: NcAc2Record) => void;
+  onOpenTratamento?: (record: NcAc2Record) => void;
   initialView?: NcAc2ListaView;
   initialFilterStatus?: string;
   initialFilterOrigem?: string;
@@ -81,7 +82,7 @@ const KANBAN_COLUNAS: KanbanColumnConfig[] = [
   },
   {
     status: 'EM ANÁLISE',
-    title: '2. Em Análise',
+    title: '2. Em Investigação',
     badgeBg: 'bg-blue-100 dark:bg-blue-950/70',
     badgeText: 'text-blue-800 dark:text-blue-300',
     borderTop: 'border-t-blue-500'
@@ -134,6 +135,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   onOpenNewModal,
   onNavigateTab,
   onOpenDossieModal,
+  onOpenTratamento,
   initialView = 'LISTA',
   initialFilterStatus = 'TODOS',
   initialFilterOrigem = 'TODAS',
@@ -659,9 +661,9 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <button
                                 type="button"
-                                onClick={() => onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id)}
+                                onClick={() => onOpenTratamento ? onOpenTratamento(rec) : (onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id))}
                                 className="font-mono font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer text-left"
-                                title="Abrir detalhes completos da ocorrência"
+                                title="Abrir página de tratamento da Não Conformidade"
                               >
                                 {rec.numRegistro}
                               </button>
@@ -1072,9 +1074,9 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                 return (
                   <div
                     key={rec.id}
-                    onClick={() => onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id)}
+                    onClick={() => onOpenTratamento ? onOpenTratamento(rec) : (onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id))}
                     className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 hover:border-emerald-500/60 shadow-xs hover:shadow-lg transition-all duration-200 flex flex-col justify-between cursor-pointer space-y-3 relative overflow-hidden text-xs"
-                    title="Clique para abrir os detalhes completos da ocorrência"
+                    title="Clique para abrir a página de tratamento desta Não Conformidade"
                   >
                     {/* Topo do Card: Número da NC + Badges */}
                     <div>
@@ -1316,9 +1318,9 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         return (
                           <div 
                             key={rec.id}
-                            onClick={() => onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id)}
+                            onClick={() => onOpenTratamento ? onOpenTratamento(rec) : (onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id))}
                             className="p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm space-y-2.5 text-xs hover:border-emerald-500/50 hover:shadow-md transition-all cursor-pointer group"
-                            title="Clique para abrir os detalhes completos da ocorrência"
+                            title="Clique para abrir o tratamento desta Não Conformidade"
                           >
                             <div className="flex items-center justify-between">
                               <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-[11px] group-hover:underline">

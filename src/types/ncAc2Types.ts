@@ -166,7 +166,7 @@ export interface NcAc2RetificacaoItem {
 }
 
 // 6. VALIDAÇÃO DE EFICÁCIA
-export type NcAc2EficaciaStatus = 'Pendente' | 'Em Análise' | 'Eficaz' | 'Ineficaz';
+export type NcAc2EficaciaStatus = 'Pendente' | 'Em Análise' | 'Eficaz' | 'Parcialmente Eficaz' | 'Ineficaz';
 
 export interface NcAc2EficaciaData {
   status: NcAc2EficaciaStatus;
@@ -174,16 +174,21 @@ export interface NcAc2EficaciaData {
   responsavel?: string;
   parecer?: string;
   evidencias?: string;
+  problemaVoltouOcorrer?: boolean;
 }
 
 export type NcAc2Status = 
   | 'ABERTA'
+  | 'EM INVESTIGAÇÃO'
   | 'EM ANÁLISE'
   | 'PLANO DE AÇÃO'
+  | 'EM PLANO DE AÇÃO'
   | 'EM EXECUÇÃO'
   | 'AGUARDANDO EFICÁCIA'
   | 'ENCERRADA'
   | 'CANCELADA';
+
+export type NcAc2Nivel = 'SIMPLES' | 'INTERMEDIÁRIA' | 'CRÍTICA';
 
 // REGISTRO MESTRE UNIFICADO NCAC 2
 export interface NcAc2Record {
@@ -198,6 +203,7 @@ export interface NcAc2Record {
   origemEmpresa?: string;
   empresaOrigem?: string;
   gravidade: NcAc2Severity;
+  nivel?: NcAc2Nivel;
 
   // Seção do Desvio
   descricaoDesvio: string;
@@ -267,15 +273,17 @@ export interface NcAc2Record {
   atualizadoPor?: string;
 }
 
-// 7 Abas Oficiais da NCAC 2
+// 5 Abas Oficiais da NCAC 2 Reestruturada
 export type NcAc2SubTab = 
   | 'visao_geral'
-  | 'analises'
-  | 'plano_5w2h'
-  | 'lista_mestre'
+  | 'registros'
   | 'sugestoes'
   | 'cadastros'
-  | 'log';
+  | 'log'
+  // Retrocompatibilidade interna
+  | 'analises'
+  | 'plano_5w2h'
+  | 'lista_mestre';
 
 // Cadastro de Setores / Departamentos
 export interface NcAc2Setor {
