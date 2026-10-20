@@ -223,10 +223,9 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     };
   }, [isOpen]);
 
-  if (!isOpen) return null;
-
   // Ocorrências semelhantes em tempo real para alerta de reincidência (Item 28)
   const ocorrenciasSemelhantes = useMemo(() => {
+    if (!isOpen) return [];
     return encontrarOcorrenciasSemelhantes(
       titulo,
       departamento,
@@ -234,7 +233,9 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
       undefined,
       records || []
     );
-  }, [titulo, departamento, maquinaSelecionada, records]);
+  }, [isOpen, titulo, departamento, maquinaSelecionada, records]);
+
+  if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
