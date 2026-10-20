@@ -322,8 +322,13 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
   }, [activeRecord?.id]);
 
   const handleAddCause = (category: MType, textToAdd?: string, sourceInfo?: string) => {
+    if (!activeRecord) return;
+    if (activeRecord.status === 'ENCERRADA') {
+      alert('Bloqueio SGQ: Não é permitido adicionar novas causas a uma ocorrência já ENCERRADA. Utilize o fluxo formal de Reabertura ou adicione um Aditivo de Retificação.');
+      return;
+    }
     const text = (textToAdd !== undefined ? textToAdd : newCauseInputs[category]).trim();
-    if (!text || !activeRecord) return;
+    if (!text) return;
     const updatedIshikawa: NcAc2IshikawaData = {
       ...ishikawaState,
       [category]: [...(ishikawaState[category] || []), text]
@@ -377,6 +382,10 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
 
   const handleRemoveCause = (category: MType, index: number) => {
     if (!activeRecord) return;
+    if (activeRecord.status === 'ENCERRADA') {
+      alert('Bloqueio SGQ: Não é permitido remover causas de uma ocorrência já ENCERRADA.');
+      return;
+    }
     const updatedIshikawa: NcAc2IshikawaData = {
       ...ishikawaState,
       [category]: (ishikawaState[category] || []).filter((_, idx) => idx !== index)
@@ -394,6 +403,10 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
 
   const handleSetCausaRaiz = (categoryLabel: any, causeText: string) => {
     if (!activeRecord) return;
+    if (activeRecord.status === 'ENCERRADA') {
+      alert('Bloqueio SGQ: Não é permitido alterar a Causa Raiz de uma ocorrência já ENCERRADA.');
+      return;
+    }
     const updatedIshikawa: NcAc2IshikawaData = {
       ...ishikawaState,
       categoriaPrincipal: categoryLabel,
@@ -441,6 +454,10 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
 
   const handleSaveIshikawa = () => {
     if (!activeRecord) return;
+    if (activeRecord.status === 'ENCERRADA') {
+      alert('Bloqueio SGQ: Esta ocorrência está ENCERRADA. Suas análises não podem ser alteradas sem processo formal de reabertura ou aditivo.');
+      return;
+    }
     const updatedRecord: NcAc2Record = {
       ...activeRecord,
       ishikawa: ishikawaState,
@@ -466,6 +483,10 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
   // Salvar e Homologar a Causa Raiz apurada via 5 Porquês
   const handleSaveCincoPorques = () => {
     if (!activeRecord) return;
+    if (activeRecord.status === 'ENCERRADA') {
+      alert('Bloqueio SGQ: Esta ocorrência está ENCERRADA. O 5 Porquês é imutável sem reabertura formal.');
+      return;
+    }
     const causaFinal = cincoPorquesState.causaRaizFinal.trim() || cincoPorquesState.r5.trim() || cincoPorquesState.r4.trim() || cincoPorquesState.r3.trim() || cincoPorquesState.r2.trim() || cincoPorquesState.r1.trim();
     if (!causaFinal) {
       alert('Por favor, informe a Causa Raiz Sistêmica Homologada.');
@@ -757,16 +778,16 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
   const [paretoNcFilter, setParetoNcFilter] = useState<string>('TODAS');
   const [selectedParetoCategory, setSelectedParetoCategory] = useState<string | null>(null);
 
-  const paretoData = useMemo(() => {
+  const paretoCalculo = useMemo(() => {
     const counts: Record<string, { total: number; ncs: NcAc2Record[] }> = {
       'Método': { total: 0, ncs: [] },
       'Máquina': { total: 0, ncs: [] },
       'Mão de Obra': { total: 0, ncs: [] },
       'Material': { total: 0, ncs: [] },
       'Medição': { total: 0, ncs: [] },
-      'Meio Ambiente': { total: 0, ncs: [] },
-      'Sem classificação': { total: 0, ncs: [] }
+      'Meio Ambiente': { total: 0, ncs: [] }
     };
+    const semClassificacaoNcs: NcAc2Record[] = [];
 
     const filteredRecords = records.filter(r => {
       if (paretoNcFilter !== 'TODAS' && r.id !== paretoNcFilter) return false;
@@ -821,18 +842,17 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
         }
       }
 
-      // Se a ocorrência ainda não possui análise ou causas validadas, marca como Sem classificação (apenas no consolidado geral)
-      if (!teveClassificacao && paretoNcFilter === 'TODAS') {
-        counts['Sem classificação'].total += 1;
-        if (!counts['Sem classificação'].ncs.some(x => x.id === r.id)) {
-          counts['Sem classificação'].ncs.push(r);
+      // Se a ocorrência ainda não possui análise ou causas validadas, isola em lista própria
+      if (!teveClassificacao) {
+        if (!semClassificacaoNcs.some(x => x.id === r.id)) {
+          semClassificacaoNcs.push(r);
         }
       }
     });
 
-    // Exibe apenas categorias que possuem ocorrências (> 0), ou as categorias padrão
+    // Exibe exclusivamente as categorias reais 6M no Pareto (sem poluir com "Sem classificação")
     const comOcorrencias = Object.entries(counts).filter(([_, info]) => info.total > 0);
-    const entradas = comOcorrencias.length > 0 ? comOcorrencias : Object.entries(counts).filter(([cat]) => cat !== 'Sem classificação');
+    const entradas = comOcorrencias.length > 0 ? comOcorrencias : Object.entries(counts);
 
     const sorted = entradas
       .map(([categoria, info]) => ({
@@ -842,21 +862,38 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
       }))
       .sort((a, b) => b.ocorrencias - a.ocorrencias);
 
-    const grandTotal = sorted.reduce((sum, item) => sum + item.ocorrencias, 0) || 1;
+    // Denominador: soma das ocorrências das causas classificadas
+    const grandTotalCausas = sorted.reduce((sum, item) => sum + item.ocorrencias, 0);
 
     let acumuladoSoma = 0;
-    return sorted.map(item => {
+    const paretoItems = sorted.map(item => {
       acumuladoSoma += item.ocorrencias;
-      const pct = Math.round((item.ocorrencias / grandTotal) * 100);
-      const pctAcumulado = Math.min(100, Math.round((acumuladoSoma / grandTotal) * 100));
+      const pct = grandTotalCausas > 0 ? Math.round((item.ocorrencias / grandTotalCausas) * 100) : 0;
+      const pctAcumulado = grandTotalCausas > 0 ? Math.min(100, Math.round((acumuladoSoma / grandTotalCausas) * 100)) : 0;
       return {
         ...item,
         percentual: pct,
         acumulado: pctAcumulado,
-        vital: pctAcumulado <= 80 || (pctAcumulado - pct < 80)
+        vital: grandTotalCausas > 0 && (pctAcumulado <= 80 || (pctAcumulado - pct < 80))
       };
     });
+
+    return {
+      paretoData: paretoItems,
+      totalOcorrenciasFiltradas: filteredRecords.length,
+      totalCausasClassificadas: grandTotalCausas,
+      semClassificacaoCount: semClassificacaoNcs.length,
+      semClassificacaoRecords: semClassificacaoNcs
+    };
   }, [records, paretoSetorFilter, paretoStatusFilter, paretoNcFilter]);
+
+  const { 
+    paretoData, 
+    totalOcorrenciasFiltradas, 
+    totalCausasClassificadas, 
+    semClassificacaoCount, 
+    semClassificacaoRecords 
+  } = paretoCalculo;
 
   // NCs da categoria clicada no Pareto
   const registrosDaCategoriaPareto = useMemo(() => {
@@ -935,6 +972,10 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
   const handleSaveFmeaItem = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeRecord) return;
+    if (activeRecord.status === 'ENCERRADA') {
+      alert('Bloqueio SGQ: Esta ocorrência está ENCERRADA. A Matriz FMEA não pode ser alterada sem reabertura formal.');
+      return;
+    }
     if (!fmeaModoFalha.trim() || !fmeaEfeito.trim()) {
       alert('Informe o Modo de Falha e o Efeito Potencial.');
       return;
@@ -1002,6 +1043,10 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
 
   const handleDeleteFmeaItem = (itemId: string) => {
     if (!activeRecord) return;
+    if (activeRecord.status === 'ENCERRADA') {
+      alert('Bloqueio SGQ: Não é permitido excluir itens de FMEA de uma ocorrência ENCERRADA.');
+      return;
+    }
     if (!confirm('Deseja realmente remover esta linha de análise FMEA?')) return;
 
     const updatedList = fmeaList.filter(item => item.id !== itemId);
@@ -2417,29 +2462,50 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
             </div>
           </div>
 
-          {/* Banner Informativo do Escopo do Pareto */}
-          {paretoNcFilter !== 'TODAS' ? (
-            <div className="p-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-blue-800 dark:text-blue-300">
-              <span className="flex items-center gap-2 font-semibold">
-                <Filter className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-                <span>
-                  Filtrando causas exclusivamente da ocorrência: <strong>{records.find(r => r.id === paretoNcFilter)?.numRegistro}</strong> — "{records.find(r => r.id === paretoNcFilter)?.titulo}"
+          {/* Banner Informativo do Escopo do Pareto e Base de Cálculo (Critério 3) */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="md:col-span-2 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-emerald-600 dark:text-emerald-400">📊 Base de Cálculo do Pareto:</span>
+                <span className="font-semibold text-slate-800 dark:text-slate-200">
+                  {totalCausasClassificadas} causas confirmadas no 6M (Denominador: 100%)
                 </span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setParetoNcFilter('TODAS')}
-                className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0 self-end sm:self-auto"
-              >
-                Voltar para Visão Global (Todas) →
-              </button>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                Filtros aplicados: NC={paretoNcFilter === 'TODAS' ? 'Todas' : records.find(r => r.id === paretoNcFilter)?.numRegistro} • Setor={paretoSetorFilter} • Status={paretoStatusFilter}. Base filtrada: {totalOcorrenciasFiltradas} ocorrência(s).
+              </p>
             </div>
-          ) : (
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
-              <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0">📊 Visão Consolidada:</span>
-              <span>O gráfico de Pareto analisa a frequência agregada de causas de todas as ocorrências industriais ({records.length} NCs). Alterne o filtro acima para isolar uma ocorrência individual.</span>
+
+            {/* Ocorrências Não Classificadas (Apresentadas Separadamente) */}
+            <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 text-xs flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between text-amber-800 dark:text-amber-300 font-bold">
+                  <span>Não Classificadas no 6M:</span>
+                  <span className="font-mono text-sm px-2 py-0.5 rounded-full bg-amber-200 dark:bg-amber-900 text-amber-950 dark:text-amber-100">
+                    {semClassificacaoCount}
+                  </span>
+                </div>
+                <p className="text-[10px] text-amber-700/80 dark:text-amber-400/80 mt-1">
+                  Ocorrências sem causa raiz ou braço 6M preenchido. Segregadas do cálculo de causas vitais.
+                </p>
+              </div>
+              {semClassificacaoCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const firstUnclassified = semClassificacaoRecords[0];
+                    if (firstUnclassified) {
+                      onSelectRecord(firstUnclassified.id);
+                      setCurrentView('6M');
+                    }
+                  }}
+                  className="mt-2 text-[10px] font-bold text-amber-800 dark:text-amber-300 hover:underline text-left cursor-pointer"
+                >
+                  Investigar 1ª ocorrência pendente ({semClassificacaoRecords[0]?.numRegistro}) →
+                </button>
+              )}
             </div>
-          )}
+          </div>
 
           {/* Gráfico Recharts Interativo ou Mensagem de Estado Vazio */}
           {!paretoData.some(p => p.ocorrencias > 0) ? (

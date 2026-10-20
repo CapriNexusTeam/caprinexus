@@ -20,6 +20,48 @@ import {
 export const STORAGE_KEY_NCAC2 = 'talos_ncac2_records_v2';
 const FIRESTORE_COLLECTION = 'nc_ac2_records';
 
+/**
+ * Retorna a data no fuso horário operacional oficial (America/Sao_Paulo) no formato YYYY-MM-DD.
+ * Evita a divergência de data gerada por new Date().toISOString().split('T')[0] após as 21:00 UTC-3.
+ */
+export function getLocalDateStr(date: Date = new Date()): string {
+  try {
+    const formatter = new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    });
+    const parts = formatter.formatToParts(date);
+    const day = parts.find(p => p.type === 'day')?.value || '01';
+    const month = parts.find(p => p.type === 'month')?.value || '01';
+    const year = parts.find(p => p.type === 'year')?.value || '2026';
+    return `${year}-${month}-${day}`;
+  } catch (_) {
+    // Fallback defensivo com offset local
+    const tzOffset = date.getTimezoneOffset() * 60000;
+    const localTime = new Date(date.getTime() - tzOffset);
+    return localTime.toISOString().split('T')[0];
+  }
+}
+
+/**
+ * Formata com segurança uma string ISO ou YYYY-MM-DD para DD/MM/YYYY no fuso local.
+ */
+export function formatLocalDateBr(dateStr?: string): string {
+  if (!dateStr) return '-';
+  if (dateStr.includes('T')) {
+    const part = dateStr.split('T')[0];
+    const [y, m, d] = part.split('-');
+    if (y && m && d) return `${d}/${m}/${y}`;
+  }
+  if (dateStr.includes('-')) {
+    const [y, m, d] = dateStr.split('-');
+    if (y && m && d) return `${d}/${m}/${y}`;
+  }
+  return dateStr;
+}
+
 // Base oficial inicia 100% limpa, sem registros simulados ou mock
 export const INITIAL_MOCK_NCAC2: NcAc2Record[] = [];
 
@@ -537,7 +579,7 @@ export function validarEncerramentoNc(nc: NcAc2Record): NcAc2ValidacaoEncerramen
   const bloqueios: string[] = [];
   const alertas: string[] = [];
   const exigencias = getExigenciasCriticidade(nc.gravidade || 'Média');
-  const hojeStr = new Date().toISOString().split('T')[0];
+  const hojeStr = getLocalDateStr();
 
   const causaRaizApurada = Boolean(
     nc.cincoPorques?.causaRaizFinal?.trim() ||

@@ -143,10 +143,22 @@ export interface NcAc2EvidenciaItem {
 
 // 5. APROVAÇÃO FORMAL DA QUALIDADE / GESTÃO
 export interface NcAc2AprovacaoData {
-  status: 'Pendente' | 'Aprovado' | 'Rejeitado';
+  status: 'Pendente' | 'Aprovado' | 'Rejeitado' | 'NaoExigida';
   aprovador?: string;
   dataAprovacao?: string;
   parecer?: string;
+}
+
+// RETIFICAÇÃO / ADITIVO AUDITADO PÓS-ENCERRAMENTO
+export interface NcAc2RetificacaoItem {
+  id: string;
+  dataHora: string;
+  responsavel: string;
+  motivo: string;
+  descricaoAlteracao: string;
+  campoAfetado?: string;
+  valorAnterior?: string;
+  valorNovo?: string;
 }
 
 // 6. VALIDAÇÃO DE EFICÁCIA
@@ -235,6 +247,13 @@ export interface NcAc2Record {
   revisaoResponsavel?: string;
   revisaoData?: string;
   revisaoMotivo?: string;
+
+  // Proteção e Auditoria Pós-Encerramento
+  retificacoesPosEncerramento?: NcAc2RetificacaoItem[];
+
+  // Segregação Segura de Dados de Teste / Auditoria Simulada
+  isTestRecord?: boolean;
+  isSimulacao?: boolean;
 
   // Metadados
   criadoEm: string;

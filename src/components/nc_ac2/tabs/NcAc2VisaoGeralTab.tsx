@@ -39,12 +39,14 @@ import {
   Lock
 } from 'lucide-react';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
+import { getLocalDateStr } from '../../../services/ncAc2Data';
 
 interface NcAc2VisaoGeralTabProps {
   records: NcAc2Record[];
   onOpenNewModal: () => void;
   onFilterNavigate: (filterKey: string, filterValue: string) => void;
   onSelectRecord: (recordId: string, targetTab?: string) => void;
+  onSaveRecord?: (record: NcAc2Record) => void;
   currentUser?: {
     name?: string;
     email?: string;
@@ -57,29 +59,55 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
   onOpenNewModal,
   onFilterNavigate,
   onSelectRecord,
+  onSaveRecord,
   currentUser
 }) => {
+  // Controle de segregação de dados de teste / auditoria simulada (Item 5 e Item Criar)
+  const [incluirSimulacoes, setIncluirSimulacoes] = useState(false);
+
+  // Base operacional segregada por padrão
+  const registrosOperacionais = useMemo(() => {
+    if (incluirSimulacoes) return records;
+    return records.filter(r => !r.isTestRecord && !r.isSimulacao);
+  }, [records, incluirSimulacoes]);
+
+  // Contagem de registros marcados como teste ou sugestão de teste
+  const registrosTesteCont = useMemo(() => {
+    return records.filter(r => r.isTestRecord || r.isSimulacao).length;
+  }, [records]);
+
+  // Registros que contêm "TESTE" ou "SIMULACAO" no título mas ainda não foram sinalizados explicitamente
+  const registrosSuspeitosNaoMarcados = useMemo(() => {
+    return records.filter(r => {
+      if (r.isTestRecord !== undefined || r.isSimulacao !== undefined) return false;
+      const t = (r.titulo || '').toUpperCase();
+      const d = (r.descricaoDesvio || '').toUpperCase();
+      const num = (r.numRegistro || '').toUpperCase();
+      return t.includes('TESTE') || t.includes('SIMULAÇÃO') || t.includes('SIMULACAO') || 
+             d.includes('AUDITORIA NCAC') || num.includes('TESTE');
+    });
+  }, [records]);
   // ---------------------------------------------------------------------------
-  // CÁLCULO DOS KPIS REAIS (ALIMENTADOS DIRETAMENTE PELOS REGISTROS REAIS)
+  // CÁLCULO DOS KPIS OPERACIONAIS (SEGREGADOS DE REGISTROS DE TESTE/SIMULAÇÃO)
   // ---------------------------------------------------------------------------
-  const totalRecords = records.length;
+  const totalRecords = registrosOperacionais.length;
 
   const abertas = useMemo(() => {
-    return records.filter(r => (r.status === 'ABERTA' || r.workflowStage === 'aberto') && r.status !== 'CANCELADA').length;
-  }, [records]);
+    return registrosOperacionais.filter(r => (r.status === 'ABERTA' || r.workflowStage === 'aberto') && r.status !== 'CANCELADA').length;
+  }, [registrosOperacionais]);
 
   const emAnalise = useMemo(() => {
-    return records.filter(r => (r.status === 'EM ANÁLISE' || r.workflowStage === 'analise_causa') && r.status !== 'CANCELADA').length;
-  }, [records]);
+    return registrosOperacionais.filter(r => (r.status === 'EM ANÁLISE' || r.workflowStage === 'analise_causa') && r.status !== 'CANCELADA').length;
+  }, [registrosOperacionais]);
 
   // Contagem de ações 5W2H em andamento e atrasadas
   const { planosEmAndamento, acoesAtrasadas, totalAcoes } = useMemo(() => {
     let emAndamentoCount = 0;
     let atrasadasCount = 0;
     let total = 0;
-    const hojeStr = new Date().toISOString().split('T')[0];
+    const hojeStr = getLocalDateStr();
 
-    records.forEach(r => {
+    registrosOperacionais.forEach(r => {
       if (!r.planos5W2H) return;
       r.planos5W2H.forEach(p => {
         total++;
@@ -91,10 +119,10 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
     });
 
     return { planosEmAndamento: emAndamentoCount, acoesAtrasadas: atrasadasCount, totalAcoes: total };
-  }, [records]);
+  }, [registrosOperacionais]);
 
   const aguardandoEficacia = useMemo(() => {
-    return records.filter(r => {
+    return registrosOperacionais.filter(r => {
       if (r.status === 'ENCERRADA' || r.status === 'CANCELADA' || r.workflowStage === 'encerrada') return false;
       const totalPlanos = r.planos5W2H?.length || 0;
       const concluidosPlanos = r.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
@@ -103,21 +131,21 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
       const acoesConcluidasComSucesso = totalPlanos > 0 && concluidosPlanos === totalPlanos;
       return estaMarcadaAguardando || acoesConcluidasComSucesso;
     }).length;
-  }, [records]);
+  }, [registrosOperacionais]);
 
   const encerradas = useMemo(() => {
-    return records.filter(r => r.status === 'ENCERRADA' || r.workflowStage === 'encerrada' || r.statusGeral === 'Concluído').length;
-  }, [records]);
+    return registrosOperacionais.filter(r => r.status === 'ENCERRADA' || r.workflowStage === 'encerrada' || r.statusGeral === 'Concluído').length;
+  }, [registrosOperacionais]);
 
   // Contagem estrita de NCs ativas (Item 3: não inclui NC encerrada)
   const ncAtivas = useMemo(() => {
-    return records.filter(r => 
+    return registrosOperacionais.filter(r => 
       r.status !== 'ENCERRADA' && 
       r.status !== 'CANCELADA' && 
       r.workflowStage !== 'encerrada' && 
       r.statusGeral !== 'Concluído'
     ).length;
-  }, [records]);
+  }, [registrosOperacionais]);
 
   // Taxa de Encerramento (%)
   const taxaEncerramento = useMemo(() => {
@@ -127,7 +155,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
 
   // Tempo Médio de Tratamento (em dias)
   const tempoMedioDias = useMemo(() => {
-    const encerradasComData = records.filter(r => 
+    const encerradasComData = registrosOperacionais.filter(r => 
       (r.status === 'ENCERRADA' || r.workflowStage === 'encerrada') && 
       r.dataAbertura && 
       (r.atualizadoEm || r.eficacia?.dataValidacao)
@@ -145,7 +173,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
     });
 
     return Math.round(somaDias / encerradasComData.length);
-  }, [records]);
+  }, [registrosOperacionais]);
 
   // ---------------------------------------------------------------------------
   // RESUMO EXECUTIVO (CARDS COMPACTOS CLICÁVEIS)
@@ -292,11 +320,62 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
             <span className="text-emerald-600 dark:text-emerald-400 font-bold">Encerradas: {encerradas}</span>
           </div>
         </div>
-        <div className="text-xs text-slate-400 flex items-center gap-1.5 font-medium">
-          <ShieldCheck size={16} className="text-emerald-500" />
-          <span>Base 100% Real</span>
+
+        <div className="flex items-center gap-3">
+          {/* Toggle de Segregação de Dados de Teste / Simulação */}
+          <button
+            type="button"
+            onClick={() => setIncluirSimulacoes(prev => !prev)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
+              incluirSimulacoes
+                ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300 border-purple-300 dark:border-purple-700'
+                : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300'
+            }`}
+            title="Alternar inclusão de registros de teste/simulação nos indicadores operacionais"
+          >
+            <Filter size={13} className={incluirSimulacoes ? 'text-purple-600' : 'text-slate-400'} />
+            <span>{incluirSimulacoes ? 'Simulações: Incluídas nos KPIs' : `Simulações: Ocultas (${registrosTesteCont})`}</span>
+          </button>
+
+          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 font-medium">
+            <ShieldCheck size={16} className="text-emerald-500" />
+            <span>Base Operacional SGQ</span>
+          </div>
         </div>
       </div>
+
+      {/* Banner de Sugestão de Revisão para Registros Suspeitos (Não-Destrutivo) */}
+      {registrosSuspeitosNaoMarcados.length > 0 && (
+        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
+          <div className="flex items-start sm:items-center gap-2.5">
+            <AlertTriangle size={18} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
+            <div>
+              <span className="font-bold">Identificação de Dados de Teste / Auditoria:</span>
+              <p className="text-[11px] text-amber-800/90 dark:text-amber-300/90 mt-0.5">
+                Foram localizados {registrosSuspeitosNaoMarcados.length} registro(s) com termos de teste/simulação (ex: {registrosSuspeitosNaoMarcados.slice(0, 2).map(r => r.numRegistro).join(', ')}). Deseja categorizá-los formalmente como simulação para não distorcer os indicadores operacionais?
+              </p>
+            </div>
+          </div>
+          {onSaveRecord && (
+            <button
+              type="button"
+              onClick={() => {
+                registrosSuspeitosNaoMarcados.forEach(rec => {
+                  onSaveRecord({
+                    ...rec,
+                    isTestRecord: true,
+                    isSimulacao: true,
+                    atualizadoEm: new Date().toISOString()
+                  });
+                });
+              }}
+              className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shrink-0 self-end sm:self-auto cursor-pointer shadow-xs transition"
+            >
+              Classificar como Simulação ({registrosSuspeitosNaoMarcados.length})
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Grid de 8 KPIs Reais Clicáveis */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">

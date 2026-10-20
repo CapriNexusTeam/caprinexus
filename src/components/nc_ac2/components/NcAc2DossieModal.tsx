@@ -23,7 +23,12 @@ import {
   Box
 } from 'lucide-react';
 import { NcAc2Record } from '../../../types/ncAc2Types';
-import { isValidEvidenceUrl, formatEvidenceUrl } from '../../../services/ncAc2Data';
+import { 
+  isValidEvidenceUrl, 
+  formatEvidenceUrl, 
+  formatLocalDateBr, 
+  getExigenciasCriticidade 
+} from '../../../services/ncAc2Data';
 import { getOrigemBadge } from '../tabs/NcAc2AnalisesTab';
 
 interface NcAc2DossieModalProps {
@@ -119,7 +124,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                 </span>
               </div>
               <div className="text-[11px] text-slate-400">
-                Abertura: {record.dataAbertura ? record.dataAbertura.split('-').reverse().join('/') : '-'}
+                Abertura: {formatLocalDateBr(record.dataAbertura)}
               </div>
             </div>
           </div>
@@ -489,7 +494,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                           {ev.autor}
                         </td>
                         <td className="py-2 px-3 text-slate-500 text-[11px] whitespace-nowrap">
-                          {ev.dataHora ? new Date(ev.dataHora).toLocaleDateString('pt-BR') : '-'}
+                          {formatLocalDateBr(ev.dataHora)}
                         </td>
                         <td className="py-2 px-3 text-right whitespace-nowrap">
                           {isValidEvidenceUrl(ev.urlOuDescricao) ? (
@@ -555,41 +560,82 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
               )}
 
               {/* Aprovação Formal de Liderança da Qualidade */}
-              <div className="pt-3 border-t border-slate-200 dark:border-slate-700">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-slate-700 dark:text-slate-300">
-                      Aprovação Formal de Fechamento:
-                    </span>
-                    <span className={`px-2.5 py-0.5 rounded font-bold text-[11px] ${
-                      record.aprovacao?.status === 'Aprovado' 
-                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' 
-                        : record.aprovacao?.status === 'Rejeitado'
-                        ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
-                        : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                    }`}>
-                      {record.aprovacao?.status || 'Pendente de Aprovação'}
-                    </span>
+              {(() => {
+                const exigencias = getExigenciasCriticidade(record.gravidade || 'Média');
+                const isNaoExigida = record.aprovacao?.status === 'NaoExigida' || (!record.aprovacao && !exigencias.requerAprovacaoFormal);
+                const isAprovado = record.aprovacao?.status === 'Aprovado';
+                const isRejeitado = record.aprovacao?.status === 'Rejeitado';
+
+                return (
+                  <div className="pt-3 border-t border-slate-200 dark:border-slate-700">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-slate-700 dark:text-slate-300">
+                          Aprovação Formal de Fechamento:
+                        </span>
+                        <span className={`px-2.5 py-0.5 rounded font-bold text-[11px] ${
+                          isNaoExigida
+                            ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-700'
+                            : isAprovado 
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' 
+                            : isRejeitado
+                            ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+                            : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                        }`}>
+                          {isNaoExigida ? 'Não Exigida (SGQ)' : (record.aprovacao?.status || 'Pendente de Aprovação')}
+                        </span>
+                      </div>
+                      {record.aprovacao?.dataAprovacao && (
+                        <span className="text-[11px] text-slate-400 font-mono">
+                          Data: {formatLocalDateBr(record.aprovacao.dataAprovacao)}
+                        </span>
+                      )}
+                    </div>
+                    {isNaoExigida ? (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 italic">
+                        Nota SGQ: Aprovação formal de liderança não exigida para criticidade {record.gravidade || 'Média'}.
+                      </p>
+                    ) : (
+                      <>
+                        {record.aprovacao?.aprovador && (
+                          <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+                            Aprovador responsável: <strong>{record.aprovacao.aprovador}</strong>
+                          </p>
+                        )}
+                        {record.aprovacao?.parecer && (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 italic">
+                            Parecer: "{record.aprovacao.parecer}"
+                          </p>
+                        )}
+                      </>
+                    )}
                   </div>
-                  {record.aprovacao?.dataAprovacao && (
-                    <span className="text-[11px] text-slate-400 font-mono">
-                      Data: {record.aprovacao.dataAprovacao.split('-').reverse().join('/')}
-                    </span>
-                  )}
-                </div>
-                {record.aprovacao?.aprovador && (
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
-                    Aprovador responsável: <strong>{record.aprovacao.aprovador}</strong>
-                  </p>
-                )}
-                {record.aprovacao?.parecer && (
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 italic">
-                    Parecer: "{record.aprovacao.parecer}"
-                  </p>
-                )}
-              </div>
+                );
+              })()}
             </div>
           </div>
+
+          {/* Aditivos e Retificações Auditadas Pós-Encerramento */}
+          {record.retificacoesPosEncerramento && record.retificacoesPosEncerramento.length > 0 && (
+            <div className="space-y-3">
+              <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5">
+                <Clock className="w-4 h-4 text-purple-500" />
+                <span>Aditivos e Retificações Auditadas (Histórico Pós-Encerramento)</span>
+              </h3>
+              <div className="space-y-2">
+                {record.retificacoesPosEncerramento.map((ret, idx) => (
+                  <div key={ret.id || idx} className="p-3.5 rounded-xl border border-purple-200 dark:border-purple-900/50 bg-purple-50/40 dark:bg-purple-950/20 text-xs space-y-1">
+                    <div className="flex items-center justify-between text-slate-500 font-semibold text-[11px]">
+                      <span className="text-purple-700 dark:text-purple-300 font-bold">Aditivo #{idx + 1} • {ret.responsavel}</span>
+                      <span className="font-mono">{formatLocalDateBr(ret.dataHora)}</span>
+                    </div>
+                    <p className="text-slate-800 dark:text-slate-200"><strong>Motivo do Aditivo:</strong> {ret.motivo}</p>
+                    <p className="text-slate-600 dark:text-slate-400"><strong>Alteração Efetuada:</strong> {ret.descricaoAlteracao}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Rodapé de Assinaturas (Visual Corporativo) */}
           <div className="pt-8 border-t border-slate-200 dark:border-slate-800 grid grid-cols-2 sm:grid-cols-3 gap-6 text-center text-xs">

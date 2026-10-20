@@ -49,7 +49,8 @@ import {
   getExigenciasCriticidade, 
   validarEncerramentoNc,
   isValidEvidenceUrl,
-  formatEvidenceUrl
+  formatEvidenceUrl,
+  getLocalDateStr
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 
@@ -77,7 +78,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
   currentUser
 }) => {
   const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
-  const hojeStr = new Date().toISOString().split('T')[0];
+  const hojeStr = getLocalDateStr();
 
   // NC Selecionada
   const activeRecord = useMemo(() => {
@@ -122,7 +123,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
   const [eficaciaSalvaMsg, setEficaciaSalvaMsg] = useState<string | null>(null);
 
   // Bloco de Aprovação Formal da Qualidade (para Críticas e Liderança)
-  const [aprovacaoStatus, setAprovacaoStatus] = useState<'Pendente' | 'Aprovado' | 'Rejeitado'>(
+  const [aprovacaoStatus, setAprovacaoStatus] = useState<'Pendente' | 'Aprovado' | 'Rejeitado' | 'NaoExigida'>(
     activeRecord?.aprovacao?.status || 'Pendente'
   );
   const [aprovacaoParecer, setAprovacaoParecer] = useState(activeRecord?.aprovacao?.parecer || '');
@@ -589,6 +590,32 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
         });
       }
 
+      // Tratamento estrito de Aprovação Formal segundo regras do SGQ por criticidade
+      const exigencias = getExigenciasCriticidade(activeRecord.gravidade || 'Média');
+      let finalAprovacao: NcAc2Record['aprovacao'] = undefined;
+
+      if (activeRecord.aprovacao && activeRecord.aprovacao.status === 'Aprovado') {
+        // Preserva a aprovação real legitimamente realizada e gravada
+        finalAprovacao = activeRecord.aprovacao;
+      } else if (aprovacaoStatus === 'Aprovado' && aprovacaoParecer.trim()) {
+        // Usuário preencheu explicitamente uma decisão de aprovação nesta sessão
+        finalAprovacao = {
+          status: 'Aprovado',
+          aprovador: currentUserName,
+          dataAprovacao: hojeStr,
+          parecer: aprovacaoParecer.trim()
+        };
+      } else if (!exigencias.requerAprovacaoFormal) {
+        // Para Baixa / Média onde a aprovação formal não é exigida, sinaliza explicitamente como Não Exigida
+        finalAprovacao = {
+          status: 'NaoExigida',
+          parecer: `Aprovação formal de liderança não exigida pelo SGQ para criticidade ${activeRecord.gravidade || 'Média'}.`
+        };
+      } else {
+        // Crítica/Alta onde aprovação era obrigatória: mantém o que houver sem inventar aprovação
+        finalAprovacao = activeRecord.aprovacao;
+      }
+
       const updatedRecord: NcAc2Record = {
         ...activeRecord,
         status: 'ENCERRADA',
@@ -602,29 +629,35 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
           parecer: eficaciaParecer.trim(),
           evidencias: eficaciaEvidencias.trim() || undefined
         },
-        aprovacao: {
-          status: 'Aprovado',
-          aprovador: activeRecord.aprovacao?.aprovador || currentUserName,
-          dataAprovacao: activeRecord.aprovacao?.dataAprovacao || hojeStr,
-          parecer: aprovacaoParecer.trim() || activeRecord.aprovacao?.parecer || 'Aprovação formal registrada no encerramento da ocorrência.'
-        },
+        aprovacao: finalAprovacao,
         atualizadoEm: new Date().toISOString(),
         atualizadoPor: currentUserName
       };
 
       onSaveRecord(updatedRecord);
+      const aprovInfoMsg = finalAprovacao?.status === 'Aprovado' 
+        ? `Aprovador: ${finalAprovacao.aprovador}. Parecer: "${finalAprovacao.parecer}"`
+        : finalAprovacao?.status === 'NaoExigida'
+        ? `Aprovação formal da liderança não exigida (Criticidade ${activeRecord.gravidade}).`
+        : `Aprovação formal: ${finalAprovacao?.status || 'Pendente'}`;
+
       addNcAc2Log(
         'Encerramento de NC',
         `Não Conformidade ${activeRecord.numRegistro} ENCERRADA com sucesso`,
-        `Gravidade: ${activeRecord.gravidade}. Ações 100% eficazes. Parecer conclusivo: "${eficaciaParecer}". Aprovador: ${currentUserName}.`,
+        `Gravidade: ${activeRecord.gravidade}. Eficácia conclusiva atestada por ${currentUserName}. ${aprovInfoMsg}`,
         currentUserName,
         activeRecord.id
       );
 
-      setAprovacaoStatus('Aprovado');
+      if (finalAprovacao?.status === 'Aprovado') {
+        setAprovacaoStatus('Aprovado');
+        setAprovacaoSalvaMsg('Aprovação da liderança registrada com sucesso.');
+      } else if (finalAprovacao?.status === 'NaoExigida') {
+        setAprovacaoStatus('Pendente');
+        setAprovacaoSalvaMsg('Aprovação formal não exigida pelo SGQ para esta criticidade.');
+      }
       setEficaciaStatus('Eficaz');
       setEficaciaSalvaMsg('Não Conformidade encerrada com sucesso!');
-      setAprovacaoSalvaMsg('Aprovação da liderança e encerramento concluídos.');
       setIsConfirmarEncerramentoModalOpen(false);
 
       // Transição suave para a Visão Geral com delay imperceptível para fechar o modal
@@ -1359,9 +1392,14 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
         // CASO 1: A OCORRÊNCIA JÁ ESTÁ ENCERRADA (SOMENTE LEITURA / AUDITORIA DEFINITIVA)
         if (activeRecord.status === 'ENCERRADA') {
           const dataEncerramentoFormatada = (activeRecord.atualizadoEm || activeRecord.eficacia?.dataValidacao || hojeStr).split('T')[0].split('-').reverse().join('/');
-          const aprovadorFinal = activeRecord.aprovacao?.aprovador || activeRecord.eficacia?.responsavel || currentUserName;
+          const isAprovacaoNaoExigida = activeRecord.aprovacao?.status === 'NaoExigida' || (!activeRecord.aprovacao && (activeRecord.gravidade === 'Baixa' || activeRecord.gravidade === 'Média'));
+          const aprovadorFinal = isAprovacaoNaoExigida 
+            ? 'Não Exigida pelo SGQ' 
+            : (activeRecord.aprovacao?.aprovador || (activeRecord.aprovacao?.status === 'Aprovado' ? currentUserName : 'Pendente'));
           const parecerFinal = activeRecord.eficacia?.parecer || 'Não Conformidade analisada, contramedidas 5W2H implementadas e eficácia técnica comprovada com êxito.';
-          const parecerAprovacaoFinal = activeRecord.aprovacao?.parecer || 'Aprovação formal registrada no encerramento definitivo.';
+          const parecerAprovacaoFinal = isAprovacaoNaoExigida
+            ? `Aprovação formal de liderança dispensada conforme diretriz do SGQ para criticidade ${activeRecord.gravidade || 'Média'}.`
+            : activeRecord.aprovacao?.parecer;
           const evidenciasFinais = activeRecord.eficacia?.evidencias;
 
           return (

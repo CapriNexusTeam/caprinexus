@@ -135,14 +135,29 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   };
 
   // Salvar/Atualizar Registro na base central
-  const handleSaveRecord = (savedRecord: NcAc2Record) => {
+  const handleSaveRecord = (savedRecord: NcAc2Record, isAuthorizedOverride?: boolean) => {
     let finalRecord = savedRecord;
 
     setRecords(prev => {
-      const exists = prev.some(r => r.id === savedRecord.id);
+      const existing = prev.find(r => r.id === savedRecord.id);
+      
+      // BLOQUEIO DE PERSISTÊNCIA (CRITÉRIO 2):
+      // Impede alterações diretas silenciosas em ocorrências já ENCERRADAS a menos que seja
+      // uma retificação auditada (aditivo no histórico) ou reabertura formal autorizada
+      if (existing && existing.status === 'ENCERRADA' && savedRecord.status === 'ENCERRADA' && !isAuthorizedOverride) {
+        const isOnlyAddingRetificacao = 
+          (savedRecord.retificacoesPosEncerramento?.length || 0) > (existing.retificacoesPosEncerramento?.length || 0);
+
+        if (!isOnlyAddingRetificacao) {
+          console.warn(`[SGQ Proteção] Tentativa bloqueada de alteração não autorizada na NC encerrada ${savedRecord.numRegistro}`);
+          alert(`Bloqueio de Segurança SGQ:\nA ocorrência ${savedRecord.numRegistro} está encerrada e protegida contra alterações diretas.\nPara ajustes posteriores, utilize o fluxo de Aditivo de Retificação ou Reabertura Formal.`);
+          return prev;
+        }
+      }
+
       let updated: NcAc2Record[];
-      if (exists) {
-        updated = prev.map(r => (r.id === savedRecord.id ? savedRecord : r));
+      if (existing) {
+        updated = prev.map(r => (r.id === savedRecord.id ? finalRecord : r));
       } else {
         // Validação estrita de unicidade atômica para novos registros (Item 1)
         const outros = prev.filter(r => r.id !== savedRecord.id);
@@ -377,6 +392,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
               onOpenNewModal={() => setIsNovaOcorrenciaModalOpen(true)}
               onFilterNavigate={handleFilterNavigateFromKpi}
               onSelectRecord={handleSelectRecord}
+              onSaveRecord={handleSaveRecord}
               currentUser={currentUser}
             />
           )}
