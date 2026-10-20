@@ -152,6 +152,23 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
     };
   }, [role, grantedModulesCount]);
 
+  // Lista de outros usuários disponíveis como modelo
+  const modelUsers = useMemo(() => {
+    return allUsers.filter(u => !user || u.id !== user.id);
+  }, [allUsers, user]);
+
+  const getModuleSection = (mod: typeof SYSTEM_MODULES[0]): string => {
+    if (mod.id.startsWith('almoxarifado')) return 'Almoxarifado';
+    if (mod.category === 'Gestão') return 'Gestão';
+    if (mod.category === 'Operações') return 'Operações';
+    return 'Manutenção';
+  };
+
+  const displayedModules = useMemo(() => {
+    if (activeCategoryTab === 'TODOS') return SYSTEM_MODULES;
+    return SYSTEM_MODULES.filter(m => getModuleSection(m) === activeCategoryTab);
+  }, [activeCategoryTab]);
+
   if (!isOpen) return null;
 
   const handleRoleChange = (newRole: UserRole) => {
@@ -201,11 +218,6 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
     setPermissions({});
   };
 
-  // Lista de outros usuários disponíveis como modelo
-  const modelUsers = useMemo(() => {
-    return allUsers.filter(u => !user || u.id !== user.id);
-  }, [allUsers, user]);
-
   const handleApplyTemplateUser = (templateUserId: string) => {
     setSelectedTemplateUserId(templateUserId);
     if (!templateUserId) return;
@@ -225,18 +237,6 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
     { id: 'Gestão', label: 'Gestão e Pessoal' },
     { id: 'Manutenção', label: 'Manutenção e Qualidade' }
   ];
-
-  const getModuleSection = (mod: typeof SYSTEM_MODULES[0]): string => {
-    if (mod.id.startsWith('almoxarifado')) return 'Almoxarifado';
-    if (mod.category === 'Gestão') return 'Gestão';
-    if (mod.category === 'Operações') return 'Operações';
-    return 'Manutenção';
-  };
-
-  const displayedModules = useMemo(() => {
-    if (activeCategoryTab === 'TODOS') return SYSTEM_MODULES;
-    return SYSTEM_MODULES.filter(m => getModuleSection(m) === activeCategoryTab);
-  }, [activeCategoryTab]);
 
   const handleSelectTabModules = () => {
     setPermissions(prev => {

@@ -580,13 +580,13 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         </div>
       </div>
 
-      {/* Tabela de Usuários */}
+      {/* Tabela de Usuários com Scroll Interno de ~8 Usuários e Cabeçalho Alinhado */}
       <Card className="p-0 overflow-hidden border border-slate-200/80 dark:border-slate-800 shadow-md">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[700px] text-xs sm:text-sm">
-            <thead className="bg-slate-50 dark:bg-slate-950/80 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
-              <tr>
-                <th className="px-4 py-3.5 text-left">
+        <div className="overflow-x-auto max-h-[480px] overflow-y-auto overscroll-contain">
+          <table className="w-full min-w-[700px] text-xs sm:text-sm border-collapse">
+            <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950/95 backdrop-blur-xs text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800 shadow-xs">
+              <tr className="divide-x divide-slate-200 dark:divide-slate-800/80">
+                <th className="px-4 py-3 text-left">
                   <button
                     type="button"
                     onClick={() => setSortOrder(prev => prev === 'ALPHA' ? 'ALPHA_DESC' : 'ALPHA')}
@@ -601,9 +601,9 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                     </span>
                   </button>
                 </th>
-                <th className="px-4 py-3.5 text-center">Status (Clique p/ Alternar)</th>
-                <th className="px-4 py-3.5 text-left">Nível de Acesso</th>
-                <th className="px-4 py-3.5 text-right">Ações</th>
+                <th className="px-4 py-3 text-center">Status (Clique p/ Alternar)</th>
+                <th className="px-4 py-3 text-center">Nível de Acesso</th>
+                <th className="px-4 py-3 text-center">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
@@ -682,9 +682,9 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                       </button>
                     </td>
 
-                    <td className="px-4 py-3">{getRoleBadge(user)}</td>
+                    <td className="px-4 py-3 text-center border-l border-slate-100 dark:border-slate-800/80">{getRoleBadge(user)}</td>
 
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-3 text-center border-l border-slate-100 dark:border-slate-800/80">
                       {isMaster ? (
                         <div className="flex items-center justify-end">
                           <span 

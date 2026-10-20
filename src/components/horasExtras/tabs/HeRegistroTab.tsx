@@ -716,7 +716,13 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
           }}
           editingRecord={editingRecord}
           onSave={(data) => {
-            if (editingRecord) {
+            if (Array.isArray(data)) {
+              if (onBatchAddRecords) {
+                onBatchAddRecords(data);
+              } else {
+                data.forEach(item => onAddRecord(item));
+              }
+            } else if (editingRecord) {
               onUpdateRecord({
                 ...editingRecord,
                 ...data,

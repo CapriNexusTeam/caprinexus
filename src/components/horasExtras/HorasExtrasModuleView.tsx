@@ -356,7 +356,13 @@ export const HorasExtrasModuleView: React.FC = () => {
       <HeLancamentoModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
-        onSave={handleAddRecord}
+        onSave={(data) => {
+          if (Array.isArray(data)) {
+            handleBatchAddRecords(data);
+          } else {
+            handleAddRecord(data);
+          }
+        }}
         collaborators={effectiveCollaborators}
         existingRecords={records}
       />
