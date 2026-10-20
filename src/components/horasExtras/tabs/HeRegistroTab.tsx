@@ -99,6 +99,9 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
   // Multi-seleção para ações em lote
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
+  // Menu de Ações aberto por ID de registro
+  const [openActionMenuId, setOpenActionMenuId] = useState<string | null>(null);
+
   // Abrir Modal de Edição
   const openEditModal = (rec: OvertimeRecord) => {
     if (!canEdit) {
@@ -198,14 +201,15 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
     );
   };
 
-  // Toggle Selecionar Todos Visíveis na Página Atual
+  // Toggle Selecionar Todos Visíveis na Página Atual (Apenas pendentes/não validados)
   const toggleSelectAll = () => {
-    const pageIds = paginatedRecords.map(r => r.id);
-    const allSelected = pageIds.length > 0 && pageIds.every(id => selectedIds.includes(id));
+    const selectablePageIds = paginatedRecords.filter(r => !r.validadoRh).map(r => r.id);
+    if (selectablePageIds.length === 0) return;
+    const allSelected = selectablePageIds.every(id => selectedIds.includes(id));
     if (allSelected) {
-      setSelectedIds(prev => prev.filter(id => !pageIds.includes(id)));
+      setSelectedIds(prev => prev.filter(id => !selectablePageIds.includes(id)));
     } else {
-      setSelectedIds(prev => Array.from(new Set([...prev, ...pageIds])));
+      setSelectedIds(prev => Array.from(new Set([...prev, ...selectablePageIds])));
     }
   };
 
@@ -421,19 +425,29 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
         </div>
       </div>
 
-      {/* Main Table: Grade Completa com Divisórias, Cabeçalho Fixo Centralizado e Rolagem Interna (CA-06 / Itens 11 e 12) */}
+      {/* Main Table: Grade Completa com Divisórias, Cabeçalho Fixo Centralizado e Rolagem Interna */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto max-h-[490px] overflow-y-auto overscroll-contain">
+        <div className="overflow-x-auto max-h-[490px] overflow-y-auto overscroll-contain scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-slate-700">
           <table className="w-full text-left text-xs border-collapse table-fixed min-w-[940px]">
             <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800 shadow-xs">
               <tr className="text-slate-700 dark:text-slate-300 font-black uppercase text-[10px] tracking-wider divide-x divide-slate-200 dark:divide-slate-800">
                 <th className="py-3 px-3 w-10 text-center">
                   <input
                     type="checkbox"
-                    checked={paginatedRecords.length > 0 && paginatedRecords.every(r => selectedIds.includes(r.id))}
+                    checked={
+                      paginatedRecords.filter(r => !r.validadoRh).length > 0 &&
+                      paginatedRecords.filter(r => !r.validadoRh).every(r => selectedIds.includes(r.id))
+                    }
                     onChange={toggleSelectAll}
-                    className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer border-slate-300 dark:border-slate-600"
-                    title={paginatedRecords.length > 0 && paginatedRecords.every(r => selectedIds.includes(r.id)) ? 'Desmarcar página' : 'Selecionar página'}
+                    disabled={paginatedRecords.filter(r => !r.validadoRh).length === 0}
+                    className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer border-slate-300 dark:border-slate-600 disabled:opacity-30 disabled:cursor-not-allowed"
+                    title={
+                      paginatedRecords.filter(r => !r.validadoRh).length === 0
+                        ? 'Nenhum registro pendente para seleção nesta página'
+                        : paginatedRecords.filter(r => !r.validadoRh).every(r => selectedIds.includes(r.id))
+                          ? 'Desmarcar pendentes'
+                          : 'Selecionar pendentes'
+                    }
                   />
                 </th>
                 <th 
@@ -499,14 +513,20 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
                             : 'hover:bg-slate-50/90 dark:hover:bg-slate-800/50 text-slate-800 dark:text-slate-200'
                       }`}
                     >
-                      {/* Checkbox de Linha */}
+                      {/* Checkbox de Linha (Apenas para registros não validados) */}
                       <td className="py-2.5 px-3 text-center" onClick={(e) => e.stopPropagation()}>
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleSelectOne(r.id)}
-                          className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer border-slate-300 dark:border-slate-600"
-                        />
+                        {!isDone ? (
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleSelectOne(r.id)}
+                            className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer border-slate-300 dark:border-slate-600"
+                          />
+                        ) : (
+                          <span className="text-slate-300 dark:text-slate-600 text-xs select-none">
+                            —
+                          </span>
+                        )}
                       </td>
 
                       {/* 1. Data */}
@@ -565,80 +585,103 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
                         {r.justificativa}
                       </td>
 
-                      {/* 7. Status RH */}
+                      {/* 7. Status RH: Após validado pelo RH, exibe somente badge 'Validado' (não permite desmarcar por clique na tabela) */}
                       <td className="py-2.5 px-3 text-center" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-center">
-                          {canValidateRh ? (
+                          {r.validadoRh ? (
+                            <span
+                              className="px-2.5 py-1 rounded-xl text-[11px] font-bold inline-flex items-center gap-1.5 bg-emerald-600 text-white shadow-xs"
+                              title="Apontamento validado pelo RH. Para desvalidar, acesse o botão de Editar no menu de Ações."
+                            >
+                              <CheckCheck size={13} className="text-white" />
+                              <span>Validado</span>
+                            </span>
+                          ) : canValidateRh ? (
                             <button
                               type="button"
                               onClick={() => onToggleValidate(r.id)}
-                              className={`px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer ${
-                                r.validadoRh
-                                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-500/40 shadow-emerald-500/10'
-                                  : 'bg-amber-500 hover:bg-amber-600 text-white shadow-xs'
-                              }`}
-                              title={r.validadoRh ? 'Clique para desmarcar a validação do RH' : 'Clique para validar e aprovar hora extra pelo RH'}
+                              className="px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer bg-amber-500 hover:bg-amber-600 text-white"
+                              title="Clique para validar e aprovar hora extra pelo RH"
                             >
-                              {r.validadoRh ? (
-                                <>
-                                  <CheckCheck size={13} className="text-white" />
-                                  <span>Validado</span>
-                                </>
-                              ) : (
-                                <>
-                                  <ShieldCheck size={13} className="text-white" />
-                                  <span>Validar</span>
-                                </>
-                              )}
+                              <ShieldCheck size={13} className="text-white" />
+                              <span>Validar</span>
                             </button>
                           ) : (
                             <span
-                              className={`px-2.5 py-1 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 ${
-                                r.validadoRh
-                                  ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
-                                  : 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
-                              }`}
+                              className="px-2.5 py-1 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300"
+                              title="Pendente de validação pelo RH"
                             >
-                              {r.validadoRh ? <CheckCircle2 size={12} /> : <AlertCircle size={12} />}
-                              <span>{r.validadoRh ? 'Validado' : 'Pendente'}</span>
+                              <AlertCircle size={12} />
+                              <span>Pendente</span>
                             </span>
                           )}
                         </div>
                       </td>
 
-                      {/* 8. Ações: Editar e Excluir */}
-                      <td className="py-2.5 px-3 text-center" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center justify-center gap-1">
-                          {canEdit ? (
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(r)}
-                              className="p-1 text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-md transition-colors cursor-pointer"
-                              title="Editar lançamento"
-                            >
-                              <Edit3 size={14} />
-                            </button>
-                          ) : (
-                            <span
-                              className="p-1 text-slate-300 dark:text-slate-600 cursor-not-allowed opacity-35"
-                              title="Sem permissão para editar"
-                            >
-                              <Edit3 size={14} />
-                            </span>
-                          )}
-                          {canDelete && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (window.confirm(`Deseja excluir o lançamento de ${r.colaborador} em ${r.data}?`)) {
-                                  onDeleteRecord(r.id);
-                                }
-                              }}
-                              className="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-md transition-colors cursor-pointer"
-                              title="Excluir lançamento"
-                            >
-                              <Trash2 size={14} />
-                            </button>
+                      {/* 8. Ações: Menu com ícone de alerta alaranjado/amarelado contendo Editar e Excluir com confirmação */}
+                      <td className="py-2.5 px-3 text-center relative" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-center">
+                          <button
+                            type="button"
+                            onClick={() => setOpenActionMenuId(openActionMenuId === r.id ? null : r.id)}
+                            className={`p-1.5 rounded-lg transition-all cursor-pointer flex items-center justify-center shadow-xs ${
+                              openActionMenuId === r.id
+                                ? 'bg-amber-500 text-white ring-2 ring-amber-400'
+                                : 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800 hover:bg-amber-500 hover:text-white'
+                            }`}
+                            title="Ações do lançamento (Editar e Excluir)"
+                          >
+                            <AlertCircle size={15} className="stroke-[2.5]" />
+                          </button>
+
+                          {/* Dropdown Menu de Ações */}
+                          {openActionMenuId === r.id && (
+                            <>
+                              <div 
+                                className="fixed inset-0 z-30" 
+                                onClick={() => setOpenActionMenuId(null)}
+                              />
+                              <div className="absolute right-3 top-10 z-40 w-44 bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-800 py-1.5 text-left text-xs animate-in fade-in zoom-in-95 duration-150">
+                                <div className="px-3 py-1 text-[10px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-slate-800 mb-1">
+                                  Opções do Registro
+                                </div>
+
+                                {canEdit ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenActionMenuId(null);
+                                      openEditModal(r);
+                                    }}
+                                    className="w-full px-3 py-1.5 flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 hover:text-indigo-600 dark:hover:text-indigo-400 font-medium transition-colors cursor-pointer"
+                                  >
+                                    <Edit3 size={13} className="text-indigo-600 dark:text-indigo-400" />
+                                    <span>Editar Apontamento</span>
+                                  </button>
+                                ) : (
+                                  <span className="w-full px-3 py-1.5 flex items-center gap-2 text-slate-400 dark:text-slate-600 cursor-not-allowed opacity-50 font-medium">
+                                    <Edit3 size={13} />
+                                    <span>Edição Não Permitida</span>
+                                  </span>
+                                )}
+
+                                {canDelete && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenActionMenuId(null);
+                                      if (window.confirm(`Deseja realmente excluir o lançamento de hora extra de ${r.colaborador} em ${r.data}?`)) {
+                                        onDeleteRecord(r.id);
+                                      }
+                                    }}
+                                    className="w-full px-3 py-1.5 flex items-center gap-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-medium transition-colors cursor-pointer"
+                                  >
+                                    <Trash2 size={13} />
+                                    <span>Excluir Apontamento</span>
+                                  </button>
+                                )}
+                              </div>
+                            </>
                           )}
                         </div>
                       </td>

@@ -1,4 +1,4 @@
-export type HeTab = 'dashboard' | 'registro_he' | 'colaboradores' | 'impressao';
+export type HeTab = 'dashboard' | 'registro_he' | 'colaboradores' | 'impressao' | 'sugestoes' | 'logs';
 
 export interface Collaborator {
   id: string;

@@ -8,7 +8,9 @@ import {
   Clock, 
   LayoutDashboard, 
   TableProperties,
-  Plus
+  Plus,
+  Lightbulb,
+  History
 } from 'lucide-react';
 import { HeTab, Collaborator, OvertimeRecord, DOCUMENT_CODE, DOCUMENT_REV, isRhUser } from './types';
 import { 
@@ -19,10 +21,26 @@ import {
 import { HeDashboardTab } from './tabs/HeDashboardTab';
 import { HeRegistroTab } from './tabs/HeRegistroTab';
 import { HeLancamentoModal } from './components/HeLancamentoModal';
+import { HorasExtrasNotificacoesPopover } from './components/HorasExtrasNotificacoesPopover';
+import { ModuloSugestoesTab } from '../common/moduleExtras/ModuloSugestoesTab';
+import { ModuloLogsTab } from '../common/moduleExtras/ModuloLogsTab';
+import { ModuloSugestao, ModuloLog, ModuloLogAcao } from '../common/moduleExtras/types';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { notificationEngine } from '../../services/notificationEngine';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
+
+const STORAGE_KEY_SUGESTOES = 'talos_horas_extras_sugestoes_v1';
+const STORAGE_KEY_LOGS = 'talos_horas_extras_logs_v1';
+
+const ONDE_SE_APLICA_PRESETS = [
+  'Lançamento Individual de Horas Extras',
+  'Lançamento em Lote de Horas Extras',
+  'Validação e Homologação do RH',
+  'Relatórios e Indicadores do Dashboard',
+  'Exportação em Excel',
+  'Geral do Módulo de Horas Extras'
+];
 
 export const HorasExtrasModuleView: React.FC = () => {
   const { user } = useAuth();
@@ -116,6 +134,186 @@ export const HorasExtrasModuleView: React.FC = () => {
   const pendingCount = useMemo(() => {
     return records.filter(r => !r.validadoRh).length;
   }, [records]);
+
+  // 1. Sincronização em tempo real das Sugestões
+  const {
+    data: firestoreSugestoes,
+    addDoc: addSugestaoFirestore,
+    updateDoc: updateSugestaoFirestore,
+    deleteDoc: deleteSugestaoFirestore
+  } = useFirestoreCollection<ModuloSugestao>('horas_extras_sugestoes', {
+    orderByField: 'dataHoraIso',
+    orderDirection: 'desc'
+  });
+
+  // 2. Sincronização em tempo real dos Logs de Auditoria
+  const {
+    data: firestoreLogs,
+    addDoc: addLogFirestore,
+    deleteDoc: deleteLogFirestore
+  } = useFirestoreCollection<ModuloLog>('horas_extras_logs', {
+    orderByField: 'dataHora',
+    orderDirection: 'desc'
+  });
+
+  // Estados locais com fallback localStorage
+  const [localSugestoes, setLocalSugestoes] = useState<ModuloSugestao[]>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_SUGESTOES);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [localLogs, setLocalLogs] = useState<ModuloLog[]>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_LOGS);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    if (firestoreSugestoes && firestoreSugestoes.length > 0) {
+      setLocalSugestoes(firestoreSugestoes);
+      try {
+        localStorage.setItem(STORAGE_KEY_SUGESTOES, JSON.stringify(firestoreSugestoes));
+      } catch {}
+    }
+  }, [firestoreSugestoes]);
+
+  useEffect(() => {
+    if (firestoreLogs && firestoreLogs.length > 0) {
+      setLocalLogs(firestoreLogs);
+      try {
+        localStorage.setItem(STORAGE_KEY_LOGS, JSON.stringify(firestoreLogs));
+      } catch {}
+    }
+  }, [firestoreLogs]);
+
+  const currentUserName = user?.username || user?.email?.split('@')[0] || 'Usuário Operacional';
+
+  // Função central de registro de Logs
+  const registrarLog = async (acao: ModuloLogAcao, titulo: string, detalhes?: string) => {
+    const id = `log-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`;
+    const newLog: ModuloLog = {
+      id,
+      dataHora: new Date().toISOString(),
+      usuario: currentUserName,
+      acao,
+      titulo,
+      detalhes
+    };
+
+    setLocalLogs(prev => {
+      const updated = [newLog, ...prev].slice(0, 500);
+      try {
+        localStorage.setItem(STORAGE_KEY_LOGS, JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+
+    try {
+      await addLogFirestore(newLog, id);
+    } catch (_) {}
+  };
+
+  // Handlers de Sugestões
+  const handleAddSugestao = async (sugestao: Omit<ModuloSugestao, 'id'> & { id?: string }) => {
+    const id = sugestao.id || `sug-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`;
+    const nova: ModuloSugestao = {
+      ...sugestao,
+      id
+    };
+
+    setLocalSugestoes(prev => {
+      const updated = [nova, ...prev];
+      try {
+        localStorage.setItem(STORAGE_KEY_SUGESTOES, JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+
+    try {
+      await addSugestaoFirestore(nova, id);
+    } catch (_) {}
+
+    await registrarLog('SUGESTAO', `Nova sugestão: "${sugestao.sugestao}"`, `Onde se aplica: ${sugestao.ondeSeAplica}`);
+    notify.success({
+      title: 'Sugestão Registrada',
+      message: 'Sua sugestão para o módulo de Horas Extras foi enviada com sucesso!'
+    });
+  };
+
+  const handleUpdateSugestao = async (id: string, updates: Partial<ModuloSugestao>) => {
+    setLocalSugestoes(prev => {
+      const updated = prev.map(s => s.id === id ? { ...s, ...updates } : s);
+      try {
+        localStorage.setItem(STORAGE_KEY_SUGESTOES, JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+
+    try {
+      await updateSugestaoFirestore(id, updates);
+    } catch (_) {}
+  };
+
+  const handleDeleteSugestao = async (id: string) => {
+    const alvo = localSugestoes.find(s => s.id === id);
+    setLocalSugestoes(prev => {
+      const updated = prev.filter(s => s.id !== id);
+      try {
+        localStorage.setItem(STORAGE_KEY_SUGESTOES, JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+
+    try {
+      await deleteSugestaoFirestore(id);
+    } catch (_) {}
+
+    if (alvo) {
+      await registrarLog('EXCLUSAO', `Sugestão excluída: "${alvo.sugestao}"`);
+    }
+  };
+
+  const handleBatchDeleteSugestoes = async (ids: string[]) => {
+    const idsSet = new Set(ids);
+    setLocalSugestoes(prev => {
+      const updated = prev.filter(s => !idsSet.has(s.id));
+      try {
+        localStorage.setItem(STORAGE_KEY_SUGESTOES, JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+
+    for (const id of ids) {
+      try {
+        await deleteSugestaoFirestore(id);
+      } catch (_) {}
+    }
+
+    await registrarLog('EXCLUSAO', `Exclusão em lote de sugestões`, `${ids.length} sugestão(ões) excluída(s)`);
+  };
+
+  const handleClearLogs = async () => {
+    const count = localLogs.length;
+    setLocalLogs([]);
+    try {
+      localStorage.removeItem(STORAGE_KEY_LOGS);
+    } catch {}
+
+    for (const log of localLogs) {
+      try {
+        await deleteLogFirestore(log.id);
+      } catch (_) {}
+    }
+
+    await registrarLog('LIMPEZA', `Limpeza de logs de auditoria`, `${count} logs expurgados`);
+  };
 
   // Sincronizar Notificação Central de Horas Extras Pendentes via NotificationEngine
   useEffect(() => {
@@ -305,10 +503,18 @@ export const HorasExtrasModuleView: React.FC = () => {
           tabs={[
             { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, badge: pendingCount > 0 ? pendingCount : undefined },
             { id: 'registro_he', label: 'Registro de Horas Extras', icon: TableProperties, badge: records.length },
+            { id: 'sugestoes', label: 'Sugestões', icon: Lightbulb, badge: localSugestoes.filter(s => s.status === 'PENDENTE').length > 0 ? localSugestoes.filter(s => s.status === 'PENDENTE').length : undefined },
+            { id: 'logs', label: 'Log', icon: History, badge: localLogs.length > 0 ? localLogs.length : undefined },
           ]}
           activeTab={activeTab}
           onChange={(tabId) => setActiveTab(tabId as HeTab)}
           themeColor="indigo"
+          extraActions={
+            <HorasExtrasNotificacoesPopover
+              records={records}
+              onNavigateToTab={(tab) => setActiveTab(tab as HeTab)}
+            />
+          }
         />
 
         {/* Render Active Tab Content */}
@@ -334,6 +540,29 @@ export const HorasExtrasModuleView: React.FC = () => {
               onBatchDateChange={handleBatchDateChange}
               onOpenCreateModal={() => setIsCreateModalOpen(true)}
               showToast={showToast}
+            />
+          )}
+
+          {activeTab === 'sugestoes' && (
+            <ModuloSugestoesTab
+              sugestoes={localSugestoes}
+              onAddSugestao={handleAddSugestao}
+              onUpdateSugestao={handleUpdateSugestao}
+              onDeleteSugestao={handleDeleteSugestao}
+              onBatchDeleteSugestoes={handleBatchDeleteSugestoes}
+              ondeSeAplicaPresets={ONDE_SE_APLICA_PRESETS}
+              areaName="Controle de Horas Extras"
+              themeColor="indigo"
+              onRegistrarLog={registrarLog}
+            />
+          )}
+
+          {activeTab === 'logs' && (
+            <ModuloLogsTab
+              logs={localLogs}
+              onClearLogs={handleClearLogs}
+              areaName="Controle de Horas Extras"
+              themeColor="indigo"
             />
           )}
         </div>

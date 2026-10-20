@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { OvertimeRecord, Collaborator } from '../types';
+import { OvertimeRecord, Collaborator, isRhUser } from '../types';
 import { calculateMinutes, formatMinutesToHHMM } from '../mockData';
-import { Clock, X, Trash2, Sparkles, CheckCircle2 } from 'lucide-react';
+import { Clock, X, Trash2, CheckCircle2, ShieldCheck, AlertCircle } from 'lucide-react';
+import { useAuth } from '../../../context/AuthContext';
 
 interface SingleRecordData {
   data: string;
@@ -53,6 +54,9 @@ export const HeLancamentoModal: React.FC<HeLancamentoModalProps> = ({
   existingRecords,
   onDeleteRecord,
 }) => {
+  const { user } = useAuth();
+  const canValidateRh = useMemo(() => isRhUser(user), [user]);
+
   // Modo: 'single' (individual) ou 'batch' (em lote / múltiplos colaboradores)
   const [entryMode, setEntryMode] = useState<'single' | 'batch'>('single');
   const [commonDate, setCommonDate] = useState(new Date().toISOString().split('T')[0]);
@@ -181,6 +185,11 @@ export const HeLancamentoModal: React.FC<HeLancamentoModalProps> = ({
         return;
       }
 
+      if (editingRecord) {
+        const confirmar = window.confirm(`Deseja salvar as alterações no lançamento de ${formData.colaborador}?`);
+        if (!confirmar) return;
+      }
+
       onSave({
         data: formData.data,
         colaborador: formData.colaborador,
@@ -190,7 +199,7 @@ export const HeLancamentoModal: React.FC<HeLancamentoModalProps> = ({
         totalHeFormatado: currentDurationFormatted,
         assinatura: formData.colaborador,
         justificativa: formData.justificativa,
-        validadoRh: editingRecord ? editingRecord.validadoRh : false,
+        validadoRh: formData.validadoRh,
       });
       onClose();
     } else {
@@ -371,8 +380,7 @@ export const HeLancamentoModal: React.FC<HeLancamentoModalProps> = ({
                   <label className="block font-bold text-slate-700 dark:text-slate-300">
                     Motivo / Justificativa *
                   </label>
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500 flex items-center gap-1 font-medium">
-                    <Sparkles size={11} className="text-amber-500" />
+                  <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">
                     Sugestões dinâmicas
                   </span>
                 </div>
@@ -410,6 +418,57 @@ export const HeLancamentoModal: React.FC<HeLancamentoModalProps> = ({
                   </div>
                 )}
               </div>
+
+              {/* Status de Validação do RH (Exibido no modo de edição com controle formal) */}
+              {editingRecord && (
+                <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="block font-bold text-slate-800 dark:text-slate-200 text-xs">
+                        Validação pelo RH
+                      </span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {formData.validadoRh 
+                          ? 'Registro validado e homologado pelo RH.' 
+                          : 'Registro pendente de homologação do RH.'}
+                      </span>
+                    </div>
+
+                    {canValidateRh ? (
+                      <label className="relative inline-flex items-center cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={formData.validadoRh}
+                          onChange={(e) => {
+                            const next = e.target.checked;
+                            if (!next) {
+                              if (window.confirm('Deseja realmente desmarcar a validação deste registro e torná-lo pendente novamente?')) {
+                                setFormData(prev => ({ ...prev, validadoRh: false }));
+                              }
+                            } else {
+                              setFormData(prev => ({ ...prev, validadoRh: true }));
+                            }
+                          }}
+                          className="sr-only peer"
+                        />
+                        <div className="w-11 h-6 bg-slate-300 peer-focus:outline-hidden rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-slate-600 peer-checked:bg-emerald-600"></div>
+                        <span className="ml-2 text-xs font-bold text-slate-700 dark:text-slate-300">
+                          {formData.validadoRh ? 'Homologado' : 'Pendente'}
+                        </span>
+                      </label>
+                    ) : (
+                      <span className={`px-2.5 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1 ${
+                        formData.validadoRh 
+                          ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' 
+                          : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                      }`}>
+                        {formData.validadoRh ? <ShieldCheck size={13} /> : <AlertCircle size={13} />}
+                        <span>{formData.validadoRh ? 'Validado RH' : 'Pendente RH'}</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
             </>
           ) : (
             /* Modo em Lote (Múltiplos Colaboradores na Mesma Data) */

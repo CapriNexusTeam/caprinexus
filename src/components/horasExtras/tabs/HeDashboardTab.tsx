@@ -164,20 +164,22 @@ export const HeDashboardTab: React.FC<HeDashboardTabProps> = ({
 
   return (
     <div className="space-y-6 animate-fade-in">
-      {/* Banner de Pendências em Destaque */}
-      <div className="bg-gradient-to-r from-amber-500/15 via-amber-500/10 to-transparent border-l-4 border-l-amber-500 border-y border-r border-amber-500/20 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 bg-amber-500 text-white rounded-xl shadow-xs shrink-0">
-            <AlertCircle size={22} />
+      {/* Card de Pendências em Linha Sólido e Elegante */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
+        <div className="flex items-center gap-3.5">
+          <div className="p-3 bg-amber-500 text-white rounded-xl shadow-xs shrink-0">
+            <AlertCircle size={22} className="stroke-[2.5]" />
           </div>
           <div>
-            <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-              <span>Painel de Pendências de Validação (RH)</span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-white shadow-xs">
-                {totalPendingCount} pendente(s)
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                Painel de Pendências de Validação (RH)
+              </h4>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-500 text-white shadow-xs">
+                {totalPendingCount} {totalPendingCount === 1 ? 'pendência' : 'pendências'}
               </span>
-            </h4>
-            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
               Existem <strong>{totalPendingCount} apontamento(s)</strong> somando <strong>{totalPendingHHMM}</strong> aguardando conferência e homologação.
             </p>
           </div>
@@ -186,140 +188,146 @@ export const HeDashboardTab: React.FC<HeDashboardTabProps> = ({
         <button
           type="button"
           onClick={() => onNavigateToTab('registro_he')}
-          className="px-4 py-2 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+          className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
         >
           <span>Visualizar e Validar Registros</span>
           <ArrowRight size={14} />
         </button>
       </div>
 
-      {/* Indicadores Principais Exclusivos de Pendência */}
+      {/* Indicadores Principais com Cores Sólidas e Elegantes */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
         {/* KPI 1: Lançamentos Pendentes */}
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden">
+          <div className="absolute top-0 left-0 right-0 h-1 bg-amber-500" />
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
               Lançamentos Pendentes
             </span>
-            <div className="p-1.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
-              <AlertCircle size={16} />
+            <div className="p-1.5 rounded-xl bg-amber-500 text-white shadow-xs">
+              <AlertCircle size={15} />
             </div>
           </div>
           <div className="mt-2.5 flex items-baseline gap-1.5">
-            <span className="text-2xl font-black text-slate-900 dark:text-slate-100">
+            <span className="text-2xl font-black text-amber-600 dark:text-amber-400">
               {totalPendingCount}
             </span>
             <span className="text-[11px] font-medium text-slate-400">
               {totalPendingCount === 1 ? 'registro' : 'registros'}
             </span>
           </div>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
             Aguardando aprovação
           </p>
         </div>
 
         {/* KPI 2: Total de Horas Pendentes */}
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden">
+          <div className="absolute top-0 left-0 right-0 h-1 bg-indigo-600" />
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
               Horas Pendentes
             </span>
-            <div className="p-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
-              <Clock size={16} />
+            <div className="p-1.5 rounded-xl bg-indigo-600 text-white shadow-xs">
+              <Clock size={15} />
             </div>
           </div>
           <div className="mt-2.5 flex items-baseline gap-1.5">
-            <span className="text-2xl font-mono font-black text-indigo-950 dark:text-indigo-100">
+            <span className="text-2xl font-mono font-black text-indigo-700 dark:text-indigo-400">
               {totalPendingHHMM}
             </span>
             <span className="text-[11px] font-medium text-slate-400">
               ({totalPendingHoursDecimal}h)
             </span>
           </div>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
             Volume de horas a validar
           </p>
         </div>
 
         {/* KPI 3: Colaboradores com Pendências */}
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden">
+          <div className="absolute top-0 left-0 right-0 h-1 bg-sky-600" />
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
               Colaboradores
             </span>
-            <div className="p-1.5 rounded-xl bg-sky-100 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400">
-              <Users size={16} />
+            <div className="p-1.5 rounded-xl bg-sky-600 text-white shadow-xs">
+              <Users size={15} />
             </div>
           </div>
           <div className="mt-2.5 flex items-baseline gap-1.5">
-            <span className="text-2xl font-black text-slate-900 dark:text-slate-100">
+            <span className="text-2xl font-black text-sky-700 dark:text-sky-400">
               {pendingCollaboratorsCount}
             </span>
             <span className="text-[11px] font-medium text-slate-400">
               {pendingCollaboratorsCount === 1 ? 'colaborador' : 'colaboradores'}
             </span>
           </div>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
             Com apontamento pendente
           </p>
         </div>
 
         {/* KPI 4: Média Pendente / Colaborador */}
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden">
+          <div className="absolute top-0 left-0 right-0 h-1 bg-purple-600" />
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
               Média / Colab.
             </span>
-            <div className="p-1.5 rounded-xl bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400">
-              <Calculator size={16} />
+            <div className="p-1.5 rounded-xl bg-purple-600 text-white shadow-xs">
+              <Calculator size={15} />
             </div>
           </div>
           <div className="mt-2.5 flex items-baseline gap-1.5">
-            <span className="text-2xl font-mono font-black text-purple-900 dark:text-purple-100">
+            <span className="text-2xl font-mono font-black text-purple-700 dark:text-purple-400">
               {mediaHorasPendentesFormatado}
             </span>
           </div>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
             Média de horas pendentes
           </p>
         </div>
 
         {/* KPI 5: Apontamento Mais Antigo */}
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden">
+          <div className="absolute top-0 left-0 right-0 h-1 bg-rose-600" />
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
               Pendente Mais Antigo
             </span>
-            <div className="p-1.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400">
-              <CalendarClock size={16} />
+            <div className="p-1.5 rounded-xl bg-rose-600 text-white shadow-xs">
+              <CalendarClock size={15} />
             </div>
           </div>
           <div className="mt-2.5 flex items-baseline gap-1.5">
-            <span className="text-xl font-mono font-bold text-slate-900 dark:text-slate-100">
+            <span className="text-xl font-mono font-bold text-rose-700 dark:text-rose-400">
               {pendingDateStats.oldest}
             </span>
           </div>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
             Maior tempo de espera
           </p>
         </div>
 
         {/* KPI 6: Apontamento Mais Recente */}
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden">
+          <div className="absolute top-0 left-0 right-0 h-1 bg-emerald-600" />
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
               Pendente Mais Recente
             </span>
-            <div className="p-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
-              <Clock size={16} />
+            <div className="p-1.5 rounded-xl bg-emerald-600 text-white shadow-xs">
+              <Clock size={15} />
             </div>
           </div>
           <div className="mt-2.5 flex items-baseline gap-1.5">
-            <span className="text-xl font-mono font-bold text-slate-900 dark:text-slate-100">
+            <span className="text-xl font-mono font-bold text-emerald-700 dark:text-emerald-400">
               {pendingDateStats.newest}
             </span>
           </div>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
             Último registro inserido
           </p>
         </div>
