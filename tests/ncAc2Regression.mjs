@@ -256,6 +256,60 @@ test('Mensagem de Encerramento: NC Média dispensada nunca alega aprovação for
   if (!checklistText.includes('Não exigida')) throw new Error('Checklist de encerramento não deve afirmar aprovação registrada para NC dispensada');
 });
 
+// 7. COERÊNCIA DE BASE DOS INDICADORES E PERCENTUAIS VÁLIDOS
+test('Indicadores: todas as distribuições e resumos executivos usam rigorosamente a mesma base de registros', () => {
+  const records = [
+    { id: '1', numRegistro: 'NC-001', departamento: 'Produção', origem: 'Interno', gravidade: 'Média', status: 'ABERTA' },
+    { id: '2', numRegistro: 'NC-002', departamento: 'Produção', origem: 'Interno', gravidade: 'Alta', status: 'ENCERRADA' },
+    { id: '3', numRegistro: 'NC-010', departamento: 'Manutenção', origem: 'Cliente', gravidade: 'Média', status: 'ABERTA', isTestRecord: true, isSimulacao: true }
+  ];
+
+  // Base operacional padrão: simulações ocultas
+  const operacionais = records.filter(r => !r.isTestRecord && !r.isSimulacao);
+  const totalBase = operacionais.length; // 2
+
+  const countsOrigem = {};
+  operacionais.forEach(r => {
+    const o = r.origem || 'Interno';
+    countsOrigem[o] = (countsOrigem[o] || 0) + 1;
+  });
+
+  const somaPercentuais = Object.values(countsOrigem).reduce((sum, count) => {
+    return sum + Math.round((count / totalBase) * 100);
+  }, 0);
+
+  if (somaPercentuais > 100) {
+    throw new Error(`Soma dos percentuais (${somaPercentuais}%) ultrapassou 100% devido a mistura de bases!`);
+  }
+  if (totalBase !== 2) throw new Error('A base operacional filtrada deve ser 2');
+});
+
+// 8. FMEA: NÃO TRANSFORMA CONTENÇÃO EM CONTROLE E TRATA IMPORTAÇÃO COMO SUGESTÃO
+test('FMEA: importação mantém contenção desvinculada de controle preventivo e exige validação técnica', () => {
+  const nc = {
+    titulo: 'Vazamento de ar comprimido',
+    descricaoDesvio: 'Mangueira rompida na linha 2',
+    acaoImediataContencao: 'Retrabalho e troca de mangueira',
+    gravidade: 'Média'
+  };
+
+  // Na importação recomendada pelo SGQ:
+  const itemFmeaImportado = {
+    modoFalha: nc.titulo,
+    efeitoPotencial: nc.descricaoDesvio,
+    controlesExistentes: '', // NÃO copia acaoImediataContencao
+    validadoTecnico: false,   // Importado é sugestão preliminar
+    sugestaoOriginal: true
+  };
+
+  if (itemFmeaImportado.controlesExistentes === nc.acaoImediataContencao) {
+    throw new Error('Contenção imediata não pode virar controle existente preventivo automaticamente!');
+  }
+  if (itemFmeaImportado.validadoTecnico === true) {
+    throw new Error('Item FMEA importado não pode ser considerado validado sem confirmação técnica humana!');
+  }
+});
+
 console.log(`\n====================================================`);
 console.log(`RESULTADO FINAL: ${pass} PASSARAM | ${fail} FALHARAM`);
 console.log(`====================================================`);

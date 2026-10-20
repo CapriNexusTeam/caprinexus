@@ -97,6 +97,10 @@ export interface NcAc2FmeaItem {
   responsavel?: string;
   prazo?: string;
   status?: 'Não Iniciado' | 'Em Andamento' | 'Concluído';
+  validadoTecnico?: boolean;
+  validadoPor?: string;
+  dataValidacao?: string;
+  sugestaoOriginal?: boolean;
 }
 
 // 3. PLANO DE AÇÃO 5W2H
@@ -249,6 +253,7 @@ export interface NcAc2Record {
   revisaoMotivo?: string;
 
   // Proteção e Auditoria Pós-Encerramento
+  dataEncerramento?: string;
   retificacoesPosEncerramento?: NcAc2RetificacaoItem[];
 
   // Segregação Segura de Dados de Teste / Auditoria Simulada

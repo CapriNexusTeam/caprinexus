@@ -50,7 +50,8 @@ import {
   validarEncerramentoNc,
   isValidEvidenceUrl,
   formatEvidenceUrl,
-  getLocalDateStr
+  getLocalDateStr,
+  formatLocalDateBr
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 
@@ -621,6 +622,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
         status: 'ENCERRADA',
         workflowStage: 'encerrada',
         statusGeral: 'Concluído',
+        dataEncerramento: hojeStr,
         evidencias: novasEvidencias,
         eficacia: {
           status: 'Eficaz',
@@ -1391,7 +1393,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
       {scopeFilter === 'nc_ativa' && (() => {
         // CASO 1: A OCORRÊNCIA JÁ ESTÁ ENCERRADA (SOMENTE LEITURA / AUDITORIA DEFINITIVA)
         if (activeRecord.status === 'ENCERRADA') {
-          const dataEncerramentoFormatada = (activeRecord.atualizadoEm || activeRecord.eficacia?.dataValidacao || hojeStr).split('T')[0].split('-').reverse().join('/');
+          const dataEncerramentoFormatada = formatLocalDateBr(activeRecord.dataEncerramento || activeRecord.eficacia?.dataValidacao || activeRecord.atualizadoEm || hojeStr);
           const isAprovacaoNaoExigida = activeRecord.aprovacao?.status === 'NaoExigida' || (!activeRecord.aprovacao && (activeRecord.gravidade === 'Baixa' || activeRecord.gravidade === 'Média'));
           const aprovadorFinal = isAprovacaoNaoExigida 
             ? 'Não Exigida pelo SGQ' 

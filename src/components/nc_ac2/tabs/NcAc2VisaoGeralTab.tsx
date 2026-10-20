@@ -179,13 +179,13 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
   // RESUMO EXECUTIVO (CARDS COMPACTOS CLICÁVEIS)
   // ---------------------------------------------------------------------------
   const ncCriticasList = useMemo(() => {
-    return records.filter(r => r.gravidade === 'Crítica' && r.status !== 'ENCERRADA' && r.status !== 'CANCELADA');
-  }, [records]);
+    return registrosOperacionais.filter(r => r.gravidade === 'Crítica' && r.status !== 'ENCERRADA' && r.status !== 'CANCELADA');
+  }, [registrosOperacionais]);
 
   const acoesAtrasadasList = useMemo(() => {
-    const hojeStr = new Date().toISOString().split('T')[0];
+    const hojeStr = getLocalDateStr();
     const list: { record: NcAc2Record; planoWhat: string; deadline: string; who: string }[] = [];
-    records.forEach(r => {
+    registrosOperacionais.forEach(r => {
       r.planos5W2H?.forEach(p => {
         if (p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < hojeStr) {
           list.push({ record: r, planoWhat: p.what, deadline: p.whenDeadline, who: p.who });
@@ -193,14 +193,14 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
       });
     });
     return list;
-  }, [records]);
+  }, [registrosOperacionais]);
 
   const prazosProximosList = useMemo(() => {
     const hoje = new Date();
     const hojeTime = hoje.getTime();
     const list: { record: NcAc2Record; planoWhat: string; deadline: string; who: string; diasRestantes: number }[] = [];
     
-    records.forEach(r => {
+    registrosOperacionais.forEach(r => {
       r.planos5W2H?.forEach(p => {
         if (p.status !== 'Concluído' && p.whenDeadline) {
           const deadlineTime = new Date(`${p.whenDeadline}T00:00:00`).getTime();
@@ -212,10 +212,10 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
       });
     });
     return list;
-  }, [records]);
+  }, [registrosOperacionais]);
 
   const aguardandoEficaciaList = useMemo(() => {
-    return records.filter(r => {
+    return registrosOperacionais.filter(r => {
       if (r.status === 'ENCERRADA' || r.status === 'CANCELADA' || r.workflowStage === 'encerrada') return false;
       const totalPlanos = r.planos5W2H?.length || 0;
       const concluidosPlanos = r.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
@@ -223,27 +223,27 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
       const acoesConcluidasComSucesso = totalPlanos > 0 && concluidosPlanos === totalPlanos;
       return estaMarcadaAguardando || acoesConcluidasComSucesso;
     });
-  }, [records]);
+  }, [registrosOperacionais]);
 
   // Distribuição por Setor
   const setorDist = useMemo(() => {
     const counts: Record<string, number> = {};
-    records.forEach(r => {
+    registrosOperacionais.forEach(r => {
       const dep = r.departamento || 'Não especificado';
       counts[dep] = (counts[dep] || 0) + 1;
     });
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  }, [records]);
+  }, [registrosOperacionais]);
 
   // Distribuição das 10 Origens Oficiais (SGQ / ISO 9001)
   const origemDist = useMemo(() => {
     const counts: Record<string, number> = {};
-    records.forEach(r => {
+    registrosOperacionais.forEach(r => {
       const orig = r.origem || 'Interno';
       counts[orig] = (counts[orig] || 0) + 1;
     });
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  }, [records]);
+  }, [registrosOperacionais]);
 
   // Estado do Modal de Detalhamento 6M (Exibe as NCs e causas que justificam o indicador)
   const [selected6mDrilldown, setSelected6mDrilldown] = useState<string | null>(null);
@@ -260,7 +260,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
       'Meio Ambiente': { count: 0, justificativas: [] }
     };
 
-    records.forEach(r => {
+    registrosOperacionais.forEach(r => {
       const ish = r.ishikawa;
       const cincoP = r.cincoPorques || ish?.cincoPorques;
       
@@ -301,7 +301,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
     });
 
     return Object.entries(counts).sort((a, b) => b[1].count - a[1].count);
-  }, [records]);
+  }, [registrosOperacionais]);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
@@ -755,13 +755,13 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
           </button>
         </div>
 
-        {records.length === 0 ? (
+        {registrosOperacionais.length === 0 ? (
           <div className="p-6 text-center text-slate-400 italic text-xs bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
             Nenhuma ocorrência registrada ainda. Clique no botão + abaixo para iniciar o fluxo.
           </div>
         ) : (
           <div className="space-y-2.5">
-            {records.slice(0, 6).map(rec => {
+            {registrosOperacionais.slice(0, 6).map(rec => {
               const temCausa = Boolean(rec.ishikawa?.causaRaizConclusiva || rec.cincoPorques?.causaRaizFinal);
               const totalPlanos = rec.planos5W2H?.length || 0;
               const concluidosPlanos = rec.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;

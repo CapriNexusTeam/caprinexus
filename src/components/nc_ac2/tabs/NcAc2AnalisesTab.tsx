@@ -59,7 +59,7 @@ import {
   Legend, 
   ReferenceLine 
 } from 'recharts';
-import { addNcAc2Log, criarOsVinculadaNc, getExigenciasCriticidade } from '../../../services/ncAc2Data';
+import { addNcAc2Log, criarOsVinculadaNc, getExigenciasCriticidade, getLocalDateStr } from '../../../services/ncAc2Data';
 
 interface NcAc2AnalisesTabProps {
   records: NcAc2Record[];
@@ -776,6 +776,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
   const [paretoSetorFilter, setParetoSetorFilter] = useState<string>('TODOS');
   const [paretoStatusFilter, setParetoStatusFilter] = useState<string>('TODOS');
   const [paretoNcFilter, setParetoNcFilter] = useState<string>('TODAS');
+  const [incluirSimulacoesPareto, setIncluirSimulacoesPareto] = useState(false);
   const [selectedParetoCategory, setSelectedParetoCategory] = useState<string | null>(null);
 
   const paretoCalculo = useMemo(() => {
@@ -790,6 +791,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     const semClassificacaoNcs: NcAc2Record[] = [];
 
     const filteredRecords = records.filter(r => {
+      if (!incluirSimulacoesPareto && (r.isTestRecord || r.isSimulacao)) return false;
       if (paretoNcFilter !== 'TODAS' && r.id !== paretoNcFilter) return false;
       if (paretoSetorFilter !== 'TODOS' && r.departamento !== paretoSetorFilter) return false;
       if (paretoStatusFilter !== 'TODOS' && r.status !== paretoStatusFilter) return false;
@@ -885,7 +887,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
       semClassificacaoCount: semClassificacaoNcs.length,
       semClassificacaoRecords: semClassificacaoNcs
     };
-  }, [records, paretoSetorFilter, paretoStatusFilter, paretoNcFilter]);
+  }, [records, paretoSetorFilter, paretoStatusFilter, paretoNcFilter, incluirSimulacoesPareto]);
 
   const { 
     paretoData, 
@@ -922,6 +924,8 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
   const [fmeaResponsavel, setFmeaResponsavel] = useState('');
   const [fmeaPrazo, setFmeaPrazo] = useState('');
   const [fmeaStatus, setFmeaStatus] = useState<'Não Iniciado' | 'Em Andamento' | 'Concluído'>('Não Iniciado');
+  const [fmeaValidadoTecnico, setFmeaValidadoTecnico] = useState(false);
+  const [fmeaSugestaoOriginal, setFmeaSugestaoOriginal] = useState(false);
 
   useEffect(() => {
     if (activeRecord) {
@@ -949,6 +953,8 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     prazoFuturo.setDate(prazoFuturo.getDate() + 15);
     setFmeaPrazo(prazoFuturo.toISOString().split('T')[0]);
     setFmeaStatus('Não Iniciado');
+    setFmeaValidadoTecnico(true); // Se o usuário cria manualmente, ele é o próprio avaliador
+    setFmeaSugestaoOriginal(false);
     setIsFmeaModalOpen(true);
   };
 
@@ -966,6 +972,8 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     setFmeaResponsavel(item.responsavel || '');
     setFmeaPrazo(item.prazo || '');
     setFmeaStatus(item.status || 'Não Iniciado');
+    setFmeaValidadoTecnico(item.validadoTecnico ?? false);
+    setFmeaSugestaoOriginal(item.sugestaoOriginal ?? false);
     setIsFmeaModalOpen(true);
   };
 
@@ -984,6 +992,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     const calculatedRpn = fmeaSeveridade * fmeaOcorrencia * fmeaDeteccao;
 
     let updatedList: NcAc2FmeaItem[];
+    const agoraStr = getLocalDateStr();
     if (editingFmeaId) {
       updatedList = fmeaList.map(item => item.id === editingFmeaId ? {
         ...item,
@@ -999,7 +1008,11 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
         acaoRecomendada: fmeaAcaoRecomendada.trim() || undefined,
         responsavel: fmeaResponsavel.trim() || undefined,
         prazo: fmeaPrazo || undefined,
-        status: fmeaStatus
+        status: fmeaStatus,
+        validadoTecnico: fmeaValidadoTecnico,
+        validadoPor: fmeaValidadoTecnico ? currentUserName : undefined,
+        dataValidacao: fmeaValidadoTecnico ? agoraStr : undefined,
+        sugestaoOriginal: fmeaSugestaoOriginal
       } : item);
     } else {
       const newItem: NcAc2FmeaItem = {
@@ -1016,7 +1029,11 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
         acaoRecomendada: fmeaAcaoRecomendada.trim() || undefined,
         responsavel: fmeaResponsavel.trim() || undefined,
         prazo: fmeaPrazo || undefined,
-        status: fmeaStatus
+        status: fmeaStatus,
+        validadoTecnico: fmeaValidadoTecnico,
+        validadoPor: fmeaValidadoTecnico ? currentUserName : undefined,
+        dataValidacao: fmeaValidadoTecnico ? agoraStr : undefined,
+        sugestaoOriginal: fmeaSugestaoOriginal
       };
       updatedList = [...fmeaList, newItem];
     }
@@ -1117,7 +1134,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     onNavigateTab('plano_5w2h');
   };
 
-  // Pré-preencher FMEA a partir da Causa Raiz do 6M (Integração Direta)
+  // Pré-preencher FMEA a partir da Causa Raiz do 6M (Integração Direta como Sugestão Técnica)
   const handleImportarCausaRaizParaFmea = () => {
     if (!activeRecord) return;
     const causaTexto = activeRecord.ishikawa?.causaRaizConclusiva || '';
@@ -1131,7 +1148,8 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     setFmeaModoFalha(activeRecord.titulo || activeRecord.descricaoDesvio.slice(0, 50));
     setFmeaEfeito(activeRecord.descricaoDesvio);
     setFmeaCausa(causaTexto);
-    setFmeaControles(activeRecord.acaoImediataContencao || 'Controle operacional existente');
+    // REGRA SGQ: Não transformar automaticamente disposição/contenção em controle preventivo existente
+    setFmeaControles(''); 
     setFmeaSeveridade(activeRecord.gravidade === 'Crítica' ? 9 : activeRecord.gravidade === 'Alta' ? 8 : activeRecord.gravidade === 'Média' ? 6 : 4);
     setFmeaOcorrencia(5);
     setFmeaDeteccao(4);
@@ -1139,12 +1157,14 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     setFmeaResponsavel(activeRecord.responsavelInicial || currentUserName);
     const prazoFuturo = new Date();
     prazoFuturo.setDate(prazoFuturo.getDate() + 15);
-    setFmeaPrazo(prazoFuturo.toISOString().split('T')[0]);
+    setFmeaPrazo(getLocalDateStr(prazoFuturo));
     setFmeaStatus('Não Iniciado');
+    setFmeaValidadoTecnico(false); // Valores importados são sugestões até revisão humana explícita
+    setFmeaSugestaoOriginal(true);
     setIsFmeaModalOpen(true);
   };
 
-  // Pré-preencher FMEA a partir da falha de máquina registrada na Abertura
+  // Pré-preencher FMEA a partir da falha de máquina registrada na Abertura (Como Sugestão)
   const handleImportarMaquinaParaFmea = () => {
     if (!activeRecord || !activeRecord.envolveMaquina) return;
     setEditingFmeaId(null);
@@ -1152,7 +1172,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     setFmeaModoFalha(`Falha ${activeRecord.tipoFalhaMaquina || 'Técnica'} no equipamento ${activeRecord.equipamentoTag || ''}`);
     setFmeaEfeito(activeRecord.descricaoDesvio);
     setFmeaCausa(activeRecord.descricaoFalhaMaquina || `Desvio mecânico/elétrico no equipamento ${activeRecord.equipamentoTag || ''}`);
-    setFmeaControles('Plano de manutenção preventiva e inspeção periódica');
+    setFmeaControles(''); // Controles devem ser revisados e informados pelo responsável
     setFmeaSeveridade(activeRecord.gravidade === 'Crítica' ? 9 : activeRecord.gravidade === 'Alta' ? 8 : activeRecord.gravidade === 'Média' ? 6 : 4);
     setFmeaOcorrencia(5);
     setFmeaDeteccao(4);
@@ -1160,8 +1180,10 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     setFmeaResponsavel(activeRecord.responsavelInicial || currentUserName);
     const prazoFuturo = new Date();
     prazoFuturo.setDate(prazoFuturo.getDate() + 15);
-    setFmeaPrazo(prazoFuturo.toISOString().split('T')[0]);
+    setFmeaPrazo(getLocalDateStr(prazoFuturo));
     setFmeaStatus('Não Iniciado');
+    setFmeaValidadoTecnico(false); // Sugestão pré-preenchida pendente de validação
+    setFmeaSugestaoOriginal(true);
     setIsFmeaModalOpen(true);
   };
 
@@ -2234,7 +2256,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
               </div>
             </div>
 
-            {/* 5º POR QUÊ - CAUSA RAIZ SISTÊMICA */}
+            {/* 5º POR QUÊ - APROFUNDAMENTO INVESTIGATIVO SISTÊMICO */}
             <div className="p-5 rounded-2xl bg-gradient-to-br from-emerald-500/10 via-teal-500/5 to-white dark:to-slate-900 border-2 border-emerald-500/50 shadow-md shadow-emerald-500/10 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-2.5">
@@ -2243,13 +2265,13 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                   </span>
                   <div>
                     <h5 className="font-extrabold text-sm text-emerald-900 dark:text-emerald-300 flex items-center gap-2">
-                      <span>5º Por quê? ★ Causa Raiz Sistêmica & Processual Alcançada</span>
+                      <span>5º Por quê? Hipótese de Causa Sistêmica e Vulnerabilidade de Processo</span>
                     </h5>
-                    <p className="text-[11px] text-slate-500">Por que o sistema de gestão, o procedimento ou a instrução de trabalho permitiu que essa lacuna existisse?</p>
+                    <p className="text-[11px] text-slate-500">Aprofundamento na instrução, capacitação ou controle gerencial. A causa deve ser comprovada com evidências antes de ser homologada.</p>
                   </div>
                 </div>
-                <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-600 text-white font-black uppercase">
-                  Raiz Definitiva
+                <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-600 text-white font-bold uppercase tracking-wider">
+                  Hipótese 5º Nível
                 </span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
@@ -2458,6 +2480,21 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                   <option value="AGUARDANDO EFICÁCIA">Aguardando Eficácia</option>
                   <option value="ENCERRADA">Encerradas</option>
                 </select>
+              </div>
+
+              <div className="flex items-center space-x-2">
+                <button
+                  type="button"
+                  onClick={() => setIncluirSimulacoesPareto(!incluirSimulacoesPareto)}
+                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                    incluirSimulacoesPareto 
+                      ? 'bg-amber-100 border-amber-300 text-amber-900 dark:bg-amber-950/60 dark:border-amber-800 dark:text-amber-200' 
+                      : 'bg-white border-slate-200 text-slate-600 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-400'
+                  }`}
+                  title="Alternar inclusão de simulações / testes no cálculo do Pareto"
+                >
+                  <span>{incluirSimulacoesPareto ? '🧪 Simulações: Visíveis' : '🧪 Simulações: Ocultas'}</span>
+                </button>
               </div>
             </div>
           </div>
@@ -3031,6 +3068,15 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                               <span className="block text-[9px] uppercase font-bold text-slate-400 mt-0.5">
                                 {isCritico ? 'Crítico' : isAlto ? 'Alto' : isModerado ? 'Moderado' : 'Baixo'}
                               </span>
+                              {item.validadoTecnico ? (
+                                <span className="inline-block mt-1 text-[8px] px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-bold border border-emerald-300/40" title={`Homologado por ${item.validadoPor || 'Avaliador SGQ'}`}>
+                                  ✓ Validado
+                                </span>
+                              ) : (
+                                <span className="inline-block mt-1 text-[8px] px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 font-bold border border-amber-300/40" title="Valores preliminares sugeridos, pendentes de confirmação pelo responsável técnico">
+                                  ⚠️ Sugestão
+                                </span>
+                              )}
                             </td>
                             <td className="py-3 px-3 text-slate-700 dark:text-slate-300 max-w-[200px]">
                               {item.acaoRecomendada || <span className="text-slate-400 italic">Não definida</span>}
@@ -3290,6 +3336,33 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                         <option value="Concluído">Concluído</option>
                       </select>
                     </div>
+                  </div>
+
+                  {/* Validação Técnica Homologada pelo SGQ / Avaliador */}
+                  <div className={`p-3.5 rounded-xl border flex items-start gap-3 transition-colors ${
+                    fmeaValidadoTecnico 
+                      ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200' 
+                      : 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+                  }`}>
+                    <input
+                      id="chk-fmea-validado"
+                      type="checkbox"
+                      checked={fmeaValidadoTecnico}
+                      onChange={(e) => setFmeaValidadoTecnico(e.target.checked)}
+                      className="mt-0.5 rounded border-amber-400 text-emerald-600 focus:ring-emerald-500 h-4 w-4 cursor-pointer"
+                    />
+                    <label htmlFor="chk-fmea-validado" className="text-xs cursor-pointer select-none">
+                      <span className="font-bold block">
+                        {fmeaValidadoTecnico 
+                          ? `✓ Avaliação Técnica Validada por ${currentUserName}` 
+                          : '⚠️ Sugestão Preliminar (Pendente de Validação Técnica por Pessoa Autorizada)'}
+                      </span>
+                      <span className="text-[11px] block mt-0.5 opacity-90">
+                        {fmeaValidadoTecnico
+                          ? 'Os índices S, O, D e controles foram revisados e homologados tecnicamente segundo os critérios oficiais do SGQ.'
+                          : 'Valores importados ou preenchidos automaticamente são tratados como sugestão e não constituem classificação técnica definitiva sem confirmação explícita.'}
+                      </span>
+                    </label>
                   </div>
 
                   <div className="flex items-center justify-end space-x-3 pt-4 border-t border-slate-200 dark:border-slate-800">
