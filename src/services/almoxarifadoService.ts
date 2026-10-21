@@ -16,7 +16,8 @@ import {
   AlmoxarifadoAnaliseGeral,
   AlmoxarifadoConsumoMes,
   AlmoxarifadoClassificacaoConsumo,
-  AlmoxarifadoArea
+  AlmoxarifadoArea,
+  AlmoxarifadoCategoria
 } from '../types/almoxarifadoTypes';
 
 const COLS = {

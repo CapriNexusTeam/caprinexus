@@ -123,27 +123,6 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
     return <IconComponent size={15} />;
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      const enabledTabs = tabs.filter(t => !t.disabled);
-      const currentIdx = enabledTabs.findIndex(t => t.id === activeTab);
-      const nextIdx = currentIdx < enabledTabs.length - 1 ? currentIdx + 1 : 0;
-      if (enabledTabs[nextIdx]) {
-        onChange(enabledTabs[nextIdx].id);
-        resetModuleScroll();
-      }
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      const enabledTabs = tabs.filter(t => !t.disabled);
-      const currentIdx = enabledTabs.findIndex(t => t.id === activeTab);
-      const prevIdx = currentIdx > 0 ? currentIdx - 1 : enabledTabs.length - 1;
-      if (enabledTabs[prevIdx]) {
-        onChange(enabledTabs[prevIdx].id);
-        resetModuleScroll();
-      }
-    }
-  };
 
   return (
     <div className={`bg-white dark:bg-slate-900/90 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-2 sm:p-2.5 shadow-sm print:hidden w-full ${className}`}>
@@ -153,13 +132,11 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
           ref={scrollRef}
           role="tablist"
           aria-label="Navegação de abas"
-          tabIndex={0}
-          onKeyDown={handleKeyDown}
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUpOrLeave}
           onMouseLeave={handleMouseUpOrLeave}
-          className={`flex items-center gap-2 sm:gap-2.5 overflow-x-auto tabs-scroll pb-1.5 pt-0.5 px-0.5 max-w-full focus:outline-none focus:ring-1 focus:ring-indigo-500/40 rounded-xl ${isDragging ? 'cursor-grabbing select-none' : 'cursor-grab'}`}
+          className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto tabs-scroll pb-1.5 pt-0.5 px-0.5 max-w-full outline-none focus:outline-none rounded-xl"
         >
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
@@ -169,14 +146,14 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
                 key={tab.id}
                 type="button"
                 role="tab"
+                tabIndex={-1}
                 aria-selected={isActive}
                 disabled={tab.disabled}
                 onClick={(e) => {
                   e.currentTarget.blur();
                   handleTabClick(tab.id, tab.disabled);
                 }}
-                onKeyDown={handleKeyDown}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer select-none border outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50 ${
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap shrink-0 select-none border outline-none focus:outline-none ${
                   isActive
                     ? `${activeClass} border-transparent`
                     : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200/90 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/90 hover:text-slate-900 dark:hover:text-white shadow-xs'

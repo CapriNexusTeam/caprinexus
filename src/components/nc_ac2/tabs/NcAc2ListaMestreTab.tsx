@@ -39,7 +39,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { addNcAc2Log, isValidEvidenceUrl, formatEvidenceUrl, validarEncerramentoNc } from '../../../services/ncAc2Data';
+import { addNcAc2Log, isValidEvidenceUrl, formatEvidenceUrl, validarEncerramentoNc, getExigenciasCriticidade } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 
 interface NcAc2ListaMestreTabProps {

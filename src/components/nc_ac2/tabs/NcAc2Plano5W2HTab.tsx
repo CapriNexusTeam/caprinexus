@@ -448,7 +448,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
     let novoStatus = parentRecord.status;
     let novoStage = parentRecord.workflowStage;
 
-    if (parentRecord.status !== 'ENCERRADA') {
+    if ((parentRecord.status as string) !== 'ENCERRADA') {
       if (atualizados.length === 0) {
         novoStatus = 'EM ANÁLISE';
         novoStage = 'analise_causa';
