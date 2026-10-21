@@ -8,6 +8,7 @@ export interface BackupCollectionDefinition {
   description: string;
   isSql?: boolean;
   sqlTable?: string;
+  containsMediaReferences?: boolean;
 }
 
 export const BACKUP_COLLECTIONS_CATALOG: BackupCollectionDefinition[] = [
@@ -86,7 +87,8 @@ export const BACKUP_COLLECTIONS_CATALOG: BackupCollectionDefinition[] = [
     key: 'ordens_servico',
     label: 'Ordens de Serviço (O.S)',
     category: 'Manutenção e Qualidade',
-    description: 'Ordens de serviço de manutenção corretiva e preventiva'
+    description: 'Ordens de serviço de manutenção corretiva e preventiva com histórico e peças',
+    containsMediaReferences: true
   },
   {
     key: 'tickets',
@@ -96,9 +98,16 @@ export const BACKUP_COLLECTIONS_CATALOG: BackupCollectionDefinition[] = [
   },
   {
     key: 'capricornio_assets',
-    label: 'Ativos e Máquinas Industriais',
+    label: 'Ativos e Máquinas Industriais (Legado)',
     category: 'Manutenção e Qualidade',
-    description: 'Cadastro patrimonial de máquinas e equipamentos'
+    description: 'Cadastro inicial de máquinas industriais'
+  },
+  {
+    key: 'inventario_patrimonial',
+    label: 'Inventário Patrimonial e Ativos',
+    category: 'Manutenção e Qualidade',
+    description: 'Ativos físicos, tags patrimoniais, setores e histórico de manutenção',
+    containsMediaReferences: true
   },
   {
     key: 'manutencao_preventivas',
@@ -111,6 +120,18 @@ export const BACKUP_COLLECTIONS_CATALOG: BackupCollectionDefinition[] = [
     label: 'Planos de Manutenção (Legado)',
     category: 'Manutenção e Qualidade',
     description: 'Planos preventivos legados'
+  },
+  {
+    key: '_configuracoes',
+    label: 'Configurações de Sequenciamento',
+    category: 'Manutenção e Qualidade',
+    description: 'Controle de sequência numérica de Ordens de Serviço'
+  },
+  {
+    key: 'configuracoes_sistema',
+    label: 'Configurações do Sistema CMMS',
+    category: 'Manutenção e Qualidade',
+    description: 'Tipos de manutenção cadastrados e parâmetros operacionais'
   },
   {
     key: 'almoxarifado_itens',
@@ -143,16 +164,17 @@ export const BACKUP_COLLECTIONS_CATALOG: BackupCollectionDefinition[] = [
     description: 'Estoque legado antes da migração unificada'
   },
   {
-    key: 'inventario_patrimonial',
-    label: 'Inventário Patrimonial',
+    key: 'nc_ac2_records',
+    label: 'NC/AC 2 Integrada (SGQ)',
     category: 'Manutenção e Qualidade',
-    description: 'Ativos físicos, tags patrimoniais e setores'
+    description: 'Não conformidades integradas com Ishikawa, 5 Porquês, 5W2H e eficácia',
+    containsMediaReferences: true
   },
   {
     key: 'nc_ac_records',
-    label: 'Não Conformidades e Ações Corretivas',
+    label: 'Não Conformidades (Legado SGQ)',
     category: 'Manutenção e Qualidade',
-    description: 'Tratativa de desvios e relatórios F06'
+    description: 'Tratativa de desvios legada e relatórios F06'
   },
   {
     key: 'plano_acao',
@@ -213,6 +235,12 @@ export const BACKUP_COLLECTIONS_CATALOG: BackupCollectionDefinition[] = [
     description: 'Alertas e avisos aos usuários'
   },
   {
+    key: 'recycle_bin',
+    label: 'Lixeira de Segurança (Recycle Bin)',
+    category: 'Administração e Segurança',
+    description: 'Registros deletados com retenção de segurança'
+  },
+  {
     key: 'system_backups',
     label: 'Histórico de Backups',
     category: 'Administração e Segurança',
@@ -221,12 +249,13 @@ export const BACKUP_COLLECTIONS_CATALOG: BackupCollectionDefinition[] = [
 ];
 
 export interface BackupManifest {
-  manifestVersion: string;
+  manifestVersion: 'CAPRI_NEXUS_BACKUP_V3';
   sistema: string;
   timestampIso: string;
   dataStr: string;
   horaStr: string;
   tipo: 'MANUAL' | 'AUTOMATICO';
+  statusGeral: 'COMPLETO' | 'PARCIAL' | 'FALHO';
   ambiente: string;
   totalRegistros: number;
   origens: {
@@ -235,10 +264,13 @@ export interface BackupManifest {
     contagem: number;
     status: 'OK' | 'ERRO' | 'IGNORADO';
     erro?: string;
+    storageType: 'TURSO_SQL' | 'FIRESTORE' | 'LOCAL_PREFERENCES';
+    containsMediaReferences?: boolean;
   }[];
   resumoPorCategoria: Record<string, number>;
+  mediaNotice: string;
   localStorageKeysCount: number;
-  hashIntegridade?: string;
+  checksumSha256?: string;
 }
 
 /**

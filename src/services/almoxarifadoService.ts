@@ -492,11 +492,16 @@ class AlmoxarifadoService {
 
       // 2. Movimentações Transacionais
       db.collection(COLS.MOVIMENTACOES).orderBy('dataHora', 'desc').onSnapshot(snap => {
-        this.movimentacoes = snap.docs.map(doc => {
+        const seenIds = new Set<string>();
+        const uniqueMovs: AlmoxarifadoMovimentacao[] = [];
+
+        snap.docs.forEach(doc => {
+          if (seenIds.has(doc.id)) return;
+          seenIds.add(doc.id);
           const data = doc.data();
           const sRes = Number(data.saldoResultante ?? data.saldoNovo ?? 0);
           const cUnit = Number(data.custoUnitario ?? data.precoUnitario ?? 0);
-          return {
+          uniqueMovs.push({
             id: doc.id,
             ...data,
             area: (data.area as AlmoxarifadoArea) || 'armazem',
@@ -510,8 +515,10 @@ class AlmoxarifadoService {
             responsavel: data.usuario || data.responsavel,
             observacoes: data.observacao || data.observacoes,
             data: data.data || data.dataHora?.split('T')[0] || new Date().toISOString().split('T')[0],
-          } as AlmoxarifadoMovimentacao;
+          } as AlmoxarifadoMovimentacao);
         });
+
+        this.movimentacoes = uniqueMovs;
         this.saveToCache();
         this.notify();
       }, err => console.warn('[AlmoxarifadoService] Movimentações offline/sync:', err));
@@ -825,7 +832,11 @@ class AlmoxarifadoService {
     item.status = novoStatus;
     if (params.tipo === 'ENTRADA' && params.lote) item.lote = params.lote;
     if (params.tipo === 'ENTRADA' && params.validade) { item.dataValidade = params.validade; item.validade = params.validade; }
-    this.movimentacoes.unshift(novaMovimentacao);
+    
+    // Evita duplicação caso o onSnapshot já tenha entregue a mesma movimentação
+    if (!this.movimentacoes.some(m => m.id === movId)) {
+      this.movimentacoes.unshift(novaMovimentacao);
+    }
 
     this.saveToCache();
     this.notify();

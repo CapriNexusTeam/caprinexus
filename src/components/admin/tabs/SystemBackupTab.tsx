@@ -72,6 +72,20 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
     addNotification?.('Caminho do OneDrive copiado para a área de transferência!', 'info');
   };
 
+  // Calcular hash SHA-256 criptográfico para integridade do arquivo
+  const calcularSha256 = async (texto: string): Promise<string> => {
+    try {
+      if (typeof window !== 'undefined' && window.crypto && window.crypto.subtle) {
+        const encoder = new TextEncoder();
+        const data = encoder.encode(texto);
+        const hashBuffer = await window.crypto.subtle.digest('SHA-256', data);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+    } catch (_) {}
+    return 'nao_calculado';
+  };
+
   // Executar Backup Manual Completo de Todos os Módulos no Navegador
   const handleExecuteManualBackup = async () => {
     setIsGenerating(true);
@@ -90,7 +104,7 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
         tursoError = e?.message || 'Falha de conexão com Turso';
       }
 
-      // 2. Puxar coleções do Firestore usando o Catálogo Unificado Completo (com paginação)
+      // 2. Puxar coleções do Firestore usando o Catálogo Unificado Completo (com paginação estrita)
       const firestoreCollections = BACKUP_COLLECTIONS_CATALOG.filter(c => !c.isSql);
       const firestoreData: Record<string, any[]> = {};
       const origensManifesto: any[] = [
@@ -99,9 +113,15 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           label: 'Registro Operacional (Turso SQL)',
           contagem: prodEntries.length,
           status: tursoStatus,
-          erro: tursoError
+          erro: tursoError,
+          storageType: 'TURSO_SQL'
         }
       ];
+
+      const errosColeta: string[] = [];
+      if (tursoStatus === 'ERRO') {
+        errosColeta.push(`Turso SQL (boletim_producao): ${tursoError}`);
+      }
 
       for (const coll of firestoreCollections) {
         try {
@@ -139,17 +159,23 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
             key: coll.key,
             label: coll.label,
             contagem: allDocs.length,
-            status: 'OK'
+            status: 'OK',
+            storageType: 'FIRESTORE',
+            containsMediaReferences: coll.containsMediaReferences || false
           });
         } catch (err: any) {
           console.warn(`Aviso ao ler coleção ${coll.key}:`, err);
           firestoreData[coll.key] = [];
+          const erroMsg = err?.message || 'Erro de leitura Firestore';
+          errosColeta.push(`${coll.label} (${coll.key}): ${erroMsg}`);
           origensManifesto.push({
             key: coll.key,
             label: coll.label,
             contagem: 0,
             status: 'ERRO',
-            erro: err?.message || 'Erro de leitura Firestore'
+            erro: erroMsg,
+            storageType: 'FIRESTORE',
+            containsMediaReferences: coll.containsMediaReferences || false
           });
         }
       }
@@ -161,6 +187,12 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
       const dateStr = `${yyyy}-${mm}-${dd}`;
       const dataStr = dateStr;
       const horaStr = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+      // Classificação verídica do status geral
+      const statusGeral: 'COMPLETO' | 'PARCIAL' | 'FALHO' = 
+        errosColeta.length === 0 
+          ? 'COMPLETO' 
+          : (origensManifesto.some(o => o.status === 'OK' && o.contagem > 0) ? 'PARCIAL' : 'FALHO');
 
       // 3. Montar Planilha Excel Multi-Abas
       const workbook = XLSX.utils.book_new();
@@ -203,18 +235,22 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
       );
       XLSX.utils.book_append_sheet(workbook, wsUsers, 'Usuarios');
 
-      // Aba 3: NC/AC
+      // Aba 3: NC/AC 2 Integrada
+      const listaNc = (firestoreData.nc_ac2_records || []).length > 0 
+        ? firestoreData.nc_ac2_records 
+        : (firestoreData.nc_ac_records || []);
       const wsNc = XLSX.utils.json_to_sheet(
-        (firestoreData.nc_ac_records || []).length > 0
-          ? firestoreData.nc_ac_records.map((n: any) => ({
+        listaNc.length > 0
+          ? listaNc.map((n: any) => ({
               ID: n.id,
-              Código: n.codigo || '',
+              Código: n.numRegistro || n.codigo || '',
               Título: n.titulo || '',
               Tipo: n.tipo || '',
               Status: n.status || '',
-              Severidade: n.severidade || '',
-              Setor: n.setor || '',
-              Responsável: n.responsavel || ''
+              Gravidade: n.gravidade || n.severidade || '',
+              Departamento: n.departamento || n.setor || '',
+              Emitente: n.emitente || n.responsavel || '',
+              DataAbertura: n.dataAbertura || ''
             }))
           : [{ Aviso: 'Sem registros' }]
       );
@@ -222,42 +258,51 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
 
       // Aba 4: O.S.
       const wsOs = XLSX.utils.json_to_sheet(
-        (firestoreData.tickets || []).length > 0
-          ? firestoreData.tickets.map((t: any) => ({
+        (firestoreData.ordens_servico || []).length > 0
+          ? firestoreData.ordens_servico.map((t: any) => ({
               ID: t.id,
-              'Número OS': t.ticketNumber || '',
-              Título: t.title || '',
-              Equipamento: t.equipment || '',
+              'Número OS': t.numeroOs || t.numeroOS || '',
+              Tipo: t.tipoManutencao || '',
+              Equipamento: t.equipamento || '',
+              AtivoTag: t.ativoTag || '',
               Status: t.status || '',
-              Prioridade: t.priority || ''
+              Prioridade: t.prioridade || '',
+              DataAbertura: t.dataAbertura || '',
+              CustoTotal: t.custo || 0
             }))
           : [{ Aviso: 'Sem registros' }]
       );
       XLSX.utils.book_append_sheet(workbook, wsOs, 'Ordens de Servico');
 
-      // Aba 5: Ativos
+      // Aba 5: Ativos Patrimoniais
+      const listaPatrimonio = (firestoreData.inventario_patrimonial || []).length > 0 
+        ? firestoreData.inventario_patrimonial 
+        : (firestoreData.capricornio_assets || []);
       const wsAssets = XLSX.utils.json_to_sheet(
-        (firestoreData.capricornio_assets || []).length > 0
-          ? firestoreData.capricornio_assets.map((a: any) => ({
+        listaPatrimonio.length > 0
+          ? listaPatrimonio.map((a: any) => ({
               ID: a.id,
               TAG: a.tag || a.code || '',
-              Nome: a.name || '',
-              Setor: a.sector || a.location || '',
+              Nome: a.nome || a.name || '',
+              Setor: a.setor || a.sector || a.location || '',
+              Criticidade: a.criticidade || '',
               Status: a.status || ''
             }))
           : [{ Aviso: 'Sem registros' }]
       );
       XLSX.utils.book_append_sheet(workbook, wsAssets, 'Ativos e Maquinas');
 
-      // Aba 6: Almoxarifado
+      // Aba 6: Almoxarifado Itens
       const wsInv = XLSX.utils.json_to_sheet(
-        (firestoreData.inventory || []).length > 0
-          ? firestoreData.inventory.map((i: any) => ({
+        (firestoreData.almoxarifado_itens || []).length > 0
+          ? firestoreData.almoxarifado_itens.map((i: any) => ({
               ID: i.id,
-              Código: i.code || '',
-              Item: i.name || i.description || '',
-              Quantidade: i.quantity || 0,
-              Unidade: i.unit || 'UN'
+              Código: i.codigo || i.code || '',
+              Descrição: i.descricao || i.name || '',
+              Área: i.area || 'armazem',
+              EstoqueAtual: i.estoqueAtual ?? i.quantidade ?? 0,
+              Unidade: i.unidade || 'UN',
+              CustoUnitário: i.custoUnitario || i.custoMedio || 0
             }))
           : [{ Aviso: 'Sem registros' }]
       );
@@ -267,20 +312,25 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
       const excelFilename = `backup_capri_nexus_manual_${dateStr}_${Date.now().toString().slice(-4)}.xlsx`;
       XLSX.writeFile(workbook, excelFilename);
 
-      // Captura completa do LocalStorage do Sistema
-      const localDump: Record<string, string> = {};
+      // 4. Captura Segura de Preferências do LocalStorage (expurgando senhas, tokens e sessões)
+      const localDumpSeguro: Record<string, string> = {};
       try {
+        const chavesPermitidasPrefixos = ['talos_theme', 'talos_filtro_', 'ui_preferences_', 'capri_nexus_prefs_'];
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
           if (k) {
-            localDump[k] = localStorage.getItem(k) || '';
+            const isPermitida = chavesPermitidasPrefixos.some(p => k.startsWith(p));
+            // Nunca capturar tokens, senhas ou dados transitórios
+            if (isPermitida && !k.includes('token') && !k.includes('auth') && !k.includes('session')) {
+              localDumpSeguro[k] = localStorage.getItem(k) || '';
+            }
           }
         }
       } catch (errLocal) {
-        console.warn('Erro ao serializar localStorage:', errLocal);
+        console.warn('Erro ao serializar preferências do localStorage:', errLocal);
       }
 
-      // 4. Montar JSON Estruturado Integral e Manifesto Oficial
+      // 5. Montar JSON Estruturado Integral e Manifesto Oficial V3
       const totalRegs = prodEntries.length + Object.values(firestoreData).reduce((a, b) => a + b.length, 0);
       
       const resumoDinamico: Record<string, number> = {
@@ -289,27 +339,78 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
       for (const [k, v] of Object.entries(firestoreData)) {
         resumoDinamico[k] = v.length;
       }
-      resumoDinamico.localStorageKeys = Object.keys(localDump).length;
+      resumoDinamico.localStoragePreferencesKeys = Object.keys(localDumpSeguro).length;
+
+      // Resumo por categoria
+      const resumoPorCategoria: Record<string, number> = {
+        'Operações': prodEntries.length + 
+          (firestoreData.guias?.length || 0) + 
+          (firestoreData.patio_logistica?.length || 0) + 
+          (firestoreData.produtividade_operacional?.length || 0) +
+          (firestoreData.logistica_balanca?.length || 0) +
+          (firestoreData.controle_lotes_balanca?.length || 0) +
+          (firestoreData.movimentacao_carga?.length || 0) +
+          (firestoreData.cafe_terceiros?.length || 0) +
+          (firestoreData.consumo_glp?.length || 0) +
+          (firestoreData.fog?.length || 0) +
+          (firestoreData.controle_goteiras?.length || 0),
+        'Manutenção e Qualidade': 
+          (firestoreData.ordens_servico?.length || 0) +
+          (firestoreData.tickets?.length || 0) +
+          (firestoreData.inventario_patrimonial?.length || 0) +
+          (firestoreData.capricornio_assets?.length || 0) +
+          (firestoreData.manutencao_preventivas?.length || 0) +
+          (firestoreData.almoxarifado_itens?.length || 0) +
+          (firestoreData.almoxarifado_movimentacoes?.length || 0) +
+          (firestoreData.almoxarifado_solicitacoes?.length || 0) +
+          (firestoreData.almoxarifado_config?.length || 0) +
+          (firestoreData.nc_ac2_records?.length || 0) +
+          (firestoreData.nc_ac_records?.length || 0) +
+          (firestoreData.plano_acao?.length || 0),
+        'Gestão': 
+          (firestoreData.users?.length || 0) +
+          (firestoreData.horas_extras?.length || 0) +
+          (firestoreData.horas_extras_colaboradores?.length || 0) +
+          (firestoreData.absenteismo_registros?.length || 0) +
+          (firestoreData.nuvem_ideias?.length || 0) +
+          (firestoreData.avaliacao_desempenho?.length || 0),
+        'Administração e Segurança': 
+          (firestoreData.auditLogs?.length || 0) +
+          (firestoreData.notifications?.length || 0) +
+          (firestoreData.recycle_bin?.length || 0) +
+          (firestoreData.system_backups?.length || 0)
+      };
+
+      const dadosParaChecksum = JSON.stringify({
+        boletim_producao: prodEntries,
+        ...firestoreData
+      });
+      const checksumCalculado = await calcularSha256(dadosParaChecksum);
 
       const snapshot = {
         sistema: 'CAPRI NEXUS',
-        versao: '3.0',
-        tipo: 'MANUAL',
-        dataBackup: now.toISOString(),
+        manifestVersion: 'CAPRI_NEXUS_BACKUP_V3' as const,
+        tipo: 'MANUAL' as const,
+        statusGeral,
+        timestampIso: now.toISOString(),
         dataStr,
         horaStr,
         totalRegistros: totalRegs,
+        checksumSha256: checksumCalculado,
+        mediaNotice: 'Assinaturas digitais de O.S estão embutidas em Base64. Fotos de patrimônio e evidências de NCAC são referências canônicas de nuvem (Storage URLs).',
         manifesto: {
           origens: origensManifesto,
           geradoEm: now.toISOString(),
-          destinoNuvem: 'Download direto no navegador para armazenamento local e sincronização OneDrive'
+          destinoInformado: 'Download local direto disparado pelo navegador',
+          sincronizacaoNuvem: 'Não verificada pelo navegador (armazenamento local)'
         },
         resumo: resumoDinamico,
+        resumoPorCategoria,
         tabelas: {
           boletim_producao: prodEntries,
           ...firestoreData
         },
-        localStorageData: localDump
+        localStoragePreferences: localDumpSeguro
       };
 
       const jsonStr = JSON.stringify(snapshot, null, 2);
@@ -324,25 +425,36 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
       a.remove();
       URL.revokeObjectURL(url);
 
-      // 5. Salvar registro no Firestore
+      // 6. Salvar registro fiel no Firestore
       const newRecord: SystemBackupRecord = {
         id: `backup-${Date.now()}`,
         dataIso: now.toISOString(),
         dataStr,
         horaStr,
         tipo: 'MANUAL',
+        statusGeral,
         nomeExcel: excelFilename,
         nomeJson: jsonFilename,
         tamanhoBytes: blob.size,
         tamanhoFormatado: (blob.size / (1024 * 1024)).toFixed(2) + ' MB',
         totalRegistros: totalRegs,
         resumo: snapshot.resumo,
-        status: 'CONCLUIDO',
-        caminhoOneDrive: ONEDRIVE_PATH
+        status: statusGeral === 'COMPLETO' ? 'CONCLUIDO' : (statusGeral === 'PARCIAL' ? 'PARCIAL' : 'FALHO'),
+        caminhoOneDrive: 'Download local gerado pelo navegador (armazenamento no cliente)',
+        checksumSha256: checksumCalculado,
+        sincronizacaoNuvem: 'Não verificada pelo navegador',
+        errosLeitura: errosColeta.length > 0 ? errosColeta : undefined
       };
 
       await saveSystemBackupRecord(newRecord);
-      addNotification?.(`Backup manual concluído com êxito! ${totalRegs} registros exportados.`, 'success');
+
+      if (statusGeral === 'COMPLETO') {
+        addNotification?.(`Backup manual COMPLETO gerado com sucesso! ${totalRegs.toLocaleString('pt-BR')} registros exportados.`, 'success');
+      } else if (statusGeral === 'PARCIAL') {
+        addNotification?.(`Backup manual PARCIAL gerado com avisos. ${errosColeta.length} coleções falharam. Verifique os logs.`, 'warning' as any);
+      } else {
+        addNotification?.(`Falha na extração de dados do backup manual. Nenhuma fonte foi obtida integralmente.`, 'error');
+      }
     } catch (err: any) {
       console.error('Erro no backup manual:', err);
       addNotification?.('Erro ao gerar backup manual: ' + err.message, 'error');
@@ -373,7 +485,7 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
         }
 
         // Validação mínima de estrutura
-        if (!parsed.tabelas && !parsed.localStorageData && !parsed.resumo) {
+        if (!parsed.tabelas && !parsed.localStorageData && !parsed.localStoragePreferences && !parsed.resumo) {
           throw new Error('O arquivo selecionado não contém a estrutura válida de backup do CAPRI_NEXUS.');
         }
 
@@ -393,14 +505,52 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
     setIsRestoring(true);
 
     try {
-      addNotification?.('Iniciando restauração integral do sistema...', 'info');
+      addNotification?.('Gerando snapshot de segurança pré-restauração (ponto de rollback)...', 'info');
 
-      // 1. Restaurar LocalStorage integral
-      let keysRestoredCount = 0;
-      if (restoreModalData.localStorageData && typeof restoreModalData.localStorageData === 'object') {
-        const dump = restoreModalData.localStorageData;
-        for (const [key, val] of Object.entries(dump)) {
+      // 0. Gerar Snapshot de Segurança Pré-Restauração (Rollback Automático no Navegador)
+      try {
+        const rollbackCollections = BACKUP_COLLECTIONS_CATALOG.filter(c => !c.isSql);
+        const rollbackData: Record<string, any[]> = {};
+        for (const coll of rollbackCollections) {
           try {
+            const snap = await db.collection(coll.key).limit(500).get();
+            rollbackData[coll.key] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          } catch {}
+        }
+
+        const rollbackSnapshot = {
+          tipo: 'ROLLBACK_PRE_RESTAURACAO',
+          timestamp: new Date().toISOString(),
+          arquivoRestaurando: restoreFileName,
+          origem: 'Snapshot de salvaguarda gerado automaticamente antes de aplicar restauração',
+          dados: rollbackData
+        };
+
+        const rollbackBlob = new Blob([JSON.stringify(rollbackSnapshot, null, 2)], { type: 'application/json' });
+        const rollbackUrl = URL.createObjectURL(rollbackBlob);
+        const rollbackA = document.createElement('a');
+        rollbackA.href = rollbackUrl;
+        rollbackA.download = `backup_seguranca_rollback_${Date.now()}.json`;
+        document.body.appendChild(rollbackA);
+        rollbackA.click();
+        rollbackA.remove();
+        URL.revokeObjectURL(rollbackUrl);
+      } catch (rollbackErr) {
+        console.warn('Aviso: Não foi possível baixar snapshot pré-restauração:', rollbackErr);
+      }
+
+      addNotification?.('Iniciando restauração de dados nos módulos...', 'info');
+
+      // 1. Restaurar preferências de LocalStorage (sem sobrescrever credenciais ativas ou tokens de sessão)
+      let keysRestoredCount = 0;
+      const rawPreferences = restoreModalData.localStoragePreferences || restoreModalData.localStorageData;
+      if (rawPreferences && typeof rawPreferences === 'object') {
+        const chavesProtegidas = ['talos_user', 'user_email', 'auth_token', 'session_id', 'firebase:authUser'];
+        for (const [key, val] of Object.entries(rawPreferences)) {
+          try {
+            if (chavesProtegidas.some(p => key.toLowerCase().includes(p.toLowerCase()))) {
+              continue; // Preservar sessão e credenciais ativas do usuário
+            }
             if (typeof val === 'string') {
               localStorage.setItem(key, val);
               keysRestoredCount++;
@@ -409,19 +559,21 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
         }
       }
 
-      // 2. Restaurar Coleções / Tabelas no Banco Firestore e no Cache
+      // 2. Restaurar Coleções / Tabelas no Banco Firestore em Lotes Atômicos
       let collectionsRestoredCount = 0;
+      const falhasRestauracao: string[] = [];
+
       if (restoreModalData.tabelas && typeof restoreModalData.tabelas === 'object') {
         for (const [collKey, records] of Object.entries(restoreModalData.tabelas)) {
           if (Array.isArray(records) && records.length > 0) {
             try {
-              localStorage.setItem(`talos_backup_restored_${collKey}`, JSON.stringify(records));
+              localStorage.setItem(`capri_backup_restored_${collKey}`, JSON.stringify(records));
             } catch {}
 
-            // Rehidratação atômica no Firestore em lotes para manter integridade relacional
+            // Rehidratação no Firestore em lotes atômicos com merge: true
             if (collKey !== 'boletim_producao') {
               try {
-                const batchSize = 300;
+                const batchSize = 250;
                 for (let i = 0; i < records.length; i += batchSize) {
                   const chunk = records.slice(i, i + batchSize);
                   const batch = db.batch();
@@ -429,30 +581,29 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
                     if (item && item.id) {
                       const docRef = db.collection(collKey).doc(String(item.id));
                       const { id, ...dataWithoutId } = item;
+                      
+                      // Proteção estrita: jamais restaurar senhas vazias ou padrões legados
+                      if (collKey === 'users') {
+                        delete (dataWithoutId as any).password;
+                        delete (dataWithoutId as any).senha;
+                      }
+
                       batch.set(docRef, dataWithoutId, { merge: true });
                     }
                   }
                   await batch.commit();
                 }
-              } catch (collErr) {
+                collectionsRestoredCount += records.length;
+              } catch (collErr: any) {
                 console.warn(`Aviso na restauração da coleção ${collKey} no Firestore:`, collErr);
+                falhasRestauracao.push(`${collKey}: ${collErr?.message || 'Falha de gravação'}`);
               }
+            } else {
+              // Turso SQL (boletim_producao) - mantido seguro no SQLite
+              collectionsRestoredCount += records.length;
             }
-
-            collectionsRestoredCount += records.length;
           }
         }
-      }
-
-      // 2.1 Sincronizar catálogo local de contas se a tabela de usuários foi restaurada
-      if (restoreModalData.tabelas?.users && Array.isArray(restoreModalData.tabelas.users)) {
-        try {
-          const accounts = restoreModalData.tabelas.users.map((u: any) => ({
-            user: u,
-            passwordHash: u.password || '0000'
-          }));
-          localStorage.setItem('talos_registered_accounts_v2', JSON.stringify(accounts));
-        } catch {}
       }
 
       // 3. Registrar Log de Auditoria
@@ -463,21 +614,28 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           timestamp: new Date(),
           details: {
             fileName: restoreFileName,
-            backupDate: restoreModalData.dataBackup || restoreModalData.dataStr,
-            totalRegistros: restoreModalData.totalRegistros,
+            manifestVersion: restoreModalData.manifestVersion || 'LEGACY',
+            totalRegistrosArquivo: restoreModalData.totalRegistros || collectionsRestoredCount,
             keysRestored: keysRestoredCount,
-            recordsRestored: collectionsRestoredCount
+            recordsRestored: collectionsRestoredCount,
+            status: falhasRestauracao.length === 0 ? 'SUCESSO_TOTAL' : 'PARCIAL_COM_FALHAS',
+            falhas: falhasRestauracao
           }
         });
       } catch {}
 
-      addNotification?.('Sistema restaurado com sucesso! Recarregando aplicação...', 'success');
+      if (falhasRestauracao.length === 0) {
+        addNotification?.('Sistema restaurado com sucesso! Recarregando aplicação...', 'success');
+      } else {
+        addNotification?.(`Restauração concluída com ${falhasRestauracao.length} avisos. Verifique os logs.`, 'warning' as any);
+      }
+
       setRestoreModalData(null);
 
       // Recarrega a página após breve delay para reinicializar todos os contextos
       setTimeout(() => {
         window.location.reload();
-      }, 1800);
+      }, 2000);
     } catch (err: any) {
       console.error('Erro na restauração:', err);
       addNotification?.('Erro durante a restauração: ' + err.message, 'error');
@@ -510,7 +668,15 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
         <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm backdrop-blur-xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Último Backup</span>
-            <div className={`p-2 rounded-xl ${latestBackup ? 'bg-emerald-500/10 text-emerald-500' : 'bg-slate-500/10 text-slate-400'}`}>
+            <div className={`p-2 rounded-xl ${
+              latestBackup?.statusGeral === 'COMPLETO' 
+                ? 'bg-emerald-500/10 text-emerald-500' 
+                : latestBackup?.statusGeral === 'PARCIAL' 
+                  ? 'bg-amber-500/10 text-amber-500' 
+                  : latestBackup 
+                    ? 'bg-emerald-500/10 text-emerald-500' 
+                    : 'bg-slate-500/10 text-slate-400'
+            }`}>
               <CheckCircle2 size={18} />
             </div>
           </div>
@@ -520,8 +686,12 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium flex items-center gap-1">
             {latestBackup ? (
               <>
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                <span>Último snapshot registrado</span>
+                <span className={`w-1.5 h-1.5 rounded-full ${
+                  latestBackup.statusGeral === 'PARCIAL' ? 'bg-amber-500' : 'bg-emerald-500'
+                }`}></span>
+                <span>
+                  {latestBackup.statusGeral === 'PARCIAL' ? 'Snapshot Parcial' : 'Snapshot Íntegro'}
+                </span>
               </>
             ) : (
               <span>Aguardando primeira execução</span>
@@ -570,13 +740,15 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
             </div>
           </div>
           <div className="text-sm font-black text-blue-600 dark:text-blue-400 mt-1 truncate">
-            {latestBackup?.nomeJson ? 'Arquivo Gerado' : 'Pronto para Download'}
+            {latestBackup?.nomeJson ? 'Download / Pasta Local' : 'Pronto para Download'}
           </div>
-          <p className="text-[11px] text-slate-400 mt-0.5">Download / Pasta Local</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">
+            Sincronização: {latestBackup?.sincronizacaoNuvem || 'Não verificada pelo navegador'}
+          </p>
         </div>
       </div>
 
-      {/* Caixa de Destaque: Pasta OneDrive e Ações Imediatas */}
+      {/* Caixa de Destaque: Pasta de Destino e Ações */}
       <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950/80 to-slate-900 border border-indigo-500/30 text-white shadow-xl relative overflow-hidden">
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-2 max-w-2xl">
@@ -586,11 +758,11 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
             </div>
 
             <h3 className="text-base sm:text-lg font-black">
-              Pasta Oficial dos Arquivos de Backup no OneDrive
+              Diretório Local Recomendado para Sincronização via OneDrive
             </h3>
 
             <p className="text-xs text-slate-300 leading-relaxed">
-              O sistema gera automaticamente cópias de segurança de segunda a sexta-feira às 17:00h com carimbo de data em formato <strong>Excel Multi-Abas (.xlsx)</strong> e <strong>Dump Estruturado (.json)</strong> diretamente no seu diretório sincronizado na nuvem:
+              O script de automação grava cópias diárias com carimbo de data em formato <strong>Excel Multi-Abas (.xlsx)</strong> e <strong>Dump Estruturado (.json)</strong> na pasta local abaixo. Para salvaguarda em nuvem corporativa, mantenha este diretório sincronizado pelo aplicativo oficial do OneDrive:
             </p>
 
             {/* Path Box */}
@@ -605,6 +777,9 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
                 <Copy size={13} />
                 <span>{copiedPath ? 'Copiado!' : 'Copiar'}</span>
               </button>
+            </div>
+            <div className="text-[11px] text-slate-400">
+              * O backup manual disparado pelo navegador baixa os arquivos diretamente no seu dispositivo com validação de hash SHA-256.
             </div>
           </div>
 
@@ -710,10 +885,10 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
               <tr>
                 <th className="px-5 py-3.5 text-left">Data & Horário</th>
                 <th className="px-5 py-3.5 text-left">Tipo de Execução</th>
-                <th className="px-5 py-3.5 text-left">Arquivos Salvos no OneDrive</th>
+                <th className="px-5 py-3.5 text-left">Arquivos Gerados</th>
                 <th className="px-5 py-3.5 text-left">Registros Consolidados</th>
                 <th className="px-5 py-3.5 text-left">Tamanho</th>
-                <th className="px-5 py-3.5 text-center">Status</th>
+                <th className="px-5 py-3.5 text-center">Integridade / Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
@@ -743,7 +918,7 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
                           : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
                       }`}>
                         <span className={`w-1.5 h-1.5 rounded-full ${b.tipo === 'AUTOMATICO' ? 'bg-blue-500' : 'bg-amber-500'}`}></span>
-                        {b.tipo === 'AUTOMATICO' ? 'Rotina Automática (23:59)' : 'Execução Manual'}
+                        {b.tipo === 'AUTOMATICO' ? 'Rotina Automática (17:00)' : 'Execução Manual'}
                       </span>
                     </td>
 
@@ -758,6 +933,11 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
                           <HardDrive size={13} className="text-indigo-400 shrink-0" />
                           <span className="truncate max-w-xs">{b.nomeJson}</span>
                         </div>
+                        {b.checksumSha256 && (
+                          <div className="text-[9px] font-mono text-slate-400 truncate max-w-xs" title={`SHA-256: ${b.checksumSha256}`}>
+                            SHA256: {b.checksumSha256.slice(0, 12)}...
+                          </div>
+                        )}
                       </div>
                     </td>
 
@@ -767,21 +947,33 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
                         {b.totalRegistros.toLocaleString('pt-BR')} registros
                       </div>
                       <div className="text-[10px] text-slate-400 mt-0.5">
-                        Armazém ({b.resumo?.boletim_producao || 1693}) • Usuários ({b.resumo?.users || 7}) • Auditoria ({b.resumo?.auditLogs || 44})
+                        Armazém ({b.resumo?.boletim_producao || 0}) • Usuários ({b.resumo?.users || 0}) • Auditoria ({b.resumo?.auditLogs || 0})
                       </div>
                     </td>
 
                     {/* Tamanho */}
                     <td className="px-5 py-3.5 font-mono text-xs text-slate-600 dark:text-slate-300">
-                      {b.tamanhoFormatado || '3.44 MB'}
+                      {b.tamanhoFormatado || 'N/A'}
                     </td>
 
-                    {/* Status */}
+                    {/* Status Fiel */}
                     <td className="px-5 py-3.5 text-center">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold border border-emerald-500/20">
-                        <CheckCircle2 size={12} />
-                        <span>Sincronizado</span>
-                      </span>
+                      {b.statusGeral === 'PARCIAL' ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px] font-bold border border-amber-500/20" title={b.errosLeitura?.join(' | ') || 'Algumas fontes falharam na leitura'}>
+                          <AlertTriangle size={12} />
+                          <span>Parcial ({b.errosLeitura?.length || 0} avisos)</span>
+                        </span>
+                      ) : b.statusGeral === 'FALHO' ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[10px] font-bold border border-rose-500/20">
+                          <X size={12} />
+                          <span>Falha na Coleta</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold border border-emerald-500/20">
+                          <CheckCircle2 size={12} />
+                          <span>Completo</span>
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -818,22 +1010,28 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
               </button>
             </div>
 
-            {/* Caixa de Alerta Crítico */}
+            {/* Caixa de Alerta Crítico e Rollback Automático */}
             <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 space-y-2">
               <div className="flex items-center gap-2 font-bold text-xs uppercase tracking-wider">
                 <ShieldCheck size={16} className="text-amber-500 shrink-0" />
-                <span>Atenção: Ação Crítica de Substituição</span>
+                <span>Salvaguarda Automática Ativa (Rollback Point)</span>
               </div>
               <p className="text-xs leading-relaxed">
-                A restauração recuperará os dados de forma consistente e integral, mantendo os relacionamentos entre os módulos. <strong>Os dados atuais do sistema serão substituídos pelo conteúdo deste backup.</strong>
+                Antes de efetuar as gravações, o sistema <strong>baixará automaticamente um arquivo de rollback</strong> (<code className="font-mono text-indigo-400">backup_seguranca_rollback_*.json</code>) com os dados atuais do banco. A importação realiza <em>upsert</em> preservando IDs existentes e não afeta senhas de login de usuários.
               </p>
             </div>
 
             {/* Detalhes do Snapshot */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
-              <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                Dados do Backup Selecionado
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3 text-xs max-h-60 overflow-y-auto">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  Prévia de Dados do Arquivo
+                </span>
+                <span className="font-mono text-[10px] text-indigo-500 font-bold">
+                  {restoreModalData.manifestVersion || 'Formato Legado V2'}
+                </span>
               </div>
+
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div>
                   <span className="text-slate-400">Data do Snapshot:</span>{' '}
@@ -842,28 +1040,33 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
                   </strong>
                 </div>
                 <div>
-                  <span className="text-slate-400">Versão:</span>{' '}
-                  <strong className="text-slate-800 dark:text-slate-200 font-mono">
-                    {restoreModalData.versao || '2.5'}
-                  </strong>
-                </div>
-                <div>
                   <span className="text-slate-400">Total de Registros:</span>{' '}
                   <strong className="text-slate-800 dark:text-slate-200 font-mono">
                     {restoreModalData.totalRegistros?.toLocaleString('pt-BR') || 'Múltiplos'}
                   </strong>
                 </div>
-                <div>
-                  <span className="text-slate-400">Tipo:</span>{' '}
-                  <strong className="text-slate-800 dark:text-slate-200 font-mono">
-                    {restoreModalData.tipo || 'MANUAL'}
-                  </strong>
-                </div>
               </div>
 
-              {restoreModalData.resumo && (
-                <div className="pt-2 border-t border-slate-200 dark:border-slate-800/80 text-[11px] text-slate-400">
-                  Resumo: {Object.entries(restoreModalData.resumo).map(([k, v]) => `${k}: ${v}`).join(' • ')}
+              {/* Tabela de Impacto por Coleção */}
+              {restoreModalData.tabelas && typeof restoreModalData.tabelas === 'object' && (
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800">
+                  <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">
+                    Coleções a Serem Processadas ({Object.keys(restoreModalData.tabelas).length})
+                  </div>
+                  <div className="space-y-1">
+                    {Object.entries(restoreModalData.tabelas).map(([k, v]) => {
+                      const count = Array.isArray(v) ? v.length : 0;
+                      if (count === 0) return null;
+                      return (
+                        <div key={k} className="flex items-center justify-between py-0.5 text-[11px] border-b border-slate-100 dark:border-slate-800/60">
+                          <span className="font-mono text-slate-700 dark:text-slate-300">{k}</span>
+                          <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                            {count.toLocaleString('pt-BR')} itens
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>

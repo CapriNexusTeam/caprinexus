@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { createClient } = require('@libsql/client');
 const XLSX = require('xlsx');
 const firebase = require('firebase/compat/app');
@@ -46,49 +47,77 @@ async function runGlobalBackup(tipoExecucao = 'AUTOMATICO') {
 
   // 1. Extrair Boletim de Produção do Turso
   console.log(`[1/3] Conectando ao Banco Turso (Produção do Armazém)...`);
-  const tursoClient = createClient({
-    url: TURSO_URL,
-    authToken: TURSO_TOKEN
-  });
-  const resTurso = await tursoClient.execute('SELECT * FROM boletim_producao ORDER BY data DESC, id ASC;');
-  const boletimProducaoRows = resTurso.rows;
-  console.log(`  -> Turso: ${boletimProducaoRows.length} registros extraídos.`);
+  let boletimProducaoRows = [];
+  const errosColeta = [];
+  try {
+    const tursoClient = createClient({
+      url: TURSO_URL,
+      authToken: TURSO_TOKEN
+    });
+    const resTurso = await tursoClient.execute('SELECT * FROM boletim_producao ORDER BY data DESC, id ASC;');
+    boletimProducaoRows = resTurso.rows;
+    console.log(`  -> Turso: ${boletimProducaoRows.length} registros extraídos.`);
+  } catch (tursoErr) {
+    console.warn(`  -> Falha ao ler Turso SQL (boletim_producao):`, tursoErr.message);
+    errosColeta.push(`Turso SQL (boletim_producao): ${tursoErr.message}`);
+  }
 
-  // 2. Extrair Coleções do Cloud Firestore
-  console.log(`[2/3] Conectando ao Cloud Firestore (Usuários, O.S., Ativos, Almoxarifados, Patrimônio)...`);
+  // 2. Extrair Coleções Canônicas Completas do Cloud Firestore
+  console.log(`[2/3] Conectando ao Cloud Firestore (Catálogo Canônico Integral)...`);
   const firestoreCollections = [
-    { key: 'users', label: 'Usuarios' },
-    { key: 'ordens_servico', label: 'OrdensServico' },
-    { key: 'tickets', label: 'TicketsLegados' },
-    { key: 'capricornio_assets', label: 'AtivosMaquinas' },
-    { key: 'manutencao_preventivas', label: 'PlanosPreventivos' },
-    { key: 'almoxarifado_itens', label: 'AlmoxarifadoItens' },
-    { key: 'almoxarifado_movimentacoes', label: 'AlmoxarifadoMovimentacoes' },
-    { key: 'almoxarifado_solicitacoes', label: 'AlmoxarifadoSolicitacoes' },
-    { key: 'almoxarifado_config', label: 'AlmoxarifadoConfig' },
-    { key: 'inventory', label: 'InventarioLegado' },
-    { key: 'inventario_patrimonial', label: 'InventarioPatrimonial' },
-    { key: 'nc_ac_records', label: 'NaoConformidades' },
-    { key: 'guias', label: 'GuiasBalanca' },
-    { key: 'patio_logistica', label: 'PatioLogistica' },
-    { key: 'produtividade_operacional', label: 'ProdutividadeOperacional' },
-    { key: 'logistica_balanca', label: 'LogisticaBalanca' },
-    { key: 'controle_lotes_balanca', label: 'ControleLotesBalanca' },
-    { key: 'movimentacao_carga', label: 'MovimentacaoCarga' },
-    { key: 'cafe_terceiros', label: 'CafeTerceiros' },
-    { key: 'consumo_glp', label: 'ConsumoGLP' },
-    { key: 'fog', label: 'Termonebulizacao' },
-    { key: 'controle_goteiras', label: 'GoteirasPluviometria' },
-    { key: 'horas_extras', label: 'HorasExtras' },
-    { key: 'horas_extras_colaboradores', label: 'HorasExtrasColaboradores' },
-    { key: 'absenteismo_registros', label: 'Absenteismo' },
-    { key: 'nuvem_ideias', label: 'NuvemIdeias' },
-    { key: 'avaliacao_desempenho', label: 'AvaliacaoDesempenho' },
-    { key: 'plano_acao', label: 'PlanoAcao5W2H' },
-    { key: 'auditLogs', label: 'LogsAuditoria' }
+    // Operações
+    { key: 'guias', label: 'Guias da Balança' },
+    { key: 'patio_logistica', label: 'Pátio e Logística' },
+    { key: 'produtividade_operacional', label: 'Produtividade Operacional' },
+    { key: 'logistica_balanca', label: 'Logística da Balança' },
+    { key: 'controle_lotes_balanca', label: 'Controle de Lotes da Balança' },
+    { key: 'movimentacao_carga', label: 'Movimentação de Carga' },
+    { key: 'cafe_terceiros', label: 'Café de Terceiros' },
+    { key: 'consumo_glp', label: 'Consumo de GLP' },
+    { key: 'fog', label: 'Termonebulização (FOG)' },
+    { key: 'controle_goteiras', label: 'Controle de Goteiras e Pluviometria' },
+    // Manutenção e Qualidade
+    { key: 'ordens_servico', label: 'Ordens de Serviço (O.S)', containsMediaReferences: true },
+    { key: 'tickets', label: 'Tickets Legados' },
+    { key: 'capricornio_assets', label: 'Ativos e Máquinas (Legado)' },
+    { key: 'inventario_patrimonial', label: 'Inventário Patrimonial e Ativos', containsMediaReferences: true },
+    { key: 'manutencao_preventivas', label: 'Planos Preventivos' },
+    { key: 'maintenancePlans', label: 'Planos de Manutenção (Legado)' },
+    { key: '_configuracoes', label: 'Configurações de Sequenciamento (O.S)' },
+    { key: 'configuracoes_sistema', label: 'Configurações do Sistema CMMS' },
+    { key: 'almoxarifado_itens', label: 'Almoxarifado - Itens e Peças' },
+    { key: 'almoxarifado_movimentacoes', label: 'Almoxarifado - Kardex / Movimentações' },
+    { key: 'almoxarifado_solicitacoes', label: 'Almoxarifado - Requisições de Compra' },
+    { key: 'almoxarifado_config', label: 'Almoxarifado - Configurações e Categorias' },
+    { key: 'inventory', label: 'Inventário Almoxarifado (Legado)' },
+    { key: 'nc_ac2_records', label: 'NC/AC 2 Integrada (SGQ)', containsMediaReferences: true },
+    { key: 'nc_ac_records', label: 'Não Conformidades (Legado SGQ)' },
+    { key: 'plano_acao', label: 'Planos de Ação 5W2H' },
+    // Gestão e RH
+    { key: 'users', label: 'Colaboradores e Contas' },
+    { key: 'horas_extras', label: 'Horas Extras - Lançamentos' },
+    { key: 'horas_extras_colaboradores', label: 'Horas Extras - Cadastro de Colaboradores' },
+    { key: 'absenteismo_registros', label: 'Absenteísmo e Presença' },
+    { key: 'nuvem_ideias', label: 'Nuvem de Ideias' },
+    { key: 'avaliacao_desempenho', label: 'Avaliação de Desempenho' },
+    // Administração e Segurança
+    { key: 'auditLogs', label: 'Logs de Auditoria Administrativa' },
+    { key: 'notifications', label: 'Notificações do Sistema' },
+    { key: 'recycle_bin', label: 'Lixeira de Segurança (Recycle Bin)' },
+    { key: 'system_backups', label: 'Histórico de Backups' }
   ];
 
   const firestoreData = {};
+  const origensManifesto = [
+    {
+      key: 'boletim_producao',
+      label: 'Registro Operacional (Turso SQL)',
+      contagem: boletimProducaoRows.length,
+      status: boletimProducaoRows.length > 0 ? 'OK' : (errosColeta.some(e => e.includes('Turso')) ? 'ERRO' : 'OK'),
+      storageType: 'TURSO_SQL'
+    }
+  ];
+
   for (const item of firestoreCollections) {
     try {
       const snap = await firestoreDb.collection(item.key).get();
@@ -107,23 +136,48 @@ async function runGlobalBackup(tipoExecucao = 'AUTOMATICO') {
           }
         }
 
-        // Sanitização de credenciais de usuários
+        // Sanitização estrita de credenciais
         if (item.key === 'users') {
           delete serialized.password;
           delete serialized.senha;
           delete serialized.passwordHash;
           delete serialized.sessionToken;
+          delete serialized.token;
+          delete serialized.refreshToken;
         }
 
         docs.push(serialized);
       });
       firestoreData[item.key] = docs;
+      origensManifesto.push({
+        key: item.key,
+        label: item.label,
+        contagem: docs.length,
+        status: 'OK',
+        storageType: 'FIRESTORE',
+        containsMediaReferences: item.containsMediaReferences || false
+      });
       console.log(`  -> Firestore [${item.label}]: ${docs.length} registros.`);
     } catch (err) {
       console.warn(`  -> Falha ao ler [${item.key}]:`, err.message);
       firestoreData[item.key] = [];
+      errosColeta.push(`${item.label} (${item.key}): ${err.message}`);
+      origensManifesto.push({
+        key: item.key,
+        label: item.label,
+        contagem: 0,
+        status: 'ERRO',
+        erro: err.message,
+        storageType: 'FIRESTORE',
+        containsMediaReferences: item.containsMediaReferences || false
+      });
     }
   }
+
+  // Classificação verídica do status
+  const statusGeral = errosColeta.length === 0
+    ? 'COMPLETO'
+    : (origensManifesto.some(o => o.status === 'OK' && o.contagem > 0) ? 'PARCIAL' : 'FALHO');
 
   // 3. Montar Snapshot Estruturado JSON
   const backupDir = path.join(__dirname, '..', 'backups');
@@ -135,26 +189,47 @@ async function runGlobalBackup(tipoExecucao = 'AUTOMATICO') {
   const jsonPath = path.join(backupDir, jsonFilename);
   const jsonLatestPath = path.join(backupDir, 'backup_capri_nexus_LATEST.json');
 
+  const totalRegs = boletimProducaoRows.length + Object.values(firestoreData).reduce((a, b) => a + (Array.isArray(b) ? b.length : 0), 0);
+
+  const dadosParaChecksum = JSON.stringify({
+    boletim_producao: boletimProducaoRows,
+    ...firestoreData
+  });
+  const checksumCalculado = crypto.createHash('sha256').update(dadosParaChecksum).digest('hex');
+
   const snapshot = {
     sistema: 'CAPRI NEXUS',
-    versao: '2.5',
+    manifestVersion: 'CAPRI_NEXUS_BACKUP_V3',
     tipo: tipoExecucao,
-    dataBackup: now.toISOString(),
+    statusGeral,
+    timestampIso: now.toISOString(),
     dataStr,
     horaStr,
+    totalRegistros: totalRegs,
+    checksumSha256: checksumCalculado,
+    mediaNotice: 'Assinaturas digitais de O.S estão embutidas em Base64. Fotos de patrimônio e evidências de NCAC são referências canônicas de nuvem (Storage URLs).',
+    manifesto: {
+      origens: origensManifesto,
+      geradoEm: now.toISOString(),
+      destinoInformado: 'C:\\Users\\wjunior01\\OneDrive - ECOM\\SISTEMAS\\CAPRI_NEXUS\\backups\\',
+      sincronizacaoNuvem: 'Armazenado no diretório local do OneDrive (sincronização gerenciada pelo cliente OneDrive do Windows)'
+    },
     resumo: {
       boletim_producao: boletimProducaoRows.length,
-      users: firestoreData.users.length,
-      nc_ac_records: firestoreData.nc_ac_records.length,
-      tickets: firestoreData.tickets.length,
-      capricornio_assets: firestoreData.capricornio_assets.length,
-      inventory: firestoreData.inventory.length,
-      maintenancePlans: firestoreData.maintenancePlans.length,
-      projects: firestoreData.projects.length,
-      guias: firestoreData.guias.length,
-      auditLogs: firestoreData.auditLogs.length
+      users: firestoreData.users?.length || 0,
+      nc_ac2_records: firestoreData.nc_ac2_records?.length || 0,
+      nc_ac_records: firestoreData.nc_ac_records?.length || 0,
+      ordens_servico: firestoreData.ordens_servico?.length || 0,
+      tickets: firestoreData.tickets?.length || 0,
+      inventario_patrimonial: firestoreData.inventario_patrimonial?.length || 0,
+      almoxarifado_itens: firestoreData.almoxarifado_itens?.length || 0,
+      almoxarifado_movimentacoes: firestoreData.almoxarifado_movimentacoes?.length || 0,
+      manutencao_preventivas: firestoreData.manutencao_preventivas?.length || 0,
+      _configuracoes: firestoreData._configuracoes?.length || 0,
+      configuracoes_sistema: firestoreData.configuracoes_sistema?.length || 0,
+      guias: firestoreData.guias?.length || 0,
+      auditLogs: firestoreData.auditLogs?.length || 0
     },
-    totalRegistros: boletimProducaoRows.length + Object.values(firestoreData).reduce((a, b) => a + b.length, 0),
     tabelas: {
       boletim_producao: boletimProducaoRows,
       ...firestoreData
@@ -163,7 +238,7 @@ async function runGlobalBackup(tipoExecucao = 'AUTOMATICO') {
 
   fs.writeFileSync(jsonPath, JSON.stringify(snapshot, null, 2), 'utf8');
   fs.writeFileSync(jsonLatestPath, JSON.stringify(snapshot, null, 2), 'utf8');
-  console.log(`[3/3] Arquivo JSON consolidado gravado: ${jsonFilename}`);
+  console.log(`[3/3] Arquivo JSON consolidado gravado com hash SHA-256: ${jsonFilename}`);
 
   // 4. Montar Planilha Excel Multi-Abas
   const workbook = XLSX.utils.book_new();
@@ -321,14 +396,18 @@ async function runGlobalBackup(tipoExecucao = 'AUTOMATICO') {
     dataStr,
     horaStr,
     tipo: tipoExecucao, // 'AUTOMATICO' ou 'MANUAL'
+    statusGeral,
     nomeExcel: excelFilename,
     nomeJson: jsonFilename,
     tamanhoBytes: totalBytes,
     tamanhoFormatado: formatBytes(totalBytes),
     totalRegistros: snapshot.totalRegistros,
     resumo: snapshot.resumo,
-    status: 'CONCLUIDO',
-    caminhoOneDrive: 'C:\\Users\\wjunior01\\OneDrive - ECOM\\SISTEMAS\\CAPRI_NEXUS\\backups\\'
+    status: statusGeral === 'COMPLETO' ? 'CONCLUIDO' : (statusGeral === 'PARCIAL' ? 'PARCIAL' : 'FALHO'),
+    caminhoOneDrive: 'C:\\Users\\wjunior01\\OneDrive - ECOM\\SISTEMAS\\CAPRI_NEXUS\\backups\\',
+    checksumSha256: checksumCalculado,
+    sincronizacaoNuvem: 'Armazenado no diretório local do OneDrive (sincronização do Windows)',
+    errosLeitura: errosColeta.length > 0 ? errosColeta : undefined
   };
 
   // Salvar no arquivo local backups/backup_history.json
@@ -348,16 +427,21 @@ async function runGlobalBackup(tipoExecucao = 'AUTOMATICO') {
   // Salvar no Cloud Firestore para a interface web de Administração ler em tempo real
   try {
     await firestoreDb.collection('system_backups').doc(historyRecord.id).set(historyRecord);
-    console.log(`[Registro] Histórico sincronizado com o Cloud Firestore.`);
+    console.log(`[Registro] Histórico sincronizado com o Cloud Firestore com status: ${statusGeral}.`);
   } catch (err) {
     console.warn(`[Aviso] Não foi possível sincronizar histórico com Firestore:`, err.message);
   }
 
   console.log(`=======================================================`);
-  console.log(`✅ BACKUP GLOBAL DO SISTEMA CONCLUÍDO COM 100% DE SUCESSO!`);
+  console.log(`STATUS DO BACKUP GLOBAL: ${statusGeral}`);
   console.log(`   Total de registros protegidos: ${snapshot.totalRegistros}`);
   console.log(`   Tamanho consolidado: ${formatBytes(totalBytes)}`);
-  console.log(`   Pasta OneDrive: C:\\Users\\wjunior01\\OneDrive - ECOM\\SISTEMAS\\CAPRI_NEXUS\\backups\\`);
+  console.log(`   Checksum SHA-256: ${checksumCalculado}`);
+  console.log(`   Diretório de destino: C:\\Users\\wjunior01\\OneDrive - ECOM\\SISTEMAS\\CAPRI_NEXUS\\backups\\`);
+  if (errosColeta.length > 0) {
+    console.log(`   Avisos de leitura (${errosColeta.length}):`);
+    errosColeta.forEach(e => console.log(`     - ${e}`));
+  }
   console.log(`=======================================================`);
 }
 

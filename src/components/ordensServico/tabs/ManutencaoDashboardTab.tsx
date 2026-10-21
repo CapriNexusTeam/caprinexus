@@ -143,16 +143,21 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
 
     filteredOrders.forEach(o => {
       const st = (o.status || '').toUpperCase();
+      const isCancelada = st === 'CANCELADA' || st === 'CANCELADO';
+
       if (st === 'CONCLUIDA' || st === 'CONCLUÍDO') concluidas++;
       else if (st === 'EM_EXECUCAO' || st === 'EM EXECUÇÃO' || st === 'ATRIBUIDA') emExecucao++;
-      else if (st !== 'CANCELADA' && st !== 'CANCELADO') abertas++;
+      else if (!isCancelada) abertas++;
 
-      custoTotal += (o.custo || 0);
-      custoPecas += (o.custoPecas || 0);
-      custoMO += (o.custoMaoDeObra || 0);
-      custoTerceiros += (o.custoTerceiros || 0);
-      custoOutros += (o.custoOutros || 0);
-      totalDowntime += (o.tempoParadaHoras || 0);
+      // O.S cancelada não deve contabilizar custos nem tempo de parada no consolidado
+      if (!isCancelada) {
+        custoTotal += (o.custo || 0);
+        custoPecas += (o.custoPecas || 0);
+        custoMO += (o.custoMaoDeObra || 0);
+        custoTerceiros += (o.custoTerceiros || 0);
+        custoOutros += (o.custoOutros || 0);
+        totalDowntime += (o.tempoParadaHoras || 0);
+      }
 
       if (o.tipoManutencao === 'Preventiva') preventivasCount++;
       else corretivasCount++;
@@ -260,12 +265,15 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
       };
 
       existing.quantidade++;
-      existing.custo += (o.custo || 0);
-
       const st = (o.status || '').toUpperCase();
+      const isCancelada = st === 'CANCELADA' || st === 'CANCELADO';
+      if (!isCancelada) {
+        existing.custo += (o.custo || 0);
+      }
+
       if (st === 'CONCLUIDA' || st === 'CONCLUÍDO') {
         existing.concluidas++;
-      } else if (st !== 'CANCELADA' && st !== 'CANCELADO') {
+      } else if (!isCancelada) {
         existing.emAberto++;
       }
 
@@ -300,6 +308,9 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
     const map = new Map<string, AtivoFalhaItem>();
 
     filteredOrders.forEach(o => {
+      const st = (o.status || '').toUpperCase();
+      const isCancelada = st === 'CANCELADA' || st === 'CANCELADO';
+
       const key = o.ativoTag || o.equipamentoTag || o.equipamento || 'Geral';
       const existing: AtivoFalhaItem = map.get(key) || { 
         count: 0, 
@@ -310,8 +321,10 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
         ativoRef: undefined
       };
       existing.count += 1;
-      existing.downtime += (o.tempoParadaHoras || 0);
-      existing.custo += (o.custo || 0);
+      if (!isCancelada) {
+        existing.downtime += (o.tempoParadaHoras || 0);
+        existing.custo += (o.custo || 0);
+      }
 
       if (!existing.ativoRef && ativos) {
         existing.ativoRef = ativos.find(a => a.tag === existing.tag || a.id === o.ativoId);
@@ -330,7 +343,12 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
     const map = new Map<string, { codigo: string; descricao: string; qtd: number; unidade: string; total: number }>();
 
     filteredOrders.forEach(o => {
+      const st = (o.status || '').toUpperCase();
+      if (st === 'CANCELADA' || st === 'CANCELADO') return;
+
       (o.pecasUtilizadas || []).forEach(p => {
+        // Contabiliza peças que foram efetivamente baixadas no estoque
+        if (!p.baixadaNoAlmoxarifado && st !== 'CONCLUIDA' && st !== 'CONCLUÍDO') return;
         const key = p.codigo || p.descricao;
         const ex = map.get(key) || { codigo: p.codigo, descricao: p.descricao, qtd: 0, unidade: p.unidade || 'UN', total: 0 };
         ex.qtd += (p.quantidade || 1);

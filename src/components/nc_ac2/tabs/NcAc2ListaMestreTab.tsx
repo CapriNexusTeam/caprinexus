@@ -390,10 +390,52 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     return 'Etapa 1 — Ocorrência e Contenção';
   };
 
+  // Modais Homologados de Confirmação (Eliminação de confirm() e prompt() nativos)
+  const [modalDeleteConfirm, setModalDeleteConfirm] = useState<{ isOpen: boolean; record: NcAc2Record | null }>({
+    isOpen: false,
+    record: null
+  });
+
+  const [modalRevisaoConfirm, setModalRevisaoConfirm] = useState<{
+    isOpen: boolean;
+    record: NcAc2Record | null;
+    isRemover: boolean;
+    responsavel: string;
+    motivo: string;
+  }>({
+    isOpen: false,
+    record: null,
+    isRemover: false,
+    responsavel: '',
+    motivo: ''
+  });
+
   // Alternar Condição de "Em Revisão" (Item 15)
   const handleToggleRevisao = (record: NcAc2Record) => {
     if (record.emRevisao) {
-      if (!confirm(`Deseja concluir e remover a condição de revisão da ocorrência ${record.numRegistro}?`)) return;
+      setModalRevisaoConfirm({
+        isOpen: true,
+        record,
+        isRemover: true,
+        responsavel: '',
+        motivo: ''
+      });
+    } else {
+      setModalRevisaoConfirm({
+        isOpen: true,
+        record,
+        isRemover: false,
+        responsavel: currentUserName,
+        motivo: ''
+      });
+    }
+  };
+
+  const handleConfirmRevisaoAction = () => {
+    const { record, isRemover, responsavel, motivo } = modalRevisaoConfirm;
+    if (!record) return;
+
+    if (isRemover) {
       const updatedRecord: NcAc2Record = {
         ...record,
         emRevisao: false,
@@ -411,13 +453,11 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         record.id
       );
     } else {
-      const resp = prompt(`Informe o responsável pela revisão da ocorrência ${record.numRegistro}:`, currentUserName);
-      if (!resp || !resp.trim()) return;
-      const motivo = prompt('Motivo/observações da revisão (opcional):', '') || '';
+      const respFinal = responsavel.trim() || currentUserName;
       const updatedRecord: NcAc2Record = {
         ...record,
         emRevisao: true,
-        revisaoResponsavel: resp.trim(),
+        revisaoResponsavel: respFinal,
         revisaoMotivo: motivo.trim() || undefined,
         revisaoData: new Date().toISOString(),
         atualizadoEm: new Date().toISOString(),
@@ -427,17 +467,22 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       addNcAc2Log(
         'Envio para Revisão',
         `Ocorrência ${record.numRegistro} marcada como Em Revisão`,
-        `Responsável: ${resp.trim()}. Motivo: ${motivo || 'Nenhum'}. Preservado status original (${record.status || 'ABERTA'}).`,
+        `Responsável: ${respFinal}. Motivo: ${motivo.trim() || 'Nenhum'}. Preservado status original (${record.status || 'ABERTA'}).`,
         currentUserName,
         record.id
       );
     }
+
+    setModalRevisaoConfirm({ isOpen: false, record: null, isRemover: false, responsavel: '', motivo: '' });
   };
 
   const handleDeleteWithConfirmation = (rec: NcAc2Record) => {
-    if (!confirm(`Atenção: Deseja realmente excluir permanentemente a ocorrência ${rec.numRegistro}? Esta ação não pode ser desfeita.`)) {
-      return;
-    }
+    setModalDeleteConfirm({ isOpen: true, record: rec });
+  };
+
+  const handleConfirmDeleteEfetivo = () => {
+    const rec = modalDeleteConfirm.record;
+    if (!rec) return;
 
     onDeleteRecord(rec.id);
     addNcAc2Log(
@@ -447,6 +492,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       currentUserName,
       rec.id
     );
+
+    setModalDeleteConfirm({ isOpen: false, record: null });
   };
 
   return (
@@ -1613,6 +1660,157 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* MODAL HOMOLOGADO: EXCLUSÃO DEFINITIVA DE OCORRÊNCIA NC/AC */}
+      {modalDeleteConfirm.isOpen && modalDeleteConfirm.record && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in"
+          onClick={() => setModalDeleteConfirm({ isOpen: false, record: null })}
+        >
+          <div 
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 max-w-md w-full shadow-2xl space-y-4"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-3 rounded-xl bg-rose-100 dark:bg-rose-950/50 text-rose-600">
+                <Trash2 size={22} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  Excluir Ocorrência Permanentemente
+                </h3>
+                <p className="text-xs text-slate-500 font-mono">
+                  {modalDeleteConfirm.record.numRegistro}
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 space-y-1.5 text-xs">
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Título:</span>
+                <span className="font-bold text-slate-900 dark:text-white truncate max-w-[240px]">
+                  {modalDeleteConfirm.record.titulo || 'Sem título'}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Setor:</span>
+                <span className="font-medium text-slate-700 dark:text-slate-300">
+                  {modalDeleteConfirm.record.departamento}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Status Atual:</span>
+                <span className="font-medium text-slate-700 dark:text-slate-300">
+                  {modalDeleteConfirm.record.status || 'ABERTA'}
+                </span>
+              </div>
+            </div>
+
+            <p className="text-xs text-rose-600 dark:text-rose-400 leading-relaxed font-medium">
+              Atenção: Esta ação é definitiva e removerá a ocorrência, seus planos de ação vinculados e análises do banco de dados. Um registro de exclusão será lançado na auditoria.
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setModalDeleteConfirm({ isOpen: false, record: null })}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteEfetivo}
+                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl flex items-center gap-1.5 shadow-sm cursor-pointer"
+              >
+                <Trash2 size={14} /> Confirmar Exclusão
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL HOMOLOGADO: GESTÃO DA CONDIÇÃO DE REVISÃO */}
+      {modalRevisaoConfirm.isOpen && modalRevisaoConfirm.record && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in"
+          onClick={() => setModalRevisaoConfirm({ isOpen: false, record: null, isRemover: false, responsavel: '', motivo: '' })}
+        >
+          <div 
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 max-w-md w-full shadow-2xl space-y-4"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3">
+              <div className={`p-3 rounded-xl ${modalRevisaoConfirm.isRemover ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-600' : 'bg-amber-100 dark:bg-amber-950/50 text-amber-600'}`}>
+                {modalRevisaoConfirm.isRemover ? <CheckCircle2 size={22} /> : <AlertTriangle size={22} />}
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  {modalRevisaoConfirm.isRemover ? 'Concluir Condição de Revisão' : 'Marcar Ocorrência "Em Revisão"'}
+                </h3>
+                <p className="text-xs text-slate-500 font-mono">
+                  {modalRevisaoConfirm.record.numRegistro}
+                </p>
+              </div>
+            </div>
+
+            {modalRevisaoConfirm.isRemover ? (
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Deseja concluir e remover a condição de revisão da ocorrência? A ocorrência permanecerá em seu fluxo operacional com o status atual mantido.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Responsável pela Revisão
+                  </label>
+                  <input
+                    type="text"
+                    value={modalRevisaoConfirm.responsavel}
+                    onChange={e => setModalRevisaoConfirm(prev => ({ ...prev, responsavel: e.target.value }))}
+                    placeholder="Nome do responsável..."
+                    className="w-full text-xs px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Motivo e Observações da Revisão (opcional)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={modalRevisaoConfirm.motivo}
+                    onChange={e => setModalRevisaoConfirm(prev => ({ ...prev, motivo: e.target.value }))}
+                    placeholder="Descreva as razões da revisão técnica..."
+                    className="w-full text-xs px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setModalRevisaoConfirm({ isOpen: false, record: null, isRemover: false, responsavel: '', motivo: '' })}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmRevisaoAction}
+                className={`px-4 py-2 text-xs font-bold text-white rounded-xl flex items-center gap-1.5 shadow-sm cursor-pointer ${
+                  modalRevisaoConfirm.isRemover 
+                    ? 'bg-emerald-600 hover:bg-emerald-500' 
+                    : 'bg-amber-600 hover:bg-amber-500'
+                }`}
+              >
+                {modalRevisaoConfirm.isRemover ? <Check size={14} /> : <AlertTriangle size={14} />}
+                {modalRevisaoConfirm.isRemover ? 'Concluir Revisão' : 'Confirmar Envio'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

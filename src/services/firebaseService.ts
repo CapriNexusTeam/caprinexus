@@ -824,6 +824,7 @@ export interface SystemBackupRecord {
     dataStr: string;
     horaStr: string;
     tipo: 'AUTOMATICO' | 'MANUAL';
+    statusGeral?: 'COMPLETO' | 'PARCIAL' | 'FALHO';
     nomeExcel: string;
     nomeJson: string;
     tamanhoBytes: number;
@@ -832,6 +833,9 @@ export interface SystemBackupRecord {
     resumo: Record<string, number>;
     status: string;
     caminhoOneDrive?: string;
+    checksumSha256?: string;
+    sincronizacaoNuvem?: string;
+    errosLeitura?: string[];
 }
 
 export const getSystemBackupsSubscription = (callback: (backups: SystemBackupRecord[]) => void) => {

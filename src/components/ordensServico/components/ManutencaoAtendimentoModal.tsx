@@ -65,6 +65,10 @@ const formatarDataBr = (val?: string) => {
 
 const formatarDataHora = (val?: string) => {
   if (!val) return '';
+  // Se for apenas data civil (ex: YYYY-MM-DD), formata diretamente sem recuo de fuso horário
+  if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+    return formatarDataBr(val);
+  }
   try {
     const d = new Date(val);
     if (!isNaN(d.getTime())) {
@@ -163,8 +167,14 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
 
     const list: OsLogEntry[] = [];
 
-    // 1. Abertura
-    if (order.dataAbertura || order.criadoEm) {
+    const explicitLogs = (order.historicoLogs && Array.isArray(order.historicoLogs)) ? order.historicoLogs : [];
+    const hasExplicitAbertura = explicitLogs.some(l => l.tipo === 'abertura' || l.acao?.toLowerCase().includes('abertura'));
+    const hasExplicitInicio = explicitLogs.some(l => l.tipo === 'inicio' || l.acao?.toLowerCase().includes('início') || l.acao?.toLowerCase().includes('inicio'));
+    const hasExplicitConclusao = explicitLogs.some(l => l.tipo === 'conclusao' || l.acao?.toLowerCase().includes('conclusão') || l.acao?.toLowerCase().includes('fechamento'));
+    const hasExplicitCancelamento = explicitLogs.some(l => l.tipo === 'cancelamento' || l.acao?.toLowerCase().includes('cancelamento'));
+
+    // 1. Abertura (apenas se não houver no histórico gravado)
+    if (!hasExplicitAbertura && (order.dataAbertura || order.criadoEm)) {
       list.push({
         id: 'log-abertura-auto',
         dataHora: order.criadoEm || order.dataAbertura,
@@ -175,8 +185,8 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
       });
     }
 
-    // 2. Início do Atendimento Técnico
-    if (order.dataInicioAtendimento) {
+    // 2. Início do Atendimento Técnico (apenas se não houver no histórico gravado)
+    if (!hasExplicitInicio && order.dataInicioAtendimento) {
       list.push({
         id: 'log-inicio-auto',
         dataHora: order.dataInicioAtendimento,
@@ -201,9 +211,9 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
       });
     }
 
-    // 4. Conclusão da Ordem
+    // 4. Conclusão da Ordem (apenas se não houver no histórico gravado)
     const stUpper = (order.status || '').toUpperCase();
-    if (stUpper === 'CONCLUIDA' || stUpper === 'CONCLUÍDO' || order.dataFechamento) {
+    if (!hasExplicitConclusao && (stUpper === 'CONCLUIDA' || stUpper === 'CONCLUÍDO' || order.dataFechamento)) {
       list.push({
         id: 'log-conclusao-auto',
         dataHora: order.dataFechamento || order.atualizadoEm || order.dataAbertura,
@@ -214,8 +224,8 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
       });
     }
 
-    // 5. Cancelamento
-    if (stUpper === 'CANCELADA' || stUpper === 'CANCELADO') {
+    // 5. Cancelamento (apenas se não houver no histórico gravado)
+    if (!hasExplicitCancelamento && (stUpper === 'CANCELADA' || stUpper === 'CANCELADO')) {
       list.push({
         id: 'log-cancelamento-auto',
         dataHora: order.atualizadoEm || order.dataAbertura,
@@ -227,14 +237,12 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
     }
 
     // 6. Logs explícitos gravados em order.historicoLogs
-    if (order.historicoLogs && Array.isArray(order.historicoLogs)) {
-      order.historicoLogs.forEach(entry => {
-        const jaExiste = list.some(item => item.id === entry.id || (item.acao === entry.acao && Math.abs(new Date(item.dataHora).getTime() - new Date(entry.dataHora).getTime()) < 3000));
-        if (!jaExiste) {
-          list.push(entry);
-        }
-      });
-    }
+    explicitLogs.forEach(entry => {
+      const jaExiste = list.some(item => item.id === entry.id || (item.acao === entry.acao && Math.abs(new Date(item.dataHora).getTime() - new Date(entry.dataHora).getTime()) < 3000));
+      if (!jaExiste) {
+        list.push(entry);
+      }
+    });
 
     // Ordenação do mais recente para o mais antigo
     return list.sort((a, b) => new Date(b.dataHora).getTime() - new Date(a.dataHora).getTime());
@@ -454,6 +462,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
     const valorTotal = Number((custoUnit * qtdNum).toFixed(2));
 
     const novaPeca: OsMaterialItem = {
+      id: `peca_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       itemId: selectedItemAlmox.id,
       codigo: selectedItemAlmox.codigo,
       descricao: selectedItemAlmox.descricao,
@@ -465,7 +474,8 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
     };
 
     setPecasUtilizadas(prev => {
-      const idxExistente = prev.findIndex(p => p.codigo === novaPeca.codigo || (p.itemId && p.itemId === novaPeca.itemId));
+      // Só mescla se encontrar item pendente (não baixado ainda) do mesmo código
+      const idxExistente = prev.findIndex(p => !p.baixadaNoAlmoxarifado && (p.codigo === novaPeca.codigo || (p.itemId && p.itemId === novaPeca.itemId)));
       if (idxExistente >= 0) {
         const itemExistente = prev[idxExistente];
         const novaQtdTotal = itemExistente.quantidade + qtdNum;
@@ -682,7 +692,11 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
                 {order.dataAbertura && (
                   <span className="text-[11px] text-slate-300 font-mono flex items-center gap-1 bg-slate-800/80 px-2 py-0.5 rounded-md border border-slate-700/60 shrink-0">
                     <Clock size={11} className="text-slate-400" />
-                    Aberta em: <strong className="text-white">{formatarDataHora(order.dataAbertura) || formatarDataBr(order.dataAbertura)}</strong>
+                    Aberta em: <strong className="text-white">
+                      {order.criadoEm && order.criadoEm.includes('T')
+                        ? formatarDataHora(order.criadoEm)
+                        : (formatarDataBr(order.dataAbertura) || formatarDataHora(order.dataAbertura))}
+                    </strong>
                   </span>
                 )}
 
@@ -1725,7 +1739,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
             </div>
 
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              Esta peça já teve sua saída baixada no Almoxarifado. Ao removê-la, o saldo no estoque físico será estornado automaticamente.
+              Esta peça já teve sua saída baixada no Almoxarifado. Ao removê-la e clicar em <strong>Salvar Andamento</strong>, o saldo no estoque físico será estornado automaticamente.
             </p>
 
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">

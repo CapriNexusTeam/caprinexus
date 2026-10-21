@@ -38,6 +38,7 @@ export type OsDepartment =
 export type OsTechnician = 'Gustavo' | 'Terceiro' | 'Wilian' | 'Equipe Interna' | string;
 
 export interface OsMaterialItem {
+  id?: string; // Identificador único da linha de requisição
   itemId?: string; // ID do Almoxarifado
   codigo: string;
   descricao: string;

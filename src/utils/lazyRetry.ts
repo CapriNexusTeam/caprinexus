@@ -13,12 +13,14 @@ export function lazyRetry<T extends React.ComponentType<any>>(
   return React.lazy(async () => {
     const storageKey = `talos_chunk_retry_${chunkName}`;
     try {
-      const module = await factory();
+      const rawModule: any = await factory();
+      // Resiliência contra módulos exportados sem default direto ou empacotamento CJS/ESM misto
+      const safeModule = (rawModule && rawModule.default) ? rawModule : { default: rawModule };
       // Sucesso: remove o marcador de retry desta tela
       try {
         sessionStorage.removeItem(storageKey);
       } catch (_) {}
-      return module;
+      return safeModule;
     } catch (error: any) {
       const errorMessage = String(error?.message || error || '');
       const isChunkError =

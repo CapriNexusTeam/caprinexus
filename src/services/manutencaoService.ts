@@ -682,6 +682,13 @@ class ManutencaoService {
           }));
         }
 
+        // Ao cancelar a O.S, zera os custos de peças já que foram estornadas
+        updates.custoPecas = 0;
+        const cMO = updates.custoMaoDeObra !== undefined ? Number(updates.custoMaoDeObra) : Number(ord.custoMaoDeObra || 0);
+        const cTerc = updates.custoTerceiros !== undefined ? Number(updates.custoTerceiros) : Number(ord.custoTerceiros || 0);
+        const cOutros = updates.custoOutros !== undefined ? Number(updates.custoOutros) : Number(ord.custoOutros || 0);
+        updates.custo = cMO + cTerc + cOutros;
+
         // Se a O.S estava concluída, reverte o custo e contagem do ativo
         if (ord.status === 'CONCLUIDA' || ord.status === 'Concluído') {
           await this.reverterIndicadoresAtivoPatrimonial(ord);
@@ -692,13 +699,85 @@ class ManutencaoService {
         const oldPecas = ord.pecasUtilizadas;
         const newPecas = [...updates.pecasUtilizadas];
 
+        // Conjunto de índices de newPecas já pareados para garantir correspondência 1-para-1
+        const matchedNewIndices = new Set<number>();
+
         for (const pOld of oldPecas) {
           if (!pOld.baixadaNoAlmoxarifado) continue;
 
-          const pNew = newPecas.find(p => (p.itemId && p.itemId === pOld.itemId) || (p.codigo && p.codigo === pOld.codigo));
+          // Busca primeiro por id único da linha
+          let matchedIdx = -1;
+          if (pOld.id) {
+            matchedIdx = newPecas.findIndex((p, idx) => !matchedNewIndices.has(idx) && p.id === pOld.id);
+          }
 
-          if (!pNew) {
-            // Peça foi removida da O.S: Estorna a quantidade total ao Almoxarifado
+          // Se não encontrou por id (ou pOld não possuía id), busca por itemId/codigo preferindo quem já estava marcado como baixado
+          if (matchedIdx === -1) {
+            matchedIdx = newPecas.findIndex((p, idx) => 
+              !matchedNewIndices.has(idx) && 
+              ((p.itemId && p.itemId === pOld.itemId) || (p.codigo && p.codigo === pOld.codigo)) &&
+              p.baixadaNoAlmoxarifado === true
+            );
+          }
+
+          // Se ainda não encontrou, casa com qualquer linha disponível de mesmo itemId/codigo
+          if (matchedIdx === -1) {
+            matchedIdx = newPecas.findIndex((p, idx) => 
+              !matchedNewIndices.has(idx) && 
+              ((p.itemId && p.itemId === pOld.itemId) || (p.codigo && p.codigo === pOld.codigo))
+            );
+          }
+
+          if (matchedIdx >= 0) {
+            matchedNewIndices.add(matchedIdx);
+            const pNew = newPecas[matchedIdx];
+
+            if (pNew.quantidade < pOld.quantidade) {
+              // Quantidade foi reduzida: Estorna a diferença ao Almoxarifado
+              const diff = pOld.quantidade - pNew.quantidade;
+              try {
+                await almoxarifadoService.registrarMovimentacao({
+                  itemId: pOld.itemId,
+                  codigo: pOld.codigo,
+                  tipo: 'ENTRADA',
+                  quantidade: diff,
+                  usuario: usuarioResponsavel,
+                  numeroOs: String(ord.numeroOs),
+                  equipamento: ord.equipamento,
+                  ativoTag: ord.ativoTag,
+                  ativoId: ord.ativoId,
+                  motivo: `Estorno por redução de quantidade na O.S #${ord.numeroOs} - ${ord.equipamento}`
+                });
+                pNew.baixadaNoAlmoxarifado = true;
+              } catch (err: any) {
+                console.warn(`[ManutencaoService] Erro ao estornar diferença [${pOld.codigo}]:`, err?.message);
+              }
+            } else if (pNew.quantidade > pOld.quantidade && (ord.status === 'CONCLUIDA' || updates.status === 'CONCLUIDA')) {
+              // Quantidade foi aumentada em O.S concluída: Baixa complementar do estoque
+              const diff = pNew.quantidade - pOld.quantidade;
+              try {
+                await almoxarifadoService.registrarMovimentacao({
+                  itemId: pOld.itemId,
+                  codigo: pOld.codigo,
+                  tipo: 'SAIDA',
+                  quantidade: diff,
+                  usuario: usuarioResponsavel,
+                  numeroOs: String(ord.numeroOs),
+                  equipamento: ord.equipamento,
+                  ativoTag: ord.ativoTag,
+                  ativoId: ord.ativoId,
+                  motivo: `Baixa complementar por aumento de quantidade na O.S #${ord.numeroOs} - ${ord.equipamento}`
+                });
+                pNew.baixadaNoAlmoxarifado = true;
+              } catch (err: any) {
+                console.warn(`[ManutencaoService] Erro ao baixar acréscimo [${pOld.codigo}]:`, err?.message);
+              }
+            } else {
+              // Mantém baixada
+              pNew.baixadaNoAlmoxarifado = true;
+            }
+          } else {
+            // A linha baixada foi removida da O.S: Estorna a quantidade total correspondente ao Almoxarifado
             try {
               await almoxarifadoService.registrarMovimentacao({
                 itemId: pOld.itemId,
@@ -715,48 +794,6 @@ class ManutencaoService {
             } catch (err: any) {
               console.warn(`[ManutencaoService] Erro ao estornar item removido [${pOld.codigo}]:`, err?.message);
             }
-          } else if (pNew.quantidade < pOld.quantidade) {
-            // Quantidade foi reduzida: Estorna a diferença ao Almoxarifado
-            const diff = pOld.quantidade - pNew.quantidade;
-            try {
-              await almoxarifadoService.registrarMovimentacao({
-                itemId: pOld.itemId,
-                codigo: pOld.codigo,
-                tipo: 'ENTRADA',
-                quantidade: diff,
-                usuario: usuarioResponsavel,
-                numeroOs: String(ord.numeroOs),
-                equipamento: ord.equipamento,
-                ativoTag: ord.ativoTag,
-                ativoId: ord.ativoId,
-                motivo: `Estorno por redução de quantidade na O.S #${ord.numeroOs} - ${ord.equipamento}`
-              });
-              pNew.baixadaNoAlmoxarifado = true;
-            } catch (err: any) {
-              console.warn(`[ManutencaoService] Erro ao estornar diferença [${pOld.codigo}]:`, err?.message);
-            }
-          } else if (pNew.quantidade > pOld.quantidade && (ord.status === 'CONCLUIDA' || updates.status === 'CONCLUIDA')) {
-            // Quantidade foi aumentada em O.S concluída: Baixa complementar do estoque
-            const diff = pNew.quantidade - pOld.quantidade;
-            try {
-              await almoxarifadoService.registrarMovimentacao({
-                itemId: pOld.itemId,
-                codigo: pOld.codigo,
-                tipo: 'SAIDA',
-                quantidade: diff,
-                usuario: usuarioResponsavel,
-                numeroOs: String(ord.numeroOs),
-                equipamento: ord.equipamento,
-                ativoTag: ord.ativoTag,
-                ativoId: ord.ativoId,
-                motivo: `Baixa complementar por aumento de quantidade na O.S #${ord.numeroOs} - ${ord.equipamento}`
-              });
-              pNew.baixadaNoAlmoxarifado = true;
-            } catch (err: any) {
-              console.warn(`[ManutencaoService] Erro ao baixar acréscimo [${pOld.codigo}]:`, err?.message);
-            }
-          } else if (pNew.quantidade === pOld.quantidade) {
-            pNew.baixadaNoAlmoxarifado = true;
           }
         }
 

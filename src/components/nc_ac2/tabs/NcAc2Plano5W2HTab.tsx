@@ -431,6 +431,22 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
     setIsModalOpen(false);
   };
 
+  // Modal homologado de confirmação de exclusão de ação 5W2H
+  const [modalDeleteAcaoConfirm, setModalDeleteAcaoConfirm] = useState<{
+    isOpen: boolean;
+    actionId: string;
+    parentRecord: NcAc2Record | null;
+    actionDesc: string;
+  }>({
+    isOpen: false,
+    actionId: '',
+    parentRecord: null,
+    actionDesc: ''
+  });
+
+  // Modal homologado de reabertura por ineficácia
+  const [isConfirmReabrirIneficazOpen, setIsConfirmReabrirIneficazOpen] = useState(false);
+
   const handleDeleteAction = (actionId: string, parentRecord: NcAc2Record) => {
     // F06 / F01: Bloqueio estrito de exclusão em NC encerrada
     if (parentRecord.status === 'ENCERRADA' || parentRecord.workflowStage === 'encerrada') {
@@ -439,11 +455,19 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
     }
 
     const acaoRemovida = (parentRecord.planos5W2H || []).find(a => a.id === actionId);
+    setModalDeleteAcaoConfirm({
+      isOpen: true,
+      actionId,
+      parentRecord,
+      actionDesc: acaoRemovida?.what || actionId
+    });
+  };
 
-    if (!confirm(`Confirmação de Exclusão (F06):\n\nDeseja realmente remover a ação "${acaoRemovida?.what || actionId}"?\nO evento será registrado formalmente no log de auditoria.`)) {
-      return;
-    }
+  const handleConfirmDeleteAcaoEfetivo = () => {
+    const { actionId, parentRecord } = modalDeleteAcaoConfirm;
+    if (!parentRecord) return;
 
+    const acaoRemovida = (parentRecord.planos5W2H || []).find(a => a.id === actionId);
     const atualizados = (parentRecord.planos5W2H || []).filter(a => a.id !== actionId);
     let novoStatus = parentRecord.status;
     let novoStage = parentRecord.workflowStage;
@@ -480,11 +504,13 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
     onSaveRecord(updatedRecord);
     addNcAc2Log(
       'Exclusão de Ação 5W2H',
-      `Ação removida do plano em ${parentRecord.numRegistro}`,
-      `ID da ação removida: ${actionId}.`,
+      `Ação removida da ${parentRecord.numRegistro}`,
+      `Ação: "${acaoRemovida?.what || actionId}". Responsável: ${acaoRemovida?.who || 'N/A'}. Ação excluída por ${currentUserName}.`,
       currentUserName,
       parentRecord.id
     );
+
+    setModalDeleteAcaoConfirm({ isOpen: false, actionId: '', parentRecord: null, actionDesc: '' });
   };
 
   // ---------------------------------------------------------------------------
@@ -777,13 +803,13 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
   };
 
   // FLUXO: Ineficaz → Reabrir / Gerar Nova Ação
-  const handleReabrirPorIneficacia = async () => {
+  const handleReabrirPorIneficacia = () => {
     if (isSavingEficacia) return;
+    setIsConfirmReabrirIneficazOpen(true);
+  };
 
-    if (!confirm(`A validação indicou INEFICÁCIA da ação. Deseja reabrir a ${activeRecord.numRegistro} para inclusão de novas ações corretivas?`)) {
-      return;
-    }
-
+  const executarReaberturaPorIneficaciaEfetiva = async () => {
+    setIsConfirmReabrirIneficazOpen(false);
     try {
       setIsSavingEficacia(true);
 
@@ -812,7 +838,6 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
         activeRecord.id
       );
 
-      alert(`A ocorrência foi reaberta para 'EM EXECUÇÃO'. Você pode agora cadastrar novas ações complementares.`);
       handleOpenNewActionModal();
     } catch (err: any) {
       console.error('Erro ao reabrir por ineficácia:', err);
@@ -2287,6 +2312,110 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                   )}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL HOMOLOGADO: EXCLUSÃO DE AÇÃO 5W2H */}
+      {modalDeleteAcaoConfirm.isOpen && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in"
+          onClick={() => setModalDeleteAcaoConfirm({ isOpen: false, actionId: '', parentRecord: null, actionDesc: '' })}
+        >
+          <div 
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 max-w-md w-full shadow-2xl space-y-4"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-3 rounded-xl bg-rose-100 dark:bg-rose-950/50 text-rose-600">
+                <Trash2 size={22} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  Remover Ação do Plano 5W2H
+                </h3>
+                <p className="text-xs text-slate-500 font-mono">
+                  {modalDeleteAcaoConfirm.parentRecord?.numRegistro}
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 space-y-1.5 text-xs">
+              <span className="text-slate-500 dark:text-slate-400 block font-medium">Ação a ser excluída:</span>
+              <p className="font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                "{modalDeleteAcaoConfirm.actionDesc}"
+              </p>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              Deseja realmente remover esta ação do plano 5W2H? Esta exclusão será formalmente registrada no histórico de auditoria do sistema.
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setModalDeleteAcaoConfirm({ isOpen: false, actionId: '', parentRecord: null, actionDesc: '' })}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteAcaoEfetivo}
+                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl flex items-center gap-1.5 shadow-sm cursor-pointer"
+              >
+                <Trash2 size={14} /> Confirmar Exclusão
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL HOMOLOGADO: REABERTURA POR INEFICÁCIA */}
+      {isConfirmReabrirIneficazOpen && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in"
+          onClick={() => setIsConfirmReabrirIneficazOpen(false)}
+        >
+          <div 
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 max-w-md w-full shadow-2xl space-y-4"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-3 rounded-xl bg-amber-100 dark:bg-amber-950/50 text-amber-600">
+                <AlertTriangle size={22} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  Reabertura por Ineficácia
+                </h3>
+                <p className="text-xs text-slate-500 font-mono">
+                  {activeRecord?.numRegistro}
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              A validação indicou <strong>INEFICÁCIA</strong> das ações anteriores. A ocorrência retornará ao status <strong>EM EXECUÇÃO</strong> para elaboração e cadastro de novas ações corretivas complementares.
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setIsConfirmReabrirIneficazOpen(false)}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
+              >
+                Voltar
+              </button>
+              <button
+                type="button"
+                onClick={executarReaberturaPorIneficaciaEfetiva}
+                disabled={isSavingEficacia}
+                className="px-4 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-500 rounded-xl flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50"
+              >
+                <AlertTriangle size={14} /> Confirmar Reabertura
+              </button>
             </div>
           </div>
         </div>
