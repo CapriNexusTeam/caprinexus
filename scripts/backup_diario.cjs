@@ -55,23 +55,43 @@ async function runGlobalBackup(tipoExecucao = 'AUTOMATICO') {
   console.log(`  -> Turso: ${boletimProducaoRows.length} registros extraídos.`);
 
   // 2. Extrair Coleções do Cloud Firestore
-  console.log(`[2/3] Conectando ao Cloud Firestore (Usuários, O.S., Ativos, NC/AC, Almoxarifado)...`);
+  console.log(`[2/3] Conectando ao Cloud Firestore (Usuários, O.S., Ativos, Almoxarifados, Patrimônio)...`);
   const firestoreCollections = [
     { key: 'users', label: 'Usuarios' },
-    { key: 'nc_ac_records', label: 'NaoConformidades' },
-    { key: 'tickets', label: 'OrdensServico' },
+    { key: 'ordens_servico', label: 'OrdensServico' },
+    { key: 'tickets', label: 'TicketsLegados' },
     { key: 'capricornio_assets', label: 'AtivosMaquinas' },
-    { key: 'inventory', label: 'Almoxarifado' },
-    { key: 'maintenancePlans', label: 'PlanosPreventivos' },
-    { key: 'projects', label: 'Projetos' },
+    { key: 'manutencao_preventivas', label: 'PlanosPreventivos' },
+    { key: 'almoxarifado_itens', label: 'AlmoxarifadoItens' },
+    { key: 'almoxarifado_movimentacoes', label: 'AlmoxarifadoMovimentacoes' },
+    { key: 'almoxarifado_solicitacoes', label: 'AlmoxarifadoSolicitacoes' },
+    { key: 'almoxarifado_config', label: 'AlmoxarifadoConfig' },
+    { key: 'inventory', label: 'InventarioLegado' },
+    { key: 'inventario_patrimonial', label: 'InventarioPatrimonial' },
+    { key: 'nc_ac_records', label: 'NaoConformidades' },
     { key: 'guias', label: 'GuiasBalanca' },
+    { key: 'patio_logistica', label: 'PatioLogistica' },
+    { key: 'produtividade_operacional', label: 'ProdutividadeOperacional' },
+    { key: 'logistica_balanca', label: 'LogisticaBalanca' },
+    { key: 'controle_lotes_balanca', label: 'ControleLotesBalanca' },
+    { key: 'movimentacao_carga', label: 'MovimentacaoCarga' },
+    { key: 'cafe_terceiros', label: 'CafeTerceiros' },
+    { key: 'consumo_glp', label: 'ConsumoGLP' },
+    { key: 'fog', label: 'Termonebulizacao' },
+    { key: 'controle_goteiras', label: 'GoteirasPluviometria' },
+    { key: 'horas_extras', label: 'HorasExtras' },
+    { key: 'horas_extras_colaboradores', label: 'HorasExtrasColaboradores' },
+    { key: 'absenteismo_registros', label: 'Absenteismo' },
+    { key: 'nuvem_ideias', label: 'NuvemIdeias' },
+    { key: 'avaliacao_desempenho', label: 'AvaliacaoDesempenho' },
+    { key: 'plano_acao', label: 'PlanoAcao5W2H' },
     { key: 'auditLogs', label: 'LogsAuditoria' }
   ];
 
   const firestoreData = {};
   for (const item of firestoreCollections) {
     try {
-      const snap = await firestoreDb.collection(item.key).limit(5000).get();
+      const snap = await firestoreDb.collection(item.key).get();
       const docs = [];
       snap.forEach(doc => {
         const d = doc.data();
@@ -86,6 +106,15 @@ async function runGlobalBackup(tipoExecucao = 'AUTOMATICO') {
             serialized[k] = v;
           }
         }
+
+        // Sanitização de credenciais de usuários
+        if (item.key === 'users') {
+          delete serialized.password;
+          delete serialized.senha;
+          delete serialized.passwordHash;
+          delete serialized.sessionToken;
+        }
+
         docs.push(serialized);
       });
       firestoreData[item.key] = docs;

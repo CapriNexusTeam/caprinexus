@@ -98,59 +98,10 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
     }
   }, [isOpen, user]);
 
-  // Ranking dinâmico baseado na quantidade de módulos e permissões liberadas
+  // Contagem dinâmica de módulos concedidos
   const grantedModulesCount = useMemo(() => {
     return Object.keys(permissions).filter((k) => (permissions[k] || []).length > 0).length;
   }, [permissions]);
-
-  const accessRank = useMemo(() => {
-    if (role === 'admin') {
-      return {
-        level: 'Nível 5',
-        title: 'Administrador Geral',
-        badge: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
-        desc: 'Acesso total a todos os módulos e configurações do sistema'
-      };
-    }
-    if (grantedModulesCount >= 18) {
-      return {
-        level: 'Nível 4',
-        title: 'Operação Avançada',
-        badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-        desc: `${grantedModulesCount} módulos liberados`
-      };
-    }
-    if (grantedModulesCount >= 8) {
-      return {
-        level: 'Nível 3',
-        title: 'Operação Plena',
-        badge: 'bg-blue-500/15 text-blue-300 border-blue-500/30',
-        desc: `${grantedModulesCount} módulos liberados`
-      };
-    }
-    if (grantedModulesCount >= 2) {
-      return {
-        level: 'Nível 2',
-        title: 'Operação Básica',
-        badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-        desc: `${grantedModulesCount} módulos liberados`
-      };
-    }
-    if (grantedModulesCount === 1) {
-      return {
-        level: 'Nível 1',
-        title: 'Acesso Pontual',
-        badge: 'bg-slate-700 text-slate-300 border-slate-600',
-        desc: '1 módulo liberado'
-      };
-    }
-    return {
-      level: 'Nível 0',
-      title: 'Aguardando Liberação',
-      badge: 'bg-slate-800 text-slate-400 border-slate-700',
-      desc: 'Nenhum módulo operacional'
-    };
-  }, [role, grantedModulesCount]);
 
   // Lista de outros usuários disponíveis como modelo
   const modelUsers = useMemo(() => {
@@ -158,10 +109,13 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
   }, [allUsers, user]);
 
   const getModuleSection = (mod: typeof SYSTEM_MODULES[0]): string => {
-    if (mod.id.startsWith('almoxarifado')) return 'Almoxarifado';
+    if (mod.id === 'almoxarifado' || mod.id === 'almoxarifado_armazem' || mod.id === 'almoxarifado_embalagem' || mod.id === 'almoxarifado_administrativo') {
+      return 'Almoxarifado';
+    }
     if (mod.category === 'Gestão') return 'Gestão';
     if (mod.category === 'Operações') return 'Operações';
-    return 'Manutenção';
+    if (mod.category.includes('Manutenção') || mod.category.includes('Qualidade')) return 'Manutenção';
+    return 'Administração';
   };
 
   const displayedModules = useMemo(() => {
@@ -486,11 +440,11 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                     Controle de Acesso por Módulo
                   </h4>
                   <div className="flex items-center gap-2 mt-0.5">
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${accessRank.badge}`}>
-                      {accessRank.level} • {accessRank.title}
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md border bg-amber-500/10 text-amber-300 border-amber-500/30">
+                      {grantedModulesCount} de {SYSTEM_MODULES.length} módulos liberados
                     </span>
                     <span className="text-[11px] text-slate-400 hidden sm:inline">
-                      ({accessRank.desc})
+                      {role === 'admin' ? '(Acesso Administrativo)' : '(Permissões Customizadas)'}
                     </span>
                   </div>
                 </div>

@@ -141,13 +141,14 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
     }
   };
 
-  // Estatísticas do Topo
+  // Estatísticas do Topo com métricas precisas
   const stats = useMemo(() => {
-    const total = logs.length;
-    const logins = logs.filter((l) => l.action === 'login').length;
-    const security = logs.filter((l) => l.action.includes('user') || l.action.includes('role')).length;
+    const loadedCount = logs.length;
+    const loginsCount = logs.filter((l) => l.action === 'login').length;
+    const logoutsCount = logs.filter((l) => l.action === 'logout').length;
+    const securityCount = logs.filter((l) => l.action.includes('user') || l.action.includes('role') || l.action.includes('password')).length;
     const uniqueUsers = new Set(logs.map((l) => l.userEmail)).size;
-    return { total, logins, security, uniqueUsers };
+    return { loadedCount, loginsCount, logoutsCount, securityCount, uniqueUsers };
   }, [logs]);
 
   // Filtragem dos Logs
@@ -262,41 +263,43 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm backdrop-blur-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Eventos de Log</span>
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Eventos Carregados</span>
             <div className="p-2 rounded-xl bg-slate-500/10 text-slate-500">
               <Database size={18} />
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-black text-slate-800 dark:text-slate-100 font-mono mt-1">
-            {stats.total}
+            {stats.loadedCount}
           </div>
-          <p className="text-[11px] text-slate-400 mt-0.5">Trilha ativa no banco</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">
+            {filteredLogs.length !== stats.loadedCount ? `${filteredLogs.length} filtrados na tela` : 'Registros em memória'}
+          </p>
         </div>
 
         <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm backdrop-blur-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Acessos & Logins</span>
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Logins e Entradas</span>
             <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-500">
               <LogIn size={18} />
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 font-mono mt-1">
-            {stats.logins}
+            {stats.loginsCount}
           </div>
-          <p className="text-[11px] text-slate-400 mt-0.5">Autenticações registradas</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">{stats.logoutsCount} logouts registrados</p>
         </div>
 
         <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm backdrop-blur-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Ações de Segurança</span>
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Segurança e Contas</span>
             <div className="p-2 rounded-xl bg-amber-500/10 text-amber-500">
               <Shield size={18} />
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-400 font-mono mt-1">
-            {stats.security}
+            {stats.securityCount}
           </div>
-          <p className="text-[11px] text-slate-400 mt-0.5">Gestão de contas e perfis</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">Gestão de acessos e perfis</p>
         </div>
 
         <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm backdrop-blur-xs">
@@ -309,7 +312,7 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
           <div className="text-2xl sm:text-3xl font-black text-blue-600 dark:text-blue-400 font-mono mt-1">
             {stats.uniqueUsers}
           </div>
-          <p className="text-[11px] text-slate-400 mt-0.5">Detectados na auditoria</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">Identificados no histórico</p>
         </div>
       </div>
 
@@ -573,11 +576,34 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
           </div>
         )}
 
-        {hasMore && !isLoading && loadMore && (
-          <div className="text-center p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
-            <Button variant="secondary" onClick={loadMore}>
-              Carregar Mais Registros da Nuvem
-            </Button>
+        {/* Sentinela de Scroll Infinito Automático */}
+        {hasMore && (
+          <div 
+            ref={(node) => {
+              if (!node || !loadMore || isLoading) return;
+              const observer = new IntersectionObserver(
+                (entries) => {
+                  if (entries[0].isIntersecting && !isLoading) {
+                    loadMore();
+                  }
+                },
+                { threshold: 0.1, rootMargin: '120px' }
+              );
+              observer.observe(node);
+              return () => observer.disconnect();
+            }}
+            className="text-center p-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-center gap-2"
+          >
+            {isLoading ? (
+              <div className="flex items-center gap-2 text-xs text-amber-500 font-semibold">
+                <Spinner className="w-3.5 h-3.5" />
+                <span>Carregando registros anteriores da nuvem...</span>
+              </div>
+            ) : (
+              <span className="text-[11px] text-slate-400 font-medium">
+                Role para baixo para sincronizar mais eventos da nuvem
+              </span>
+            )}
           </div>
         )}
       </Card>

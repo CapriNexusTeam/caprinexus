@@ -33,6 +33,7 @@ import {
 import { fetchProductionEntriesFromTurso } from '../../../services/tursoService';
 import { db } from '../../../services/firebaseConfig';
 import { ProductionEntry } from '../../../types';
+import { BACKUP_COLLECTIONS_CATALOG, sanitizarRegistroParaBackup } from '../../../services/backupCatalog';
 
 interface Props {
   addNotification?: (message: string, type: 'success' | 'info' | 'error') => void;
@@ -75,50 +76,81 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
   const handleExecuteManualBackup = async () => {
     setIsGenerating(true);
     try {
-      addNotification?.('Iniciando extração consolidada de todos os módulos...', 'info');
+      addNotification?.('Iniciando extração consolidada de todas as fontes do catálogo...', 'info');
 
       // 1. Puxar dados do Turso
       let prodEntries: ProductionEntry[] = [];
+      let tursoStatus: 'OK' | 'ERRO' = 'OK';
+      let tursoError: string | undefined;
       try {
         prodEntries = await fetchProductionEntriesFromTurso();
-      } catch (e) {
+      } catch (e: any) {
         console.warn('Falha ao ler Turso no browser:', e);
+        tursoStatus = 'ERRO';
+        tursoError = e?.message || 'Falha de conexão com Turso';
       }
 
-      // 2. Puxar coleções do Firestore (Abrangendo todos os módulos do sistema)
-      const collectionsToFetch = [
-        { key: 'users', label: 'Usuarios' },
-        { key: 'nc_ac_records', label: 'NaoConformidades' },
-        { key: 'tickets', label: 'OrdensServico' },
-        { key: 'capricornio_assets', label: 'AtivosMaquinas' },
-        { key: 'inventory', label: 'Almoxarifado' },
-        { key: 'maintenancePlans', label: 'PlanosPreventivos' },
-        { key: 'guias', label: 'GuiasBalanca' },
-        { key: 'auditLogs', label: 'LogsAuditoria' },
-        { key: 'horas_extras', label: 'HorasExtras' },
-        { key: 'horas_extras_colaboradores', label: 'HorasExtrasColaboradores' },
-        { key: 'absenteismo_registros', label: 'Absenteismo' },
-        { key: 'nuvem_ideias', label: 'NuvemIdeias' },
-        { key: 'avaliacao_desempenho', label: 'AvaliacaoDesempenho' },
-        { key: 'controle_goteiras', label: 'GoteirasPluviometria' },
-        { key: 'notifications', label: 'Notificacoes' },
-        { key: 'patio_logistica', label: 'PatioLogistica' },
-        { key: 'produtividade_operacional', label: 'ProdutividadeOperacional' },
-        { key: 'logistica_balanca', label: 'LogisticaBalanca' },
-        { key: 'controle_lotes_balanca', label: 'ControleLotesBalanca' },
-        { key: 'consumo_glp', label: 'ConsumoGLP' },
-        { key: 'fog', label: 'Termonebulizacao' },
-        { key: 'inventario_patrimonial', label: 'InventarioPatrimonial' },
-        { key: 'plano_acao', label: 'PlanoAcao5W2H' }
+      // 2. Puxar coleções do Firestore usando o Catálogo Unificado Completo (com paginação)
+      const firestoreCollections = BACKUP_COLLECTIONS_CATALOG.filter(c => !c.isSql);
+      const firestoreData: Record<string, any[]> = {};
+      const origensManifesto: any[] = [
+        {
+          key: 'boletim_producao',
+          label: 'Registro Operacional (Turso SQL)',
+          contagem: prodEntries.length,
+          status: tursoStatus,
+          erro: tursoError
+        }
       ];
 
-      const firestoreData: Record<string, any[]> = {};
-      for (const coll of collectionsToFetch) {
+      for (const coll of firestoreCollections) {
         try {
-          const snap = await db.collection(coll.key).limit(1000).get();
-          firestoreData[coll.key] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        } catch {
+          const allDocs: any[] = [];
+          let lastDoc: any = null;
+          let keepFetching = true;
+
+          // Paginação em lotes de 500 para evitar timeout e truncamento silencioso
+          while (keepFetching) {
+            let query = db.collection(coll.key).limit(500);
+            if (lastDoc) {
+              query = query.startAfter(lastDoc);
+            }
+            const snap = await query.get();
+            if (snap.empty) {
+              keepFetching = false;
+              break;
+            }
+
+            snap.docs.forEach(docSnap => {
+              const rawData = docSnap.data();
+              const sanitized = sanitizarRegistroParaBackup(coll.key, { id: docSnap.id, ...rawData });
+              allDocs.push(sanitized);
+            });
+
+            if (snap.docs.length < 500) {
+              keepFetching = false;
+            } else {
+              lastDoc = snap.docs[snap.docs.length - 1];
+            }
+          }
+
+          firestoreData[coll.key] = allDocs;
+          origensManifesto.push({
+            key: coll.key,
+            label: coll.label,
+            contagem: allDocs.length,
+            status: 'OK'
+          });
+        } catch (err: any) {
+          console.warn(`Aviso ao ler coleção ${coll.key}:`, err);
           firestoreData[coll.key] = [];
+          origensManifesto.push({
+            key: coll.key,
+            label: coll.label,
+            contagem: 0,
+            status: 'ERRO',
+            erro: err?.message || 'Erro de leitura Firestore'
+          });
         }
       }
 
@@ -248,28 +280,31 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
         console.warn('Erro ao serializar localStorage:', errLocal);
       }
 
-      // 4. Montar JSON Estruturado Integral
+      // 4. Montar JSON Estruturado Integral e Manifesto Oficial
       const totalRegs = prodEntries.length + Object.values(firestoreData).reduce((a, b) => a + b.length, 0);
+      
+      const resumoDinamico: Record<string, number> = {
+        boletim_producao: prodEntries.length
+      };
+      for (const [k, v] of Object.entries(firestoreData)) {
+        resumoDinamico[k] = v.length;
+      }
+      resumoDinamico.localStorageKeys = Object.keys(localDump).length;
+
       const snapshot = {
         sistema: 'CAPRI NEXUS',
-        versao: '2.5',
+        versao: '3.0',
         tipo: 'MANUAL',
         dataBackup: now.toISOString(),
         dataStr,
         horaStr,
         totalRegistros: totalRegs,
-        resumo: {
-          boletim_producao: prodEntries.length,
-          users: (firestoreData.users || []).length,
-          nc_ac_records: (firestoreData.nc_ac_records || []).length,
-          tickets: (firestoreData.tickets || []).length,
-          capricornio_assets: (firestoreData.capricornio_assets || []).length,
-          inventory: (firestoreData.inventory || []).length,
-          maintenancePlans: (firestoreData.maintenancePlans || []).length,
-          guias: (firestoreData.guias || []).length,
-          auditLogs: (firestoreData.auditLogs || []).length,
-          localStorageKeys: Object.keys(localDump).length
+        manifesto: {
+          origens: origensManifesto,
+          geradoEm: now.toISOString(),
+          destinoNuvem: 'Download direto no navegador para armazenamento local e sincronização OneDrive'
         },
+        resumo: resumoDinamico,
         tabelas: {
           boletim_producao: prodEntries,
           ...firestoreData
@@ -475,16 +510,22 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
         <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm backdrop-blur-xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Último Backup</span>
-            <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-500">
+            <div className={`p-2 rounded-xl ${latestBackup ? 'bg-emerald-500/10 text-emerald-500' : 'bg-slate-500/10 text-slate-400'}`}>
               <CheckCircle2 size={18} />
             </div>
           </div>
-          <div className="text-xl sm:text-2xl font-black text-slate-800 dark:text-slate-100 font-mono mt-1">
-            {latestBackup ? `${latestBackup.dataStr} ${latestBackup.horaStr}` : 'Hoje 11:32'}
+          <div className="text-lg sm:text-xl font-black text-slate-800 dark:text-slate-100 font-mono mt-1 truncate">
+            {latestBackup ? `${latestBackup.dataStr} às ${latestBackup.horaStr}` : 'Nenhum confirmado'}
           </div>
-          <p className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-0.5 font-medium flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            Base integral 100% protegida
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium flex items-center gap-1">
+            {latestBackup ? (
+              <>
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                <span>Último snapshot registrado</span>
+              </>
+            ) : (
+              <span>Aguardando primeira execução</span>
+            )}
           </p>
         </div>
 
@@ -497,7 +538,7 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-black text-indigo-600 dark:text-indigo-400 font-mono mt-1">
-            {totalBackupsCount || 1}
+            {totalBackupsCount}
           </div>
           <p className="text-[11px] text-slate-400 mt-0.5">
             {autoBackupsCount} automáticos • {manualBackupsCount} manuais
@@ -513,23 +554,25 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-400 font-mono mt-1">
-            {latestBackup?.totalRegistros ? latestBackup.totalRegistros.toLocaleString('pt-BR') : '1.745'}
+            {latestBackup?.totalRegistros ? latestBackup.totalRegistros.toLocaleString('pt-BR') : '--'}
           </div>
-          <p className="text-[11px] text-slate-400 mt-0.5">Turso SQL + Cloud Firestore</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">
+            {latestBackup ? 'Turso SQL + Cloud Firestore' : 'Sem snapshot carregado'}
+          </p>
         </div>
 
-        {/* Card 4: Status Nuvem OneDrive */}
+        {/* Card 4: Destino do Arquivo Local / OneDrive */}
         <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm backdrop-blur-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">OneDrive Corporativo</span>
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Destino do Arquivo</span>
             <div className="p-2 rounded-xl bg-blue-500/10 text-blue-500">
-              <FolderSync size={18} />
+              <HardDrive size={18} />
             </div>
           </div>
-          <div className="text-lg font-black text-blue-600 dark:text-blue-400 mt-1 truncate">
-            Sincronizado
+          <div className="text-sm font-black text-blue-600 dark:text-blue-400 mt-1 truncate">
+            {latestBackup?.nomeJson ? 'Arquivo Gerado' : 'Pronto para Download'}
           </div>
-          <p className="text-[11px] text-slate-400 mt-0.5">Nuvem Ecom ativa</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">Download / Pasta Local</p>
         </div>
       </div>
 

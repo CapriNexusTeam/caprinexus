@@ -1,0 +1,262 @@
+// src/services/backupCatalog.ts
+// Catálogo Único e Compartilhado de Fontes de Dados para Backup e Restauração Integral do CAPRI NEXUS
+
+export interface BackupCollectionDefinition {
+  key: string;
+  label: string;
+  category: 'Operações' | 'Manutenção e Qualidade' | 'Gestão' | 'Administração e Segurança';
+  description: string;
+  isSql?: boolean;
+  sqlTable?: string;
+}
+
+export const BACKUP_COLLECTIONS_CATALOG: BackupCollectionDefinition[] = [
+  // --- OPERAÇÕES ---
+  {
+    key: 'boletim_producao',
+    label: 'Registro Operacional (Turso SQL)',
+    category: 'Operações',
+    description: 'Apontamento de lotes, rebenefício, repasse e rendimento de café',
+    isSql: true,
+    sqlTable: 'boletim_producao'
+  },
+  {
+    key: 'guias',
+    label: 'Guias da Balança',
+    category: 'Operações',
+    description: 'Entrada, saída e pesagem de caminhões e sacarias'
+  },
+  {
+    key: 'patio_logistica',
+    label: 'Pátio e Logística',
+    category: 'Operações',
+    description: 'Controle de pátio, agendamentos e expedições'
+  },
+  {
+    key: 'produtividade_operacional',
+    label: 'Produtividade Operacional',
+    category: 'Operações',
+    description: 'Apontamentos de produtividade por equipe e turno'
+  },
+  {
+    key: 'logistica_balanca',
+    label: 'Logística da Balança',
+    category: 'Operações',
+    description: 'Registros integrados da balança rodoviária'
+  },
+  {
+    key: 'controle_lotes_balanca',
+    label: 'Controle de Lotes da Balança',
+    category: 'Operações',
+    description: 'Rastreabilidade de lotes pesados'
+  },
+  {
+    key: 'movimentacao_carga',
+    label: 'Movimentação de Carga',
+    category: 'Operações',
+    description: 'Cargas e descargas de sacaria e big bags'
+  },
+  {
+    key: 'cafe_terceiros',
+    label: 'Café de Terceiros',
+    category: 'Operações',
+    description: 'Lotes sob custódia de produtores parceiros'
+  },
+  {
+    key: 'consumo_glp',
+    label: 'Consumo de GLP',
+    category: 'Operações',
+    description: 'Monitoramento de abastecimento das empilhadeiras'
+  },
+  {
+    key: 'fog',
+    label: 'Termonebulização (FOG)',
+    category: 'Operações',
+    description: 'Monitoramento de pragas e aplicações fitossanitárias'
+  },
+  {
+    key: 'controle_goteiras',
+    label: 'Controle de Goteiras e Pluviometria',
+    category: 'Operações',
+    description: 'Mapeamento de telhado e chuvas no armazém'
+  },
+
+  // --- MANUTENÇÃO E QUALIDADE ---
+  {
+    key: 'ordens_servico',
+    label: 'Ordens de Serviço (O.S)',
+    category: 'Manutenção e Qualidade',
+    description: 'Ordens de serviço de manutenção corretiva e preventiva'
+  },
+  {
+    key: 'tickets',
+    label: 'Tickets de Manutenção (Legado)',
+    category: 'Manutenção e Qualidade',
+    description: 'Registros legados de chamados'
+  },
+  {
+    key: 'capricornio_assets',
+    label: 'Ativos e Máquinas Industriais',
+    category: 'Manutenção e Qualidade',
+    description: 'Cadastro patrimonial de máquinas e equipamentos'
+  },
+  {
+    key: 'manutencao_preventivas',
+    label: 'Planos Preventivos',
+    category: 'Manutenção e Qualidade',
+    description: 'Cronogramas e periodicidades de manutenção preventiva'
+  },
+  {
+    key: 'maintenancePlans',
+    label: 'Planos de Manutenção (Legado)',
+    category: 'Manutenção e Qualidade',
+    description: 'Planos preventivos legados'
+  },
+  {
+    key: 'almoxarifado_itens',
+    label: 'Almoxarifado - Itens e Peças',
+    category: 'Manutenção e Qualidade',
+    description: 'Estoque físico dos três almoxarifados (Armazém, Embalagem e Administrativo)'
+  },
+  {
+    key: 'almoxarifado_movimentacoes',
+    label: 'Almoxarifado - Kardex / Movimentações',
+    category: 'Manutenção e Qualidade',
+    description: 'Histórico de entradas, saídas, baixas de O.S e estornos'
+  },
+  {
+    key: 'almoxarifado_solicitacoes',
+    label: 'Almoxarifado - Requisições de Compra',
+    category: 'Manutenção e Qualidade',
+    description: 'Solicitações e pedidos de reposição'
+  },
+  {
+    key: 'almoxarifado_config',
+    label: 'Almoxarifado - Configurações e Categorias',
+    category: 'Manutenção e Qualidade',
+    description: 'Categorias, localizações físicas e fornecedores cadastrados'
+  },
+  {
+    key: 'inventory',
+    label: 'Inventário Almoxarifado (Legado)',
+    category: 'Manutenção e Qualidade',
+    description: 'Estoque legado antes da migração unificada'
+  },
+  {
+    key: 'inventario_patrimonial',
+    label: 'Inventário Patrimonial',
+    category: 'Manutenção e Qualidade',
+    description: 'Ativos físicos, tags patrimoniais e setores'
+  },
+  {
+    key: 'nc_ac_records',
+    label: 'Não Conformidades e Ações Corretivas',
+    category: 'Manutenção e Qualidade',
+    description: 'Tratativa de desvios e relatórios F06'
+  },
+  {
+    key: 'plano_acao',
+    label: 'Planos de Ação 5W2H',
+    category: 'Manutenção e Qualidade',
+    description: 'Projetos e planos de ação para melhorias'
+  },
+
+  // --- GESTÃO E RH ---
+  {
+    key: 'users',
+    label: 'Colaboradores e Contas',
+    category: 'Gestão',
+    description: 'Cadastro de usuários, permissões e status'
+  },
+  {
+    key: 'horas_extras',
+    label: 'Horas Extras - Lançamentos',
+    category: 'Gestão',
+    description: 'Apontamentos de jornadas adicionais'
+  },
+  {
+    key: 'horas_extras_colaboradores',
+    label: 'Horas Extras - Cadastro de Colaboradores',
+    category: 'Gestão',
+    description: 'Tabela de equipe habilitada para hora extra'
+  },
+  {
+    key: 'absenteismo_registros',
+    label: 'Absenteísmo e Presença',
+    category: 'Gestão',
+    description: 'Controle de atestados, faltas e ocorrências de equipe'
+  },
+  {
+    key: 'nuvem_ideias',
+    label: 'Nuvem de Ideias',
+    category: 'Gestão',
+    description: 'Propostas de melhoria contínua'
+  },
+  {
+    key: 'avaliacao_desempenho',
+    label: 'Avaliação de Desempenho',
+    category: 'Gestão',
+    description: 'Ciclos de avaliação de competências'
+  },
+
+  // --- ADMINISTRAÇÃO E SEGURANÇA ---
+  {
+    key: 'auditLogs',
+    label: 'Logs de Auditoria Administrativa',
+    category: 'Administração e Segurança',
+    description: 'Trilha de auditoria de acessos e eventos críticos'
+  },
+  {
+    key: 'notifications',
+    label: 'Notificações do Sistema',
+    category: 'Administração e Segurança',
+    description: 'Alertas e avisos aos usuários'
+  },
+  {
+    key: 'system_backups',
+    label: 'Histórico de Backups',
+    category: 'Administração e Segurança',
+    description: 'Metadados e manifestos dos snapshots gerados'
+  }
+];
+
+export interface BackupManifest {
+  manifestVersion: string;
+  sistema: string;
+  timestampIso: string;
+  dataStr: string;
+  horaStr: string;
+  tipo: 'MANUAL' | 'AUTOMATICO';
+  ambiente: string;
+  totalRegistros: number;
+  origens: {
+    key: string;
+    label: string;
+    contagem: number;
+    status: 'OK' | 'ERRO' | 'IGNORADO';
+    erro?: string;
+  }[];
+  resumoPorCategoria: Record<string, number>;
+  localStorageKeysCount: number;
+  hashIntegridade?: string;
+}
+
+/**
+ * Sanitiza dados do usuário para expurgar senhas em texto puro e tokens de autenticação
+ */
+export function sanitizarRegistroParaBackup(collectionKey: string, doc: any): any {
+  if (!doc || typeof doc !== 'object') return doc;
+  const clone = { ...doc };
+
+  if (collectionKey === 'users') {
+    // Nunca exportar senhas reais em texto claro nem tokens
+    delete clone.password;
+    delete clone.senha;
+    delete clone.passwordHash;
+    delete clone.sessionToken;
+    delete clone.token;
+    delete clone.refreshToken;
+  }
+
+  return clone;
+}

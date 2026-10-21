@@ -215,40 +215,18 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
                     </button>
                 </div>
 
-                {/* Seletor de Abas: Meu Perfil vs Alterar Senha */}
-                <div className="flex border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850 px-5 pt-2 gap-2 shrink-0">
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab('general')}
-                        className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-2 transition-all cursor-pointer ${
-                            activeTab === 'general'
-                                ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400 bg-white dark:bg-slate-900 rounded-t-xl shadow-xs'
-                                : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-                        }`}
-                    >
-                        <User size={14} />
-                        <span>Meu Perfil</span>
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab('password')}
-                        className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-2 transition-all cursor-pointer ${
-                            activeTab === 'password'
-                                ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400 bg-white dark:bg-slate-900 rounded-t-xl shadow-xs'
-                                : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-                        }`}
-                    >
-                        <Key size={14} />
-                        <span>Alterar Senha</span>
-                    </button>
+                {/* Cabeçalho de Seção: Perfil do Colaborador */}
+                <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850 px-5 py-2.5 shrink-0">
+                    <User size={15} className="text-indigo-600 dark:text-indigo-400" />
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                        Identificação e Foto de Perfil
+                    </span>
                 </div>
                 
                 {/* Conteúdo do Formulário */}
                 <div className="overflow-y-auto p-5 custom-scroll flex-1">
                     <form onSubmit={handleSave} className="space-y-5">
-                        {activeTab === 'general' ? (
-                            <>
-                                {/* Seção do Avatar e Identificação */}
+                        {/* Seção do Avatar e Identificação */}
                                 <div className="flex flex-col items-center text-center p-4 bg-slate-50/60 dark:bg-slate-800/40 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
                                     <div className="relative mb-2">
                                         <button
@@ -311,61 +289,6 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
                                         </span>
                                     </div>
                                 </div>
-                            </>
-                        ) : (
-                            /* Aba Alterar Senha */
-                            <div className="space-y-4">
-                                <div className="p-3.5 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2.5">
-                                    <Lock size={16} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                                    <div>
-                                        <p className="font-bold">Segurança da Conta</p>
-                                        <p className="text-[11px] text-amber-700 dark:text-amber-400/90 mt-0.5">
-                                            A nova senha deve ter no mínimo 6 caracteres. Após a alteração, faça novo login para revalidar sua sessão.
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                                        Nova Senha *
-                                    </label>
-                                    <div className="relative">
-                                        <input
-                                            type={showPassword ? 'text' : 'password'}
-                                            value={password}
-                                            onChange={e => setPassword(e.target.value)}
-                                            placeholder="Digite sua nova senha"
-                                            required
-                                            minLength={6}
-                                            className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 pr-10 text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none"
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowPassword(p => !p)}
-                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                                            title={showPassword ? 'Ocultar senha' : 'Exibir senha'}
-                                        >
-                                            {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                                        Confirmar Nova Senha *
-                                    </label>
-                                    <input
-                                        type={showPassword ? 'text' : 'password'}
-                                        value={confirmPassword}
-                                        onChange={e => setConfirmPassword(e.target.value)}
-                                        placeholder="Repita sua nova senha"
-                                        required
-                                        minLength={6}
-                                        className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none"
-                                    />
-                                </div>
-                            </div>
-                        )}
 
                         {/* Botões do Rodapé */}
                         <div className="flex gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
@@ -384,12 +307,10 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
                             >
                                 {isLoading ? (
                                     <Spinner className="mr-2"/>
-                                ) : activeTab === 'password' ? (
-                                    <Key size={14} className="mr-2" />
                                 ) : (
                                     <Wrench size={14} className="mr-2" />
                                 )}
-                                {activeTab === 'password' ? 'Atualizar Senha' : 'Salvar Alterações'}
+                                Salvar Alterações
                             </Button>
                         </div>
                     </form>

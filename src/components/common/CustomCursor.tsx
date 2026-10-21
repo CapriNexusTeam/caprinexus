@@ -41,8 +41,8 @@ export const CustomCursor: React.FC = () => {
 
     setEnabled(true);
 
-    // Adiciona classe no HTML para ocultar o cursor nativo no CAPRI NEXUS
-    document.documentElement.classList.add('custom-cursor-active');
+    // Cursor do mouse do sistema operacional mantido 100% nativo para garantir precisão e visibilidade perfeita
+    document.documentElement.classList.remove('custom-cursor-active');
 
     // 2. Handlers de eventos com precisão absoluta (compensando o zoom: 0.9 global do sistema)
     const handleMouseMove = (e: MouseEvent) => {

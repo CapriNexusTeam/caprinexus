@@ -769,11 +769,34 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           </table>
         </div>
 
-        {hasMore && !isLoading && loadMore && (
-          <div className="text-center p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
-            <Button variant="secondary" onClick={loadMore}>
-              Carregar Mais Usuários
-            </Button>
+        {/* Sentinela de Scroll Infinito Automático */}
+        {hasMore && (
+          <div 
+            ref={(node) => {
+              if (!node || !loadMore || isLoading) return;
+              const observer = new IntersectionObserver(
+                (entries) => {
+                  if (entries[0].isIntersecting && !isLoading) {
+                    loadMore();
+                  }
+                },
+                { threshold: 0.1, rootMargin: '120px' }
+              );
+              observer.observe(node);
+              return () => observer.disconnect();
+            }}
+            className="text-center p-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-center gap-2"
+          >
+            {isLoading ? (
+              <div className="flex items-center gap-2 text-xs text-amber-500 font-semibold">
+                <Spinner className="w-3.5 h-3.5" />
+                <span>Carregando mais colaboradores da nuvem...</span>
+              </div>
+            ) : (
+              <span className="text-[11px] text-slate-400 font-medium">
+                Role para carregar mais colaboradores
+              </span>
+            )}
           </div>
         )}
       </Card>
