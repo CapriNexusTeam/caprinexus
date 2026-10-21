@@ -15,6 +15,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import { hasPermission, ROLE_DISPLAY_NAMES } from './rbac';
 import { ShieldAlert, UserPlus, CheckCircle2 } from 'lucide-react';
 import { UpdateNotificationPopup } from './components/UpdateNotificationPopup';
+import { CustomCursor } from './components/common/CustomCursor';
 import { lazyRetry } from './utils/lazyRetry';
 
 // Lazy load view components com auto-recuperação resiliente a novos deploys
@@ -406,6 +407,7 @@ const App: React.FC = () => {
   if (isPublicFogRoute) {
     return (
       <ErrorBoundary>
+        <CustomCursor />
         <Suspense fallback={<div className="h-screen w-screen flex items-center justify-center bg-slate-950 text-white"><Spinner /></div>}>
           <FogPublicCalendarView />
         </Suspense>
@@ -418,6 +420,7 @@ const App: React.FC = () => {
   if (isPublicAtivoRoute) {
     return (
       <ErrorBoundary>
+        <CustomCursor />
         <Suspense fallback={<div className="h-screen w-screen flex items-center justify-center bg-slate-950 text-white"><Spinner /></div>}>
           <Routes>
             <Route path="/ativo/:tag" element={<FichaDigitalAtivoPublicView />} />
@@ -434,12 +437,18 @@ const App: React.FC = () => {
   }
   
   if (forcePasswordChange) {
-    return <PasswordResetView />;
+    return (
+      <>
+        <CustomCursor />
+        <PasswordResetView />
+      </>
+    );
   }
 
   if (!user) {
     return (
       <>
+        <CustomCursor />
         <LoginView
           onLogin={handleLogin}
           onRequestAccess={handleRequestAccess}
@@ -453,6 +462,7 @@ const App: React.FC = () => {
 
   return (
     <>
+      <CustomCursor />
       {ticketForModal && user && (
         <EditTicketModal
           isOpen={!!ticketForModal}

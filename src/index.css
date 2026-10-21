@@ -535,4 +535,42 @@ html.theme-solid main.is-welcome-main {
   background-color: transparent !important;
 }
 
+/* ==========================================================================
+   CURSOR PERSONALIZADO DINÂMICO CAPRI NEXUS
+   Oculta a seta nativa do mouse somente enquanto estiver dentro do sistema,
+   preservando o cursor nativo de texto (I-beam) para inputs e textareas.
+   ========================================================================== */
+html.custom-cursor-active,
+html.custom-cursor-active body,
+html.custom-cursor-active #root,
+html.custom-cursor-active button,
+html.custom-cursor-active a,
+html.custom-cursor-active select,
+html.custom-cursor-active [role="button"],
+html.custom-cursor-active .cursor-pointer {
+  cursor: none !important;
+}
+
+/* Preserva o cursor de texto nativo em campos de formulário e digitação */
+html.custom-cursor-active input:not([type="button"]):not([type="submit"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+html.custom-cursor-active textarea,
+html.custom-cursor-active [contenteditable="true"] {
+  cursor: text !important;
+}
+
+/* Preserva cursores especiais como redimensionamento e não permitido */
+html.custom-cursor-active [disabled],
+html.custom-cursor-active .cursor-not-allowed {
+  cursor: not-allowed !important;
+}
+
+html.custom-cursor-active .cursor-col-resize {
+  cursor: col-resize !important;
+}
+
+html.custom-cursor-active .cursor-row-resize {
+  cursor: row-resize !important;
+}
+
+
 
