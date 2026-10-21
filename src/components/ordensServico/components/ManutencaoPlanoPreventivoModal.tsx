@@ -63,6 +63,7 @@ export const ManutencaoPlanoPreventivoModal: React.FC<ManutencaoPlanoPreventivoM
   const [checklist, setChecklist] = useState<string[]>([]);
   const [checklistItemInput, setChecklistItemInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
 
   useEffect(() => {
     if (plano) {
@@ -133,11 +134,14 @@ export const ManutencaoPlanoPreventivoModal: React.FC<ManutencaoPlanoPreventivoM
     setChecklist(prev => prev.filter((_, i) => i !== idx));
   };
 
-  const handleDeletePlano = async () => {
+  const handleDeletePlano = () => {
     if (!plano?.id) return;
-    if (!window.confirm(`Deseja realmente excluir o plano preventivo "${plano.titulo}"?`)) {
-      return;
-    }
+    setIsConfirmDeleteOpen(true);
+  };
+
+  const handleConfirmDeleteEfetivo = async () => {
+    if (!plano?.id) return;
+    setIsConfirmDeleteOpen(false);
     setIsSubmitting(true);
     try {
       await manutencaoService.excluirPlanoPreventivo(plano.id);
@@ -483,6 +487,67 @@ export const ManutencaoPlanoPreventivoModal: React.FC<ManutencaoPlanoPreventivoM
         </form>
 
       </div>
+
+      {/* MODAL HOMOLOGADO DE CONFIRMAÇÃO DE EXCLUSÃO */}
+      {isConfirmDeleteOpen && plano && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in"
+          onClick={() => setIsConfirmDeleteOpen(false)}
+        >
+          <div 
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 max-w-md w-full shadow-2xl space-y-4"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-3 rounded-xl bg-rose-100 dark:bg-rose-950/50 text-rose-600">
+                <Trash2 size={22} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  Confirmar Exclusão de Plano
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Rotina de Manutenção Preventiva
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 space-y-1.5 text-xs">
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Título:</span>
+                <span className="font-bold text-slate-900 dark:text-white truncate max-w-[240px]">{plano.titulo}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Periodicidade:</span>
+                <span className="text-slate-700 dark:text-slate-300">{plano.periodicidade}</span>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Deseja realmente excluir este plano preventivo? A exclusão não afeta as Ordens de Serviço já geradas anteriormente.
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setIsConfirmDeleteOpen(false)}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteEfetivo}
+                disabled={isSubmitting}
+                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 size={14} /> Excluir Definitivamente
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 };

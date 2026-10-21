@@ -199,6 +199,21 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     });
   }, [users, roleFilter, searchQuery, sortOrder]);
 
+  // Estado para Modal de Confirmação Homologado
+  const [modalConfirm, setModalConfirm] = useState<{
+    isOpen: boolean;
+    title: string;
+    description: string;
+    confirmText?: string;
+    confirmColor?: 'rose' | 'amber' | 'emerald';
+    onConfirm: () => void;
+  }>({
+    isOpen: false,
+    title: '',
+    description: '',
+    onConfirm: () => {}
+  });
+
   const handleOpenCreate = () => {
     setSelectedUser(null);
     setIsModalOpen(true);
@@ -209,12 +224,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     setIsModalOpen(true);
   };
 
-  const handleResetPasswordTo0000 = async (targetUser: AppUser) => {
-    const name = targetUser.username || targetUser.email;
-    if (!window.confirm(`Deseja redefinir a senha de "${name}" para "0000"?\n\nNo próximo login, o sistema exigirá obrigatoriamente que o colaborador cadastre uma nova senha.`)) {
-      return;
-    }
-
+  const executarResetPassword = async (targetUser: AppUser) => {
     try {
       await firebaseService.updateUser(targetUser.id, {
         password: '0000',
@@ -238,12 +248,31 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         }
       } catch (_) {}
 
-      logAction?.('reset_password_to_0000', { userId: targetUser.id, username: name });
-      addNotification?.(`Senha de ${name} redefinida para "0000". Troca obrigatória no próximo login.`, 'success');
+      logAction?.('reset_password', {
+        targetUserId: targetUser.id,
+        targetUsername: targetUser.username,
+        forcedDefault: true
+      });
+
+      addNotification?.(`Senha de ${targetUser.username || targetUser.email} redefinida para "0000". O usuário deverá alterá-la no próximo login.`, 'success');
     } catch (err: any) {
       console.error(err);
-      addNotification?.(`Erro ao redefinir senha: ${err?.message || 'Falha'}`, 'error');
+      addNotification?.(`Erro ao redefinir senha: ${err.message || 'Falha na operação'}`, 'error');
+    } finally {
+      setModalConfirm(prev => ({ ...prev, isOpen: false }));
     }
+  };
+
+  const handleResetPasswordTo0000 = (targetUser: AppUser) => {
+    const name = targetUser.username || targetUser.email;
+    setModalConfirm({
+      isOpen: true,
+      title: 'Redefinir Senha de Acesso',
+      description: `Deseja realmente redefinir a senha do colaborador "${name}" para o padrão inicial "0000"? No próximo login, o sistema exigirá obrigatoriamente a troca da senha.`,
+      confirmText: 'Redefinir para 0000',
+      confirmColor: 'amber',
+      onConfirm: () => executarResetPassword(targetUser)
+    });
   };
 
   const handleSaveUser = async (data: any) => {
@@ -359,11 +388,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     }
   };
 
-  const handleDeleteUser = async (user: AppUser) => {
-    if (!window.confirm(`Tem certeza que deseja excluir definitivamente o colaborador "${user.username || user.email}" do banco de dados?\n\nEsta ação é permanente e irreversível.`)) {
-      return;
-    }
-
+  const executarExclusaoUsuario = async (user: AppUser) => {
     try {
       await firebaseService.deleteUser(user.id);
 
@@ -386,8 +411,22 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       addNotification?.(`Colaborador ${user.username || user.email} excluído definitivamente do banco de dados.`, 'info');
     } catch (err: any) {
       console.error(err);
-      addNotification?.(`Erro ao excluir usuário: ${err.message || 'Erro'}`, 'error');
+      addNotification?.(`Erro ao excluir: ${err.message || 'Falha na operação'}`, 'error');
+    } finally {
+      setModalConfirm(prev => ({ ...prev, isOpen: false }));
     }
+  };
+
+  const handleDeleteUser = (user: AppUser) => {
+    const name = user.username || user.email;
+    setModalConfirm({
+      isOpen: true,
+      title: 'Excluir Colaborador Definitivamente',
+      description: `Tem certeza que deseja excluir permanentemente o cadastro do colaborador "${name}" do banco de dados? Esta ação é irreversível e removerá todas as permissões associadas.`,
+      confirmText: 'Excluir Definitivamente',
+      confirmColor: 'rose',
+      onConfirm: () => executarExclusaoUsuario(user)
+    });
   };
 
   const handleToggleStatus = async (user: AppUser) => {
@@ -919,6 +958,56 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         allUsers={users}
         onSave={handleSaveUser}
       />
+
+      {/* Modal de Confirmação Homologado com Backdrop Blur */}
+      {modalConfirm.isOpen && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-md w-full overflow-hidden p-6 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className={`p-2.5 rounded-xl border ${
+                modalConfirm.confirmColor === 'amber'
+                  ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-900/50 text-amber-600 dark:text-amber-400'
+                  : 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-400'
+              }`}>
+                <ShieldCheck size={24} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  {modalConfirm.title}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Gerenciamento de Acessos e Credenciais
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
+              {modalConfirm.description}
+            </p>
+
+            <div className="pt-2 flex items-center justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setModalConfirm(prev => ({ ...prev, isOpen: false }))}
+                className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={modalConfirm.onConfirm}
+                className={`px-4 py-2 text-xs font-bold text-white rounded-xl shadow-sm transition-all cursor-pointer ${
+                  modalConfirm.confirmColor === 'amber'
+                    ? 'bg-amber-600 hover:bg-amber-700'
+                    : 'bg-rose-600 hover:bg-rose-700'
+                }`}
+              >
+                {modalConfirm.confirmText || 'Confirmar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

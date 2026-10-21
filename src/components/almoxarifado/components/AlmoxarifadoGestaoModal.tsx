@@ -72,6 +72,20 @@ export const AlmoxarifadoGestaoModal: React.FC<AlmoxarifadoGestaoModalProps> = (
   const [novaUnidade, setNovaUnidade] = useState('');
   const [salvandoParametros, setSalvandoParametros] = useState(false);
 
+  // Estado para Modal de Confirmação Homologado
+  const [modalConfirm, setModalConfirm] = useState<{
+    isOpen: boolean;
+    title: string;
+    description: string;
+    confirmText?: string;
+    onConfirm: () => void;
+  }>({
+    isOpen: false,
+    title: '',
+    description: '',
+    onConfirm: () => {}
+  });
+
   // Lista de categorias normalizada (garante compatibilidade total entre legadas e novas)
   const categoriasListaNormalizada = useMemo(() => {
     return normalizarCategoriasAlmoxarifado(config);
@@ -130,14 +144,7 @@ export const AlmoxarifadoGestaoModal: React.FC<AlmoxarifadoGestaoModalProps> = (
     }
   };
 
-  const handleRemoveCategoria = async (catNome: string) => {
-    const qtdVinculada = contagemPorCategoria[catNome] || 0;
-    if (qtdVinculada > 0) {
-      if (!window.confirm(`Atenção: existem ${qtdVinculada} peças com esta categoria. Deseja realmente remover?`)) {
-        return;
-      }
-    }
-
+  const executarExclusaoCategoria = async (catNome: string) => {
     const novaLista = categoriasListaNormalizada.filter(c => c.nome.toLowerCase() !== catNome.toLowerCase());
     try {
       await almoxarifadoService.salvarConfig({
@@ -149,7 +156,24 @@ export const AlmoxarifadoGestaoModal: React.FC<AlmoxarifadoGestaoModalProps> = (
       onRefresh();
     } catch (err: any) {
       notify.error({ title: 'Erro ao Remover', message: err?.message });
+    } finally {
+      setModalConfirm(prev => ({ ...prev, isOpen: false }));
     }
+  };
+
+  const handleRemoveCategoria = async (catNome: string) => {
+    const qtdVinculada = contagemPorCategoria[catNome] || 0;
+    if (qtdVinculada > 0) {
+      setModalConfirm({
+        isOpen: true,
+        title: 'Remover Categoria Vinculada',
+        description: `Existem ${qtdVinculada} ${qtdVinculada === 1 ? 'peça vinculada' : 'peças vinculadas'} à categoria "${catNome}". Tem certeza de que deseja remover esta categoria das configurações?`,
+        confirmText: 'Sim, Remover Categoria',
+        onConfirm: () => executarExclusaoCategoria(catNome)
+      });
+      return;
+    }
+    executarExclusaoCategoria(catNome);
   };
 
   // --- Handlers Fornecedores ---
@@ -228,14 +252,7 @@ export const AlmoxarifadoGestaoModal: React.FC<AlmoxarifadoGestaoModalProps> = (
     }
   };
 
-  const handleRemoveLocal = async (id: string, nome: string) => {
-    const qtdVinculada = contagemPorLocalizacao[nome] || 0;
-    if (qtdVinculada > 0) {
-      if (!window.confirm(`Existem ${qtdVinculada} peças cadastradas nesta localização. Deseja realmente remover?`)) {
-        return;
-      }
-    }
-
+  const executarExclusaoLocal = async (id: string, nome: string) => {
     const novaLista = (config.localizacoesLista || []).filter(l => l.id !== id);
     try {
       await almoxarifadoService.salvarConfig({
@@ -247,7 +264,24 @@ export const AlmoxarifadoGestaoModal: React.FC<AlmoxarifadoGestaoModalProps> = (
       onRefresh();
     } catch (err: any) {
       notify.error({ title: 'Erro ao Remover', message: err?.message });
+    } finally {
+      setModalConfirm(prev => ({ ...prev, isOpen: false }));
     }
+  };
+
+  const handleRemoveLocal = async (id: string, nome: string) => {
+    const qtdVinculada = contagemPorLocalizacao[nome] || 0;
+    if (qtdVinculada > 0) {
+      setModalConfirm({
+        isOpen: true,
+        title: 'Remover Localização Vinculada',
+        description: `Existem ${qtdVinculada} ${qtdVinculada === 1 ? 'peça cadastrada' : 'peças cadastradas'} nesta localização "${nome}". Tem certeza de que deseja remover esta localização?`,
+        confirmText: 'Sim, Remover Localização',
+        onConfirm: () => executarExclusaoLocal(id, nome)
+      });
+      return;
+    }
+    executarExclusaoLocal(id, nome);
   };
 
   // --- Handlers Parâmetros ---
@@ -736,6 +770,48 @@ export const AlmoxarifadoGestaoModal: React.FC<AlmoxarifadoGestaoModalProps> = (
           )}
         </div>
       </div>
+
+      {/* Modal de Confirmação Homologado com Backdrop Blur */}
+      {modalConfirm.isOpen && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-md w-full overflow-hidden p-6 space-y-4">
+            <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
+              <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/50">
+                <ShieldAlert size={24} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  {modalConfirm.title}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Ação com impacto em registros vinculados
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              {modalConfirm.description}
+            </p>
+
+            <div className="pt-2 flex items-center justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setModalConfirm(prev => ({ ...prev, isOpen: false }))}
+                className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={modalConfirm.onConfirm}
+                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-sm transition-all cursor-pointer"
+              >
+                {modalConfirm.confirmText || 'Confirmar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 

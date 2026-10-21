@@ -20,7 +20,8 @@ import {
   History,
   Send,
   MessageSquare,
-  FileText
+  FileText,
+  RotateCcw
 } from 'lucide-react';
 import { 
   OrdemServico, 
@@ -141,6 +142,8 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
   const [qtdPecaInput, setQtdPecaInput] = useState<string>(''); // Começa vazio conforme áudio!
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isModalConclusaoOpen, setIsModalConclusaoOpen] = useState(false);
+  const [pecaParaRemoverConfirm, setPecaParaRemoverConfirm] = useState<{ index: number; item: OsMaterialItem } | null>(null);
+  const [isConfirmCancelamentoOpen, setIsConfirmCancelamentoOpen] = useState(false);
 
   // Nome formatado do técnico logado
   const loggedUserName = useMemo(() => {
@@ -519,11 +522,16 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
   const handleRemovePeca = (index: number) => {
     const item = pecasUtilizadas[index];
     if (item?.baixadaNoAlmoxarifado) {
-      if (!window.confirm(`A peça "${item.descricao}" já foi baixada do Almoxarifado.\nAo salvar, ${item.quantidade} ${item.unidade} serão automaticamente estornadas e devolvidas ao estoque.\n\nConfirma a remoção?`)) {
-        return;
-      }
+      setPecaParaRemoverConfirm({ index, item });
+      return;
     }
     setPecasUtilizadas(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const handleConfirmRemovePecaEfetivo = () => {
+    if (!pecaParaRemoverConfirm) return;
+    setPecasUtilizadas(prev => prev.filter((_, i) => i !== pecaParaRemoverConfirm.index));
+    setPecaParaRemoverConfirm(null);
   };
 
   // Botão INICIAR O.S: Coloca a O.S em execução imediatamente e grava dataInicioAtendimento
@@ -554,12 +562,17 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
       }
       const pecasBaixadas = pecasUtilizadas.filter(p => p.baixadaNoAlmoxarifado);
       if (pecasBaixadas.length > 0) {
-        if (!window.confirm(`Atenção: Ao cancelar, todas as ${pecasBaixadas.length} peças já baixadas serão automaticamente devolvidas ao estoque do Almoxarifado.\n\nConfirma o cancelamento da O.S #${order.numeroOs}?`)) {
-          return;
-        }
+        setIsConfirmCancelamentoOpen(true);
+        return;
       }
     }
 
+    await executarSalvarAndamento();
+  };
+
+  const executarSalvarAndamento = async () => {
+    if (!order) return;
+    setIsConfirmCancelamentoOpen(false);
     setIsSubmitting(true);
 
     try {
@@ -874,10 +887,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
                   onChange={e => {
                     const checked = e.target.checked;
                     if (!checked && pecasUtilizadas.length > 0) {
-                      if (!window.confirm('Desmarcar esta opção irá desconsiderar as peças desta O.S.\nConfirma?')) {
-                        return;
-                      }
-                      setPecasUtilizadas([]);
+                      notify.warning('Atenção: A lista de peças foi preservada caso queira reativar a opção antes de concluir a O.S.', 'Peças Desativadas');
                     }
                     setPrecisaPecasAlmox(checked);
                   }}
@@ -1673,6 +1683,125 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
               >
                 <CheckCircle2 size={15} />
                 Confirmar e Concluir O.S
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL HOMOLOGADO: REMOÇÃO DE PEÇA BAIXADA COM ESTORNO */}
+      {pecaParaRemoverConfirm && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in"
+          onClick={() => setPecaParaRemoverConfirm(null)}
+        >
+          <div 
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 max-w-md w-full shadow-2xl space-y-4"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-3 rounded-xl bg-amber-100 dark:bg-amber-950/50 text-amber-600">
+                <RotateCcw size={22} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  Estorno de Peça do Almoxarifado
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Devolução automática ao estoque físico
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 space-y-1.5 text-xs">
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Peça:</span>
+                <span className="font-bold text-slate-900 dark:text-white truncate max-w-[240px]">{pecaParaRemoverConfirm.item.descricao}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Quantidade a Estornar:</span>
+                <span className="font-mono font-bold text-amber-600 dark:text-amber-400">+{pecaParaRemoverConfirm.item.quantidade} {pecaParaRemoverConfirm.item.unidade}</span>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              Esta peça já teve sua saída baixada no Almoxarifado. Ao removê-la, o saldo no estoque físico será estornado automaticamente.
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setPecaParaRemoverConfirm(null)}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmRemovePecaEfetivo}
+                className="px-4 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-500 rounded-xl flex items-center gap-1.5 shadow-sm cursor-pointer"
+              >
+                <RotateCcw size={14} /> Confirmar Estorno
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL HOMOLOGADO: CANCELAMENTO DE O.S COM ESTORNO GERAL DE PEÇAS */}
+      {isConfirmCancelamentoOpen && order && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in"
+          onClick={() => setIsConfirmCancelamentoOpen(false)}
+        >
+          <div 
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 max-w-md w-full shadow-2xl space-y-4"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-3 rounded-xl bg-rose-100 dark:bg-rose-950/50 text-rose-600">
+                <AlertTriangle size={22} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  Confirmar Cancelamento da O.S #{order.numeroOs}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Estorno automático de peças no Almoxarifado
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 space-y-1.5 text-xs">
+              <span className="font-bold text-rose-800 dark:text-rose-300 block">
+                Itens a serem devolvidos ao estoque:
+              </span>
+              <ul className="list-disc list-inside text-[11px] text-rose-700 dark:text-rose-300 space-y-0.5">
+                {pecasUtilizadas.filter(p => p.baixadaNoAlmoxarifado).map((p, idx) => (
+                  <li key={idx}>+{p.quantidade} {p.unidade} - {p.descricao}</li>
+                ))}
+              </ul>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              O cancelamento da Ordem de Serviço devolverá todas as peças baixadas de volta ao estoque do Almoxarifado com registro no histórico de movimentações.
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setIsConfirmCancelamentoOpen(false)}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
+              >
+                Voltar
+              </button>
+              <button
+                type="button"
+                onClick={executarSalvarAndamento}
+                disabled={isSubmitting}
+                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50"
+              >
+                <AlertTriangle size={14} /> Confirmar Cancelamento
               </button>
             </div>
           </div>

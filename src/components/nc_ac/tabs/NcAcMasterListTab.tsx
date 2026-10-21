@@ -58,6 +58,20 @@ export const NcAcMasterListTab: React.FC<NcAcMasterListTabProps> = ({
   const [isStageModalOpen, setIsStageModalOpen] = useState<boolean>(false);
   const [targetStage, setTargetStage] = useState<NcAcKanbanStage>('aberto_tratamento');
 
+  // Estado para Modal de Confirmação Homologado
+  const [modalConfirm, setModalConfirm] = useState<{
+    isOpen: boolean;
+    title: string;
+    description: string;
+    confirmText?: string;
+    onConfirm: () => void;
+  }>({
+    isOpen: false,
+    title: '',
+    description: '',
+    onConfirm: () => {}
+  });
+
   // Pagination
   const [currentPage, setCurrentPage] = useState<number>(1);
   const itemsPerPage = 15;
@@ -194,24 +208,38 @@ export const NcAcMasterListTab: React.FC<NcAcMasterListTabProps> = ({
   // Direct individual row delete handler
   const handleSingleRowDelete = (e: React.MouseEvent, r: NcAcRecord) => {
     e.stopPropagation();
-    if (window.confirm(`Deseja realmente excluir definitivamente a ocorrência ${r.numRegistro} (${r.descricaoDesvio || r.atividade}) do banco de dados?`)) {
-      onDeleteRecord(r.id);
-      setSelectedIds(prev => prev.filter(id => id !== r.id));
-    }
+    setModalConfirm({
+      isOpen: true,
+      title: 'Excluir Ocorrência',
+      description: `Deseja realmente excluir definitivamente a ocorrência ${r.numRegistro} (${r.descricaoDesvio || r.atividade}) do banco de dados?`,
+      confirmText: 'Excluir Ocorrência',
+      onConfirm: () => {
+        onDeleteRecord(r.id);
+        setSelectedIds(prev => prev.filter(id => id !== r.id));
+        setModalConfirm(prev => ({ ...prev, isOpen: false }));
+      }
+    });
   };
 
   // Batch delete trigger
   const handleBatchDeleteTrigger = () => {
     if (selectedIds.length === 0) return;
     const count = selectedIds.length;
-    if (window.confirm(`Deseja realmente excluir definitivamente as ${count} ocorrências selecionadas do banco de dados?`)) {
-      if (onBatchDeleteRecords) {
-        onBatchDeleteRecords(selectedIds);
-      } else {
-        selectedIds.forEach(id => onDeleteRecord(id));
+    setModalConfirm({
+      isOpen: true,
+      title: 'Excluir Ocorrências Selecionadas',
+      description: `Deseja realmente excluir definitivamente as ${count} ocorrências selecionadas do banco de dados? Esta ação é irreversível.`,
+      confirmText: `Excluir ${count} Ocorrências`,
+      onConfirm: () => {
+        if (onBatchDeleteRecords) {
+          onBatchDeleteRecords(selectedIds);
+        } else {
+          selectedIds.forEach(id => onDeleteRecord(id));
+        }
+        setSelectedIds([]);
+        setModalConfirm(prev => ({ ...prev, isOpen: false }));
       }
-      setSelectedIds([]);
-    }
+    });
   };
 
   // Batch stage change trigger
@@ -873,6 +901,48 @@ export const NcAcMasterListTab: React.FC<NcAcMasterListTabProps> = ({
               >
                 <Check size={14} />
                 <span>Confirmar e Atualizar ({selectedIds.length})</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Confirmação Homologado com Backdrop Blur */}
+      {modalConfirm.isOpen && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-md w-full overflow-hidden p-6 space-y-4">
+            <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
+              <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/50">
+                <Trash2 size={24} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  {modalConfirm.title}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Gestão da Qualidade e Ocorrências
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
+              {modalConfirm.description}
+            </p>
+
+            <div className="pt-2 flex items-center justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setModalConfirm(prev => ({ ...prev, isOpen: false }))}
+                className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={modalConfirm.onConfirm}
+                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-sm transition-all cursor-pointer"
+              >
+                {modalConfirm.confirmText || 'Confirmar'}
               </button>
             </div>
           </div>
