@@ -902,27 +902,27 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
             </div>
 
             {/* Tabela Padronizada com Grade Completa e Largura Estável */}
-            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
-              <div className="overflow-x-auto max-h-[560px] overflow-y-auto">
-                <table className="w-full text-left border-collapse table-fixed min-w-[980px]">
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden capri-table-container">
+              <div className="overflow-x-auto max-h-[560px] overflow-y-auto capri-table-scroll">
+                <table className="w-full text-center border-collapse table-fixed min-w-[980px]">
                   <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider shadow-xs">
                     <tr className="border-b border-slate-200 dark:border-slate-800 divide-x divide-slate-200 dark:divide-slate-800">
-                      {/* Coluna Colaborador: apenas setas ↑ ↓ */}
+                      {/* Coluna Colaborador */}
                       <th 
-                        className="py-3 px-4 w-[25%] cursor-pointer hover:bg-slate-200/70 dark:hover:bg-slate-800 transition select-none"
+                        className="py-3 px-4 w-[25%] cursor-pointer hover:bg-slate-200/70 dark:hover:bg-slate-800 transition select-none text-center"
                         onClick={toggleSortDirection}
                         title="Alternar ordem alfabética"
                       >
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-center gap-1.5">
                           <span>Colaborador</span>
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-0.5">
                             <ArrowUp size={14} className={sortDirection === 'asc' ? 'text-indigo-600 dark:text-indigo-400 stroke-[3]' : 'text-slate-300 dark:text-slate-600'} />
                             <ArrowDown size={14} className={sortDirection === 'desc' ? 'text-indigo-600 dark:text-indigo-400 stroke-[3]' : 'text-slate-300 dark:text-slate-600'} />
                           </div>
                         </div>
                       </th>
-                      <th className="py-3 px-4 w-[16%]">Cargo / Função</th>
-                      <th className="py-3 px-4 w-[16%]">Setor / Dep.</th>
+                      <th className="py-3 px-4 text-center w-[16%]">Cargo / Função</th>
+                      <th className="py-3 px-4 text-center w-[16%]">Setor / Dep.</th>
                       <th className="py-3 px-3 text-center w-[11%]">Admissão</th>
                       <th className="py-3 px-3 text-center w-[11%]">Demissão</th>
                       <th className="py-3 px-3 text-center w-[13%]">Tempo Empresa</th>
@@ -957,8 +957,8 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                             className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors divide-x divide-slate-200 dark:divide-slate-800"
                           >
                             {/* Colaborador */}
-                            <td className="py-2.5 px-4 font-bold text-slate-900 dark:text-white">
-                              <div className="flex items-center gap-2.5">
+                            <td className="py-2.5 px-4 font-bold text-slate-900 dark:text-white text-center">
+                              <div className="flex items-center justify-center gap-2.5 max-w-full mx-auto">
                                 <div className={`w-7 h-7 rounded-full flex items-center justify-center font-black text-xs shrink-0 ${
                                   isAtivo
                                     ? 'bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300'
@@ -966,17 +966,17 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                                 }`}>
                                   {c.name.charAt(0).toUpperCase()}
                                 </div>
-                                <div className="truncate">
+                                <div className="truncate text-center">
                                   <button
                                     type="button"
                                     onClick={() => setViewingColab(c)}
-                                    className="font-bold text-left hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer truncate block"
+                                    className="font-bold hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer truncate block mx-auto text-center"
                                     title="Visualizar detalhes do colaborador"
                                   >
                                     {c.name}
                                   </button>
                                   {c.matricula && (
-                                    <span className="text-[10px] text-slate-400 font-mono block">
+                                    <span className="text-[10px] text-slate-400 font-mono block text-center">
                                       Matrícula: {c.matricula}
                                     </span>
                                   )}
@@ -985,16 +985,16 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                             </td>
 
                             {/* Cargo / Função */}
-                            <td className="py-2.5 px-4 text-slate-700 dark:text-slate-300 truncate" title={c.role}>
-                              <div className="flex items-center gap-1.5 truncate">
+                            <td className="py-2.5 px-4 text-slate-700 dark:text-slate-300 text-center truncate" title={c.role}>
+                              <div className="flex items-center justify-center gap-1.5 truncate">
                                 <Briefcase size={13} className="text-slate-400 shrink-0" />
                                 <span className="truncate">{c.role}</span>
                               </div>
                             </td>
 
                             {/* Setor */}
-                            <td className="py-2.5 px-4 text-slate-600 dark:text-slate-400 truncate" title={c.department || 'Sem Setor'}>
-                              <div className="flex items-center gap-1.5 truncate">
+                            <td className="py-2.5 px-4 text-slate-600 dark:text-slate-400 text-center truncate" title={c.department || 'Sem Setor'}>
+                              <div className="flex items-center justify-center gap-1.5 truncate">
                                 <Building size={13} className="text-slate-400 shrink-0" />
                                 <span className="truncate">{c.department || 'Sem Setor'}</span>
                               </div>

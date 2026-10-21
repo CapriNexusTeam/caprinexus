@@ -34,9 +34,6 @@ export const InventarioDesativadosTab: React.FC<InventarioDesativadosTabProps> =
 }) => {
   const [activeBlock, setActiveBlock] = useState<'all' | 'tagged' | 'undefined'>('all');
 
-  // Selection state for batch actions
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [isBatchDeleteModalOpen, setIsBatchDeleteModalOpen] = useState(false);
 
   // Deactivated items
   const deactivatedAssets = assets.filter(
@@ -79,50 +76,8 @@ export const InventarioDesativadosTab: React.FC<InventarioDesativadosTabProps> =
     }
   };
 
-  // Selection Handlers
-  const handleToggleSelectRow = (id: string) => {
-    setSelectedIds(prev => 
-      prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]
-    );
-  };
-
-  const currentVisibleAssets = activeBlock === 'all' 
-    ? deactivatedAssets 
-    : activeBlock === 'tagged' 
-    ? taggedBlock 
-    : undefinedBlock;
-
-  const handleToggleSelectAll = () => {
-    if (selectedIds.length === currentVisibleAssets.length && currentVisibleAssets.length > 0) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(currentVisibleAssets.map(a => a.id));
-    }
-  };
-
-  const isAllSelected = currentVisibleAssets.length > 0 && selectedIds.length === currentVisibleAssets.length;
-  const isSomeSelected = selectedIds.length > 0 && selectedIds.length < currentVisibleAssets.length;
-
-  const singleSelectedAsset = selectedIds.length === 1 ? assets.find(a => a.id === selectedIds[0]) : null;
-
-  const handleConfirmBatchDelete = () => {
-    if (onBatchDeleteAssetPermanently) {
-      onBatchDeleteAssetPermanently(selectedIds);
-    } else {
-      selectedIds.forEach(id => onDeleteAssetPermanently(id));
-    }
-    setSelectedIds([]);
-    setIsBatchDeleteModalOpen(false);
-  };
-
-  const handleBatchReactivate = () => {
-    if (onBatchReactivateAssets) {
-      onBatchReactivateAssets(selectedIds);
-    } else {
-      selectedIds.forEach(id => onReactivateAsset(id));
-    }
-    setSelectedIds([]);
-  };
+  // Item selecionado para confirmação de exclusão permanente individual
+  const [assetParaExcluir, setAssetParaExcluir] = useState<AssetRecord | null>(null);
 
   return (
     <div className="space-y-6">
@@ -218,7 +173,7 @@ export const InventarioDesativadosTab: React.FC<InventarioDesativadosTabProps> =
 
       {/* BLOCK 1: TAGGED ASSETS DEACTIVATED */}
       {(activeBlock === 'all' || activeBlock === 'tagged') && (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
           <div className="p-4 bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
             <div>
               <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
@@ -231,78 +186,78 @@ export const InventarioDesativadosTab: React.FC<InventarioDesativadosTabProps> =
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300 border-collapse">
-              <thead className="bg-slate-100/70 dark:bg-slate-800/50 text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 font-semibold uppercase tracking-wider text-[10px]">
-                <tr>
-                  <th className="py-3 px-3 w-12 text-center">
-                    <input 
-                      type="checkbox"
-                      checked={isAllSelected}
-                      ref={el => { if (el) el.indeterminate = isSomeSelected; }}
-                      onChange={handleToggleSelectAll}
-                      disabled={taggedBlock.length === 0}
-                      className="w-4 h-4 rounded border-slate-400 text-amber-500 focus:ring-amber-400 cursor-pointer"
-                      title="Selecionar Todos"
-                    />
-                  </th>
-                  <th className="py-3 px-3">TAG</th>
-                  <th className="py-3 px-3">Descrição do Equipamento</th>
-                  <th className="py-3 px-3">Origem (Sala / Macro)</th>
-                  <th className="py-3 px-3">Data da Baixa</th>
-                  <th className="py-3 px-3">Motivo da Baixa</th>
-                  <th className="py-3 px-3">Destino Físico</th>
+          <div className="capri-table-container capri-table-scroll overflow-x-auto max-h-[520px]">
+            <table className="w-full text-center text-xs text-slate-600 dark:text-slate-300 border-collapse">
+              <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold border-b border-slate-300 dark:border-slate-700 uppercase tracking-wider text-[10px] select-none shadow-xs">
+                <tr className="divide-x divide-slate-200 dark:divide-slate-700/60">
+                  <th className="py-3.5 px-3 text-center">TAG</th>
+                  <th className="py-3.5 px-3 text-center">Descrição do Equipamento</th>
+                  <th className="py-3.5 px-3 text-center">Origem (Sala / Macro)</th>
+                  <th className="py-3.5 px-3 text-center">Data da Baixa</th>
+                  <th className="py-3.5 px-3 text-center">Motivo da Baixa</th>
+                  <th className="py-3.5 px-3 text-center">Destino Físico</th>
+                  <th className="py-3.5 px-3 text-center">Ações</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60 font-medium">
                 {taggedBlock.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-6 text-center text-slate-400">
+                    <td colSpan={7} className="py-8 text-center text-slate-400">
                       Nenhum ativo com TAG baixado no momento.
                     </td>
                   </tr>
                 ) : (
-                  taggedBlock.map(item => {
-                    const isSelected = selectedIds.includes(item.id);
-
-                    return (
-                      <tr 
-                        key={item.id} 
-                        onClick={() => handleToggleSelectRow(item.id)}
-                        className={`cursor-pointer transition-colors select-none ${
-                          isSelected ? 'bg-amber-500/10 dark:bg-amber-950/30' : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
-                        }`}
-                      >
-                        <td className="py-3 px-3 text-center" onClick={e => e.stopPropagation()}>
-                          <input 
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => handleToggleSelectRow(item.id)}
-                            className="w-4 h-4 rounded border-slate-400 text-amber-500 focus:ring-amber-400 cursor-pointer"
-                          />
-                        </td>
-                        <td className="py-3 px-3 font-mono font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                  taggedBlock.map(item => (
+                    <tr 
+                      key={item.id} 
+                      className="divide-x divide-slate-200 dark:divide-slate-800/60 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors select-none"
+                    >
+                      <td className="py-3 px-3 text-center font-mono font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60">
                           {item.tag}
-                        </td>
-                        <td className="py-3 px-3 font-medium text-slate-900 dark:text-white">
-                          <div>{item.description}</div>
-                          <div className="text-[10px] text-slate-400">{item.manufacturer} {item.model}</div>
-                        </td>
-                        <td className="py-3 px-3 text-[11px] whitespace-nowrap">
-                          {item.room} ({getMacroAreaLabel(item.macroArea)})
-                        </td>
-                        <td className="py-3 px-3 whitespace-nowrap text-[11px]">
-                          {item.deactivationDate || '—'}
-                        </td>
-                        <td className="py-3 px-3 max-w-xs text-[11px] text-slate-600 dark:text-slate-300">
-                          {item.deactivationReason || 'Substituição / Fim de vida útil'}
-                        </td>
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          {getDestinationBadge(item.destination)}
-                        </td>
-                      </tr>
-                    );
-                  })
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-center font-medium text-slate-900 dark:text-white">
+                        <div>{item.description}</div>
+                        {(item.manufacturer || item.model) && (
+                          <div className="text-[10px] text-slate-400 mt-0.5">{item.manufacturer} {item.model}</div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 text-center text-[11px] whitespace-nowrap">
+                        {item.room} ({getMacroAreaLabel(item.macroArea)})
+                      </td>
+                      <td className="py-3 px-3 text-center whitespace-nowrap text-[11px]">
+                        {item.deactivationDate || '—'}
+                      </td>
+                      <td className="py-3 px-3 text-center max-w-xs text-[11px] text-slate-600 dark:text-slate-300">
+                        {item.deactivationReason || 'Substituição / Fim de vida útil'}
+                      </td>
+                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                        {getDestinationBadge(item.destination)}
+                      </td>
+                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                        <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onReactivateAsset(item.id)}
+                            className="px-2.5 py-1 rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 font-bold text-[11px] flex items-center gap-1 transition cursor-pointer border border-emerald-500/30"
+                            title="Reativar ativo e retornar para a Central de Ativos"
+                          >
+                            <RotateCcw size={12} />
+                            <span>Reativar</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAssetParaExcluir(item)}
+                            className="p-1 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                            title="Excluir Definitivamente"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
                 )}
               </tbody>
             </table>
@@ -312,7 +267,7 @@ export const InventarioDesativadosTab: React.FC<InventarioDesativadosTabProps> =
 
       {/* BLOCK 2: UNDEFINED / WITHOUT TAG */}
       {(activeBlock === 'all' || activeBlock === 'undefined') && (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
           <div className="p-4 bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
             <div>
               <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
@@ -328,78 +283,76 @@ export const InventarioDesativadosTab: React.FC<InventarioDesativadosTabProps> =
             </span>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300 border-collapse">
-              <thead className="bg-slate-100/70 dark:bg-slate-800/50 text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 font-semibold uppercase tracking-wider text-[10px]">
-                <tr>
-                  <th className="py-3 px-3 w-12 text-center">
-                    <input 
-                      type="checkbox"
-                      checked={isAllSelected}
-                      ref={el => { if (el) el.indeterminate = isSomeSelected; }}
-                      onChange={handleToggleSelectAll}
-                      disabled={undefinedBlock.length === 0}
-                      className="w-4 h-4 rounded border-slate-400 text-indigo-500 focus:ring-indigo-400 cursor-pointer"
-                      title="Selecionar Todos"
-                    />
-                  </th>
-                  <th className="py-3 px-3">Código Provisório</th>
-                  <th className="py-3 px-3">Descrição do Item / Sucata</th>
-                  <th className="py-3 px-3">Fabricante / Detalhe</th>
-                  <th className="py-3 px-3">Data Triagem</th>
-                  <th className="py-3 px-3">Motivo / Situação</th>
-                  <th className="py-3 px-3">Destino Previsto</th>
+          <div className="capri-table-container capri-table-scroll overflow-x-auto max-h-[520px]">
+            <table className="w-full text-center text-xs text-slate-600 dark:text-slate-300 border-collapse">
+              <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold border-b border-slate-300 dark:border-slate-700 uppercase tracking-wider text-[10px] select-none shadow-xs">
+                <tr className="divide-x divide-slate-200 dark:divide-slate-700/60">
+                  <th className="py-3.5 px-3 text-center">Código Provisório</th>
+                  <th className="py-3.5 px-3 text-center">Descrição do Item / Sucata</th>
+                  <th className="py-3.5 px-3 text-center">Fabricante / Detalhe</th>
+                  <th className="py-3.5 px-3 text-center">Data Triagem</th>
+                  <th className="py-3.5 px-3 text-center">Motivo / Situação</th>
+                  <th className="py-3.5 px-3 text-center">Destino Previsto</th>
+                  <th className="py-3.5 px-3 text-center">Ações</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60 font-medium">
                 {undefinedBlock.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-6 text-center text-slate-400">
+                    <td colSpan={7} className="py-8 text-center text-slate-400">
                       Nenhum item pendente de definição neste bloco.
                     </td>
                   </tr>
                 ) : (
-                  undefinedBlock.map(item => {
-                    const isSelected = selectedIds.includes(item.id);
-
-                    return (
-                      <tr 
-                        key={item.id} 
-                        onClick={() => handleToggleSelectRow(item.id)}
-                        className={`cursor-pointer transition-colors select-none ${
-                          isSelected ? 'bg-indigo-500/10 dark:bg-indigo-950/30' : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
-                        }`}
-                      >
-                        <td className="py-3 px-3 text-center" onClick={e => e.stopPropagation()}>
-                          <input 
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => handleToggleSelectRow(item.id)}
-                            className="w-4 h-4 rounded border-slate-400 text-indigo-500 focus:ring-indigo-400 cursor-pointer"
-                          />
-                        </td>
-                        <td className="py-3 px-3 font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                  undefinedBlock.map(item => (
+                    <tr 
+                      key={item.id} 
+                      className="divide-x divide-slate-200 dark:divide-slate-800/60 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors select-none"
+                    >
+                      <td className="py-3 px-3 text-center font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                        <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60">
                           {item.tag}
-                        </td>
-                        <td className="py-3 px-3 font-medium text-slate-900 dark:text-white">
-                          <div>{item.description}</div>
-                          {item.notes && <div className="text-[11px] text-slate-400">{item.notes}</div>}
-                        </td>
-                        <td className="py-3 px-3 text-[11px]">
-                          {item.manufacturer || 'Desconhecido'} {item.model || ''}
-                        </td>
-                        <td className="py-3 px-3 text-[11px] whitespace-nowrap">
-                          {item.deactivationDate || '—'}
-                        </td>
-                        <td className="py-3 px-3 text-[11px] max-w-xs text-slate-600 dark:text-slate-300">
-                          {item.deactivationReason || 'Aguardando laudo técnico / triagem'}
-                        </td>
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          {getDestinationBadge(item.destination)}
-                        </td>
-                      </tr>
-                    );
-                  })
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-center font-medium text-slate-900 dark:text-white">
+                        <div>{item.description}</div>
+                        {item.notes && <div className="text-[11px] text-slate-400 mt-0.5">{item.notes}</div>}
+                      </td>
+                      <td className="py-3 px-3 text-center text-[11px]">
+                        {item.manufacturer || 'Desconhecido'} {item.model || ''}
+                      </td>
+                      <td className="py-3 px-3 text-center text-[11px] whitespace-nowrap">
+                        {item.deactivationDate || '—'}
+                      </td>
+                      <td className="py-3 px-3 text-center text-[11px] max-w-xs text-slate-600 dark:text-slate-300">
+                        {item.deactivationReason || 'Aguardando laudo técnico / triagem'}
+                      </td>
+                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                        {getDestinationBadge(item.destination)}
+                      </td>
+                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                        <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onReactivateAsset(item.id)}
+                            className="px-2.5 py-1 rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 font-bold text-[11px] flex items-center gap-1 transition cursor-pointer border border-emerald-500/30"
+                            title="Reativar e regularizar equipamento"
+                          >
+                            <RotateCcw size={12} />
+                            <span>Reativar</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAssetParaExcluir(item)}
+                            className="p-1 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                            title="Excluir Definitivamente"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
                 )}
               </tbody>
             </table>
@@ -407,97 +360,59 @@ export const InventarioDesativadosTab: React.FC<InventarioDesativadosTabProps> =
         </div>
       )}
 
-      {/* Floating Batch Action Bar */}
-      {selectedIds.length > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-slate-900 text-white px-5 py-3.5 rounded-2xl shadow-2xl border border-slate-700 flex flex-wrap items-center justify-between gap-4 max-w-2xl w-[92%] animate-in slide-in-from-bottom-5 duration-200">
-          <div className="flex items-center gap-3">
-            <span className="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center font-mono font-bold text-xs">
-              {selectedIds.length}
-            </span>
-            <div>
-              <div className="text-xs font-black uppercase tracking-wide">
-                {selectedIds.length} {selectedIds.length === 1 ? 'Item Selecionado' : 'Itens Selecionados'}
-              </div>
-              {singleSelectedAsset && (
-                <div className="text-[11px] text-slate-400 font-mono">
-                  {singleSelectedAsset.tag} • {singleSelectedAsset.description}
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleBatchReactivate}
-              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-md"
-              title="Reativar itens selecionados"
-            >
-              <RotateCcw size={13} />
-              <span>Reativar</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsBatchDeleteModalOpen(true)}
-              className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-md shadow-rose-600/20"
-              title="Excluir definitivamente"
-            >
-              <Trash2 size={13} />
-              <span>Excluir</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSelectedIds([])}
-              className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer ml-1"
-              title="Desmarcar todas"
-            >
-              <span className="text-xs font-bold">✕</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Modal de Confirmação de Exclusão Definitiva em Lote */}
-      {isBatchDeleteModalOpen && (
+      {/* Modal de Confirmação Homologado do Sistema para Exclusão Permanente */}
+      {assetParaExcluir && (
         <div 
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in"
-          onClick={() => setIsBatchDeleteModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in"
+          onClick={() => setAssetParaExcluir(null)}
         >
           <div 
-            className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 max-w-md w-full shadow-2xl space-y-4"
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 max-w-md w-full shadow-2xl space-y-4"
             onClick={e => e.stopPropagation()}
           >
             <div className="flex items-center gap-3">
-              <div className="p-3 rounded-2xl bg-rose-100 dark:bg-rose-950/50 text-rose-600">
+              <div className="p-3 rounded-xl bg-rose-100 dark:bg-rose-950/50 text-rose-600">
                 <Trash2 size={22} />
               </div>
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  Confirmar Exclusão Permanente ({selectedIds.length})
+                  Confirmar Exclusão Permanente
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Os itens selecionados serão removidos permanentemente do banco de dados de desativados.
+                  Descomissionamento e Baixas Patrimoniais
                 </p>
               </div>
             </div>
 
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 space-y-1.5 text-xs">
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">TAG / Código:</span>
+                <span className="font-mono font-bold text-slate-900 dark:text-white">{assetParaExcluir.tag}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Descrição:</span>
+                <span className="font-bold text-slate-900 dark:text-white truncate max-w-[240px]">{assetParaExcluir.description}</span>
+              </div>
+            </div>
+
             <p className="text-xs text-slate-600 dark:text-slate-300">
-              Tem certeza que deseja remover definitivamente os <strong>{selectedIds.length}</strong> itens selecionados?
+              Tem certeza que deseja remover definitivamente este registro? Esta ação é irreversível e excluirá permanentemente o item do cadastro.
             </p>
 
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
               <button
                 type="button"
-                onClick={() => setIsBatchDeleteModalOpen(false)}
+                onClick={() => setAssetParaExcluir(null)}
                 className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="button"
-                onClick={handleConfirmBatchDelete}
+                onClick={() => {
+                  onDeleteAssetPermanently(assetParaExcluir.id);
+                  setAssetParaExcluir(null);
+                }}
                 className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl flex items-center gap-1.5 shadow-sm cursor-pointer"
               >
                 <Trash2 size={14} /> Excluir Permanentemente

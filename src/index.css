@@ -567,5 +567,61 @@ a:focus-visible {
   box-shadow: none !important;
 }
 
+/* ==========================================================================
+   PADRONIZAÇÃO DAS TABELAS DO CAPRI NEXUS (Referência: Cadastro -> Colaboradores)
+   - overscroll-behavior: contain (impede que rolar no início/fim mova a página externa)
+   - Rolagem interna suave, barra discreta que só aparece no hover da tabela
+   ========================================================================== */
+.capri-table-container {
+  overscroll-behavior: contain !important;
+  overscroll-behavior-y: contain !important;
+  overscroll-behavior-x: contain !important;
+}
+
+.capri-table-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 0.25s ease;
+}
+
+.capri-table-scroll:hover {
+  scrollbar-color: rgba(148, 163, 184, 0.5) transparent;
+}
+
+.dark .capri-table-scroll:hover {
+  scrollbar-color: rgba(71, 85, 105, 0.6) transparent;
+}
+
+.capri-table-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.capri-table-scroll::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+
+.capri-table-scroll::-webkit-scrollbar-thumb {
+  background: transparent !important;
+  border-radius: 9999px;
+  transition: background-color 0.25s ease;
+}
+
+.capri-table-scroll:hover::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.5) !important;
+}
+
+.dark .capri-table-scroll:hover::-webkit-scrollbar-thumb {
+  background: rgba(71, 85, 105, 0.6) !important;
+}
+
+.capri-table-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.8) !important;
+}
+
+.dark .capri-table-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.8) !important;
+}
+
 
 

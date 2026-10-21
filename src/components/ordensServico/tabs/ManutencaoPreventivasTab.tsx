@@ -239,16 +239,23 @@ export const ManutencaoPreventivasTab: React.FC<ManutencaoPreventivasTabProps> =
     }
   };
 
+  // Estado para exclusão com modal do sistema
+  const [planoParaExcluir, setPlanoParaExcluir] = useState<PlanoPreventiva | null>(null);
+
   // Exclusão de Plano Preventivo
-  const handleExcluirPlano = async (plano: PlanoPreventiva) => {
-    if (!window.confirm(`Deseja realmente excluir o plano preventivo "${plano.titulo}"?`)) {
-      return;
-    }
+  const handleExcluirPlano = (plano: PlanoPreventiva) => {
+    setPlanoParaExcluir(plano);
+  };
+
+  const handleConfirmarExclusaoPlano = async () => {
+    if (!planoParaExcluir) return;
     try {
-      await manutencaoService.excluirPlanoPreventivo(plano.id);
-      notify.success(`O plano preventivo "${plano.titulo}" foi removido com sucesso.`, 'Plano Excluído');
+      await manutencaoService.excluirPlanoPreventivo(planoParaExcluir.id);
+      notify.success(`O plano preventivo "${planoParaExcluir.titulo}" foi removido com sucesso.`, 'Plano Excluído');
     } catch (err: any) {
       notify.error(err?.message || 'Falha ao remover o plano preventivo.', 'Erro ao Excluir');
+    } finally {
+      setPlanoParaExcluir(null);
     }
   };
 
@@ -558,6 +565,69 @@ export const ManutencaoPreventivasTab: React.FC<ManutencaoPreventivasTabProps> =
           }
         }}
       />
+
+      {/* Modal de Confirmação Homologado para Exclusão de Plano Preventivo */}
+      {planoParaExcluir && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in"
+          onClick={() => setPlanoParaExcluir(null)}
+        >
+          <div 
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 max-w-md w-full shadow-2xl space-y-4"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-3 rounded-xl bg-rose-100 dark:bg-rose-950/50 text-rose-600">
+                <Trash2 size={22} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  Confirmar Exclusão de Plano
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Manutenção Preventiva Periódica
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 space-y-1.5 text-xs">
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Título:</span>
+                <span className="font-bold text-slate-900 dark:text-white truncate max-w-[240px]">{planoParaExcluir.titulo}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Ativo / TAG:</span>
+                <span className="font-mono text-slate-700 dark:text-slate-300">{planoParaExcluir.ativoTag || 'GERAL'} - {planoParaExcluir.ativoDescricao || planoParaExcluir.ativoNome}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Periodicidade:</span>
+                <span className="text-slate-700 dark:text-slate-300">{planoParaExcluir.periodicidade || planoParaExcluir.periodicidadeLabel}</span>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Tem certeza que deseja excluir esta rotina preventiva agendada? Esta ação não afetará Ordens de Serviço já abertas e concluídas.
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setPlanoParaExcluir(null)}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmarExclusaoPlano}
+                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl flex items-center gap-1.5 shadow-sm cursor-pointer"
+              >
+                <Trash2 size={14} /> Excluir Rotina
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

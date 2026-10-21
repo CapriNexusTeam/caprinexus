@@ -140,6 +140,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
   const [searchPecaQuery, setSearchPecaQuery] = useState('');
   const [qtdPecaInput, setQtdPecaInput] = useState<string>(''); // Começa vazio conforme áudio!
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isModalConclusaoOpen, setIsModalConclusaoOpen] = useState(false);
 
   // Nome formatado do técnico logado
   const loggedUserName = useMemo(() => {
@@ -591,7 +592,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
     }
   };
 
-  const handleConcluirOrdem = async () => {
+  const handleConcluirOrdem = () => {
     if (!order) return;
 
     if (!acoesRealizadas.trim()) {
@@ -601,10 +602,12 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
     }
     setErroAcoes(false);
 
-    if (!window.confirm(`Confirma o encerramento da O.S #${order.numeroOs}?\nAs peças aplicadas serão baixadas automaticamente do Almoxarifado.`)) {
-      return;
-    }
+    setIsModalConclusaoOpen(true);
+  };
 
+  const handleEfetivarConclusao = async () => {
+    if (!order) return;
+    setIsModalConclusaoOpen(false);
     setIsSubmitting(true);
 
     try {
@@ -1583,6 +1586,95 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
               </button>
             </div>
 
+          </div>
+        </div>
+      )}
+
+      {/* MODAL HOMOLOGADO DE CONFIRMAÇÃO DE ENCERRAMENTO DA O.S */}
+      {isModalConclusaoOpen && order && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-lg w-full overflow-hidden p-6 space-y-5">
+            <div className="flex items-center gap-3">
+              <div className="p-3 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                <CheckCircle2 size={24} />
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+                  Confirmar Encerramento da O.S #{order.numeroOs}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Encerramento técnico com baixa e atualização patrimonial
+                </p>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 space-y-2 text-xs">
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Ativo / Equipamento:</span>
+                <span className="font-mono font-bold text-slate-900 dark:text-white">{(order as any).tag ? `${(order as any).tag} - ` : ''}{order.equipamento}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Técnico Responsável:</span>
+                <span className="font-bold text-slate-900 dark:text-white">{loggedUserName}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Causa Raiz:</span>
+                <span className="text-slate-700 dark:text-slate-300">{causaRaiz}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Downtime / Parada:</span>
+                <span className="text-slate-700 dark:text-slate-300 font-mono">{tempoParadaHoras} horas</span>
+              </div>
+            </div>
+
+            {/* Resumo das Peças aplicadas */}
+            {precisaPecasAlmox && pecasUtilizadas.length > 0 ? (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300">
+                  <span className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
+                    <Package size={14} /> Peças a Baixar do Almoxarifado:
+                  </span>
+                  <span className="font-mono">R$ {custoPecasTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                </div>
+                <div className="max-h-32 overflow-y-auto space-y-1 p-2 rounded-xl bg-slate-100/70 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/50 text-[11px]">
+                  {pecasUtilizadas.map((p, i) => (
+                    <div key={i} className="flex justify-between items-center text-slate-600 dark:text-slate-300">
+                      <span className="truncate max-w-[260px] font-medium">{p.descricao}</span>
+                      <span className="font-mono shrink-0 ml-2">{p.quantidade} {p.unidade}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-700 dark:text-blue-300 text-xs">
+                Nenhuma peça do Almoxarifado será baixada nesta Ordem de Serviço.
+              </div>
+            )}
+
+            <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-800 text-xs">
+              <span className="font-bold text-slate-700 dark:text-slate-300">Custo Total Consolidado:</span>
+              <span className="text-base font-black font-mono text-emerald-600 dark:text-emerald-400">
+                R$ {custoGeralTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsModalConclusaoOpen(false)}
+                className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              >
+                Voltar e Revisar
+              </button>
+              <button
+                type="button"
+                onClick={handleEfetivarConclusao}
+                className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition shadow-sm cursor-pointer flex items-center gap-1.5"
+              >
+                <CheckCircle2 size={15} />
+                Confirmar e Concluir O.S
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -938,37 +938,27 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
           {/* MODO DESKTOP (>= md): CONFORME viewMode SELECIONADO                       */}
           {/* ========================================================================= */}
           
-          {/* 1. MODO TABELA OFICIAL (Bordas 100% quadradas rounded-none e zebrado TALOS) */}
+          {/* 1. MODO TABELA OFICIAL (Referência Cadastro -> Colaboradores com borda completa, divisórias e centralização) */}
           {viewMode === 'TABELA' && (
-            <div className="hidden md:block rounded-none border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md shadow-xs overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs border-collapse select-none">
-                  <thead className="text-[10px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider bg-slate-200/70 dark:bg-slate-800/90 border-b border-slate-200 dark:border-slate-700">
-                    <tr>
-                      <th className="py-3 px-3 w-12 text-center">
-                        <input 
-                          type="checkbox"
-                          checked={isAllSelected}
-                          ref={el => { if (el) el.indeterminate = isSomeSelected; }}
-                          onChange={handleToggleSelectAll}
-                          disabled={itensFiltrados.length === 0}
-                          className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-rose-600 focus:ring-rose-500 cursor-pointer"
-                          title="Selecionar Todas as Peças"
-                        />
-                      </th>
-                      <th className="py-3 px-4 text-left font-bold w-28">Código</th>
-                      <th className="py-3 px-4 text-left font-bold">Descrição da Peça</th>
-                      <th className="py-3 px-3 text-left font-bold">Categoria</th>
-                      <th className="py-3 px-3 text-left font-bold">Localização</th>
-                      <th className="py-3 px-3 text-center font-bold">Saldo Físico</th>
-                      <th className="py-3 px-3 text-center font-bold">Mín / Máx</th>
-                      <th className="py-3 px-3 text-right font-bold">Valor Unitário</th>
-                      <th className="py-3 px-3 text-right font-bold">Valor Total</th>
-                      <th className="py-3 px-3 text-center font-bold">Status</th>
+            <div className="hidden md:block rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden capri-table-container">
+              <div className="overflow-x-auto max-h-[580px] overflow-y-auto capri-table-scroll">
+                <table className="w-full text-xs text-center border-collapse select-none min-w-[1100px]">
+                  <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider shadow-xs">
+                    <tr className="border-b border-slate-200 dark:border-slate-800 divide-x divide-slate-200 dark:divide-slate-800">
+                      <th className="py-3 px-3 text-center font-bold w-28">Código</th>
+                      <th className="py-3 px-4 text-center font-bold">Descrição da Peça</th>
+                      <th className="py-3 px-3 text-center font-bold w-36">Categoria</th>
+                      <th className="py-3 px-3 text-center font-bold w-36">Localização</th>
+                      <th className="py-3 px-3 text-center font-bold w-28">Saldo Físico</th>
+                      <th className="py-3 px-3 text-center font-bold w-24">Mín / Máx</th>
+                      <th className="py-3 px-3 text-center font-bold w-28">Valor Unitário</th>
+                      <th className="py-3 px-3 text-center font-bold w-28">Valor Total</th>
+                      <th className="py-3 px-3 text-center font-bold w-28">Status</th>
+                      <th className="py-3 px-3 text-center font-bold w-36">Ações</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-                    {itensFiltrados.map((item, idx) => {
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+                    {itensFiltrados.map((item) => {
                       const qtd = item.quantidade ?? item.estoqueAtual ?? 0;
                       const min = item.estoqueMinimo || 0;
                       const max = item.estoqueMaximo || 0;
@@ -979,83 +969,67 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                       const isZerado = qtd <= 0;
                       const isRepor = !isZerado && qtd <= min;
                       const isBaixo = !isZerado && !isRepor && qtd <= min * 1.25;
-                      const isSelected = selectedIds.includes(item.id);
 
                       const reserva = reservasMap.get(item.id) || reservasMap.get(item.codigo);
                       const qtdReservada = reserva?.totalReservado || 0;
-                      const qtdDisponivel = Math.max(0, qtd - qtdReservada);
                       const analise = analisesMap.get(item.id);
 
                       return (
                         <tr 
                           key={item.id} 
-                          onClick={() => handleToggleSelect(item.id)}
-                          className={`transition-colors group cursor-pointer border-b border-slate-200/70 dark:border-slate-800 ${
-                            isSelected 
-                              ? 'bg-rose-100/75 dark:bg-rose-950/60 ring-1 ring-rose-500/40' 
-                              : idx % 2 === 0 
-                              ? 'bg-[#F8FAFC] dark:bg-slate-900/95 hover:bg-rose-50/60 dark:hover:bg-slate-800/80' 
-                              : 'bg-[#EEF2F6] dark:bg-slate-800/50 hover:bg-rose-50/60 dark:hover:bg-slate-800/80'
-                          }`}
+                          onClick={() => onOpenFichaItem(item)}
+                          className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors divide-x divide-slate-200 dark:divide-slate-800 cursor-pointer"
                         >
-                          {/* Caixa de Seleção */}
-                          <td className="py-2.5 px-3 text-center" onClick={e => e.stopPropagation()}>
-                            <input 
-                              type="checkbox"
-                              checked={isSelected}
-                              onChange={() => handleToggleSelect(item.id)}
-                              className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-rose-600 focus:ring-rose-500 cursor-pointer"
-                            />
-                          </td>
-
                           {/* Código da Peça */}
-                          <td className="py-2.5 px-4 text-left">
+                          <td className="py-2.5 px-3 text-center">
                             <span className="font-mono text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded border border-rose-200/50 dark:border-rose-900/40 inline-block">
                               {item.codigo}
                             </span>
                           </td>
 
                           {/* Descrição da Peça */}
-                          <td className="py-2.5 px-4 text-left">
-                            <div className="flex items-center justify-start gap-2 flex-wrap">
-                              <span className="font-bold text-slate-900 dark:text-white group-hover:text-rose-600 dark:group-hover:text-rose-400 text-left transition-colors truncate max-w-[320px]">
-                                {item.descricao}
-                              </span>
-                              {analise && analise.classificacaoConsumo === 'CONSUMO_MUITO_ALTO' && (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 flex items-center gap-0.5">
-                                  <Flame size={10} />
-                                  Muito Alto
+                          <td className="py-2.5 px-4 text-center">
+                            <div className="flex flex-col items-center justify-center gap-1">
+                              <div className="flex items-center justify-center gap-2 flex-wrap">
+                                <span className="font-bold text-slate-900 dark:text-white group-hover:text-rose-600 dark:group-hover:text-rose-400 transition-colors truncate max-w-[320px]">
+                                  {item.descricao}
                                 </span>
-                              )}
-                              {analise && analise.classificacaoConsumo === 'ALTO_CONSUMO' && (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 flex items-center gap-0.5">
-                                  <Zap size={10} />
-                                  Alto Giro
-                                </span>
+                                {analise && analise.classificacaoConsumo === 'CONSUMO_MUITO_ALTO' && (
+                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 flex items-center gap-0.5">
+                                    <Flame size={10} />
+                                    Muito Alto
+                                  </span>
+                                )}
+                                {analise && analise.classificacaoConsumo === 'ALTO_CONSUMO' && (
+                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 flex items-center gap-0.5">
+                                    <Zap size={10} />
+                                    Alto Giro
+                                  </span>
+                                )}
+                              </div>
+                              {item.caNumero && (
+                                <div className="text-[10px] text-slate-400 flex items-center justify-center gap-1.5">
+                                  <span>CA: <strong className="text-slate-600 dark:text-slate-300">{item.caNumero}</strong></span>
+                                  {item.caValidade && <span>• Val: {item.caValidade}</span>}
+                                </div>
                               )}
                             </div>
-                            {item.caNumero && (
-                              <div className="text-[10px] text-slate-400 mt-0.5 flex items-center justify-start gap-1.5">
-                                <span>CA: <strong className="text-slate-600 dark:text-slate-300">{item.caNumero}</strong></span>
-                                {item.caValidade && <span>• Val: {item.caValidade}</span>}
-                              </div>
-                            )}
                           </td>
 
                           {/* Categoria */}
-                          <td className="py-2.5 px-3 text-left">
+                          <td className="py-2.5 px-3 text-center">
                             <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                               {item.categoria || 'Geral'}
                             </span>
                           </td>
 
                           {/* Localização */}
-                          <td className="py-2.5 px-3 text-left text-slate-600 dark:text-slate-400">
+                          <td className="py-2.5 px-3 text-center text-slate-600 dark:text-slate-400">
                             {item.localizacao ? (
-                              <span className="inline-flex items-center gap-1 text-xs">
+                              <div className="flex items-center justify-center gap-1 text-xs">
                                 <MapPin size={13} className="text-rose-500 shrink-0" />
                                 <span className="font-medium text-slate-700 dark:text-slate-300">{item.localizacao}</span>
-                              </span>
+                              </div>
                             ) : (
                               <span className="text-slate-400 italic">Padrão</span>
                             )}
@@ -1064,7 +1038,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                           {/* Saldo Físico */}
                           <td className="py-2.5 px-3 text-center">
                             <div className="flex flex-col items-center justify-center">
-                              <div className="flex items-center gap-1">
+                              <div className="flex items-center justify-center gap-1">
                                 <span className={`font-black text-sm ${
                                   isZerado ? 'text-rose-600 dark:text-rose-400' :
                                   isRepor ? 'text-amber-600 dark:text-amber-400' :
@@ -1094,20 +1068,20 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                           </td>
 
                           {/* Valor Unitário */}
-                          <td className="py-2.5 px-3 text-right">
+                          <td className="py-2.5 px-3 text-center">
                             <span className="font-bold text-slate-800 dark:text-slate-200">
                               R$ {unitCost.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </span>
                           </td>
 
                           {/* Valor Total */}
-                          <td className="py-2.5 px-3 text-right font-black text-slate-900 dark:text-white">
+                          <td className="py-2.5 px-3 text-center font-black text-slate-900 dark:text-white">
                             R$ {valorTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </td>
 
                           {/* Status */}
                           <td className="py-2.5 px-3 text-center">
-                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                            <span className={`inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                               isZerado ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' :
                               isRepor ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400' :
                               isBaixo ? 'bg-yellow-500/10 text-yellow-700 dark:text-yellow-400' :
@@ -1116,6 +1090,61 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                               {isZerado ? <XCircle size={10} /> : isRepor ? <AlertTriangle size={10} /> : isBaixo ? <AlertTriangle size={10} /> : <CheckCircle2 size={10} />}
                               <span>{isZerado ? 'Zerado' : isRepor ? 'Repor' : isBaixo ? 'Baixo' : 'Conforme'}</span>
                             </span>
+                          </td>
+
+                          {/* Ações Individuais */}
+                          <td className="py-2.5 px-3 text-center" onClick={e => e.stopPropagation()}>
+                            <div className="flex items-center justify-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => onOpenMovimento('ENTRADA', item)}
+                                className="p-1 rounded-md text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition cursor-pointer"
+                                title="Lançar Entrada"
+                              >
+                                <ArrowUpRight size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onOpenMovimento('SAIDA', item)}
+                                disabled={qtd <= 0}
+                                className="p-1 rounded-md text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-30 transition cursor-pointer"
+                                title="Lançar Baixa / Saída"
+                              >
+                                <ArrowDownRight size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onOpenFichaItem(item)}
+                                className="p-1 rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition cursor-pointer"
+                                title="Ficha Técnica 360º"
+                              >
+                                <Eye size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEtiquetaIndividual(item)}
+                                className="p-1 rounded-md text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition cursor-pointer"
+                                title="Etiqueta com QR Code"
+                              >
+                                <QrCode size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onOpenEditarItem(item)}
+                                className="p-1 rounded-md text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition cursor-pointer"
+                                title="Editar Cadastro"
+                              >
+                                <Edit3 size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setItemParaExcluir(item)}
+                                className="p-1 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition cursor-pointer"
+                                title="Excluir Peça"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1265,93 +1294,83 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                     </div>
 
                     {/* Tabela dos Itens da Localização */}
-                    <table className="w-full text-xs border-collapse">
-                      <thead className="text-[10px] font-bold text-slate-500 uppercase tracking-wider bg-slate-100/60 dark:bg-slate-800/40 border-b border-slate-200/60 dark:border-slate-800">
-                        <tr>
-                          <th className="py-2 px-3 w-10 text-center">
-                            <input 
-                              type="checkbox"
-                              checked={itensLoc.length > 0 && itensLoc.every(i => selectedIds.includes(i.id))}
-                              onChange={() => {
-                                const allLocSelected = itensLoc.every(i => selectedIds.includes(i.id));
-                                if (allLocSelected) {
-                                  const locIds = new Set(itensLoc.map(i => i.id));
-                                  setSelectedIds(prev => prev.filter(id => !locIds.has(id)));
-                                } else {
-                                  const locIds = itensLoc.map(i => i.id);
-                                  setSelectedIds(prev => Array.from(new Set([...prev, ...locIds])));
-                                }
-                              }}
-                              className="w-3.5 h-3.5 rounded border-slate-300 dark:border-slate-600 text-rose-600 focus:ring-rose-500 cursor-pointer"
-                              title="Selecionar todos desta localização"
-                            />
-                          </th>
-                          <th className="py-2 px-4 text-left font-bold w-28">Código</th>
-                          <th className="py-2 px-4 text-left font-bold">Descrição da Peça</th>
-                          <th className="py-2 px-3 text-left font-bold">Categoria</th>
-                          <th className="py-2 px-3 text-center font-bold">Saldo Físico</th>
-                          <th className="py-2 px-3 text-right font-bold">Valor Unitário</th>
-                          <th className="py-2 px-3 text-right font-bold">Valor Total</th>
-                          <th className="py-2 px-3 text-center font-bold">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800">
-                        {itensLoc.map((item, iIdx) => {
-                          const qtd = item.quantidade ?? item.estoqueAtual ?? 0;
-                          const min = item.estoqueMinimo || 0;
-                          const unitCost = Number(item.custoUnitario || item.custoMedio || item.precoMedio || 0);
-                          const isZerado = qtd <= 0;
-                          const isRepor = !isZerado && qtd <= min;
-                          const isBaixo = !isZerado && !isRepor && qtd <= min * 1.25;
-                          const isSelected = selectedIds.includes(item.id);
+                    <div className="overflow-x-auto capri-table-scroll">
+                      <table className="w-full text-xs text-center border-collapse select-none min-w-[900px]">
+                        <thead className="text-[10px] font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider bg-slate-100/90 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
+                          <tr className="divide-x divide-slate-200 dark:divide-slate-800">
+                            <th className="py-2.5 px-3 text-center font-bold w-28">Código</th>
+                            <th className="py-2.5 px-4 text-center font-bold">Descrição da Peça</th>
+                            <th className="py-2.5 px-3 text-center font-bold w-36">Categoria</th>
+                            <th className="py-2.5 px-3 text-center font-bold w-28">Saldo Físico</th>
+                            <th className="py-2.5 px-3 text-center font-bold w-28">Valor Unitário</th>
+                            <th className="py-2.5 px-3 text-center font-bold w-28">Valor Total</th>
+                            <th className="py-2.5 px-3 text-center font-bold w-28">Status</th>
+                            <th className="py-2.5 px-3 text-center font-bold w-24">Ações</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+                          {itensLoc.map((item) => {
+                            const qtd = item.quantidade ?? item.estoqueAtual ?? 0;
+                            const min = item.estoqueMinimo || 0;
+                            const unitCost = Number(item.custoUnitario || item.custoMedio || item.precoMedio || 0);
+                            const isZerado = qtd <= 0;
+                            const isRepor = !isZerado && qtd <= min;
+                            const isBaixo = !isZerado && !isRepor && qtd <= min * 1.25;
 
-                          return (
-                            <tr 
-                              key={item.id} 
-                              onClick={() => handleToggleSelect(item.id)}
-                              className={`transition-colors cursor-pointer ${
-                                isSelected
-                                  ? 'bg-rose-100/75 dark:bg-rose-950/60 ring-1 ring-rose-500/40'
-                                  : iIdx % 2 === 0
-                                  ? 'bg-white dark:bg-slate-900/60'
-                                  : 'bg-slate-50/70 dark:bg-slate-850/40'
-                              } hover:bg-rose-50/50 dark:hover:bg-slate-800/80`}
-                            >
-                              <td className="py-2 px-3 text-center" onClick={e => e.stopPropagation()}>
-                                <input 
-                                  type="checkbox"
-                                  checked={isSelected}
-                                  onChange={() => handleToggleSelect(item.id)}
-                                  className="w-3.5 h-3.5 rounded border-slate-300 dark:border-slate-600 text-rose-600 focus:ring-rose-500 cursor-pointer"
-                                />
-                              </td>
-                              <td className="py-2 px-4 text-left">
-                                <span className="font-mono text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded border border-rose-200/50 dark:border-rose-900/40 inline-block">
-                                  {item.codigo}
-                                </span>
-                              </td>
-                              <td className="py-2 px-4 text-left">
-                                <span className="font-bold text-slate-900 dark:text-white group-hover:text-rose-600 dark:group-hover:text-rose-400">{item.descricao}</span>
-                              </td>
-                              <td className="py-2 px-3 text-left text-slate-600 dark:text-slate-400">{item.categoria}</td>
-                              <td className="py-2 px-3 text-center font-bold text-slate-900 dark:text-white">{qtd} {item.unidade}</td>
-                              <td className="py-2 px-3 text-right text-slate-700 dark:text-slate-300">R$ {unitCost.toFixed(2)}</td>
-                              <td className="py-2 px-3 text-right font-bold text-slate-900 dark:text-white">R$ {(qtd * unitCost).toFixed(2)}</td>
-                              <td className="py-2 px-3 text-center">
-                                <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
-                                  isZerado ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300' :
-                                  isRepor ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' :
-                                  isBaixo ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-950 dark:text-yellow-300' :
-                                  'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-                                }`}>
-                                  {isZerado ? 'Zerado' : isRepor ? 'Repor' : isBaixo ? 'Baixo' : 'Normal'}
-                                </span>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                            return (
+                              <tr 
+                                key={item.id} 
+                                onClick={() => onOpenFichaItem(item)}
+                                className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors divide-x divide-slate-200 dark:divide-slate-800 cursor-pointer"
+                              >
+                                <td className="py-2 px-3 text-center">
+                                  <span className="font-mono text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded border border-rose-200/50 dark:border-rose-900/40 inline-block">
+                                    {item.codigo}
+                                  </span>
+                                </td>
+                                <td className="py-2 px-4 text-center">
+                                  <span className="font-bold text-slate-900 dark:text-white group-hover:text-rose-600 dark:group-hover:text-rose-400 truncate max-w-[280px] inline-block">{item.descricao}</span>
+                                </td>
+                                <td className="py-2 px-3 text-center text-slate-600 dark:text-slate-400">{item.categoria || 'Geral'}</td>
+                                <td className="py-2 px-3 text-center font-bold text-slate-900 dark:text-white">{qtd} {item.unidade}</td>
+                                <td className="py-2 px-3 text-center text-slate-700 dark:text-slate-300">R$ {unitCost.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                <td className="py-2 px-3 text-center font-bold text-slate-900 dark:text-white">R$ {(qtd * unitCost).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                <td className="py-2 px-3 text-center">
+                                  <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
+                                    isZerado ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300' :
+                                    isRepor ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' :
+                                    isBaixo ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-950 dark:text-yellow-300' :
+                                    'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                                  }`}>
+                                    {isZerado ? 'Zerado' : isRepor ? 'Repor' : isBaixo ? 'Baixo' : 'Normal'}
+                                  </span>
+                                </td>
+                                <td className="py-2 px-3 text-center" onClick={e => e.stopPropagation()}>
+                                  <div className="flex items-center justify-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenFichaItem(item)}
+                                      className="p-1 rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition cursor-pointer"
+                                      title="Ficha Técnica 360º"
+                                    >
+                                      <Eye size={14} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenEditarItem(item)}
+                                      className="p-1 rounded-md text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition cursor-pointer"
+                                      title="Editar Cadastro"
+                                    >
+                                      <Edit3 size={14} />
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 );
               })}

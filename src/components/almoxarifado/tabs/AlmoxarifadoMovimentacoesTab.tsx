@@ -662,84 +662,59 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
           </div>
 
           {/* ========================================================================= */}
-          {/* 2. MODO DESKTOP: TABELA TÉCNICA QUADRADA E AUDITÁVEL (>= md)              */}
+          {/* 2. MODO DESKTOP: TABELA TÉCNICA PADRONIZADA (Referência Cadastro)        */}
           {/* ========================================================================= */}
-          <div className="hidden md:block rounded-none border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md shadow-xs overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs border-collapse select-none">
-                <thead className="text-[10px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider bg-slate-200/70 dark:bg-slate-800/90 border-b border-slate-200 dark:border-slate-700">
-                  <tr>
-                    <th className="py-3 px-3 w-12 text-center">
-                      <input 
-                        type="checkbox"
-                        checked={isAllSelected}
-                        ref={el => { if (el) el.indeterminate = isSomeSelected; }}
-                        onChange={handleToggleSelectAll}
-                        disabled={movimentacoesFiltradas.length === 0}
-                        className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-rose-600 focus:ring-rose-500 cursor-pointer"
-                        title="Selecionar Todos os Lançamentos"
-                      />
-                    </th>
-                    <th className="py-3 px-4 text-left font-bold w-28 whitespace-nowrap">Código</th>
-                    <th className="py-3 px-4 text-left font-bold whitespace-nowrap">Descrição da Peça</th>
-                    <th className="py-3 px-3 text-center font-bold whitespace-nowrap">Data / Hora</th>
-                    <th className="py-3 px-3 text-center font-bold whitespace-nowrap">Tipo</th>
-                    <th className="py-3 px-3 text-center font-bold whitespace-nowrap">Qtd</th>
-                    <th className="py-3 px-3 text-center font-bold whitespace-nowrap">Saldo Resultante</th>
-                    <th className="py-3 px-3 text-right font-bold whitespace-nowrap">Valor Total</th>
-                    <th className="py-3 px-3 text-center font-bold whitespace-nowrap">Vínculo O.S / Doc</th>
-                    <th className="py-3 px-4 text-left font-bold whitespace-nowrap">Responsável / Motivo</th>
+          <div className="hidden md:block rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden capri-table-container">
+            <div className="overflow-x-auto max-h-[580px] overflow-y-auto capri-table-scroll">
+              <table className="w-full text-xs text-center border-collapse select-none min-w-[1100px]">
+                <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider shadow-xs">
+                  <tr className="border-b border-slate-200 dark:border-slate-800 divide-x divide-slate-200 dark:divide-slate-800">
+                    <th className="py-3 px-3 text-center font-bold w-28 whitespace-nowrap">Código</th>
+                    <th className="py-3 px-4 text-center font-bold whitespace-nowrap">Descrição da Peça</th>
+                    <th className="py-3 px-3 text-center font-bold whitespace-nowrap w-36">Data / Hora</th>
+                    <th className="py-3 px-3 text-center font-bold whitespace-nowrap w-24">Tipo</th>
+                    <th className="py-3 px-3 text-center font-bold whitespace-nowrap w-24">Qtd</th>
+                    <th className="py-3 px-3 text-center font-bold whitespace-nowrap w-36">Saldo Resultante</th>
+                    <th className="py-3 px-3 text-center font-bold whitespace-nowrap w-28">Valor Total</th>
+                    <th className="py-3 px-3 text-center font-bold whitespace-nowrap w-32">Vínculo O.S / Doc</th>
+                    <th className="py-3 px-4 text-center font-bold whitespace-nowrap">Responsável / Motivo</th>
+                    <th className="py-3 px-3 text-center font-bold whitespace-nowrap w-24">Ações</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
-                  {movimentacoesFiltradas.map((m, idx) => {
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+                  {movimentacoesFiltradas.map((m) => {
                     const item = itensMap.get(m.itemId);
                     const isEntrada = m.tipo === 'ENTRADA';
                     const isSaida = m.tipo === 'SAIDA';
-                    const isSelected = selectedIds.includes(m.id);
 
                     return (
                       <tr 
                         key={m.id} 
-                        onClick={() => handleToggleSelect(m.id)}
-                        className={`transition-colors group cursor-pointer border-b border-slate-200/70 dark:border-slate-800 ${
-                          isSelected 
-                            ? 'bg-rose-100/80 dark:bg-rose-950/60 ring-1 ring-rose-500/40' 
-                            : idx % 2 === 0 
-                            ? 'bg-[#F8FAFC] dark:bg-slate-900/95 hover:bg-rose-50/60 dark:hover:bg-slate-800/80' 
-                            : 'bg-[#EEF2F6] dark:bg-slate-800/50 hover:bg-rose-50/60 dark:hover:bg-slate-800/80'
-                        }`}
+                        className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors divide-x divide-slate-200 dark:divide-slate-800"
                       >
-                        {/* Caixa de Seleção */}
-                        <td className="py-2.5 px-3 text-center" onClick={e => e.stopPropagation()}>
-                          <input 
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => handleToggleSelect(m.id)}
-                            className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-rose-600 focus:ring-rose-500 cursor-pointer"
-                          />
-                        </td>
-
                         {/* Código da Peça */}
-                        <td className="py-2.5 px-4 text-left whitespace-nowrap">
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
                           <span className="font-mono text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded border border-rose-200/50 dark:border-rose-900/40 inline-block">
                             {m.codigoItem || m.codigo}
                           </span>
                         </td>
 
                         {/* Descrição da Peça */}
-                        <td className="py-2.5 px-4 text-left whitespace-nowrap">
-                          <span 
-                            className="font-bold text-slate-900 dark:text-white group-hover:text-rose-600 dark:group-hover:text-rose-400 truncate max-w-[280px] inline-block align-middle"
-                          >
-                            {m.descricaoItem || m.descricao}
-                          </span>
-                          {m.fornecedor && (
-                            <span className="text-[10px] text-slate-400 ml-2 inline-flex items-center gap-1 align-middle">
-                              <Building2 size={10} />
-                              <span>{m.fornecedor}</span>
+                        <td className="py-2.5 px-4 text-center whitespace-nowrap">
+                          <div className="flex flex-col items-center justify-center">
+                            <span 
+                              onClick={() => item && onOpenFichaItem(item)}
+                              className={`font-bold text-slate-900 dark:text-white transition-colors truncate max-w-[280px] inline-block ${item ? 'cursor-pointer hover:text-rose-600' : ''}`}
+                            >
+                              {m.descricaoItem || m.descricao}
                             </span>
-                          )}
+                            {m.fornecedor && (
+                              <span className="text-[10px] text-slate-400 mt-0.5 inline-flex items-center justify-center gap-1">
+                                <Building2 size={10} />
+                                <span>{m.fornecedor}</span>
+                              </span>
+                            )}
+                          </div>
                         </td>
 
                         {/* Data / Hora */}
@@ -780,7 +755,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
                         </td>
 
                         {/* Preço e Valor Total */}
-                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
                           <div className="font-bold text-slate-900 dark:text-white">
                             R$ {(m.valorTotal || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                           </div>
@@ -794,25 +769,51 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
                         {/* Vínculo O.S */}
                         <td className="py-2.5 px-3 text-center whitespace-nowrap">
                           {m.numeroOs ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-bold text-xs">
+                            <span className="inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-bold text-xs">
                               <Wrench size={11} />
                               <span>OS #{m.numeroOs}</span>
                             </span>
                           ) : (
-                            <span className="text-slate-400">-</span>
+                            <span className="text-slate-400">—</span>
                           )}
                         </td>
 
                         {/* Responsável e Motivo */}
-                        <td className="py-2.5 px-4 text-left whitespace-nowrap">
-                          <div className="text-slate-800 dark:text-slate-200 font-medium">
-                            {m.usuarioNome || m.usuario || m.responsavel || 'Operador'}
-                          </div>
-                          {(m.motivo || m.observacao || m.observacoes) && (
-                            <div className="text-[10px] text-slate-400 truncate max-w-[200px]" title={m.motivo || m.observacao || m.observacoes}>
-                              {m.motivo || m.observacao || m.observacoes}
+                        <td className="py-2.5 px-4 text-center whitespace-nowrap">
+                          <div className="flex flex-col items-center justify-center">
+                            <div className="text-slate-800 dark:text-slate-200 font-medium">
+                              {m.usuarioNome || m.usuario || m.responsavel || 'Operador'}
                             </div>
-                          )}
+                            {(m.motivo || m.observacao || m.observacoes) && (
+                              <div className="text-[10px] text-slate-400 truncate max-w-[200px]" title={m.motivo || m.observacao || m.observacoes}>
+                                {m.motivo || m.observacao || m.observacoes}
+                              </div>
+                            )}
+                          </div>
+                        </td>
+
+                        {/* Ações */}
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                          <div className="flex items-center justify-center gap-1">
+                            {item && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenFichaItem(item)}
+                                className="p-1 rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition cursor-pointer"
+                                title="Ficha Técnica 360º"
+                              >
+                                <Eye size={15} />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setMovimentacaoParaExcluir(m)}
+                              className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                              title="Estornar / Excluir Lançamento"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );

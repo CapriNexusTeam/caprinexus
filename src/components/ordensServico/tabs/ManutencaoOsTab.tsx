@@ -544,223 +544,219 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
         </div>
       )}
 
-      {/* Exibição dos Registros */}
-      {filteredOrders.length > 0 ? (
-        viewMode === 'table' ? (
-          /* MODO TABELA OFICIAL (Bordas 100% quadradas rounded-none e listras zebradas) */
-          <div className="overflow-x-auto rounded-none border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md shadow-xs">
-            <table className="w-full min-w-[1700px] table-fixed text-left text-xs border-collapse select-none">
-              <colgroup>
-                <col className="w-[45px]" />   {/* 1. Checkbox */}
-                <col className="w-[80px]" />   {/* 2. O.S # */}
-                <col className="w-[110px]" />  {/* 3. Data Abertura */}
-                <col className="w-[140px]" />  {/* 4. Solicitante */}
-                <col className="w-[150px]" />  {/* 5. Departamento / Setor */}
-                <col className="w-[220px]" />  {/* 6. Equipamento */}
-                <col className="w-[125px]" />  {/* 7. Tipo Manutenção */}
-                <col className="w-[230px]" />  {/* 8. Descrição da Ocorrência */}
-                <col className="w-[130px]" />  {/* 9. Status */}
-                <col className="w-[220px]" />  {/* 10. Ações Realizadas */}
-                <col className="w-[105px]" />  {/* 11. Custo */}
-                <col className="w-[120px]" />  {/* 12. Data Fechamento */}
-                <col className="w-[140px]" />  {/* 13. Fechado por */}
-              </colgroup>
-              <thead className="bg-slate-200/70 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 font-bold uppercase tracking-wider text-[10px]">
-                <tr>
-                  {/* 1. Checkbox */}
-                  <th className="p-3 text-center">
-                    <input
-                      type="checkbox"
-                      checked={selectedOrderIds.size === filteredOrders.length && filteredOrders.length > 0}
-                      onChange={handleToggleSelectAll}
-                      className="rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500 cursor-pointer w-4 h-4"
-                      title={selectedOrderIds.size === filteredOrders.length ? "Desmarcar todos" : "Selecionar todos"}
-                    />
-                  </th>
+      {viewMode === 'table' ? (
+        /* MODO TABELA OFICIAL (Referência Cadastro -> Colaboradores com borda completa, divisórias e centralização) */
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden capri-table-container">
+            <div className="overflow-x-auto max-h-[580px] overflow-y-auto capri-table-scroll">
+              <table className="w-full min-w-[1600px] table-fixed text-center text-xs border-collapse select-none">
+                <colgroup>
+                  <col className="w-[85px]" />   {/* 1. O.S # */}
+                  <col className="w-[110px]" />  {/* 2. Data Abertura */}
+                  <col className="w-[140px]" />  {/* 3. Solicitante */}
+                  <col className="w-[150px]" />  {/* 4. Departamento / Setor */}
+                  <col className="w-[220px]" />  {/* 5. Equipamento */}
+                  <col className="w-[125px]" />  {/* 6. Tipo Manutenção */}
+                  <col className="w-[230px]" />  {/* 7. Descrição da Ocorrência */}
+                  <col className="w-[130px]" />  {/* 8. Status */}
+                  <col className="w-[220px]" />  {/* 9. Ações Realizadas */}
+                  <col className="w-[110px]" />  {/* 10. Custo */}
+                  <col className="w-[120px]" />  {/* 11. Data Fechamento */}
+                  <col className="w-[140px]" />  {/* 12. Fechado por */}
+                  <col className="w-[100px]" />  {/* 13. Ações */}
+                </colgroup>
+                <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider shadow-xs">
+                  <tr className="border-b border-slate-200 dark:border-slate-800 divide-x divide-slate-200 dark:divide-slate-800">
+                    {/* 1. O.S # */}
+                    <th className="py-3 px-2 text-center whitespace-nowrap cursor-pointer select-none hover:text-blue-600 transition" onClick={() => handleToggleSort('numeroOs')}>
+                      <div className="flex items-center justify-center gap-1">
+                        <span>O.S #</span>
+                        {sortField === 'numeroOs' ? (
+                          sortDirection === 'asc' ? <ArrowUp size={11} className="text-blue-600" /> : <ArrowDown size={11} className="text-blue-600" />
+                        ) : (
+                          <ArrowUpDown size={11} className="opacity-40" />
+                        )}
+                      </div>
+                    </th>
 
-                  {/* 2. O.S # */}
-                  <th className="py-2.5 px-2 text-center whitespace-nowrap cursor-pointer select-none hover:text-blue-600 transition" onClick={() => handleToggleSort('numeroOs')}>
-                    <div className="flex items-center justify-center gap-1">
-                      <span>O.S #</span>
-                      {sortField === 'numeroOs' ? (
-                        sortDirection === 'asc' ? <ArrowUp size={11} className="text-blue-600" /> : <ArrowDown size={11} className="text-blue-600" />
-                      ) : (
-                        <ArrowUpDown size={11} className="opacity-40" />
-                      )}
-                    </div>
-                  </th>
+                    {/* 2. Data Abertura */}
+                    <th className="py-3 px-3 text-center whitespace-nowrap cursor-pointer select-none hover:text-blue-600 transition" onClick={() => handleToggleSort('dataAbertura')}>
+                      <div className="flex items-center justify-center gap-1">
+                        <span>Data Abertura</span>
+                        {sortField === 'dataAbertura' ? (
+                          sortDirection === 'asc' ? <ArrowUp size={12} className="text-blue-600" /> : <ArrowDown size={12} className="text-blue-600" />
+                        ) : (
+                          <ArrowUpDown size={12} className="opacity-40" />
+                        )}
+                      </div>
+                    </th>
 
-                  {/* 3. Data Abertura */}
-                  <th className="p-3 text-center whitespace-nowrap cursor-pointer select-none hover:text-blue-600 transition" onClick={() => handleToggleSort('dataAbertura')}>
-                    <div className="flex items-center justify-center gap-1">
-                      <span>Data Abertura</span>
-                      {sortField === 'dataAbertura' ? (
-                        sortDirection === 'asc' ? <ArrowUp size={12} className="text-blue-600" /> : <ArrowDown size={12} className="text-blue-600" />
-                      ) : (
-                        <ArrowUpDown size={12} className="opacity-40" />
-                      )}
-                    </div>
-                  </th>
+                    {/* 3. Solicitante */}
+                    <th className="py-3 px-3 text-center whitespace-nowrap">Solicitante</th>
 
-                  {/* 4. Solicitante */}
-                  <th className="p-3 text-left whitespace-nowrap">Solicitante</th>
+                    {/* 4. Departamento / Setor */}
+                    <th className="py-3 px-3 text-center whitespace-nowrap">Departamento / Setor</th>
 
-                  {/* 5. Departamento / Setor */}
-                  <th className="p-3 text-left whitespace-nowrap">Departamento / Setor</th>
+                    {/* 5. Equipamento */}
+                    <th className="py-3 px-3 text-center">Equipamento</th>
 
-                  {/* 6. Equipamento */}
-                  <th className="p-3 text-left">Equipamento</th>
+                    {/* 6. Tipo de Manutenção */}
+                    <th className="py-3 px-3 text-center whitespace-nowrap">Tipo Manutenção</th>
 
-                  {/* 7. Tipo de Manutenção */}
-                  <th className="p-3 text-center whitespace-nowrap">Tipo Manutenção</th>
+                    {/* 7. Descrição da Ocorrência */}
+                    <th className="py-3 px-3 text-center">Descrição da Ocorrência</th>
 
-                  {/* 8. Descrição da Ocorrência */}
-                  <th className="p-3 text-left">Descrição da Ocorrência</th>
+                    {/* 8. Status */}
+                    <th className="py-3 px-3 text-center whitespace-nowrap">Status</th>
 
-                  {/* 9. Status */}
-                  <th className="p-3 text-center whitespace-nowrap">Status</th>
+                    {/* 9. Ações Realizadas */}
+                    <th className="py-3 px-3 text-center">Ações Realizadas</th>
 
-                  {/* 10. Ações Realizadas */}
-                  <th className="p-3 text-left">Ações Realizadas</th>
+                    {/* 10. Custo */}
+                    <th className="py-3 px-3 text-center whitespace-nowrap">Custo</th>
 
-                  {/* 11. Custo */}
-                  <th className="p-3 text-right whitespace-nowrap">Custo</th>
+                    {/* 11. Data Fechamento */}
+                    <th className="py-3 px-3 text-center whitespace-nowrap">Data Fechamento</th>
 
-                  {/* 12. Data Fechamento */}
-                  <th className="p-3 text-center whitespace-nowrap">Data Fechamento</th>
+                    {/* 12. Fechado por */}
+                    <th className="py-3 px-3 text-center whitespace-nowrap">Fechado por</th>
 
-                  {/* 13. Fechado por */}
-                  <th className="p-3 text-left whitespace-nowrap">Fechado por</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-                {filteredOrders.map((order, idx) => {
-                  const st = (order.status || '').toUpperCase();
-                  const isClosed = st === 'CONCLUIDA' || st === 'CONCLUÍDO' || (order.status as any) === 'Concluído';
-                  const isCancelled = st === 'CANCELADA' || st === 'CANCELADO' || (order.status as any) === 'Cancelado';
-                  const isExecution = st === 'EM_EXECUCAO' || (order.status as any) === 'Em Execução' || order.status === 'ATRIBUIDA';
-                  const isWaitingParts = st === 'AGUARDANDO_MATERIAL' || (order.status as any) === 'Aguardando Peça' || (order.status as any) === 'Aguardando Peças';
-                  const isSelected = selectedRowIndex === idx;
-                  const isChecked = selectedOrderIds.has(order.id || order.numeroOs);
-                  const isEven = idx % 2 === 0;
+                    {/* 13. Ações */}
+                    <th className="py-3 px-3 text-center whitespace-nowrap">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+                  {filteredOrders.map((order, idx) => {
+                    const st = (order.status || '').toUpperCase();
+                    const isClosed = st === 'CONCLUIDA' || st === 'CONCLUÍDO' || (order.status as any) === 'Concluído';
+                    const isCancelled = st === 'CANCELADA' || st === 'CANCELADO' || (order.status as any) === 'Cancelado';
+                    const isExecution = st === 'EM_EXECUCAO' || (order.status as any) === 'Em Execução' || order.status === 'ATRIBUIDA';
+                    const isWaitingParts = st === 'AGUARDANDO_MATERIAL' || (order.status as any) === 'Aguardando Peça' || (order.status as any) === 'Aguardando Peças';
+                    const isSelected = selectedRowIndex === idx;
 
-                  return (
-                    <tr 
-                      key={order.id || order.numeroOs}
-                      onClick={() => setSelectedRowIndex(idx)}
-                      onDoubleClick={() => onSelectOrderParaAtendimento(order)}
-                      title="Dê duplo clique para abrir o atendimento técnico desta O.S"
-                      className={`transition group cursor-pointer select-none border-b border-slate-200/70 dark:border-slate-800 ${
-                        isChecked 
-                          ? 'bg-blue-100/75 dark:bg-blue-950/60' 
-                          : isSelected 
-                          ? 'bg-blue-50/80 dark:bg-blue-900/35 ring-1 ring-blue-500/40' 
-                          : isEven 
-                          ? 'bg-[#F8FAFC] dark:bg-slate-900/95 hover:bg-blue-50/70 dark:hover:bg-slate-800/80' 
-                          : 'bg-[#EEF2F6] dark:bg-slate-800/50 hover:bg-blue-50/70 dark:hover:bg-slate-800/80'
-                      }`}
-                    >
-                      {/* 1. Checkbox individual */}
-                      <td className="p-3 text-center" onClick={(e) => e.stopPropagation()}>
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => handleToggleSelectOrder(order.id || order.numeroOs)}
-                          className="rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500 cursor-pointer w-4 h-4"
-                        />
-                      </td>
+                    return (
+                      <tr 
+                        key={order.id || order.numeroOs} 
+                        onClick={() => setSelectedRowIndex(idx)}
+                        onDoubleClick={() => onSelectOrderParaAtendimento(order)}
+                        title="Dê duplo clique para abrir o atendimento técnico desta O.S"
+                        className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors divide-x divide-slate-200 dark:divide-slate-800 cursor-pointer ${
+                          isSelected ? 'bg-blue-50/80 dark:bg-blue-900/35' : ''
+                        }`}
+                      >
+                        {/* 1. O.S # */}
+                        <td className="py-2.5 px-2 text-center font-mono font-black text-blue-600 dark:text-blue-400 whitespace-nowrap text-[11px]">
+                          {order.numeroOSFormatado || manutencaoService.formatarNumeroOs(order.numeroOs)}
+                        </td>
 
-                      {/* 2. O.S # */}
-                      <td className="py-2 px-2 text-center font-mono font-black text-blue-600 dark:text-blue-400 whitespace-nowrap text-[11px]">
-                        {order.numeroOSFormatado || manutencaoService.formatarNumeroOs(order.numeroOs)}
-                      </td>
+                        {/* 2. Data Abertura */}
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap text-slate-600 dark:text-slate-400 font-medium">
+                          {formatarDataBr(order.dataAbertura)}
+                        </td>
 
-                      {/* 3. Data Abertura */}
-                      <td className="p-3 text-center whitespace-nowrap text-slate-600 dark:text-slate-400 font-medium">
-                        {formatarDataBr(order.dataAbertura)}
-                      </td>
+                        {/* 3. Solicitante */}
+                        <td className="py-2.5 px-3 text-center text-slate-700 dark:text-slate-300 truncate" title={order.solicitante}>
+                          {order.solicitante || '—'}
+                        </td>
 
-                      {/* 4. Solicitante */}
-                      <td className="p-3 text-left text-slate-700 dark:text-slate-300 truncate" title={order.solicitante}>
-                        {order.solicitante || '—'}
-                      </td>
+                        {/* 4. Departamento / Setor */}
+                        <td className="py-2.5 px-3 text-center text-slate-700 dark:text-slate-300 truncate" title={limparNomeSetor(order.departamento || order.setor)}>
+                          {limparNomeSetor(order.departamento || order.setor)}
+                        </td>
 
-                      {/* 5. Departamento / Setor */}
-                      <td className="p-3 text-left text-slate-700 dark:text-slate-300 truncate" title={limparNomeSetor(order.departamento || order.setor)}>
-                        {limparNomeSetor(order.departamento || order.setor)}
-                      </td>
+                        {/* 5. Equipamento */}
+                        <td className="py-2.5 px-3 text-center font-medium">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenAtivoPorTag && onOpenAtivoPorTag(order.ativoTag || order.equipamentoTag || order.equipamento || '');
+                            }}
+                            className="text-center font-bold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:underline cursor-pointer leading-snug line-clamp-2 transition-colors block mx-auto"
+                            title="Clique para abrir a Ficha Técnica 360º deste Ativo"
+                          >
+                            {limparNomeEquipamento(order.equipamento)}
+                          </button>
+                        </td>
 
-                      {/* 6. Equipamento */}
-                      <td className="p-3 text-left font-medium">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onOpenAtivoPorTag && onOpenAtivoPorTag(order.ativoTag || order.equipamentoTag || order.equipamento || '');
-                          }}
-                          className="text-left font-bold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:underline cursor-pointer leading-snug line-clamp-2 transition-colors block"
-                          title="Clique para abrir a Ficha Técnica 360º e Histórico de Manutenções deste Ativo"
-                        >
-                          {limparNomeEquipamento(order.equipamento)}
-                        </button>
-                      </td>
+                        {/* 6. Tipo de Manutenção */}
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                          <span className="inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700">
+                            {order.tipoManutencao || 'Corretiva'}
+                          </span>
+                        </td>
 
-                      {/* 7. Tipo de Manutenção */}
-                      <td className="p-3 text-center whitespace-nowrap">
-                        <span className="inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700">
-                          {order.tipoManutencao || 'Corretiva'}
-                        </span>
-                      </td>
+                        {/* 7. Descrição da Ocorrência */}
+                        <td className="py-2.5 px-3 text-center text-slate-600 dark:text-slate-400">
+                          <p className="line-clamp-2 leading-snug text-[11px] text-center" title={order.descricaoOcorrencia || order.descricao || '—'}>
+                            {order.descricaoOcorrencia || order.descricao || '—'}
+                          </p>
+                        </td>
 
-                      {/* 8. Descrição da Ocorrência */}
-                      <td className="p-3 text-left text-slate-600 dark:text-slate-400">
-                        <p className="line-clamp-2 leading-snug text-[11px]" title={order.descricaoOcorrencia || order.descricao || '—'}>
-                          {order.descricaoOcorrencia || order.descricao || '—'}
-                        </p>
-                      </td>
+                        {/* 8. Status */}
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                          <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] inline-flex items-center justify-center gap-1 border ${
+                            isClosed ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800' :
+                            isCancelled ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700' :
+                            isExecution ? 'bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800' :
+                            isWaitingParts ? 'bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800' :
+                            'bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                          }`}>
+                            {isClosed ? <CheckCircle2 size={11} /> : isCancelled ? <AlertCircle size={11} /> : <Clock size={11} />}
+                            {isWaitingParts ? 'Aguardando Peça' : order.status}
+                          </span>
+                        </td>
 
-                      {/* 9. Status */}
-                      <td className="p-3 text-center whitespace-nowrap">
-                        <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] inline-flex items-center gap-1 border ${
-                          isClosed ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800' :
-                          isCancelled ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700' :
-                          isExecution ? 'bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800' :
-                          isWaitingParts ? 'bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800' :
-                          'bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
-                        }`}>
-                          {isClosed ? <CheckCircle2 size={11} /> : isCancelled ? <AlertCircle size={11} /> : <Clock size={11} />}
-                          {isWaitingParts ? 'Aguardando Peça' : order.status}
-                        </span>
-                      </td>
+                        {/* 9. Ações Realizadas */}
+                        <td className="py-2.5 px-3 text-center text-slate-600 dark:text-slate-400">
+                          <p className="line-clamp-2 leading-snug text-[11px] text-center" title={order.acoesRealizadas || order.solucaoAplicada || '—'}>
+                            {order.acoesRealizadas || order.solucaoAplicada || '—'}
+                          </p>
+                        </td>
 
-                      {/* 10. Ações Realizadas */}
-                      <td className="p-3 text-left text-slate-600 dark:text-slate-400">
-                        <p className="line-clamp-2 leading-snug text-[11px]" title={order.acoesRealizadas || order.solucaoAplicada || '—'}>
-                          {order.acoesRealizadas || order.solucaoAplicada || '—'}
-                        </p>
-                      </td>
+                        {/* 10. Custo Total */}
+                        <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                          {Number(order.custo || 0) > 0 
+                            ? `R$ ${Number(order.custo).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` 
+                            : '—'}
+                        </td>
 
-                      {/* 11. Custo Total */}
-                      <td className="p-3 text-right font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                        {Number(order.custo || 0) > 0 
-                          ? `R$ ${Number(order.custo).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` 
-                          : '—'}
-                      </td>
+                        {/* 11. Data Fechamento */}
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap text-slate-500 font-medium">
+                          {formatarDataBr(order.dataFechamento)}
+                        </td>
 
-                      {/* 12. Data Fechamento */}
-                      <td className="p-3 text-center whitespace-nowrap text-slate-500 font-medium">
-                        {formatarDataBr(order.dataFechamento)}
-                      </td>
+                        {/* 12. Fechado por */}
+                        <td className="py-2.5 px-3 text-center text-slate-600 dark:text-slate-400 truncate" title={(order as any).fechadoPor || order.tecnicoResponsavel || order.responsavel || '—'}>
+                          {(order as any).fechadoPor || order.tecnicoResponsavel || order.responsavel || '—'}
+                        </td>
 
-                      {/* 13. Fechado por */}
-                      <td className="p-3 text-left text-slate-600 dark:text-slate-400 truncate" title={(order as any).fechadoPor || order.tecnicoResponsavel || order.responsavel || '—'}>
-                        {(order as any).fechadoPor || order.tecnicoResponsavel || order.responsavel || '—'}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        {/* 13. Ações */}
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => onSelectOrderParaAtendimento(order)}
+                              className="p-1.5 rounded-md text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition cursor-pointer"
+                              title="Atender / Abrir O.S"
+                            >
+                              <Wrench size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setOrderParaExcluir(order)}
+                              className="p-1.5 rounded-md text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                              title="Excluir O.S"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         ) : (
           /* MODO CARDS TOUCH (Mobile & Tablet na fábrica) */
@@ -844,18 +840,7 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
               );
             })}
           </div>
-        )
-      ) : (
-        <div className="p-12 text-center bg-[#F8FAFC] dark:bg-slate-900/60 rounded-md border border-dashed border-slate-200 dark:border-slate-800 space-y-3">
-          <Wrench size={36} className="mx-auto text-slate-400" />
-          <h3 className="text-sm font-bold text-slate-700 dark:text-slate-300">
-            Nenhuma Ordem de Serviço encontrada com os filtros atuais.
-          </h3>
-          <p className="text-xs text-slate-500 max-w-sm mx-auto">
-            Tente ajustar os termos de pesquisa ou abra uma nova O.S no botão acima.
-          </p>
-        </div>
-      )}
+        )}
 
       {/* Modal Seguro de Confirmação de Exclusão de O.S com Estorno */}
       {orderParaExcluir && (

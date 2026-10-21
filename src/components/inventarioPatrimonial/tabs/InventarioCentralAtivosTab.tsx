@@ -125,6 +125,49 @@ export const InventarioCentralAtivosTab: React.FC<InventarioCentralAtivosTabProp
     return map;
   }, [ordensServico]);
 
+  // Estado do Modal de Inativação / Baixa / Exclusão de Ativo
+  const [assetParaInativar, setAssetParaInativar] = useState<AssetRecord | null>(null);
+  const [motivoBaixa, setMotivoBaixa] = useState('');
+  const [isSubmittingBaixa, setIsSubmittingBaixa] = useState(false);
+
+  // Verifica se o ativo selecionado possui vínculo com O.S ativas ou histórico de O.S
+  const osVinculadasAoAtivo = useMemo(() => {
+    if (!assetParaInativar) return [];
+    const t = assetParaInativar.tag.toLowerCase().trim();
+    const id = assetParaInativar.id ? assetParaInativar.id.toLowerCase().trim() : '';
+    const sn = assetParaInativar.serialNumber ? assetParaInativar.serialNumber.toLowerCase().trim() : '';
+    return (ordensServico || []).filter(os => {
+      const matchTag = os.ativoTag && os.ativoTag.toLowerCase().trim() === t;
+      const matchId = os.ativoId && os.ativoId.toLowerCase().trim() === id;
+      const matchEquip = os.equipamentoTag && os.equipamentoTag.toLowerCase().trim() === t;
+      const matchSn = sn && os.equipamento && os.equipamento.toLowerCase().includes(sn);
+      return matchTag || matchId || matchEquip || matchSn;
+    });
+  }, [assetParaInativar, ordensServico]);
+
+  const temOsEmAndamento = useMemo(() => {
+    return osVinculadasAoAtivo.some(os => {
+      const s = (os.status || '').toUpperCase();
+      return s !== 'CONCLUIDA' && s !== 'CONCLUÍDO' && s !== 'CANCELADA' && s !== 'CANCELADO';
+    });
+  }, [osVinculadasAoAtivo]);
+
+  const handleConfirmarInativacao = async () => {
+    if (!assetParaInativar || !onDeleteAsset) return;
+    if (temOsEmAndamento) {
+      alert('Não é possível desativar um equipamento com Ordens de Serviço abertas ou em andamento. Conclua ou cancele as O.S pendentes primeiro.');
+      return;
+    }
+    setIsSubmittingBaixa(true);
+    try {
+      await onDeleteAsset(assetParaInativar.tag);
+      setAssetParaInativar(null);
+      setMotivoBaixa('');
+    } finally {
+      setIsSubmittingBaixa(false);
+    }
+  };
+
   // Lista dinâmica de marcas existentes nos ativos
   const existingBrands = useMemo(() => {
     const brands = new Set<string>();
@@ -924,19 +967,19 @@ export const InventarioCentralAtivosTab: React.FC<InventarioCentralAtivosTabProp
             </span>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50/80 dark:bg-slate-800/90 text-slate-500 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800 uppercase text-[10px] tracking-wider">
-                <tr>
-                  <th className="p-3.5">Código / TAG</th>
-                  <th className="p-3.5">Denominação do Ativo</th>
-                  <th className="p-3.5">Categoria</th>
-                  <th className="p-3.5">Marca / Modelo</th>
-                  <th className="p-3.5">Local / Setor</th>
-                  <th className="p-3.5">Custodiante</th>
-                  <th className="p-3.5">Status</th>
-                  <th className="p-3.5">Última Manutenção</th>
-                  <th className="p-3.5 text-right">Ações</th>
+          <div className="capri-table-container capri-table-scroll overflow-x-auto max-h-[640px]">
+            <table className="w-full text-center text-xs border-collapse">
+              <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold border-b border-slate-300 dark:border-slate-700 uppercase text-[10px] tracking-wider shadow-sm select-none">
+                <tr className="divide-x divide-slate-200 dark:divide-slate-700/60">
+                  <th className="p-3.5 text-center">Código / TAG</th>
+                  <th className="p-3.5 text-center">Denominação do Ativo</th>
+                  <th className="p-3.5 text-center">Categoria</th>
+                  <th className="p-3.5 text-center">Marca / Modelo</th>
+                  <th className="p-3.5 text-center">Local / Setor</th>
+                  <th className="p-3.5 text-center">Custodiante</th>
+                  <th className="p-3.5 text-center">Status</th>
+                  <th className="p-3.5 text-center">Última Manutenção</th>
+                  <th className="p-3.5 text-center">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60 font-medium">
@@ -950,11 +993,11 @@ export const InventarioCentralAtivosTab: React.FC<InventarioCentralAtivosTabProp
                     <tr
                       key={asset.id || asset.tag}
                       onClick={() => onSelectAsset(asset)}
-                      className="hover:bg-amber-500/5 dark:hover:bg-amber-500/5 transition-colors cursor-pointer group"
+                      className="divide-x divide-slate-200 dark:divide-slate-800/60 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group"
                     >
                       {/* Código TAG */}
-                      <td className="p-3.5">
-                        <div className="flex items-center gap-1.5">
+                      <td className="p-3.5 text-center">
+                        <div className="flex items-center justify-center gap-1.5">
                           <span className="font-mono font-black text-xs px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 group-hover:border-amber-500/50 group-hover:text-amber-500 transition">
                             {asset.tag}
                           </span>
@@ -971,25 +1014,25 @@ export const InventarioCentralAtivosTab: React.FC<InventarioCentralAtivosTabProp
                       </td>
 
                       {/* Denominação */}
-                      <td className="p-3.5">
+                      <td className="p-3.5 text-center">
                         <div className="font-bold text-slate-900 dark:text-white group-hover:text-amber-500 transition leading-snug">
                           {asset.description}
                         </div>
                         {asset.serialNumber && (
-                          <div className="text-[10px] font-mono text-slate-400">
+                          <div className="text-[10px] font-mono text-slate-400 mt-0.5">
                             S/N: {asset.serialNumber}
                           </div>
                         )}
                       </td>
 
-                      {/* Categoria & Elétrica */}
-                      <td className="p-3.5">
-                        <div className="space-y-1">
+                      {/* Categoria e Elétrica */}
+                      <td className="p-3.5 text-center">
+                        <div className="flex flex-col items-center justify-center gap-1">
                           <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 inline-block">
                             {CATEGORY_LABELS[asset.category] || asset.category}
                           </span>
                           {(asset.voltage || asset.power) && (
-                            <div className="text-[10px] font-bold text-amber-600 dark:text-amber-400 flex items-center gap-0.5">
+                            <div className="text-[10px] font-bold text-amber-600 dark:text-amber-400 flex items-center justify-center gap-0.5">
                               <Zap size={10} />
                               <span>{[asset.voltage && asset.voltage !== 'N/A' ? asset.voltage : null, asset.power].filter(Boolean).join(' • ')}</span>
                             </div>
@@ -997,123 +1040,123 @@ export const InventarioCentralAtivosTab: React.FC<InventarioCentralAtivosTabProp
                         </div>
                       </td>
 
-                    {/* Marca / Modelo */}
-                    <td className="p-3.5 text-slate-700 dark:text-slate-300">
-                      {asset.manufacturer ? (
-                        <>
-                          <strong className="text-slate-900 dark:text-white">{asset.manufacturer}</strong>
-                          {asset.model && <span className="text-slate-400 block text-[11px]">{asset.model}</span>}
-                        </>
-                      ) : (
-                        <span className="text-slate-400">—</span>
-                      )}
-                    </td>
+                      {/* Marca / Modelo */}
+                      <td className="p-3.5 text-center text-slate-700 dark:text-slate-300">
+                        {asset.manufacturer ? (
+                          <div className="flex flex-col items-center justify-center">
+                            <strong className="text-slate-900 dark:text-white">{asset.manufacturer}</strong>
+                            {asset.model && <span className="text-slate-400 block text-[11px]">{asset.model}</span>}
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
 
-                    {/* Localização / Setor */}
-                    <td className="p-3.5">
-                      <div className="font-semibold text-slate-900 dark:text-white truncate max-w-[180px]">
-                        {asset.room}
-                      </div>
-                      <div className="text-[10px] text-slate-400 truncate max-w-[180px]">
-                        {getMacroAreaLabel(asset.macroArea)}
-                      </div>
-                    </td>
+                      {/* Localização / Setor */}
+                      <td className="p-3.5 text-center">
+                        <div className="flex flex-col items-center justify-center">
+                          <div className="font-semibold text-slate-900 dark:text-white truncate max-w-[180px]">
+                            {asset.room}
+                          </div>
+                          <div className="text-[10px] text-slate-400 truncate max-w-[180px]">
+                            {getMacroAreaLabel(asset.macroArea)}
+                          </div>
+                        </div>
+                      </td>
 
-                    {/* Responsável / Custodiante */}
-                    <td className="p-3.5 text-slate-700 dark:text-slate-300">
-                      <div className="truncate max-w-[130px]">
-                        {asset.responsavel || '—'}
-                      </div>
-                    </td>
+                      {/* Responsável / Custodiante */}
+                      <td className="p-3.5 text-center text-slate-700 dark:text-slate-300">
+                        <div className="truncate max-w-[140px] mx-auto">
+                          {asset.responsavel || '—'}
+                        </div>
+                      </td>
 
-                    {/* Status */}
-                    <td className="p-3.5">
-                      {renderStatusBadge(asset)}
-                    </td>
+                      {/* Status */}
+                      <td className="p-3.5 text-center">
+                        <div className="flex items-center justify-center">
+                          {renderStatusBadge(asset)}
+                        </div>
+                      </td>
 
-                    {/* Última Manutenção */}
-                    <td className="p-3.5 text-slate-600 dark:text-slate-400 text-[11px]">
-                      <div>{asset.lastMaintenanceDate || 'Sem registro'}</div>
-                      {(asset.custoTotalManutencaoAcumulado || 0) > 0 && (
-                        <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold block">
-                          R$ {(asset.custoTotalManutencaoAcumulado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                        </span>
-                      )}
-                    </td>
+                      {/* Última Manutenção */}
+                      <td className="p-3.5 text-center text-slate-600 dark:text-slate-400 text-[11px]">
+                        <div>{asset.lastMaintenanceDate || 'Sem registro'}</div>
+                        {(asset.custoTotalManutencaoAcumulado || 0) > 0 && (
+                          <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold block mt-0.5">
+                            R$ {(asset.custoTotalManutencaoAcumulado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </span>
+                        )}
+                      </td>
 
-                    {/* Ações Rápidas */}
-                    <td className="p-3.5 text-right" onClick={e => e.stopPropagation()}>
-                      <div className="flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onSelectAsset(asset)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-amber-500 hover:bg-amber-500/10 transition cursor-pointer"
-                          title="Ver Cockpit 360º"
-                        >
-                          <Eye size={15} />
-                        </button>
-
-                        {onOpenNovaOs && (
+                      {/* Ações Rápidas */}
+                      <td className="p-3.5 text-center" onClick={e => e.stopPropagation()}>
+                        <div className="flex items-center justify-center gap-1">
                           <button
                             type="button"
-                            onClick={() => onOpenNovaOs(asset.tag)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-500 hover:bg-emerald-500/10 transition cursor-pointer"
-                            title="Abrir Nova Ordem de Serviço"
+                            onClick={() => onSelectAsset(asset)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-amber-500 hover:bg-amber-500/10 transition cursor-pointer"
+                            title="Ver Cockpit 360º"
                           >
-                            <Wrench size={15} />
+                            <Eye size={15} />
                           </button>
-                        )}
 
-                        <button
-                          type="button"
-                          onClick={e => handleOpenQr(e, asset)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-                          title="Plaqueta de Identificação & QR Code"
-                        >
-                          <QrCode size={15} />
-                        </button>
+                          {onOpenNovaOs && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenNovaOs(asset.tag)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-500 hover:bg-emerald-500/10 transition cursor-pointer"
+                              title="Abrir Nova Ordem de Serviço"
+                            >
+                              <Wrench size={15} />
+                            </button>
+                          )}
 
-                        {onOpenTransferir && (
                           <button
                             type="button"
-                            onClick={() => onOpenTransferir(asset)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-purple-500 hover:bg-purple-500/10 transition cursor-pointer"
-                            title="Transferir Setor ou Responsável"
+                            onClick={e => handleOpenQr(e, asset)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                            title="Plaqueta de Identificação & QR Code"
                           >
-                            <Truck size={15} />
+                            <QrCode size={15} />
                           </button>
-                        )}
 
-                        {onEditAsset && (
-                          <button
-                            type="button"
-                            onClick={() => onEditAsset(asset)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-blue-500 hover:bg-blue-500/10 transition cursor-pointer"
-                            title="Editar Cadastro"
-                          >
-                            <Edit3 size={15} />
-                          </button>
-                        )}
+                          {onOpenTransferir && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenTransferir(asset)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-purple-500 hover:bg-purple-500/10 transition cursor-pointer"
+                              title="Transferir Setor ou Responsável"
+                            >
+                              <Truck size={15} />
+                            </button>
+                          )}
 
-                        {onDeleteAsset && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (window.confirm(`Tem certeza que deseja remover o ativo ${asset.tag} (${asset.description})?`)) {
-                                onDeleteAsset(asset.tag);
-                              }
-                            }}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
-                            title="Excluir Ativo"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
+                          {onEditAsset && (
+                            <button
+                              type="button"
+                              onClick={() => onEditAsset(asset)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-blue-500 hover:bg-blue-500/10 transition cursor-pointer"
+                              title="Editar Cadastro"
+                            >
+                              <Edit3 size={15} />
+                            </button>
+                          )}
+
+                          {onDeleteAsset && (
+                            <button
+                              type="button"
+                              onClick={() => setAssetParaInativar(asset)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
+                              title="Inativar ou Excluir Ativo"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1126,6 +1169,89 @@ export const InventarioCentralAtivosTab: React.FC<InventarioCentralAtivosTabProp
         isOpen={!!qrModalAsset}
         onClose={() => setQrModalAsset(null)}
       />
+
+      {/* MODAL HOMOLOGADO DE CONFIRMAÇÃO DE INATIVAÇÃO DE ATIVO */}
+      {assetParaInativar && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-lg w-full overflow-hidden p-6 space-y-5">
+            <div className="flex items-center gap-3">
+              <div className="p-3 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30">
+                <Trash2 size={24} />
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+                  Confirmar Inativação do Ativo
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Módulo de Registro e Inventário Patrimonial
+                </p>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 space-y-2 text-xs">
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Código TAG:</span>
+                <span className="font-mono font-bold text-slate-900 dark:text-white">{assetParaInativar.tag}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Denominação:</span>
+                <span className="font-bold text-slate-900 dark:text-white text-right max-w-[280px] truncate">{assetParaInativar.description}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Setor / Local:</span>
+                <span className="text-slate-700 dark:text-slate-300">{assetParaInativar.room}</span>
+              </div>
+            </div>
+
+            {/* Aviso de O.S em andamento se houver */}
+            {(() => {
+              const activeOs =
+                activeOsMap.get(assetParaInativar.tag.toLowerCase().trim()) ||
+                (assetParaInativar.id ? activeOsMap.get(assetParaInativar.id.toLowerCase().trim()) : undefined) ||
+                (assetParaInativar.serialNumber ? activeOsMap.get(assetParaInativar.serialNumber.toLowerCase().trim()) : undefined);
+
+              if (activeOs) {
+                return (
+                  <div className="p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs flex items-start gap-2.5">
+                    <Wrench size={16} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                    <div>
+                      <strong className="block font-bold">Atenção: Ordem de Serviço Aberta</strong>
+                      Este ativo possui a O.S <strong>#{activeOs.numeroOs}</strong> vinculada em status {activeOs.status}. Recomenda-se concluir ou cancelar a O.S antes de inativar o registro.
+                    </div>
+                  </div>
+                );
+              }
+              return null;
+            })()}
+
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              O ativo será marcado como inativo e transferido para a aba de <strong>Descomissionamento e Baixas</strong>, preservando seu histórico patrimonial e rastreabilidade técnica.
+            </p>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setAssetParaInativar(null)}
+                className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (onDeleteAsset) {
+                    onDeleteAsset(assetParaInativar.tag);
+                  }
+                  setAssetParaInativar(null);
+                }}
+                className="px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 transition shadow-sm cursor-pointer"
+              >
+                Confirmar Inativação
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );
