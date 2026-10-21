@@ -205,6 +205,64 @@ export const DEFAULT_ALMOXARIFADO_ITENS: AlmoxarifadoItem[] = [
   }
 ];
 
+/**
+ * Normaliza a lista de categorias do Almoxarifado para garantir
+ * consistência total entre `config.categorias` e `config.categoriasLista`
+ * sem descartar prefixos, IDs ou metadados de categorias legadas.
+ */
+export function normalizarCategoriasAlmoxarifado(rawConfig: Partial<AlmoxarifadoConfig>): AlmoxarifadoCategoria[] {
+  const mapPorNome = new Map<string, AlmoxarifadoCategoria>();
+
+  // 1. Incorpora categorias padrão homologadas
+  (DEFAULT_ALMOXARIFADO_CONFIG.categorias as AlmoxarifadoCategoria[]).forEach(cat => {
+    mapPorNome.set(cat.nome.trim().toLowerCase(), { ...cat });
+  });
+
+  // 2. Incorpora `categoriasLista` se existir
+  if (Array.isArray(rawConfig.categoriasLista)) {
+    rawConfig.categoriasLista.forEach(cat => {
+      if (!cat || !cat.nome) return;
+      const key = cat.nome.trim().toLowerCase();
+      const existing = mapPorNome.get(key);
+      mapPorNome.set(key, {
+        id: cat.id || existing?.id || `cat_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        nome: cat.nome.trim(),
+        prefixo: (cat.prefixo || existing?.prefixo || cat.nome.slice(0, 3)).trim().toUpperCase(),
+        descricao: cat.descricao || existing?.descricao || ''
+      });
+    });
+  }
+
+  // 3. Incorpora `categorias` legadas (podem ser strings ou objetos)
+  if (Array.isArray(rawConfig.categorias)) {
+    rawConfig.categorias.forEach((item: any) => {
+      if (!item) return;
+      if (typeof item === 'string') {
+        const key = item.trim().toLowerCase();
+        if (!mapPorNome.has(key)) {
+          mapPorNome.set(key, {
+            id: `cat_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+            nome: item.trim(),
+            prefixo: item.slice(0, 3).toUpperCase(),
+            descricao: ''
+          });
+        }
+      } else if (typeof item === 'object' && item.nome) {
+        const key = item.nome.trim().toLowerCase();
+        const existing = mapPorNome.get(key);
+        mapPorNome.set(key, {
+          id: item.id || existing?.id || `cat_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+          nome: item.nome.trim(),
+          prefixo: (item.prefixo || existing?.prefixo || item.nome.slice(0, 3)).trim().toUpperCase(),
+          descricao: item.descricao || existing?.descricao || ''
+        });
+      }
+    });
+  }
+
+  return Array.from(mapPorNome.values());
+}
+
 export const DEFAULT_ALMOXARIFADO_MOVIMENTACOES: AlmoxarifadoMovimentacao[] = [
   {
     id: 'mov_ent_pec001',
@@ -542,10 +600,20 @@ class AlmoxarifadoService {
     const targetArea: AlmoxarifadoArea = itemData.area || area || 'armazem';
     const id = itemData.id || `item_${targetArea}_${codigoUpper}`;
 
-    const estoqueAtual = Number(itemData.estoqueAtual ?? 0);
-    const estoqueMinimo = Number(itemData.estoqueMinimo ?? 0);
-    const custoUnitario = Number(itemData.custoUnitario ?? 0);
-    const custoMedio = Number(itemData.custoMedio ?? custoUnitario);
+    const existingItem = this.itens.find(i => i.id === id || (i.codigo.toUpperCase() === codigoUpper && (i.area || 'armazem') === targetArea));
+    const isEditing = Boolean(existingItem || itemData.id);
+
+    // Se estiver editando um item já cadastrado, preserva rigorosamente saldo físico e custos calculados
+    const estoqueAtual = isEditing && existingItem 
+      ? Number(existingItem.estoqueAtual ?? existingItem.quantidade ?? 0)
+      : Number(itemData.estoqueAtual ?? 0);
+    const estoqueMinimo = Number(itemData.estoqueMinimo ?? (existingItem?.estoqueMinimo || 0));
+    const custoUnitario = isEditing && existingItem && (itemData.custoUnitario === undefined || itemData.custoUnitario === null)
+      ? Number(existingItem.custoUnitario ?? 0)
+      : Number(itemData.custoUnitario ?? 0);
+    const custoMedio = isEditing && existingItem
+      ? Number(existingItem.custoMedio ?? existingItem.precoMedio ?? custoUnitario)
+      : Number(itemData.custoMedio ?? custoUnitario);
 
     const status = calcularStatusEstoque(estoqueAtual, estoqueMinimo);
 
@@ -554,26 +622,28 @@ class AlmoxarifadoService {
       area: targetArea,
       codigo: codigoUpper,
       descricao: itemData.descricao.trim(),
-      categoria: itemData.categoria || 'Geral',
-      subcategoria: itemData.subcategoria || '',
-      unidade: itemData.unidade || 'UN',
+      categoria: itemData.categoria || existingItem?.categoria || 'Geral',
+      subcategoria: itemData.subcategoria || existingItem?.subcategoria || '',
+      unidade: itemData.unidade || existingItem?.unidade || 'UN',
       estoqueAtual,
       estoqueMinimo,
       estoqueMaximo: (itemData.estoqueMaximo !== undefined && itemData.estoqueMaximo !== null && (itemData.estoqueMaximo as any) !== '') 
         ? Number(itemData.estoqueMaximo) 
-        : null,
-      localizacao: itemData.localizacao || 'Almoxarifado Geral',
-      fornecedorPadrao: itemData.fornecedorPadrao || null,
+        : (existingItem?.estoqueMaximo ?? null),
+      localizacao: itemData.localizacao || existingItem?.localizacao || (targetArea === 'embalagem' ? 'Almoxarifado Embalagem' : targetArea === 'administrativo' ? 'Almoxarifado Administrativo' : 'Almoxarifado Geral'),
+      fornecedorPadrao: itemData.fornecedorPadrao || existingItem?.fornecedorPadrao || null,
       custoUnitario,
       custoMedio,
       status,
-      caNumero: itemData.caNumero || null,
-      caValidade: itemData.caValidade || null,
-      lote: itemData.lote || null,
-      dataValidade: itemData.dataValidade || (itemData as any).validade || null,
-      equipamentosCompativeis: Array.isArray(itemData.equipamentosCompativeis) ? itemData.equipamentosCompativeis : [],
-      observacoes: itemData.observacoes || null,
-      criadoEm: itemData.criadoEm || now,
+      caNumero: itemData.caNumero || existingItem?.caNumero || null,
+      caValidade: itemData.caValidade || existingItem?.caValidade || null,
+      lote: itemData.lote || existingItem?.lote || null,
+      dataValidade: itemData.dataValidade || (itemData as any).validade || existingItem?.dataValidade || null,
+      equipamentosCompativeis: Array.isArray(itemData.equipamentosCompativeis) 
+        ? itemData.equipamentosCompativeis 
+        : (existingItem?.equipamentosCompativeis || []),
+      observacoes: itemData.observacoes !== undefined ? itemData.observacoes : (existingItem?.observacoes || null),
+      criadoEm: itemData.criadoEm || existingItem?.criadoEm || now,
       atualizadoEm: now,
       atualizadoPor: itemData.atualizadoPor || 'Operador',
       quantidade: estoqueAtual,
@@ -961,8 +1031,17 @@ class AlmoxarifadoService {
   // --- CONFIGURAÇÃO ---
 
   public async saveConfig(newConfig: Partial<AlmoxarifadoConfig>): Promise<void> {
-    this.config = { ...this.config, ...newConfig };
-    await db.collection(COLS.CONFIG).doc('global').set(this.config, { merge: true });
+    const merged = { ...this.config, ...newConfig };
+    const categoriasNormalizadas = normalizarCategoriasAlmoxarifado(merged);
+
+    const configPronta: AlmoxarifadoConfig = {
+      ...merged,
+      categoriasLista: categoriasNormalizadas,
+      categorias: categoriasNormalizadas.map(c => c.nome),
+    };
+
+    this.config = configPronta;
+    await db.collection(COLS.CONFIG).doc('global').set(sanitizeFirestoreDoc(this.config), { merge: true });
     this.saveToCache();
     this.notify();
   }
@@ -1039,8 +1118,9 @@ class AlmoxarifadoService {
       };
     }
 
+    const itemArea = item.area || 'armazem';
     const saidas = this.movimentacoes
-      .filter(m => (m.itemId === item.id || m.codigo === item.codigo) && m.tipo === 'SAIDA')
+      .filter(m => (m.itemId === item.id || (m.codigo === item.codigo && (m.area || 'armazem') === itemArea)) && m.tipo === 'SAIDA')
       .sort((a, b) => new Date(b.dataHora || b.data).getTime() - new Date(a.dataHora || a.data).getTime());
 
     const estoqueAtual = Number(item.estoqueAtual ?? 0);

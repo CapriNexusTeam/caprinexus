@@ -136,11 +136,27 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
         return false;
       }
 
-      // Período
-      const dataTime = new Date(m.data || m.dataHora).getTime();
+      // Período com tratamento seguro de fuso local para datas "YYYY-MM-DD" e ISO
+      const rawData = m.dataHora || m.data || '';
+      let dataTime = NaN;
+      if (rawData) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(rawData)) {
+          // Campo somente data: interpreta no início do dia local
+          const [ano, mes, dia] = rawData.split('-').map(Number);
+          dataTime = new Date(ano, mes - 1, dia, 12, 0, 0).getTime();
+        } else {
+          dataTime = new Date(rawData).getTime();
+        }
+      }
+
       if (!isNaN(dataTime)) {
         if (periodoFiltro === 'HOJE') {
-          if (dataTime < startOfToday) return false;
+          // Verifica se a data local é exatamente hoje
+          const dObj = new Date(dataTime);
+          const isSameDay = dObj.getFullYear() === now.getFullYear() &&
+                            dObj.getMonth() === now.getMonth() &&
+                            dObj.getDate() === now.getDate();
+          if (!isSameDay) return false;
         } else if (periodoFiltro === '7_DIAS') {
           const seteDiasAtras = now.getTime() - (7 * 24 * 60 * 60 * 1000);
           if (dataTime < seteDiasAtras) return false;
@@ -148,7 +164,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
           const trintaDiasAtras = now.getTime() - (30 * 24 * 60 * 60 * 1000);
           if (dataTime < trintaDiasAtras) return false;
         } else if (periodoFiltro === 'MES_ATUAL') {
-          const dataObj = new Date(m.data || m.dataHora);
+          const dataObj = new Date(dataTime);
           if (dataObj.getFullYear() !== now.getFullYear() || dataObj.getMonth() !== now.getMonth()) {
             return false;
           }

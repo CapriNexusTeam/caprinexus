@@ -26,7 +26,7 @@ import {
   AlmoxarifadoFornecedor, 
   AlmoxarifadoLocalizacao 
 } from '../../../types/almoxarifadoTypes';
-import { almoxarifadoService } from '../../../services/almoxarifadoService';
+import { almoxarifadoService, normalizarCategoriasAlmoxarifado } from '../../../services/almoxarifadoService';
 import { useNotify } from '../../../context/NotificationContext';
 
 interface AlmoxarifadoGestaoModalProps {
@@ -72,6 +72,11 @@ export const AlmoxarifadoGestaoModal: React.FC<AlmoxarifadoGestaoModalProps> = (
   const [novaUnidade, setNovaUnidade] = useState('');
   const [salvandoParametros, setSalvandoParametros] = useState(false);
 
+  // Lista de categorias normalizada (garante compatibilidade total entre legadas e novas)
+  const categoriasListaNormalizada = useMemo(() => {
+    return normalizarCategoriasAlmoxarifado(config);
+  }, [config]);
+
   // Contagens para feedback
   const contagemPorCategoria = useMemo(() => {
     const map: Record<string, number> = {};
@@ -103,7 +108,7 @@ export const AlmoxarifadoGestaoModal: React.FC<AlmoxarifadoGestaoModalProps> = (
       prefixo
     };
 
-    const categoriasAtuais = config.categoriasLista || [];
+    const categoriasAtuais = categoriasListaNormalizada;
     if (categoriasAtuais.some(c => c.nome.toLowerCase() === novaCat.nome.toLowerCase())) {
       notify.warning({ title: 'Atenção', message: 'Já existe uma categoria com este nome.' });
       return;
@@ -133,7 +138,7 @@ export const AlmoxarifadoGestaoModal: React.FC<AlmoxarifadoGestaoModalProps> = (
       }
     }
 
-    const novaLista = (config.categoriasLista || []).filter(c => c.nome !== catNome);
+    const novaLista = categoriasListaNormalizada.filter(c => c.nome.toLowerCase() !== catNome.toLowerCase());
     try {
       await almoxarifadoService.salvarConfig({
         ...config,
@@ -416,7 +421,7 @@ export const AlmoxarifadoGestaoModal: React.FC<AlmoxarifadoGestaoModalProps> = (
               </form>
 
               <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
-                {(config.categoriasLista || []).map(cat => {
+                {categoriasListaNormalizada.map(cat => {
                   const qtd = contagemPorCategoria[cat.nome] || 0;
                   return (
                     <div key={cat.id || cat.nome} className="p-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">

@@ -106,11 +106,13 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
     }
   };
 
-  // Integração com O.S para cálculo de Estoque Reservado em tempo real
+  // Integração com O.S para cálculo de Estoque Reservado em tempo real (EXCLUSIVO ao Almoxarifado do Armazém)
   const { data: ordensServico } = useFirestoreCollection<OrdemServico>('ordens_servico');
 
   const reservasMap = useMemo(() => {
     const map = new Map<string, { totalReservado: number; ordens: number[] }>();
+    if (area !== 'armazem') return map;
+
     (ordensServico || []).forEach(os => {
       // Considera apenas O.S em andamento ou abertas (não concluídas nem canceladas)
       if (
@@ -147,7 +149,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
       });
     });
     return map;
-  }, [ordensServico]);
+  }, [ordensServico, area]);
 
   const handleQuickSolicitacaoCompra = async (item: AlmoxarifadoItem) => {
     const qtdAtual = item.quantidade ?? item.estoqueAtual ?? 0;

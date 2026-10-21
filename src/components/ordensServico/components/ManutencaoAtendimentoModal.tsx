@@ -255,14 +255,14 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
     }
   };
 
-  // Carrega dados do Almoxarifado
+  // Carrega dados do Almoxarifado (Restrito exclusivamente ao Almoxarifado do Armazém conforme regra oficial)
   useEffect(() => {
     if (isOpen) {
       try {
-        const itens = almoxarifadoService.getItens();
+        const itens = almoxarifadoService.getItens('armazem');
         setAlmoxarifadoItens(itens);
       } catch (err) {
-        console.warn('Erro ao carregar itens do almoxarifado:', err);
+        console.warn('Erro ao carregar itens do almoxarifado do armazém:', err);
       }
     }
   }, [isOpen]);
@@ -311,9 +311,9 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
         setPecasUtilizadas([...order.pecasUtilizadas]);
       } else if (order.pecasRequisitadas && order.pecasRequisitadas.length > 0) {
         setPrecisaPecasAlmox(true);
-        const itensAlmox = almoxarifadoService.getItens();
+        const itensAlmox = almoxarifadoService.getItens('armazem');
         const preenchidas: OsMaterialItem[] = order.pecasRequisitadas.map(req => {
-          const itemAlmox = itensAlmox.find(i => i.id === req.itemId || i.codigo === req.codigo);
+          const itemAlmox = itensAlmox.find(i => i.id === req.itemId || (i.codigo === req.codigo && (i.area || 'armazem') === 'armazem'));
           const custoUnit = Number(itemAlmox?.custoUnitario || itemAlmox?.custoMedio || 0);
           return {
             itemId: req.itemId || itemAlmox?.id || req.codigo,
