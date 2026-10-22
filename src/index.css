@@ -536,38 +536,6 @@ html.theme-solid main.is-welcome-main {
 }
 
 /* ==========================================================================
-   CURSOR PERSONALIZADO DINÂMICO CAPRI NEXUS
-   Oculta a seta e a mãozinha nativa do navegador em absolutamente todo o sistema,
-   preservando unicamente o cursor de texto (I-beam) para inputs e textareas.
-   ========================================================================== */
-html.custom-cursor-active,
-html.custom-cursor-active *,
-html.custom-cursor-active *::before,
-html.custom-cursor-active *::after {
-  cursor: none !important;
-}
-
-/* Preserva o cursor de texto nativo estritamente em campos de digitação */
-html.custom-cursor-active input:not([type="button"]):not([type="submit"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
-html.custom-cursor-active textarea,
-html.custom-cursor-active [contenteditable="true"] {
-  cursor: text !important;
-}
-
-/* Desativação global de anéis/bordas de foco e contorno em botões, abas e links */
-button:focus,
-button:focus-visible,
-[role="tab"]:focus,
-[role="tab"]:focus-visible,
-[role="button"]:focus,
-[role="button"]:focus-visible,
-a:focus,
-a:focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
-}
-
-/* ==========================================================================
    PADRONIZAÇÃO DAS TABELAS DO CAPRI NEXUS (Referência: Cadastro -> Colaboradores)
    - overscroll-behavior: contain (impede que rolar no início/fim mova a página externa)
    - Rolagem interna suave, barra discreta que só aparece no hover da tabela
