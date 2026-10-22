@@ -215,7 +215,7 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
 
     return (
     <div className={`relative h-screen w-full max-w-full font-sans text-slate-800 dark:text-slate-200 flex flex-col overflow-hidden ${
-        forcedMobile ? 'capri-force-mobile-root bg-slate-950/80 items-center justify-center p-0 md:p-3' : ''
+        forcedMobile ? 'capri-force-mobile-root' : ''
     }`}>
         {/* Badge Indicador de Modo de Teste (Exclusivo para Wilianjcr quando em modo forçado) */}
         {isWilian && testViewMode !== 'auto' && (
@@ -232,11 +232,7 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
         )}
 
         {/* Main Content wrapper */}
-        <div className={`relative z-10 flex flex-row h-full w-full overflow-hidden min-h-0 ${
-            forcedMobile 
-                ? 'max-w-[430px] w-full max-h-[920px] rounded-none md:rounded-3xl shadow-2xl border-0 md:border md:border-slate-700/80 bg-white dark:bg-slate-900 transition-all duration-300' 
-                : ''
-        }`}>
+        <div className="relative z-10 flex flex-row h-full w-full overflow-hidden min-h-0">
             <ProfileModal 
                 isOpen={profileModalOpen} 
                 onClose={() => setProfileModalOpen(false)} 

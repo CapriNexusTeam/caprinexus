@@ -1,4 +1,4 @@
-// src/components/LoginView.tsx - Tela de Login e Solicitação de Acesso Oficial CAPRI NEXUS
+// src/components/LoginView.tsx - Tela de Login Unificada Oficial Caprinexus
 import React, { useState } from 'react';
 import { 
   Lock, 
@@ -10,7 +10,9 @@ import {
   AlertCircle, 
   UserPlus,
   KeyRound,
-  LogIn
+  HelpCircle,
+  X,
+  CheckCircle2
 } from 'lucide-react';
 import { TalosBrainLogo } from './TalosBrainLogo';
 
@@ -27,13 +29,16 @@ export const LoginView: React.FC<LoginViewProps> = ({
   loginError,
   clearError
 }) => {
-  const [mode, setMode] = useState<'login' | 'request'>('login');
+  // Modo de visualização: login direto ou cadastro
+  const [viewMode, setViewMode] = useState<'login' | 'register'>('login');
+  const [showForgotModal, setShowForgotModal] = useState(false);
+  const [registerSuccess, setRegisterSuccess] = useState(false);
   
   // Campos de Login
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   
-  // Campos de Solicitação de Acesso
+  // Campos de Cadastro
   const [newUsername, setNewUsername] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -43,10 +48,22 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const handleSwitchMode = (newMode: 'login' | 'request') => {
-    setMode(newMode);
+  const handleSwitchToRegister = () => {
+    setViewMode('register');
     setLocalError(null);
     clearError();
+    setRegisterSuccess(false);
+    // Pré-preenche o usuário se já digitou algo no login
+    if (identifier.trim() && !newUsername) {
+      setNewUsername(identifier.trim().toLowerCase().replace(/\s+/g, '.'));
+    }
+  };
+
+  const handleSwitchToLogin = () => {
+    setViewMode('login');
+    setLocalError(null);
+    clearError();
+    setRegisterSuccess(false);
   };
 
   const handleSubmitLogin = async (e: React.FormEvent) => {
@@ -73,7 +90,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
     }
   };
 
-  const handleSubmitRequestAccess = async (e: React.FormEvent) => {
+  const handleSubmitRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setLocalError(null);
     clearError();
@@ -95,8 +112,16 @@ export const LoginView: React.FC<LoginViewProps> = ({
     setIsLoading(true);
     try {
       await onRequestAccess(cleanUser, newPassword);
+      setRegisterSuccess(true);
+      setIdentifier(cleanUser);
+      setPassword('');
+      // Volta para a tela de login após confirmação
+      setTimeout(() => {
+        setViewMode('login');
+        setRegisterSuccess(false);
+      }, 2500);
     } catch (err: any) {
-      setLocalError(err?.message || 'Erro ao solicitar acesso.');
+      setLocalError(err?.message || 'Erro ao cadastrar usuário.');
     } finally {
       setIsLoading(false);
     }
@@ -105,94 +130,74 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const errorMessage = localError || loginError;
 
   return (
-    <div className="fixed inset-0 w-full h-full overflow-y-auto overflow-x-hidden bg-slate-950 font-sans custom-scroll z-50">
+    <div className="min-h-screen w-full flex items-center justify-center p-4 bg-slate-950 font-sans relative overflow-hidden select-none">
       
-      {/* Background Cinematográfico Fixo de Grãos de Café */}
-      <div className="fixed inset-0 z-0 pointer-events-none welcome-background-art" aria-hidden="true">
+      {/* Background temático com overlay escuro */}
+      <div className="absolute inset-0 z-0 pointer-events-none" aria-hidden="true">
         <img 
           src="/roasted_coffee_beans.jpg" 
-          alt="Café Especial Capricornio" 
-          className="w-full h-full object-cover object-center opacity-35 scale-105"
+          alt="" 
+          className="w-full h-full object-cover object-center opacity-30 scale-105 filter blur-[1px]"
         />
-        <div className="absolute inset-0 bg-slate-950/70 backdrop-blur-xs"></div>
-        <div className="absolute inset-0 bg-radial from-amber-500/10 via-slate-950/60 to-slate-950/95"></div>
+        <div className="absolute inset-0 bg-slate-950/75 backdrop-blur-xs"></div>
+        <div className="absolute inset-0 bg-radial from-amber-500/10 via-transparent to-slate-950/90"></div>
       </div>
 
-      {/* Container Central com Scroll Suave (Responsivo para Monitores Pequenos e Zoom) */}
-      <div className="relative z-10 min-h-full w-full flex flex-col items-center justify-center p-4 py-8 sm:py-12 box-border">
+      <div className="relative z-10 w-full max-w-md animate-in fade-in duration-300">
         
-        {/* Card Central Glassmorphism */}
-        <div className="w-full max-w-md bg-slate-900/90 backdrop-blur-xl border border-slate-800/90 rounded-3xl shadow-2xl p-6 sm:p-8 space-y-6 my-auto shrink-0 animate-in fade-in zoom-in-95 duration-300">
+        {/* Card Principal de Autenticação */}
+        <div className="bg-slate-900/90 backdrop-blur-md border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
           
-          {/* Cabeçalho da Marca */}
+          {/* Cabeçalho do Card */}
           <div className="text-center space-y-3">
-            
             {/* Logo Central */}
             <div className="mx-auto w-20 h-20 rounded-2xl bg-slate-950/80 border border-slate-800 shadow-xl p-3 flex items-center justify-center relative group">
               <div className="absolute -inset-1 rounded-2xl bg-gradient-to-r from-amber-500/20 to-blue-500/20 blur-sm group-hover:opacity-100 transition duration-500"></div>
               <TalosBrainLogo className="w-14 h-14 object-contain relative z-10" />
             </div>
 
-            {/* Título Limpo da Marca */}
+            {/* Título Oficial */}
             <div>
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
                 CAPRI <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-400">NEXUS</span>
               </h1>
-            </div>
-
-          </div>
-
-          {/* Abas Alternáveis: Entrar vs Solicitar Acesso */}
-          <div className="space-y-2">
-            <div className="grid grid-cols-2 p-1.5 bg-slate-950/90 rounded-2xl border border-slate-800/90 gap-1.5 shadow-inner">
-              <button
-                type="button"
-                onClick={() => handleSwitchMode('login')}
-                className={`py-2.5 px-3 rounded-xl transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer text-center ${
-                  mode === 'login'
-                    ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30 font-black ring-1 ring-blue-400/30'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-900/60'
-                }`}
-              >
-                <div className="flex items-center gap-1.5">
-                  <LogIn size={15} />
-                  <span className="text-xs font-black tracking-wide">ENTRAR</span>
-                </div>
-                <span className={`text-[10px] ${mode === 'login' ? 'text-blue-100 font-medium' : 'text-slate-500'}`}>
-                  Já possuo acesso
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleSwitchMode('request')}
-                className={`py-2.5 px-3 rounded-xl transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer text-center ${
-                  mode === 'request'
-                    ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-lg shadow-amber-500/20 font-black ring-1 ring-amber-300/40'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-900/60'
-                }`}
-              >
-                <div className="flex items-center gap-1.5">
-                  <UserPlus size={15} />
-                  <span className="text-xs font-black tracking-wide">SOLICITAR ACESSO</span>
-                </div>
-                <span className={`text-[10px] ${mode === 'request' ? 'text-amber-950 font-bold' : 'text-slate-500'}`}>
-                  Primeira vez aqui
-                </span>
-              </button>
+              <p className="text-xs text-slate-400 font-medium mt-1">
+                {viewMode === 'login' ? 'Sistema Integrado de Gestão Operacional' : 'Cadastro de Novo Usuário'}
+              </p>
             </div>
           </div>
 
-          {/* Mensagem de Erro */}
+          {/* Mensagem de Erro com Ação Rápida */}
           {errorMessage && (
             <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-start gap-2.5 text-rose-300 text-xs animate-in fade-in duration-200">
               <AlertCircle size={16} className="text-rose-400 shrink-0 mt-0.5" />
-              <span className="font-semibold leading-relaxed">{errorMessage}</span>
+              <div className="flex-1 space-y-1">
+                <span className="font-semibold leading-relaxed block">{errorMessage}</span>
+                {viewMode === 'login' && errorMessage.toLowerCase().includes('não encontrado') && (
+                  <button
+                    type="button"
+                    onClick={handleSwitchToRegister}
+                    className="text-amber-400 hover:text-amber-300 font-bold underline cursor-pointer text-[11px]"
+                  >
+                    Deseja cadastrar seu usuário agora?
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
-          {/* FORMULÁRIO 1: ENTRAR */}
-          {mode === 'login' ? (
+          {/* Mensagem de Sucesso no Cadastro */}
+          {registerSuccess && (
+            <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center gap-2.5 text-emerald-300 text-xs animate-in fade-in duration-200">
+              <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
+              <span className="font-semibold leading-relaxed">
+                Cadastro realizado com sucesso! Redirecionando para o login...
+              </span>
+            </div>
+          )}
+
+          {/* FORMULÁRIO PRINCIPAL: LOGIN EM TELA ÚNICA */}
+          {viewMode === 'login' ? (
             <form onSubmit={handleSubmitLogin} className="space-y-4">
               
               {/* Campo Usuário */}
@@ -208,7 +213,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     type="text"
                     value={identifier}
                     onChange={e => setIdentifier(e.target.value)}
-                    placeholder="Ex: wilian ou seu.usuario"
+                    placeholder="Ex: seu.usuario"
                     autoComplete="username"
                     className="w-full text-xs pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
                     required
@@ -218,9 +223,18 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
               {/* Campo Senha */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
-                  SENHA *
-                </label>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
+                    SENHA *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowForgotModal(true)}
+                    className="text-[11px] text-amber-400/90 hover:text-amber-300 transition-colors font-medium cursor-pointer"
+                  >
+                    Esqueceu a senha?
+                  </button>
+                </div>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
                     <Lock size={16} />
@@ -239,6 +253,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-white cursor-pointer"
                     tabIndex={-1}
+                    aria-label={showPassword ? 'Ocultar senha' : 'Exibir senha'}
                   >
                     {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                   </button>
@@ -261,36 +276,37 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 )}
               </button>
 
-              {/* Destaque Visual para Primeiro Acesso */}
+              {/* Opção Direta: Cadastre seu usuário */}
               <div className="pt-2 text-center">
-                <div className="p-3 rounded-2xl bg-slate-950/70 border border-amber-500/30 flex items-center justify-between gap-3 text-left shadow-sm">
+                <div className="p-3 rounded-2xl bg-slate-950/60 border border-slate-800 flex items-center justify-between gap-3 text-left">
                   <div className="min-w-0">
-                    <span className="block text-xs font-black uppercase tracking-wider text-amber-400">
-                      PRIMEIRO ACESSO?
+                    <span className="block text-xs font-bold text-slate-200">
+                      Não possui usuário?
                     </span>
                     <span className="block text-[11px] text-slate-400 mt-0.5 truncate">
-                      Solicite seu login para começar
+                      Crie seu cadastro em segundos
                     </span>
                   </div>
                   <button
                     type="button"
-                    onClick={() => handleSwitchMode('request')}
-                    className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-xs uppercase tracking-wide transition-all shadow-md shadow-amber-500/20 cursor-pointer shrink-0 active:scale-95"
+                    onClick={handleSwitchToRegister}
+                    className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 hover:text-amber-300 font-bold text-xs transition-all border border-amber-500/30 cursor-pointer shrink-0 active:scale-95 flex items-center gap-1.5"
                   >
-                    SOLICITAR ACESSO →
+                    <UserPlus size={14} />
+                    <span>Cadastrar</span>
                   </button>
                 </div>
               </div>
 
             </form>
           ) : (
-            /* FORMULÁRIO 2: SOLICITAR ACESSO */
-            <form onSubmit={handleSubmitRequestAccess} className="space-y-4">
+            /* FORMULÁRIO DE CADASTRO NA MESMA TELA */
+            <form onSubmit={handleSubmitRegister} className="space-y-4 animate-in fade-in duration-200">
 
               {/* Nome do Usuário */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
-                  NOME DO USUÁRIO *
+                  NOME DE USUÁRIO *
                 </label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
@@ -303,11 +319,14 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       const clean = e.target.value.toLowerCase().replace(/\s+/g, '.');
                       setNewUsername(clean);
                     }}
-                    placeholder="Digite seu nome de usuário"
+                    placeholder="Ex: seu.nome"
                     className="w-full text-xs pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500 transition font-mono"
                     required
                   />
                 </div>
+                <p className="text-[10px] text-slate-500">
+                  O usuário será salvo em minúsculas (ex: nome.sobrenome).
+                </p>
               </div>
 
               {/* Senha */}
@@ -332,6 +351,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-white cursor-pointer"
                     tabIndex={-1}
+                    aria-label={showPassword ? 'Ocultar senha' : 'Exibir senha'}
                   >
                     {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                   </button>
@@ -351,22 +371,14 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     type={showPassword ? 'text' : 'password'}
                     value={confirmPassword}
                     onChange={e => setConfirmPassword(e.target.value)}
-                    placeholder="Repita sua senha"
+                    placeholder="Repita a senha"
                     className="w-full text-xs pl-10 pr-10 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500 transition"
                     required
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-white cursor-pointer"
-                    tabIndex={-1}
-                  >
-                    {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                  </button>
                 </div>
               </div>
 
-              {/* Botão Solicitar */}
+              {/* Botão Cadastrar */}
               <button
                 type="submit"
                 disabled={isLoading}
@@ -377,7 +389,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 ) : (
                   <>
                     <UserPlus size={16} />
-                    <span>ENVIAR SOLICITAÇÃO DE ACESSO</span>
+                    <span>FINALIZAR CADASTRO</span>
                   </>
                 )}
               </button>
@@ -386,30 +398,77 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <div className="pt-1 text-center">
                 <button
                   type="button"
-                  onClick={() => handleSwitchMode('login')}
+                  onClick={handleSwitchToLogin}
                   className="text-xs text-slate-400 hover:text-white underline cursor-pointer"
                 >
-                  Já possui acesso? Clique para entrar
+                  Já possui acesso? Voltar para o login
                 </button>
               </div>
 
             </form>
           )}
 
-          {/* Rodapé Padronizado da Marca */}
+          {/* Rodapé Padronizado da Marca Caprinexus */}
           <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400">
             <span className="flex items-center gap-1.5 text-slate-400">
               <ShieldCheck size={14} className="text-emerald-500" />
               <span className="text-[11px] font-semibold">Acesso Seguro</span>
             </span>
             <span className="font-sans font-black tracking-widest uppercase text-slate-300 text-xs">
-              CAPRICORNIO COFFEES
+              CAPRINEXUS
             </span>
           </div>
 
         </div>
 
       </div>
+
+      {/* Modal / Dialog de Ajuda: Esqueci Minha Senha */}
+      {showForgotModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="relative w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-4 text-slate-200">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2 text-amber-400">
+                <HelpCircle size={18} />
+                <h3 className="text-sm font-bold uppercase tracking-wider text-white">
+                  Redefinição de Senha
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowForgotModal(false)}
+                className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition cursor-pointer"
+                aria-label="Fechar"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs leading-relaxed text-slate-300">
+              <p>
+                Para sua segurança operacional, a redefinição de senhas do sistema Caprinexus é realizada com auxílio do administrador da plataforma.
+              </p>
+              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
+                <span className="font-bold text-white block">Como proceder:</span>
+                <p className="text-slate-400">
+                  1. Solicite o reset temporário diretamente ao administrador da sua unidade.
+                </p>
+                <p className="text-slate-400">
+                  2. Após o reset, acesse com seu usuário e defina sua nova senha com segurança no primeiro acesso.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowForgotModal(false)}
+              className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs uppercase tracking-wider transition cursor-pointer"
+            >
+              Entendido
+            </button>
+          </div>
+        </div>
+      )}
 
     </div>
   );

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { LayoutDashboard, Users, UserCheck, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Smartphone, Monitor, Sparkles } from 'lucide-react';
+import { LayoutDashboard, Users, UserCheck, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Smartphone, Monitor } from 'lucide-react';
 import { UserRole, View, AppUser } from '../types';
 import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
 import { useUI, isWilianUser } from '../context/UIContext';
@@ -1130,7 +1130,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           {isWilianOnly && (
             <div className="pt-1.5 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between gap-1.5">
               <span className="text-[9px] font-black text-amber-600 dark:text-amber-400 uppercase tracking-wider pl-1 flex items-center gap-1">
-                <Sparkles size={11} className="text-amber-500" />
+                <SlidersHorizontal size={11} className="text-amber-500" />
                 <span>Visualização:</span>
               </span>
               <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-800 border border-slate-300/80 dark:border-slate-700">

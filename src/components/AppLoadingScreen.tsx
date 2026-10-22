@@ -7,7 +7,7 @@ interface AppLoadingScreenProps {
 }
 
 export const AppLoadingScreen: React.FC<AppLoadingScreenProps> = ({ 
-  message = 'Carregando CAPRI NEXUS...' 
+  message = 'Carregando...' 
 }) => {
   return (
     <div className="fixed inset-0 z-[9999999] flex flex-col items-center justify-center bg-slate-950 select-none overflow-hidden">
@@ -63,11 +63,11 @@ export const AppLoadingScreen: React.FC<AppLoadingScreenProps> = ({
           </h1>
         </div>
 
-        {/* Nova Barra de Carregamento Moderna */}
-        <div className="w-64 sm:w-72 space-y-3">
+        {/* Barra de Carregamento Moderna com Indicador Integrado */}
+        <div className="w-64 sm:w-72 space-y-2.5">
           
           {/* Trilho da Barra com Borda e Sombra Interna */}
-          <div className="relative w-full h-2.5 rounded-full bg-slate-900/95 border border-slate-700/80 p-0.5 overflow-hidden shadow-inner shadow-black/80">
+          <div className="relative w-full h-2 rounded-full bg-slate-900/95 border border-slate-700/80 p-0.5 overflow-hidden shadow-inner shadow-black/80">
             {/* Feixe Luminoso em Loop Contínuo */}
             <div 
               className="h-full w-full rounded-full"
@@ -79,21 +79,14 @@ export const AppLoadingScreen: React.FC<AppLoadingScreenProps> = ({
             />
           </div>
 
-          {/* Mensagem de Carregamento com Indicador Sutil */}
-          <div className="flex items-center justify-center gap-2">
+          {/* Mensagem de Carregamento Limpa */}
+          <div className="flex items-center justify-center gap-1.5 pt-0.5">
             <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping shrink-0" />
-            <span className="text-xs font-semibold text-slate-300 tracking-wider">
+            <span className="text-[11px] font-semibold text-slate-400 tracking-wider">
               {message}
             </span>
           </div>
 
-        </div>
-
-        {/* Rodapé Padronizado da Marca */}
-        <div className="pt-2">
-          <span className="font-sans font-black tracking-widest uppercase text-slate-400 text-xs">
-            CAPRICORNIO COFFEES
-          </span>
         </div>
 
       </div>
