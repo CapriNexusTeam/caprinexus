@@ -13,8 +13,16 @@ import { preloadAllModuleImages } from './services/imagePreloader';
 // Preload all background images into browser cache on startup
 preloadAllModuleImages();
 
-// Registro oficial do Service Worker do TALOS PWA apenas fora do localhost para não interferir no HMR
-if (typeof window !== 'undefined' && 'serviceWorker' in navigator && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+// Registro oficial do Service Worker do TALOS PWA apenas em produção real (HTTPS fora do ambiente dev)
+const isLocalDevHost =
+  window.location.hostname === 'localhost' ||
+  window.location.hostname === '127.0.0.1' ||
+  window.location.hostname.startsWith('10.') ||
+  window.location.hostname.startsWith('192.168.') ||
+  window.location.port === '3000' ||
+  Boolean((import.meta as any).env?.DEV);
+
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !isLocalDevHost) {
   let isRefreshing = false;
   // Registra se já existia um controller ativo no momento da carga inicial
   const hadControllerOnLoad = Boolean(navigator.serviceWorker.controller);

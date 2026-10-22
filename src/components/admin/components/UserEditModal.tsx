@@ -15,11 +15,96 @@ import {
   KeyRound,
   Wrench,
   Copy,
-  UserCheck
+  UserCheck,
+  Truck,
+  Scale,
+  Warehouse,
+  FlaskConical,
+  FileSpreadsheet,
+  ClipboardCheck,
+  Sparkles
 } from 'lucide-react';
 import { Card, Spinner } from '../../ui';
 import { AppUser, UserRole, UserPermissions, PermissionAction } from '../../../types';
 import { SYSTEM_MODULES, ROLE_DEFAULT_PERMISSIONS, ROLE_DISPLAY_NAMES } from '../../../rbac';
+
+export interface ChecklistDefinition {
+  id: string;
+  sectorRole: UserRole;
+  label: string;
+  sectorName: string;
+  description: string;
+  icon: React.FC<{ size?: number; className?: string }>;
+  borderActive: string;
+  bgActive: string;
+  textActive: string;
+  badgeActive: string;
+}
+
+export const CHECKLIST_DEFINITIONS: ChecklistDefinition[] = [
+  {
+    id: 'patio_checklist_portaria',
+    sectorRole: 'portaria',
+    label: 'Checklist Portaria',
+    sectorName: 'Portaria e Acesso',
+    description: 'Inspeção de entrada/saída, integridade externa, lacres e documentação básica do motorista',
+    icon: Truck,
+    borderActive: 'border-amber-500/50',
+    bgActive: 'bg-amber-500/10',
+    textActive: 'text-amber-300',
+    badgeActive: 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+  },
+  {
+    id: 'patio_checklist_balanca',
+    sectorRole: 'balanca',
+    label: 'Checklist Balança',
+    sectorName: 'Balança e Pesagem',
+    description: 'Pesagem inicial/final, conformidade das bicas, conferência de tara e liberação de pesagem',
+    icon: Scale,
+    borderActive: 'border-blue-500/50',
+    bgActive: 'bg-blue-500/10',
+    textActive: 'text-blue-300',
+    badgeActive: 'bg-blue-500/20 text-blue-300 border-blue-500/30'
+  },
+  {
+    id: 'patio_checklist_armazem',
+    sectorRole: 'armazem',
+    label: 'Checklist Armazém',
+    sectorName: 'Armazém e Docas',
+    description: 'Inspeção interna do caminhão/contêiner, forração, pragas, doca e carregamento',
+    icon: Warehouse,
+    borderActive: 'border-emerald-500/50',
+    bgActive: 'bg-emerald-500/10',
+    textActive: 'text-emerald-300',
+    badgeActive: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+  },
+  {
+    id: 'patio_checklist_qualidade',
+    sectorRole: 'qualidade',
+    label: 'Checklist Qualidade',
+    sectorName: 'Qualidade e Qualilab',
+    description: 'Classificação preliminar, amostragem de café, umidade e conformidade sensorial',
+    icon: FlaskConical,
+    borderActive: 'border-purple-500/50',
+    bgActive: 'bg-purple-500/10',
+    textActive: 'text-purple-300',
+    badgeActive: 'bg-purple-500/20 text-purple-300 border-purple-500/30'
+  },
+  {
+    id: 'patio_checklist_logistica',
+    sectorRole: 'logistica',
+    label: 'Checklist Logística',
+    sectorName: 'Logística e Expedição',
+    description: 'Conferência final de liberação do embarcador, lacres finais, romaneio e faturamento',
+    icon: FileSpreadsheet,
+    borderActive: 'border-cyan-500/50',
+    bgActive: 'bg-cyan-500/10',
+    textActive: 'text-cyan-300',
+    badgeActive: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30'
+  }
+];
+
+const CHECKLIST_MODULE_IDS = new Set(CHECKLIST_DEFINITIONS.map(c => c.id));
 
 export interface UserEditModalProps {
   isOpen: boolean;
@@ -71,6 +156,18 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
       }
       defaults[mod] = actions;
     });
+
+    // Garante que o checklist da função específica esteja ativo por padrão
+    CHECKLIST_DEFINITIONS.forEach(c => delete defaults[c.id]);
+    if (r === 'admin') {
+      CHECKLIST_DEFINITIONS.forEach(c => { defaults[c.id] = ['view']; });
+    } else {
+      const match = CHECKLIST_DEFINITIONS.find(c => c.sectorRole === r);
+      if (match) {
+        defaults[match.id] = ['view'];
+      }
+    }
+
     return defaults;
   };
 
@@ -80,18 +177,35 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
         setUsername(user.username || '');
         setRole(user.role || 'requester');
         setStatus(user.status || 'Ativo');
-        setPermissions(
-          user.permissions !== undefined && user.permissions !== null
-            ? user.permissions
-            : {}
-        );
+
+        let initialPerms: UserPermissions = {};
+        if (user.permissions !== undefined && user.permissions !== null && Object.keys(user.permissions).length > 0) {
+          initialPerms = { ...user.permissions };
+        } else {
+          initialPerms = getInitialPermissionsForRole(user.role || 'requester');
+        }
+
+        // Se o usuário possui função com checklist nativo mas nenhum checklist específico estava marcado:
+        const hasExplicitChecklists = CHECKLIST_DEFINITIONS.some(c => (initialPerms[c.id] || []).length > 0);
+        if (!hasExplicitChecklists && user.role) {
+          if (user.role === 'admin') {
+            CHECKLIST_DEFINITIONS.forEach(c => { initialPerms[c.id] = ['view']; });
+          } else {
+            const match = CHECKLIST_DEFINITIONS.find(c => c.sectorRole === user.role);
+            if (match) {
+              initialPerms[match.id] = ['view'];
+            }
+          }
+        }
+
+        setPermissions(initialPerms);
         setPassword('');
         setIsForceReset(Boolean(user.forcePasswordChange));
       } else {
         setUsername('');
         setRole('requester');
         setStatus('Ativo');
-        setPermissions({});
+        setPermissions(getInitialPermissionsForRole('requester'));
         setPassword('0000');
         setIsForceReset(true);
       }
@@ -101,6 +215,10 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
   // Contagem dinâmica de módulos concedidos
   const grantedModulesCount = useMemo(() => {
     return Object.keys(permissions).filter((k) => (permissions[k] || []).length > 0).length;
+  }, [permissions]);
+
+  const activeChecklistsCount = useMemo(() => {
+    return CHECKLIST_DEFINITIONS.filter((c) => (permissions[c.id] || []).length > 0).length;
   }, [permissions]);
 
   // Lista de outros usuários disponíveis como modelo
@@ -119,14 +237,67 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
   };
 
   const displayedModules = useMemo(() => {
-    if (activeCategoryTab === 'TODOS') return SYSTEM_MODULES;
-    return SYSTEM_MODULES.filter(m => getModuleSection(m) === activeCategoryTab);
+    const nonChecklistModules = SYSTEM_MODULES.filter(m => !CHECKLIST_MODULE_IDS.has(m.id));
+    if (activeCategoryTab === 'TODOS') return nonChecklistModules;
+    return nonChecklistModules.filter(m => getModuleSection(m) === activeCategoryTab);
   }, [activeCategoryTab]);
 
   if (!isOpen) return null;
 
   const handleRoleChange = (newRole: UserRole) => {
     setRole(newRole);
+    setPermissions(getInitialPermissionsForRole(newRole));
+  };
+
+  const handleToggleChecklist = (checklistId: string) => {
+    setPermissions((prev) => {
+      const next = { ...prev };
+      const current = prev[checklistId] || [];
+      if (current.length > 0) {
+        delete next[checklistId];
+      } else {
+        next[checklistId] = ['view'];
+      }
+      return next;
+    });
+  };
+
+  const handleSyncChecklistsWithRole = () => {
+    setPermissions((prev) => {
+      const next = { ...prev };
+      CHECKLIST_DEFINITIONS.forEach((c) => delete next[c.id]);
+      if (role === 'admin') {
+        CHECKLIST_DEFINITIONS.forEach((c) => {
+          next[c.id] = ['view'];
+        });
+      } else {
+        const match = CHECKLIST_DEFINITIONS.find((c) => c.sectorRole === role);
+        if (match) {
+          next[match.id] = ['view'];
+        }
+      }
+      return next;
+    });
+  };
+
+  const handleSelectAllChecklists = () => {
+    setPermissions((prev) => {
+      const next = { ...prev };
+      CHECKLIST_DEFINITIONS.forEach((c) => {
+        next[c.id] = ['view'];
+      });
+      return next;
+    });
+  };
+
+  const handleClearAllChecklists = () => {
+    setPermissions((prev) => {
+      const next = { ...prev };
+      CHECKLIST_DEFINITIONS.forEach((c) => {
+        delete next[c.id];
+      });
+      return next;
+    });
   };
 
   const handleSetTemporaryPassword = () => {
@@ -627,6 +798,119 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                         <span className="text-emerald-400/90 font-semibold">Apenas quem tiver a opção "Validar" ativada</span> conseguirá validar os lançamentos de horas extras no sistema.
                       </p>
                     )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Checklists Operacionais por Função / Setor */}
+          <div className="pt-4 border-t border-slate-800 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-slate-950/60 p-3 rounded-xl border border-slate-800/80">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
+                  <ClipboardCheck size={18} />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+                      Checklists do Pátio
+                    </h4>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                      {activeChecklistsCount === 0
+                        ? 'Nenhum liberado'
+                        : `${activeChecklistsCount} de ${CHECKLIST_DEFINITIONS.length} liberado(s)`}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Defina quais checklists de setor este usuário pode preencher ou visualizar.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleSyncChecklistsWithRole}
+                  className="px-2.5 py-1 text-[11px] font-medium rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition-colors cursor-pointer flex items-center gap-1"
+                  title={`Ativar apenas o checklist da função (${ROLE_DISPLAY_NAMES[role] || role})`}
+                >
+                  <Sparkles size={11} /> Padrão da Função
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSelectAllChecklists}
+                  className="px-2.5 py-1 text-[11px] font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors cursor-pointer"
+                >
+                  Todos
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClearAllChecklists}
+                  className="px-2.5 py-1 text-[11px] font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 border border-slate-700 transition-colors cursor-pointer"
+                >
+                  Limpar
+                </button>
+              </div>
+            </div>
+
+            {/* Grid dos 5 Checklists Setoriais */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {CHECKLIST_DEFINITIONS.map((chk) => {
+                const isChecked = (permissions[chk.id] || []).length > 0;
+                const isRoleMatch = chk.sectorRole === role;
+                const IconComp = chk.icon;
+
+                return (
+                  <div
+                    key={chk.id}
+                    onClick={() => handleToggleChecklist(chk.id)}
+                    className={`p-3 rounded-xl border transition-all cursor-pointer select-none flex flex-col justify-between ${
+                      isChecked
+                        ? `${chk.bgActive} ${chk.borderActive} shadow-xs ring-1 ring-white/10`
+                        : 'bg-slate-950/40 border-slate-800/80 hover:border-slate-700 opacity-75 hover:opacity-100'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2 mb-1.5">
+                        <div className="flex items-center gap-2">
+                          <div className={`p-1.5 rounded-lg border ${isChecked ? chk.badgeActive : 'bg-slate-900 border-slate-800 text-slate-500'}`}>
+                            <IconComp size={16} />
+                          </div>
+                          <div>
+                            <span className="text-xs font-bold text-white block leading-tight">
+                              {chk.label}
+                            </span>
+                            <span className="text-[10px] text-slate-400">
+                              {chk.sectorName}
+                            </span>
+                          </div>
+                        </div>
+
+                        {isRoleMatch && (
+                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">
+                            Padrão
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="text-[11px] text-slate-400 line-clamp-2 leading-snug mb-2.5">
+                        {chk.description}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-800/60 mt-auto">
+                      <span className="text-[10px] text-slate-500 font-mono">
+                        {isChecked ? 'Liberado' : 'Bloqueado'}
+                      </span>
+                      <div className={`w-4 h-4 rounded flex items-center justify-center border transition-all ${
+                        isChecked 
+                          ? 'bg-amber-400 border-amber-400 text-slate-950' 
+                          : 'border-slate-700 bg-slate-900'
+                      }`}>
+                        {isChecked && <Check size={12} strokeWidth={3} />}
+                      </div>
+                    </div>
                   </div>
                 );
               })}

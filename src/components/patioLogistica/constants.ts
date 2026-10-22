@@ -28,23 +28,15 @@ export const CHECKLIST_CONFIGS_BY_ROLE: Record<
   portaria: {
     titulo: 'Checklist da Portaria',
     subtitulo: 'Identificação, condições externas e liberação de entrada',
-    descricao: 'Conferência visual primária na chegada do veículo. Fotos da frente, lateral, traseira, lacre, tanque, eixos e parabarro são exigidas.',
-    dicaFotos: 'Registre fotos da frente com a placa legível, laterais, traseira, lacre e detalhes do veículo.',
+    descricao: 'Conferência visual primária na chegada do veículo para liberação imediata à Balança.',
+    dicaFotos: 'Registre fotos da frente/placa ou lacre caso necessário.',
     temaCor: 'amber',
     itens: [
-      { id: 'frente', texto: 'Foto frontal do veículo registrada', bloqueante: true, obrigatorio: true, exigeFoto: true, tipoResposta: 'boolean', orientacao: 'Foto com placa legível e cabine frontal.' },
-      { id: 'lateral', texto: 'Foto lateral do veículo registrada', bloqueante: true, obrigatorio: true, exigeFoto: true, tipoResposta: 'boolean', orientacao: 'Foto completa da lateral da carroceria/carreta.' },
-      { id: 'traseira', texto: 'Foto traseira do veículo registrada', bloqueante: true, obrigatorio: true, exigeFoto: true, tipoResposta: 'boolean', orientacao: 'Foto traseira mostrando placa e para-choque.' },
-      { id: 'lacre', texto: 'Lacre e condição externa registrados', bloqueante: true, obrigatorio: true, exigeFoto: true, tipoResposta: 'boolean', orientacao: 'Foto do lacre de chegada e condições externas.' },
-      { id: 'tanque', texto: 'Foto do tanque de combustível registrada', bloqueante: true, obrigatorio: true, exigeFoto: true, tipoResposta: 'boolean', orientacao: 'Foto do tanque e ausência de vazamento.' },
-      { id: 'eixos', texto: 'Foto dos eixos registrada', bloqueante: true, obrigatorio: true, exigeFoto: true, tipoResposta: 'boolean', orientacao: 'Foto do conjunto de rodagem e eixos.' },
-      { id: 'parabarro', texto: 'Foto do parabarro registrada', bloqueante: true, obrigatorio: true, exigeFoto: true, tipoResposta: 'boolean', orientacao: 'Foto do parabarro e conservação traseira.' },
-      { id: 'vazamento_oleo', texto: 'Há vazamento de óleo?', bloqueante: false, obrigatorio: true, exigeFoto: false, tipoResposta: 'boolean', orientacao: 'Seletor Conforme (Não há vazamento) ou Não Conforme (Há vazamento).' },
-      { id: 'precisa_limpeza', texto: 'O veículo precisa de limpeza?', bloqueante: false, obrigatorio: true, exigeFoto: false, tipoResposta: 'boolean', orientacao: 'Indicar se a carroceria necessita de varrição/limpeza.' },
-      { id: 'forracao_portaria', texto: 'O caminhão está com forração?', bloqueante: false, obrigatorio: true, exigeFoto: false, tipoResposta: 'select', opcoes: ['Sim', 'Não'], orientacao: 'Selecione se já possui forração na portaria.' },
-      { id: 'embarcador_portaria', texto: 'Há acompanhamento de embarcador?', bloqueante: false, obrigatorio: true, exigeFoto: false, tipoResposta: 'select', opcoes: ['Sim', 'Não'], orientacao: 'Indique se o cliente acompanhará a vistoria.' },
-      { id: 'validacao_amostra_portaria', texto: 'O embarcador exige validação do café pela Classificação?', bloqueante: false, obrigatorio: true, exigeFoto: false, tipoResposta: 'select', opcoes: ['Sim', 'Não'], orientacao: 'Determina direcionamento para laboratório da Qualidade.' },
-      { id: 'observacoes', texto: 'Observações da Portaria', bloqueante: false, obrigatorio: false, exigeFoto: false, tipoResposta: 'text', orientacao: 'Descreva ocorrências ou observações da portaria.' }
+      { id: 'vazamento_oleo', texto: 'Há vazamento de óleo ou combustível no veículo?', bloqueante: true, obrigatorio: true, exigeFoto: false, tipoResposta: 'boolean', orientacao: 'Selecione Conforme (Sem vazamento) ou Não Conforme (Há vazamento ativo).' },
+      { id: 'precisa_limpeza', texto: 'O veículo precisa de limpeza ou varrição na carroceria?', bloqueante: false, obrigatorio: true, exigeFoto: false, tipoResposta: 'boolean', orientacao: 'Selecione Conforme (Carroceria limpa) ou Não Conforme (Necessita de limpeza).' },
+      { id: 'forracao_portaria', texto: 'O caminhão está com forração?', bloqueante: false, obrigatorio: true, exigeFoto: false, tipoResposta: 'select', opcoes: ['Sim', 'Não'], orientacao: 'Indique se o caminhão já possui forração na portaria.' },
+      { id: 'embarcador_portaria', texto: 'Há acompanhamento de embarcador na operação?', bloqueante: false, obrigatorio: true, exigeFoto: false, tipoResposta: 'select', opcoes: ['Não', 'Sim'], orientacao: 'Indique se o cliente/embarcador acompanhará a vistoria.' },
+      { id: 'validacao_amostra_portaria', texto: 'O embarcador exige validação do café pela Classificação?', bloqueante: false, obrigatorio: true, exigeFoto: false, tipoResposta: 'select', opcoes: ['Não', 'Sim'], orientacao: 'Determina direcionamento obrigatório para laboratório da Qualidade.' }
     ]
   },
   balanca: {

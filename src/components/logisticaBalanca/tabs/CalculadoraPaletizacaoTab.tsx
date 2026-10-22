@@ -25,11 +25,23 @@ import {
   Info,
   SlidersHorizontal,
   History,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Container,
+  Globe,
+  Anchor,
+  Ship,
+  FileCheck,
+  Sparkles
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { useNotify } from '../../../context/NotificationContext';
 import { PaleteVisualizador3D } from '../components/PaleteVisualizador3D';
+import {
+  generateCapricornioExportacaoPdf,
+  downloadPdfBlob,
+  visualizarOuImprimirPdf,
+  sanitizeFileName
+} from '../../patioLogistica/capriPdfGenerator';
 
 export interface ItemPaleteCalculado {
   index: number;
@@ -84,6 +96,201 @@ const MODELO_PADRAO_CAPRICORNIO: ModeloPalete = {
   height30: 1.53,
   cap60: 10,
   height60: 1.16
+};
+
+// =========================================================
+// DEFINIÇÕES & ESPECIFICAÇÕES OFICIAIS DE CONTÊINERES (EXPORTAÇÃO)
+// =========================================================
+export type TipoContainer = '20_dry' | '40_dry' | '40_hc';
+
+export interface EspecificacaoContainer {
+  id: TipoContainer;
+  nome: string;
+  sigla: string;
+  tipoRotulo: string;
+  descricao: string;
+  medidasInternas: { comp: number; larg: number; alt: number }; // metros
+  volumeM3: number;
+  taraKg: number;
+  maxGrossKg: number;
+  payloadMaxKg: number;
+  limitePraticoCafeKg: number;
+  padroesSacas60: number[];
+  padroesSacas30: number[];
+  capacidadePaletesPiso: number;
+  tagDestaque: string;
+}
+
+export const ESPECIFICACOES_CONTAINERS: Record<TipoContainer, EspecificacaoContainer> = {
+  '20_dry': {
+    id: '20_dry',
+    nome: "Contêiner 20' Dry (Standard)",
+    sigla: "20' DRY",
+    tipoRotulo: 'Dry Box Padrão Café',
+    descricao: 'Padrão ouro oficial para exportação de café verde em grão (Santos, Paranaguá e Rio de Janeiro).',
+    medidasInternas: { comp: 5.90, larg: 2.35, alt: 2.39 },
+    volumeM3: 33.2,
+    taraKg: 2200,
+    maxGrossKg: 30480,
+    payloadMaxKg: 28280,
+    limitePraticoCafeKg: 21600, // 360 sacas de 60kg
+    padroesSacas60: [320, 330, 340, 360],
+    padroesSacas30: [640, 680, 700, 720],
+    capacidadePaletesPiso: 10,
+    tagDestaque: 'PADRÃO SANTOS (OFICIAL)'
+  },
+  '40_dry': {
+    id: '40_dry',
+    nome: "Contêiner 40' Dry (Standard)",
+    sigla: "40' DRY",
+    tipoRotulo: 'Dry Box Carga Seca Longo',
+    descricao: 'Utilizado para lotes especiais maiores, sacarias volumosas e cafés torrados/industrializados.',
+    medidasInternas: { comp: 12.03, larg: 2.35, alt: 2.39 },
+    volumeM3: 67.7,
+    taraKg: 3750,
+    maxGrossKg: 30480,
+    payloadMaxKg: 26730,
+    limitePraticoCafeKg: 24000,
+    padroesSacas60: [360, 400],
+    padroesSacas30: [720, 800],
+    capacidadePaletesPiso: 20,
+    tagDestaque: 'GRANDE VOLUME'
+  },
+  '40_hc': {
+    id: '40_hc',
+    nome: "Contêiner 40' High Cube (HC)",
+    sigla: "40' HC",
+    tipoRotulo: 'Carga Alta (2,69m de Altura)',
+    descricao: 'Maior altura interna livre (2,69m). Indicado para cargas paletizadas duplas e caixas vácuo.',
+    medidasInternas: { comp: 12.03, larg: 2.35, alt: 2.69 },
+    volumeM3: 76.4,
+    taraKg: 3900,
+    maxGrossKg: 30480,
+    payloadMaxKg: 26580,
+    limitePraticoCafeKg: 24000,
+    padroesSacas60: [360, 400],
+    padroesSacas30: [720, 800],
+    capacidadePaletesPiso: 20,
+    tagDestaque: 'ALTURA EXTRA'
+  }
+};
+
+// =========================================================
+// EMBALAGENS OFICIAIS DE EXPORTAÇÃO (JUTA, PAPERS, VDP, GRAINPRO)
+// =========================================================
+export type TipoEmbalagemExport = 
+  | 'juta_60'
+  | 'paper_60'
+  | 'paper_30'
+  | 'vdp_folha_30'
+  | 'vdp_folha_60';
+
+export interface EmbalagemExportSpec {
+  id: TipoEmbalagemExport;
+  nome: string;
+  categoria: 'Juta' | 'Paper' | 'VDP Folha';
+  pesoNominalKg: 30 | 60;
+  taraEmbalagemKg: number;
+  volumeM3: number;
+  descricao: string;
+  tagDestaque: string;
+}
+
+export const EMBALAGENS_EXPORT_SPECS: Record<TipoEmbalagemExport, EmbalagemExportSpec> = {
+  'juta_60': {
+    id: 'juta_60',
+    nome: 'Juta 60 kg',
+    categoria: 'Juta',
+    pesoNominalKg: 60,
+    taraEmbalagemKg: 0.50,
+    volumeM3: 0.088,
+    descricao: 'Saca clássica de juta para exportação de café em grão.',
+    tagDestaque: 'JUTA'
+  },
+  'paper_60': {
+    id: 'paper_60',
+    nome: 'Paper 60 kg',
+    categoria: 'Paper',
+    pesoNominalKg: 60,
+    taraEmbalagemKg: 0.40,
+    volumeM3: 0.085,
+    descricao: 'Saca paper multi-folhas com barreira anti-umidade.',
+    tagDestaque: 'PAPER'
+  },
+  'paper_30': {
+    id: 'paper_30',
+    nome: 'Paper 30 kg',
+    categoria: 'Paper',
+    pesoNominalKg: 30,
+    taraEmbalagemKg: 0.25,
+    volumeM3: 0.043,
+    descricao: 'Saca paper de 30 kg para cafés especiais e microlotes.',
+    tagDestaque: 'PAPER'
+  },
+  'vdp_folha_30': {
+    id: 'vdp_folha_30',
+    nome: 'VDP Folha 30 kg',
+    categoria: 'VDP Folha',
+    pesoNominalKg: 30,
+    taraEmbalagemKg: 0.35,
+    volumeM3: 0.040,
+    descricao: 'Vácuo Dupla Parede (VDP Folha) para conservação superior.',
+    tagDestaque: 'VDP FOLHA'
+  },
+  'vdp_folha_60': {
+    id: 'vdp_folha_60',
+    nome: 'VDP Folha 60 kg',
+    categoria: 'VDP Folha',
+    pesoNominalKg: 60,
+    taraEmbalagemKg: 0.60,
+    volumeM3: 0.082,
+    descricao: 'Saca VDP com barreira dupla de alta vedação contra oxigênio.',
+    tagDestaque: 'VDP FOLHA'
+  }
+};
+
+// =========================================================
+// EMBALAGENS A VÁCUO COMPLEMENTARES (ESTUFAGEM MISTA)
+// =========================================================
+export type TipoVacuoComplementar = 10 | 12 | 20 | 30;
+
+export interface VacuoSpec {
+  kgPorCaixa: TipoVacuoComplementar;
+  rotulo: string;
+  taraCaixaKg: number;
+  volumeM3: number;
+  descricao: string;
+}
+
+export const VACUO_SPECS: Record<TipoVacuoComplementar, VacuoSpec> = {
+  10: {
+    kgPorCaixa: 10,
+    rotulo: 'Caixa Vácuo 10 kg',
+    taraCaixaKg: 0.45,
+    volumeM3: 0.016,
+    descricao: 'Caixa com 2 tijolos a vácuo de 5 kg.'
+  },
+  12: {
+    kgPorCaixa: 12,
+    rotulo: 'Caixa Vácuo 12 kg (Padrão Capricornio)',
+    taraCaixaKg: 0.50,
+    volumeM3: 0.019,
+    descricao: 'Padrão ouro oficial (2 tijolos de 6 kg ou 1 de 12 kg).'
+  },
+  20: {
+    kgPorCaixa: 20,
+    rotulo: 'Caixa Vácuo 20 kg',
+    taraCaixaKg: 0.70,
+    volumeM3: 0.030,
+    descricao: 'Caixa reforçada com 2 tijolos a vácuo de 10 kg.'
+  },
+  30: {
+    kgPorCaixa: 30,
+    rotulo: 'Caixa Vácuo / VDP 30 kg',
+    taraCaixaKg: 0.90,
+    volumeM3: 0.042,
+    descricao: 'Caixa master com embalagem a vácuo de alta barreira.'
+  }
 };
 
 /**
@@ -145,8 +352,27 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
   const { user } = useAuth();
   const { notify } = useNotify();
 
-  // Sub-visão interna: 'calculadora' | 'comparador' | 'modelos' | 'historico'
-  const [subVisao, setSubVisao] = useState<'calculadora' | 'comparador' | 'modelos' | 'historico'>('calculadora');
+  // Sub-visão interna: 'calculadora' | 'exportacao' | 'comparador' | 'modelos' | 'historico'
+  const [subVisao, setSubVisao] = useState<'calculadora' | 'exportacao' | 'comparador' | 'modelos' | 'historico'>('calculadora');
+
+  // Estados da Calculadora de Exportação (Contêiner)
+  const [tipoContainer, setTipoContainer] = useState<TipoContainer>('20_dry');
+  const [tipoEmbalagemExport, setTipoEmbalagemExport] = useState<TipoEmbalagemExport>('juta_60');
+  const [filtroPesoEmbalagem, setFiltroPesoEmbalagem] = useState<'todos' | 60 | 30>('todos');
+  const [tipoSacaExport, setTipoSacaExport] = useState<30 | 60>(60);
+  const [qtdSacasExport, setQtdSacasExport] = useState<number | ''>(320);
+  const [modoEstufagemExport, setModoEstufagemExport] = useState<'liner' | 'paletizado'>('liner');
+  const [contratoExport, setContratoExport] = useState('');
+  const [clienteExport, setClienteExport] = useState('');
+  const [portoDestino, setPortoDestino] = useState('Santos (SP)');
+  const [bookingNavio, setBookingNavio] = useState('');
+  const [temForracaoLiner, setTemForracaoLiner] = useState(true);
+  const [desumidificadorSacas, setDesumidificadorSacas] = useState(true);
+
+  // Estados de Aproveitamento com Vácuo (Carga Mista)
+  const [usarVacuoExport, setUsarVacuoExport] = useState(false);
+  const [tipoVacuoExport, setTipoVacuoExport] = useState<TipoVacuoComplementar>(12);
+  const [qtdCaixasVacuoExport, setQtdCaixasVacuoExport] = useState<number | ''>(0);
 
   // Modelos de palete cadastrados
   const [modelos, setModelos] = useState<ModeloPalete[]>(() => {
@@ -524,6 +750,268 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
     return { alt30, alt60, melhor, pesoAlvo: kg };
   }, [compararPesoKg, activeModel]);
 
+  // Cálculo especializado de estufagem e pesagem para Exportação Marítima
+  const containerSpec = ESPECIFICACOES_CONTAINERS[tipoContainer];
+  const embalagemSpec = EMBALAGENS_EXPORT_SPECS[tipoEmbalagemExport] || EMBALAGENS_EXPORT_SPECS['juta_60'];
+  const vacuoSpec = VACUO_SPECS[tipoVacuoExport] || VACUO_SPECS[12];
+  const qtdSacasExportNum = Number(qtdSacasExport) || 0;
+  const qtdCaixasVacuoNum = usarVacuoExport ? (Number(qtdCaixasVacuoExport) || 0) : 0;
+
+  const calcExport = useMemo(() => {
+    const sacas = qtdSacasExportNum;
+    const pesoLiquidoSacasKg = sacas * embalagemSpec.pesoNominalKg;
+    const pesoSacasEmbalagemKg = sacas * embalagemSpec.taraEmbalagemKg;
+
+    // Estufagem paletizada
+    const sacasPorPalete = embalagemSpec.pesoNominalKg === 60 ? 32 : 64;
+    const qtdPaletes = modoEstufagemExport === 'paletizado' ? Math.ceil(sacas / sacasPorPalete) : 0;
+    const pesoPaletesKg = qtdPaletes * 25;
+
+    const pesoAcessoriosKg = (temForracaoLiner ? 15 : 0) + (desumidificadorSacas ? 10 : 0);
+    const pesoCargaSacasTotalKg = pesoLiquidoSacasKg + pesoSacasEmbalagemKg + pesoPaletesKg + pesoAcessoriosKg;
+
+    // Capacidade Máxima Recomendada de Sacas (sem vácuo)
+    let capacidadeMaximaSacas = 360;
+    if (tipoContainer === '20_dry') {
+      if (embalagemSpec.pesoNominalKg === 60) {
+        capacidadeMaximaSacas = modoEstufagemExport === 'paletizado' ? 320 : 360;
+      } else {
+        capacidadeMaximaSacas = modoEstufagemExport === 'paletizado' ? 640 : 720;
+      }
+    } else { // 40_dry e 40_hc
+      if (embalagemSpec.pesoNominalKg === 60) {
+        capacidadeMaximaSacas = modoEstufagemExport === 'paletizado' ? 400 : 440;
+      } else {
+        capacidadeMaximaSacas = modoEstufagemExport === 'paletizado' ? 800 : 880;
+      }
+    }
+
+    const sobraEspacoSacas = Math.max(0, capacidadeMaximaSacas - sacas);
+
+    // Vácuo Complementar (Estufagem Mista)
+    const pesoLivreBrutoKg = Math.max(0, containerSpec.payloadMaxKg - pesoCargaSacasTotalKg);
+    const volumeSacasM3 = (sacas * embalagemSpec.volumeM3) + (qtdPaletes * 0.15);
+    const volumeLivreM3 = Math.max(0, (containerSpec.volumeM3 * 0.88) - volumeSacasM3);
+
+    const pesoPorCaixaVacuoKg = vacuoSpec.kgPorCaixa + vacuoSpec.taraCaixaKg;
+    const maxCaixasVacuoPorPeso = Math.floor(pesoLivreBrutoKg / pesoPorCaixaVacuoKg);
+    const maxCaixasVacuoPorVol = Math.floor(volumeLivreM3 / vacuoSpec.volumeM3);
+    const maxCaixasVacuoCabiveis = Math.max(0, Math.min(maxCaixasVacuoPorPeso, maxCaixasVacuoPorVol));
+
+    // Cálculos com as caixas a vácuo realmente inseridas
+    const caixasVacuo = qtdCaixasVacuoNum;
+    const pesoLiquidoVacuoKg = caixasVacuo * vacuoSpec.kgPorCaixa;
+    const pesoBrutoVacuoKg = caixasVacuo * pesoPorCaixaVacuoKg;
+    const volumeVacuoM3 = caixasVacuo * vacuoSpec.volumeM3;
+
+    // Totais combinados
+    const pesoLiquidoTotalCafeKg = pesoLiquidoSacasKg + pesoLiquidoVacuoKg;
+    const pesoCargaTotalKg = pesoCargaSacasTotalKg + pesoBrutoVacuoKg;
+    const pesoBrutoComContainerKg = pesoCargaTotalKg + containerSpec.taraKg;
+
+    const percentualPayloadNum = (pesoCargaTotalKg / containerSpec.payloadMaxKg) * 100;
+    const percentualLimitePraticoNum = (pesoLiquidoTotalCafeKg / containerSpec.limitePraticoCafeKg) * 100;
+
+    const volumeTotalOcupadoM3 = volumeSacasM3 + volumeVacuoM3;
+    const percentualVolume = Math.min(100, Math.round((volumeTotalOcupadoM3 / containerSpec.volumeM3) * 100));
+
+    // Percentuais relativos de ocupação para a barra segmentada
+    const percVolSacas = Math.min(100, Math.round((volumeSacasM3 / containerSpec.volumeM3) * 100));
+    const percVolVacuo = Math.min(100 - percVolSacas, Math.round((volumeVacuoM3 / containerSpec.volumeM3) * 100));
+    const percVolLivre = Math.max(0, 100 - percVolSacas - percVolVacuo);
+
+    let statusSeguranca: 'IDEAL' | 'ATENCAO' | 'SOBREPESO' = 'IDEAL';
+    let mensagemStatus = 'Carga balanceada e dentro dos limites operacionais de exportação.';
+
+    if (pesoCargaTotalKg > containerSpec.payloadMaxKg) {
+      statusSeguranca = 'SOBREPESO';
+      mensagemStatus = `Excesso de peso! Ultrapassa o Payload máximo do contêiner (${containerSpec.payloadMaxKg.toLocaleString('pt-BR')} kg).`;
+    } else if (pesoLiquidoTotalCafeKg > containerSpec.limitePraticoCafeKg) {
+      statusSeguranca = 'ATENCAO';
+      mensagemStatus = `Atenção: Peso líquido (${pesoLiquidoTotalCafeKg.toLocaleString('pt-BR')} kg) excede o limite comum praticado sem autorização portuária expressa.`;
+    }
+
+    return {
+      sacas,
+      pesoLiquidoSacasKg,
+      pesoSacasEmbalagemKg,
+      qtdPaletes,
+      pesoPaletesKg,
+      pesoAcessoriosKg,
+      capacidadeMaximaSacas,
+      sobraEspacoSacas,
+      sobraPesoLivreKg: pesoLivreBrutoKg,
+      sobraVolumeLivreM3: volumeLivreM3,
+      maxCaixasVacuoCabiveis,
+      caixasVacuo,
+      pesoLiquidoVacuoKg,
+      pesoBrutoVacuoKg,
+      pesoLiquidoTotalCafeKg,
+      pesoCargaTotalKg,
+      pesoBrutoComContainerKg,
+      percentualPayload: percentualPayloadNum,
+      percentualLimitePratico: percentualLimitePraticoNum,
+      volumeOcupadoM3: volumeTotalOcupadoM3,
+      percentualVolume,
+      percVolSacas,
+      percVolVacuo,
+      percVolLivre,
+      statusSeguranca,
+      mensagemStatus
+    };
+  }, [
+    qtdSacasExportNum,
+    tipoContainer,
+    tipoEmbalagemExport,
+    modoEstufagemExport,
+    temForracaoLiner,
+    desumidificadorSacas,
+    containerSpec,
+    embalagemSpec,
+    vacuoSpec,
+    usarVacuoExport,
+    qtdCaixasVacuoNum
+  ]);
+
+  // Cópia e Geração de PDF Oficial Timbrado Capricornio
+  const [gerandoPdfExport, setGerandoPdfExport] = useState(false);
+
+  const handleBaixarPdfExportacaoOficial = async () => {
+    try {
+      setGerandoPdfExport(true);
+      const pdfBytes = await generateCapricornioExportacaoPdf({
+        containerTipo: containerSpec.nome,
+        embalagemTipo: embalagemSpec.nome,
+        totalSacas: calcExport.sacas,
+        pesoSacasKg: calcExport.pesoLiquidoSacasKg,
+        taraContainerKg: containerSpec.taraKg,
+        vgmKg: Math.round(calcExport.pesoBrutoComContainerKg),
+        pesoMaximoPermitidoKg: containerSpec.maxGrossKg,
+        percentualPayload: calcExport.percentualPayload,
+        percentualVolume: calcExport.percentualVolume,
+        cbmTotal: calcExport.volumeOcupadoM3,
+        linerForracao: modoEstufagemExport === 'liner' ? 'Liner Bag Completo para Contêiner Dry' : `Paletizado (${calcExport.qtdPaletes} paletes)`,
+        dessecantesRecomendados: 'Polos dessecantes de alta absorção (Cloreto de Cálcio) recomendados para transporte marítimo',
+        responsavel: user?.username || 'Operador CapriNexus',
+        observacoes: 'Cálculo de estufagem e pesagem VGM gerado no módulo de Exportação.',
+        sobraEspacoSacas: calcExport.sobraEspacoSacas,
+        vacuoComplementar: (usarVacuoExport && calcExport.caixasVacuo > 0) ? {
+          tipoCaixa: vacuoSpec.rotulo,
+          qtdCaixas: calcExport.caixasVacuo,
+          pesoLiquidoKg: calcExport.pesoLiquidoVacuoKg,
+          pesoBrutoKg: calcExport.pesoBrutoVacuoKg
+        } : undefined
+      });
+      const nome = `Exportacao-${sanitizeFileName(containerSpec.nome)}-${calcExport.sacas}sacas.pdf`;
+      downloadPdfBlob(pdfBytes, nome);
+      notify.success('✓ PDF oficial padrão Capricornio baixado com sucesso!');
+    } catch (err: any) {
+      console.error('Erro ao gerar PDF de exportação:', err);
+      notify.error(`Falha ao gerar PDF oficial: ${err?.message || err}`);
+    } finally {
+      setGerandoPdfExport(false);
+    }
+  };
+
+  const handleVisualizarPdfExportacaoOficial = async () => {
+    try {
+      setGerandoPdfExport(true);
+      const pdfBytes = await generateCapricornioExportacaoPdf({
+        containerTipo: containerSpec.nome,
+        embalagemTipo: embalagemSpec.nome,
+        totalSacas: calcExport.sacas,
+        pesoSacasKg: calcExport.pesoLiquidoSacasKg,
+        taraContainerKg: containerSpec.taraKg,
+        vgmKg: Math.round(calcExport.pesoBrutoComContainerKg),
+        pesoMaximoPermitidoKg: containerSpec.maxGrossKg,
+        percentualPayload: calcExport.percentualPayload,
+        percentualVolume: calcExport.percentualVolume,
+        cbmTotal: calcExport.volumeOcupadoM3,
+        linerForracao: modoEstufagemExport === 'liner' ? 'Liner Bag Completo para Contêiner Dry' : `Paletizado (${calcExport.qtdPaletes} paletes)`,
+        dessecantesRecomendados: 'Polos dessecantes de alta absorção (Cloreto de Cálcio) recomendados para transporte marítimo',
+        responsavel: user?.username || 'Operador CapriNexus',
+        observacoes: 'Cálculo de estufagem e pesagem VGM gerado no módulo de Exportação.',
+        sobraEspacoSacas: calcExport.sobraEspacoSacas,
+        vacuoComplementar: (usarVacuoExport && calcExport.caixasVacuo > 0) ? {
+          tipoCaixa: vacuoSpec.rotulo,
+          qtdCaixas: calcExport.caixasVacuo,
+          pesoLiquidoKg: calcExport.pesoLiquidoVacuoKg,
+          pesoBrutoKg: calcExport.pesoBrutoVacuoKg
+        } : undefined
+      });
+      visualizarOuImprimirPdf(pdfBytes);
+      notify.success('✓ Visualizador do PDF oficial Capricornio aberto!');
+    } catch (err: any) {
+      console.error('Erro ao abrir PDF oficial:', err);
+      notify.error(`Falha ao abrir PDF oficial: ${err?.message || err}`);
+    } finally {
+      setGerandoPdfExport(false);
+    }
+  };
+
+  const handleBaixarPdfPaletizacaoOficial = async () => {
+    if (!resultadoAtivo) return;
+    const pesoSacas = resultadoAtivo.q * resultadoAtivo.type;
+    const taraPaletes = resultadoAtivo.total * 25;
+    try {
+      setGerandoPdfExport(true);
+      const pdfBytes = await generateCapricornioExportacaoPdf({
+        containerTipo: `Paletização - Pedido ${resultadoAtivo.pedido || 'N/A'}`,
+        embalagemTipo: `Sacas de ${resultadoAtivo.type} kg ${resultadoAtivo.usarVacuo ? '(com Vácuo)' : ''}`,
+        totalSacas: resultadoAtivo.q,
+        pesoSacasKg: pesoSacas,
+        taraContainerKg: taraPaletes,
+        vgmKg: Math.round(pesoSacas + taraPaletes),
+        pesoMaximoPermitidoKg: 30000,
+        percentualPayload: Math.min(100, (pesoSacas / 27000) * 100),
+        percentualVolume: Math.min(100, (resultadoAtivo.total / 20) * 100),
+        linerForracao: `Paletes Madeira Homologados (${resultadoAtivo.total} paletes)`,
+        dessecantesRecomendados: 'Filme Stretch de alta contenção e cantoneiras de proteção',
+        responsavel: resultadoAtivo.responsavel || user?.username || 'Operador CapriNexus',
+        observacoes: `Cliente: ${resultadoAtivo.cliente || '-'} | Placa: ${resultadoAtivo.placa || '-'} | Obs: ${resultadoAtivo.observacoes || '-'}`
+      });
+      const nome = `Paletizacao-${sanitizeFileName(resultadoAtivo.pedido || 'Geral')}.pdf`;
+      downloadPdfBlob(pdfBytes, nome);
+      notify.success('✓ PDF oficial timbrado da Capricornio baixado com sucesso!');
+    } catch (err: any) {
+      console.error('Erro ao gerar PDF de paletes:', err);
+      notify.error(`Falha ao gerar PDF timbrado: ${err?.message || err}`);
+    } finally {
+      setGerandoPdfExport(false);
+    }
+  };
+
+  const handleVisualizarPdfPaletizacaoOficial = async () => {
+    if (!resultadoAtivo) return;
+    const pesoSacas = resultadoAtivo.q * resultadoAtivo.type;
+    const taraPaletes = resultadoAtivo.total * 25;
+    try {
+      setGerandoPdfExport(true);
+      const pdfBytes = await generateCapricornioExportacaoPdf({
+        containerTipo: `Paletização - Pedido ${resultadoAtivo.pedido || 'N/A'}`,
+        embalagemTipo: `Sacas de ${resultadoAtivo.type} kg ${resultadoAtivo.usarVacuo ? '(com Vácuo)' : ''}`,
+        totalSacas: resultadoAtivo.q,
+        pesoSacasKg: pesoSacas,
+        taraContainerKg: taraPaletes,
+        vgmKg: Math.round(pesoSacas + taraPaletes),
+        pesoMaximoPermitidoKg: 30000,
+        percentualPayload: Math.min(100, (pesoSacas / 27000) * 100),
+        percentualVolume: Math.min(100, (resultadoAtivo.total / 20) * 100),
+        linerForracao: `Paletes Madeira Homologados (${resultadoAtivo.total} paletes)`,
+        dessecantesRecomendados: 'Filme Stretch de alta contenção e cantoneiras de proteção',
+        responsavel: resultadoAtivo.responsavel || user?.username || 'Operador CapriNexus',
+        observacoes: `Cliente: ${resultadoAtivo.cliente || '-'} | Placa: ${resultadoAtivo.placa || '-'} | Obs: ${resultadoAtivo.observacoes || '-'}`
+      });
+      visualizarOuImprimirPdf(pdfBytes);
+      notify.success('✓ Visualizador do PDF timbrado aberto!');
+    } catch (err: any) {
+      console.error('Erro ao abrir PDF de paletes:', err);
+      notify.error(`Falha ao abrir PDF timbrado: ${err?.message || err}`);
+    } finally {
+      setGerandoPdfExport(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Top Banner de Apresentação da Calculadora */}
@@ -573,7 +1061,27 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
             }`}
           >
             <Box size={14} />
-            <span>Calculadora</span>
+            <span>Calculadora Paletes</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubVisao('exportacao')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+              subVisao === 'exportacao'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Container size={14} className={subVisao === 'exportacao' ? 'text-white' : 'text-emerald-500'} />
+            <span>Calculadora de Exportação</span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider ${
+              subVisao === 'exportacao'
+                ? 'bg-white/20 text-white'
+                : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+            }`}>
+              Contêiner
+            </span>
           </button>
 
           <button
@@ -970,12 +1478,24 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
 
                   <button
                     type="button"
-                    onClick={() => window.print()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer shadow-xs"
-                    title="Imprimir laudo"
+                    onClick={handleBaixarPdfPaletizacaoOficial}
+                    disabled={gerandoPdfExport}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition cursor-pointer shadow-xs disabled:opacity-50"
+                    title="Baixar PDF Oficial Timbrado padrão Capricornio"
+                  >
+                    <Download size={14} />
+                    <span>PDF Oficial</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleVisualizarPdfPaletizacaoOficial}
+                    disabled={gerandoPdfExport}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer shadow-xs disabled:opacity-50"
+                    title="Visualizar e Imprimir laudo com papel timbrado oficial"
                   >
                     <Printer size={14} />
-                    <span>Imprimir</span>
+                    <span>Imprimir Timbrado</span>
                   </button>
                 </div>
               </div>
@@ -1672,6 +2192,806 @@ export const CalculadoraPaletizacaoTab: React.FC = () => {
           )}
         </div>
       )}
+
+      {/* ========================================================= */}
+      {/* VISÃO: CALCULADORA DE EXPORTAÇÃO (CONTÊINER & SACARIA)    */}
+      {/* ========================================================= */}
+      {/* ========================================================= */}
+      {/* VISÃO: CALCULADORA DE EXPORTAÇÃO (DESIGN LIMPO & INTUITIVO)*/}
+      {/* ========================================================= */}
+      {subVisao === 'exportacao' && (
+        <div className="space-y-5">
+          {/* Cabeçalho Compacto & Direto */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-emerald-950 via-slate-900 to-slate-900 border border-emerald-900/50 rounded-2xl p-4 text-white shadow-md">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center shrink-0">
+                <Container size={22} />
+              </div>
+              <div>
+                <h3 className="text-base font-black text-white flex items-center gap-2">
+                  Calculadora de Exportação
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                    Estufagem & Pesagem
+                  </span>
+                </h3>
+                <p className="text-xs text-slate-300">
+                  Selecione o contêiner e o tipo de saca para calcular peso líquido, bruto e VGM de porto em tempo real.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setTipoContainer('20_dry');
+                setTipoSacaExport(60);
+                setQtdSacasExport(320);
+                setModoEstufagemExport('liner');
+                notify.info('Padrão 20\' Dry com 320 sacas de 60kg restaurado.');
+              }}
+              className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-slate-300 hover:text-white text-xs font-bold transition flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
+            >
+              <RefreshCw size={13} />
+              <span>Restaurar Padrão</span>
+            </button>
+          </div>
+
+          {/* Grid Principal: Lado Esquerdo (Configuração) | Lado Direito (Resultado Imediato) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            {/* ===================================================== */}
+            {/* COLUNA ESQUERDA: CONFIGURAÇÃO EM 3 PASSOS SIMPLES    */}
+            {/* ===================================================== */}
+            <div className="lg:col-span-7 space-y-4">
+              
+              {/* PASSO 1: CONTÊINER */}
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-2">
+                    <span className="w-5 h-5 rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 text-[11px] font-black flex items-center justify-center">
+                      1
+                    </span>
+                    Tipo de Contêiner
+                  </span>
+                  <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                    {containerSpec.nome}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTipoContainer('20_dry')}
+                    className={`p-3 rounded-xl border text-center transition cursor-pointer relative ${
+                      tipoContainer === '20_dry'
+                        ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 ring-2 ring-emerald-500/20 font-black'
+                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 text-slate-700 dark:text-slate-300 hover:border-slate-300'
+                    }`}
+                  >
+                    <span className="block text-sm font-black">20' Dry</span>
+                    <span className="block text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Padrão Oficial (Santos)
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTipoContainer('40_dry')}
+                    className={`p-3 rounded-xl border text-center transition cursor-pointer relative ${
+                      tipoContainer === '40_dry'
+                        ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 ring-2 ring-emerald-500/20 font-black'
+                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 text-slate-700 dark:text-slate-300 hover:border-slate-300'
+                    }`}
+                  >
+                    <span className="block text-sm font-black">40' Dry</span>
+                    <span className="block text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Carga Seca Longo
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTipoContainer('40_hc')}
+                    className={`p-3 rounded-xl border text-center transition cursor-pointer relative ${
+                      tipoContainer === '40_hc'
+                        ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 ring-2 ring-emerald-500/20 font-black'
+                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 text-slate-700 dark:text-slate-300 hover:border-slate-300'
+                    }`}
+                  >
+                    <span className="block text-sm font-black">40' HC</span>
+                    <span className="block text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      High Cube (2,69m)
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* PASSO 2: TIPO DE EMBALAGEM & PAPERS (60KG E 30KG) */}
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+                {/* Cabeçalho do Passo 2 com Badge do Item Selecionado */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800/80">
+                  <div className="flex items-center gap-2">
+                    <span className="w-5 h-5 rounded-md bg-teal-100 dark:bg-teal-950 text-teal-600 dark:text-teal-400 text-[11px] font-black flex items-center justify-center">
+                      2
+                    </span>
+                    <span className="text-xs font-black text-slate-900 dark:text-white">
+                      Tipo de Embalagem & Papers
+                    </span>
+                  </div>
+
+                  {/* Badge Ativo */}
+                  <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800/60 text-[11px]">
+                    <span className="w-2 h-2 rounded-full bg-teal-500 animate-pulse"></span>
+                    <span className="font-bold text-teal-800 dark:text-teal-200">
+                      {embalagemSpec.nome}
+                    </span>
+                    <span className="text-slate-400 dark:text-slate-500">•</span>
+                    <span className="text-slate-600 dark:text-slate-300 font-mono">
+                      Tara {embalagemSpec.taraEmbalagemKg.toFixed(2).replace('.', ',')} kg
+                    </span>
+                  </div>
+                </div>
+
+                {/* Filtro / Segmented Control por Peso */}
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                    Selecione por peso padrão ou explore todas:
+                  </span>
+                  <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800/70 p-1 border border-slate-200/60 dark:border-slate-700/50">
+                    <button
+                      type="button"
+                      onClick={() => setFiltroPesoEmbalagem('todos')}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                        filtroPesoEmbalagem === 'todos'
+                          ? 'bg-teal-600 text-white shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      Todas as Embalagens (5)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFiltroPesoEmbalagem(60)}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                        filtroPesoEmbalagem === 60
+                          ? 'bg-teal-600 text-white shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      Sacas de 60 kg (3)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFiltroPesoEmbalagem(30)}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                        filtroPesoEmbalagem === 30
+                          ? 'bg-teal-600 text-white shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      Sacas de 30 kg (2)
+                    </button>
+                  </div>
+                </div>
+
+                {/* SEÇÃO 1: SACAS DE 60 KG */}
+                {(filtroPesoEmbalagem === 'todos' || filtroPesoEmbalagem === 60) && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                        Padrão 60 kg (Exportação / Granel & Paletes)
+                      </span>
+                      <span className="text-[10px] text-slate-400">3 opções</span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {(['juta_60', 'paper_60', 'vdp_folha_60'] as TipoEmbalagemExport[]).map((key) => {
+                        const item = EMBALAGENS_EXPORT_SPECS[key];
+                        const isSelected = tipoEmbalagemExport === key;
+
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => {
+                              setTipoEmbalagemExport(key);
+                              setTipoSacaExport(60);
+                              if (qtdSacasExport === '' || qtdSacasExport > 500) {
+                                setQtdSacasExport(320);
+                              }
+                            }}
+                            className={`p-4 rounded-xl border text-left transition cursor-pointer relative flex flex-col justify-between ${
+                              isSelected
+                                ? 'border-teal-500 bg-teal-50/70 dark:bg-teal-950/40 ring-2 ring-teal-500/25 shadow-xs'
+                                : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 hover:border-slate-300 dark:hover:border-slate-700'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 mb-2">
+                              <b className="text-sm font-black text-slate-900 dark:text-white block leading-tight">
+                                {item.nome.replace(' 60 kg', '')}
+                              </b>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${
+                                  isSelected
+                                    ? 'bg-teal-600 text-white'
+                                    : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+                                }`}>
+                                  60 kg
+                                </span>
+                                {isSelected && (
+                                  <CheckCircle2 size={16} className="text-teal-600 dark:text-teal-400" />
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="pt-2 border-t border-slate-200/50 dark:border-slate-800/60 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+                              <span>Tara: {item.taraEmbalagemKg.toFixed(2).replace('.', ',')} kg</span>
+                              <span>Vol: {item.volumeM3} m³</span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* SEÇÃO 2: SACAS DE 30 KG */}
+                {(filtroPesoEmbalagem === 'todos' || filtroPesoEmbalagem === 30) && (
+                  <div className="space-y-2 pt-1 border-t border-slate-100 dark:border-slate-800/60">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+                        Linha 30 kg (Cafés Especiais & Microlotes)
+                      </span>
+                      <span className="text-[10px] text-slate-400">2 opções</span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {(['paper_30', 'vdp_folha_30'] as TipoEmbalagemExport[]).map((key) => {
+                        const item = EMBALAGENS_EXPORT_SPECS[key];
+                        const isSelected = tipoEmbalagemExport === key;
+
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => {
+                              setTipoEmbalagemExport(key);
+                              setTipoSacaExport(30);
+                              if (qtdSacasExport === '' || qtdSacasExport < 500) {
+                                setQtdSacasExport(640);
+                              }
+                            }}
+                            className={`p-4 rounded-xl border text-left transition cursor-pointer relative flex flex-col justify-between ${
+                              isSelected
+                                ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-2 ring-indigo-500/25 shadow-xs'
+                                : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 hover:border-slate-300 dark:hover:border-slate-700'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 mb-2">
+                              <b className="text-sm font-black text-slate-900 dark:text-white block leading-tight">
+                                {item.nome.replace(' 30 kg', '')}
+                              </b>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${
+                                  isSelected
+                                    ? 'bg-indigo-600 text-white'
+                                    : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+                                }`}>
+                                  30 kg
+                                </span>
+                                {isSelected && (
+                                  <CheckCircle2 size={16} className="text-indigo-600 dark:text-indigo-400" />
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="pt-2 border-t border-slate-200/50 dark:border-slate-800/60 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+                              <span>Tara: {item.taraEmbalagemKg.toFixed(2).replace('.', ',')} kg</span>
+                              <span>Vol: {item.volumeM3} m³</span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* PASSO 3: QUANTIDADE DE SACAS & SOBRA DE ESPAÇO */}
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-2">
+                    <span className="w-5 h-5 rounded-md bg-cyan-100 dark:bg-cyan-950 text-cyan-600 dark:text-cyan-400 text-[11px] font-black flex items-center justify-center">
+                      3
+                    </span>
+                    Quantidade & Estufagem de Sacas
+                  </span>
+                  <span className="text-[11px] font-bold text-slate-500">
+                    {calcExport.sacas} sacas = {(calcExport.pesoLiquidoSacasKg / 1000).toFixed(2)} t de café
+                  </span>
+                </div>
+
+                {/* Atalhos Rápidos para 1 Clique */}
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+                    Selecione um lote padrão ou digite abaixo:
+                  </label>
+                  <div className="grid grid-cols-4 gap-2">
+                    {(embalagemSpec.pesoNominalKg === 60 ? [320, 330, 340, 360] : [640, 680, 700, 720]).map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        onClick={() => setQtdSacasExport(q)}
+                        className={`py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                          qtdSacasExport === q
+                            ? 'bg-emerald-600 text-white shadow-xs font-black'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                        }`}
+                      >
+                        {q} sacas
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Input de Quantidade */}
+                <div className="relative">
+                  <input
+                    type="number"
+                    min={0}
+                    value={qtdSacasExport}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '') setQtdSacasExport('');
+                      else {
+                        const parsed = parseInt(val, 10);
+                        setQtdSacasExport(isNaN(parsed) ? 0 : Math.max(0, parsed));
+                      }
+                    }}
+                    placeholder="0"
+                    className="w-full text-lg font-black px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-emerald-500"
+                  />
+                  <span className="absolute right-4 top-3 text-xs font-bold text-slate-400 uppercase">
+                    sacas ({embalagemSpec.pesoNominalKg}kg - {embalagemSpec.nome})
+                  </span>
+                </div>
+
+                {/* CARD DE SOBRA DE ESPAÇO PARA SACAS */}
+                <div className="p-3 rounded-xl border transition-all space-y-2 bg-gradient-to-r from-slate-50 to-emerald-50/30 dark:from-slate-800/60 dark:to-emerald-950/20 border-slate-200 dark:border-slate-800">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                      <Scale size={14} className="text-emerald-500" />
+                      Capacidade Máxima Recomendada:
+                    </span>
+                    <span className="font-black text-slate-900 dark:text-white">
+                      {calcExport.capacidadeMaximaSacas} sacas ({((calcExport.capacidadeMaximaSacas * embalagemSpec.pesoNominalKg) / 1000).toFixed(2)} t)
+                    </span>
+                  </div>
+
+                  {calcExport.sobraEspacoSacas > 0 ? (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 border-t border-emerald-100 dark:border-emerald-900/30">
+                      <div>
+                        <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 block">
+                          Sobram espaço para +{calcExport.sobraEspacoSacas} sacas
+                        </span>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                          {(calcExport.sobraEspacoSacas * embalagemSpec.pesoNominalKg).toLocaleString('pt-BR')} kg livres de café neste contêiner
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setQtdSacasExport(calcExport.capacidadeMaximaSacas)}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition cursor-pointer shadow-xs shrink-0 flex items-center gap-1"
+                      >
+                        <Sparkles size={12} />
+                        <span>Preencher Limite ({calcExport.capacidadeMaximaSacas} sacas)</span>
+                      </button>
+                    </div>
+                  ) : calcExport.sacas === calcExport.capacidadeMaximaSacas ? (
+                    <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 pt-1 border-t border-emerald-100 dark:border-emerald-900/30">
+                      <CheckCircle2 size={14} />
+                      <span>Contêiner com capacidade de sacas 100% preenchida no limite seguro!</span>
+                    </div>
+                  ) : (
+                    <div className="text-xs font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1.5 pt-1 border-t border-amber-100 dark:border-amber-900/30">
+                      <AlertCircle size={14} />
+                      <span>Excede em {calcExport.sacas - calcExport.capacidadeMaximaSacas} sacas a estufagem padrão para este contêiner.</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Alternância do Modo de Carregamento */}
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-slate-600 dark:text-slate-400">Estufagem:</span>
+                    <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+                      <button
+                        type="button"
+                        onClick={() => setModoEstufagemExport('liner')}
+                        className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                          modoEstufagemExport === 'liner'
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                        }`}
+                      >
+                        A Granel (com Liner)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setModoEstufagemExport('paletizado')}
+                        className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                          modoEstufagemExport === 'paletizado'
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                        }`}
+                      >
+                        Paletizada
+                      </button>
+                    </div>
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 cursor-pointer select-none text-xs text-slate-600 dark:text-slate-400 font-medium">
+                    <input
+                      type="checkbox"
+                      checked={temForracaoLiner}
+                      onChange={(e) => setTemForracaoLiner(e.target.checked)}
+                      className="w-3.5 h-3.5 rounded text-emerald-600"
+                    />
+                    <span>Kit Forração Kraft</span>
+                  </label>
+                </div>
+              </div>
+
+              {/* PASSO 4: APROVEITAMENTO COM VÁCUO (CARGA MISTA / MICROLOTES) */}
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-3.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="w-5 h-5 rounded-md bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 text-[11px] font-black flex items-center justify-center">
+                      4
+                    </span>
+                    <span className="text-xs font-black text-slate-900 dark:text-white">
+                      Aproveitamento com Vácuo (Carga Mista)
+                    </span>
+                  </div>
+
+                  <label className="relative inline-flex items-center cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={usarVacuoExport}
+                      onChange={(e) => setUsarVacuoExport(e.target.checked)}
+                      className="sr-only peer"
+                    />
+                    <div className="w-9 h-5 bg-slate-300 peer-focus:outline-hidden rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:bg-indigo-600"></div>
+                    <span className="ml-2 text-xs font-bold text-slate-700 dark:text-slate-300">
+                      {usarVacuoExport ? 'Ativo' : 'Desativado'}
+                    </span>
+                  </label>
+                </div>
+
+                {usarVacuoExport ? (
+                  <div className="space-y-3.5 pt-1 border-t border-slate-100 dark:border-slate-800 animate-fadeIn">
+                    {/* Destaque do Cálculo de Espaço Livre para Vácuo */}
+                    <div className="p-3 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/40 text-xs">
+                      <div className="flex items-center justify-between font-bold text-indigo-900 dark:text-indigo-200">
+                        <span className="flex items-center gap-1.5">
+                          <Box size={14} className="text-indigo-600 dark:text-indigo-400" />
+                          Espaço Livre para Vácuo:
+                        </span>
+                        <span className="text-sm font-black text-indigo-600 dark:text-indigo-400">
+                          Até {calcExport.maxCaixasVacuoCabiveis} caixas cabíveis
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+                        Com as sacas atuais, ainda há cubagem e payload para acomodar até <strong>{calcExport.maxCaixasVacuoCabiveis} caixas</strong> de {vacuoSpec.kgPorCaixa} kg sem exceder o contêiner.
+                      </p>
+                    </div>
+
+                    {/* Seleção do Tipo de Caixa a Vácuo */}
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+                        Modelo de Caixa a Vácuo:
+                      </label>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {(Object.keys(VACUO_SPECS).map(Number) as TipoVacuoComplementar[]).map((vKey) => {
+                          const vSpec = VACUO_SPECS[vKey];
+                          const isSel = tipoVacuoExport === vKey;
+                          return (
+                            <button
+                              key={vKey}
+                              type="button"
+                              onClick={() => setTipoVacuoExport(vKey)}
+                              className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                                isSel
+                                  ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/60 ring-2 ring-indigo-500/20 shadow-xs'
+                                  : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 hover:border-slate-300'
+                              }`}
+                            >
+                              <b className="text-xs font-black text-indigo-600 dark:text-indigo-400 block">
+                                {vSpec.kgPorCaixa} kg
+                              </b>
+                              <span className="text-[10px] text-slate-500 dark:text-slate-400 block line-clamp-1 mt-0.5">
+                                {vSpec.rotulo}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Input de Quantidade e Atalhos */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                          Quantidade de Caixas a Vácuo:
+                        </label>
+                        <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                          {calcExport.caixasVacuo} caixas = {calcExport.pesoLiquidoVacuoKg.toLocaleString('pt-BR')} kg café
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <div className="relative flex-1">
+                          <input
+                            type="number"
+                            min={0}
+                            value={qtdCaixasVacuoExport}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === '') setQtdCaixasVacuoExport('');
+                              else {
+                                const parsed = parseInt(val, 10);
+                                setQtdCaixasVacuoExport(isNaN(parsed) ? 0 : Math.max(0, parsed));
+                              }
+                            }}
+                            placeholder="0"
+                            className="w-full text-base font-black px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-indigo-500"
+                          />
+                          <span className="absolute right-4 top-2.5 text-xs font-bold text-slate-400">
+                            caixas
+                          </span>
+                        </div>
+
+                        {calcExport.maxCaixasVacuoCabiveis > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setQtdCaixasVacuoExport(calcExport.maxCaixasVacuoCabiveis)}
+                            className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition cursor-pointer shrink-0 shadow-xs flex items-center gap-1"
+                          >
+                            <Sparkles size={12} />
+                            <span>Preencher Máx ({calcExport.maxCaixasVacuoCabiveis})</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Atalhos Rápidos para Vácuo */}
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        <span className="text-[10px] font-bold text-slate-400">Atalhos:</span>
+                        {[10, 25, 50, 100].map((inc) => (
+                          <button
+                            key={inc}
+                            type="button"
+                            onClick={() => setQtdCaixasVacuoExport((prev) => (Number(prev) || 0) + inc)}
+                            className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer"
+                          >
+                            +{inc} cx
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => setQtdCaixasVacuoExport(0)}
+                          className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 text-slate-500 hover:text-rose-600 cursor-pointer"
+                        >
+                          Zerar
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Ative caso deseje estufar caixas a vácuo (10kg, 12kg padrão, 20kg ou 30kg) aproveitando o espaço restante deste contêiner.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* ===================================================== */}
+            {/* COLUNA DIREITA: RAIO-X & RESULTADO EM TEMPO REAL     */}
+            {/* ===================================================== */}
+            <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-4">
+              
+              <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 border border-slate-800 rounded-3xl p-5 text-white shadow-xl space-y-5">
+                
+                {/* Cabeçalho do Card de Resultado */}
+                <div className="flex items-center justify-between pb-3 border-b border-white/10">
+                  <div className="flex items-center gap-2">
+                    <Ship size={16} className="text-emerald-400" />
+                    <span className="text-xs font-black uppercase tracking-wider text-slate-200">
+                      Resumo da Estufagem
+                    </span>
+                  </div>
+
+                  <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border ${
+                    calcExport.statusSeguranca === 'IDEAL'
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                      : calcExport.statusSeguranca === 'ATENCAO'
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                      : 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+                  }`}>
+                    {calcExport.statusSeguranca === 'IDEAL' ? '✓ Carga Aprovada' : calcExport.statusSeguranca === 'ATENCAO' ? '⚠ Atenção Limite' : '✕ Sobrepeso'}
+                  </span>
+                </div>
+
+                {/* Visual Esquemático do Contêiner com Segmentação (Sacas + Vácuo + Livre) */}
+                <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-slate-300 flex items-center gap-1.5">
+                      <Container size={13} className="text-emerald-400" />
+                      {containerSpec.sigla} ({containerSpec.volumeM3} m³)
+                    </span>
+                    <span className="text-[11px] font-mono text-emerald-400 font-bold">
+                      {calcExport.percentualVolume}% volume total
+                    </span>
+                  </div>
+
+                  {/* Barra Esquemática Segmentada */}
+                  <div className="h-10 rounded-xl bg-slate-950/90 border border-slate-700/60 p-1 flex items-center overflow-hidden gap-1">
+                    {calcExport.percVolSacas > 0 && (
+                      <div
+                        className="h-full rounded-lg bg-gradient-to-r from-emerald-600 to-teal-500 transition-all duration-300 flex items-center justify-center text-[10px] font-black text-white px-2 overflow-hidden whitespace-nowrap"
+                        style={{ width: `${calcExport.percVolSacas}%` }}
+                        title={`${calcExport.sacas} sacas (${calcExport.percVolSacas}% do contêiner)`}
+                      >
+                        {calcExport.percVolSacas >= 15 ? `${calcExport.sacas} sacas` : `${calcExport.sacas}`}
+                      </div>
+                    )}
+
+                    {calcExport.percVolVacuo > 0 && (
+                      <div
+                        className="h-full rounded-lg bg-gradient-to-r from-indigo-600 to-purple-500 transition-all duration-300 flex items-center justify-center text-[10px] font-black text-white px-1.5 overflow-hidden whitespace-nowrap"
+                        style={{ width: `${calcExport.percVolVacuo}%` }}
+                        title={`${calcExport.caixasVacuo} caixas vácuo (${calcExport.percVolVacuo}% do contêiner)`}
+                      >
+                        {calcExport.percVolVacuo >= 12 ? `${calcExport.caixasVacuo} cx vácuo` : `${calcExport.caixasVacuo}`}
+                      </div>
+                    )}
+
+                    {calcExport.percVolLivre > 0 && (
+                      <div
+                        className="h-full rounded-lg bg-slate-800/60 flex items-center justify-center text-[9px] font-bold text-slate-400 transition-all duration-300"
+                        style={{ width: `${calcExport.percVolLivre}%` }}
+                      >
+                        {calcExport.percVolLivre >= 20 ? `${calcExport.percVolLivre}% livre` : ''}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Legenda dos Segmentos */}
+                  <div className="flex flex-wrap items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-white/5">
+                    <span className="flex items-center gap-1">
+                      <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span>
+                      <span>Sacas ({calcExport.percVolSacas}%)</span>
+                    </span>
+                    {calcExport.caixasVacuo > 0 && (
+                      <span className="flex items-center gap-1">
+                        <span className="w-2.5 h-2.5 rounded-sm bg-indigo-500"></span>
+                        <span>Vácuo ({calcExport.percVolVacuo}%)</span>
+                      </span>
+                    )}
+                    <span className="flex items-center gap-1">
+                      <span className="w-2.5 h-2.5 rounded-sm bg-slate-700"></span>
+                      <span>Espaço Livre ({calcExport.percVolLivre}%)</span>
+                    </span>
+                  </div>
+                </div>
+
+                {/* KPIs Principais em Grid Compacto */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3 rounded-xl bg-white/5 border border-white/5">
+                    <span className="text-[10px] text-slate-400 block font-medium">Peso Líquido Café</span>
+                    <b className="text-lg font-black text-white block mt-0.5">
+                      {calcExport.pesoLiquidoTotalCafeKg.toLocaleString('pt-BR')} kg
+                    </b>
+                    <span className="text-[10px] text-emerald-400 font-bold block">
+                      {(calcExport.pesoLiquidoTotalCafeKg / 1000).toFixed(2).replace('.', ',')} toneladas
+                    </span>
+                    {calcExport.caixasVacuo > 0 && (
+                      <span className="text-[9px] text-slate-400 block mt-0.5">
+                        {calcExport.sacas} scs ({calcExport.pesoLiquidoSacasKg.toLocaleString('pt-BR')}kg) + {calcExport.caixasVacuo} cx ({calcExport.pesoLiquidoVacuoKg.toLocaleString('pt-BR')}kg)
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-white/5 border border-white/5">
+                    <span className="text-[10px] text-slate-400 block font-medium">Peso Bruto Carga</span>
+                    <b className="text-lg font-black text-emerald-300 block mt-0.5">
+                      {Math.round(calcExport.pesoCargaTotalKg).toLocaleString('pt-BR')} kg
+                    </b>
+                    <span className="text-[10px] text-slate-400 block">
+                      +{Math.round(calcExport.pesoSacasEmbalagemKg + calcExport.pesoBrutoVacuoKg - calcExport.pesoLiquidoVacuoKg + calcExport.pesoPaletesKg + calcExport.pesoAcessoriosKg)} kg tara geral
+                    </span>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-white/5 border border-white/5">
+                    <span className="text-[10px] text-slate-400 block font-medium">VGM Estimado (Gate)</span>
+                    <b className="text-lg font-black text-cyan-300 block mt-0.5">
+                      {Math.round(calcExport.pesoBrutoComContainerKg).toLocaleString('pt-BR')} kg
+                    </b>
+                    <span className="text-[10px] text-slate-400 block">
+                      Inclui contêiner ({containerSpec.taraKg.toLocaleString('pt-BR')} kg)
+                    </span>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-white/5 border border-white/5">
+                    <span className="text-[10px] text-slate-400 block font-medium">Uso do Payload</span>
+                    <b className="text-lg font-black text-indigo-300 block mt-0.5">
+                      {calcExport.percentualPayload.toFixed(1).replace('.', ',')}%
+                    </b>
+                    <span className="text-[10px] text-slate-400 block">
+                      Máx: {containerSpec.payloadMaxKg.toLocaleString('pt-BR')} kg
+                    </span>
+                  </div>
+                </div>
+
+                {/* Botões de Ação: Cópia e PDF Timbrado Oficial */}
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const texto = `*ESTUFAGEM DE EXPORTAÇÃO • CAPRICORNIO COFFEES*\n` +
+                        `📦 *Contêiner:* ${containerSpec.nome}\n` +
+                        `☕ *Embalagem:* ${embalagemSpec.nome} (${embalagemSpec.pesoNominalKg} kg)\n` +
+                        `🔢 *Sacas:* ${calcExport.sacas} sacas (${(calcExport.pesoLiquidoSacasKg / 1000).toFixed(2)} t de café)\n` +
+                        (calcExport.caixasVacuo > 0 ? `📦 *Vácuo Complementar:* ${calcExport.caixasVacuo} caixas de ${vacuoSpec.kgPorCaixa} kg (${(calcExport.pesoLiquidoVacuoKg / 1000).toFixed(2)} t)\n` : '') +
+                        (calcExport.sobraEspacoSacas > 0 ? `📐 *Espaço Livre para Sacas:* +${calcExport.sobraEspacoSacas} sacas cabíveis\n` : '') +
+                        `🏗️ *Estufagem:* ${modoEstufagemExport === 'liner' ? 'A Granel com Liner' : `Paletizado (${calcExport.qtdPaletes} paletes)`}\n` +
+                        `⚖️ *Peso Líquido Total:* ${calcExport.pesoLiquidoTotalCafeKg.toLocaleString('pt-BR')} kg\n` +
+                        `📊 *Peso Bruto Carga:* ${Math.round(calcExport.pesoCargaTotalKg).toLocaleString('pt-BR')} kg\n` +
+                        `🚢 *VGM Estimado (Porto):* ${Math.round(calcExport.pesoBrutoComContainerKg).toLocaleString('pt-BR')} kg\n` +
+                        `_Calculado no CapriNexus Balança & Logística_`;
+                      navigator.clipboard.writeText(texto);
+                      notify.success('Resumo copiado para a área de transferência!');
+                    }}
+                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition flex items-center justify-center gap-2 cursor-pointer shadow-md shadow-emerald-600/20"
+                  >
+                    <Copy size={14} />
+                    <span>Copiar Resumo para Envio</span>
+                  </button>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={handleBaixarPdfExportacaoOficial}
+                      disabled={gerandoPdfExport}
+                      className="py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-md shadow-rose-600/20 disabled:opacity-50"
+                      title="Baixar PDF timbrado oficial da Capricornio Coffees"
+                    >
+                      <Download size={14} />
+                      <span>{gerandoPdfExport ? 'Gerando...' : 'Baixar PDF'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleVisualizarPdfExportacaoOficial}
+                      disabled={gerandoPdfExport}
+                      className="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-sm disabled:opacity-50"
+                      title="Visualizar e Imprimir PDF timbrado no navegador"
+                    >
+                      <Printer size={14} />
+                      <span>Imprimir</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* VISÃO 2: COMPARADOR 30 KG VS 60 KG                        */}
+      {/* ========================================================= */}
 
       {/* ========================================================= */}
       {/* VISÃO 2: COMPARADOR 30 KG VS 60 KG                        */}

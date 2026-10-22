@@ -139,5 +139,7 @@ export interface CadastroMotoristaHistorico {
   cpf?: string;
   whatsapp?: string;
   transportadora?: string;
+  cavalo?: string;
+  carreta?: string;
   ultimaVisita: string;
 }

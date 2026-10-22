@@ -21,7 +21,8 @@ import {
   ShieldAlert,
   Maximize2,
   RefreshCw,
-  Sparkles
+  Sparkles,
+  ClipboardCheck
 } from 'lucide-react';
 import { VeiculoPatio, TipoOperacaoPatio, StatusEtapaPatio, ForracaoStatus, FotoEvidencia, CadastroMotoristaHistorico } from '../types';
 import { RelatorioAtendimentoModal } from '../components/RelatorioAtendimentoModal';
@@ -61,6 +62,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
   const [filtroStatus, setFiltroStatus] = useState<string>('ativos');
   const [filtroPill, setFiltroPill] = useState<FiltroEtapaPill>('todos');
   const [modalNovoAberto, setModalNovoAberto] = useState(false);
+  const [passoCadastro, setPassoCadastro] = useState<1 | 2>(1);
   const [fotoModal, setFotoModal] = useState<FotoEvidencia | null>(null);
   const [modalFotoVeiculoId, setModalFotoVeiculoId] = useState<string | null>(null);
   const [veiculoRelatorioModal, setVeiculoRelatorioModal] = useState<VeiculoPatio | null>(null);
@@ -86,24 +88,89 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
   const [formObservacoes, setFormObservacoes] = useState('');
   const [autoCompleteAtivo, setAutoCompleteAtivo] = useState(false);
 
+  // Histórico consolidado para busca e auto-preenchimento
+  const baseHistorico = useMemo(() => {
+    const mapa = new Map<string, CadastroMotoristaHistorico>();
+
+    // 1. Veículos já registrados no pátio
+    veiculos.forEach(v => {
+      if (v.placa && v.motorista) {
+        mapa.set(v.placa.toUpperCase(), {
+          placa: v.placa.toUpperCase(),
+          motorista: v.motorista,
+          cpf: v.cpf,
+          whatsapp: v.whatsapp,
+          transportadora: v.transportadora,
+          cavalo: v.cavalo,
+          carreta: v.carreta,
+          ultimaVisita: v.dataEntrada
+        });
+      }
+    });
+
+    // 2. Motoristas salvos no histórico
+    motoristasHistorico.forEach(m => {
+      if (m.placa && m.motorista) {
+        const existente = mapa.get(m.placa.toUpperCase()) || {};
+        mapa.set(m.placa.toUpperCase(), {
+          ...existente,
+          ...m,
+          placa: m.placa.toUpperCase()
+        });
+      }
+    });
+
+    return Array.from(mapa.values());
+  }, [veiculos, motoristasHistorico]);
+
+  const aplicarDadosMotorista = (item: CadastroMotoristaHistorico) => {
+    setFormPlaca(item.placa.toUpperCase());
+    setFormMotorista(item.motorista);
+    if (item.cpf) setFormCpf(item.cpf);
+    if (item.whatsapp) setFormWhatsapp(item.whatsapp);
+    if (item.transportadora) setFormTransportadora(item.transportadora);
+    if (item.cavalo) setFormCavalo(item.cavalo);
+    if (item.carreta) setFormCarreta(item.carreta);
+    setAutoCompleteAtivo(true);
+  };
+
   // Auto-complete ao digitar a placa
   const handlePlacaChange = (val: string) => {
     const limpa = val.toUpperCase().replace(/[^A-Z0-9]/g, '');
     setFormPlaca(limpa);
 
-    if (limpa.length >= 7) {
-      const encontrado = motoristasHistorico.find(m => m.placa.toUpperCase() === limpa);
-      if (encontrado) {
-        setFormMotorista(encontrado.motorista);
-        if (encontrado.cpf) setFormCpf(encontrado.cpf);
-        if (encontrado.whatsapp) setFormWhatsapp(encontrado.whatsapp);
-        if (encontrado.transportadora) setFormTransportadora(encontrado.transportadora);
-        setAutoCompleteAtivo(true);
+    if (limpa.length >= 3) {
+      const exato = baseHistorico.find(m => m.placa.toUpperCase() === limpa);
+      if (exato) {
+        aplicarDadosMotorista(exato);
+        return;
       }
-    } else {
-      setAutoCompleteAtivo(false);
+    }
+    setAutoCompleteAtivo(false);
+  };
+
+  const handleMotoristaChange = (val: string) => {
+    setFormMotorista(val);
+    if (val.trim().length >= 3) {
+      const exato = baseHistorico.find(m => m.motorista.toLowerCase() === val.trim().toLowerCase());
+      if (exato) {
+        aplicarDadosMotorista(exato);
+        return;
+      }
     }
   };
+
+  const sugestoesPlaca = useMemo(() => {
+    if (!formPlaca || formPlaca.length < 2 || autoCompleteAtivo) return [];
+    const termo = formPlaca.toUpperCase();
+    return baseHistorico.filter(m => m.placa.toUpperCase().includes(termo)).slice(0, 4);
+  }, [formPlaca, baseHistorico, autoCompleteAtivo]);
+
+  const sugestoesMotorista = useMemo(() => {
+    if (!formMotorista || formMotorista.length < 2 || autoCompleteAtivo) return [];
+    const termo = formMotorista.toLowerCase();
+    return baseHistorico.filter(m => m.motorista.toLowerCase().includes(termo)).slice(0, 4);
+  }, [formMotorista, baseHistorico, autoCompleteAtivo]);
 
   const handleSalvarNovo = (e: React.FormEvent) => {
     e.preventDefault();
@@ -155,6 +222,8 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
       cpf: formCpf.trim() || undefined,
       whatsapp: formWhatsapp.trim() || undefined,
       transportadora: formTransportadora.trim() || undefined,
+      cavalo: formCavalo.trim() || undefined,
+      carreta: formCarreta.trim() || undefined,
       ultimaVisita: dataAtual
     });
 
@@ -171,10 +240,70 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
     setFormObservacoes('');
     setAutoCompleteAtivo(false);
     setModalNovoAberto(false);
+
+    // Redireciona automaticamente para o Checklist da Portaria com o veículo recém-criado
+    if (onNavegarParaChecklist) {
+      onNavegarParaChecklist(novo, 'portaria');
+    }
   };
 
-  // Avançar Etapa
+  // Avançar Etapa com validação estrita de conclusão de pré-requisitos da etapa atual
   const handleAvancarEtapa = (veiculo: VeiculoPatio) => {
+    // 1. Bloqueio operacional impeditivo
+    if (veiculo.bloqueado) {
+      alert(`⚠️ Avanço Bloqueado!\n\nMotivo: ${veiculo.motivoBloqueio || 'Pendência operacional não resolvida'}.\n\nRegularize a ocorrência antes de encaminhar o veículo para a próxima etapa.`);
+      return;
+    }
+
+    // 2. Validação da etapa atual: só avançar se a etapa atual tiver checklist/processo concluído
+    if (veiculo.status === 'Portaria' && !veiculo.checklistsConcluidos?.portaria) {
+      const abrir = window.confirm(
+        `⚠️ Checklist da Portaria Pendente!\n\n` +
+        `O veículo ${veiculo.placa} precisa ter o Checklist da Portaria concluído antes de ser encaminhado para a Balança.\n\n` +
+        `Deseja abrir o Checklist da Portaria agora para preencher e liberar o veículo?`
+      );
+      if (abrir && onNavegarParaChecklist) {
+        onNavegarParaChecklist(veiculo, 'portaria');
+      }
+      return;
+    }
+
+    if (veiculo.status === 'Balança' && !veiculo.checklistsConcluidos?.balanca) {
+      const abrir = window.confirm(
+        `⚠️ Checklist da Balança Pendente!\n\n` +
+        `O veículo ${veiculo.placa} ainda não teve o Checklist/Pesagem da Balança concluído.\n\n` +
+        `Deseja abrir o Checklist da Balança agora para registrar a pesagem?`
+      );
+      if (abrir && onNavegarParaChecklist) {
+        onNavegarParaChecklist(veiculo, 'balanca');
+      }
+      return;
+    }
+
+    if (veiculo.status === 'Qualidade' && !veiculo.checklistsConcluidos?.qualidade) {
+      const abrir = window.confirm(
+        `⚠️ Checklist da Qualidade Pendente!\n\n` +
+        `O laudo e validação da Qualidade do veículo ${veiculo.placa} ainda não foram concluídos.\n\n` +
+        `Deseja abrir o Checklist da Qualidade agora?`
+      );
+      if (abrir && onNavegarParaChecklist) {
+        onNavegarParaChecklist(veiculo, 'qualidade');
+      }
+      return;
+    }
+
+    if (veiculo.status === 'Armazém' && !veiculo.checklistsConcluidos?.armazem) {
+      const abrir = window.confirm(
+        `⚠️ Checklist do Armazém Pendente!\n\n` +
+        `O checklist de conferência/descarga do Armazém do veículo ${veiculo.placa} ainda não foi concluído.\n\n` +
+        `Deseja abrir o Checklist do Armazém agora?`
+      );
+      if (abrir && onNavegarParaChecklist) {
+        onNavegarParaChecklist(veiculo, 'armazem');
+      }
+      return;
+    }
+
     const idx = ETAPAS_ORDEM.indexOf(veiculo.status);
     if (idx < ETAPAS_ORDEM.length - 1) {
       const proxima = ETAPAS_ORDEM[idx + 1];
@@ -185,8 +314,17 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
       const atualizado: VeiculoPatio = {
         ...veiculo,
         status: proxima,
-        dataSaida: proxima === 'Finalizado' ? dataAtual : veiculo.dataSaida,
-        horaSaida: proxima === 'Finalizado' ? horaAtual : veiculo.horaSaida
+        dataSaida: proxima === 'Finalizado' ? (veiculo.dataSaida || dataAtual) : veiculo.dataSaida,
+        horaSaida: proxima === 'Finalizado' ? (veiculo.horaSaida || horaAtual) : veiculo.horaSaida,
+        auditoriaHistorico: [
+          ...(veiculo.auditoriaHistorico || []),
+          {
+            etapa: proxima,
+            responsavel: 'Operador de Pátio',
+            dataHora: `${dataAtual} ${horaAtual}`,
+            transicao: `Avanço manual de etapa: ${veiculo.status} ➔ ${proxima}`
+          }
+        ]
       };
       onAtualizarVeiculo(atualizado);
     }
@@ -265,7 +403,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
 
   // Filtragem da lista
   const veiculosFiltrados = useMemo(() => {
-    return veiculos.filter(v => {
+    const filtrados = veiculos.filter(v => {
       // Filtro pelas abas/pills de etapa
       if (filtroPill === 'todos') {
         if (filtroStatus === 'ativos' && v.status === 'Finalizado') return false;
@@ -304,6 +442,22 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
       }
 
       return true;
+    });
+
+    // Ordenação: Nova entrada sempre no topo (o mais recente primeiro)
+    return filtrados.sort((a, b) => {
+      const getTs = (v: VeiculoPatio) => {
+        if (v.criadoEm) {
+          const t = new Date(v.criadoEm).getTime();
+          if (!isNaN(t)) return t;
+        }
+        if (v.dataEntrada) {
+          const t = new Date(`${v.dataEntrada}T${v.horaEntrada || '00:00'}`).getTime();
+          if (!isNaN(t)) return t;
+        }
+        return 0;
+      };
+      return getTs(b) - getTs(a);
     });
   }, [veiculos, filtroPill, filtroStatus, filtroOperacao, busca]);
 
@@ -433,10 +587,10 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
         </button>
       </div>
 
-      {/* Barra de Filtros e Ações */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs flex flex-col md:flex-row gap-3 items-center justify-between">
-        <div className="flex flex-1 items-center gap-3 w-full">
-          <div className="relative flex-1">
+      {/* Barra de Filtros e Ações (Mobile-First Responsiva) */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+        <div className="flex flex-col sm:flex-row flex-1 items-stretch sm:items-center gap-2.5 sm:gap-3 w-full">
+          <div className="relative flex-1 min-w-[200px]">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
             <input
               type="text"
@@ -447,39 +601,44 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
             />
           </div>
 
-          <select
-            value={filtroOperacao}
-            onChange={e => setFiltroOperacao(e.target.value)}
-            className="py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500"
-          >
-            <option value="todos">Todas as Operações</option>
-            <option value="Recebimento Próprio">Recebimento Próprio</option>
-            <option value="Recebimento Terceiros">Recebimento Terceiros</option>
-            <option value="Expedição Mercado Interno">Expedição Mercado Interno</option>
-            <option value="Expedição Contêiner">Expedição Contêiner</option>
-          </select>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full sm:w-auto shrink-0">
+            <select
+              value={filtroOperacao}
+              onChange={e => setFiltroOperacao(e.target.value)}
+              className="py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500"
+            >
+              <option value="todos">Todas as Operações</option>
+              <option value="Recebimento Próprio">Recebimento Próprio</option>
+              <option value="Recebimento Terceiros">Recebimento Terceiros</option>
+              <option value="Expedição Mercado Interno">Expedição Mercado Interno</option>
+              <option value="Expedição Contêiner">Expedição Contêiner</option>
+            </select>
 
-          <select
-            value={filtroStatus}
-            onChange={e => {
-              const val = e.target.value;
-              setFiltroStatus(val);
-              if (val === 'ativos') setFiltroPill('todos');
-              if (val === 'finalizados') setFiltroPill('finalizados');
-            }}
-            className="py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500"
-          >
-            <option value="ativos">Apenas Ativos no Pátio</option>
-            <option value="bloqueados">Somente Bloqueados</option>
-            <option value="finalizados">Somente Finalizados</option>
-            <option value="todos">Todos os Registros</option>
-          </select>
+            <select
+              value={filtroStatus}
+              onChange={e => {
+                const val = e.target.value;
+                setFiltroStatus(val);
+                if (val === 'ativos') setFiltroPill('todos');
+                if (val === 'finalizados') setFiltroPill('finalizados');
+              }}
+              className="py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500"
+            >
+              <option value="ativos">Apenas Ativos no Pátio</option>
+              <option value="bloqueados">Somente Bloqueados</option>
+              <option value="finalizados">Somente Finalizados</option>
+              <option value="todos">Todos os Registros</option>
+            </select>
+          </div>
         </div>
 
         <button
           type="button"
-          onClick={() => setModalNovoAberto(true)}
-          className="w-full md:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm shadow-xs transition-all shrink-0 cursor-pointer"
+          onClick={() => {
+            setPassoCadastro(1);
+            setModalNovoAberto(true);
+          }}
+          className="w-full lg:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm shadow-lg shadow-teal-500/25 ring-2 ring-teal-400/60 animate-pulse hover:animate-none transition-all shrink-0 cursor-pointer"
         >
           <Plus size={18} />
           Nova Entrada no Pátio
@@ -654,7 +813,11 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
                   {/* Bloco 1: Placa Mercosul + Motorista + Operação */}
                   <div className="flex min-w-0 flex-1 items-start gap-4">
                     {/* Placa Estilo Mercosul Oficial */}
-                    <div className="shrink-0 w-32 border-2 border-slate-800 dark:border-slate-200 rounded-lg overflow-hidden bg-white shadow-xs">
+                    <div
+                      onClick={() => onNavegarParaChecklist && onNavegarParaChecklist(veiculo, veiculo.status)}
+                      className="shrink-0 w-32 border-2 border-slate-800 dark:border-slate-200 rounded-lg overflow-hidden bg-white shadow-xs cursor-pointer hover:border-teal-500 hover:shadow-md transition"
+                      title="Clique para abrir o checklist deste veículo"
+                    >
                       <div className="bg-blue-700 text-white text-[9px] font-black uppercase text-center py-0.5 tracking-widest flex items-center justify-between px-2">
                         <span>BRASIL</span>
                         <span className="text-[7px]">BR</span>
@@ -666,7 +829,11 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
 
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-black text-slate-900 dark:text-white">
+                        <h3
+                          onClick={() => onNavegarParaChecklist && onNavegarParaChecklist(veiculo, veiculo.status)}
+                          className="text-base font-black text-slate-900 dark:text-white cursor-pointer hover:text-teal-600 dark:hover:text-teal-400 transition"
+                          title="Clique para abrir o checklist deste veículo"
+                        >
                           {veiculo.motorista}
                         </h3>
                         <span className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${
@@ -729,22 +896,87 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
                     </div>
                   </div>
 
-                  {/* Bloco 2: Ações Operacionais */}
+                  {/* Bloco 2: Ações Operacionais e Status do Checklist Atual */}
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setModalFotoVeiculoId(veiculo.id)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-                      title="Adicionar evidência fotográfica"
-                    >
-                      <Camera size={14} />
-                      Fotos ({veiculo.fotos.length})
-                    </button>
+                    {/* Indicador de checklist da etapa atual */}
+                    {veiculo.status === 'Portaria' && (
+                      veiculo.checklistsConcluidos?.portaria ? (
+                        <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 flex items-center gap-1 shadow-2xs">
+                          <CheckCircle2 size={13} className="text-emerald-600" />
+                          Checklist Portaria OK
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onNavegarParaChecklist && onNavegarParaChecklist(veiculo, 'portaria')}
+                          className="text-[10px] font-black text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 px-2.5 py-1.5 rounded-xl border border-amber-300 dark:border-amber-700 flex items-center gap-1 cursor-pointer transition shadow-2xs animate-pulse"
+                          title="Clique para preencher o checklist da Portaria agora"
+                        >
+                          <Clock size={13} className="text-amber-600" />
+                          Preencher Checklist Portaria
+                        </button>
+                      )
+                    )}
+
+                    {veiculo.status === 'Balança' && (
+                      veiculo.checklistsConcluidos?.balanca ? (
+                        <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 flex items-center gap-1 shadow-2xs">
+                          <CheckCircle2 size={13} className="text-emerald-600" />
+                          Pesagem Balança OK
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onNavegarParaChecklist && onNavegarParaChecklist(veiculo, 'balanca')}
+                          className="text-[10px] font-black text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 px-2.5 py-1.5 rounded-xl border border-amber-300 dark:border-amber-700 flex items-center gap-1 cursor-pointer transition shadow-2xs"
+                          title="Clique para registrar o checklist da Balança"
+                        >
+                          <Clock size={13} className="text-amber-600" />
+                          Checklist Balança Pendente
+                        </button>
+                      )
+                    )}
+
+                    {veiculo.status === 'Qualidade' && (
+                      veiculo.checklistsConcluidos?.qualidade ? (
+                        <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 flex items-center gap-1 shadow-2xs">
+                          <CheckCircle2 size={13} className="text-emerald-600" />
+                          Laudo Qualidade OK
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onNavegarParaChecklist && onNavegarParaChecklist(veiculo, 'qualidade')}
+                          className="text-[10px] font-black text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 px-2.5 py-1.5 rounded-xl border border-amber-300 dark:border-amber-700 flex items-center gap-1 cursor-pointer transition shadow-2xs"
+                        >
+                          <Clock size={13} className="text-amber-600" />
+                          Laudo Qualidade Pendente
+                        </button>
+                      )
+                    )}
+
+                    {veiculo.status === 'Armazém' && (
+                      veiculo.checklistsConcluidos?.armazem ? (
+                        <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 flex items-center gap-1 shadow-2xs">
+                          <CheckCircle2 size={13} className="text-emerald-600" />
+                          Checklist Armazém OK
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onNavegarParaChecklist && onNavegarParaChecklist(veiculo, 'armazem')}
+                          className="text-[10px] font-black text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 px-2.5 py-1.5 rounded-xl border border-amber-300 dark:border-amber-700 flex items-center gap-1 cursor-pointer transition shadow-2xs"
+                        >
+                          <Clock size={13} className="text-amber-600" />
+                          Checklist Armazém Pendente
+                        </button>
+                      )
+                    )}
 
                     <button
                       type="button"
                       onClick={() => handleToggleBloqueio(veiculo)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
                         veiculo.bloqueado
                           ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 hover:bg-emerald-100'
                           : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 hover:bg-rose-100'
@@ -756,12 +988,12 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => handleAvancarEtapa(veiculo)}
-                      disabled={veiculo.bloqueado}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-black shadow-xs transition"
+                      onClick={() => onNavegarParaChecklist && onNavegarParaChecklist(veiculo, veiculo.status)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black shadow-xs transition cursor-pointer"
+                      title={`Abrir checklist da etapa atual (${veiculo.status})`}
                     >
-                      Avançar Etapa
-                      <ChevronRight size={14} />
+                      <ClipboardCheck size={14} />
+                      Abrir Checklist
                     </button>
                   </div>
                 </div>
@@ -776,15 +1008,16 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
                       return (
                         <div
                           key={etapa}
-                          className="flex-1 flex flex-col items-center min-w-[70px] group cursor-pointer"
-                          onClick={() => onNavegarParaChecklist && onNavegarParaChecklist(veiculo, etapa.toLowerCase())}
+                          className="flex-1 flex flex-col items-center min-w-[70px] group cursor-pointer transition-transform hover:scale-105"
+                          onClick={() => onNavegarParaChecklist && onNavegarParaChecklist(veiculo, etapa)}
+                          title={`Clique para abrir o checklist de ${etapa} deste veículo`}
                         >
                           <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-all ${
                             isPassada
-                              ? 'bg-teal-600 text-white'
+                              ? 'bg-teal-600 text-white shadow-xs group-hover:bg-teal-500'
                               : isAtual
-                              ? 'ring-4 ring-teal-500/25 bg-teal-600 text-white scale-110 shadow-md'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
+                              ? 'ring-4 ring-teal-500/25 bg-teal-600 text-white scale-110 shadow-md group-hover:ring-teal-500/40'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-400 group-hover:bg-slate-200 dark:group-hover:bg-slate-700'
                           }`}>
                             {isPassada ? (
                               <CheckCircle2 size={16} className="shrink-0" />
@@ -808,34 +1041,13 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
                     })}
                   </div>
                 </div>
-
-                {/* Galeria de Fotos em Miniatura do Veículo */}
-                {veiculo.fotos.length > 0 && (
-                  <div className="mt-3 flex w-full min-w-0 items-center gap-2 overflow-x-auto pt-2">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0">
-                      Evidências ({veiculo.fotos.length}):
-                    </span>
-                    {veiculo.fotos.map(foto => (
-                      <div
-                        key={foto.id}
-                        onClick={() => setFotoModal(foto)}
-                        className="relative group shrink-0 w-16 h-12 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 cursor-pointer shadow-xs hover:border-teal-500 transition"
-                      >
-                        <img src={foto.url} alt={foto.descricao} className="w-full h-full object-cover" />
-                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition text-white">
-                          <Maximize2 size={12} />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
             );
           })
         )}
       </div>
 
-      {/* Modal: Nova Entrada de Veículo na Portaria */}
+      {/* Modal: Nova Entrada de Veículo na Portaria (Fluxo em 2 Etapas: Operação -> Cadastro) */}
       {modalNovoAberto && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 max-w-2xl w-full shadow-2xl max-h-[90vh] overflow-y-auto">
@@ -846,61 +1058,230 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
                 </div>
                 <div>
                   <h3 className="text-lg font-black text-slate-900 dark:text-white">Cadastrar Entrada no Pátio</h3>
-                  <p className="text-xs text-slate-500">Registro na Portaria com auto-recuperação de cadastro do motorista</p>
+                  <p className="text-xs text-slate-500">
+                    {passoCadastro === 1 ? 'Passo 1 de 2: Selecione o Tipo de Operação' : 'Passo 2 de 2: Dados do Veículo e Motorista'}
+                  </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setModalNovoAberto(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
               >
                 <X size={20} />
               </button>
             </div>
 
-            <form onSubmit={handleSalvarNovo} className="mt-5 space-y-4">
-              {/* Placa com Alerta de Auto-Complete */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1">
-                  Placa do Veículo *
-                </label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    required
-                    placeholder="Ex: ABC1D23"
-                    value={formPlaca}
-                    onChange={e => handlePlacaChange(e.target.value)}
-                    maxLength={8}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-lg font-black tracking-wider uppercase focus:outline-none focus:ring-2 focus:ring-teal-500"
-                  />
-                  {autoCompleteAtivo && (
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 text-[11px] font-bold text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/50 px-2 py-0.5 rounded-md">
-                      <Sparkles size={12} />
-                      Motorista identificado!
-                    </span>
-                  )}
+            {/* Passo 1: Seleção do Tipo de Operação */}
+            {passoCadastro === 1 ? (
+              <div className="mt-5 space-y-4">
+                <div className="text-center py-2">
+                  <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-md bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300">
+                    Etapa 1 de 2 · Identificação da Operação
+                  </span>
+                  <h4 className="text-base font-black text-slate-900 dark:text-white mt-2">
+                    Qual é o Tipo de Operação deste Veículo?
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    Selecione para carregar o cadastro com o tipo de operação já definido e configurado.
+                  </p>
                 </div>
-                <span className="text-[11px] text-slate-400 mt-1 block">
-                  Identifica a placa e recupera o último motorista cadastrado automaticamente.
-                </span>
-              </div>
 
-              {/* Grid: Dados do Motorista e Veículo */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-                    Nome do Motorista *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Nome completo"
-                    value={formMotorista}
-                    onChange={e => setFormMotorista(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
+                  {/* Opção 1: Recebimento Próprio */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormOperacao('Recebimento Próprio');
+                      setPassoCadastro(2);
+                    }}
+                    className="p-5 rounded-2xl border-2 border-emerald-500/40 hover:border-emerald-500 bg-emerald-50/20 dark:bg-emerald-950/20 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/40 text-left transition-all cursor-pointer group shadow-xs flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center group-hover:scale-110 transition-transform">
+                        <Truck size={22} />
+                      </div>
+                      <h5 className="text-base font-black text-slate-900 dark:text-white mt-3 flex items-center gap-2">
+                        Recebimento Próprio
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200">
+                          Fazendas
+                        </span>
+                      </h5>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                        Café originário das fazendas do Grupo Capricornio. Direcionamento para pesagem e classificação.
+                      </p>
+                    </div>
+                    <div className="mt-4 pt-3 border-t border-emerald-200/40 dark:border-emerald-800/40 flex items-center justify-between text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                      <span>Selecionar Recebimento Próprio</span>
+                      <ChevronRight size={16} />
+                    </div>
+                  </button>
+
+                  {/* Opção 2: Recebimento Terceiros */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormOperacao('Recebimento Terceiros');
+                      setPassoCadastro(2);
+                    }}
+                    className="p-5 rounded-2xl border-2 border-teal-500/40 hover:border-teal-500 bg-teal-50/20 dark:bg-teal-950/20 hover:bg-teal-50/40 dark:hover:bg-teal-950/40 text-left transition-all cursor-pointer group shadow-xs flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="w-10 h-10 rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400 flex items-center justify-center group-hover:scale-110 transition-transform">
+                        <Truck size={22} />
+                      </div>
+                      <h5 className="text-base font-black text-slate-900 dark:text-white mt-3 flex items-center gap-2">
+                        Recebimento Terceiros
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-100 dark:bg-teal-900 text-teal-800 dark:text-teal-200">
+                          Parceiros
+                        </span>
+                      </h5>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                        Cooperativas, parceiros comerciais e produtores externos. Direcionamento para descarga no armazém.
+                      </p>
+                    </div>
+                    <div className="mt-4 pt-3 border-t border-teal-200/40 dark:border-teal-800/40 flex items-center justify-between text-xs font-bold text-teal-600 dark:text-teal-400">
+                      <span>Selecionar Recebimento Terceiros</span>
+                      <ChevronRight size={16} />
+                    </div>
+                  </button>
                 </div>
+
+                {/* Opções de Expedição */}
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-2">
+                    Ou selecione uma Operação de Expedição:
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFormOperacao('Expedição Mercado Interno');
+                        setPassoCadastro(2);
+                      }}
+                      className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600 text-left text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center justify-between transition cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                    >
+                      <span>Expedição Mercado Interno</span>
+                      <ChevronRight size={14} className="text-slate-400" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFormOperacao('Expedição Contêiner');
+                        setPassoCadastro(2);
+                      }}
+                      className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600 text-left text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center justify-between transition cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                    >
+                      <span>Expedição Contêiner (Porto/Santos)</span>
+                      <ChevronRight size={14} className="text-slate-400" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              /* Passo 2: Formulário de Cadastro com a Operação já Selecionada */
+              <form onSubmit={handleSalvarNovo} className="mt-5 space-y-4">
+                {/* Banner de Operação Pré-selecionada com atalho para trocar */}
+                <div className="flex items-center justify-between p-3.5 rounded-2xl bg-teal-50/70 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 shadow-2xs">
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-teal-600 text-white">
+                      Tipo de Operação
+                    </span>
+                    <span className="text-sm font-black text-teal-950 dark:text-teal-200">
+                      {formOperacao}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPassoCadastro(1)}
+                    className="text-xs font-bold text-teal-700 dark:text-teal-300 hover:underline cursor-pointer"
+                  >
+                    Alterar Operação
+                  </button>
+                </div>
+
+                {/* Placa com Alerta de Auto-Complete */}
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1">
+                    Placa do Veículo *
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ex: ABC1D23"
+                      value={formPlaca}
+                      onChange={e => handlePlacaChange(e.target.value)}
+                      maxLength={8}
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-lg font-black tracking-wider uppercase focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    />
+                    {autoCompleteAtivo && (
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 text-[11px] font-bold text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/50 px-2 py-0.5 rounded-md">
+                        <Sparkles size={12} />
+                        Dados recuperados!
+                      </span>
+                    )}
+
+                    {/* Sugestões de Placas Salvas */}
+                    {sugestoesPlaca.length > 0 && (
+                      <div className="absolute z-30 left-0 right-0 mt-1 bg-white dark:bg-slate-800 border border-teal-500/50 rounded-xl shadow-xl overflow-hidden divide-y divide-slate-100 dark:divide-slate-700">
+                        {sugestoesPlaca.map(s => (
+                          <button
+                            key={s.placa}
+                            type="button"
+                            onClick={() => aplicarDadosMotorista(s)}
+                            className="w-full text-left px-3.5 py-2 hover:bg-teal-50 dark:hover:bg-teal-950/40 flex items-center justify-between text-xs cursor-pointer transition"
+                          >
+                            <div>
+                              <span className="font-mono font-black text-teal-600 dark:text-teal-400">{s.placa}</span>
+                              <span className="text-slate-700 dark:text-slate-200 ml-2 font-bold">{s.motorista}</span>
+                            </div>
+                            <span className="text-[10px] text-slate-400">{s.transportadora || 'Sem transportadora'}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <span className="text-[11px] text-slate-400 mt-1 block">
+                    Digite a placa ou o nome do motorista para recuperar os dados salvos automaticamente.
+                  </span>
+                </div>
+
+                {/* Grid: Dados do Motorista e Veículo */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="relative">
+                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                      Nome do Motorista *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Nome completo"
+                      value={formMotorista}
+                      onChange={e => handleMotoristaChange(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                    />
+
+                    {/* Sugestões de Motoristas Salvos */}
+                    {sugestoesMotorista.length > 0 && (
+                      <div className="absolute z-30 left-0 right-0 mt-1 bg-white dark:bg-slate-800 border border-teal-500/50 rounded-xl shadow-xl overflow-hidden divide-y divide-slate-100 dark:divide-slate-700">
+                        {sugestoesMotorista.map(s => (
+                          <button
+                            key={s.placa + s.motorista}
+                            type="button"
+                            onClick={() => aplicarDadosMotorista(s)}
+                            className="w-full text-left px-3.5 py-2 hover:bg-teal-50 dark:hover:bg-teal-950/40 flex items-center justify-between text-xs cursor-pointer transition"
+                          >
+                            <div>
+                              <span className="font-bold text-slate-900 dark:text-white">{s.motorista}</span>
+                              <span className="font-mono text-teal-600 dark:text-teal-400 ml-2 text-[11px] font-bold">({s.placa})</span>
+                            </div>
+                            <span className="text-[10px] text-slate-400">{s.transportadora || 'Sem transportadora'}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
@@ -1039,22 +1420,23 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
                 />
               </div>
 
-              <div className="flex justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setModalNovoAberto(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold hover:bg-slate-100"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black shadow-xs"
-                >
-                  Confirmar Entrada no Pátio
-                </button>
-              </div>
-            </form>
+                <div className="flex justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setPassoCadastro(1)}
+                    className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold hover:bg-slate-100 cursor-pointer"
+                  >
+                    Voltar
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black shadow-xs cursor-pointer flex items-center gap-2"
+                  >
+                    Confirmar Entrada e Abrir Checklist ➔
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}

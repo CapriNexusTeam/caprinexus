@@ -1,7 +1,7 @@
 
 import { Timestamp } from 'firebase/firestore';
 
-export type UserRole = 'requester' | 'manutencao' | 'admin' | 'control' | 'qualidade';
+export type UserRole = 'requester' | 'manutencao' | 'admin' | 'control' | 'qualidade' | 'portaria' | 'balanca' | 'armazem' | 'logistica';
 
 export type View = 
   | 'welcome'
@@ -393,6 +393,13 @@ export type AppModule =
   | 'classificacao_fila'
   | 'logistica_armazem'
   | 'patio_logistica'
+  | 'patio_gestao'
+  | 'patio_checklist_portaria'
+  | 'patio_checklist_balanca'
+  | 'patio_checklist_armazem'
+  | 'patio_checklist_qualidade'
+  | 'patio_checklist_logistica'
+  | 'patio_documentacao'
   | 'produtividade_operacional'
   | 'logistica_balanca'
   | 'controle_lotes'

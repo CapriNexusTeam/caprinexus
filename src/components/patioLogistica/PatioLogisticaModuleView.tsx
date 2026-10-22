@@ -5,13 +5,15 @@ import {
   FileText,
   BookOpen,
   ArrowRightLeft,
-  Lightbulb
+  Lightbulb,
+  Lock
 } from 'lucide-react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import { ModuleTabs } from '../ModuleTabs';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useAuth } from '../../context/AuthContext';
+import { hasPermission } from '../../rbac';
 import { ModuloSugestoesTab } from '../common/moduleExtras/ModuloSugestoesTab';
 import { ModuloLogsTab } from '../common/moduleExtras/ModuloLogsTab';
 import { ModuloSugestao, ModuloLog, ModuloLogAcao } from '../common/moduleExtras/types';
@@ -20,7 +22,8 @@ import {
   RegistroChecklistAcesso,
   DocumentacaoEmbarque,
   CadastroMotoristaHistorico,
-  PerfilAcessoChecklist
+  PerfilAcessoChecklist,
+  StatusEtapaPatio
 } from './types';
 import {
   STORAGE_PATIO_KEYS,
@@ -45,6 +48,10 @@ import {
   salvarMotoristaFirestore,
   sincronizarPendenciasLocaisParaNuvem
 } from './patioLogisticaService';
+import {
+  notificarNovaEntradaPatio,
+  notificarConclusaoChecklist
+} from './patioNotificationService';
 
 const PATIO_ONDE_SE_APLICA_PRESETS = [
   'Fila de Pátio e Chegada',
@@ -61,17 +68,101 @@ interface PatioLogisticaModuleViewProps {
 
 export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> = ({ embedMode }) => {
   const { user } = useAuth();
-  const currentUserName = user?.username || user?.email?.split('@')[0] || 'Operador Pátio';
+  const userRole = user?.role;
+  const isPortariaRole = userRole === 'portaria' || (user?.username?.toLowerCase().includes('portaria') && userRole !== 'admin') || (user?.email?.toLowerCase().includes('portaria') && userRole !== 'admin');
+  const isBalancaRole = userRole === 'balanca';
+  const isArmazemRole = userRole === 'armazem';
+  const isLogisticaRole = userRole === 'logistica';
+  const isQualidadeRole = userRole === 'qualidade';
 
-  const [activeTab, setActiveTab] = useState<'patio' | 'checklists' | 'documentacao' | 'regras' | 'sugestoes' | 'logs'>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_PATIO_KEYS.ACTIVE_TAB);
-      if (saved && ['patio', 'checklists', 'documentacao', 'regras', 'sugestoes', 'logs'].includes(saved)) {
-        return saved as any;
+  const isAdmin = user?.role === 'admin';
+  const hasMacro = isAdmin || isLogisticaRole;
+
+  // Permissões granulares de abas
+  const canPatio = isAdmin || isLogisticaRole || isPortariaRole || hasPermission(user, 'patio_gestao') || hasPermission(user, 'patio_logistica');
+  const canDoc = isAdmin || isLogisticaRole || isBalancaRole || hasPermission(user, 'patio_documentacao');
+
+  const roleChecklistMap: Partial<Record<string, PerfilAcessoChecklist>> = {
+    portaria: 'portaria',
+    balanca: 'balanca',
+    armazem: 'armazem',
+    qualidade: 'qualidade',
+    logistica: 'logistica'
+  };
+
+  // Checklists com permissão concedida
+  const allowedChecklists = useMemo<PerfilAcessoChecklist[]>(() => {
+    // 1. Respeita estritamente permissões customizadas concedidas individualmente pelo Admin
+    if (user?.useCustomPermissions && user.permissions) {
+      const list: PerfilAcessoChecklist[] = [];
+      const perms = user.permissions;
+      if (perms['patio_checklist_portaria'] && perms['patio_checklist_portaria'].length > 0) list.push('portaria');
+      if (perms['patio_checklist_balanca'] && perms['patio_checklist_balanca'].length > 0) list.push('balanca');
+      if (perms['patio_checklist_armazem'] && perms['patio_checklist_armazem'].length > 0) list.push('armazem');
+      if (perms['patio_checklist_qualidade'] && perms['patio_checklist_qualidade'].length > 0) list.push('qualidade');
+      if (perms['patio_checklist_logistica'] && perms['patio_checklist_logistica'].length > 0) list.push('logistica');
+
+      if (list.length > 0) return list;
+
+      // Se possui perfil customizado mas nenhum checklist foi atribuído, herda apenas o de sua respectiva função
+      if (userRole && roleChecklistMap[userRole]) {
+        return [roleChecklistMap[userRole]!];
       }
-    } catch (_) {}
-    return 'patio';
-  });
+      return [];
+    }
+
+    // 2. Regra estrita por papel padrão: cada setor acessa única e exclusivamente seu respectivo checklist
+    if (isPortariaRole) {
+      return ['portaria'];
+    }
+    if (isBalancaRole) {
+      return ['balanca'];
+    }
+    if (isArmazemRole) {
+      return ['armazem'];
+    }
+    if (isQualidadeRole) {
+      return ['qualidade'];
+    }
+    if (isLogisticaRole) {
+      return ['logistica'];
+    }
+
+    // 3. Administradores têm acesso pleno a todos os checklists
+    if (isAdmin) {
+      return ['portaria', 'balanca', 'armazem', 'qualidade', 'logistica'];
+    }
+
+    // 4. Checagem granular complementar
+    const list: PerfilAcessoChecklist[] = [];
+    if (hasPermission(user, 'patio_checklist_portaria')) list.push('portaria');
+    if (hasPermission(user, 'patio_checklist_balanca')) list.push('balanca');
+    if (hasPermission(user, 'patio_checklist_armazem')) list.push('armazem');
+    if (hasPermission(user, 'patio_checklist_qualidade')) list.push('qualidade');
+    if (hasPermission(user, 'patio_checklist_logistica')) list.push('logistica');
+
+    if (list.length > 0) return list;
+
+    // Fallback seguro baseado no papel do usuário
+    if (userRole && roleChecklistMap[userRole]) {
+      return [roleChecklistMap[userRole]!];
+    }
+    return [];
+  }, [user, isAdmin, isPortariaRole, isBalancaRole, isArmazemRole, isQualidadeRole, isLogisticaRole, userRole]);
+
+  const canChecklists = allowedChecklists.length > 0;
+  const acessoRestrito: PerfilAcessoChecklist | undefined = allowedChecklists.length === 1 ? allowedChecklists[0] : undefined;
+
+  const currentUserName = user?.username || user?.email?.split('@')[0] || (
+    isPortariaRole ? 'Portaria CapriFlow' :
+    isBalancaRole ? 'Balança CapriFlow' :
+    isArmazemRole ? 'Armazém CapriFlow' :
+    isLogisticaRole ? 'Logística CapriFlow' :
+    isQualidadeRole ? 'Qualidade CapriFlow' :
+    'Operador Pátio'
+  );
+
+  const [activeTab, setActiveTab] = useState<'patio' | 'checklists' | 'documentacao' | 'regras' | 'sugestoes' | 'logs'>('patio');
 
   // 1. Sincronização em tempo real das Sugestões
   const {
@@ -246,14 +337,21 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
   }, [localSugestoes]);
 
   const [acessoChecklist, setAcessoChecklist] = useState<PerfilAcessoChecklist>(() => {
+    if (acessoRestrito) return acessoRestrito;
     try {
       const saved = localStorage.getItem(STORAGE_PATIO_KEYS.ACTIVE_CHECKLIST_ROLE);
-      if (saved && ['portaria', 'balanca', 'armazem', 'qualidade', 'logistica'].includes(saved)) {
+      if (saved && allowedChecklists.includes(saved as any)) {
         return saved as any;
       }
     } catch (_) {}
-    return 'portaria';
+    return allowedChecklists[0] || 'portaria';
   });
+
+  useEffect(() => {
+    if (acessoRestrito && acessoChecklist !== acessoRestrito) {
+      setAcessoChecklist(acessoRestrito);
+    }
+  }, [acessoRestrito, acessoChecklist]);
 
   const [veiculoPreSelecionado, setVeiculoPreSelecionado] = useState<VeiculoPatio | null>(null);
 
@@ -397,6 +495,9 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
     salvarVeiculoFirestore(novo).catch(err => {
       console.warn('Erro ao salvar veículo no Firestore:', err);
     });
+    notificarNovaEntradaPatio(novo).catch(err => {
+      console.warn('Erro ao disparar notificação setorial de entrada:', err);
+    });
     registrarLog('CRIACAO', `Veículo ${novo.placa} adicionado ao Pátio`, `Motorista: ${novo.motorista} | Operação: ${novo.operacao} | Status: ${novo.status}`);
   };
 
@@ -419,8 +520,15 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
 
   const handleRegistrarMotorista = (novoMotorista: CadastroMotoristaHistorico) => {
     setMotoristas(prev => {
-      const semDuplicado = prev.filter(m => m.placa.toUpperCase() !== novoMotorista.placa.toUpperCase());
-      return [novoMotorista, ...semDuplicado];
+      const semDuplicado = prev.filter(m => 
+        m.placa.toUpperCase() !== novoMotorista.placa.toUpperCase() &&
+        m.motorista.toLowerCase() !== novoMotorista.motorista.toLowerCase()
+      );
+      const atualizados = [novoMotorista, ...semDuplicado];
+      try {
+        localStorage.setItem(STORAGE_PATIO_KEYS.MOTORISTAS, JSON.stringify(atualizados));
+      } catch (_) {}
+      return atualizados;
     });
     salvarMotoristaFirestore(novoMotorista).catch(err => {
       console.warn('Erro ao salvar motorista no Firestore:', err);
@@ -428,40 +536,106 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
   };
 
   const handleSalvarChecklist = (registro: RegistroChecklistAcesso) => {
-    setChecklists(prev => [registro, ...prev]);
+    const isEdicao = checklists.some(c => c.id === registro.id);
+    setChecklists(prev => {
+      const existe = prev.some(c => c.id === registro.id);
+      if (existe) {
+        return prev.map(c => c.id === registro.id ? registro : c);
+      }
+      return [registro, ...prev];
+    });
     salvarChecklistFirestore(registro).catch(err => {
       console.warn('Erro ao salvar checklist no Firestore:', err);
     });
 
-    registrarLog('EDICAO', `Checklist de ${registro.acesso.toUpperCase()} concluído`, `Veículo ID: ${registro.veiculoId || 'Geral'} | Reprovação Bloqueante: ${registro.bloqueanteReprovado ? 'SIM' : 'NÃO'}`);
+    const vAlvo = veiculos.find(v => v.id === registro.veiculoId || (registro.placa && v.placa.toUpperCase() === registro.placa.toUpperCase()));
+    notificarConclusaoChecklist(registro, vAlvo).catch(err => {
+      console.warn('Erro ao disparar notificação de transição de checklist:', err);
+    });
 
-    // Se o checklist reprovou item bloqueante, atualiza o veículo para bloqueado
-    if (registro.veiculoId) {
-      setVeiculos(prev =>
-        prev.map(v => {
-          if (v.id === registro.veiculoId) {
-            const veiculoAtualizado = {
-              ...v,
-              checklistsConcluidos: {
-                ...v.checklistsConcluidos,
-                [registro.acesso]: !registro.bloqueanteReprovado
-              },
-              bloqueado: registro.bloqueanteReprovado ? true : v.bloqueado,
-              motivoBloqueio: registro.bloqueanteReprovado
-                ? `Reprovado no Checklist de ${registro.acesso}`
-                : v.motivoBloqueio
-            };
-            salvarVeiculoFirestore(veiculoAtualizado).catch(err => {
-              console.warn('Erro ao sincronizar status do veículo no Firestore:', err);
-            });
-            return veiculoAtualizado;
+    registrarLog('EDICAO', `Checklist de ${registro.acesso.toUpperCase()} ${isEdicao ? 'atualizado' : 'concluído'}`, `Veículo ID: ${registro.veiculoId || 'Geral'} | Reprovação Bloqueante: ${registro.bloqueanteReprovado ? 'SIM' : 'NÃO'}`);
+
+    let proximaEtapaAutomatica: StatusEtapaPatio | null = null;
+    let veiculoPlacaNotif = registro.placa || 'Veículo';
+
+    setVeiculos(prev =>
+      prev.map(v => {
+        const isMatch = v.id === registro.veiculoId || (registro.placa && v.placa.toUpperCase() === registro.placa.toUpperCase());
+        if (!isMatch) return v;
+
+        veiculoPlacaNotif = v.placa;
+        const agora = new Date();
+        const horaAtual = agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        const dataAtual = agora.toISOString().slice(0, 10);
+
+        let novoStatus = v.status;
+
+        // Se NÃO houve reprovação bloqueante, avança automaticamente a etapa conforme o fluxo
+        if (!registro.bloqueanteReprovado) {
+          if (registro.acesso === 'portaria' && v.status === 'Portaria') {
+            novoStatus = 'Balança';
+            proximaEtapaAutomatica = 'Balança';
+          } else if (registro.acesso === 'balanca' && v.status === 'Balança') {
+            novoStatus = (v.embarcadorExigeValidacao || v.operacao === 'Recebimento Próprio') ? 'Qualidade' : 'Armazém';
+            proximaEtapaAutomatica = novoStatus;
+          } else if (registro.acesso === 'qualidade' && v.status === 'Qualidade') {
+            novoStatus = 'Armazém';
+            proximaEtapaAutomatica = 'Armazém';
+          } else if (registro.acesso === 'armazem' && v.status === 'Armazém') {
+            novoStatus = 'Liberação';
+            proximaEtapaAutomatica = 'Liberação';
+          } else if (registro.acesso === 'logistica' && (v.status === 'Liberação' || v.status === 'Portaria')) {
+            novoStatus = 'Finalizado';
+            proximaEtapaAutomatica = 'Finalizado';
           }
-          return v;
-        })
-      );
+        }
+
+        const historicoAtualizado = [
+          ...(v.auditoriaHistorico || []),
+          {
+            etapa: novoStatus,
+            responsavel: registro.responsavel,
+            dataHora: `${dataAtual} ${horaAtual}`,
+            transicao: proximaEtapaAutomatica 
+              ? `Avanço automático após Checklist de ${registro.acesso.toUpperCase()} concluído` 
+              : `Checklist de ${registro.acesso.toUpperCase()} ${isEdicao ? 'atualizado' : 'registrado'}`,
+            observacao: registro.observacaoGeral
+          }
+        ];
+
+        const veiculoAtualizado: VeiculoPatio = {
+          ...v,
+          status: novoStatus,
+          dataSaida: novoStatus === 'Finalizado' ? (v.dataSaida || dataAtual) : v.dataSaida,
+          horaSaida: novoStatus === 'Finalizado' ? (v.horaSaida || horaAtual) : v.horaSaida,
+          checklistsConcluidos: {
+            ...v.checklistsConcluidos,
+            [registro.acesso]: !registro.bloqueanteReprovado
+          },
+          bloqueado: registro.bloqueanteReprovado ? true : v.bloqueado,
+          motivoBloqueio: registro.bloqueanteReprovado
+            ? `Reprovado no Checklist de ${registro.acesso}`
+            : v.motivoBloqueio,
+          auditoriaHistorico: historicoAtualizado
+        };
+
+        salvarVeiculoFirestore(veiculoAtualizado).catch(err => {
+          console.warn('Erro ao sincronizar status do veículo no Firestore:', err);
+        });
+
+        return veiculoAtualizado;
+      })
+    );
+
+    if (proximaEtapaAutomatica) {
+      alert(`Checklist de ${registro.acesso.toUpperCase()} concluído com sucesso!\n\nO veículo ${veiculoPlacaNotif} avançou automaticamente para a próxima etapa: ${proximaEtapaAutomatica}.`);
+    } else {
+      alert(isEdicao ? 'Checklist atualizado com sucesso!' : 'Checklist salvo e sincronizado na nuvem com sucesso!');
     }
 
-    alert('Checklist salvo e sincronizado na nuvem com sucesso!');
+    // Retorna automaticamente para o Pátio conforme solicitado
+    setVeiculoPreSelecionado(null);
+    setActiveTab('patio');
   };
 
   const handleSalvarDocumento = (doc: DocumentacaoEmbarque) => {
@@ -494,32 +668,95 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
     }
   };
 
-  const handleNavegarParaChecklist = (veiculo: VeiculoPatio, etapaNome: string) => {
+  const handleNavegarParaChecklist = (veiculo: VeiculoPatio, etapaNome?: string) => {
     const mapaEtapas: Record<string, PerfilAcessoChecklist> = {
       portaria: 'portaria',
-      balança: 'balanca',
       balanca: 'balanca',
-      armazém: 'armazem',
       armazem: 'armazem',
       qualidade: 'qualidade',
-      liberação: 'logistica',
-      liberacao: 'logistica'
+      liberacao: 'logistica',
+      logistica: 'logistica',
+      finalizado: 'logistica'
     };
 
-    const target = mapaEtapas[etapaNome] || 'portaria';
+    const chave = (etapaNome || veiculo.status || 'portaria')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+
+    const target: PerfilAcessoChecklist = mapaEtapas[chave] || 'portaria';
+
     setAcessoChecklist(target);
     setVeiculoPreSelecionado(veiculo);
     setActiveTab('checklists');
   };
 
-  const tabsConfig = [
-    { id: 'patio', label: 'Gerenciamento do Pátio', icon: Truck },
-    { id: 'checklists', label: 'Checklists por Acesso', icon: ClipboardCheck },
-    { id: 'documentacao', label: 'Documentação de Embarque', icon: FileText },
-    { id: 'regras', label: 'Regras do Fluxo Piloto', icon: BookOpen },
-    { id: 'sugestoes', label: 'Sugestões', icon: Lightbulb, badge: pendentesSugestoesCount || undefined },
-    { id: 'logs', label: 'Logs', icon: FileText, badge: localLogs.length || undefined }
-  ];
+  const tabsConfig = useMemo(() => {
+    const tabs: Array<{ id: 'patio' | 'checklists' | 'documentacao' | 'regras' | 'sugestoes' | 'logs'; label: string; icon: any; badge?: number; disabled?: boolean }> = [];
+
+    // 1. Aba de Pátio / Fila
+    if (canPatio) {
+      tabs.push({
+        id: 'patio',
+        label: isPortariaRole ? 'Controle de Pátio' : (isBalancaRole || isQualidadeRole ? 'Fila do Pátio' : 'Gerenciamento do Pátio'),
+        icon: Truck
+      });
+    }
+
+    // 2. Aba de Checklists (com identificação precisa)
+    if (canChecklists) {
+      const singleRole = allowedChecklists.length === 1 ? allowedChecklists[0] : null;
+      const isPortariaTab = singleRole === 'portaria' || isPortariaRole;
+      const label = singleRole === 'portaria' ? 'Checklist da Portaria'
+        : singleRole === 'balanca' ? 'Checklist da Balança'
+        : singleRole === 'armazem' ? 'Checklist do Armazém'
+        : singleRole === 'qualidade' ? 'Checklist da Qualidade'
+        : singleRole === 'logistica' ? 'Checklist da Logística'
+        : 'Checklists por Acesso';
+
+      // Bloqueio da aba da Portaria: não pode ser aberta diretamente pelo clique superior sem vínculo,
+      // sendo acionada exclusivamente após "+ Nova Entrada no Pátio" ou seleção de caminhão
+      const isBloqueadoDireto = isPortariaTab && activeTab !== 'checklists';
+
+      tabs.push({
+        id: 'checklists',
+        label,
+        icon: isBloqueadoDireto ? Lock : ClipboardCheck,
+        disabled: isBloqueadoDireto
+      });
+    }
+
+    // 3. Aba de Documentação de Embarque
+    if (canDoc) {
+      tabs.push({
+        id: 'documentacao',
+        label: 'Documentação de Embarque',
+        icon: FileText
+      });
+    }
+
+    // 4. Regras, Sugestões e Auditoria (para administradores ou analistas de logística)
+    if (isAdmin || isLogisticaRole) {
+      tabs.push({ id: 'regras', label: 'Regras do Fluxo Piloto', icon: BookOpen });
+      tabs.push({ id: 'sugestoes', label: 'Sugestões', icon: Lightbulb, badge: pendentesSugestoesCount || undefined });
+      tabs.push({ id: 'logs', label: 'Logs', icon: FileText, badge: localLogs.length || undefined });
+    }
+
+    // Fallback de segurança se nenhuma aba tiver sido configurada
+    if (tabs.length === 0) {
+      tabs.push({ id: 'patio', label: 'Controle de Pátio', icon: Truck });
+    }
+
+    return tabs;
+  }, [canPatio, canChecklists, canDoc, allowedChecklists, isPortariaRole, isBalancaRole, isQualidadeRole, isAdmin, isLogisticaRole, pendentesSugestoesCount, localLogs.length, activeTab]);
+
+  useEffect(() => {
+    const idsValidos = tabsConfig.map(t => t.id);
+    if (!idsValidos.includes(activeTab)) {
+      setActiveTab(idsValidos[0] as any);
+    }
+  }, [tabsConfig, activeTab]);
 
   const renderContent = () => (
     <>
@@ -527,6 +764,9 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
         tabs={tabsConfig}
         activeTab={activeTab}
         onChange={tabId => {
+          if (tabId === 'checklists' && (isPortariaRole || (allowedChecklists.length === 1 && allowedChecklists[0] === 'portaria')) && !veiculoPreSelecionado) {
+            return;
+          }
           setActiveTab(tabId as any);
           setVeiculoPreSelecionado(null);
         }}
@@ -554,6 +794,10 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
             onSelecionarAcesso={setAcessoChecklist}
             onSalvarChecklist={handleSalvarChecklist}
             veiculoPreSelecionado={veiculoPreSelecionado}
+            allowedAcessos={isAdmin ? ['portaria', 'balanca', 'armazem', 'qualidade', 'logistica'] : undefined}
+            onAdicionarVeiculo={handleAdicionarVeiculo}
+            motoristasHistorico={motoristas}
+            onRegistrarMotorista={handleRegistrarMotorista}
           />
         )}
 

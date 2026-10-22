@@ -41,7 +41,8 @@ import { useData } from '../../../context/DataContext';
 import {
   generateCapricornioChecklistPdf,
   downloadPdfBlob,
-  sanitizeFileName
+  sanitizeFileName,
+  visualizarOuImprimirPdf
 } from '../capriPdfGenerator';
 import {
   getAllSignatures,
@@ -369,6 +370,22 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
     } catch (err: any) {
       console.error('Erro ao gerar PDF oficial:', err);
       alert(`Falha ao gerar o PDF oficial: ${err?.message || err}`);
+    } finally {
+      setGerandoPdf(false);
+    }
+  };
+
+  // Visualizar ou Imprimir PDF oficial timbrado diretamente no navegador
+  const handleVisualizarOuImprimirPdfOficial = async (docAlvo?: DocumentacaoEmbarque) => {
+    const doc = docAlvo || getDocumentoAtualForm();
+    try {
+      setGerandoPdf(true);
+      const pdfBytes = await generateCapricornioChecklistPdf(doc, doc.photos);
+      visualizarOuImprimirPdf(pdfBytes, `Checklist-${sanitizeFileName(doc.reference || doc.container || 'Embarque')}`);
+      mostrarToast('✓ Visualizador do PDF oficial Capricornio aberto com sucesso.');
+    } catch (err: any) {
+      console.error('Erro ao abrir visualização do PDF oficial:', err);
+      alert(`Falha ao abrir PDF oficial: ${err?.message || err}`);
     } finally {
       setGerandoPdf(false);
     }
@@ -985,13 +1002,53 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
     handleSalvarComStatus('finalizado');
   };
 
-  // Listas filtradas de Documentos Salvos
+  // Função utilitária para converter qualquer formato de data do documento em timestamp numérico
+  const extrairTimestampData = (dataStr?: string): number => {
+    if (!dataStr) return 0;
+    const limpo = dataStr.trim();
+    // Formato DD/MM/AAAA ou DD-MM-AAAA
+    if (limpo.includes('/') || (limpo.includes('-') && limpo.split('-')[0].length <= 2)) {
+      const separador = limpo.includes('/') ? '/' : '-';
+      const parts = limpo.split(separador);
+      if (parts.length === 3) {
+        const dia = parseInt(parts[0], 10);
+        const mes = parseInt(parts[1], 10) - 1;
+        const ano = parseInt(parts[2], 10);
+        const t = new Date(ano, mes, dia).getTime();
+        if (!isNaN(t)) return t;
+      }
+    }
+    // Formato ISO ou AAAA-MM-DD
+    const isoDate = new Date(limpo);
+    const time = isoDate.getTime();
+    return isNaN(time) ? 0 : time;
+  };
+
+  // Ordena documentos da data mais recente para a mais antiga. Em caso de empate na data, usa o horário de atualização/criação.
+  const ordenarPorDataMaisRecente = (a: DocumentacaoEmbarque, b: DocumentacaoEmbarque): number => {
+    const tDataA = extrairTimestampData(a.date);
+    const tDataB = extrairTimestampData(b.date);
+
+    if (tDataA !== tDataB) {
+      return tDataB - tDataA; // Decrescente: mais recentes primeiro
+    }
+
+    const tExtraA = extrairTimestampData(a.atualizadoEm) || extrairTimestampData(a.criadoEm) || 0;
+    const tExtraB = extrairTimestampData(b.atualizadoEm) || extrairTimestampData(b.criadoEm) || 0;
+    return tExtraB - tExtraA;
+  };
+
+  // Listas filtradas e organizadas de Documentos Salvos (mais recentes primeiro)
   const docsRascunhos = React.useMemo(() => {
-    return (documentos || []).filter(d => (d.status || 'rascunho') === 'rascunho');
+    return (documentos || [])
+      .filter(d => (d.status || 'rascunho') === 'rascunho')
+      .sort(ordenarPorDataMaisRecente);
   }, [documentos]);
 
   const docsFinalizados = React.useMemo(() => {
-    return (documentos || []).filter(d => d.status === 'finalizado');
+    return (documentos || [])
+      .filter(d => d.status === 'finalizado')
+      .sort(ordenarPorDataMaisRecente);
   }, [documentos]);
 
   const docsAtuais = abaSalvosAtiva === 'rascunhos' ? docsRascunhos : docsFinalizados;
@@ -1041,9 +1098,15 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
       {/* Banner Superior & Ações Rápidas */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-md bg-pink-100 text-pink-800 dark:bg-pink-950 dark:text-pink-300">
-            CapriFlow Docs · Documentação de Embarque
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-md bg-pink-100 text-pink-800 dark:bg-pink-950 dark:text-pink-300">
+              CapriFlow Docs · Documentação de Embarque
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-[10px] font-bold">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              Nuvem Ativa · Celular ⇄ PC em Tempo Real
+            </span>
+          </div>
           <h2 className="text-xl font-black text-slate-900 dark:text-white mt-1">
             Gestão Documental de Cargas e Contêineres
           </h2>
@@ -1052,28 +1115,27 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full lg:w-auto">
           <button
             type="button"
             onClick={() => setModalSalvosAberto(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/60 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 text-xs font-black shadow-xs transition active:scale-95 cursor-pointer"
+            className="h-11 px-3.5 py-2 rounded-xl bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/60 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 text-xs font-black shadow-xs transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
             title="Abrir janela de Rascunhos e Finalizados Salvos"
           >
-            <FolderArchive size={15} />
-            Salvos <small className="font-normal opacity-80">({documentos.length})</small>
+            <FolderArchive size={16} className="shrink-0" />
+            <span className="truncate">Salvos <small className="font-normal opacity-80">({documentos.length})</small></span>
           </button>
 
           <button
             type="button"
             onClick={() => handleExportarPdfOficial()}
             disabled={gerandoPdf}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-black hover:bg-rose-100 transition cursor-pointer disabled:opacity-50"
+            className="h-11 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-black shadow-xs transition active:scale-95 cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
             title="Exportar PDF oficial com papel timbrado da Capricornio Coffees e fotos"
           >
-            <Download size={15} />
-            Export PDF <small className="font-normal opacity-80">(Padrão Capricornio)</small>
+            <Download size={16} className="shrink-0" />
+            <span className="truncate">Export PDF <small className="font-normal opacity-80">(Oficial)</small></span>
           </button>
-
 
           <button
             type="button"
@@ -1081,10 +1143,11 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
               setPainelPdfAberto(!painelPdfAberto);
               setPainelEasyAberto(false);
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-pink-50 dark:bg-pink-950/60 border border-pink-200 dark:border-pink-800 text-pink-700 dark:text-pink-300 text-xs font-black hover:bg-pink-100 transition cursor-pointer"
+            className="h-11 px-3.5 py-2 rounded-xl bg-pink-50 hover:bg-pink-100 dark:bg-pink-950/60 dark:hover:bg-pink-900/60 border border-pink-200 dark:border-pink-800 text-pink-700 dark:text-pink-300 text-xs font-black shadow-xs transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+            title="Importar e extrair dados de PDFs automaticamente"
           >
-            <FileUp size={15} />
-            Import PDFs <small className="font-normal opacity-80">(Importar)</small>
+            <FileUp size={16} className="shrink-0" />
+            <span className="truncate">Import PDFs <small className="font-normal opacity-80">(Importar)</small></span>
           </button>
 
           <button
@@ -1093,10 +1156,11 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
               setPainelEasyAberto(!painelEasyAberto);
               setPainelPdfAberto(false);
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-xs font-black hover:bg-indigo-100 transition cursor-pointer"
+            className="h-11 px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-xs font-black shadow-xs transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+            title="Colar texto copiado do Easy para preenchimento automático"
           >
-            <ClipboardPaste size={15} />
-            Paste from Easy <small className="font-normal opacity-80">(Colar)</small>
+            <ClipboardPaste size={16} className="shrink-0" />
+            <span className="truncate">Paste Easy <small className="font-normal opacity-80">(Colar)</small></span>
           </button>
         </div>
       </div>
@@ -2076,6 +2140,17 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
 
             <button
               type="button"
+              onClick={() => handleVisualizarOuImprimirPdfOficial()}
+              disabled={gerandoPdf}
+              className="inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer disabled:opacity-50"
+              title="Visualizar e imprimir o PDF oficial timbrado no navegador"
+            >
+              <Printer size={15} />
+              Visualizar / Imprimir
+            </button>
+
+            <button
+              type="button"
               onClick={() => handleAbrirModalOutlook()}
               disabled={gerandoPdf}
               className="inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50"
@@ -2272,11 +2347,12 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
 
               <button
                 type="button"
-                onClick={() => window.print()}
-                className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-2 cursor-pointer"
+                onClick={() => handleVisualizarOuImprimirPdfOficial(modalImpressao)}
+                disabled={gerandoPdf}
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
               >
                 <Printer size={14} />
-                Imprimir Documento
+                Visualizar / Imprimir PDF Timbrado
               </button>
 
               <button
@@ -2811,9 +2887,19 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
                           onClick={() => handleExportarPdfOficial(doc)}
                           disabled={gerandoPdf}
                           className="p-2 rounded-xl bg-[#2e1d32] hover:bg-[#3d2743] text-slate-300 hover:text-white transition cursor-pointer"
-                          title="Baixar PDF Oficial"
+                          title="Baixar PDF Oficial Timbrado"
                         >
                           <Download size={14} />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleVisualizarOuImprimirPdfOficial(doc)}
+                          disabled={gerandoPdf}
+                          className="p-2 rounded-xl bg-[#2e1d32] hover:bg-[#3d2743] text-slate-300 hover:text-white transition cursor-pointer"
+                          title="Visualizar / Imprimir PDF Timbrado"
+                        >
+                          <Printer size={14} />
                         </button>
 
                         <button
@@ -2832,8 +2918,13 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
             </div>
 
             {/* Rodapé do Modal */}
-            <div className="pt-3 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
-              <span>Mostrando {docsFiltradosPorBusca.length} de {documentos.length} documento(s)</span>
+            <div className="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+              <div className="flex items-center gap-3">
+                <span>Mostrando {docsFiltradosPorBusca.length} de {documentos.length} documento(s)</span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold">
+                  ● Mais recentes primeiro
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setModalSalvosAberto(false)}

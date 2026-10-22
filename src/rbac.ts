@@ -107,9 +107,58 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
   },
   {
     id: 'patio_logistica',
-    label: 'Pátio e Logística',
+    label: 'Pátio e Logística (Geral)',
     category: 'Operações',
-    description: 'Controle de pátio CapriFlow, fila de veículos, checklists por acesso e documentação de embarque',
+    description: 'Acesso completo ao CapriFlow (Fila do Pátio, todos os Checklists de Acesso e Documentação)',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'patio_gestao',
+    label: 'Controle de Pátio / Fila',
+    category: 'Operações',
+    description: 'Gerenciamento da fila de veículos, status das docas e cadastro histórico de motoristas',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
+    id: 'patio_checklist_portaria',
+    label: 'Checklist Portaria',
+    category: 'Operações',
+    description: 'Inspeção de entrada, integridade externa, lacres e documentação básica do motorista',
+    defaultActions: ['view', 'create', 'edit']
+  },
+  {
+    id: 'patio_checklist_balanca',
+    label: 'Checklist Balança',
+    category: 'Operações',
+    description: 'Pesagem inicial/final, conformidade das bicas e liberação de pesagem',
+    defaultActions: ['view', 'create', 'edit']
+  },
+  {
+    id: 'patio_checklist_armazem',
+    label: 'Checklist Armazém',
+    category: 'Operações',
+    description: 'Inspeção interna do caminhão/contêiner, forração, pragas e doca de carregamento',
+    defaultActions: ['view', 'create', 'edit']
+  },
+  {
+    id: 'patio_checklist_qualidade',
+    label: 'Checklist Qualidade',
+    category: 'Operações',
+    description: 'Classificação preliminar, amostragem de café e validação do padrão sensorial',
+    defaultActions: ['view', 'create', 'edit']
+  },
+  {
+    id: 'patio_checklist_logistica',
+    label: 'Checklist Logística',
+    category: 'Operações',
+    description: 'Conferência final de liberação do embarcador, lacres finais e faturamento',
+    defaultActions: ['view', 'create', 'edit']
+  },
+  {
+    id: 'patio_documentacao',
+    label: 'Documentação e Embarque',
+    category: 'Operações',
+    description: 'Gestão e consolidação documental de carregamento e exportação',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
@@ -270,6 +319,10 @@ export const ROLE_DISPLAY_NAMES: Record<UserRole, string> = {
   manutencao: 'Manutenção e Engenharia',
   control: 'Controladoria e Operações',
   qualidade: 'Qualidade e Processos',
+  portaria: 'Portaria',
+  balanca: 'Balança',
+  armazem: 'Armazém',
+  logistica: 'Logística',
   requester: 'Colaborador Solicitante'
 };
 
@@ -291,6 +344,13 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'classificacao_fila',
     'logistica_armazem',
     'patio_logistica',
+    'patio_gestao',
+    'patio_checklist_portaria',
+    'patio_checklist_balanca',
+    'patio_checklist_armazem',
+    'patio_checklist_qualidade',
+    'patio_checklist_logistica',
+    'patio_documentacao',
     'produtividade_operacional',
     'logistica_balanca',
     'controle_lotes',
@@ -390,6 +450,38 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'welcome',
     'new_ticket',
     'my_tickets'
+  ],
+  portaria: [
+    'patio_logistica',
+    'patio_gestao',
+    'patio_checklist_portaria',
+    'welcome'
+  ],
+  balanca: [
+    'logistica_balanca',
+    'patio_logistica',
+    'patio_gestao',
+    'patio_checklist_balanca',
+    'patio_documentacao',
+    'welcome'
+  ],
+  armazem: [
+    'logistica_armazem',
+    'patio_logistica',
+    'patio_gestao',
+    'patio_checklist_armazem',
+    'calculadora_paletizacao',
+    'welcome'
+  ],
+  logistica: [
+    'patio_logistica',
+    'patio_gestao',
+    'patio_checklist_logistica',
+    'patio_documentacao',
+    'logistica_balanca',
+    'logistica_armazem',
+    'boletim_producao',
+    'welcome'
   ]
 };
 

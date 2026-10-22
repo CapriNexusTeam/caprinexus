@@ -539,6 +539,21 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     if (u.role === 'admin') {
       return <Badge color="red">Administrador</Badge>;
     }
+    if (u.role === 'portaria') {
+      return <Badge color="teal">Portaria</Badge>;
+    }
+    if (u.role === 'balanca') {
+      return <Badge color="blue">Balança</Badge>;
+    }
+    if (u.role === 'armazem') {
+      return <Badge color="orange">Armazém</Badge>;
+    }
+    if (u.role === 'qualidade') {
+      return <Badge color="green">Qualidade</Badge>;
+    }
+    if (u.role === 'logistica') {
+      return <Badge color="purple">Logística</Badge>;
+    }
     const moduleCount = Object.keys(u.permissions || {}).filter(k => (u.permissions?.[k] || []).length > 0).length;
     if (moduleCount >= 18) {
       return <Badge color="yellow">Avançado ({moduleCount} mód.)</Badge>;

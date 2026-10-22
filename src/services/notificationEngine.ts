@@ -10,7 +10,7 @@ export interface EmitNotificationParams {
   mensagem: string;
   modulo?: string;
   moduloLabel?: string;
-  entityType: 'os' | 'he' | 'nc_ac' | 'plano_acao' | 'almoxarifado' | 'fog' | 'sistema';
+  entityType: 'os' | 'he' | 'nc_ac' | 'plano_acao' | 'almoxarifado' | 'fog' | 'sistema' | 'patio';
   entityId: string;
   destinatarios?: string[]; // Ex: ['admin', 'manutencao'] ou ['user@email.com']
   recipientType?: 'user' | 'role' | 'all';

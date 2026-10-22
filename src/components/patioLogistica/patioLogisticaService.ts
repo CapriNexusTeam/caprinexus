@@ -89,6 +89,22 @@ export function subscribePatioVeiculos(
         ...doc.data()
       })) as VeiculoPatio[];
 
+      // Ordena os veículos: mais recente sempre no topo
+      remoteVeiculos.sort((a, b) => {
+        const getTs = (v: VeiculoPatio) => {
+          if (v.criadoEm) {
+            const t = new Date(v.criadoEm).getTime();
+            if (!isNaN(t)) return t;
+          }
+          if (v.dataEntrada) {
+            const t = new Date(`${v.dataEntrada}T${v.horaEntrada || '00:00'}`).getTime();
+            if (!isNaN(t)) return t;
+          }
+          return 0;
+        };
+        return getTs(b) - getTs(a);
+      });
+
       if (remoteVeiculos.length > 0) {
         onData(remoteVeiculos);
         try {
@@ -206,10 +222,26 @@ export async function excluirVeiculoFirestore(id: string): Promise<void> {
 }
 
 export async function salvarChecklistFirestore(checklist: RegistroChecklistAcesso): Promise<void> {
-  const clean = sanitizeFirestoreDoc({
+  const checklistParaSalvar = {
     ...checklist,
     atualizadoEm: new Date().toISOString()
-  });
+  };
+
+  let clean = sanitizeFirestoreDoc(checklistParaSalvar);
+
+  // Proteção de segurança: Firestore rejeita documentos > 1MB (1.048.576 bytes)
+  try {
+    const jsonStr = JSON.stringify(clean);
+    if (jsonStr.length > 880_000 && clean.fotos && Array.isArray(clean.fotos) && clean.fotos.length > 0) {
+      console.warn('[PatioService] Payload do checklist próximo ao limite do Firestore (>880KB). Mantendo fotos mais recentes.');
+      const fotosSeguras = clean.fotos.slice(-8);
+      clean = sanitizeFirestoreDoc({
+        ...checklistParaSalvar,
+        fotos: fotosSeguras
+      });
+    }
+  } catch (_) {}
+
   await db.collection(PATIO_COLLECTIONS.CHECKLISTS).doc(checklist.id).set(clean, { merge: true });
 }
 
@@ -258,43 +290,55 @@ export async function sincronizarPendenciasLocaisParaNuvem(documentosLocais: Doc
 async function migrarDocumentosLocaisSeNecessario(onData: (docs: DocumentacaoEmbarque[]) => void) {
   try {
     const raw = localStorage.getItem(STORAGE_PATIO_KEYS.DOCUMENTACAO);
-    const docs: DocumentacaoEmbarque[] = raw ? JSON.parse(raw) : INITIAL_DOCS_EMBARQUE_MOCK;
-    if (Array.isArray(docs) && docs.length > 0) {
-      onData(docs);
-      await sincronizarPendenciasLocaisParaNuvem(docs);
+    if (raw) {
+      const docs: DocumentacaoEmbarque[] = JSON.parse(raw);
+      if (Array.isArray(docs) && docs.length > 0) {
+        onData(docs);
+        await sincronizarPendenciasLocaisParaNuvem(docs);
+        return;
+      }
     }
+    onData(INITIAL_DOCS_EMBARQUE_MOCK);
   } catch (_) {}
 }
 
 async function migrarVeiculosLocaisSeNecessario(onData: (veiculos: VeiculoPatio[]) => void) {
   try {
     const raw = localStorage.getItem(STORAGE_PATIO_KEYS.VEICULOS);
-    const veiculos: VeiculoPatio[] = raw ? JSON.parse(raw) : INITIAL_VEICULOS_PATIO_MOCK;
-    if (Array.isArray(veiculos) && veiculos.length > 0) {
-      onData(veiculos);
-      const batch = db.batch();
-      veiculos.forEach(v => {
-        if (v.id) {
-          batch.set(db.collection(PATIO_COLLECTIONS.VEICULOS).doc(v.id), sanitizeFirestoreDoc(v), { merge: true });
-        }
-      });
-      await batch.commit();
+    if (raw) {
+      const veiculos: VeiculoPatio[] = JSON.parse(raw);
+      if (Array.isArray(veiculos) && veiculos.length > 0) {
+        onData(veiculos);
+        const batch = db.batch();
+        veiculos.forEach(v => {
+          if (v.id) {
+            batch.set(db.collection(PATIO_COLLECTIONS.VEICULOS).doc(v.id), sanitizeFirestoreDoc(v), { merge: true });
+          }
+        });
+        await batch.commit();
+        return;
+      }
     }
+    onData(INITIAL_VEICULOS_PATIO_MOCK);
   } catch (_) {}
 }
 
 async function migrarMotoristasLocaisSeNecessario(onData: (motoristas: CadastroMotoristaHistorico[]) => void) {
   try {
     const raw = localStorage.getItem(STORAGE_PATIO_KEYS.MOTORISTAS);
-    const motoristas: CadastroMotoristaHistorico[] = raw ? JSON.parse(raw) : INITIAL_MOTORISTAS_MOCK;
-    if (Array.isArray(motoristas) && motoristas.length > 0) {
-      onData(motoristas);
-      const batch = db.batch();
-      motoristas.forEach(m => {
-        const docId = (m.placa || `mot_${Date.now()}`).toUpperCase().replace(/[^A-Z0-9]/g, '_');
-        batch.set(db.collection(PATIO_COLLECTIONS.MOTORISTAS).doc(docId), sanitizeFirestoreDoc(m), { merge: true });
-      });
-      await batch.commit();
+    if (raw) {
+      const motoristas: CadastroMotoristaHistorico[] = JSON.parse(raw);
+      if (Array.isArray(motoristas) && motoristas.length > 0) {
+        onData(motoristas);
+        const batch = db.batch();
+        motoristas.forEach(m => {
+          const docId = (m.placa || `mot_${Date.now()}`).toUpperCase().replace(/[^A-Z0-9]/g, '_');
+          batch.set(db.collection(PATIO_COLLECTIONS.MOTORISTAS).doc(docId), sanitizeFirestoreDoc(m), { merge: true });
+        });
+        await batch.commit();
+        return;
+      }
     }
+    onData(INITIAL_MOTORISTAS_MOCK);
   } catch (_) {}
 }

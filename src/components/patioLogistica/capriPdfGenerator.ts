@@ -1,16 +1,25 @@
 // src/components/patioLogistica/capriPdfGenerator.ts
-// Gerador Oficial de PDF Padrão Capricornio Coffees (100% Client-Side com pdf-lib)
+// Gerador Oficial de PDFs Padrão Capricornio Coffees (100% Client-Side com pdf-lib)
+// Aplica Folha Timbrada Homologada (Cabeçalho, Think Different, Faixa Colorida, Watermark e Rodapé)
 
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, StandardFonts, rgb, PDFPage, PDFFont } from 'pdf-lib';
 import { DocumentacaoEmbarque, FotoEvidencia } from './types';
 
-const BURGUNDY = rgb(0.596, 0.106, 0.251); // #981b40 oficial da Capricornio Coffees
-const LIGHT_BURGUNDY = rgb(0.965, 0.929, 0.941); // #F6EDF0 fundo das labels
-const GRAY_TEXT = rgb(0.32, 0.32, 0.32);
-const BORDER_COLOR = rgb(0.55, 0.55, 0.55);
-const DARK_TEXT = rgb(0.1, 0.1, 0.1);
-const WHITE = rgb(1, 1, 1);
+// Paleta de Cores Oficial da Capricornio Coffees
+export const BURGUNDY = rgb(0.596, 0.106, 0.251);       // #981b40
+export const LIGHT_BURGUNDY = rgb(0.965, 0.929, 0.941); // #F6EDF0 fundo das labels
+export const GRAY_TEXT = rgb(0.32, 0.32, 0.32);
+export const BORDER_COLOR = rgb(0.55, 0.55, 0.55);
+export const DARK_TEXT = rgb(0.1, 0.1, 0.1);
+export const WHITE = rgb(1, 1, 1);
+export const GREEN_OK = rgb(0.11, 0.55, 0.24);
+export const RED_ALERT = rgb(0.78, 0.15, 0.15);
 
+// Dimensões A4 Padrão (Pontos tipográficos a 72 DPI: 210mm x 297mm)
+export const PAGE_WIDTH = 595.28;
+export const PAGE_HEIGHT = 841.89;
+
+// Campos Oficiais da Tabela de Embarque (Página 1)
 const FIELDS: [string, keyof DocumentacaoEmbarque | string][] = [
   ['Movement type / Tipo de movimentação', 'movementType'],
   ['Contract / Contrato', 'contract'],
@@ -32,6 +41,20 @@ const FIELDS: [string, keyof DocumentacaoEmbarque | string][] = [
   ['Client e-mail / E-mail do cliente', 'customerEmail']
 ];
 
+// Perguntas Oficiais do Checklist de Contêiner (Página 2)
+export const CHECKLIST_ITEMS_CONTAINER = [
+  { id: 'check_clean_residues', grupo: 'Limpeza', grupoEn: 'Cleaning', pt: 'Existem resíduos sólidos ou líquidos dentro do container?', en: 'Are there any solid or liquid residues inside the container?' },
+  { id: 'check_clean_odor', grupo: 'Limpeza', grupoEn: 'Cleaning', pt: 'Existe cheiro no interior do container (tinta fresca e outros)?', en: 'Is there a smell inside the container (fresh paint and others)?' },
+  { id: 'check_clean_oil', grupo: 'Limpeza', grupoEn: 'Cleaning', pt: 'Existem manchas de óleo no interior do container?', en: 'Are there any oil stains inside the container?' },
+  { id: 'check_structure_holes', grupo: 'Estrutura', grupoEn: 'Structure', pt: 'Com a porta do container fechada, existem furos?', en: 'With the container door closed, are there any holes?' },
+  { id: 'check_structure_seals', grupo: 'Estrutura', grupoEn: 'Structure', pt: 'As borrachas estão em bom estado, garantindo que não entre água?', en: 'Are the rubbers in good condition, ensuring water does not enter?' },
+  { id: 'check_structure_rings', grupo: 'Estrutura', grupoEn: 'Structure', pt: 'As argolas para prender o liner estão bem soldadas?', en: 'Are the rings to hold the liner well welded?' },
+  { id: 'check_structure_vents', grupo: 'Estrutura', grupoEn: 'Structure', pt: 'Os suspiros do container estão livres de fita ou papel?', en: 'Are the container sighs free of tape or paper?' },
+  { id: 'check_final_approved', grupo: 'Considerações finais', grupoEn: 'Final considerations', pt: 'Após a inspeção, o container está apto para o carregamento?', en: 'After inspection, is the container suitable for loading?' },
+  { id: 'check_final_lining', grupo: 'Considerações finais', grupoEn: 'Final considerations', pt: 'Container com Kit Forração?', en: 'Container with Lining Kit?' },
+  { id: 'check_corrugated_lining', grupo: 'Considerações finais', grupoEn: 'Final considerations', pt: 'Kit Forração corrugado?', en: 'Corrugated Paper Lining?' }
+];
+
 const clean = (val: any): string => {
   if (val === undefined || val === null) return '';
   return String(val).trim().slice(0, 500);
@@ -42,15 +65,15 @@ export const sanitizeFileName = (val: string): string => {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^A-Za-z0-9_-]+/g, '-')
-    .replace(/^-|-$/g, '') || 'checklist';
+    .replace(/^-|-$/g, '') || 'documento';
 };
 
 /**
- * Quebra texto em múltiplas linhas para não ultrapassar a largura da célula
+ * Quebra texto em múltiplas linhas respeitando a largura máxima em pontos
  */
 function wrapPdfText(
   value: string,
-  font: any,
+  font: PDFFont,
   size: number,
   maxWidth: number
 ): string[] {
@@ -86,7 +109,6 @@ async function processImageToJpegBytes(
       const origW = img.naturalWidth || img.width || 800;
       const origH = img.naturalHeight || img.height || 600;
       
-      // Limitar dimensão máxima a 1600px para manter o PDF leve e rápido
       const maxDim = 1600;
       const scale = Math.min(1, maxDim / Math.max(origW, origH));
       const w = Math.round(origW * scale);
@@ -115,28 +137,187 @@ async function processImageToJpegBytes(
         }).catch(reject);
       }, 'image/jpeg', 0.85);
     };
-    img.onerror = () => reject(new Error('Falha ao carregar foto do checklist'));
+    img.onerror = () => reject(new Error('Falha ao carregar foto'));
     img.src = imageSource;
   });
 }
 
+// Cache em memória para o papel timbrado oficial não ser baixado repetidas vezes
+let cachedLetterheadBytes: Uint8Array | null = null;
+
 /**
- * Carrega a folha timbrada oficial da Capricornio Coffees
+ * Carrega a folha timbrada oficial da Capricornio Coffees (A4 300 DPI)
  */
 async function loadLetterheadBytes(): Promise<Uint8Array | null> {
-  try {
-    const resp = await fetch('/assets/documents/letterhead.png');
-    if (!resp.ok) return null;
-    const buf = await resp.arrayBuffer();
-    return new Uint8Array(buf);
-  } catch (err) {
-    console.warn('Papel timbrado não carregado via fetch, usando fallback:', err);
-    return null;
+  if (cachedLetterheadBytes) return cachedLetterheadBytes;
+
+  const candidateUrls = [
+    '/assets/documents/letterhead.png',
+    'assets/documents/letterhead.png',
+    './assets/documents/letterhead.png'
+  ];
+
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    candidateUrls.push(`${window.location.origin}/assets/documents/letterhead.png`);
+  }
+
+  for (const url of candidateUrls) {
+    try {
+      const resp = await fetch(url, { cache: 'force-cache' });
+      if (resp.ok) {
+        const buf = await resp.arrayBuffer();
+        if (buf.byteLength > 1000) {
+          cachedLetterheadBytes = new Uint8Array(buf);
+          return cachedLetterheadBytes;
+        }
+      }
+    } catch {
+      // Tenta a próxima URL
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Desenha o cabeçalho e rodapé oficial em vetor caso a imagem timbrada PNG falhe
+ */
+function drawVectorLetterheadFallback(page: PDFPage, boldFont: PDFFont, regularFont: PDFFont) {
+  // CABEÇALHO SUPERIOR ESQUERDO: Logotipo Capricornio
+  page.drawText('SPECIALTY RELATIONSHIPS BRAZIL', {
+    x: 53,
+    y: 805,
+    size: 6.5,
+    font: boldFont,
+    color: BURGUNDY
+  });
+  page.drawText('CAPRICORNIO', {
+    x: 53,
+    y: 791,
+    size: 15,
+    font: boldFont,
+    color: BURGUNDY
+  });
+  page.drawText('coffees', {
+    x: 53,
+    y: 779,
+    size: 10,
+    font: regularFont,
+    color: BURGUNDY
+  });
+
+  // CABEÇALHO SUPERIOR DIREITO: THINK DIFFERENT & FAIXA COLORIDA
+  const slogan1 = 'THINK DIFFERENT,';
+  const slogan2 = 'THINK CAPRICORNIO COFFEES';
+  const s1W = boldFont.widthOfTextAtSize(slogan1, 7.5);
+  const s2W = boldFont.widthOfTextAtSize(slogan2, 7.5);
+  const rightX = 542;
+
+  page.drawText(slogan1, {
+    x: rightX - s1W,
+    y: 803,
+    size: 7.5,
+    font: boldFont,
+    color: DARK_TEXT
+  });
+  page.drawText(slogan2, {
+    x: rightX - s2W,
+    y: 792,
+    size: 7.5,
+    font: boldFont,
+    color: DARK_TEXT
+  });
+
+  // Faixa de 6 retângulos coloridos oficiais
+  const colors = [
+    rgb(0.91, 0.35, 0.13), // Laranja
+    rgb(0.99, 0.72, 0.07), // Amarelo
+    rgb(0.16, 0.23, 0.56), // Azul Marinho
+    rgb(0.29, 0.56, 0.88), // Azul Claro
+    rgb(0.59, 0.10, 0.25), // Bordô / Magenta
+    rgb(0.92, 0.63, 0.60)  // Salmão / Pêssego
+  ];
+  const barW = 18;
+  const barH = 3.5;
+  const barGap = 3;
+  const totalBarW = 6 * barW + 5 * barGap;
+  let barStart = rightX - totalBarW;
+
+  colors.forEach(col => {
+    page.drawRectangle({
+      x: barStart,
+      y: 781,
+      width: barW,
+      height: barH,
+      color: col
+    });
+    barStart += barW + barGap;
+  });
+
+  // RODAPÉ ESQUERDO: Endereço oficial
+  page.drawText('Rua Hugo Luz, 361 - Vila Santos Dumont, Ourinhos, SP', {
+    x: 53,
+    y: 46,
+    size: 6.8,
+    font: boldFont,
+    color: DARK_TEXT
+  });
+  page.drawText('CEP 19908-120 | CNPJ 23.015.840/0003-95 | I.E. 495246177114', {
+    x: 53,
+    y: 36,
+    size: 6.5,
+    font: regularFont,
+    color: GRAY_TEXT
+  });
+
+  // RODAPÉ DIREITO: Contatos
+  page.drawText('capricorniocoffees.com.br', {
+    x: 430,
+    y: 54,
+    size: 6.5,
+    font: regularFont,
+    color: GRAY_TEXT
+  });
+  page.drawText('traffic@capricorniocoffees.com.br', {
+    x: 430,
+    y: 44,
+    size: 6.5,
+    font: regularFont,
+    color: GRAY_TEXT
+  });
+  page.drawText('+55 (14) 3161-9060', {
+    x: 430,
+    y: 34,
+    size: 6.5,
+    font: regularFont,
+    color: GRAY_TEXT
+  });
+}
+
+/**
+ * Aplica o fundo timbrado oficial da Capricornio Coffees na página
+ */
+function applyLetterheadToPage(
+  page: PDFPage,
+  embeddedBackground: any,
+  boldFont: PDFFont,
+  regularFont: PDFFont
+) {
+  if (embeddedBackground) {
+    page.drawImage(embeddedBackground, {
+      x: 0,
+      y: 0,
+      width: PAGE_WIDTH,
+      height: PAGE_HEIGHT
+    });
+  } else {
+    drawVectorLetterheadFallback(page, boldFont, regularFont);
   }
 }
 
 /**
- * Gera o documento PDF oficial padrão Capricornio Coffees idêntico ao CapriFlow
+ * GERAÇÃO OFICIAL 01: CONTAINER LOADING CHECKLIST
+ * Reproduz 100% o padrão oficial Capricornio Coffees (Shipment Data + Inspeção + Fotos)
  */
 export async function generateCapricornioChecklistPdf(
   doc: DocumentacaoEmbarque,
@@ -152,25 +333,17 @@ export async function generateCapricornioChecklistPdf(
     try {
       embeddedBackground = await pdf.embedPng(backgroundBytes);
     } catch (e) {
-      console.warn('Erro ao embutir background PNG:', e);
+      console.warn('Erro ao embutir background PNG timbrado:', e);
     }
   }
 
-  // PÁGINA 1: SHIPMENT DATA
-  const PAGE_WIDTH = 595.28;
-  const PAGE_HEIGHT = 841.89;
+  // --------------------------------------------------------------------------
+  // PÁGINA 1: SHIPMENT DATA / DADOS DO EMBARQUE
+  // --------------------------------------------------------------------------
   const page1 = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+  applyLetterheadToPage(page1, embeddedBackground, boldFont, regularFont);
 
-  if (embeddedBackground) {
-    page1.drawImage(embeddedBackground, {
-      x: 0,
-      y: 0,
-      width: PAGE_WIDTH,
-      height: PAGE_HEIGHT
-    });
-  }
-
-  // Título oficial
+  // Título oficial centralizado
   const title = "CONTAINER LOADING CHECKLIST / CHECKLIST DE EMBARQUE DE CONTÊINER";
   const titleWidth = boldFont.widthOfTextAtSize(title, 11);
   page1.drawText(title, {
@@ -220,14 +393,15 @@ export async function generateCapricornioChecklistPdf(
     color: WHITE
   });
 
-  // Linhas de dados
+  // 18 Linhas oficiais de dados
   for (const [label, key] of FIELDS) {
     let rawVal = (doc as any)[key];
     if (key === 'quantity' && rawVal) rawVal = String(rawVal);
     if (key === 'netWeight' && rawVal) rawVal = `${rawVal} kg`;
-    if (key === 'movementType' && rawVal) {
-      if (rawVal.includes('Exit') || rawVal.includes('Saída')) rawVal = 'Exit / Saída';
-      else if (rawVal.includes('Entry') || rawVal.includes('Entrada')) rawVal = 'Entry / Entrada';
+    if (key === 'unit' && !rawVal) rawVal = 'Bags / Sacas';
+    if (key === 'movementType') {
+      if (!rawVal || String(rawVal).includes('Exit') || String(rawVal).includes('Saída')) rawVal = 'Exit / Saída';
+      else if (String(rawVal).includes('Entry') || String(rawVal).includes('Entrada')) rawVal = 'Entry / Entrada';
     }
 
     const lines = wrapPdfText(clean(rawVal), regularFont, 7.6, 285);
@@ -235,7 +409,7 @@ export async function generateCapricornioChecklistPdf(
     const rowHeight = Math.max(20, 8 + lines.length * lineHeight);
     const bottom = tableTop - rowHeight;
 
-    // Fundo da coluna de label (rosa claro)
+    // Fundo da coluna de label (rosa claro timbrado)
     page1.drawRectangle({
       x: tableX,
       y: bottom,
@@ -265,7 +439,7 @@ export async function generateCapricornioChecklistPdf(
       color: BURGUNDY
     });
 
-    // Texto do valor (preto, quebra de linha)
+    // Texto do valor
     const firstBaseline = bottom + rowHeight - 11;
     lines.forEach((line, idx) => {
       page1.drawText(line, {
@@ -280,7 +454,247 @@ export async function generateCapricornioChecklistPdf(
     tableTop = bottom;
   }
 
-  // PÁGINAS 2+: REGISTROS FOTOGRÁFICOS
+  // --------------------------------------------------------------------------
+  // PÁGINA 2: CONTAINER CHECKLIST FOR LOADING (Caso preenchido no formulário)
+  // --------------------------------------------------------------------------
+  const temChecklist = doc.containerChecklist && Object.keys(doc.containerChecklist).length > 0;
+  const temObservacoesOuAssinaturas = !!(doc.comments || doc.checkerName || doc.driverSignName);
+
+  if (temChecklist || temObservacoesOuAssinaturas) {
+    const page2 = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+    applyLetterheadToPage(page2, embeddedBackground, boldFont, regularFont);
+
+    const title2 = "CONTAINER CHECKLIST FOR LOADING / CHECKLIST DE CONTAINER PARA CARREGAMENTO";
+    const title2Width = boldFont.widthOfTextAtSize(title2, 9.8);
+    page2.drawText(title2, {
+      x: (PAGE_WIDTH - title2Width) / 2,
+      y: 728,
+      size: 9.8,
+      font: boldFont,
+      color: BURGUNDY
+    });
+
+    const meta2 = [
+      doc.location || 'Ourinhos - SP',
+      doc.container ? `Container: ${doc.container}` : '',
+      doc.reference ? `Ref: ${doc.reference}` : ''
+    ].filter(Boolean).join('  |  ');
+    const meta2Width = regularFont.widthOfTextAtSize(meta2, 7.8);
+    page2.drawText(meta2, {
+      x: (PAGE_WIDTH - meta2Width) / 2,
+      y: 710,
+      size: 7.8,
+      font: regularFont,
+      color: GRAY_TEXT
+    });
+
+    let topInspect = 680;
+
+    // Header da tabela de verificação
+    page2.drawRectangle({
+      x: tableX,
+      y: topInspect,
+      width: tableWidth,
+      height: 18,
+      color: BURGUNDY
+    });
+
+    const hTitle = "CONTAINER INSPECTION / VERIFICAÇÃO DO CONTÊINER";
+    const hTitleW = boldFont.widthOfTextAtSize(hTitle, 8);
+    page2.drawText(hTitle, {
+      x: (PAGE_WIDTH - hTitleW) / 2,
+      y: topInspect + 5,
+      size: 8,
+      font: boldFont,
+      color: WHITE
+    });
+
+    // Grupos
+    const grupos = ['Limpeza', 'Estrutura', 'Considerações finais'] as const;
+
+    for (const g of grupos) {
+      const itens = CHECKLIST_ITEMS_CONTAINER.filter(i => i.grupo === g);
+      if (!itens.length) continue;
+
+      const grupoEn = itens[0].grupoEn.toUpperCase();
+      const grupoPt = g.toUpperCase();
+
+      // Linha de Cabeçalho do Grupo
+      topInspect -= 16;
+      page2.drawRectangle({
+        x: tableX,
+        y: topInspect,
+        width: tableWidth,
+        height: 16,
+        color: LIGHT_BURGUNDY,
+        borderColor: BORDER_COLOR,
+        borderWidth: 0.4
+      });
+
+      page2.drawText(`${grupoPt} / ${grupoEn}`, {
+        x: tableX + 6,
+        y: topInspect + 4.5,
+        size: 7.2,
+        font: boldFont,
+        color: BURGUNDY
+      });
+
+      // Linhas das perguntas
+      for (const item of itens) {
+        topInspect -= 21;
+        const resp = doc.containerChecklist?.[item.id] || '-';
+        const isSim = resp === 'SIM';
+        const isNao = resp === 'NÃO';
+
+        // Coluna Pergunta (410pt)
+        page2.drawRectangle({
+          x: tableX,
+          y: topInspect,
+          width: 410,
+          height: 21,
+          borderColor: BORDER_COLOR,
+          borderWidth: 0.4
+        });
+
+        // Coluna Resposta (79pt)
+        page2.drawRectangle({
+          x: tableX + 410,
+          y: topInspect,
+          width: 79,
+          height: 21,
+          color: isSim ? rgb(0.95, 1, 0.95) : isNao ? rgb(1, 0.95, 0.95) : WHITE,
+          borderColor: BORDER_COLOR,
+          borderWidth: 0.4
+        });
+
+        // Texto da Pergunta
+        page2.drawText(item.pt, {
+          x: tableX + 6,
+          y: topInspect + 11,
+          size: 6.8,
+          font: boldFont,
+          color: DARK_TEXT
+        });
+        page2.drawText(`(${item.en})`, {
+          x: tableX + 6,
+          y: topInspect + 3.5,
+          size: 5.8,
+          font: regularFont,
+          color: GRAY_TEXT
+        });
+
+        // Valor da Resposta
+        const respText = resp;
+        const respW = boldFont.widthOfTextAtSize(respText, 7.5);
+        page2.drawText(respText, {
+          x: tableX + 410 + (79 - respW) / 2,
+          y: topInspect + 6.5,
+          size: 7.5,
+          font: boldFont,
+          color: isSim ? GREEN_OK : isNao ? RED_ALERT : GRAY_TEXT
+        });
+      }
+    }
+
+    // Seção de Observações / Comments
+    topInspect -= 46;
+    page2.drawRectangle({
+      x: tableX,
+      y: topInspect,
+      width: tableWidth,
+      height: 40,
+      borderColor: BORDER_COLOR,
+      borderWidth: 0.4
+    });
+    page2.drawText('COMMENTS / OBSERVAÇÕES:', {
+      x: tableX + 6,
+      y: topInspect + 28,
+      size: 6.8,
+      font: boldFont,
+      color: BURGUNDY
+    });
+
+    const commentLines = wrapPdfText(doc.comments || 'Nenhuma irregularidade observada na inspeção do contêiner.', regularFont, 6.8, 475);
+    commentLines.slice(0, 2).forEach((cl, cIdx) => {
+      page2.drawText(cl, {
+        x: tableX + 6,
+        y: topInspect + 17 - cIdx * 9,
+        size: 6.8,
+        font: regularFont,
+        color: DARK_TEXT
+      });
+    });
+
+    // Seção de Assinaturas: Conferente e Motorista
+    topInspect -= 54;
+    const boxW = (tableWidth - 10) / 2;
+
+    // Box Conferente
+    page2.drawRectangle({
+      x: tableX,
+      y: topInspect,
+      width: boxW,
+      height: 48,
+      borderColor: BORDER_COLOR,
+      borderWidth: 0.4
+    });
+    page2.drawText('CHECKER / CONFERENTE:', {
+      x: tableX + 6,
+      y: topInspect + 36,
+      size: 6.8,
+      font: boldFont,
+      color: BURGUNDY
+    });
+    page2.drawText(`Nome: ${doc.checkerName || '__________________________________'}`, {
+      x: tableX + 6,
+      y: topInspect + 22,
+      size: 6.8,
+      font: regularFont,
+      color: DARK_TEXT
+    });
+    page2.drawText('Assinatura: _____________________________', {
+      x: tableX + 6,
+      y: topInspect + 8,
+      size: 6.5,
+      font: regularFont,
+      color: GRAY_TEXT
+    });
+
+    // Box Motorista
+    page2.drawRectangle({
+      x: tableX + boxW + 10,
+      y: topInspect,
+      width: boxW,
+      height: 48,
+      borderColor: BORDER_COLOR,
+      borderWidth: 0.4
+    });
+    page2.drawText('DRIVER / MOTORISTA:', {
+      x: tableX + boxW + 16,
+      y: topInspect + 36,
+      size: 6.8,
+      font: boldFont,
+      color: BURGUNDY
+    });
+    page2.drawText(`Nome: ${doc.driverSignName || doc.driver || '__________________________________'}`, {
+      x: tableX + boxW + 16,
+      y: topInspect + 22,
+      size: 6.8,
+      font: regularFont,
+      color: DARK_TEXT
+    });
+    page2.drawText('Assinatura: _____________________________', {
+      x: tableX + boxW + 16,
+      y: topInspect + 8,
+      size: 6.5,
+      font: regularFont,
+      color: GRAY_TEXT
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // PÁGINAS SEGUINTES: PHOTO RECORD / REGISTRO FOTOGRÁFICO (1 Foto por página)
+  // --------------------------------------------------------------------------
   const listaFotos = (fotosCustom && fotosCustom.length > 0) ? fotosCustom : (doc.photos || []);
 
   for (let i = 0; i < listaFotos.length; i++) {
@@ -290,15 +704,7 @@ export async function generateCapricornioChecklistPdf(
     try {
       const { bytes, width: imgW, height: imgH } = await processImageToJpegBytes(foto.url);
       const photoPage = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
-
-      if (embeddedBackground) {
-        photoPage.drawImage(embeddedBackground, {
-          x: 0,
-          y: 0,
-          width: PAGE_WIDTH,
-          height: PAGE_HEIGHT
-        });
-      }
+      applyLetterheadToPage(photoPage, embeddedBackground, boldFont, regularFont);
 
       // Título da página de foto
       const heading = `PHOTO RECORD / REGISTRO FOTOGRÁFICO - ${String(i + 1).padStart(2, '0')}`;
@@ -314,7 +720,7 @@ export async function generateCapricornioChecklistPdf(
       // Embedda a imagem JPEG
       const embeddedPhoto = await photoPage.doc.embedJpg(bytes);
       
-      // Escalar mantendo proporções (área útil: largura 490pt x altura 540pt)
+      // Escalar mantendo proporções na área útil: largura 490pt x altura 540pt
       const maxW = 490;
       const maxH = 540;
       const scale = Math.min(maxW / imgW, maxH / imgH);
@@ -346,7 +752,209 @@ export async function generateCapricornioChecklistPdf(
     }
   }
 
-  // Gera os bytes finais do PDF
+  // Gera os bytes finais do PDF com streams comprimidos
+  return await pdf.save({ useObjectStreams: true });
+}
+
+// ----------------------------------------------------------------------------
+// GERAÇÃO OFICIAL 02: EXPORT CONTAINER SPECIFICATION (CALCULADORA DE EXPORTAÇÃO)
+// ----------------------------------------------------------------------------
+export interface ExportacaoPdfData {
+  containerTipo: string;
+  embalagemTipo: string;
+  totalSacas: number;
+  pesoSacasKg: number;
+  taraContainerKg: number;
+  vgmKg: number;
+  pesoMaximoPermitidoKg?: number;
+  percentualPayload: number;
+  percentualVolume: number;
+  cbmTotal?: number;
+  linerForracao: string;
+  dessecantesRecomendados?: string;
+  data?: string;
+  responsavel?: string;
+  observacoes?: string;
+  sobraEspacoSacas?: number;
+  vacuoComplementar?: {
+    tipoCaixa: string;
+    qtdCaixas: number;
+    pesoLiquidoKg: number;
+    pesoBrutoKg: number;
+  };
+  paletesDetalhamento?: Array<{
+    numero: number;
+    volumes: number;
+    camadas: number;
+    alturaMetros: number;
+    pesoTotalKg: number;
+    status: string;
+  }>;
+}
+
+export async function generateCapricornioExportacaoPdf(data: ExportacaoPdfData): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create();
+  const regularFont = await pdf.embedFont(StandardFonts.Helvetica);
+  const boldFont = await pdf.embedFont(StandardFonts.HelveticaBold);
+
+  const backgroundBytes = await loadLetterheadBytes();
+  let embeddedBackground: any = null;
+  if (backgroundBytes) {
+    try {
+      embeddedBackground = await pdf.embedPng(backgroundBytes);
+    } catch (e) {
+      console.warn('Erro ao embutir background PNG timbrado:', e);
+    }
+  }
+
+  const page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+  applyLetterheadToPage(page, embeddedBackground, boldFont, regularFont);
+
+  // Título oficial
+  const title = "EXPORT CONTAINER SPECIFICATION / ESPECIFICAÇÃO DE CONTÊINER DE EXPORTAÇÃO";
+  const titleW = boldFont.widthOfTextAtSize(title, 9.8);
+  page.drawText(title, {
+    x: (PAGE_WIDTH - titleW) / 2,
+    y: 728,
+    size: 9.8,
+    font: boldFont,
+    color: BURGUNDY
+  });
+
+  const subtitle = `Capricornio Coffees  |  Ourinhos - SP  |  Data: ${data.data || new Date().toISOString().split('T')[0]}`;
+  const subW = regularFont.widthOfTextAtSize(subtitle, 8);
+  page.drawText(subtitle, {
+    x: (PAGE_WIDTH - subW) / 2,
+    y: 708,
+    size: 8,
+    font: regularFont,
+    color: GRAY_TEXT
+  });
+
+  let top = 655;
+  const tableX = 53;
+  const tableWidth = 489;
+  const labelColW = 200;
+  const valueColW = 289;
+
+  // Header
+  page.drawRectangle({
+    x: tableX,
+    y: top,
+    width: tableWidth,
+    height: 20,
+    color: BURGUNDY
+  });
+  const hText = "CONTAINER & CARGO SPECIFICATION / DADOS DO CONTÊINER E CARGA";
+  const hW = boldFont.widthOfTextAtSize(hText, 8);
+  page.drawText(hText, {
+    x: (PAGE_WIDTH - hW) / 2,
+    y: top + 6,
+    size: 8,
+    font: boldFont,
+    color: WHITE
+  });
+
+  const rows: [string, string][] = [
+    ['Container Type / Tipo de Contêiner', data.containerTipo],
+    ['Packaging / Tipo de Embalagem Principal', data.embalagemTipo],
+    ['Total Bags / Volume de Sacaria', `${data.totalSacas} sacas`],
+    ['Net Bag Weight / Peso Líq. Sacas', `${data.pesoSacasKg.toLocaleString('pt-BR')} kg`],
+  ];
+
+  if (data.vacuoComplementar && data.vacuoComplementar.qtdCaixas > 0) {
+    rows.push(
+      ['Vacuum Cargo / Carga a Vácuo Complementar', `${data.vacuoComplementar.qtdCaixas} caixas (${data.vacuoComplementar.tipoCaixa})`],
+      ['Net Vacuum Weight / Peso Líq. Vácuo', `${data.vacuoComplementar.pesoLiquidoKg.toLocaleString('pt-BR')} kg`],
+      ['Total Net Coffee / Total Líq. Geral de Café', `${(data.pesoSacasKg + data.vacuoComplementar.pesoLiquidoKg).toLocaleString('pt-BR')} kg`]
+    );
+  }
+
+  if (data.sobraEspacoSacas !== undefined) {
+    rows.push([
+      'Remaining Capacity / Sobra de Espaço',
+      data.sobraEspacoSacas > 0 ? `Espaço livre para mais +${data.sobraEspacoSacas} sacas` : 'Contêiner com capacidade máxima preenchida'
+    ]);
+  }
+
+  rows.push(
+    ['Container Tare / Tara do Contêiner', `${data.taraContainerKg.toLocaleString('pt-BR')} kg`],
+    ['Estimated VGM / Massa Bruta Verificada', `${data.vgmKg.toLocaleString('pt-BR')} kg`],
+    ['Max Gross Allowed / Limite Rodoviário/Porto', `${(data.pesoMaximoPermitidoKg || 30480).toLocaleString('pt-BR')} kg`],
+    ['Payload Utilization / Ocupação de Carga', `${data.percentualPayload.toFixed(1)}%`],
+    ['Volume Utilization / Ocupação CBM', `${data.percentualVolume.toFixed(1)}% ${data.cbmTotal ? `(~${data.cbmTotal.toFixed(1)} m³)` : ''}`],
+    ['Lining Kit / Kit Forração', data.linerForracao || 'Liner Bag Completo para Café'],
+    ['Desiccants / Dessecantes Recomendados', data.dessecantesRecomendados || 'Polos dessecantes de alta absorção para contêiner marítimo'],
+    ['Status de Conformidade', data.percentualPayload <= 100 ? '✓ CONFORME (Dentro dos limites técnicos e rodoviários)' : '⚠ ATENÇÃO (Excesso de peso estimado)']
+  );
+
+  for (const [label, val] of rows) {
+    const rowH = 20;
+    const bottom = top - rowH;
+
+    page.drawRectangle({
+      x: tableX,
+      y: bottom,
+      width: labelColW,
+      height: rowH,
+      color: LIGHT_BURGUNDY,
+      borderColor: BORDER_COLOR,
+      borderWidth: 0.4
+    });
+
+    page.drawRectangle({
+      x: tableX + labelColW,
+      y: bottom,
+      width: valueColW,
+      height: rowH,
+      borderColor: BORDER_COLOR,
+      borderWidth: 0.4
+    });
+
+    page.drawText(label, {
+      x: tableX + 6,
+      y: bottom + 6,
+      size: 7.2,
+      font: boldFont,
+      color: BURGUNDY
+    });
+
+    page.drawText(clean(val), {
+      x: tableX + labelColW + 6,
+      y: bottom + 6,
+      size: 7.5,
+      font: regularFont,
+      color: DARK_TEXT
+    });
+
+    top = bottom;
+  }
+
+  // Box de Responsabilidade / Assinatura
+  top -= 45;
+  page.drawRectangle({
+    x: tableX,
+    y: top,
+    width: tableWidth,
+    height: 40,
+    borderColor: BORDER_COLOR,
+    borderWidth: 0.4
+  });
+  page.drawText('RESPONSÁVEL TÉCNICO / LOGÍSTICA CAPRICORNIO COFFEES:', {
+    x: tableX + 6,
+    y: top + 26,
+    size: 7,
+    font: boldFont,
+    color: BURGUNDY
+  });
+  page.drawText(`Responsável: ${data.responsavel || 'Operador de Logística / Balança CapriNexus'}  |  Assinatura: __________________________________`, {
+    x: tableX + 6,
+    y: top + 10,
+    size: 7,
+    font: regularFont,
+    color: DARK_TEXT
+  });
+
   return await pdf.save({ useObjectStreams: true });
 }
 
@@ -362,5 +970,29 @@ export function downloadPdfBlob(bytes: Uint8Array, filename: string): void {
   document.body.appendChild(link);
   link.click();
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+/**
+ * Abre o PDF em uma nova aba do navegador para visualização ou impressão direta
+ */
+export function visualizarOuImprimirPdf(bytes: Uint8Array, _titulo?: string): void {
+  const blob = new Blob([bytes], { type: 'application/pdf' });
+  const url = URL.createObjectURL(blob);
+  const newWin = window.open(url, '_blank');
+  if (!newWin) {
+    // Caso popups estejam bloqueados, cria um iframe invisível para imprimir
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.src = url;
+    document.body.appendChild(iframe);
+    setTimeout(() => {
+      iframe.contentWindow?.print();
+    }, 1000);
+  }
 }

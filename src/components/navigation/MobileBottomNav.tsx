@@ -1,7 +1,7 @@
 // src/components/navigation/MobileBottomNav.tsx - Barra de navegação inferior touch para celulares e tablets
 
 import React from 'react';
-import { LayoutDashboard, PlusCircle, Menu } from 'lucide-react';
+import { LayoutDashboard, PlusCircle, Menu, Truck } from 'lucide-react';
 import { View } from '../../types';
 
 interface MobileBottomNavProps {
@@ -73,6 +73,20 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         )}
 
 
+
+        {/* 3. Pátio e Logística (Acesso Rápido para Portaria e Operação) */}
+        <button
+          type="button"
+          onClick={() => onNavigate('patio_logistica')}
+          className={`flex flex-col items-center justify-center flex-1 h-full min-h-[44px] transition-colors cursor-pointer ${
+            currentView === 'patio_logistica'
+              ? 'text-teal-600 dark:text-teal-400 font-bold'
+              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+          }`}
+        >
+          <Truck size={20} className={currentView === 'patio_logistica' ? 'stroke-[2.5]' : 'stroke-2'} />
+          <span className="text-[10px] mt-1 tracking-tight">Pátio</span>
+        </button>
 
         {/* 4. Menu Completo (Abre Sidebar) */}
         <button

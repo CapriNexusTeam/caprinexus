@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   ClipboardCheck,
   CheckCircle2,
@@ -16,8 +16,12 @@ import {
   Upload,
   Link as LinkIcon,
   Video,
+  AlertCircle,
+  Plus,
   Check,
-  AlertCircle
+  BookOpen,
+  Edit3,
+  RotateCcw
 } from 'lucide-react';
 import {
   PerfilAcessoChecklist,
@@ -25,9 +29,12 @@ import {
   RegistroChecklistAcesso,
   FotoEvidencia,
   RespostaChecklist,
-  ItemChecklistConfig
+  ItemChecklistConfig,
+  CadastroMotoristaHistorico
 } from '../types';
 import { CHECKLIST_CONFIGS_BY_ROLE } from '../constants';
+import { CadastrarEntradaModal } from '../components/CadastrarEntradaModal';
+import { ManualPortariaModal } from '../components/ManualPortariaModal';
 
 interface ChecklistsAcessoTabProps {
   veiculos: VeiculoPatio[];
@@ -36,6 +43,11 @@ interface ChecklistsAcessoTabProps {
   onSelecionarAcesso: (acesso: PerfilAcessoChecklist) => void;
   onSalvarChecklist: (registro: RegistroChecklistAcesso) => void;
   veiculoPreSelecionado?: VeiculoPatio | null;
+  apenasAcesso?: PerfilAcessoChecklist;
+  allowedAcessos?: PerfilAcessoChecklist[];
+  onAdicionarVeiculo?: (veiculo: VeiculoPatio) => void;
+  motoristasHistorico?: CadastroMotoristaHistorico[];
+  onRegistrarMotorista?: (motorista: CadastroMotoristaHistorico) => void;
 }
 
 const ACESSOS_LISTA: Array<{
@@ -62,7 +74,8 @@ const comprimirImagemBase64 = (file: File): Promise<string> => {
           URL.revokeObjectURL(objectUrl);
           let width = img.width;
           let height = img.height;
-          const maxDim = 900;
+          // Resolução máxima de 720px para fotos ultraleves (~35KB-55KB) garantindo sincronização no Firestore
+          const maxDim = 720;
           if (width > height && width > maxDim) {
             height = Math.round((height * maxDim) / width);
             width = maxDim;
@@ -76,7 +89,7 @@ const comprimirImagemBase64 = (file: File): Promise<string> => {
           const ctx = canvas.getContext('2d');
           if (ctx) {
             ctx.drawImage(img, 0, 0, width, height);
-            resolve(canvas.toDataURL('image/jpeg', 0.68));
+            resolve(canvas.toDataURL('image/jpeg', 0.60));
           } else {
             resolve('');
           }
@@ -107,11 +120,29 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
   acessoAtivo,
   onSelecionarAcesso,
   onSalvarChecklist,
-  veiculoPreSelecionado
+  veiculoPreSelecionado,
+  apenasAcesso,
+  allowedAcessos,
+  onAdicionarVeiculo,
+  motoristasHistorico = [],
+  onRegistrarMotorista
 }) => {
-  const configAtual = CHECKLIST_CONFIGS_BY_ROLE[acessoAtivo];
+  const acessoEfetivo: PerfilAcessoChecklist = useMemo(() => {
+    if (apenasAcesso) return apenasAcesso;
+    if (allowedAcessos && allowedAcessos.length === 1) return allowedAcessos[0];
+    if (allowedAcessos && allowedAcessos.length > 0 && !allowedAcessos.includes(acessoAtivo)) {
+      return allowedAcessos[0];
+    }
+    return acessoAtivo;
+  }, [apenasAcesso, allowedAcessos, acessoAtivo]);
+
+  const configAtual = CHECKLIST_CONFIGS_BY_ROLE[acessoEfetivo];
+
+  const [modalEntradaAberto, setModalEntradaAberto] = useState(false);
+  const [modalManualAberto, setModalManualAberto] = useState(false);
 
   // Estado do formulário
+  const [checklistEmEdicaoId, setChecklistEmEdicaoId] = useState<string | null>(null);
   const [veiculoId, setVeiculoId] = useState<string>(veiculoPreSelecionado?.id || '');
   const [placaManual, setPlacaManual] = useState<string>(veiculoPreSelecionado?.placa || '');
   const [motoristaManual, setMotoristaManual] = useState<string>(veiculoPreSelecionado?.motorista || '');
@@ -120,6 +151,33 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
   const [observacaoGeral, setObservacaoGeral] = useState<string>('');
   const [fotosLocais, setFotosLocais] = useState<FotoEvidencia[]>([]);
   const [filtroHistorico, setFiltroHistorico] = useState<string>('todos');
+
+  // Carregar checklist existente para atualização
+  const handleCarregarParaEdicao = (reg: RegistroChecklistAcesso) => {
+    setChecklistEmEdicaoId(reg.id);
+    setVeiculoId(reg.veiculoId || '');
+    setPlacaManual(reg.placa || '');
+    setMotoristaManual(reg.motorista || '');
+    setResponsavel(reg.responsavel || 'Operador Local');
+    setRespostas(reg.respostas || {});
+    setObservacaoGeral(reg.observacaoGeral || '');
+    setFotosLocais(reg.fotos || []);
+    setErroValidacao('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Cancelar atualização
+  const handleCancelarEdicao = () => {
+    setChecklistEmEdicaoId(null);
+    setVeiculoId('');
+    setPlacaManual('');
+    setMotoristaManual('');
+    setResponsavel('Operador Local');
+    setRespostas({});
+    setObservacaoGeral('');
+    setFotosLocais([]);
+    setErroValidacao('');
+  };
 
   // Input de link rápido para item específico
   const [linkModalItem, setLinkModalItem] = useState<{ id: string; titulo: string } | null>(null);
@@ -141,6 +199,32 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
   // Mensagem de validação
   const [erroValidacao, setErroValidacao] = useState<string>('');
 
+  // Sincronização em tempo real quando um veículo for pré-selecionado na fila do Pátio
+  useEffect(() => {
+    if (veiculoPreSelecionado) {
+      setVeiculoId(veiculoPreSelecionado.id);
+      setPlacaManual(veiculoPreSelecionado.placa);
+      setMotoristaManual(veiculoPreSelecionado.motorista);
+
+      const checklistExistente = checklistsSalvos.find(
+        c => (c.veiculoId === veiculoPreSelecionado.id || c.placa === veiculoPreSelecionado.placa) && c.acesso === acessoEfetivo
+      );
+      if (checklistExistente) {
+        setChecklistEmEdicaoId(checklistExistente.id);
+        setResponsavel(checklistExistente.responsavel || 'Operador Local');
+        setRespostas(checklistExistente.respostas || {});
+        setObservacaoGeral(checklistExistente.observacaoGeral || '');
+        setFotosLocais(checklistExistente.fotos || []);
+      } else {
+        setChecklistEmEdicaoId(null);
+        setRespostas({});
+        setObservacaoGeral('');
+        setFotosLocais([]);
+      }
+    }
+  }, [veiculoPreSelecionado, acessoEfetivo, checklistsSalvos]);
+
+
   // Ao selecionar um veículo da fila
   const handleSelecionarVeiculo = (id: string) => {
     setVeiculoId(id);
@@ -148,7 +232,42 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
     if (encontrado) {
       setPlacaManual(encontrado.placa);
       setMotoristaManual(encontrado.motorista);
+
+      // Se já existir um checklist salvo para este veículo neste acesso, carrega para atualização
+      const checklistExistente = checklistsSalvos.find(c => (c.veiculoId === id || c.placa === encontrado.placa) && c.acesso === acessoEfetivo);
+      if (checklistExistente) {
+        setChecklistEmEdicaoId(checklistExistente.id);
+        setResponsavel(checklistExistente.responsavel || 'Operador Local');
+        setRespostas(checklistExistente.respostas || {});
+        setObservacaoGeral(checklistExistente.observacaoGeral || '');
+        setFotosLocais(checklistExistente.fotos || []);
+      } else {
+        setChecklistEmEdicaoId(null);
+        setRespostas({});
+        setObservacaoGeral('');
+        setFotosLocais([]);
+      }
+    } else {
+      setChecklistEmEdicaoId(null);
+      setRespostas({});
+      setObservacaoGeral('');
+      setFotosLocais([]);
     }
+  };
+
+  // Ao confirmar nova entrada direta pelo checklist
+  const handleConfirmarEntrada = (novoVeiculo: VeiculoPatio, motoristaInfo: CadastroMotoristaHistorico) => {
+    if (onAdicionarVeiculo) {
+      onAdicionarVeiculo(novoVeiculo);
+    }
+    if (onRegistrarMotorista) {
+      onRegistrarMotorista(motoristaInfo);
+    }
+    // Auto-vincula imediatamente ao checklist atual
+    setVeiculoId(novoVeiculo.id);
+    setPlacaManual(novoVeiculo.placa);
+    setMotoristaManual(novoVeiculo.motorista);
+    setModalEntradaAberto(false);
   };
 
   // Alteração de resposta de item booleano
@@ -195,16 +314,24 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
     }));
   };
 
-  // Abrir câmera ao vivo
+  // Abrir câmera: no celular/tablet, prioriza a câmera nativa do aparelho para foco nítido e compatibilidade universal
   const abrirCamera = async (itemId: string, titulo: string) => {
     setCameraItemAlvo({ id: itemId, titulo });
     setCameraErro('');
-    setCameraAberta(true);
 
-    try {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error('Navegador não suporta captura direta. Utilize a câmera do celular ou arquivo.');
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.innerWidth < 768;
+
+    // Em celulares ou se o navegador não permitir WebRTC (ex: HTTP local), aciona a câmera nativa do aparelho
+    if (isMobile || !navigator.mediaDevices?.getUserMedia) {
+      if (nativeCameraInputRef.current) {
+        nativeCameraInputRef.current.click();
+        return;
       }
+    }
+
+    // No desktop: abre webcam ao vivo se disponível
+    setCameraAberta(true);
+    try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } },
         audio: false
@@ -215,12 +342,12 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
         await videoRef.current.play();
       }
     } catch (err: any) {
-      console.warn('Erro ao abrir câmera:', err);
-      setCameraErro(
-        err.name === 'NotAllowedError'
-          ? 'Permissão de acesso à câmera negada. Conceda permissão ou escolha uma foto da galeria.'
-          : err.message || 'Câmera indisponível no dispositivo.'
-      );
+      console.warn('Erro ao abrir câmera desktop, acionando seletor de câmera nativa:', err);
+      setCameraAberta(false);
+      // Fallback: se falhar webcam, chama o input nativo
+      if (nativeCameraInputRef.current) {
+        nativeCameraInputRef.current.click();
+      }
     }
   };
 
@@ -447,8 +574,8 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
 
     const agora = new Date();
     const registro: RegistroChecklistAcesso = {
-      id: `chk_${acessoAtivo}_${Date.now()}`,
-      acesso: acessoAtivo,
+      id: checklistEmEdicaoId || `chk_${acessoEfetivo}_${Date.now()}`,
+      acesso: acessoEfetivo,
       veiculoId: veiculoId || undefined,
       placa: placaManual.trim().toUpperCase(),
       motorista: motoristaManual.trim() || undefined,
@@ -459,12 +586,13 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
       concluido: totalRespondidos >= configAtual.itens.filter(i => i.obrigatorio).length,
       observacaoGeral: observacaoGeral.trim() || undefined,
       fotos: todasFotos,
-      criadoEm: agora.toISOString()
+      criadoEm: checklistEmEdicaoId ? (checklistsSalvos.find(c => c.id === checklistEmEdicaoId)?.criadoEm || agora.toISOString()) : agora.toISOString()
     };
 
     onSalvarChecklist(registro);
 
     // Limpar campos
+    setChecklistEmEdicaoId(null);
     setRespostas({});
     setObservacaoGeral('');
     setFotosLocais([]);
@@ -474,14 +602,14 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
   // Histórico filtrado para o acesso selecionado
   const historicoFiltrado = useMemo(() => {
     return checklistsSalvos
-      .filter(c => c.acesso === acessoAtivo)
+      .filter(c => c.acesso === acessoEfetivo)
       .filter(c => {
         if (filtroHistorico === 'aprovados') return !c.bloqueanteReprovado;
         if (filtroHistorico === 'reprovados') return c.bloqueanteReprovado;
         return true;
       })
       .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
-  }, [checklistsSalvos, acessoAtivo, filtroHistorico]);
+  }, [checklistsSalvos, acessoEfetivo, filtroHistorico]);
 
   return (
     <div className="space-y-6">
@@ -503,45 +631,50 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
         className="hidden"
       />
 
-      {/* Seletor de Acessos Operacionais Separados */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        {ACESSOS_LISTA.map(acesso => {
-          const isAtivo = acessoAtivo === acesso.id;
-          const Icon = acesso.icon;
-          const totalSalvos = checklistsSalvos.filter(c => c.acesso === acesso.id).length;
+      {/* Seletor de Acessos Operacionais Separados (apenas se houver mais de um acesso disponível) */}
+      {(!apenasAcesso && (!allowedAcessos || allowedAcessos.length > 1)) && (
+        <div className="grid gap-3 grid-cols-2 md:grid-cols-5">
+          {ACESSOS_LISTA.filter(a => {
+            if (allowedAcessos && allowedAcessos.length > 0) return allowedAcessos.includes(a.id);
+            return true;
+          }).map(acesso => {
+            const isAtivo = acessoEfetivo === acesso.id;
+            const Icon = acesso.icon;
+            const totalSalvos = checklistsSalvos.filter(c => c.acesso === acesso.id).length;
 
-          return (
-            <button
-              key={acesso.id}
-              type="button"
-              onClick={() => onSelecionarAcesso(acesso.id)}
-              className={`p-4 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden ${
-                isAtivo
-                  ? 'border-teal-500 bg-teal-600 text-white shadow-md ring-2 ring-teal-500/30'
-                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-teal-300 dark:hover:border-slate-700'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <Icon size={22} className={isAtivo ? 'text-white' : 'text-teal-600 dark:text-teal-400'} />
-                <span
-                  className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
-                    isAtivo ? 'bg-teal-700 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
-                  }`}
-                >
-                  {totalSalvos} salvos
-                </span>
-              </div>
+            return (
+              <button
+                key={acesso.id}
+                type="button"
+                onClick={() => onSelecionarAcesso(acesso.id)}
+                className={`p-4 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden ${
+                  isAtivo
+                    ? 'border-teal-500 bg-teal-600 text-white shadow-md ring-2 ring-teal-500/30'
+                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-teal-300 dark:hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <Icon size={22} className={isAtivo ? 'text-white' : 'text-teal-600 dark:text-teal-400'} />
+                  <span
+                    className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
+                      isAtivo ? 'bg-teal-700 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                    }`}
+                  >
+                    {totalSalvos} salvos
+                  </span>
+                </div>
 
-              <h4 className={`mt-3 text-sm font-black tracking-tight ${isAtivo ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
-                {acesso.label}
-              </h4>
-              <p className={`text-[11px] mt-0.5 truncate ${isAtivo ? 'text-teal-100' : 'text-slate-400'}`}>
-                {acesso.setor}
-              </p>
-            </button>
-          );
-        })}
-      </div>
+                <h4 className={`mt-3 text-sm font-black tracking-tight ${isAtivo ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
+                  {acesso.label}
+                </h4>
+                <p className={`text-[11px] mt-0.5 truncate ${isAtivo ? 'text-teal-100' : 'text-slate-400'}`}>
+                  {acesso.setor}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Cabeçalho do Checklist Ativo */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xs">
@@ -564,6 +697,25 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setModalManualAberto(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer border border-slate-200 dark:border-slate-700"
+              title="Abrir Manual Rápido da Portaria"
+            >
+              <BookOpen size={15} className="text-teal-500" />
+              Manual da Portaria
+            </button>
+            {onAdicionarVeiculo && (
+              <button
+                type="button"
+                onClick={() => setModalEntradaAberto(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black shadow-xs transition cursor-pointer"
+              >
+                <Plus size={15} className="stroke-[3]" />
+                Nova Entrada no Pátio
+              </button>
+            )}
             {bloqueanteReprovado && (
               <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs font-bold animate-pulse">
                 <AlertTriangle size={15} />
@@ -581,6 +733,24 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
 
         {/* Formulário de Preenchimento */}
         <form onSubmit={handleSalvar} className="mt-6 space-y-6">
+          {/* Alerta de Modo de Atualização */}
+          {checklistEmEdicaoId && (
+            <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs font-bold flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+              <div className="flex items-center gap-2">
+                <Edit3 size={18} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>Modo de Atualização: alterando dados do checklist do veículo <strong className="font-mono text-sm">{placaManual}</strong></span>
+              </div>
+              <button
+                type="button"
+                onClick={handleCancelarEdicao}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer self-start sm:self-auto"
+              >
+                <RotateCcw size={13} />
+                Cancelar Atualização
+              </button>
+            </div>
+          )}
+
           {/* Mensagem de Erro de Validação */}
           {erroValidacao && (
             <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs font-bold flex items-center gap-2">
@@ -640,14 +810,6 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
 
           {/* Lista de Itens do Checklist */}
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Itens de Conferência · {configAtual.titulo}
-              </h3>
-              <span className="text-xs text-slate-400">
-                {totalRespondidos} de {configAtual.itens.length} itens concluídos
-              </span>
-            </div>
 
             {configAtual.itens.map((item, idx) => {
               const resp = respostas[item.id];
@@ -983,7 +1145,11 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-black shadow-sm transition cursor-pointer"
             >
               <CheckCircle2 size={16} />
-              Gravar Checklist Localmente
+              {checklistEmEdicaoId
+                ? 'Atualizar Checklist'
+                : acessoEfetivo === 'portaria'
+                ? 'Salvar e Liberar para Balança ➔'
+                : 'Salvar e Concluir Checklist ➔'}
             </button>
           </div>
         </form>
@@ -1047,6 +1213,16 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
                 </div>
 
                 <div className="flex items-center gap-3 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleCarregarParaEdicao(reg)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-teal-500/40 bg-teal-50 dark:bg-teal-950/40 hover:bg-teal-100 dark:hover:bg-teal-900/50 text-teal-700 dark:text-teal-300 text-xs font-bold transition cursor-pointer shadow-xs"
+                    title="Carregar respostas para atualização deste checklist"
+                  >
+                    <Edit3 size={13} />
+                    Atualizar
+                  </button>
+
                   <span className="text-xs text-slate-400">
                     {reg.fotos.length} foto(s) anexada(s)
                   </span>
@@ -1237,6 +1413,23 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
           </div>
         </div>
       )}
+
+      {/* Modal: Nova Entrada no Pátio Integrada */}
+      {modalEntradaAberto && (
+        <CadastrarEntradaModal
+          isOpen={modalEntradaAberto}
+          onClose={() => setModalEntradaAberto(false)}
+          motoristasHistorico={motoristasHistorico}
+          onConfirmar={handleConfirmarEntrada}
+          placaInicial={placaManual}
+        />
+      )}
+
+      {/* Modal: Manual Rápido da Portaria */}
+      <ManualPortariaModal
+        isOpen={modalManualAberto}
+        onClose={() => setModalManualAberto(false)}
+      />
     </div>
   );
 };
