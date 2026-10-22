@@ -20,41 +20,131 @@ import { ApresentacaoFilaModal } from '../components/ApresentacaoFilaModal';
 import { useFirestoreCollection } from '../../../hooks/useFirestoreCollection';
 import { useNotify } from '../../../context/NotificationContext';
 import { useAuth } from '../../../context/AuthContext';
-import { Truck, PackageCheck, ArrowLeft, Tv } from 'lucide-react';
+import { Truck, PackageCheck, ArrowLeft, Tv, Globe, ChevronRight } from 'lucide-react';
+
+export type SubTipoExpedicao = 'MERCADO_INTERNO' | 'EXPORTACAO';
 
 export interface FilaOperacaoGenericModuleViewProps {
   operacaoTipo: 'RECEBIMENTO' | 'EXPEDICAO';
+  subTipo?: SubTipoExpedicao;
   onVoltar: () => void;
+  onVoltarParaMaquinacao?: () => void;
 }
 
 export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleViewProps> = ({
   operacaoTipo,
-  onVoltar
+  subTipo,
+  onVoltar,
+  onVoltarParaMaquinacao
 }) => {
   const { notify } = useNotify();
   const { user } = useAuth();
   const isReorderingRef = useRef(false);
 
   const isRecebimento = operacaoTipo === 'RECEBIMENTO';
+  const isMercadoInterno = operacaoTipo === 'EXPEDICAO' && subTipo === 'MERCADO_INTERNO';
+  const isExportacao = operacaoTipo === 'EXPEDICAO' && subTipo === 'EXPORTACAO';
 
   // Chaves de armazenamento isoladas
-  const STORAGE_KEY_GUIAS = isRecebimento ? 'capri_recebimento_guias_v1' : 'capri_expedicao_guias_v1';
-  const STORAGE_KEY_APONTAMENTOS = isRecebimento ? 'capri_recebimento_apontamentos_v1' : 'capri_expedicao_apontamentos_v1';
-  const STORAGE_KEY_LOGS = isRecebimento ? 'capri_recebimento_logs_v1' : 'capri_expedicao_logs_v1';
-  const STORAGE_KEY_SUGESTOES = isRecebimento ? 'capri_recebimento_sugestoes_v1' : 'capri_expedicao_sugestoes_v1';
-  const STORAGE_KEY_NOTIFICACOES = isRecebimento ? 'capri_recebimento_notificacoes_v1' : 'capri_expedicao_notificacoes_v1';
-  const STORAGE_KEY_SUBTAB = isRecebimento ? 'talos_fila_recebimento_subtab' : 'talos_fila_expedicao_subtab';
+  const STORAGE_KEY_GUIAS = isRecebimento 
+    ? 'capri_recebimento_guias_v1' 
+    : isMercadoInterno 
+      ? 'capri_expedicao_mi_guias_v1' 
+      : isExportacao 
+        ? 'capri_expedicao_exp_guias_v1' 
+        : 'capri_expedicao_guias_v1';
 
-  // Nomes de Colecoes do Firestore estritamente isoladas
-  const COLLECTION_GUIAS = isRecebimento ? 'recebimento_guias' : 'expedicao_guias';
-  const COLLECTION_PRODUCAO = isRecebimento ? 'recebimento_producao' : 'expedicao_producao';
-  const COLLECTION_LOGS = isRecebimento ? 'recebimento_logs' : 'expedicao_logs';
-  const COLLECTION_SUGESTOES = isRecebimento ? 'recebimento_sugestoes' : 'expedicao_sugestoes';
-  const COLLECTION_NOTIFICACOES = isRecebimento ? 'recebimento_notificacoes' : 'expedicao_notificacoes';
+  const STORAGE_KEY_APONTAMENTOS = isRecebimento 
+    ? 'capri_recebimento_apontamentos_v1' 
+    : isMercadoInterno 
+      ? 'capri_expedicao_mi_apontamentos_v1' 
+      : isExportacao 
+        ? 'capri_expedicao_exp_apontamentos_v1' 
+        : 'capri_expedicao_apontamentos_v1';
+
+  const STORAGE_KEY_LOGS = isRecebimento 
+    ? 'capri_recebimento_logs_v1' 
+    : isMercadoInterno 
+      ? 'capri_expedicao_mi_logs_v1' 
+      : isExportacao 
+        ? 'capri_expedicao_exp_logs_v1' 
+        : 'capri_expedicao_logs_v1';
+
+  const STORAGE_KEY_SUGESTOES = isRecebimento 
+    ? 'capri_recebimento_sugestoes_v1' 
+    : isMercadoInterno 
+      ? 'capri_expedicao_mi_sugestoes_v1' 
+      : isExportacao 
+        ? 'capri_expedicao_exp_sugestoes_v1' 
+        : 'capri_expedicao_sugestoes_v1';
+
+  const STORAGE_KEY_NOTIFICACOES = isRecebimento 
+    ? 'capri_recebimento_notificacoes_v1' 
+    : isMercadoInterno 
+      ? 'capri_expedicao_mi_notificacoes_v1' 
+      : isExportacao 
+        ? 'capri_expedicao_exp_notificacoes_v1' 
+        : 'capri_expedicao_notificacoes_v1';
+
+  const STORAGE_KEY_SUBTAB = isRecebimento 
+    ? 'talos_fila_recebimento_subtab' 
+    : isMercadoInterno 
+      ? 'talos_fila_expedicao_mi_subtab' 
+      : isExportacao 
+        ? 'talos_fila_expedicao_exp_subtab' 
+        : 'talos_fila_expedicao_subtab';
+
+  // Nomes de Coleções do Firestore estritamente isoladas
+  const COLLECTION_GUIAS = isRecebimento 
+    ? 'recebimento_guias' 
+    : isMercadoInterno 
+      ? 'expedicao_mi_guias' 
+      : isExportacao 
+        ? 'expedicao_exp_guias' 
+        : 'expedicao_guias';
+
+  const COLLECTION_PRODUCAO = isRecebimento 
+    ? 'recebimento_producao' 
+    : isMercadoInterno 
+      ? 'expedicao_mi_producao' 
+      : isExportacao 
+        ? 'expedicao_exp_producao' 
+        : 'expedicao_producao';
+
+  const COLLECTION_LOGS = isRecebimento 
+    ? 'recebimento_logs' 
+    : isMercadoInterno 
+      ? 'expedicao_mi_logs' 
+      : isExportacao 
+        ? 'expedicao_exp_logs' 
+        : 'expedicao_logs';
+
+  const COLLECTION_SUGESTOES = isRecebimento 
+    ? 'recebimento_sugestoes' 
+    : isMercadoInterno 
+      ? 'expedicao_mi_sugestoes' 
+      : isExportacao 
+        ? 'expedicao_exp_sugestoes' 
+        : 'expedicao_sugestoes';
+
+  const COLLECTION_NOTIFICACOES = isRecebimento 
+    ? 'recebimento_notificacoes' 
+    : isMercadoInterno 
+      ? 'expedicao_mi_notificacoes' 
+      : isExportacao 
+        ? 'expedicao_exp_notificacoes' 
+        : 'expedicao_notificacoes';
 
   const currentUserName = useMemo(() => {
     return user?.username || user?.email?.split('@')[0] || 'Operador';
   }, [user]);
+
+  const nomeFilaDescritivo = useMemo(() => {
+    if (isRecebimento) return 'Fila de Recebimento';
+    if (isMercadoInterno) return 'Fila de Expedição — Mercado Interno';
+    if (isExportacao) return 'Fila de Expedição — Exportação';
+    return 'Fila de Expedição';
+  }, [isRecebimento, isMercadoInterno, isExportacao]);
 
   // 1. Conexao Firestore: Guias
   const {
@@ -322,7 +412,7 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
       await firestoreAddDoc(novaGuia);
     } catch (_) {}
 
-    registrarLog('CRIACAO', `Guia [${novaGuia.numeroGuia}] cadastrada na ${isRecebimento ? 'Fila de Recebimento' : 'Fila de Expedição'}`);
+    registrarLog('CRIACAO', `Guia [${novaGuia.numeroGuia}] cadastrada na ${nomeFilaDescritivo}`);
     criarNotificacao('FILA', 'Nova Guia Cadastrada', `Guia [${novaGuia.numeroGuia}] inserida na programação.`);
 
     notify.success({
@@ -574,14 +664,68 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
     } catch (_) {}
   };
 
-  const tituloOperacao = isRecebimento ? 'FILA DE RECEBIMENTO' : 'FILA DE EXPEDIÇÃO';
+  const tituloOperacao = isRecebimento 
+    ? 'FILA DE RECEBIMENTO' 
+    : isMercadoInterno 
+      ? 'FILA DE EXPEDIÇÃO — MERCADO INTERNO' 
+      : isExportacao 
+        ? 'FILA DE EXPEDIÇÃO — EXPORTAÇÃO' 
+        : 'FILA DE EXPEDIÇÃO';
+
   const subtituloOperacao = isRecebimento 
     ? 'Sequenciamento de descarga, agendamento de lotes de entrada e simulação de capacidade para o próximo dia operacional.'
-    : 'Programação de saída e carregamento, controle de caminhões para embarque e expedição de sacas.';
-  const themeColor = isRecebimento ? 'cyan' : 'emerald';
-  const tvLabel = isRecebimento ? 'Modo Apresentação Recebimento' : 'Modo Apresentação Expedição';
-  const modalTvLabel = isRecebimento ? 'MODO APRESENTAÇÃO RECEBIMENTO' : 'MODO APRESENTAÇÃO EXPEDIÇÃO';
-  const tituloPainel = isRecebimento ? 'PAINEL OPERACIONAL DE RECEBIMENTO' : 'PAINEL OPERACIONAL DE EXPEDIÇÃO';
+    : isMercadoInterno 
+      ? 'Programação de saída, carregamento rodoviário e expedição de café para o mercado doméstico.'
+      : isExportacao 
+        ? 'Programação de embarque internacional, contêineres, estufagem para portos e despacho de café.'
+        : 'Programação de saída e carregamento, controle de caminhões para embarque e expedição de sacas.';
+
+  const themeColor = isRecebimento ? 'cyan' : isMercadoInterno ? 'teal' : 'emerald';
+  const themeColorFila = isRecebimento ? 'cyan' : 'emerald';
+
+  const tvLabel = isRecebimento 
+    ? 'Modo Apresentação — Recebimento' 
+    : isMercadoInterno 
+      ? 'Modo Apresentação — Mercado Interno' 
+      : isExportacao 
+        ? 'Modo Apresentação — Exportação' 
+        : 'Modo Apresentação — Expedição';
+
+  const modalTvLabel = isRecebimento 
+    ? 'MODO APRESENTAÇÃO RECEBIMENTO' 
+    : isMercadoInterno 
+      ? 'MODO APRESENTAÇÃO MERCADO INTERNO' 
+      : isExportacao 
+        ? 'MODO APRESENTAÇÃO EXPORTAÇÃO' 
+        : 'MODO APRESENTAÇÃO EXPEDIÇÃO';
+
+  const tituloPainel = isRecebimento 
+    ? 'PAINEL OPERACIONAL DE RECEBIMENTO' 
+    : isMercadoInterno 
+      ? 'PAINEL OPERACIONAL DE EXPEDIÇÃO — MERCADO INTERNO' 
+      : isExportacao 
+        ? 'PAINEL OPERACIONAL DE EXPEDIÇÃO — EXPORTAÇÃO' 
+        : 'PAINEL OPERACIONAL DE EXPEDIÇÃO';
+
+  const operacaoNome = isRecebimento 
+    ? 'Recebimento' 
+    : isMercadoInterno 
+      ? 'Mercado Interno' 
+      : isExportacao 
+        ? 'Exportação' 
+        : 'Expedição';
+
+  const iconOperacao = isRecebimento 
+    ? <Truck size={24} className="text-white" /> 
+    : isMercadoInterno 
+      ? <Truck size={24} className="text-white" /> 
+      : isExportacao 
+        ? <Globe size={24} className="text-white" /> 
+        : <PackageCheck size={24} className="text-white" />;
+
+  const textoBotaoVoltar = isRecebimento 
+    ? 'Voltar às Operações' 
+    : 'Voltar para Fila de Expedição';
 
   const backgroundImageSrc = isRecebimento ? '/recebimento_bg.jpg?v=1' : '/expedicao_bg.jpg?v=1';
 
@@ -591,32 +735,59 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
       <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
         <img 
           src={backgroundImageSrc} 
-          alt={tituloOperacao} 
+          alt="" 
           className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]"
         />
         <div className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/65"></div>
-        <div className={`absolute inset-0 bg-radial ${isRecebimento ? 'from-cyan-500/5' : 'from-emerald-500/5'} via-transparent to-slate-950/70`}></div>
+        <div className={`absolute inset-0 bg-radial ${isRecebimento ? 'from-cyan-500/5' : isMercadoInterno ? 'from-teal-500/5' : 'from-emerald-500/5'} via-transparent to-slate-950/70`}></div>
       </div>
 
       <ModuleContainer className="relative z-10 p-3 sm:p-5 lg:p-7 space-y-6 max-w-[1600px] mx-auto min-h-screen text-slate-800 dark:text-slate-200">
-        {/* Banner Oficial do Modulo com Botao Voltar as Operacoes */}
+        {/* Breadcrumb de Contexto Visual */}
+        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-semibold text-slate-300">
+          <button 
+            type="button" 
+            onClick={onVoltarParaMaquinacao || onVoltar} 
+            className="hover:text-emerald-400 transition-colors cursor-pointer"
+          >
+            Fila de Maquinação
+          </button>
+          {operacaoTipo === 'EXPEDICAO' && (
+            <>
+              <ChevronRight size={14} className="text-slate-500" />
+              <button 
+                type="button" 
+                onClick={onVoltar} 
+                className="hover:text-emerald-400 transition-colors cursor-pointer"
+              >
+                Fila de Expedição
+              </button>
+            </>
+          )}
+          <ChevronRight size={14} className="text-slate-500" />
+          <span className={themeColor === 'cyan' ? 'text-cyan-400' : themeColor === 'teal' ? 'text-teal-400' : 'text-emerald-400'}>
+            {operacaoNome}
+          </span>
+        </nav>
+
+        {/* Banner Oficial do Modulo com Botao Voltar */}
         <ModuleBanner
           title={tituloOperacao}
           subtitle={subtituloOperacao}
-          icon={isRecebimento ? <Truck size={24} className="text-white" /> : <PackageCheck size={24} className="text-white" />}
+          icon={iconOperacao}
           themeColor={themeColor}
           backgroundImage={backgroundImageSrc}
           actions={
             <div className="flex items-center gap-2 sm:gap-3 flex-wrap justify-end">
-              {/* Botao de Retorno as Operacoes */}
+              {/* Botao de Retorno */}
               <button
                 type="button"
                 onClick={onVoltar}
                 className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs backdrop-blur-md border border-white/20 transition-all cursor-pointer shadow-xs active:scale-95"
-                title="Voltar para a tela de seleção das 3 Operações"
+                title={textoBotaoVoltar}
               >
                 <ArrowLeft size={14} />
-                <span>Voltar às Operações</span>
+                <span>{textoBotaoVoltar}</span>
               </button>
 
               {/* Popover de Notificacoes */}
@@ -640,8 +811,8 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
             apontamentos={apontamentos}
             logs={logs}
             sugestoes={localSugestoes}
-            operacaoNome={isRecebimento ? 'Recebimento' : 'Expedição'}
-            themeColor={themeColor}
+            operacaoNome={operacaoNome}
+            themeColor={themeColorFila}
             onAddGuia={handleAddGuia}
             onBatchAddGuias={handleBatchAddGuias}
             onUpdateGuia={handleUpdateGuia}
@@ -672,7 +843,7 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
         apontamentos={apontamentos}
         tituloPainel={tituloPainel}
         tvLabel={modalTvLabel}
-        themeColor={themeColor}
+        themeColor={themeColorFila}
       />
     </div>
   );

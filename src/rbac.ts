@@ -93,7 +93,7 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
   },
   {
     id: 'classificacao_fila',
-    label: 'Fila de Maquinação (Rebenefício)',
+    label: 'Fila de Maquinação',
     category: 'Operações',
     description: 'Sequência de rebenefício, programação de produção e simuladores preditivos',
     defaultActions: ['view', 'create', 'edit', 'delete']

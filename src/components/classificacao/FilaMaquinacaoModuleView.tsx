@@ -21,8 +21,10 @@ import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../services/firebaseConfig';
 import { getHojeStr, calcularPrevisaoTerminoAutomatica, calcularMetricasApontamentos, calcularMediaProducao30DiasOficial, sincronizarConclusaoGuia, normalizarDataParaIso, normalizarNomeCliente } from './calculations';
+import { useSearchParams } from 'react-router-dom';
 import { Layers, ArrowLeft } from 'lucide-react';
 import { FilaSelecaoOperacoesView, OperacaoFilaTipo } from './operacoes/FilaSelecaoOperacoesView';
+import { FilaExpedicaoSelecaoView } from './operacoes/FilaExpedicaoSelecaoView';
 import { FilaOperacaoGenericModuleView } from './operacoes/FilaOperacaoGenericModuleView';
 import { 
   ItemCadastroFila, 
@@ -101,8 +103,57 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     return user?.username || user?.email?.split('@')[0] || 'Wilianjcr';
   }, [user]);
 
-  // Estado da Operação Ativa no Experimento de 3 Operações
-  const [operacaoAtiva, setOperacaoAtiva] = useState<'SELECAO' | 'RECEBIMENTO' | 'REBENEFICIO' | 'EXPEDICAO'>('SELECAO');
+  // Tipagem hierárquica e previsível dos estados da Fila de Maquinação
+  type OperacaoAtiva = 'SELECAO' | 'RECEBIMENTO' | 'REBENEFICIO' | 'EXPEDICAO_SELECAO' | 'EXPEDICAO_MERCADO_INTERNO' | 'EXPEDICAO_EXPORTACAO';
+
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const getInitialOperacao = (): OperacaoAtiva => {
+    const op = searchParams.get('operacao')?.toLowerCase();
+    const tipo = searchParams.get('tipo')?.toLowerCase();
+    if (op === 'recebimento') return 'RECEBIMENTO';
+    if (op === 'rebeneficio') return 'REBENEFICIO';
+    if (op === 'expedicao') {
+      if (tipo === 'mercado_interno' || tipo === 'mi') return 'EXPEDICAO_MERCADO_INTERNO';
+      if (tipo === 'exportacao' || tipo === 'exp') return 'EXPEDICAO_EXPORTACAO';
+      return 'EXPEDICAO_SELECAO';
+    }
+    return 'SELECAO';
+  };
+
+  const [operacaoAtiva, setOperacaoAtiva] = useState<OperacaoAtiva>(getInitialOperacao);
+
+  useEffect(() => {
+    const fromUrl = getInitialOperacao();
+    if (fromUrl !== operacaoAtiva) {
+      setOperacaoAtiva(fromUrl);
+    }
+  }, [searchParams]);
+
+  const handleSetOperacaoAtiva = (novaOp: OperacaoAtiva) => {
+    setOperacaoAtiva(novaOp);
+    const newParams = new URLSearchParams(searchParams);
+    if (novaOp === 'SELECAO') {
+      newParams.delete('operacao');
+      newParams.delete('tipo');
+    } else if (novaOp === 'RECEBIMENTO') {
+      newParams.set('operacao', 'recebimento');
+      newParams.delete('tipo');
+    } else if (novaOp === 'REBENEFICIO') {
+      newParams.set('operacao', 'rebeneficio');
+      newParams.delete('tipo');
+    } else if (novaOp === 'EXPEDICAO_SELECAO') {
+      newParams.set('operacao', 'expedicao');
+      newParams.delete('tipo');
+    } else if (novaOp === 'EXPEDICAO_MERCADO_INTERNO') {
+      newParams.set('operacao', 'expedicao');
+      newParams.set('tipo', 'mercado_interno');
+    } else if (novaOp === 'EXPEDICAO_EXPORTACAO') {
+      newParams.set('operacao', 'expedicao');
+      newParams.set('tipo', 'exportacao');
+    }
+    setSearchParams(newParams, { replace: false });
+  };
 
   // 1. Conexão Firestore: Guias
   const {
@@ -1092,9 +1143,9 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     return 0;
   }, [operacaoAtiva]);
 
-  const expedicaoGuiasCount = useMemo(() => {
+  const expedicaoMiCount = useMemo(() => {
     try {
-      const saved = localStorage.getItem('capri_expedicao_guias_v1');
+      const saved = localStorage.getItem('capri_expedicao_mi_guias_v1');
       if (saved) {
         const parsed = JSON.parse(saved);
         return parsed.filter((g: any) => g.status === 'Pendente' || g.status === 'Em execução' || g.status === 'Pausado').length;
@@ -1103,11 +1154,34 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     return 0;
   }, [operacaoAtiva]);
 
+  const expedicaoExpCount = useMemo(() => {
+    try {
+      const saved = localStorage.getItem('capri_expedicao_exp_guias_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return parsed.filter((g: any) => g.status === 'Pendente' || g.status === 'Em execução' || g.status === 'Pausado').length;
+      }
+    } catch {}
+    return 0;
+  }, [operacaoAtiva]);
+
+  const expedicaoGuiasCount = useMemo(() => {
+    return expedicaoMiCount + expedicaoExpCount;
+  }, [expedicaoMiCount, expedicaoExpCount]);
+
+  const handleSelectOperacao = (operacao: OperacaoFilaTipo) => {
+    if (operacao === 'EXPEDICAO') {
+      handleSetOperacaoAtiva('EXPEDICAO_SELECAO');
+    } else {
+      handleSetOperacaoAtiva(operacao);
+    }
+  };
+
   // TELA INICIAL: SELEÇÃO OPERACIONAL (RECEBIMENTO | REBENEFÍCIO | EXPEDIÇÃO)
   if (operacaoAtiva === 'SELECAO') {
     return (
       <FilaSelecaoOperacoesView
-        onSelectOperacao={setOperacaoAtiva}
+        onSelectOperacao={handleSelectOperacao}
         rebeneficioGuiasCount={guiasAtivasCount}
         recebimentoGuiasCount={recebimentoGuiasCount}
         expedicaoGuiasCount={expedicaoGuiasCount}
@@ -1120,17 +1194,49 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     return (
       <FilaOperacaoGenericModuleView
         operacaoTipo="RECEBIMENTO"
-        onVoltar={() => setOperacaoAtiva('SELECAO')}
+        onVoltar={() => handleSetOperacaoAtiva('SELECAO')}
       />
     );
   }
 
-  // OPERAÇÃO 3: FILA DE EXPEDIÇÃO
-  if (operacaoAtiva === 'EXPEDICAO') {
+  // OPERAÇÃO 3: SELEÇÃO DA FILA DE EXPEDIÇÃO (MERCADO INTERNO | EXPORTAÇÃO)
+  if (operacaoAtiva === 'EXPEDICAO_SELECAO') {
+    return (
+      <FilaExpedicaoSelecaoView
+        onSelectAmbiente={(ambiente) => {
+          if (ambiente === 'MERCADO_INTERNO') {
+            handleSetOperacaoAtiva('EXPEDICAO_MERCADO_INTERNO');
+          } else {
+            handleSetOperacaoAtiva('EXPEDICAO_EXPORTACAO');
+          }
+        }}
+        onVoltar={() => handleSetOperacaoAtiva('SELECAO')}
+        mercadoInternoGuiasCount={expedicaoMiCount}
+        exportacaoGuiasCount={expedicaoExpCount}
+      />
+    );
+  }
+
+  // OPERAÇÃO 3.1: EXPEDIÇÃO — MERCADO INTERNO
+  if (operacaoAtiva === 'EXPEDICAO_MERCADO_INTERNO') {
     return (
       <FilaOperacaoGenericModuleView
         operacaoTipo="EXPEDICAO"
-        onVoltar={() => setOperacaoAtiva('SELECAO')}
+        subTipo="MERCADO_INTERNO"
+        onVoltar={() => handleSetOperacaoAtiva('EXPEDICAO_SELECAO')}
+        onVoltarParaMaquinacao={() => handleSetOperacaoAtiva('SELECAO')}
+      />
+    );
+  }
+
+  // OPERAÇÃO 3.2: EXPEDIÇÃO — EXPORTAÇÃO
+  if (operacaoAtiva === 'EXPEDICAO_EXPORTACAO') {
+    return (
+      <FilaOperacaoGenericModuleView
+        operacaoTipo="EXPEDICAO"
+        subTipo="EXPORTACAO"
+        onVoltar={() => handleSetOperacaoAtiva('EXPEDICAO_SELECAO')}
+        onVoltarParaMaquinacao={() => handleSetOperacaoAtiva('SELECAO')}
       />
     );
   }
@@ -1162,7 +1268,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
               {/* Botão de Retorno à Seleção de Operações */}
               <button
                 type="button"
-                onClick={() => setOperacaoAtiva('SELECAO')}
+                onClick={() => handleSetOperacaoAtiva('SELECAO')}
                 className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs backdrop-blur-md border border-white/20 transition-all cursor-pointer shadow-xs active:scale-95"
                 title="Voltar para a tela de seleção das 3 Operações"
               >

@@ -37,7 +37,7 @@ export const AuditingView: React.FC<AuditingViewProps> = (props) => {
           subtitle="Trilha de auditoria em tempo real, rastreabilidade de ações críticas e governança de acessos."
           themeColor="blue"
           backgroundImage="/log_sistema_bg.jpg?v=1"
-          badgeText="Administração & Segurança"
+          badgeText="Administração e Segurança"
           icon={<Shield size={24} />}
         />
 

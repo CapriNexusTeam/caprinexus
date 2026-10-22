@@ -361,7 +361,7 @@ export const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
 
   // Operações Classificação
   { view: 'classificacao_registro', label: 'Registro Operacional', icon: <SlidersHorizontal size={18} />, group: 'operacoes_classificacao' },
-  { view: 'classificacao_fila', label: 'Fila de Maquinação e Operações', icon: <Layers size={18} />, group: 'operacoes_classificacao' },
+  { view: 'classificacao_fila', label: 'Fila de Maquinação', icon: <Layers size={18} />, group: 'operacoes_classificacao' },
 
   // Operações Balança
   { view: 'controle_lotes', label: 'Controle de Lotes', icon: <Scale size={18} />, group: 'operacoes_balanca' },

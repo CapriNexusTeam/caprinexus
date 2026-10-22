@@ -94,8 +94,35 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
     return 'OTHER';
   };
 
+  const getTargetUserLabel = (details?: Record<string, any>): string => {
+    if (!details) return '';
+    const candidate = details.username || details.targetUsername || details.name || details.nome || details.email || details.user;
+    if (candidate && typeof candidate === 'string' && candidate.trim()) {
+      return candidate.trim();
+    }
+    if (details.userId || details.targetUserId) {
+      const id = String(details.userId || details.targetUserId).trim();
+      if (id) return `ID ${id}`;
+    }
+    return '';
+  };
+
+  const getRoleLabel = (details?: Record<string, any>): string => {
+    if (!details) return '';
+    const r = details.role || details.newRole || details.perfil;
+    if (r && typeof r === 'string' && r.trim()) {
+      return ROLE_DISPLAY_NAMES[r as UserRole] || r.trim();
+    }
+    return '';
+  };
+
   const formatActionDescription = (log: AuditLog) => {
-    switch (log.action) {
+    const rawAction = (log.action || '').trim();
+    const actionKey = rawAction.toLowerCase();
+    const targetUser = getTargetUserLabel(log.details);
+    const roleLabel = getRoleLabel(log.details);
+
+    switch (actionKey) {
       case 'login':
         return 'Acessou o sistema.';
       case 'logout':
@@ -110,26 +137,92 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
         return `Iniciou o atendimento da OS-${String(log.details?.ticketNumber || '').padStart(4, '0')}.`;
       case 'finish_ticket_work':
         return `Finalizou com êxito a OS-${String(log.details?.ticketNumber || '').padStart(4, '0')}.`;
+      case 'validate_ticket':
+        return `Validou a conclusão da OS-${String(log.details?.ticketNumber || '').padStart(4, '0')}.`;
       case 'create_asset':
         return `Cadastrou o ativo ${log.details?.assetName || '-'}.`;
       case 'add_user':
-        return `Adicionou o usuário ${log.details?.email || '-'} com perfil ${log.details?.role || '-'}.`;
+      case 'add user':
+      case 'create_user':
+      case 'create user':
+        if (targetUser && roleLabel) {
+          return `Adicionou o usuário ${targetUser} com perfil ${roleLabel}.`;
+        }
+        if (targetUser) {
+          return `Adicionou o usuário ${targetUser}.`;
+        }
+        if (roleLabel) {
+          return `Adicionou novo usuário com perfil ${roleLabel}.`;
+        }
+        return 'Adicionou novo usuário no sistema.';
+      case 'update_user':
+      case 'update user':
+      case 'edit_user':
+      case 'edit user':
+        if (targetUser && roleLabel) {
+          return `Atualizou o cadastro do usuário ${targetUser} (Perfil: ${roleLabel}).`;
+        }
+        if (targetUser) {
+          return `Atualizou o cadastro do usuário ${targetUser}.`;
+        }
+        if (roleLabel) {
+          return `Atualizou o cadastro de usuário (Perfil: ${roleLabel}).`;
+        }
+        return 'Atualizou o cadastro de usuário.';
       case 'update_user_role':
-        return `Alterou a permissão de ${log.details?.email || '-'} para ${log.details?.role || '-'}.`;
+      case 'update user role':
+        if (targetUser && roleLabel) {
+          return `Alterou a permissão do usuário ${targetUser} para ${roleLabel}.`;
+        }
+        if (targetUser) {
+          return `Alterou a permissão do usuário ${targetUser}.`;
+        }
+        if (roleLabel) {
+          return `Alterou a permissão de usuário para ${roleLabel}.`;
+        }
+        return 'Alterou permissões de usuário.';
+      case 'delete_user':
+      case 'delete user':
+        if (targetUser) {
+          return `Excluiu o usuário ${targetUser}.`;
+        }
+        return 'Excluiu usuário do sistema.';
       case 'delete_ticket':
         return `Excluiu a OS-${String(log.details?.ticketNumber || '').padStart(4, '0')}.`;
       case 'reset_password':
-        return `Redefiniu a senha de acesso do usuário ${log.details?.targetUsername || log.details?.targetUserId || '-'} para o padrão inicial.`;
+      case 'reset password':
+        if (targetUser) {
+          return `Redefiniu a senha de acesso do usuário ${targetUser} para o padrão inicial.`;
+        }
+        return 'Redefiniu a senha de acesso de usuário para o padrão inicial.';
       case 'toggle_user_status':
-        return `Alterou o status do usuário ${log.details?.username || '-'} para "${log.details?.newStatus || '-'}".`;
+      case 'toggle user status': {
+        const newStatus = log.details?.newStatus || log.details?.status;
+        if (targetUser && newStatus) {
+          return `Alterou o status do usuário ${targetUser} para "${newStatus}".`;
+        }
+        if (targetUser) {
+          return `Alterou o status do usuário ${targetUser}.`;
+        }
+        return 'Alterou o status de usuário.';
+      }
       case 'restore_backup':
         return 'Executou processo de restauração do sistema a partir de arquivo de backup.';
       case 'create_backup':
         return 'Gerou snapshot de backup dos registros do sistema.';
+      case 'update_signature':
+      case 'update signature':
       case 'UPDATE_SIGNATURE':
-        return `Atualizou a assinatura digital oficial do usuário ${log.details?.user || '-'}.`;
+        if (targetUser) {
+          return `Atualizou a assinatura digital oficial do usuário ${targetUser}.`;
+        }
+        return 'Atualizou a assinatura digital oficial de usuário.';
+      case 'restore_item':
+        return `Restaurou o item da lixeira (${log.details?.itemType || 'registro'} #${log.details?.itemId || '-'}).`;
+      case 'permanent_delete_batch':
+        return `Excluiu permanentemente ${log.details?.count || 'múltiplos'} itens da lixeira.`;
       default:
-        return log.action.replace(/_/g, ' ');
+        return rawAction.replace(/_/g, ' ');
     }
   };
 
@@ -399,7 +492,7 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
           <table className="w-full min-w-[760px] text-xs sm:text-sm">
             <thead className="bg-slate-50 dark:bg-slate-950/80 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
               <tr>
-                <th className="px-5 py-3.5 text-left">Data & Horário</th>
+                <th className="px-5 py-3.5 text-left">Data e Horário</th>
                 <th className="px-5 py-3.5 text-left">Colaborador / Login</th>
                 <th className="px-5 py-3.5 text-left">Nível</th>
                 <th className="px-5 py-3.5 text-left">Ação Transacional</th>

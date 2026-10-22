@@ -870,21 +870,31 @@ Não afirmar que um endereço local pode ser aberto remotamente sem configuraç�
 
 ---
 
-## 31. Commit, push e deploy
+## 31. Commit, push e deploy automático pós-validação
 
-Depois de concluir e validar a alteração:
+A solicitação original de implementação ou correção enviada pelo usuário constitui prévia autorização para o ciclo completo de entrega, desde que todas as validações técnicas e testes obrigatórios sejam concluídos com sucesso.
 
-1. executar `git status`;
-2. revisar todos os arquivos modificados;
-3. incluir somente os arquivos da tarefa;
-4. sincronizar novamente com a `main`;
-5. resolver conflitos com segurança;
-6. repetir testes afetados após conflitos;
-7. criar commit semântico;
-8. realizar push;
-9. confirmar o deploy;
-10. informar a identificação do commit;
-11. informar a URL disponível.
+Ao concluir uma alteração solicitada e aprovada, a IA desenvolvedora ou automação deverá prosseguir **automaticamente** com:
+
+```text
+CORREÇÃO → TESTES E VALIDAÇÕES → BUILD → COMMIT → PUSH → DEPLOY NO VERCEL → SMOKE TEST
+```
+
+É expressamente dispensada nova solicitação de confirmação manual do usuário para commit, push ou deploy ao término de demandas cujos testes e builds tenham sido aprovados.
+
+Fluxo operacional obrigatório antes da publicação:
+
+1. executar `git status` e `git diff` para auditar arquivos modificados;
+2. incluir exclusivamente os arquivos pertencentes ao escopo da tarefa;
+3. confirmar que não há arquivos temporários, credenciais, segredos ou arquivos `.env` incluídos;
+4. sincronizar com a branch remota (`main`);
+5. resolver eventuais conflitos com segurança;
+6. executar todos os testes automatizados, typecheck e build de produção;
+7. criar commit semântico e objetivo;
+8. realizar push para a branch `main`;
+9. acompanhar o deploy em produção no Vercel até o estado final (Ready/Production);
+10. executar smoke test no ambiente de produção;
+11. emitir o relatório final de entrega.
 
 Antes do push:
 
@@ -919,7 +929,7 @@ Se o push for rejeitado:
 
 Um push concluído não comprova que o deploy terminou.
 
-O deploy somente poderá ser declarado como concluído após confirmação real da plataforma responsável.
+O deploy somente poderá ser declarado como concluído após confirmação real da plataforma responsável (Vercel).
 
 ---
 
@@ -931,12 +941,14 @@ Não realizar commit, push ou deploy quando:
 - o usuário solicitar apenas um plano;
 - a implementação estiver incompleta;
 - existirem testes falhando;
-- houver conflito não resolvido;
+- houver erro de build ou compilação;
+- houver conflito Git não resolvido;
 - existir dúvida relevante de regra de negócio;
-- a alteração depender de aprovação;
-- houver arquivos confidenciais;
-- existir risco de perda de dados;
-- o usuário determinar que a alteração não deve ser publicada.
+- houver risco de corrupção ou perda de dados;
+- existirem arquivos confidenciais ou segredos;
+- o usuário determinar expressamente que a alteração não deve ser publicada.
+
+Nessas situações, corrigir primeiro os problemas técnicos internamente antes de publicar. Solicitar intervenção do usuário apenas quando houver impedimento que dependa estritamente de decisão de negócio ou credencial externa ausente.
 
 ---
 

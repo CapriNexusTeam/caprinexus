@@ -43,7 +43,7 @@ export const FilaSelecaoOperacoesView: React.FC<FilaSelecaoOperacoesViewProps> =
       <ModuleContainer className="relative z-10 p-3 sm:p-5 lg:p-7 space-y-6 max-w-[1600px] mx-auto min-h-screen text-slate-800 dark:text-slate-200">
         {/* Banner Oficial do Módulo — Subtítulo único conforme solicitado */}
         <ModuleBanner
-          title="FILA DE MAQUINAÇÃO E OPERAÇÕES"
+          title="FILA DE MAQUINAÇÃO"
           subtitle="Selecione o fluxo operacional para gerenciar filas, programações produtivas e simulações."
           icon={<Layers size={24} className="text-white" />}
           themeColor="amber"

@@ -396,7 +396,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           }
         } catch (_) {}
 
-        logAction?.('update_user', { username: selectedUser.username, role: data.role });
+        logAction?.('update_user', { username: selectedUser.username || selectedUser.email, role: data.role });
         addNotification?.(`Colaborador ${selectedUser.username || selectedUser.email} atualizado com sucesso!`, 'success');
       } else {
         // Criação de novo usuário

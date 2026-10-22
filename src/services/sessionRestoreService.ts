@@ -44,7 +44,7 @@ export const MODULE_FRIENDLY_NAMES: Record<string, string> = {
   nuvem_ideias: 'Nuvem de Ideias',
   avaliacao_desempenho: 'Avaliação de Desempenho',
   classificacao_registro: 'Registro Operacional (Classificação)',
-  classificacao_fila: 'Fila de Maquinação (Rebenefício)',
+  classificacao_fila: 'Fila de Maquinação',
   auditing: 'Log do Sistema',
   backup: 'Backup e Restauração do Sistema',
   user_management: 'Usuários e Permissões',
