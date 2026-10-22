@@ -58,10 +58,18 @@ export const InventarioDashboardTab: React.FC<InventarioDashboardTabProps> = ({
   // Consulta O.S em tempo real para cálculo de Confiabilidade (MTBF / MTTR / Disponibilidade)
   const { data: ordensServico } = useFirestoreCollection<OrdemServico>('ordens_servico');
 
+  // Helper homologado: identifica se uma O.S está cancelada
+  const isOsCancelada = (os: OrdemServico | { status?: string }) => {
+    const st = (os.status || '').toUpperCase().trim();
+    return st === 'CANCELADA' || st === 'CANCELADO';
+  };
+
   // Métricas de Confiabilidade (Padrão SMRP / Fracttal One)
   const reliabilityMetrics = React.useMemo(() => {
     const list = ordensServico || [];
+    // Desconsidera O.S canceladas do cômputo de falhas corretivas da planta
     const corretivas = list.filter(os => {
+      if (isOsCancelada(os)) return false;
       const tipo = (os.tipoManutencao || '').toUpperCase();
       return tipo.includes('CORRET') || tipo.includes('EMERG');
     });
@@ -69,27 +77,31 @@ export const InventarioDashboardTab: React.FC<InventarioDashboardTabProps> = ({
     const totalDowntimeHoras = corretivas.reduce((acc, os) => acc + (os.tempoParadaHoras || 0), 0);
     const numFalhas = corretivas.length;
 
-    // Tempo de operação da planta estimado (base de 720h/mês)
+    // Tempo de operação da planta estimado (base de 720h/mês por ativo operacional cadastrado)
     const totalHorasOperacao = Math.max(720 * (assets.filter(a => a.status === 'ATIVO').length || 1), 720);
 
     const mtbf = numFalhas > 0
       ? Math.round((totalHorasOperacao - totalDowntimeHoras) / numFalhas)
-      : 0;
+      : (assets.length > 0 ? 720 : 0);
 
-    const mttr = numFalhas > 0
-      ? Number((totalDowntimeHoras / numFalhas).toFixed(1))
-      : 0;
+    // Evita mascarar tempo positivo de parada como zero:
+    // Se a duração média for positiva mas menor que 0.1h (ex: 2 min = 0.03h), adota 2 casas decimais
+    const rawMttr = numFalhas > 0 ? (totalDowntimeHoras / numFalhas) : 0;
+    const mttr = rawMttr > 0 && rawMttr < 0.1
+      ? Number(rawMttr.toFixed(2))
+      : Number(rawMttr.toFixed(1));
 
     const disponibilidade = assets.length === 0
       ? 0
-      : (numFalhas === 0 ? 100.0 : Number(((mtbf / (mtbf + mttr)) * 100).toFixed(1)));
+      : (numFalhas === 0 ? 100.0 : Number(((mtbf / (mtbf + (rawMttr || 0.1))) * 100).toFixed(1)));
 
     return {
       mtbf,
       mttr,
+      rawMttr,
       disponibilidade,
       falhasTotal: numFalhas,
-      totalDowntimeHoras: Math.round(totalDowntimeHoras * 10) / 10
+      totalDowntimeHoras: Math.round(totalDowntimeHoras * 100) / 100
     };
   }, [ordensServico, assets]);
 
@@ -152,12 +164,12 @@ export const InventarioDashboardTab: React.FC<InventarioDashboardTabProps> = ({
 
   const pieCategoryData = [
     { name: 'Máquinas Principais', value: categoryCountMap['MAQUINA'] || 0, color: '#3b82f6' },
-    { name: 'Motores & Acionamentos', value: (categoryCountMap['MOTOR_MAQUINA'] || 0) + (categoryCountMap['MOTOR_ELEVADOR'] || 0), color: '#f59e0b' },
+    { name: 'Motores e Acionamentos', value: (categoryCountMap['MOTOR_MAQUINA'] || 0) + (categoryCountMap['MOTOR_ELEVADOR'] || 0), color: '#f59e0b' },
     { name: 'Elevadores de Grãos', value: categoryCountMap['ELEVADOR'] || 0, color: '#10b981' },
-    { name: 'Caixas & Esteiras', value: categoryCountMap['CAIXA_ESTEIRA'] || 0, color: '#8b5cf6' },
+    { name: 'Caixas e Esteiras', value: categoryCountMap['CAIXA_ESTEIRA'] || 0, color: '#8b5cf6' },
     { name: 'Compressores / Utilidades', value: categoryCountMap['COMPRESSOR_UTILIDADES'] || 0, color: '#06b6d4' },
-    { name: 'Laboratório & Qualidade', value: categoryCountMap['EQUIPAMENTO_LAB'] || 0, color: '#ec4899' },
-    { name: 'Predial & Administrativo', value: (categoryCountMap['INFRAESTRUTURA_PREDIAL'] || 0) + (categoryCountMap['TI_ESCRITORIO'] || 0) + (categoryCountMap['FERRAMENTA_OFICINA'] || 0), color: '#64748b' }
+    { name: 'Laboratório e Qualidade', value: categoryCountMap['EQUIPAMENTO_LAB'] || 0, color: '#ec4899' },
+    { name: 'Predial e Administrativo', value: (categoryCountMap['INFRAESTRUTURA_PREDIAL'] || 0) + (categoryCountMap['TI_ESCRITORIO'] || 0) + (categoryCountMap['FERRAMENTA_OFICINA'] || 0), color: '#64748b' }
   ].filter(d => d.value > 0);
 
   return (
@@ -200,7 +212,7 @@ export const InventarioDashboardTab: React.FC<InventarioDashboardTabProps> = ({
             {stats.total}
           </div>
           <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Bens & Ativos físicos
+            Bens e Ativos físicos
           </div>
         </div>
 
@@ -219,7 +231,7 @@ export const InventarioDashboardTab: React.FC<InventarioDashboardTabProps> = ({
 
         <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
           <div className="flex items-center justify-between text-amber-600 dark:text-amber-400 text-xs font-medium mb-1">
-            <span>Motores & Acionam.</span>
+            <span>Motores e Acionam.</span>
             <Zap size={16} className="text-amber-500" />
           </div>
           <div className="text-2xl font-bold text-amber-600 dark:text-amber-400">
@@ -280,14 +292,14 @@ export const InventarioDashboardTab: React.FC<InventarioDashboardTabProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-base sm:text-lg font-black tracking-tight text-white">
-                  Indicadores de Confiabilidade & Manutenibilidade (SMRP / ISO 55000)
+                  Indicadores de Confiabilidade e Manutenibilidade (SMRP / ISO 55000)
                 </h3>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                   Em Tempo Real
                 </span>
               </div>
               <p className="text-xs text-slate-300">
-                Calculado com base no histórico de Ordens de Serviço Corretivas, paradas registradas e horas operacionais.
+                Calculado com base em Ordens de Serviço Corretivas efetivas (excluídas canceladas), paradas e base de 720 h/mês por ativo operacional.
               </p>
             </div>
           </div>
@@ -315,7 +327,10 @@ export const InventarioDashboardTab: React.FC<InventarioDashboardTabProps> = ({
               <Wrench size={15} className="text-sky-400" />
             </div>
             <div className="text-2xl sm:text-3xl font-black text-white font-mono">
-              {reliabilityMetrics.mttr}<span className="text-sm font-normal text-slate-400 ml-1">h</span>
+              {reliabilityMetrics.rawMttr > 0 && reliabilityMetrics.rawMttr < 0.1
+                ? reliabilityMetrics.rawMttr.toFixed(2).replace('.', ',')
+                : reliabilityMetrics.mttr.toString().replace('.', ',')}
+              <span className="text-sm font-normal text-slate-400 ml-1">h</span>
             </div>
             <div className="text-[11px] text-sky-400 mt-1">
               Tempo Médio Para Reparo
@@ -343,10 +358,10 @@ export const InventarioDashboardTab: React.FC<InventarioDashboardTabProps> = ({
               <AlertTriangle size={15} className="text-rose-400" />
             </div>
             <div className="text-2xl sm:text-3xl font-black text-rose-400 font-mono">
-              {reliabilityMetrics.totalDowntimeHoras}<span className="text-sm font-normal text-slate-400 ml-1">h</span>
+              {reliabilityMetrics.totalDowntimeHoras.toString().replace('.', ',')}<span className="text-sm font-normal text-slate-400 ml-1">h</span>
             </div>
             <div className="text-[11px] text-slate-300 mt-1">
-              {reliabilityMetrics.falhasTotal} falhas corretivas registradas
+              {reliabilityMetrics.falhasTotal} falhas corretivas registradas (canceladas desconsideradas)
             </div>
           </div>
         </div>
@@ -363,7 +378,7 @@ export const InventarioDashboardTab: React.FC<InventarioDashboardTabProps> = ({
               </div>
               <div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Controle de Calibração & Vencimentos Metrológicos
+                  Controle de Calibração e Vencimentos Metrológicos
                 </h3>
                 <p className="text-[11px] text-slate-400">
                   Balanças de fluxo/ensaque, equipamentos de laboratório e manômetros críticos
@@ -429,7 +444,7 @@ export const InventarioDashboardTab: React.FC<InventarioDashboardTabProps> = ({
               </div>
               <div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  TCO & Custos de Manutenção
+                  TCO e Custos de Manutenção
                 </h3>
                 <p className="text-[11px] text-slate-400">
                   Integração com O.S e Almoxarifado
@@ -445,7 +460,7 @@ export const InventarioDashboardTab: React.FC<InventarioDashboardTabProps> = ({
                 </span>
               </div>
               <div className="flex justify-between items-center text-xs">
-                <span className="text-slate-500">Custos de Manutenção & Peças:</span>
+                <span className="text-slate-500">Custos de Manutenção e Peças:</span>
                 <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
                   R$ {assets.reduce((sum, a) => sum + (a.custoTotalManutencaoAcumulado || 0), 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                 </span>

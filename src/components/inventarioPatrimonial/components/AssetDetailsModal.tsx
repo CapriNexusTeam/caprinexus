@@ -261,6 +261,57 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
     return usedPartsList.reduce((acc, p) => acc + p.quantidadeEfetiva, 0);
   }, [usedPartsList]);
 
+  // Resumo discriminado e auditável de peças por situação (distingue linhas de unidades)
+  const partsDetailedSummary = useMemo(() => {
+    let linhasEfetivas = 0;
+    let unidadesEfetivas = 0;
+    let valorEfetivo = 0;
+
+    let linhasEstornadas = 0;
+    let unidadesEstornadas = 0;
+
+    let linhasCanceladas = 0;
+    let unidadesCanceladas = 0;
+
+    let linhasPendentes = 0;
+    let unidadesPendentes = 0;
+
+    usedPartsList.forEach(p => {
+      if (p.statusConsumo === 'APLICADA' && p.quantidadeEfetiva > 0) {
+        linhasEfetivas++;
+        unidadesEfetivas += p.quantidadeEfetiva;
+        valorEfetivo += p.valorTotalEfetivo;
+      } else if (p.statusConsumo === 'ESTORNADA') {
+        linhasEstornadas++;
+        unidadesEstornadas += p.quantidadeOriginal;
+      } else if (p.statusConsumo === 'CANCELADA') {
+        linhasCanceladas++;
+        unidadesCanceladas += p.quantidadeOriginal;
+      } else if (p.statusConsumo === 'RESERVA_PENDENTE') {
+        linhasPendentes++;
+        unidadesPendentes += p.quantidadeOriginal;
+      }
+    });
+
+    const totalLinhasSemConsumo = linhasEstornadas + linhasCanceladas + linhasPendentes;
+    const totalUnidadesSemConsumo = unidadesEstornadas + unidadesCanceladas + unidadesPendentes;
+
+    return {
+      linhasEfetivas,
+      unidadesEfetivas,
+      valorEfetivo,
+      linhasEstornadas,
+      unidadesEstornadas,
+      linhasCanceladas,
+      unidadesCanceladas,
+      linhasPendentes,
+      unidadesPendentes,
+      totalLinhasSemConsumo,
+      totalUnidadesSemConsumo,
+      totalLinhasTabela: usedPartsList.length
+    };
+  }, [usedPartsList]);
+
   const totalDowntimeHours = useMemo(() => {
     return assetOsList
       .filter(os => !isOsCancelada(os))
@@ -303,10 +354,11 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
     const downtime = corretivas.reduce((acc, os) => acc + (os.tempoParadaHoras || 0), 0);
     const horasOperacao = 720;
     const mtbf = falhas > 0 ? Math.round((horasOperacao - downtime) / falhas) : 720;
-    const mttr = falhas > 0 ? Number((downtime / falhas).toFixed(1)) : 1.5;
-    const disp = Number(((mtbf / (mtbf + mttr)) * 100).toFixed(1));
+    const rawMttr = falhas > 0 ? (downtime / falhas) : 0;
+    const mttr = falhas === 0 ? 1.5 : (rawMttr > 0 && rawMttr < 0.1 ? Number(rawMttr.toFixed(2)) : Number(rawMttr.toFixed(1)));
+    const disp = Number(((mtbf / (mtbf + (rawMttr || 0.1))) * 100).toFixed(1));
 
-    return { mtbf, mttr, disp, falhas, downtime: Math.round(downtime * 10) / 10 };
+    return { mtbf, mttr, rawMttr, disp, falhas, downtime: Math.round(downtime * 100) / 100 };
   }, [assetOsList]);
 
   const tcoRatio = useMemo(() => {
@@ -364,13 +416,36 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
 
       if (isOsCancelada(os)) {
         const cancelDate = os.dataFechamento || openDate;
+
+        // Inspeciona com precisão o status real das peças desta O.S específica (Ponto 2)
+        const osParts = usedPartsList.filter(p => p.osNumero === os.numeroOs);
+        let descricaoCancelamento = `Ordem de serviço cancelada (Efeito líquido: R$ 0,00).`;
+
+        if (osParts.length === 0) {
+          descricaoCancelamento = `Ordem de serviço cancelada sem requisição de peças sobressalentes (Efeito líquido: R$ 0,00).`;
+        } else {
+          const temEstorno = osParts.some(p => p.statusConsumo === 'ESTORNADA');
+          const temCancelamentoSemBaixa = osParts.some(p => p.statusConsumo === 'CANCELADA');
+          const temParcial = osParts.some(p => p.motivoStatus.includes('Parcialmente estornada'));
+
+          if (temParcial) {
+            descricaoCancelamento = `Ordem de serviço cancelada. Estorno parcial comprovado de peças sobressalentes no Almoxarifado (Efeito líquido: R$ 0,00).`;
+          } else if (temEstorno && !temCancelamentoSemBaixa) {
+            descricaoCancelamento = `Ordem de serviço cancelada. Custos revertidos e saída de peças sobressalentes comprovadamente estornada no Almoxarifado (Efeito líquido: R$ 0,00).`;
+          } else if (temCancelamentoSemBaixa && !temEstorno) {
+            descricaoCancelamento = `Ordem de serviço cancelada. Reserva liberada e peça não baixada, sem consumo de estoque no Almoxarifado (Efeito líquido: R$ 0,00).`;
+          } else {
+            descricaoCancelamento = `Ordem de serviço cancelada. Reversão de custos e regularização de peças no Almoxarifado (Efeito líquido: R$ 0,00).`;
+          }
+        }
+
         events.push({
           id: `evt-os-cancel-${os.numeroOs}`,
           data: cancelDate,
           timestamp: (new Date(cancelDate).getTime() || 0) + 1000,
           tipo: 'OS_CANCELADA',
           titulo: `Cancelamento de O.S #${os.numeroOs}`,
-          descricao: `Ordem de serviço cancelada. Custos revertidos e peças sobressalentes estornadas no Almoxarifado (Efeito líquido: R$ 0,00).`,
+          descricao: descricaoCancelamento,
           badge: 'CANCELADA',
           color: 'rose'
         });
@@ -747,7 +822,7 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
             </div>
             <div>
               <span className="text-slate-400 font-sans mr-1 text-[11px]">MTTR:</span>
-              <strong className="text-sky-400">{assetReliability.mttr}h</strong>
+              <strong className="text-sky-400">{assetReliability.mttr.toString().replace('.', ',')}h</strong>
             </div>
             <div>
               <span className="text-slate-400 font-sans mr-1 text-[11px]">Disponibilidade:</span>
@@ -905,7 +980,7 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
                 <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-750 space-y-3">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 border-b border-slate-200 dark:border-slate-700 pb-2">
                     <MapPin size={15} className="text-emerald-500" />
-                    Localização & Custódia
+                    Localização e Custódia
                   </h4>
                   <div className="space-y-2 text-xs">
                     <div>
@@ -931,7 +1006,7 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
                 <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-750 space-y-3">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 border-b border-slate-200 dark:border-slate-700 pb-2">
                     <DollarSign size={15} className="text-blue-500" />
-                    Aquisição & Garantia
+                    Aquisição e Garantia
                   </h4>
                   <div className="grid grid-cols-2 gap-y-2 text-xs">
                     <div>
@@ -961,7 +1036,7 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
 
               </div>
 
-              {/* Conformidade & Calibração */}
+              {/* Conformidade e Calibração */}
               <div className="p-4 rounded-xl bg-amber-500/5 border border-amber-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
                   <ShieldCheck size={24} className="text-amber-500 shrink-0 mt-0.5" />
@@ -998,7 +1073,7 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
               {(asset.notes || asset.especificacoes) && (
                 <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
                   <h5 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                    Ficha Descritiva & Observações de Engenharia
+                    Ficha Descritiva e Observações de Engenharia
                   </h5>
                   <p className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-line leading-relaxed">
                     {asset.especificacoes || asset.notes}
@@ -1137,11 +1212,11 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
                 </div>
                 <div className="text-right">
                   <div className="text-xs font-semibold px-3 py-1 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 rounded-lg border border-blue-200 dark:border-blue-800 inline-block">
-                    Consumo Efetivo em Peças: <strong>R$ {totalPartsCost.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> ({totalPartsEffectiveCount} {totalPartsEffectiveCount === 1 ? 'unidade' : 'unidades'})
+                    Consumo Efetivo em Peças: <strong>R$ {totalPartsCost.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> ({partsDetailedSummary.unidadesEfetivas} {partsDetailedSummary.unidadesEfetivas === 1 ? 'unidade' : 'unidades'} em {partsDetailedSummary.linhasEfetivas} {partsDetailedSummary.linhasEfetivas === 1 ? 'manutenção' : 'manutenções'})
                   </div>
-                  {usedPartsList.length > totalPartsEffectiveCount && (
+                  {partsDetailedSummary.totalLinhasSemConsumo > 0 && (
                     <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
-                      {usedPartsList.length - totalPartsEffectiveCount} {usedPartsList.length - totalPartsEffectiveCount === 1 ? 'item estornado/cancelado mantido' : 'itens estornados/cancelados mantidos'} para auditoria
+                      {partsDetailedSummary.totalLinhasSemConsumo} {partsDetailedSummary.totalLinhasSemConsumo === 1 ? 'registro sem consumo' : 'registros sem consumo'} deduzidos ({partsDetailedSummary.linhasEstornadas} {partsDetailedSummary.linhasEstornadas === 1 ? 'estorno' : 'estornos'} no Almoxarifado, {partsDetailedSummary.linhasCanceladas} {partsDetailedSummary.linhasCanceladas === 1 ? 'cancelamento' : 'cancelamentos'}) mantidos para auditoria
                     </span>
                   )}
                 </div>
@@ -1259,14 +1334,20 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
                             Total Líquido Efetivo:
                           </td>
                           <td className="p-3 text-center text-slate-900 dark:text-white">
-                            {totalPartsEffectiveCount} {totalPartsEffectiveCount === 1 ? 'item' : 'itens'}
+                            {partsDetailedSummary.unidadesEfetivas} {partsDetailedSummary.unidadesEfetivas === 1 ? 'unidade' : 'unidades'}
                           </td>
                           <td className="p-3"></td>
                           <td className="p-3 text-right text-blue-600 dark:text-blue-400">
                             R$ {totalPartsCost.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                           </td>
-                          <td colSpan={3} className="p-3 text-slate-400 font-normal text-[10px]">
-                            {usedPartsList.length > totalPartsEffectiveCount ? 'Itens estornados e cancelados deduzidos' : 'Aplicação confirmada'}
+                          <td colSpan={3} className="p-3 text-slate-500 dark:text-slate-400 font-normal text-[10px]">
+                            {partsDetailedSummary.totalLinhasSemConsumo > 0 ? (
+                              <span>
+                                {partsDetailedSummary.totalLinhasSemConsumo} registros deduzidos ({partsDetailedSummary.unidadesEstornadas} un estornadas, {partsDetailedSummary.unidadesCanceladas} un canceladas sem baixa)
+                              </span>
+                            ) : (
+                              'Aplicação confirmada'
+                            )}
                           </td>
                         </tr>
                       </tfoot>
@@ -1277,7 +1358,7 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
             </div>
           )}
 
-          {/* ABA 4: MOVIMENTAÇÕES & TRANSFERÊNCIAS */}
+          {/* ABA 4: MOVIMENTAÇÕES E TRANSFERÊNCIAS */}
           {activeTab === 'movimentacoes' && (
             <div className="space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200 dark:border-slate-800">
