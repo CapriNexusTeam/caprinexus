@@ -175,6 +175,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (parsedUser.forcePasswordChange) {
               setForcePasswordChange(true);
             }
+
+            // Sincronização e revalidação imediata das permissões contra o Firestore
+            if (parsedUser.id !== MASTER_ADMIN_USER.id && parsedUser.id !== PEDRO_ADMIN_USER.id && parsedUser.id !== SERGIO_ADMIN_USER.id) {
+              db.collection('users').doc(parsedUser.id).get().then(snap => {
+                if (snap.exists) {
+                  const data = snap.data();
+                  if (data) {
+                    setUser(prev => {
+                      if (!prev) return null;
+                      const freshUser: AppUser = {
+                        ...prev,
+                        ...data,
+                        id: snap.id,
+                        permissions: data.permissions || prev.permissions,
+                        role: (data.role as UserRole) || prev.role
+                      };
+                      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(freshUser));
+                      return freshUser;
+                    });
+                  }
+                }
+              }).catch(err => {
+                console.warn('[AuthContext] Falha ao re-hidratar permissões do Firestore:', err);
+              });
+            }
           }
         }
       } catch (e) {
@@ -251,76 +276,88 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
-    // 2. Consulta no catálogo de contas locais
+    // 2. Consulta de credencial: tenta no Firestore primeiro para garantir permissões e dados 100% atualizados
+    try {
+      let snap = await db.collection('users')
+        .where('username', '==', cleanId)
+        .limit(1)
+        .get();
+
+      if (snap.empty) {
+        snap = await db.collection('users')
+          .where('email', '==', cleanId)
+          .limit(1)
+          .get();
+      }
+
+      if (snap.empty && cleanId.includes('@')) {
+        snap = await db.collection('users')
+          .where('email', '==', cleanId.toLowerCase())
+          .limit(1)
+          .get();
+      }
+
+      if (!snap.empty) {
+        const docData = snap.docs[0].data();
+        const savedPass = docData.password || docData.senha || '123';
+        if (pass === savedPass) {
+          const isMustChange = pass === '0000' || Boolean(docData.forcePasswordChange);
+          const loggedUser: AppUser = {
+            id: snap.docs[0].id,
+            username: docData.username || cleanId,
+            email: docData.email || `${cleanId}@capricornio.local`,
+            role: (docData.role as UserRole) || 'requester',
+            specialty: docData.specialty || '',
+            cargo: docData.cargo || '',
+            useCustomPermissions: Boolean(docData.useCustomPermissions),
+            permissions: docData.permissions || {},
+            forcePasswordChange: isMustChange,
+            favoriteAssets: docData.favoriteAssets || []
+          };
+
+          if (isMustChange) {
+            setForcePasswordChange(true);
+          } else {
+            setForcePasswordChange(false);
+          }
+
+          setUser(loggedUser);
+          localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
+
+          // Atualiza catálogo local para manter sincronizado
+          const accounts = getStoredAccounts();
+          const existingIdx = accounts.findIndex(a => 
+            a.user.username?.toLowerCase() === cleanId || 
+            a.user.email?.toLowerCase() === cleanId ||
+            a.user.id === snap.docs[0].id
+          );
+          if (existingIdx !== -1) {
+            accounts[existingIdx] = { user: loggedUser, passwordHash: pass };
+          } else {
+            accounts.push({ user: loggedUser, passwordHash: pass });
+          }
+          saveStoredAccounts(accounts);
+          return;
+        } else {
+          throw new Error('Senha incorreta. Tente novamente.');
+        }
+      }
+    } catch (err: any) {
+      if (err?.message?.includes('Senha incorreta')) throw err;
+    }
+
+    // 3. Fallback no catálogo de contas locais se offline ou Firestore inacessível
     const accounts = getStoredAccounts();
     const account = accounts.find(a => 
       a.user.username?.toLowerCase() === cleanId || 
       a.user.email?.toLowerCase() === cleanId
     );
 
-    // 3. Consulta complementar no Firestore (por username ou e-mail corporativo)
     if (!account) {
-      try {
-        let snap = await db.collection('users')
-          .where('username', '==', cleanId)
-          .limit(1)
-          .get();
-
-        if (snap.empty) {
-          snap = await db.collection('users')
-            .where('email', '==', cleanId)
-            .limit(1)
-            .get();
-        }
-
-        // Se ainda não encontrou e tem formato de email, tenta buscar em minúsculo
-        if (snap.empty && cleanId.includes('@')) {
-          snap = await db.collection('users')
-            .where('email', '==', cleanId.toLowerCase())
-            .limit(1)
-            .get();
-        }
-
-        if (!snap.empty) {
-          const docData = snap.docs[0].data();
-          const savedPass = docData.password || docData.senha || '123';
-          if (pass === savedPass) {
-            const isMustChange = pass === '0000' || Boolean(docData.forcePasswordChange);
-            const loggedUser: AppUser = {
-              id: snap.docs[0].id,
-              username: docData.username || cleanId,
-              email: docData.email || `${cleanId}@capricornio.local`,
-              role: (docData.role as UserRole) || 'requester',
-              specialty: docData.specialty || '',
-              cargo: docData.cargo || '',
-              useCustomPermissions: Boolean(docData.useCustomPermissions),
-              permissions: docData.permissions || {},
-              forcePasswordChange: isMustChange,
-              favoriteAssets: docData.favoriteAssets || []
-            };
-
-            if (isMustChange) {
-              setForcePasswordChange(true);
-            } else {
-              setForcePasswordChange(false);
-            }
-
-            setUser(loggedUser);
-            localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
-            return;
-          } else {
-            throw new Error('Senha incorreta. Tente novamente.');
-          }
-        }
-      } catch (err: any) {
-        if (err?.message?.includes('Senha incorreta')) throw err;
-      }
-
-      // Regra solicitada: se não cadastrado, aviso claro
       throw new Error('Usuário não cadastrado.');
     }
 
-    // Valida senha
+    // Valida senha local
     if (account.passwordHash !== pass) {
       throw new Error('Senha incorreta. Tente novamente.');
     }
@@ -335,7 +372,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const updatedUser = { ...account.user, forcePasswordChange: mustChange };
     setUser(updatedUser);
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updatedUser));
-  }, [getStoredAccounts]);
+  }, [getStoredAccounts, saveStoredAccounts]);
 
   // Função de Solicitar Acesso (Cria usuário sem acesso aos módulos da barra lateral)
   const handleRequestAccess = useCallback(async (username: string, pass: string, fullName?: string): Promise<void> => {

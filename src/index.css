@@ -378,6 +378,17 @@ input[type="number"] {
 }
 
 /* ==========================================================================
+   MODO DE TESTE FORÇADO: SIMULADOR MOBILE / DESKTOP (WILIANJCR)
+   ========================================================================== */
+.capri-force-mobile-root {
+  background-color: rgba(2, 6, 23, 0.92) !important;
+}
+
+.capri-force-mobile-root .capri-table-container {
+  overflow-x: auto !important;
+}
+
+/* ==========================================================================
    SCROLLBAR UNIVERSAL (SIDEBAR, PÁGINAS, ABAS E TABELAS)
    Permite clique e arraste suave com mouse ou trackpad em qualquer navegador
    ========================================================================== */

@@ -44,7 +44,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         {/* 1. Início / Dashboard */}
         <button
           type="button"
-          onClick={() => onNavigate('dashboard')}
+          onClick={() => onNavigate('welcome')}
           className={`flex flex-col items-center justify-center flex-1 h-full min-h-[44px] transition-colors ${
             isDashboardActive 
               ? 'text-amber-600 dark:text-amber-400 font-bold' 

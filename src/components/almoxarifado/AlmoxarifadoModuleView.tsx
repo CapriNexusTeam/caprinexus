@@ -582,9 +582,9 @@ export const AlmoxarifadoModuleView: React.FC = () => {
           {renderTabContent()}
         </div>
 
-        {/* BOTÃO FLUTUANTE DE AÇÃO RÁPIDA (FAB) PARA SMARTPHONE (Quando em área selecionada) */}
+        {/* BOTÃO FLUTUANTE DE AÇÃO RÁPIDA (FAB) PARA SMARTPHONE / MODO MOBILE (Quando em área selecionada) */}
         {selectedArea && (
-          <div className="sm:hidden fixed bottom-5 right-5 z-40">
+          <div className="md:hidden fixed bottom-20 right-5 z-50">
             {isMobileFabOpen && (
               <div className="mb-3 flex flex-col items-end gap-2.5 animate-reveal-down">
                 <button

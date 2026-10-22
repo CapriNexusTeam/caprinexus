@@ -54,6 +54,25 @@ const VALID_VIEWS: View[] = [
   'notifications'
 ];
 
+export type TestViewMode = 'auto' | 'desktop' | 'mobile';
+
+export function isWilianUser(userOrIdent?: any): boolean {
+  if (!userOrIdent) return false;
+  if (typeof userOrIdent === 'object') {
+    const username = (userOrIdent.username || '').toLowerCase().trim();
+    const email = (userOrIdent.email || '').toLowerCase().trim();
+    return (
+      username === 'wilianjcr' ||
+      username === 'wilian' ||
+      email === 'wilianjcr@gmail.com' ||
+      email.startsWith('wilianjcr@') ||
+      email.startsWith('wilian@')
+    );
+  }
+  const clean = String(userOrIdent).toLowerCase().trim();
+  return clean === 'wilianjcr' || clean === 'wilian' || clean.startsWith('wilianjcr@') || clean.startsWith('wilian@');
+}
+
 interface UIContextType {
   view: View;
   viewHistory: View[];
@@ -67,6 +86,9 @@ interface UIContextType {
   setView: (view: View, payload?: any) => void;
   goBack: () => void;
   setTheme: (theme: ThemeMode) => void;
+  testViewMode: TestViewMode;
+  setTestViewMode: (mode: TestViewMode) => void;
+  isWilian: boolean;
   addNotification: (message: string, type?: 'success' | 'info' | 'warning' | 'error', title?: string) => void;
   removeNotification: (id: number | string) => void;
   toggleNotificationPanel: () => void;
@@ -90,6 +112,34 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const location = useLocation();
   const viewPath = location.pathname.replace('/', '').trim();
   const view = (viewPath || 'welcome') as View;
+
+  const isWilian = useMemo(() => isWilianUser(user), [user]);
+
+  // Modo de visualização de teste (Exclusivo para Wilianjcr)
+  const [testViewModeState, setTestViewModeState] = useState<TestViewMode>(() => {
+    try {
+      const saved = sessionStorage.getItem('capri_test_view_mode') || localStorage.getItem('capri_test_view_mode');
+      if (saved === 'desktop' || saved === 'mobile' || saved === 'auto') {
+        return saved;
+      }
+    } catch {}
+    return 'auto';
+  });
+
+  // Se o usuário logado NÃO for Wilian, forçar sempre 'auto' com segurança estrita
+  const testViewMode: TestViewMode = isWilian ? testViewModeState : 'auto';
+
+  const setTestViewMode = useCallback((mode: TestViewMode) => {
+    if (!isWilian) {
+      // Bloqueio de segurança: não-autorizados não podem ativar modos de teste
+      return;
+    }
+    setTestViewModeState(mode);
+    try {
+      sessionStorage.setItem('capri_test_view_mode', mode);
+      localStorage.setItem('capri_test_view_mode', mode);
+    } catch {}
+  }, [isWilian]);
 
   const [theme, setThemeState] = useState<ThemeMode>(() => {
     const savedTheme = localStorage.getItem('theme') as ThemeMode;
@@ -250,6 +300,9 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     setView: handleSetView,
     goBack,
     setTheme,
+    testViewMode,
+    setTestViewMode,
+    isWilian,
     addNotification,
     removeNotification,
     toggleNotificationPanel,

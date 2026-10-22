@@ -48,13 +48,16 @@ interface LayoutProps {
 
 const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
     const [sidebarOpen, setSidebarOpen] = useState(false);
-    const { isNotificationPanelOpen, toggleNotificationPanel, addNotification } = useUI();
+    const { isNotificationPanelOpen, toggleNotificationPanel, addNotification, testViewMode, setTestViewMode, isWilian } = useUI();
     const isWelcome = props.view === 'welcome';
     
     const [profileModalOpen, setProfileModalOpen] = useState(false);
 
     const displayName = props.user?.username || username;
     const canCreateOs = hasPermission(props.user || ({ role: props.userRole } as any), 'ordens_servico', 'create');
+
+    const forcedMobile = isWilian && testViewMode === 'mobile';
+    const forcedDesktop = isWilian && testViewMode === 'desktop';
 
     const [isPinned, setIsPinned] = useState<boolean>(() => {
         try {
@@ -200,10 +203,29 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
     }
 
     return (
-    <div className="relative h-screen w-full max-w-full font-sans text-slate-800 dark:text-slate-200 flex flex-col overflow-hidden">
-        
+    <div className={`relative h-screen w-full max-w-full font-sans text-slate-800 dark:text-slate-200 flex flex-col overflow-hidden ${
+        forcedMobile ? 'capri-force-mobile-root bg-slate-950/80 items-center justify-center p-0 md:p-3' : ''
+    }`}>
+        {/* Badge Indicador de Modo de Teste (Exclusivo para Wilianjcr quando em modo forçado) */}
+        {isWilian && testViewMode !== 'auto' && (
+            <div className="fixed top-2 left-1/2 -translate-x-1/2 z-[100] pointer-events-none select-none">
+                <div className={`px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider shadow-lg border backdrop-blur-md flex items-center gap-1.5 animate-in fade-in duration-300 ${
+                    testViewMode === 'mobile'
+                        ? 'bg-amber-500/90 text-slate-950 border-amber-400 shadow-amber-500/30'
+                        : 'bg-indigo-600/90 text-white border-indigo-400 shadow-indigo-600/30'
+                }`}>
+                    <span className="w-2 h-2 rounded-full bg-current animate-pulse" />
+                    <span>Modo de Teste: {testViewMode === 'mobile' ? 'MOBILE' : 'DESKTOP'}</span>
+                </div>
+            </div>
+        )}
+
         {/* Main Content wrapper */}
-        <div className="relative z-10 flex flex-row h-full w-full overflow-hidden min-h-0">
+        <div className={`relative z-10 flex flex-row h-full w-full overflow-hidden min-h-0 ${
+            forcedMobile 
+                ? 'max-w-[430px] w-full max-h-[920px] rounded-none md:rounded-3xl shadow-2xl border-0 md:border md:border-slate-700/80 bg-white dark:bg-slate-900 transition-all duration-300' 
+                : ''
+        }`}>
             <ProfileModal 
                 isOpen={profileModalOpen} 
                 onClose={() => setProfileModalOpen(false)} 
@@ -212,9 +234,11 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
                 userRole={props.userRole} 
             />
 
-            {/* Pinned Desktop Sidebar */}
-            {isPinned && (
-                <aside className="hidden md:flex w-72 lg:w-80 shrink-0 h-full border-r border-slate-200 dark:border-slate-800 flex-col bg-white dark:bg-slate-900 z-30 shadow-md">
+            {/* Pinned Desktop Sidebar (Oculta se forcedMobile estiver ativo) */}
+            {isPinned && !forcedMobile && (
+                <aside className={`shrink-0 h-full border-r border-slate-200 dark:border-slate-800 flex-col bg-white dark:bg-slate-900 z-30 shadow-md ${
+                    forcedDesktop ? 'flex w-72 lg:w-80' : 'hidden md:flex w-72 lg:w-80'
+                }`}>
                     <Sidebar 
                         {...props} 
                         username={username || displayName}
@@ -228,7 +252,7 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
 
             {/* Unified Overlay Sidebar (Mobile & Desktop when unpinned) */}
             <div className={`fixed inset-0 z-[60] flex transition-transform duration-300 ${
-                isPinned ? 'md:hidden' : ''
+                isPinned && !forcedMobile ? (forcedDesktop ? 'hidden' : 'md:hidden') : ''
             } ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
                 <aside className="w-80 max-w-[85vw] bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 h-full shadow-2xl relative z-50">
                     <Sidebar 
@@ -269,14 +293,16 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
                     {children}
                 </main>
 
-                {/* Mobile Touch Bottom Navigation Bar (hidden on md and above) */}
-                <MobileBottomNav
-                    currentView={props.view}
-                    onNavigate={handleNavigation}
-                    onOpenQuickOs={() => manutencaoService.openNovaOsModal()}
-                    onOpenMenu={() => setSidebarOpen(true)}
-                    canCreateOs={canCreateOs}
-                />
+                {/* Mobile Touch Bottom Navigation Bar */}
+                <div className={forcedDesktop ? 'hidden' : (forcedMobile ? 'block' : 'md:hidden')}>
+                    <MobileBottomNav
+                        currentView={props.view}
+                        onNavigate={handleNavigation}
+                        onOpenQuickOs={() => manutencaoService.openNovaOsModal()}
+                        onOpenMenu={() => setSidebarOpen(true)}
+                        canCreateOs={canCreateOs}
+                    />
+                </div>
 
                 {/* Pop-up / Modal Global Flutuante de Abertura de O.S (Acessível em todas as telas) */}
                 <OsAberturaGlobalModal />

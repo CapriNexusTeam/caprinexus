@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { LayoutDashboard, Users, UserCheck, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp } from 'lucide-react';
+import { LayoutDashboard, Users, UserCheck, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Smartphone, Monitor, Sparkles } from 'lucide-react';
 import { UserRole, View, AppUser } from '../types';
 import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
+import { useUI, isWilianUser } from '../context/UIContext';
 import RoleAvatar from './RoleAvatar';
 import { fetchUserFavoritesFromTurso, saveUserFavoritesToTurso } from '../services/tursoService';
 import { 
@@ -402,6 +403,9 @@ const Sidebar: React.FC<SidebarProps> = ({
 }) => {
     const userOrRole = user || userRole;
     const containerRef = React.useRef<HTMLDivElement>(null);
+
+    const { testViewMode, setTestViewMode } = useUI();
+    const isWilianOnly = isWilianUser(user || userEmail || username);
 
     // Validação exclusiva para os administradores de revisão (Wilianjcr e Pedro Silvério)
     const isWilian = isUserAuthorizedForRevisao(user || userEmail || username);
@@ -1086,39 +1090,104 @@ const Sidebar: React.FC<SidebarProps> = ({
           </AccordionGroup>
         </nav>
 
-        {/* Rodapé da Sidebar: Botão Compacto de Fixação */}
-        {onTogglePin && (
-          <div className="p-2 border-t border-slate-200/80 dark:border-slate-800 shrink-0 bg-slate-50/70 dark:bg-slate-900/70 flex items-center justify-between">
+        {/* Rodapé da Sidebar: Controles de Fixação e Alternância de Visualização Exclusiva de Wilianjcr */}
+        <div className="p-2 border-t border-slate-200/80 dark:border-slate-800 shrink-0 bg-slate-50/70 dark:bg-slate-900/70 flex flex-col gap-2">
+          {/* Linha Principal: Identificador + Botão Fixar */}
+          <div className="flex items-center justify-between">
             <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider pl-1">
               Barra Lateral
             </span>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onTogglePin();
-              }}
-              title={isPinned ? "Desafixar barra lateral" : "Fixar barra lateral no sistema"}
-              aria-label={isPinned ? "Desafixar barra lateral" : "Fixar barra lateral no sistema"}
-              className={`group flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all duration-200 cursor-pointer border ${
-                isPinned
-                  ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-500 shadow-2xs'
-                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 border-slate-200 dark:border-slate-700/80'
-              }`}
-            >
-              <Pin 
-                size={12} 
-                className={`transition-transform duration-200 ${
-                  isPinned ? 'rotate-45 fill-white text-white' : 'text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400'
-                }`} 
-              />
-              <span className="text-[10px] font-bold tracking-tight">
-                {isPinned ? 'Fixada' : 'Fixar'}
-              </span>
-            </button>
+            {onTogglePin && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onTogglePin();
+                }}
+                title={isPinned ? "Desafixar barra lateral" : "Fixar barra lateral no sistema"}
+                aria-label={isPinned ? "Desafixar barra lateral" : "Fixar barra lateral no sistema"}
+                className={`group flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all duration-200 cursor-pointer border ${
+                  isPinned
+                    ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-500 shadow-2xs'
+                    : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 border-slate-200 dark:border-slate-700/80'
+                }`}
+              >
+                <Pin 
+                  size={12} 
+                  className={`transition-transform duration-200 ${
+                    isPinned ? 'rotate-45 fill-white text-white' : 'text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400'
+                  }`} 
+                />
+                <span className="text-[10px] font-bold tracking-tight">
+                  {isPinned ? 'Fixada' : 'Fixar'}
+                </span>
+              </button>
+            )}
           </div>
-        )}
+
+          {/* Controle Exclusivo para Wilianjcr: Alternância de Visualização Desktop/Mobile/Auto */}
+          {isWilianOnly && (
+            <div className="pt-1.5 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between gap-1.5">
+              <span className="text-[9px] font-black text-amber-600 dark:text-amber-400 uppercase tracking-wider pl-1 flex items-center gap-1">
+                <Sparkles size={11} className="text-amber-500" />
+                <span>Visualização:</span>
+              </span>
+              <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-800 border border-slate-300/80 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setTestViewMode('auto');
+                  }}
+                  title="Modo Automático: Responsivo conforme tamanho real da tela"
+                  className={`px-2 py-0.5 text-[9px] font-extrabold rounded-md transition-all cursor-pointer ${
+                    testViewMode === 'auto'
+                      ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Auto
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setTestViewMode('desktop');
+                  }}
+                  title="Modo Desktop: Forçar layout desktop mesmo em telas menores"
+                  className={`px-2 py-0.5 text-[9px] font-extrabold rounded-md flex items-center gap-1 transition-all cursor-pointer ${
+                    testViewMode === 'desktop'
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Monitor size={10} />
+                  <span>Desk</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setTestViewMode('mobile');
+                  }}
+                  title="Modo Mobile: Forçar comportamento e interface mobile em qualquer tela"
+                  className={`px-2 py-0.5 text-[9px] font-extrabold rounded-md flex items-center gap-1 transition-all cursor-pointer ${
+                    testViewMode === 'mobile'
+                      ? 'bg-amber-500 text-slate-950 font-black shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Smartphone size={10} />
+                  <span>Mob</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* Modal para Escolha de Revisor ao Enviar para Revisão */}
         {revisaoModalTarget && typeof document !== 'undefined' && createPortal(
