@@ -234,21 +234,26 @@ export function getDataMenosDiasStr(dias: number): string {
  */
 export interface MediaProducao30DiasResultado {
   mediaDiaria: number;
+  mediaDiariaReal: number;
+  temHistorico: boolean;
+  capacidadeConfigurada: number;
   totalSacas30Dias: number;
   diasComProducao: number;
   media30DiasCorridos: number;
+  media30DiasCorridosReal: number;
   intervaloDatas: { inicio: string; fim: string };
 }
 
 /**
- * Calcula a Produção Média Diária Oficial da Fila de Maquinação
+ * Calcula a Produção Média Diária Oficial da Fila de Maquinação / Expedição
  * REGRA OFICIAL E OBRIGATÓRIA:
  * - Utiliza EXCLUSIVAMENTE os lançamentos registrados na aba "Produtividade do Dia".
  * - NUNCA calcula a partir dos dados da fila de guias ou qualquer outra fonte.
  * - Considera os últimos 30 dias corridos a partir da data atual (hoje - 30 dias até hoje).
  * - Soma as sacas produzidas nesse intervalo.
  * - Calcular a média diária conforme os registros reais de produção.
- * - Utilizar essa média como fonte oficial para todos os cálculos da Fila de Maquinação.
+ * - Quando não houver registros históricos, identifica expressamente a ausência de dados reais (mediaDiariaReal = 0, temHistorico = false)
+ *   e disponibiliza a capacidade configurada para cálculos de simulação preditiva.
  */
 export function calcularMediaProducao30DiasOficial(
   apontamentos: ProducaoApontamento[] = [],
@@ -284,9 +289,13 @@ export function calcularMediaProducao30DiasOficial(
     const media30DiasCorridos = Math.round(totalSacas30Dias / 30);
     return {
       mediaDiaria,
+      mediaDiariaReal: mediaDiaria,
+      temHistorico: true,
+      capacidadeConfigurada: fallbackNominal,
       totalSacas30Dias,
       diasComProducao,
       media30DiasCorridos,
+      media30DiasCorridosReal: media30DiasCorridos,
       intervaloDatas: { inicio: limite30DiasStr, fim: hojeStr }
     };
   }
@@ -299,28 +308,41 @@ export function calcularMediaProducao30DiasOficial(
     const mediaGeral = Math.round(totalGeral / diasGeral);
     return {
       mediaDiaria: mediaGeral,
+      mediaDiariaReal: mediaGeral,
+      temHistorico: true,
+      capacidadeConfigurada: fallbackNominal,
       totalSacas30Dias: totalGeral,
       diasComProducao: diasGeral,
       media30DiasCorridos: Math.round(totalGeral / 30),
+      media30DiasCorridosReal: Math.round(totalGeral / 30),
       intervaloDatas: { inicio: limite30DiasStr, fim: hojeStr }
     };
   }
 
   return {
     mediaDiaria: fallbackNominal,
+    mediaDiariaReal: 0,
+    temHistorico: false,
+    capacidadeConfigurada: fallbackNominal,
     totalSacas30Dias: 0,
     diasComProducao: 0,
     media30DiasCorridos: Math.round(fallbackNominal * 22 / 30),
+    media30DiasCorridosReal: 0,
     intervaloDatas: { inicio: limite30DiasStr, fim: hojeStr }
   };
 }
 
 export interface MetricasProdutividadeResultado {
-  media30Dias: number; // Média por dia trabalhado/apontado nos últimos 30 dias
-  media30DiasCorridos: number; // Total de sacas dividido por 30 dias corridos
+  media30Dias: number; // Média para projeções/simulações
+  media30DiasReal: number; // Média real histórica (0 quando sem histórico)
+  temHistorico: boolean;
+  capacidadeConfigurada: number;
+  media30DiasCorridos: number; // Média corrida para projeções
+  media30DiasCorridosReal: number; // Média corrida real (0 quando sem histórico)
   diasApontados30Dias: number;
   totalSacas30Dias: number;
   mediaGeral: number;
+  mediaGeralReal: number;
   totalSacasGeral: number;
   diasApontadosGeral: number;
   maiorProducaoDia: number;
@@ -340,10 +362,15 @@ export function calcularMetricasApontamentos(
   if (!apontamentos || apontamentos.length === 0) {
     return {
       media30Dias: dados30Dias.mediaDiaria,
+      media30DiasReal: 0,
+      temHistorico: false,
+      capacidadeConfigurada: fallbackNominal,
       media30DiasCorridos: dados30Dias.media30DiasCorridos,
-      diasApontados30Dias: dados30Dias.diasComProducao,
-      totalSacas30Dias: dados30Dias.totalSacas30Dias,
+      media30DiasCorridosReal: 0,
+      diasApontados30Dias: 0,
+      totalSacas30Dias: 0,
       mediaGeral: fallbackNominal,
+      mediaGeralReal: 0,
       totalSacasGeral: 0,
       diasApontadosGeral: 0,
       maiorProducaoDia: 0,
@@ -365,7 +392,8 @@ export function calcularMetricasApontamentos(
   });
 
   const diasApontadosGeral = sacasPorDia.size;
-  const mediaGeral = diasApontadosGeral > 0 ? Math.round(totalSacasGeral / diasApontadosGeral) : fallbackNominal;
+  const mediaGeralReal = diasApontadosGeral > 0 ? Math.round(totalSacasGeral / diasApontadosGeral) : 0;
+  const mediaGeral = diasApontadosGeral > 0 ? mediaGeralReal : fallbackNominal;
 
   // Maior produção em um único dia (Recorde / Pico)
   let maiorProducaoDia = 0;
@@ -379,10 +407,15 @@ export function calcularMetricasApontamentos(
 
   return {
     media30Dias: dados30Dias.mediaDiaria,
+    media30DiasReal: dados30Dias.mediaDiariaReal,
+    temHistorico: dados30Dias.temHistorico,
+    capacidadeConfigurada: dados30Dias.capacidadeConfigurada,
     media30DiasCorridos: dados30Dias.media30DiasCorridos,
+    media30DiasCorridosReal: dados30Dias.media30DiasCorridosReal,
     diasApontados30Dias: dados30Dias.diasComProducao,
     totalSacas30Dias: dados30Dias.totalSacas30Dias,
     mediaGeral,
+    mediaGeralReal,
     totalSacasGeral,
     diasApontadosGeral,
     maiorProducaoDia,

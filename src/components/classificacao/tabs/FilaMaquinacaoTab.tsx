@@ -45,6 +45,8 @@ interface FilaMaquinacaoTabProps {
   activeSubTab?: FilaSubTab;
   onSubTabChange?: (subTab: FilaSubTab) => void;
   operacaoNome?: string;
+  operacaoTipo?: 'RECEBIMENTO' | 'EXPEDICAO' | 'REBENEFICIO';
+  subTipo?: 'MERCADO_INTERNO' | 'EXPORTACAO';
   themeColor?: 'amber' | 'cyan' | 'emerald';
 }
 
@@ -64,6 +66,8 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
   onToggleAspecto = () => {},
   onDeleteAspecto = () => {},
   operacaoNome = 'Rebenefício',
+  operacaoTipo = 'REBENEFICIO',
+  subTipo,
   themeColor = 'amber',
   onAddGuia,
   onBatchAddGuias,
@@ -291,6 +295,9 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
             guias={guias}
             apontamentos={apontamentos}
             onNavigateToFila={() => handleSubTabChange('sequencia_fila')}
+            operacaoNome={operacaoNome}
+            operacaoTipo={operacaoTipo}
+            subTipo={subTipo}
           />
         )}
 
@@ -308,6 +315,9 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
             onDeleteGuia={onDeleteGuia}
             onStatusChange={onStatusChange}
             onReorderGuias={onReorderGuias}
+            operacaoNome={operacaoNome}
+            operacaoTipo={operacaoTipo}
+            subTipo={subTipo}
           />
         )}
 
@@ -319,6 +329,9 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
             onUpdateApontamento={onUpdateApontamento}
             onDeleteApontamento={onDeleteApontamento}
             currentUser={currentUser}
+            operacaoNome={operacaoNome}
+            operacaoTipo={operacaoTipo}
+            subTipo={subTipo}
           />
         )}
 

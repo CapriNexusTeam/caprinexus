@@ -812,6 +812,8 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
             logs={logs}
             sugestoes={localSugestoes}
             operacaoNome={operacaoNome}
+            operacaoTipo={operacaoTipo}
+            subTipo={subTipo}
             themeColor={themeColorFila}
             onAddGuia={handleAddGuia}
             onBatchAddGuias={handleBatchAddGuias}

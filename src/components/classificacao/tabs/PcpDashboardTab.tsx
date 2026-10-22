@@ -47,9 +47,64 @@ interface PcpDashboardTabProps {
   guias: GuiaRebeneficio[];
   apontamentos?: ProducaoApontamento[];
   onNavigateToFila?: () => void;
+  operacaoNome?: string;
+  operacaoTipo?: 'RECEBIMENTO' | 'EXPEDICAO' | 'REBENEFICIO';
+  subTipo?: 'MERCADO_INTERNO' | 'EXPORTACAO';
 }
 
-export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontamentos = [], onNavigateToFila }) => {
+export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ 
+  guias, 
+  apontamentos = [], 
+  onNavigateToFila,
+  operacaoNome = 'Rebenefício',
+  operacaoTipo,
+  subTipo
+}) => {
+  const isExpedicao = operacaoNome === 'Expedição' || operacaoNome === 'Mercado Interno' || operacaoNome === 'Exportação' || operacaoTipo === 'EXPEDICAO';
+  const isRecebimento = operacaoNome === 'Recebimento' || operacaoTipo === 'RECEBIMENTO';
+  
+  const nomeFila = isExpedicao 
+    ? (operacaoNome === 'Mercado Interno' ? 'Fila de Expedição — Mercado Interno' : operacaoNome === 'Exportação' ? 'Fila de Expedição — Exportação' : 'Fila de Expedição')
+    : isRecebimento 
+      ? 'Fila de Recebimento' 
+      : 'Fila de Maquinação';
+
+  const labelTempoProcessamento = isExpedicao 
+    ? 'Tempo de Expedição' 
+    : isRecebimento 
+      ? 'Tempo de Recebimento' 
+      : 'Tempo de Maquinação';
+
+  const labelTotalSemanaAnterior = isExpedicao 
+    ? 'Total Expedido na Semana Anterior' 
+    : isRecebimento 
+      ? 'Total Recebido na Semana Anterior' 
+      : 'Total Maquinado na Semana Anterior';
+
+  const labelPrevisaoSemanaSeguinte = isExpedicao 
+    ? 'Previsão de Expedição da Próxima Semana' 
+    : isRecebimento 
+      ? 'Previsão de Recebimento da Próxima Semana' 
+      : 'Previsão de Maquinação da Próxima Semana';
+
+  const labelGuiasProgramadas = isExpedicao 
+    ? 'Guias com Embarque Programado na Próxima Semana' 
+    : isRecebimento 
+      ? 'Guias com Descarga Programada na Próxima Semana' 
+      : 'Guias com Maquinação Programada na Próxima Semana';
+
+  const labelSemApontamentoCliente = isExpedicao 
+    ? 'Nenhum apontamento de expedição registrado no período para este cliente.' 
+    : isRecebimento 
+      ? 'Nenhum apontamento de recebimento registrado no período para este cliente.' 
+      : 'Nenhum apontamento de maquinação registrado no período para este cliente.';
+
+  const labelSemGuiaCliente = isExpedicao 
+    ? 'Nenhuma guia deste cliente prevista para expedição no intervalo da próxima semana.' 
+    : isRecebimento 
+      ? 'Nenhuma guia deste cliente prevista para recebimento no intervalo da próxima semana.' 
+      : 'Nenhuma guia deste cliente prevista para maquinação no intervalo da próxima semana.';
+
   // Controle de abertura do modal de visualização do calendário de feriados
   const [modalFeriadosAberto, setModalFeriadosAberto] = useState(false);
 
@@ -120,17 +175,21 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({ guias, apontam
 
   const handleCopiarEmailSim1 = () => {
     if (typeof sim1Sacas !== 'number' || sim1Sacas <= 0) return;
+    const textoMedia = dadosMediaOficial.temHistorico
+      ? `Produção média diária real considerada: ${producaoMediaOficial.toLocaleString('pt-BR')} sc/dia em dias úteis de operação.`
+      : `Capacidade nominal configurada para simulação: ${producaoMediaOficial.toLocaleString('pt-BR')} sc/dia em dias úteis (sem histórico de apontamentos nos últimos 30 dias).`;
+
     const texto = `Olá,
 
-Com base na nossa programação atual da Fila de Maquinação:
+Com base na nossa programação atual da ${nomeFila}:
 
 • Volume Simulado: ${sim1Sacas.toLocaleString('pt-BR')} sacas
 • Fila Atual em Espera: ${sim1Resultado.filaAtualSacas.toLocaleString('pt-BR')} sacas (${String(sim1Resultado.diasAguardandoInicio).replace('.', ',')} dias úteis)
 • Estimativa de Início: ${formatarDataBr(sim1Resultado.dataDisponivelInicio)}
-• Tempo de Maquinação: ${String(sim1Resultado.diasProcessamento).replace('.', ',')} dias úteis
+• ${labelTempoProcessamento}: ${String(sim1Resultado.diasProcessamento).replace('.', ',')} dias úteis
 • Previsão de Término: ${formatarDataBr(sim1Resultado.dataEstimadaTermino)} (prazo total de ${(sim1Resultado.diasAguardandoInicio + sim1Resultado.diasProcessamento).toFixed(1).replace('.', ',')} dias úteis)
 
-Produção média diária considerada: ${producaoMediaOficial.toLocaleString('pt-BR')} sc/dia em dias úteis de operação.
+${textoMedia}
 
 Qualquer dúvida, estamos à disposição.
 Atenciosamente,
@@ -148,9 +207,13 @@ Equipe PCP / Armazém CAPRI NEXUS`;
 
   const handleCopiarEmailSim2 = () => {
     if (!sim2Resultado) return;
+    const textoMedia = dadosMediaOficial.temHistorico
+      ? `Produção média diária real considerada: ${producaoMediaOficial.toLocaleString('pt-BR')} sc/dia em dias úteis de operação.`
+      : `Capacidade nominal configurada para simulação: ${producaoMediaOficial.toLocaleString('pt-BR')} sc/dia em dias úteis (sem histórico de apontamentos nos últimos 30 dias).`;
+
     const texto = `Olá,
 
-Com base na nossa programação atual da Fila de Maquinação:
+Com base na nossa programação atual da ${nomeFila}:
 
 • Guia: ${sim2Resultado.guia.numeroGuia}
 • Depositante: ${sim2Resultado.guia.depositante}
@@ -159,7 +222,7 @@ Com base na nossa programação atual da Fila de Maquinação:
 • Estimativa de Início: ${formatarDataBr(sim2Resultado.dataEstimadaInicio)} (${sim2Resultado.diasAteInicio.toFixed(1).replace('.', ',')} dias úteis de espera)
 • Previsão de Término: ${formatarDataBr(sim2Resultado.dataEstimadaTermino)} (tempo total estimado de ${sim2Resultado.diasTotais.toFixed(1).replace('.', ',')} dias úteis)
 
-Produção média diária considerada: ${producaoMediaOficial.toLocaleString('pt-BR')} sc/dia em dias úteis de operação.
+${textoMedia}
 
 Qualquer dúvida, estamos à disposição.
 Atenciosamente,
@@ -283,11 +346,11 @@ Equipe PCP / Armazém CAPRI NEXUS`;
 Segue o resumo operacional da sua programação no armazém:
 
 • REALIZADO NA SEMANA ANTERIOR (${intervaloSemanaAnterior.label}):
-  - Volume Maquinado: ${sacasSemanaAnterior.toLocaleString('pt-BR')} sacas
+  - ${isExpedicao ? 'Volume Expedido' : isRecebimento ? 'Volume Recebido' : 'Volume Maquinado'}: ${sacasSemanaAnterior.toLocaleString('pt-BR')} sacas
   - Guias Atendidas/Concluídas: ${txtGuiasAtendidas}
 
 • PREVISÃO PARA A PRÓXIMA SEMANA (${intervaloSemanaSeguinte.label}):
-  - Volume Previsto para Maquinação: ${sacasPrevistasSemanaSeguinte.toLocaleString('pt-BR')} sacas
+  - ${isExpedicao ? 'Volume Previsto para Embarque' : isRecebimento ? 'Volume Previsto para Descarga' : 'Volume Previsto para Maquinação'}: ${sacasPrevistasSemanaSeguinte.toLocaleString('pt-BR')} sacas
   - Guias Programadas no Período: ${txtGuiasProgramadas} (${guiasProgramadasSemanaSeguinte.map(g => '#' + g.posicao + ' [' + g.guia.numeroGuia + ']').join(', ') || 'Nenhuma guia na esteira imediata da semana'})`;
 
     if (todasGuiasAtivasCliente.length > 0) {
@@ -611,10 +674,10 @@ Equipe PCP / Armazém`;
                 </span>
               </div>
 
-              {/* Tempo de Maquinação */}
+              {/* Tempo de Processamento */}
               <div className="p-3 sm:p-3.5 bg-white dark:bg-slate-900 rounded-xl border border-amber-200/60 dark:border-amber-900/40 shadow-xs flex flex-col justify-between">
                 <span className="text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
-                  Tempo de Maquinação
+                  {labelTempoProcessamento}
                 </span>
                 <div className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 font-mono leading-none my-1">
                   {typeof sim1Sacas === 'number' && sim1Sacas > 0 ? `${String(sim1Resultado.diasProcessamento).replace('.', ',')} ${sim1Resultado.diasProcessamento <= 1 ? 'dia útil' : 'dias úteis'}` : '-'}
@@ -627,11 +690,14 @@ Equipe PCP / Armazém`;
               </div>
             </div>
 
-            {/* Metadados Homologados de Dias Úteis e Feriados (Requisito 11) */}
+            {/* Metadados Homologados de Dias Úteis e Feriados */}
             <div className="flex items-center justify-between text-[11px] text-amber-900/80 dark:text-amber-200/90 font-medium px-2.5 py-1.5 bg-white/80 dark:bg-slate-900/80 rounded-lg border border-amber-300/60 dark:border-amber-900/50">
               <span className="flex items-center gap-1">
-                <span>Produção média:</span>
+                <span>{dadosMediaOficial.temHistorico ? 'Média histórica:' : 'Capacidade nominal:'}</span>
                 <strong className="font-mono font-bold text-amber-700 dark:text-amber-400">{producaoMediaOficial.toLocaleString('pt-BR')} sc/dia</strong>
+                {!dadosMediaOficial.temHistorico && (
+                  <span className="text-[10px] text-amber-600/80 dark:text-amber-400/80 font-normal">(padrão simulação)</span>
+                )}
               </span>
               <span>•</span>
               <span className="flex items-center gap-1">
@@ -1108,7 +1174,7 @@ Equipe PCP / Armazém`;
               </button>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">
-              Segunda: Maquinado na semana anterior • Sexta: Previsão da próxima semana
+              Segunda: {isExpedicao ? 'Expedido' : isRecebimento ? 'Recebido' : 'Maquinado'} na semana anterior • Sexta: Previsão da próxima semana
             </p>
           </div>
 
@@ -1335,7 +1401,7 @@ Equipe PCP / Armazém`;
               <div className="flex-1 flex flex-col justify-between min-h-0 space-y-2">
                 <div className="p-2.5 bg-gradient-to-r from-indigo-700 to-indigo-800 rounded-xl text-white shadow-xs flex items-center justify-between">
                   <div>
-                    <span className="text-[10px] uppercase font-black text-indigo-200 block">Total Maquinado na Semana Anterior</span>
+                    <span className="text-[10px] uppercase font-black text-indigo-200 block">{labelTotalSemanaAnterior}</span>
                     <div className="text-2xl font-black font-mono leading-tight">
                       {resumoCliente.sacasSemanaAnterior.toLocaleString('pt-BR')} sacas
                     </div>
@@ -1368,7 +1434,7 @@ Equipe PCP / Armazém`;
                   </span>
                   {resumoCliente.apontamentosSemanaAnterior.length === 0 ? (
                     <div className="my-auto py-4 text-center text-xs text-slate-400">
-                      Nenhum apontamento de maquinação registrado no período para este cliente.
+                      {labelSemApontamentoCliente}
                     </div>
                   ) : (
                     <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
@@ -1406,7 +1472,7 @@ Equipe PCP / Armazém`;
               <div className="flex-1 flex flex-col justify-between min-h-0 space-y-2">
                 <div className="p-2.5 bg-gradient-to-r from-emerald-600 to-emerald-700 rounded-xl text-white shadow-xs flex items-center justify-between">
                   <div>
-                    <span className="text-[10px] uppercase font-black text-emerald-100 block">Previsão de Maquinação da Próxima Semana</span>
+                    <span className="text-[10px] uppercase font-black text-emerald-100 block">{labelPrevisaoSemanaSeguinte}</span>
                     <div className="text-2xl font-black font-mono leading-tight">
                       {resumoCliente.sacasPrevistasSemanaSeguinte.toLocaleString('pt-BR')} sacas
                     </div>
@@ -1435,11 +1501,11 @@ Equipe PCP / Armazém`;
 
                 <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 flex-1 min-h-0 flex flex-col justify-between">
                   <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider block mb-1">
-                    Guias com Maquinação Programada na Próxima Semana
+                    {labelGuiasProgramadas}
                   </span>
                   {resumoCliente.guiasProgramadasSemanaSeguinte.length === 0 ? (
                     <div className="my-auto py-4 text-center text-xs text-slate-400">
-                      Nenhuma guia deste cliente prevista para maquinação no intervalo da próxima semana.
+                      {labelSemGuiaCliente}
                     </div>
                   ) : (
                     <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">

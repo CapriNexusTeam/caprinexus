@@ -45,6 +45,9 @@ interface ProdutividadeFilaTabProps {
   onUpdateApontamento: (apontamento: ProducaoApontamento) => void;
   onDeleteApontamento: (id: string) => void;
   currentUser?: string;
+  operacaoNome?: string;
+  operacaoTipo?: 'RECEBIMENTO' | 'EXPEDICAO' | 'REBENEFICIO';
+  subTipo?: 'MERCADO_INTERNO' | 'EXPORTACAO';
 }
 
 export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
@@ -53,8 +56,20 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
   onAddApontamento,
   onUpdateApontamento,
   onDeleteApontamento,
-  currentUser = 'Operador'
+  currentUser = 'Operador',
+  operacaoNome = 'Rebenefício',
+  operacaoTipo,
+  subTipo
 }) => {
+  const isExpedicao = operacaoNome === 'Expedição' || operacaoNome === 'Mercado Interno' || operacaoNome === 'Exportação' || operacaoTipo === 'EXPEDICAO';
+  const isRecebimento = operacaoNome === 'Recebimento' || operacaoTipo === 'RECEBIMENTO';
+
+  const termoOperacao = isExpedicao ? 'expedição' : isRecebimento ? 'recebimento' : 'rebenefício';
+  const termoAtividade = isExpedicao ? 'expedição' : isRecebimento ? 'recebimento' : 'maquinação';
+  const termoAtividadeCapitalizado = isExpedicao ? 'Expedido' : isRecebimento ? 'Recebido' : 'Maquinado';
+  const termoParticípio = isExpedicao ? 'expedidas' : isRecebimento ? 'recebidas' : 'maquinadas';
+  const termoParticípioCapitalizado = isExpedicao ? 'Expedidas' : isRecebimento ? 'Recebidas' : 'Maquinadas';
+
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ProducaoApontamento | null>(null);
@@ -292,20 +307,37 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl lg:text-3xl font-black text-slate-900 dark:text-slate-100 font-mono">
-              {metricas.media30Dias.toLocaleString('pt-BR')}
-            </span>
-            <span className="text-xs font-bold text-amber-600 dark:text-amber-400">
-              sc / dia produtivo
-            </span>
+            {metricas.diasApontados30Dias > 0 ? (
+              <>
+                <span className="text-2xl lg:text-3xl font-black text-slate-900 dark:text-slate-100 font-mono">
+                  {metricas.media30DiasReal.toLocaleString('pt-BR')}
+                </span>
+                <span className="text-xs font-bold text-amber-600 dark:text-amber-400">
+                  sc / dia produtivo
+                </span>
+              </>
+            ) : (
+              <span className="text-2xl lg:text-3xl font-black text-slate-400 dark:text-slate-500 font-mono">
+                Sem histórico
+              </span>
+            )}
           </div>
           <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] space-y-0.5 text-slate-500 dark:text-slate-400">
             <p>
               Base: <strong className="text-slate-700 dark:text-slate-300 font-mono">{metricas.totalSacas30Dias.toLocaleString('pt-BR')} sc</strong> em {metricas.diasApontados30Dias} dias nos últimos 30 dias
             </p>
             <p className="text-[10px]">
-              Base 30 dias corridos: <strong className="font-mono text-slate-600 dark:text-slate-400">{metricas.media30DiasCorridos.toLocaleString('pt-BR')} sc/dia</strong>
+              Base 30 dias corridos: <strong className="font-mono text-slate-600 dark:text-slate-400">
+                {metricas.diasApontados30Dias > 0 
+                  ? `${metricas.media30DiasCorridosReal.toLocaleString('pt-BR')} sc/dia` 
+                  : '—'}
+              </strong>
             </p>
+            {metricas.diasApontados30Dias === 0 && (
+              <p className="text-[10px] text-amber-700 dark:text-amber-400 pt-0.5 font-medium">
+                Capacidade nominal p/ simulação: <strong className="font-mono">{metricas.capacidadeConfigurada.toLocaleString('pt-BR')} sc/dia</strong> (utilizada em projeções na ausência de histórico)
+              </p>
+            )}
           </div>
         </div>
 
@@ -313,7 +345,7 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
         <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs relative overflow-hidden group">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              Total Maquinado
+              Total {termoAtividadeCapitalizado}
             </span>
             <div className="p-2 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
               <Layers size={18} />
@@ -328,7 +360,7 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
             </span>
           </div>
           <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
-            Volume acumulado em rebenefício
+            Volume acumulado em {termoOperacao}
           </p>
         </div>
 
@@ -351,7 +383,7 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
             </span>
           </div>
           <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
-            Dias com atividade de maquinação apontada
+            Dias com atividade de {termoAtividade} apontada
           </p>
         </div>
 
@@ -518,7 +550,7 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
                 <th className="py-3 px-3 text-center border-r border-slate-800 w-28">Nº Guia</th>
                 <th className="py-3 px-3 text-center border-r border-slate-800 w-24">Tipo</th>
                 <th className="py-3 px-4 border-r border-slate-800">Cliente / Produtor</th>
-                <th className="py-3 px-4 text-right border-r border-slate-800 w-36">Sacas Maquinadas</th>
+                <th className="py-3 px-4 text-right border-r border-slate-800 w-36">Sacas {termoParticípioCapitalizado}</th>
                 <th className="py-3 px-4 border-r border-slate-800">Observações</th>
                 <th className="py-3 px-3 text-center border-r border-slate-800 w-28">Lançado por</th>
                 <th className="py-3 px-3 text-center w-20">Ações</th>
@@ -533,7 +565,7 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
                       Nenhum apontamento de produção diária encontrado.
                     </p>
                     <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
-                      Clique em "Novo Apontamento de Produção" para registrar as sacas maquinadas no dia.
+                      Clique em "Novo Apontamento de {termoOperacao === 'rebenefício' ? 'Produção' : operacaoNome || 'Operação'}" para registrar as sacas {termoParticípio} no dia.
                     </p>
                   </td>
                 </tr>
@@ -769,7 +801,7 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
                 {/* Quantidade de Sacas */}
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Quantidade de Sacas Maquinadas no Dia *
+                    Quantidade de Sacas {termoParticípioCapitalizado} no Dia *
                   </label>
                   <input
                     type="number"

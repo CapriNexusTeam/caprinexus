@@ -52,6 +52,9 @@ interface RebeneficioFilaTabProps {
   onDeleteGuia: (id: string) => void;
   onStatusChange: (id: string, status: GuiaStatus) => void;
   onReorderGuias?: (guias: GuiaRebeneficio[], detalheMovimento?: ReorderDetalhe) => void;
+  operacaoNome?: string;
+  operacaoTipo?: 'RECEBIMENTO' | 'EXPEDICAO' | 'REBENEFICIO';
+  subTipo?: 'MERCADO_INTERNO' | 'EXPORTACAO';
 }
 
 export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
@@ -66,8 +69,22 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
   onUpdateGuia,
   onDeleteGuia,
   onStatusChange,
-  onReorderGuias
+  onReorderGuias,
+  operacaoNome = 'Rebenefício',
+  operacaoTipo,
+  subTipo
 }) => {
+  const isExpedicao = operacaoNome === 'Expedição' || operacaoNome === 'Mercado Interno' || operacaoNome === 'Exportação' || operacaoTipo === 'EXPEDICAO';
+  const isRecebimento = operacaoNome === 'Recebimento' || operacaoTipo === 'RECEBIMENTO';
+
+  const nomeFila = isExpedicao 
+    ? (operacaoNome === 'Mercado Interno' ? 'Fila de Expedição — Mercado Interno' : operacaoNome === 'Exportação' ? 'Fila de Expedição — Exportação' : 'Fila de Expedição')
+    : isRecebimento 
+      ? 'Fila de Recebimento' 
+      : 'Fila de Maquinação';
+
+  const labelStatusEmExecucao = isExpedicao ? 'Em Expedição' : isRecebimento ? 'Em Descarga' : 'Em Maquinação';
+  const labelGuiaTipo = isExpedicao ? 'expedição' : isRecebimento ? 'recebimento' : 'rebenefício';
   // Média Oficial Calculada dos últimos 30 dias corridos a partir EXCLUSIVAMENTE dos apontamentos da aba "Produtividade do Dia"
   const producaoMediaOficial = useMemo(() => {
     return calcularMediaProducao30DiasOficial(apontamentos).mediaDiaria;
@@ -721,14 +738,14 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         {/* Em Execução */}
         <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Em Maquinação</span>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{labelStatusEmExecucao}</span>
             <PlayCircle size={14} className="text-indigo-500" />
           </div>
           <div className="text-xl sm:text-2xl font-black text-indigo-600 dark:text-indigo-400 font-mono">
             {stats.emExecucaoCount} <span className="text-xs font-normal text-slate-500">guias</span>
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1">
-            Produção em andamento
+            {isExpedicao ? 'Embarque em andamento' : isRecebimento ? 'Descarga em andamento' : 'Produção em andamento'}
           </div>
         </div>
 
@@ -979,7 +996,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                   <td colSpan={13} className="py-12 text-center text-slate-400">
                     <Layers size={36} className="mx-auto mb-2 text-slate-400 dark:text-slate-600" />
                     <p className="font-semibold text-xs text-slate-600 dark:text-slate-400">
-                      Nenhuma guia de rebenefício encontrada.
+                      Nenhuma guia de {labelGuiaTipo} encontrada.
                     </p>
                     <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
                       Cadastre uma nova guia manualmente ou importe sua planilha do Excel.
@@ -1534,7 +1551,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                     Tem certeza que deseja realizar esta alteração na sequência?
                   </p>
                   <p className="text-xs text-slate-600 dark:text-slate-400 text-center font-medium">
-                    A guia <strong>{pendingReorder.guiaNumero}</strong> ({pendingReorder.depositante}) passará da posição <strong>#{pendingReorder.fromPos}</strong> para <strong>#{pendingReorder.toPos}</strong> na fila de maquinação.
+                    A guia <strong>{pendingReorder.guiaNumero}</strong> ({pendingReorder.depositante}) passará da posição <strong>#{pendingReorder.fromPos}</strong> para <strong>#{pendingReorder.toPos}</strong> na {nomeFila.toLowerCase()}.
                   </p>
                 </div>
 
@@ -1647,7 +1664,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                     Tem certeza que deseja excluir este registro?
                   </p>
                   <p className="text-xs text-slate-600 dark:text-slate-400 text-center">
-                    Esta ação é irreversível e removerá permanentemente a guia <strong>{guiaToDelete.numeroGuia}</strong> ({guiaToDelete.depositante}) da fila de maquinação.
+                    Esta ação é irreversível e removerá permanentemente a guia <strong>{guiaToDelete.numeroGuia}</strong> ({guiaToDelete.depositante}) da {nomeFila.toLowerCase()}.
                   </p>
                 </div>
 
