@@ -1145,6 +1145,13 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
 
   const expedicaoMiCount = useMemo(() => {
     try {
+      const savedProc = localStorage.getItem('capri_expedicao_mi_processos_v2');
+      if (savedProc) {
+        const parsedProc = JSON.parse(savedProc);
+        if (Array.isArray(parsedProc) && parsedProc.length > 0) {
+          return parsedProc.filter((p: any) => p.current_stage !== 'COMPLETED').length;
+        }
+      }
       const saved = localStorage.getItem('capri_expedicao_mi_guias_v1');
       if (saved) {
         const parsed = JSON.parse(saved);

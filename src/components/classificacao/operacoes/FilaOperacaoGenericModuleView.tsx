@@ -253,7 +253,7 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
         return saved as FilaSubTab;
       }
     } catch {}
-    return 'pcp_dashboard';
+    return isMercadoInterno ? 'sequencia_fila' : 'pcp_dashboard';
   });
 
   // Estado para Modal de Apresentacao TV independente

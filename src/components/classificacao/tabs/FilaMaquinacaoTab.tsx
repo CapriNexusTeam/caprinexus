@@ -9,6 +9,7 @@ import { FilaCadastrosTab } from './FilaCadastrosTab';
 import { ItemCadastroFila, loadStoredDepositantes, loadStoredAspectos } from '../cadastrosData';
 import { ApresentacaoFilaModal } from '../components/ApresentacaoFilaModal';
 import { FilaSenhaModal } from '../components/FilaSenhaModal';
+import { MercadoInternoProcessosView } from '../mercadoInterno/MercadoInternoProcessosView';
 import { LayoutDashboard, Layers, ListOrdered, TrendingUp, Lightbulb, FileText, Tv, Eye, Sliders } from 'lucide-react';
 
 interface FilaMaquinacaoTabProps {
@@ -151,19 +152,23 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
             <span className="truncate">PCP e Simulador</span>
           </button>
 
-          {/* Sub-Aba 2: Sequência de Rebenefício */}
+          {/* Sub-Aba 2: Sequência de Rebenefício ou Processos de Mercado Interno */}
           <button
             type="button"
             onClick={() => handleSubTabChange('sequencia_fila')}
             className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer select-none ${
               subTab === 'sequencia_fila'
-                ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
+                ? themeColor === 'cyan'
+                  ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/30'
+                  : themeColor === 'emerald'
+                  ? 'bg-teal-600 text-white shadow-md shadow-teal-600/30'
+                  : 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
             <ListOrdered size={15} className="shrink-0" />
-            <span className="truncate">Sequência</span>
-            {guiasAtivasCount > 0 && (
+            <span className="truncate">{subTipo === 'MERCADO_INTERNO' ? 'Processos e Fila' : 'Sequência'}</span>
+            {subTipo !== 'MERCADO_INTERNO' && guiasAtivasCount > 0 && (
               <span className={`text-xs font-mono font-bold shrink-0 ${
                 subTab === 'sequencia_fila' ? 'text-amber-100' : 'text-amber-600 dark:text-amber-400'
               }`}>
@@ -302,23 +307,27 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
         )}
 
         {subTab === 'sequencia_fila' && (
-          <RebeneficioFilaTab
-            guias={guias}
-            apontamentos={apontamentos}
-            logs={logs}
-            themeColor={themeColor}
-            depositantesCadastrados={depositantesCadastrados}
-            aspectosCadastrados={aspectosCadastrados}
-            onAddGuia={onAddGuia}
-            onBatchAddGuias={onBatchAddGuias}
-            onUpdateGuia={onUpdateGuia}
-            onDeleteGuia={onDeleteGuia}
-            onStatusChange={onStatusChange}
-            onReorderGuias={onReorderGuias}
-            operacaoNome={operacaoNome}
-            operacaoTipo={operacaoTipo}
-            subTipo={subTipo}
-          />
+          subTipo === 'MERCADO_INTERNO' ? (
+            <MercadoInternoProcessosView currentUser={currentUser} />
+          ) : (
+            <RebeneficioFilaTab
+              guias={guias}
+              apontamentos={apontamentos}
+              logs={logs}
+              themeColor={themeColor}
+              depositantesCadastrados={depositantesCadastrados}
+              aspectosCadastrados={aspectosCadastrados}
+              onAddGuia={onAddGuia}
+              onBatchAddGuias={onBatchAddGuias}
+              onUpdateGuia={onUpdateGuia}
+              onDeleteGuia={onDeleteGuia}
+              onStatusChange={onStatusChange}
+              onReorderGuias={onReorderGuias}
+              operacaoNome={operacaoNome}
+              operacaoTipo={operacaoTipo}
+              subTipo={subTipo}
+            />
+          )
         )}
 
         {subTab === 'produtividade' && (

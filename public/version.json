@@ -1,6 +1,6 @@
 {
   "version": "2026.09.28",
-  "buildId": "BUILD-1792703406219",
-  "buildTime": "2026-10-22T21:10:06.219Z",
-  "description": "Nova versão oficial do sistema CAPRI NEXUS publicada no servidor."
+  "buildId": "BUILD-1792704900000",
+  "buildTime": "2026-10-22T21:35:00.000Z",
+  "description": "Refatoração técnica Fila de Expedição - Mercado Interno: migração do fluxo Trello para processo operacional integrado."
 }
