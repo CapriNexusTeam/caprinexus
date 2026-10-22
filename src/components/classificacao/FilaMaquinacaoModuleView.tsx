@@ -1193,6 +1193,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
   if (operacaoAtiva === 'RECEBIMENTO') {
     return (
       <FilaOperacaoGenericModuleView
+        key="operacao_recebimento"
         operacaoTipo="RECEBIMENTO"
         onVoltar={() => handleSetOperacaoAtiva('SELECAO')}
       />
@@ -1221,6 +1222,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
   if (operacaoAtiva === 'EXPEDICAO_MERCADO_INTERNO') {
     return (
       <FilaOperacaoGenericModuleView
+        key="operacao_expedicao_mercado_interno"
         operacaoTipo="EXPEDICAO"
         subTipo="MERCADO_INTERNO"
         onVoltar={() => handleSetOperacaoAtiva('EXPEDICAO_SELECAO')}
@@ -1233,6 +1235,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
   if (operacaoAtiva === 'EXPEDICAO_EXPORTACAO') {
     return (
       <FilaOperacaoGenericModuleView
+        key="operacao_expedicao_exportacao"
         operacaoTipo="EXPEDICAO"
         subTipo="EXPORTACAO"
         onVoltar={() => handleSetOperacaoAtiva('EXPEDICAO_SELECAO')}

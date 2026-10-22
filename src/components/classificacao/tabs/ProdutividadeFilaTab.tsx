@@ -307,20 +307,12 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            {metricas.diasApontados30Dias > 0 ? (
-              <>
-                <span className="text-2xl lg:text-3xl font-black text-slate-900 dark:text-slate-100 font-mono">
-                  {metricas.media30DiasReal.toLocaleString('pt-BR')}
-                </span>
-                <span className="text-xs font-bold text-amber-600 dark:text-amber-400">
-                  sc / dia produtivo
-                </span>
-              </>
-            ) : (
-              <span className="text-2xl lg:text-3xl font-black text-slate-400 dark:text-slate-500 font-mono">
-                Sem histórico
-              </span>
-            )}
+            <span className="text-2xl lg:text-3xl font-black text-slate-900 dark:text-slate-100 font-mono">
+              {metricas.diasApontados30Dias > 0 ? metricas.media30DiasReal.toLocaleString('pt-BR') : 0}
+            </span>
+            <span className="text-xs font-bold text-amber-600 dark:text-amber-400">
+              sc / dia produtivo
+            </span>
           </div>
           <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] space-y-0.5 text-slate-500 dark:text-slate-400">
             <p>
@@ -328,16 +320,9 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
             </p>
             <p className="text-[10px]">
               Base 30 dias corridos: <strong className="font-mono text-slate-600 dark:text-slate-400">
-                {metricas.diasApontados30Dias > 0 
-                  ? `${metricas.media30DiasCorridosReal.toLocaleString('pt-BR')} sc/dia` 
-                  : '—'}
+                {metricas.media30DiasCorridosReal.toLocaleString('pt-BR')} sc/dia
               </strong>
             </p>
-            {metricas.diasApontados30Dias === 0 && (
-              <p className="text-[10px] text-amber-700 dark:text-amber-400 pt-0.5 font-medium">
-                Capacidade nominal p/ simulação: <strong className="font-mono">{metricas.capacidadeConfigurada.toLocaleString('pt-BR')} sc/dia</strong> (utilizada em projeções na ausência de histórico)
-              </p>
-            )}
           </div>
         </div>
 

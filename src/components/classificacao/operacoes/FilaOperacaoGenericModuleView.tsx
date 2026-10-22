@@ -20,7 +20,7 @@ import { ApresentacaoFilaModal } from '../components/ApresentacaoFilaModal';
 import { useFirestoreCollection } from '../../../hooks/useFirestoreCollection';
 import { useNotify } from '../../../context/NotificationContext';
 import { useAuth } from '../../../context/AuthContext';
-import { Truck, PackageCheck, ArrowLeft, Tv, Globe, ChevronRight } from 'lucide-react';
+import { Truck, Ship, PackageCheck, ArrowLeft, Tv, ChevronRight } from 'lucide-react';
 
 export type SubTipoExpedicao = 'MERCADO_INTERNO' | 'EXPORTACAO';
 
@@ -258,6 +258,22 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
 
   // Estado para Modal de Apresentacao TV independente
   const [isApresentacaoOpen, setIsApresentacaoOpen] = useState(false);
+
+  // Recarrega dados ao alternar de rota/contexto operacional para evitar qualquer vazamento de cache ou state
+  useEffect(() => {
+    try {
+      const savedG = localStorage.getItem(STORAGE_KEY_GUIAS);
+      setLocalGuias(savedG ? JSON.parse(savedG) : []);
+      const savedA = localStorage.getItem(STORAGE_KEY_APONTAMENTOS);
+      setLocalApontamentos(savedA ? JSON.parse(savedA) : []);
+      const savedL = localStorage.getItem(STORAGE_KEY_LOGS);
+      setLocalLogs(savedL ? JSON.parse(savedL) : []);
+      const savedS = localStorage.getItem(STORAGE_KEY_SUGESTOES);
+      setLocalSugestoes(savedS ? JSON.parse(savedS) : []);
+      const savedN = localStorage.getItem(STORAGE_KEY_NOTIFICACOES);
+      setLocalNotificacoes(savedN ? JSON.parse(savedN) : []);
+    } catch {}
+  }, [STORAGE_KEY_GUIAS, STORAGE_KEY_APONTAMENTOS, STORAGE_KEY_LOGS, STORAGE_KEY_SUGESTOES, STORAGE_KEY_NOTIFICACOES]);
 
   useEffect(() => {
     try {
@@ -720,7 +736,7 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
     : isMercadoInterno 
       ? <Truck size={24} className="text-white" /> 
       : isExportacao 
-        ? <Globe size={24} className="text-white" /> 
+        ? <Ship size={24} className="text-white" /> 
         : <PackageCheck size={24} className="text-white" />;
 
   const textoBotaoVoltar = isRecebimento 
@@ -765,10 +781,35 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
             </>
           )}
           <ChevronRight size={14} className="text-slate-500" />
-          <span className={themeColor === 'cyan' ? 'text-cyan-400' : themeColor === 'teal' ? 'text-teal-400' : 'text-emerald-400'}>
-            {operacaoNome}
+          <span className={`inline-flex items-center gap-1.5 font-bold ${themeColor === 'cyan' ? 'text-cyan-400' : themeColor === 'teal' ? 'text-teal-400' : 'text-emerald-400'}`}>
+            {isRecebimento && <Truck size={14} />}
+            {isMercadoInterno && <Truck size={14} />}
+            {isExportacao && <Ship size={14} />}
+            <span>{operacaoNome}</span>
           </span>
         </nav>
+
+        {/* Chip de Identificação Visual Imediata — Nome + Ícone Inequívoco (Responsivo Desktop e Mobile) */}
+        <div className="flex items-center gap-2">
+          <div className={`inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 rounded-xl border text-xs sm:text-sm font-black tracking-wide shadow-xs ${
+            isRecebimento 
+              ? 'bg-cyan-950/80 text-cyan-300 border-cyan-500/40' 
+              : isMercadoInterno 
+                ? 'bg-teal-950/80 text-teal-300 border-teal-500/40' 
+                : 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
+          }`}>
+            {isRecebimento && <Truck size={18} className="text-cyan-400 shrink-0" />}
+            {isMercadoInterno && <Truck size={18} className="text-teal-400 shrink-0" />}
+            {isExportacao && <Ship size={18} className="text-emerald-400 shrink-0" />}
+            <span>
+              {isRecebimento 
+                ? 'RECEBIMENTO — DESCARGA DE CAFÉ' 
+                : isMercadoInterno 
+                  ? 'MERCADO INTERNO — TRANSPORTE RODOVIÁRIO (CAMINHÃO)' 
+                  : 'EXPORTAÇÃO — EMBARQUE MARÍTIMO (NAVIO)'}
+            </span>
+          </div>
+        </div>
 
         {/* Banner Oficial do Modulo com Botao Voltar */}
         <ModuleBanner

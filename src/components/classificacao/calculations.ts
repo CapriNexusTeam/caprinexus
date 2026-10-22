@@ -320,13 +320,13 @@ export function calcularMediaProducao30DiasOficial(
   }
 
   return {
-    mediaDiaria: fallbackNominal,
+    mediaDiaria: 0,
     mediaDiariaReal: 0,
     temHistorico: false,
     capacidadeConfigurada: fallbackNominal,
     totalSacas30Dias: 0,
     diasComProducao: 0,
-    media30DiasCorridos: Math.round(fallbackNominal * 22 / 30),
+    media30DiasCorridos: 0,
     media30DiasCorridosReal: 0,
     intervaloDatas: { inicio: limite30DiasStr, fim: hojeStr }
   };
@@ -361,15 +361,15 @@ export function calcularMetricasApontamentos(
 
   if (!apontamentos || apontamentos.length === 0) {
     return {
-      media30Dias: dados30Dias.mediaDiaria,
+      media30Dias: 0,
       media30DiasReal: 0,
       temHistorico: false,
       capacidadeConfigurada: fallbackNominal,
-      media30DiasCorridos: dados30Dias.media30DiasCorridos,
+      media30DiasCorridos: 0,
       media30DiasCorridosReal: 0,
       diasApontados30Dias: 0,
       totalSacas30Dias: 0,
-      mediaGeral: fallbackNominal,
+      mediaGeral: 0,
       mediaGeralReal: 0,
       totalSacasGeral: 0,
       diasApontadosGeral: 0,

@@ -3,7 +3,7 @@ import { ModuleContainer } from '../../ModuleContainer';
 import { ModuleBanner } from '../../ModuleBanner';
 import { 
   Truck, 
-  Globe, 
+  Ship, 
   PackageCheck, 
   ArrowRight,
   ArrowLeft,
@@ -222,7 +222,7 @@ export const FilaExpedicaoSelecaoView: React.FC<FilaExpedicaoSelecaoViewProps> =
                     ? 'bg-emerald-500 text-white border-emerald-400 scale-105 shadow-emerald-500/30 shadow-lg'
                     : 'bg-emerald-950/70 text-emerald-300 border-emerald-500/40'
                 }`}>
-                  <Globe size={32} />
+                  <Ship size={32} />
                 </div>
                 <span className={`px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider border transition-colors ${
                   hoveredAmbiente === 'EXPORTACAO'
