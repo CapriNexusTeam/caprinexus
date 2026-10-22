@@ -38,7 +38,10 @@ import {
   sanitizarRegistroParaBackup, 
   ALLOWED_FUNCTIONAL_LOCAL_KEYS, 
   isAllowedFunctionalKey,
+  validateCollectionRecord,
   validateFunctionalDataEntry,
+  validateSequentialCounter,
+  validateOcorrenciasList,
   ALLOWED_PREFERENCE_PREFIXES, 
   SUPPORTED_BACKUP_VERSIONS 
 } from '../../../services/backupCatalog';
@@ -401,9 +404,14 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           (firestoreData.system_backups?.length || 0)
       };
 
+      // Cobertura Integral de Checksum: protege tabelas, dados funcionais locais e preferências
       const dadosParaChecksum = JSON.stringify({
-        boletim_producao: prodEntries,
-        ...firestoreData
+        tabelas: {
+          boletim_producao: prodEntries,
+          ...firestoreData
+        },
+        functionalLocalData: functionalLocalDump,
+        localStoragePreferences: localDumpSeguro
       });
       const checksumCalculado = await calcularSha256(dadosParaChecksum);
 
@@ -417,6 +425,7 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
         horaStr,
         totalRegistros: totalRegs,
         checksumSha256: checksumCalculado,
+        checksumScope: 'FULL_DATASET' as const,
         mediaNotice: 'Assinaturas digitais de O.S estão embutidas em Base64. Fotos de patrimônio e evidências de NCAC são referências canônicas de nuvem (Storage URLs).',
         manifesto: {
           origens: origensManifesto,
@@ -511,6 +520,9 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
     totalColecoesAutorizadas?: number;
     totalRegistros?: number;
     tabelasDesconhecidas?: string[];
+    checksumScopeDetectado?: 'FULL_DATASET' | 'TABLES_AND_LOCAL' | 'TABLES_ONLY';
+    checksumNotice?: string;
+    isPartialChecksum?: boolean;
   } | null>(null);
 
   const handleFileSelectedForRestore = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -532,6 +544,53 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
 
         if (!parsed || (typeof parsed !== 'object')) {
           throw new Error('Arquivo de backup inválido ou corrompido.');
+        }
+
+        // 0. Auditoria de Dados na Raiz do Arquivo (garantir que cursores, ocorrências ou OS soltas sejam validados)
+        for (const [rootKey, rootVal] of Object.entries(parsed)) {
+          // Checagem de contadores sequenciais na raiz (ex: talos_ncac2_max_seq_cursor: "12abc")
+          if (rootKey === 'talos_ncac2_max_seq_cursor' || rootKey.startsWith('talos_ncac2_max_seq_cursor_') || rootKey.includes('cursor') || rootKey.includes('sequenciador')) {
+            const seqCheck = validateSequentialCounter(rootKey, rootVal);
+            if (!seqCheck.valid) {
+              setRestoreValidationReport({
+                valido: false,
+                motivoBloqueio: `Falha no contador sequencial: ${seqCheck.error}`,
+                versaoSuportada: true
+              });
+              setRestoreModalData(parsed);
+              return;
+            }
+          }
+
+          // Checagem de listas de ocorrências na raiz (ex: talos_ncac2_records_v2: [123, null])
+          if (rootKey === 'talos_ncac2_records_v2' || rootKey === 'ocorrencias' || rootKey === 'nc_ac2_records') {
+            const ocCheck = validateOcorrenciasList(rootKey, rootVal);
+            if (!ocCheck.valid) {
+              setRestoreValidationReport({
+                valido: false,
+                motivoBloqueio: `Falha na lista de ocorrências: ${ocCheck.error}`,
+                versaoSuportada: true
+              });
+              setRestoreModalData(parsed);
+              return;
+            }
+          }
+
+          // Checagem de ordens de serviço soltas na raiz
+          if ((rootKey === 'ordens_servico' || rootKey === 'tickets') && Array.isArray(rootVal)) {
+            for (let rIdx = 0; rIdx < rootVal.length; rIdx++) {
+              const osCheck = validateCollectionRecord('ordens_servico', rootVal[rIdx], rIdx);
+              if (!osCheck.valid) {
+                setRestoreValidationReport({
+                  valido: false,
+                  motivoBloqueio: `Falha em ordem de serviço: ${osCheck.error}`,
+                  versaoSuportada: true
+                });
+                setRestoreModalData(parsed);
+                return;
+              }
+            }
+          }
         }
 
         // 1. Validar Versão Suportada
@@ -573,7 +632,7 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           return;
         }
 
-        // 3. Validação Estrita de Esquema de Tabelas, Arrays, IDs Únicos e Contagens
+        // 3. Validação Estrita de Esquema de Tabelas, Arrays, IDs Únicos e Contratos Internos
         let totalRegistrosCalculados = 0;
         const schemaErrors: string[] = [];
 
@@ -586,14 +645,23 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
             continue;
           }
 
+          // Validação específica para coleções de ocorrências via validateOcorrenciasList
+          if (collKey === 'nc_ac2_records' || collKey === 'nc_ac_records') {
+            const ocCheck = validateOcorrenciasList(collKey, records);
+            if (!ocCheck.valid) {
+              schemaErrors.push(ocCheck.error || `Coleção "${collKey}" contém itens inválidos.`);
+              continue;
+            }
+          }
+
           totalRegistrosCalculados += records.length;
 
           // Validação de identificadores e registros individuais
           const seenIds = new Set<string>();
           for (let idx = 0; idx < records.length; idx++) {
             const item = records[idx];
-            if (!item || typeof item !== 'object') {
-              schemaErrors.push(`Coleção "${collKey}", registro #${idx + 1}: formato inválido (esperado objeto).`);
+            if (!item || typeof item !== 'object' || Array.isArray(item)) {
+              schemaErrors.push(`Coleção "${collKey}", registro #${idx + 1}: formato inválido (esperado objeto de registro, recebido '${item === null ? 'null' : (Array.isArray(item) ? 'Array' : typeof item)}'). Listas com itens inválidos ou nulos como [123, null] são proibidas.`);
               break;
             }
 
@@ -609,17 +677,10 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
             }
             seenIds.add(itemId);
 
-            // Validações mínimas específicas de integridade de negócio
-            if (collKey === 'ordens_servico' && item.numeroOs === undefined) {
-              schemaErrors.push(`Coleção "ordens_servico", registro #${idx + 1} (${itemId}): campo "numeroOs" é obrigatório.`);
-              break;
-            }
-            if (collKey === 'users' && !item.email && !item.username) {
-              schemaErrors.push(`Coleção "users", registro #${idx + 1} (${itemId}): usuário sem email e sem username.`);
-              break;
-            }
-            if (collKey === 'boletim_producao' && (!item.data || !item.turno)) {
-              schemaErrors.push(`Coleção "boletim_producao", registro #${idx + 1} (${itemId}): campos "data" e "turno" são obrigatórios.`);
+            // Validação aprofundada de regras de negócio e contratos de cada registro
+            const recordValidation = validateCollectionRecord(collKey, item, idx);
+            if (!recordValidation.valid) {
+              schemaErrors.push(recordValidation.error || `Coleção "${collKey}", registro #${idx + 1}: registro inválido.`);
               break;
             }
           }
@@ -665,7 +726,28 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           }
         }
 
-        // 5. Validar Checksum Criptográfico SHA-256 Real
+        // 4.1 Validação de Preferências Locais (garantir que cursores ou ocorrências não foram inseridos indevidamente)
+        if (parsed.localStoragePreferences && typeof parsed.localStoragePreferences === 'object') {
+          for (const [prefKey, prefVal] of Object.entries(parsed.localStoragePreferences)) {
+            if (isAllowedFunctionalKey(prefKey) || prefKey.includes('cursor') || prefKey.includes('records') || prefKey.includes('ocorrencia')) {
+              const check = isAllowedFunctionalKey(prefKey) 
+                ? validateFunctionalDataEntry(prefKey, prefVal)
+                : (prefKey.includes('cursor') ? validateSequentialCounter(prefKey, prefVal) : validateOcorrenciasList(prefKey, prefVal));
+              
+              if (!check.valid) {
+                setRestoreValidationReport({
+                  valido: false,
+                  motivoBloqueio: `Chave em preferências locais inválida: ${check.error || 'Formato incompatível'}`,
+                  versaoSuportada: true
+                });
+                setRestoreModalData(parsed);
+                return;
+              }
+            }
+          }
+        }
+
+        // 5. Validar Checksum Criptográfico SHA-256 Real e Escopo de Cobertura
         const checksumEsperado = parsed.checksumSha256;
         if (!checksumEsperado || checksumEsperado === 'nao_calculado' || /^0+$/.test(checksumEsperado) || checksumEsperado.length !== 64) {
           setRestoreValidationReport({
@@ -678,31 +760,59 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           return;
         }
 
-        // Cobertura do Checksum: validação precisa
-        // Se o backup declarar checksum sobre tabelas e dados funcionais ou tabelas canônicas
-        const dadosParaVerificar = JSON.stringify(parsed.tabelas);
-        const hashReal = await calcularSha256(dadosParaVerificar);
+        // Testar múltiplos escopos de cobertura do checksum
+        // A. FULL_DATASET: tabelas + functionalLocalData + localStoragePreferences
+        const dadosFullDataset = JSON.stringify({
+          tabelas: parsed.tabelas,
+          functionalLocalData: parsed.functionalLocalData || {},
+          localStoragePreferences: parsed.localStoragePreferences || {}
+        });
+        const hashFullDataset = await calcularSha256(dadosFullDataset);
 
-        // Se não bateu direto com tabelas, verifica se foi calculado com tabelas + functionalLocalData
-        let hashCorrespondente = false;
-        if (hashReal === checksumEsperado) {
-          hashCorrespondente = true;
-        } else if (parsed.functionalLocalData) {
-          const dadosComLocal = JSON.stringify({
+        // B. TABLES_AND_LOCAL: tabelas + functionalLocalData
+        let hashTablesAndLocal = '';
+        if (parsed.functionalLocalData) {
+          const dadosTablesAndLocal = JSON.stringify({
             tabelas: parsed.tabelas,
             functionalLocalData: parsed.functionalLocalData
           });
-          const hashComLocal = await calcularSha256(dadosComLocal);
-          if (hashComLocal === checksumEsperado) {
-            hashCorrespondente = true;
+          hashTablesAndLocal = await calcularSha256(dadosTablesAndLocal);
+        }
+
+        // C. TABLES_ONLY: tabelas canônicas isoladas
+        const dadosTablesOnly = JSON.stringify(parsed.tabelas);
+        const hashTablesOnly = await calcularSha256(dadosTablesOnly);
+
+        let checksumScopeDetectado: 'FULL_DATASET' | 'TABLES_AND_LOCAL' | 'TABLES_ONLY' | null = null;
+        let hashCorrespondente = false;
+        let checksumNotice = '';
+        let isPartialChecksum = false;
+
+        if (hashFullDataset === checksumEsperado) {
+          hashCorrespondente = true;
+          checksumScopeDetectado = 'FULL_DATASET';
+          checksumNotice = 'Cobertura Integral (Full Dataset): Tabelas, dados funcionais locais e preferências conferidos e aprovados via SHA-256.';
+        } else if (hashTablesAndLocal && hashTablesAndLocal === checksumEsperado) {
+          hashCorrespondente = true;
+          checksumScopeDetectado = 'TABLES_AND_LOCAL';
+          checksumNotice = 'Cobertura Ampla: Tabelas e dados funcionais locais conferidos e aprovados via SHA-256.';
+        } else if (hashTablesOnly === checksumEsperado) {
+          hashCorrespondente = true;
+          checksumScopeDetectado = 'TABLES_ONLY';
+          const hasLocalData = parsed.functionalLocalData && Object.keys(parsed.functionalLocalData).length > 0;
+          if (hasLocalData) {
+            isPartialChecksum = true;
+            checksumNotice = 'Atenção - Cobertura Parcial (Legado): O checksum SHA-256 deste arquivo cobre apenas as tabelas/coleções. Dados funcionais locais não estão cobertos pela assinatura criptográfica legada.';
+          } else {
+            checksumNotice = 'Cobertura de Tabelas: Checksum SHA-256 válido para as tabelas do arquivo.';
           }
         }
 
         if (!hashCorrespondente) {
           setRestoreValidationReport({
             valido: false,
-            motivoBloqueio: `Divergência de integridade criptográfica: o hash SHA-256 calculado do corpo (${hashReal.slice(0, 16)}...) difere do checksum declarado no manifesto (${checksumEsperado.slice(0, 16)}...). O arquivo pode ter sido adulterado.`,
-            checksumCalculado: hashReal,
+            motivoBloqueio: `Divergência de integridade criptográfica: o hash SHA-256 calculado do arquivo difere do checksum declarado no manifesto (${checksumEsperado.slice(0, 16)}...). O arquivo pode ter sido adulterado ou corrompido.`,
+            checksumCalculado: hashTablesOnly,
             checksumEsperado,
             versaoSuportada: true
           });
@@ -710,14 +820,17 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           return;
         }
 
-        // Arquivo Íntegro, Esquema Validado e 100% Homologado
+        // Arquivo Íntegro, Esquema Validado e Homologado
         setRestoreValidationReport({
           valido: true,
-          checksumCalculado: hashReal,
+          checksumCalculado: checksumEsperado,
           checksumEsperado,
           versaoSuportada: true,
           totalColecoesAutorizadas: fileTableKeys.length,
-          totalRegistros: totalRegistrosCalculados
+          totalRegistros: totalRegistrosCalculados,
+          checksumScopeDetectado: checksumScopeDetectado || 'TABLES_ONLY',
+          checksumNotice,
+          isPartialChecksum
         });
         setRestoreModalData(parsed);
       } catch (err: any) {
@@ -845,7 +958,8 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
             const check = validateFunctionalDataEntry(key, val);
             if (check.valid) {
               try {
-                localStorage.setItem(key, typeof val === 'string' ? val : JSON.stringify(val));
+                const finalVal = check.normalizedValue !== undefined ? check.normalizedValue : val;
+                localStorage.setItem(key, typeof finalVal === 'string' ? finalVal : JSON.stringify(finalVal));
                 keysRestoredCount++;
               } catch {}
             }
@@ -876,23 +990,55 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
         for (const [collKey, records] of Object.entries(restoreModalData.tabelas)) {
           if (Array.isArray(records) && records.length > 0) {
             
-            // Caso 2A: Tabela SQL Turso (boletim_producao) - Gravação real no banco
+            // Caso 2A: Tabela SQL Turso (boletim_producao) - Gravação real e conferência integral (100% dos registros)
             if (collKey === 'boletim_producao') {
               try {
                 addNotification?.(`Restaurando ${records.length} apontamentos no banco SQL Turso...`, 'info');
                 await batchSaveProductionEntriesToTurso(records as ProductionEntry[]);
                 
-                // Verificação real por amostra de IDs efetivamente gravados no banco SQL
+                // Conferência integral de 100% dos registros gravados no Turso SQL via Map
                 const currentRows = await fetchProductionEntriesFromTurso();
-                const sampleIds = records.slice(0, 10).map((r: any) => String(r.id));
-                const foundSample = currentRows.filter(r => sampleIds.includes(String(r.id)));
-                
-                if (foundSample.length === sampleIds.length) {
-                  sqlRestoredCount += records.length;
-                  collectionsRestoredCount += records.length;
-                } else {
-                  throw new Error(`Inconsistência de verificação SQL: registros gravados não foram localizados na conferência por ID.`);
+                const rowsMap = new Map<string, ProductionEntry>();
+                currentRows.forEach(r => {
+                  if (r && r.id) rowsMap.set(String(r.id), r);
+                });
+
+                const missingIds: string[] = [];
+                const divergentFields: string[] = [];
+
+                for (const rec of records) {
+                  const recId = String(rec.id);
+                  const found = rowsMap.get(recId);
+                  if (!found) {
+                    missingIds.push(recId);
+                    continue;
+                  }
+                  // Conferir campos essenciais de negócio
+                  if (String(found.data || '') !== String(rec.data || '')) {
+                    divergentFields.push(`ID ${recId}: data esperada '${rec.data}', obtida '${found.data}'`);
+                  }
+                  if (String(found.turno || '') !== String(rec.turno || '')) {
+                    divergentFields.push(`ID ${recId}: turno esperado '${rec.turno}', obtido '${found.turno}'`);
+                  }
+                  if (String(found.setor || '') !== String(rec.setor || '')) {
+                    divergentFields.push(`ID ${recId}: setor esperado '${rec.setor}', obtido '${found.setor}'`);
+                  }
+                  if (Number(found.qtddSacas || 0) !== Number(rec.qtddSacas || 0)) {
+                    divergentFields.push(`ID ${recId}: sacas esperadas '${rec.qtddSacas}', obtidas '${found.qtddSacas}'`);
+                  }
                 }
+
+                if (missingIds.length > 0) {
+                  throw new Error(`Inconsistência SQL: ${missingIds.length} de ${records.length} registros restaurados não foram localizados no banco Turso pós-gravação (IDs: ${missingIds.slice(0, 3).join(', ')}${missingIds.length > 3 ? '...' : ''}).`);
+                }
+
+                if (divergentFields.length > 0) {
+                  throw new Error(`Inconsistência de integridade SQL: divergência em campos essenciais pós-gravação (${divergentFields.slice(0, 3).join(' | ')}).`);
+                }
+
+                sqlRestoredCount += records.length;
+                collectionsRestoredCount += records.length;
+                console.log(`[Restauração SQL] Conferência integral aprovada: 100% dos ${records.length} registros conferidos com sucesso no Turso.`);
               } catch (sqlErr: any) {
                 console.error('Falha na restauração do Turso SQL:', sqlErr);
                 falhasRestauracao.push(`Turso SQL (boletim_producao): ${sqlErr?.message || 'Erro de conexão/gravação'}`);
@@ -1406,14 +1552,30 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
               )}
 
               {restoreValidationReport && restoreValidationReport.valido && (
-                <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 space-y-1">
-                  <div className="flex items-center gap-2 font-bold text-xs uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                    <CheckCircle2 size={16} className="shrink-0" />
-                    <span>Validação de Integridade Aprovada</span>
+                <div className={`p-3.5 rounded-xl border space-y-1.5 ${
+                  restoreValidationReport.isPartialChecksum 
+                    ? 'bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300' 
+                    : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
+                }`}>
+                  <div className="flex items-center gap-2 font-bold text-xs uppercase tracking-wider">
+                    {restoreValidationReport.isPartialChecksum ? (
+                      <>
+                        <AlertTriangle size={16} className="text-amber-500 shrink-0" />
+                        <span className="text-amber-600 dark:text-amber-400">Validação Aprovada com Ressalva de Escopo</span>
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 size={16} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <span className="text-emerald-600 dark:text-emerald-400">Validação de Integridade Integral Aprovada (SHA-256)</span>
+                      </>
+                    )}
                   </div>
                   <p className="text-xs leading-relaxed">
-                    Assinatura SHA-256 recalculada e coincidente com o manifesto. {restoreValidationReport.totalColecoesAutorizadas || 0} coleções catalogadas verificadas.
+                    {restoreValidationReport.checksumNotice || `Assinatura SHA-256 recalculada e coincidente com o manifesto. ${restoreValidationReport.totalColecoesAutorizadas || 0} coleções catalogadas verificadas.`}
                   </p>
+                  <div className="text-[10px] opacity-80 font-mono">
+                    Escopo detectado: {restoreValidationReport.checksumScopeDetectado || 'FULL_DATASET'} • {restoreValidationReport.totalColecoesAutorizadas || 0} coleções • {restoreValidationReport.totalRegistros?.toLocaleString('pt-BR')} registros
+                  </div>
                 </div>
               )}
 

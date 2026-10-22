@@ -298,42 +298,420 @@ export function isAllowedFunctionalKey(key: string): boolean {
 }
 
 /**
- * Validação de esquema estrito para dados funcionais locais da NCAC 2
+ * Validação rigorosa de contador sequencial numérico
+ * Rejeita estritamente strings alfanuméricas (ex: "12abc"), frações, negativos, tipos incorretos ou valores nulos.
  */
-export function validateFunctionalDataEntry(key: string, value: any): { valid: boolean; error?: string } {
-  if (!isAllowedFunctionalKey(key)) {
-    return { valid: false, error: `Chave funcional '${key}' não é autorizada no catálogo.` };
+export function validateSequentialCounter(
+  key: string, 
+  value: any
+): { valid: boolean; error?: string; normalizedValue?: number } {
+  if (value === null || value === undefined) {
+    return { valid: false, error: `O contador sequencial '${key}' não pode ser nulo ou ausente.` };
   }
 
-  // Chaves de lista (registros, setores, sugestões, logs, notificações)
-  if (
-    key === 'talos_ncac2_records_v2' ||
-    key === 'talos_ncac2_setores_v1' ||
-    key === 'talos_ncac2_sugestoes_v2' ||
-    key === 'talos_ncac2_logs_v2' ||
-    key === 'talos_ncac2_notificacoes_v2'
-  ) {
-    if (!Array.isArray(value)) {
-      return { valid: false, error: `A chave funcional '${key}' deve conter uma lista (Array), mas foi fornecida com tipo '${typeof value}'.` };
+  if (typeof value === 'object' || typeof value === 'boolean') {
+    return { 
+      valid: false, 
+      error: `O contador sequencial '${key}' deve conter um número inteiro não negativo, mas foi fornecido com tipo '${Array.isArray(value) ? 'Array' : typeof value}'.` 
+    };
+  }
+
+  let parsedNumber: number;
+
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      return { valid: false, error: `O contador sequencial '${key}' não pode ser uma string vazia.` };
     }
-    // Para sugestões, garantir que cada item seja string ou objeto
-    if (key === 'talos_ncac2_sugestoes_v2') {
-      const temInvalido = value.some(it => typeof it !== 'string' && (typeof it !== 'object' || it === null));
-      if (temInvalido) {
-        return { valid: false, error: `Itens na lista de sugestões '${key}' devem ser strings ou objetos válidos.` };
+    // Rejeitar terminantemente se contiver letras (como "12abc"), símbolos ou notações não puramente inteiras
+    if (!/^\d+$/.test(trimmed)) {
+      return { 
+        valid: false, 
+        error: `O contador sequencial '${key}' contém caracteres inválidos com letras: "${value}". Valores sequenciais devem ser estritamente numéricos inteiros.` 
+      };
+    }
+    parsedNumber = Number(trimmed);
+  } else if (typeof value === 'number') {
+    if (!Number.isFinite(value) || isNaN(value) || !Number.isInteger(value) || value < 0) {
+      return { 
+        valid: false, 
+        error: `O contador sequencial '${key}' deve conter um número inteiro não negativo válido (recebido: ${value}).` 
+      };
+    }
+    parsedNumber = value;
+  } else {
+    return { valid: false, error: `O contador sequencial '${key}' possui tipo incompatível.` };
+  }
+
+  if (!Number.isSafeInteger(parsedNumber) || parsedNumber < 0) {
+    return { valid: false, error: `O contador sequencial '${key}' excede os limites de inteiros seguros ou é negativo.` };
+  }
+
+  return { valid: true, normalizedValue: parsedNumber };
+}
+
+/**
+ * Validação rigorosa de lista de ocorrências (SGQ / NCAC 2)
+ * Rejeita estritamente listas que contenham tipos primitivos ou nulos, como [123, null].
+ */
+export function validateOcorrenciasList(
+  key: string, 
+  list: any
+): { valid: boolean; error?: string } {
+  if (!Array.isArray(list)) {
+    return { 
+      valid: false, 
+      error: `A lista de ocorrências '${key}' deve ser uma lista (Array), mas foi fornecida com tipo '${typeof list}'.` 
+    };
+  }
+
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      return { 
+        valid: false, 
+        error: `A lista de ocorrências '${key}' contém item inválido na posição #${i + 1} (esperado objeto de ocorrência com campos válidos, recebido '${item === null ? 'null' : (Array.isArray(item) ? 'Array' : typeof item)}' com valor ${JSON.stringify(item)}). Listas com itens primitivos ou nulos como [123, null] são proibidas.` 
+      };
+    }
+
+    if (!item.id || typeof item.id !== 'string' || !item.id.trim()) {
+      return { 
+        valid: false, 
+        error: `A lista de ocorrências '${key}', item #${i + 1}: campo 'id' obrigatório ausente ou inválido.` 
+      };
+    }
+
+    if (item.numRegistro !== undefined && typeof item.numRegistro !== 'string' && typeof item.numRegistro !== 'number') {
+      return { 
+        valid: false, 
+        error: `A lista de ocorrências '${key}', item #${i + 1} (${item.id}): campo 'numRegistro' possui formato inválido.` 
+      };
+    }
+
+    if (item.origem !== undefined && typeof item.origem !== 'string') {
+      return { 
+        valid: false, 
+        error: `A lista de ocorrências '${key}', item #${i + 1} (${item.id}): campo 'origem' deve ser texto (string).` 
+      };
+    }
+
+    if (item.status !== undefined && typeof item.status !== 'string') {
+      return { 
+        valid: false, 
+        error: `A lista de ocorrências '${key}', item #${i + 1} (${item.id}): campo 'status' deve ser texto (string).` 
+      };
+    }
+
+    // Se houver sublistas como plano de ação ou ações, garantir que não contenham primitivos/nulos
+    if (item.planoAcao !== undefined && item.planoAcao !== null) {
+      if (!Array.isArray(item.planoAcao)) {
+        return { valid: false, error: `A lista de ocorrências '${key}', item #${i + 1} (${item.id}): campo 'planoAcao' deve ser uma lista (Array).` };
+      }
+      for (let pIdx = 0; pIdx < item.planoAcao.length; pIdx++) {
+        const p = item.planoAcao[pIdx];
+        if (!p || typeof p !== 'object' || Array.isArray(p)) {
+          return { valid: false, error: `A lista de ocorrências '${key}', item #${i + 1} (${item.id}): 'planoAcao' contém item inválido na posição #${pIdx + 1}.` };
+        }
       }
     }
   }
 
-  // Chaves de cursor sequencial (número inteiro >= 0)
-  if (key === 'talos_ncac2_max_seq_cursor' || key.startsWith('talos_ncac2_max_seq_cursor_')) {
-    const num = typeof value === 'number' ? value : parseInt(String(value), 10);
-    if (isNaN(num) || num < 0 || !Number.isInteger(num)) {
-      return { valid: false, error: `O cursor sequencial '${key}' deve conter um número inteiro maior ou igual a zero.` };
+  return { valid: true };
+}
+
+/**
+ * Validação de registros individuais de coleções canônicas de acordo com contratos reais
+ */
+export function validateCollectionRecord(
+  collKey: string, 
+  item: any, 
+  index: number
+): { valid: boolean; error?: string } {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) {
+    return { 
+      valid: false, 
+      error: `Coleção "${collKey}", registro #${index + 1}: formato inválido (esperado objeto, recebido '${item === null ? 'null' : (Array.isArray(item) ? 'Array' : typeof item)}').` 
+    };
+  }
+
+  // ID do registro obrigatório e não vazio
+  const itemId = item.id !== undefined && item.id !== null ? String(item.id).trim() : '';
+  if (!itemId) {
+    return { valid: false, error: `Coleção "${collKey}", registro #${index + 1}: identificador único ("id") ausente ou vazio.` };
+  }
+
+  // 1. Ordens de Serviço (ordens_servico e tickets)
+  if (collKey === 'ordens_servico' || collKey === 'tickets') {
+    // 1.1 numeroOs: campo numérico inteiro positivo obrigatório
+    if (item.numeroOs === undefined || item.numeroOs === null) {
+      return { valid: false, error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "numeroOs" é obrigatório.` };
+    }
+
+    if (typeof item.numeroOs === 'object' || typeof item.numeroOs === 'boolean') {
+      return { 
+        valid: false, 
+        error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "numeroOs" deve ser um número inteiro, mas foi fornecido com tipo '${typeof item.numeroOs}'.` 
+      };
+    }
+
+    if (typeof item.numeroOs === 'string') {
+      const cleanStr = item.numeroOs.trim();
+      if (!cleanStr || !/^\d+$/.test(cleanStr)) {
+        return { 
+          valid: false, 
+          error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "numeroOs" ("${item.numeroOs}") contém caracteres não numéricos ou formato inválido.` 
+        };
+      }
+      if (Number(cleanStr) <= 0) {
+        return { valid: false, error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "numeroOs" deve ser maior que zero.` };
+      }
+    } else if (typeof item.numeroOs === 'number') {
+      if (isNaN(item.numeroOs) || !Number.isInteger(item.numeroOs) || item.numeroOs <= 0) {
+        return { valid: false, error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "numeroOs" deve ser um número inteiro positivo válido.` };
+      }
+    } else {
+      return { valid: false, error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "numeroOs" inválido.` };
+    }
+
+    // 1.2 Custos financeiros (custo, custoPecas, custoMaoDeObra, custoTerceiros, custoOutros)
+    const camposCusto = ['custo', 'custoPecas', 'custoMaoDeObra', 'custoTerceiros', 'custoOutros'];
+    for (const cKey of camposCusto) {
+      const val = item[cKey];
+      if (val !== undefined && val !== null) {
+        if (typeof val === 'object' || typeof val === 'boolean') {
+          return { 
+            valid: false, 
+            error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "${cKey}" possui formato inválido (recebido tipo '${typeof val}').` 
+          };
+        }
+        if (typeof val === 'string') {
+          const s = val.trim().replace(',', '.');
+          // Rejeitar se contiver letras ou caracteres inválidos (ex: "12abc", "cem reais")
+          if (!/^-?\d+(\.\d+)?$/.test(s)) {
+            return { 
+              valid: false, 
+              error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "${cKey}" possui formato incorreto com letras ("${val}"). Deve ser valor numérico.` 
+            };
+          }
+          const num = Number(s);
+          if (isNaN(num) || num < 0) {
+            return { valid: false, error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "${cKey}" deve ser maior ou igual a zero.` };
+          }
+        } else if (typeof val === 'number') {
+          if (isNaN(val) || !Number.isFinite(val) || val < 0) {
+            return { valid: false, error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "${cKey}" deve ser um número finito maior ou igual a zero.` };
+          }
+        }
+      }
+    }
+
+    // 1.3 Campos de texto fundamentais da OS
+    const camposTexto = ['status', 'tipoManutencao', 'dataAbertura', 'departamento', 'solicitante', 'equipamento', 'descricaoOcorrencia', 'descricao'];
+    for (const tKey of camposTexto) {
+      const tVal = item[tKey];
+      if (tVal !== undefined && tVal !== null) {
+        if (typeof tVal !== 'string') {
+          return { 
+            valid: false, 
+            error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "${tKey}" deve ser texto (string), recebido tipo '${typeof tVal}'.` 
+          };
+        }
+      }
+    }
+
+    // 1.4 Tempo de parada
+    if (item.tempoParadaHoras !== undefined && item.tempoParadaHoras !== null) {
+      if (typeof item.tempoParadaHoras === 'object' || typeof item.tempoParadaHoras === 'boolean') {
+        return { valid: false, error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "tempoParadaHoras" deve ser numérico.` };
+      }
+      const num = Number(item.tempoParadaHoras);
+      if (isNaN(num) || num < 0 || !Number.isFinite(num)) {
+        return { valid: false, error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "tempoParadaHoras" deve ser número finito maior ou igual a zero.` };
+      }
+    }
+
+    // 1.5 pecasUtilizadas deve ser lista de objetos válidos (não pode conter [123, null])
+    if (item.pecasUtilizadas !== undefined && item.pecasUtilizadas !== null) {
+      if (!Array.isArray(item.pecasUtilizadas)) {
+        return { 
+          valid: false, 
+          error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "pecasUtilizadas" deve ser uma lista (Array), mas foi fornecido com tipo '${typeof item.pecasUtilizadas}'.` 
+        };
+      }
+      for (let pIdx = 0; pIdx < item.pecasUtilizadas.length; pIdx++) {
+        const p = item.pecasUtilizadas[pIdx];
+        if (!p || typeof p !== 'object' || Array.isArray(p)) {
+          return { 
+            valid: false, 
+            error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): lista "pecasUtilizadas" contém item inválido na posição #${pIdx + 1} (esperado objeto de peça, recebido '${p === null ? 'null' : typeof p}'). Itens como [123, null] são proibidos.` 
+          };
+        }
+      }
+    }
+
+    // 1.6 checklistExecucao deve ser lista de objetos válidos
+    if (item.checklistExecucao !== undefined && item.checklistExecucao !== null) {
+      if (!Array.isArray(item.checklistExecucao)) {
+        return { 
+          valid: false, 
+          error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "checklistExecucao" deve ser uma lista (Array).` 
+        };
+      }
+      for (let cIdx = 0; cIdx < item.checklistExecucao.length; cIdx++) {
+        const c = item.checklistExecucao[cIdx];
+        if (!c || typeof c !== 'object' || Array.isArray(c)) {
+          return { 
+            valid: false, 
+            error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): lista "checklistExecucao" contém item inválido na posição #${cIdx + 1}.` 
+          };
+        }
+      }
+    }
+
+    // 1.7 Fotos e anexos devem ser listas de strings
+    if (item.fotos !== undefined && item.fotos !== null) {
+      if (!Array.isArray(item.fotos) || item.fotos.some((f: any) => typeof f !== 'string')) {
+        return { valid: false, error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "fotos" deve ser lista de textos (URLs/caminhos).` };
+      }
+    }
+  }
+
+  // 2. Configurações e Sequenciadores (_configuracoes)
+  if (collKey === '_configuracoes') {
+    const camposSeq = ['proximoNumero', 'cursor', 'ultimoNumero', 'sequencia', 'valor'];
+    for (const sKey of camposSeq) {
+      if (item[sKey] !== undefined && item[sKey] !== null) {
+        // Se for string com letras (ex: "12abc") ou formato inválido
+        if (typeof item[sKey] === 'string' && !/^\d+$/.test(item[sKey].trim())) {
+          return { 
+            valid: false, 
+            error: `Coleção "_configuracoes", documento "${itemId}": campo sequencial "${sKey}" contém caracteres inválidos com letras: "${item[sKey]}".` 
+          };
+        }
+      }
+    }
+  }
+
+  // 3. Ocorrências SGQ (nc_ac2_records e nc_ac_records)
+  if (collKey === 'nc_ac2_records' || collKey === 'nc_ac_records') {
+    if (item.numRegistro !== undefined && typeof item.numRegistro !== 'string' && typeof item.numRegistro !== 'number') {
+      return { valid: false, error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "numRegistro" possui formato inválido.` };
+    }
+    if (item.status !== undefined && typeof item.status !== 'string') {
+      return { valid: false, error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "status" deve ser texto.` };
+    }
+    if (item.planoAcao !== undefined && item.planoAcao !== null) {
+      if (!Array.isArray(item.planoAcao)) {
+        return { valid: false, error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "planoAcao" deve ser lista.` };
+      }
+      for (let pIdx = 0; pIdx < item.planoAcao.length; pIdx++) {
+        const p = item.planoAcao[pIdx];
+        if (!p || typeof p !== 'object' || Array.isArray(p)) {
+          return { valid: false, error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): item #${pIdx + 1} de "planoAcao" é inválido.` };
+        }
+      }
+    }
+  }
+
+  // 4. Usuários (users)
+  if (collKey === 'users') {
+    if (!item.email && !item.username) {
+      return { valid: false, error: `Coleção "users", registro #${index + 1} (${itemId}): usuário sem email e sem username cadastrados.` };
+    }
+  }
+
+  // 5. Boletim de Produção (boletim_producao)
+  if (collKey === 'boletim_producao') {
+    if (!item.data || !item.turno) {
+      return { valid: false, error: `Coleção "boletim_producao", registro #${index + 1} (${itemId}): campos "data" e "turno" são obrigatórios.` };
     }
   }
 
   return { valid: true };
+}
+
+/**
+ * Validação de esquema estrito para dados funcionais locais da NCAC 2 e cursores
+ */
+export function validateFunctionalDataEntry(
+  key: string, 
+  value: any
+): { valid: boolean; error?: string; normalizedValue?: any } {
+  if (!isAllowedFunctionalKey(key)) {
+    return { valid: false, error: `Chave funcional '${key}' não é autorizada no catálogo.` };
+  }
+
+  // 1. Ocorrências NCAC 2 (talos_ncac2_records_v2)
+  if (key === 'talos_ncac2_records_v2') {
+    const listCheck = validateOcorrenciasList(key, value);
+    if (!listCheck.valid) {
+      return listCheck;
+    }
+    return { valid: true, normalizedValue: value };
+  }
+
+  // 2. Setores NCAC 2 (talos_ncac2_setores_v1)
+  if (key === 'talos_ncac2_setores_v1') {
+    if (!Array.isArray(value)) {
+      return { valid: false, error: `A chave funcional '${key}' deve conter uma lista (Array), mas foi fornecida com tipo '${typeof value}'.` };
+    }
+    for (let i = 0; i < value.length; i++) {
+      const item = value[i];
+      if (typeof item !== 'string' && (typeof item !== 'object' || item === null)) {
+        return { valid: false, error: `Lista '${key}', item #${i + 1}: setor inválido (esperado string ou objeto de setor).` };
+      }
+    }
+    return { valid: true, normalizedValue: value };
+  }
+
+  // 3. Sugestões NCAC 2 (talos_ncac2_sugestoes_v2)
+  if (key === 'talos_ncac2_sugestoes_v2') {
+    if (!Array.isArray(value)) {
+      return { valid: false, error: `A chave funcional '${key}' deve conter uma lista (Array), mas foi fornecida com tipo '${typeof value}'.` };
+    }
+    for (let i = 0; i < value.length; i++) {
+      const item = value[i];
+      if (typeof item !== 'string' && (typeof item !== 'object' || item === null)) {
+        return { valid: false, error: `Lista '${key}', item #${i + 1}: sugestão inválida (esperado string ou objeto de sugestão).` };
+      }
+    }
+    return { valid: true, normalizedValue: value };
+  }
+
+  // 4. Logs NCAC 2 (talos_ncac2_logs_v2)
+  if (key === 'talos_ncac2_logs_v2') {
+    if (!Array.isArray(value)) {
+      return { valid: false, error: `A chave funcional '${key}' deve conter uma lista (Array), mas foi fornecida com tipo '${typeof value}'.` };
+    }
+    for (let i = 0; i < value.length; i++) {
+      const item = value[i];
+      if (!item || typeof item !== 'object') {
+        return { valid: false, error: `Lista '${key}', item #${i + 1}: log inválido (esperado objeto).` };
+      }
+    }
+    return { valid: true, normalizedValue: value };
+  }
+
+  // 5. Notificações NCAC 2 (talos_ncac2_notificacoes_v2)
+  if (key === 'talos_ncac2_notificacoes_v2') {
+    if (!Array.isArray(value)) {
+      return { valid: false, error: `A chave funcional '${key}' deve conter uma lista (Array), mas foi fornecida com tipo '${typeof value}'.` };
+    }
+    for (let i = 0; i < value.length; i++) {
+      const item = value[i];
+      if (!item || typeof item !== 'object') {
+        return { valid: false, error: `Lista '${key}', item #${i + 1}: notificação inválida (esperado objeto).` };
+      }
+    }
+    return { valid: true, normalizedValue: value };
+  }
+
+  // 6. Chaves de cursor sequencial (número inteiro não-negativo representável com segurança)
+  if (key === 'talos_ncac2_max_seq_cursor' || key.startsWith('talos_ncac2_max_seq_cursor_') || key.includes('cursor')) {
+    return validateSequentialCounter(key, value);
+  }
+
+  return { valid: true, normalizedValue: value };
 }
 
 export const ALLOWED_PREFERENCE_PREFIXES = [
@@ -367,3 +745,4 @@ export function sanitizarRegistroParaBackup(collectionKey: string, doc: any): an
 
   return clone;
 }
+
