@@ -190,6 +190,7 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
   const [pdfRegistrosExtraidos, setPdfRegistrosExtraidos] = useState<PdfExtractedRecord[]>([]);
   const [pdfGruposResumo, setPdfGruposResumo] = useState<PdfGroupSummary[]>([]);
   const [arrastandoPdf, setArrastandoPdf] = useState(false);
+  const [modalVisualizadorPdf, setModalVisualizadorPdf] = useState<{ url: string; nome: string; scanned: boolean } | null>(null);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
 
   // 01. Shipment data
@@ -559,9 +560,11 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
       const file = filesList[i];
       setPdfProgressoTexto(`Interpretando ${i + 1} de ${filesList.length}: ${file.name}...`);
       try {
+        const previewUrl = URL.createObjectURL(file);
         const text = await extractTextFromPdf(file);
         const record = parsePdfRecord(file.name, text);
         record.fileSize = file.size;
+        record.previewUrl = previewUrl;
         novosRegistros.push(record);
       } catch (err) {
         console.error(`Erro ao ler PDF ${file.name}:`, err);
@@ -1318,24 +1321,48 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
             </div>
           )}
 
+          {/* AVISO QUANDO HOUVER PDF DIGITALIZADO (IMAGEM) */}
+          {pdfRegistrosExtraidos.some(r => r.scanned) && (
+            <div className="p-3 rounded-2xl bg-amber-950/40 border border-amber-800/70 text-amber-200 text-xs flex items-start gap-2.5">
+              <AlertCircle size={16} className="text-amber-400 shrink-0 mt-0.5" />
+              <div>
+                <strong className="block font-bold">Documento digitalizado identificado</strong>
+                <p className="text-[11px] text-amber-300/80 mt-0.5">
+                  Um ou mais PDFs são digitalizações (imagens escaneadas sem texto vetorial). Você pode clicar em <strong>"Visualizar"</strong> no documento para conferir o arquivo original e complementar os campos no formulário.
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* LISTA DETALHADA DE CADA PDF CARREGADO */}
           {pdfRegistrosExtraidos.length > 0 && (
             <div className="space-y-2 pt-1">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
                 Arquivos Lidos Individualmente ({pdfRegistrosExtraidos.length})
               </span>
-              <div className="space-y-1.5 max-h-[220px] overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1">
                 {pdfRegistrosExtraidos.map((rec) => (
                   <div
                     key={rec.fileId}
-                    className="flex items-center justify-between p-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-xs gap-3 hover:bg-slate-800 transition"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between p-3 rounded-2xl bg-slate-800/80 border border-slate-700 text-xs gap-3 hover:bg-slate-800 transition"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span className="text-base shrink-0">📄</span>
                       <div className="min-w-0">
-                        <strong className="text-slate-200 block truncate text-xs" title={rec.name}>
-                          {rec.name}
-                        </strong>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <strong className="text-slate-200 block truncate text-xs max-w-[200px] sm:max-w-xs" title={rec.name}>
+                            {rec.name}
+                          </strong>
+                          {rec.scanned ? (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-950/80 text-amber-300 border border-amber-800 flex items-center gap-1">
+                              <AlertCircle size={10} /> Digitalizado (Imagem)
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950/80 text-emerald-300 border border-emerald-800 flex items-center gap-1">
+                              <CheckCircle2 size={10} /> Texto Selecionável
+                            </span>
+                          )}
+                        </div>
                         <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400 mt-0.5">
                           {rec.contract && <span>Contrato: <strong className="text-slate-300">{rec.contract}</strong></span>}
                           {rec.container && <span>Contêiner: <strong className="text-teal-400">{rec.container}</strong></span>}
@@ -1344,13 +1371,24 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2.5 shrink-0">
-                      <span className="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-pink-300 font-mono text-[11px] font-bold">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0 self-end sm:self-center">
+                      <span className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-pink-300 font-mono text-[11px] font-bold">
                         {rec.quantity ? `${rec.quantity} sc` : '-'}
                       </span>
-                      <span className="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-emerald-400 font-mono text-[11px] font-bold">
+                      <span className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-emerald-400 font-mono text-[11px] font-bold">
                         {rec.netWeight ? `${rec.netWeight.toLocaleString('pt-BR')} kg` : '-'}
                       </span>
+                      {rec.previewUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setModalVisualizadorPdf({ url: rec.previewUrl!, nome: rec.name, scanned: rec.scanned })}
+                          className="px-2.5 py-1 rounded-lg bg-pink-950/70 hover:bg-pink-900 text-pink-300 border border-pink-800 text-[11px] font-bold flex items-center gap-1 transition cursor-pointer"
+                          title="Visualizar documento PDF na tela"
+                        >
+                          <Eye size={12} />
+                          <span>Visualizar</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => removerPdfExtraido(rec.fileId)}
@@ -1958,8 +1996,8 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
             </div>
           </div>
 
-          {/* Tabela Oficial de Verificação */}
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
+          {/* Tabela Oficial de Verificação (Telas Médias e Desktop) */}
+          <div className="hidden md:block overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-100/80 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800">
@@ -2044,6 +2082,72 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
             </table>
           </div>
 
+          {/* Versão Otimizada para Celular (Visível em Telas Pequenas) */}
+          <div className="md:hidden space-y-4">
+            {(['Limpeza', 'Estrutura', 'Considerações finais'] as const).map(grupoNome => {
+              const itensDoGrupo = PERGUNTAS_CONTAINER_OFICIAIS.filter(p => p.grupo === grupoNome);
+              const grupoEn = itensDoGrupo[0]?.grupoEn || '';
+
+              return (
+                <div key={`mobile-grupo-${grupoNome}`} className="space-y-2.5">
+                  <div className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-black text-xs uppercase tracking-wider">
+                    {grupoNome} <span className="font-normal text-slate-400">({grupoEn})</span>
+                  </div>
+
+                  {itensDoGrupo.map(p => {
+                    const resposta = respostasContainer[p.id];
+                    const isSim = resposta === 'SIM';
+                    const isNao = resposta === 'NÃO';
+
+                    return (
+                      <div
+                        key={`mobile-check-${p.id}`}
+                        className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30 space-y-3 shadow-xs"
+                      >
+                        <div>
+                          <strong className="block text-slate-900 dark:text-white text-xs font-bold leading-relaxed">
+                            {p.textoPt}
+                          </strong>
+                          <small className="block text-slate-400 italic text-[11px] mt-0.5">
+                            ({p.textoEn})
+                          </small>
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleRespostaContainer(p.id, 'SIM')}
+                            className={`flex-1 min-h-[44px] py-2.5 px-3 rounded-xl font-black text-xs transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                              isSim
+                                ? 'bg-slate-800 dark:bg-slate-700 text-white ring-2 ring-pink-500 shadow-xs'
+                                : 'border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 bg-white dark:bg-slate-900'
+                            }`}
+                          >
+                            {isSim && <Check size={14} className="text-pink-400" />}
+                            <span>SIM</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleToggleRespostaContainer(p.id, 'NÃO')}
+                            className={`flex-1 min-h-[44px] py-2.5 px-3 rounded-xl font-black text-xs transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                              isNao
+                                ? 'bg-slate-800 dark:bg-slate-700 text-white ring-2 ring-pink-500 shadow-xs'
+                                : 'border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 bg-white dark:bg-slate-900'
+                            }`}
+                          >
+                            {isNao && <Check size={14} className="text-pink-400" />}
+                            <span>NÃO</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+
           {/* Observações / Comments */}
           <div className="space-y-1">
             <label className="block text-xs font-bold text-slate-600 dark:text-slate-300">
@@ -2107,11 +2211,11 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
         </div>
 
         {/* BOTÕES DE AÇÃO: EXPORTAR PDF / ENVIAR OUTLOOK / SALVAR */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-3 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-300 font-medium">
               <span className={`w-2 h-2 rounded-full ${assinaturaAtiva ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`}></span>
-              Assinatura: <strong className="text-slate-900 dark:text-white">{assinaturaAtiva?.fullName || 'Nenhuma vinculada'}</strong>
+              Assinatura: <strong className="text-slate-900 dark:text-white truncate max-w-[150px] sm:max-w-none">{assinaturaAtiva?.fullName || 'Nenhuma vinculada'}</strong>
             </div>
             {assinaturaAtiva && (
               <button
@@ -2126,68 +2230,68 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-center gap-2 w-full lg:w-auto">
             <button
               type="button"
               onClick={() => handleExportarPdfOficial()}
               disabled={gerandoPdf}
-              className="inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-bold hover:bg-rose-100 transition cursor-pointer disabled:opacity-50"
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-bold hover:bg-rose-100 transition cursor-pointer disabled:opacity-50"
               title="Gerar e baixar o PDF oficial com papel timbrado da Capricornio Coffees e todas as páginas de fotos"
             >
               <Download size={15} />
-              {gerandoPdf ? 'Gerando PDF...' : 'Gerar PDF Oficial'}
+              <span>{gerandoPdf ? 'Gerando PDF...' : 'Gerar PDF Oficial'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => handleVisualizarOuImprimirPdfOficial()}
               disabled={gerandoPdf}
-              className="inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer disabled:opacity-50"
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer disabled:opacity-50"
               title="Visualizar e imprimir o PDF oficial timbrado no navegador"
             >
               <Printer size={15} />
-              Visualizar / Imprimir
+              <span>Visualizar / Imprimir</span>
             </button>
 
             <button
               type="button"
               onClick={() => handleAbrirModalOutlook()}
               disabled={gerandoPdf}
-              className="inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50"
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50"
               title="Abre o Outlook com assunto e corpo prontos, baixa o PDF e copia a assinatura digital"
             >
               <Mail size={15} />
-              Enviar p/ Outlook
+              <span>Enviar p/ Outlook</span>
             </button>
 
             <button
               type="button"
               onClick={() => handleSalvarComStatus('rascunho')}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#342436] hover:bg-[#453047] text-pink-200 border border-pink-900/40 text-xs font-bold shadow-xs transition cursor-pointer active:scale-95"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-[#342436] hover:bg-[#453047] text-pink-200 border border-pink-900/40 text-xs font-bold shadow-xs transition cursor-pointer active:scale-95"
               title="Salvar alterações como Rascunho na aba Rascunhos"
             >
               <FileText size={15} className="text-pink-400" />
-              Salvar Rascunho
+              <span>Salvar Rascunho</span>
             </button>
 
             <button
               type="button"
               onClick={() => handleSalvarComStatus('finalizado')}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-md transition cursor-pointer active:scale-95"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-md transition cursor-pointer active:scale-95 sm:col-span-2 lg:col-span-1"
               title="Finalizar este embarque e mover para a aba Finalizados"
             >
               <CheckCircle2 size={16} />
-              Finalizar Embarque
+              <span>Finalizar Embarque</span>
             </button>
 
             <button
               type="button"
               onClick={() => setModalSalvosAberto(true)}
-              className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-purple-950/40 hover:bg-purple-900/50 text-purple-200 border border-purple-800/40 text-xs font-bold shadow-xs transition cursor-pointer active:scale-95"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-purple-950/40 hover:bg-purple-900/50 text-purple-200 border border-purple-800/40 text-xs font-bold shadow-xs transition cursor-pointer active:scale-95 sm:col-span-2 lg:col-span-1"
               title="Ver e gerenciar rascunhos e finalizados salvos"
             >
               <FolderArchive size={15} className="text-purple-400" />
-              Ver Salvos ({documentos.length})
+              <span>Ver Salvos ({documentos.length})</span>
             </button>
           </div>
         </div>
@@ -2851,18 +2955,18 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-2.5 shrink-0 self-end md:self-center">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0 self-stretch sm:self-end md:self-center justify-end">
                         <button
                           type="button"
                           onClick={() => {
                             handleAbrirDocumento(doc);
                             setModalSalvosAberto(false);
                           }}
-                          className="px-5 py-2 rounded-xl bg-[#2e1d32] hover:bg-[#3d2743] text-pink-100 font-bold text-xs transition cursor-pointer active:scale-95 border border-pink-900/30 flex items-center gap-1.5 shadow-xs"
+                          className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-[#2e1d32] hover:bg-[#3d2743] text-pink-100 font-bold text-xs transition cursor-pointer active:scale-95 border border-pink-900/30 flex items-center justify-center gap-1.5 shadow-xs"
                           title="Abrir este documento no formulário"
                         >
                           <FolderOpen size={14} className="text-pink-300" />
-                          <span>Open / Abrir</span>
+                          <span>Abrir</span>
                         </button>
 
                         <button
@@ -2875,7 +2979,7 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
                               }
                             }
                           }}
-                          className="px-5 py-2 rounded-xl bg-[#ffebee] hover:bg-[#ffcdd2] text-[#c62828] font-bold text-xs transition cursor-pointer active:scale-95 flex items-center gap-1.5 shadow-xs"
+                          className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-[#ffebee] hover:bg-[#ffcdd2] text-[#c62828] font-bold text-xs transition cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 shadow-xs"
                           title="Excluir este documento"
                         >
                           <Trash2 size={14} />
@@ -2932,6 +3036,64 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
               >
                 Fechar
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL VISUALIZADOR DE PDF IMPORTADO (DESKTOP E MOBILE) */}
+      {modalVisualizadorPdf && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-xs">
+          <div className="bg-slate-900 text-white rounded-3xl max-w-4xl w-full max-h-[95vh] flex flex-col border border-slate-700 shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between p-4 border-b border-slate-800 bg-slate-950/70">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <FileText size={18} className="text-pink-400 shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-white truncate" title={modalVisualizadorPdf.nome}>
+                    {modalVisualizadorPdf.nome}
+                  </h3>
+                  <span className="text-[10px] text-slate-400">
+                    {modalVisualizadorPdf.scanned ? 'Documento Digitalizado (Imagem Escaneada)' : 'Documento Eletrônico (Texto Selecionável)'}
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <a
+                  href={modalVisualizadorPdf.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1 transition"
+                  title="Abrir em nova aba do navegador"
+                >
+                  <ExternalLink size={13} />
+                  <span className="hidden sm:inline">Nova Aba</span>
+                </a>
+                <a
+                  href={modalVisualizadorPdf.url}
+                  download={modalVisualizadorPdf.nome}
+                  className="px-2.5 py-1.5 rounded-xl bg-pink-900/60 hover:bg-pink-800 text-pink-200 text-xs font-bold flex items-center gap-1 transition"
+                  title="Baixar arquivo PDF"
+                >
+                  <Download size={13} />
+                  <span className="hidden sm:inline">Baixar</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setModalVisualizadorPdf(null)}
+                  className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+                  title="Fechar"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 p-2 sm:p-4 bg-slate-950/80 min-h-[350px] sm:min-h-[500px] flex flex-col items-center justify-center">
+              <iframe
+                src={modalVisualizadorPdf.url}
+                title={modalVisualizadorPdf.nome}
+                className="w-full h-[55vh] sm:h-[70vh] rounded-2xl border border-slate-800 bg-white"
+              />
             </div>
           </div>
         </div>

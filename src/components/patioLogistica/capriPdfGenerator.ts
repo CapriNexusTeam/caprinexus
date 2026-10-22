@@ -974,14 +974,42 @@ export function downloadPdfBlob(bytes: Uint8Array, filename: string): void {
 }
 
 /**
- * Abre o PDF em uma nova aba do navegador para visualização ou impressão direta
+ * Abre o PDF em uma nova aba do navegador para visualização ou impressão direta, com suporte pleno a celulares
  */
-export function visualizarOuImprimirPdf(bytes: Uint8Array, _titulo?: string): void {
+export function visualizarOuImprimirPdf(bytes: Uint8Array, titulo?: string): void {
   const blob = new Blob([bytes], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
+  const nomeArquivo = `${titulo || 'Documento-Embarque'}.pdf`;
+
+  const isMobile = typeof window !== 'undefined' && (
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    ('ontouchstart' in window && window.innerWidth < 800)
+  );
+
+  // Tentativa 1: Abrir via âncora segura (melhor compatibilidade com mobile)
+  try {
+    const a = document.createElement('a');
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    return;
+  } catch (_) {}
+
+  // Tentativa 2: window.open direto
   const newWin = window.open(url, '_blank');
-  if (!newWin) {
-    // Caso popups estejam bloqueados, cria um iframe invisível para imprimir
+  if (newWin) return;
+
+  // Tentativa 3: Se em celular ou se popups estiverem bloqueados, baixa o arquivo para o usuário não ficar sem o PDF
+  if (isMobile) {
+    downloadPdfBlob(bytes, nomeArquivo);
+    return;
+  }
+
+  // Fallback desktop com iframe
+  try {
     const iframe = document.createElement('iframe');
     iframe.style.position = 'fixed';
     iframe.style.right = '0';
@@ -992,7 +1020,11 @@ export function visualizarOuImprimirPdf(bytes: Uint8Array, _titulo?: string): vo
     iframe.src = url;
     document.body.appendChild(iframe);
     setTimeout(() => {
-      iframe.contentWindow?.print();
+      try {
+        iframe.contentWindow?.print();
+      } catch (_) {}
     }, 1000);
+  } catch (_) {
+    downloadPdfBlob(bytes, nomeArquivo);
   }
 }
