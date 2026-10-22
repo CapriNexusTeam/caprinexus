@@ -1,43 +1,277 @@
 # Diretrizes e Regras de Desenvolvimento do Sistema CAPRI_NEXUS
 
-Este documento estabelece as **regras obrigatórias e inegociáveis** para qualquer alteração, manutenção ou criação de funcionalidades no código do sistema CAPRI_NEXUS.
+Este documento estabelece as regras obrigatórias para análise, alteração, manutenção, correção, criação de funcionalidades, versionamento e deploy do sistema CAPRI_NEXUS.
+
+As diretrizes devem ser respeitadas por qualquer desenvolvedor, agente de inteligência artificial, IDE assistida ou automação que trabalhe no projeto.
+
+O identificador técnico do projeto pode permanecer como `CAPRI_NEXUS`. Nos elementos visíveis ao usuário, utilizar a marca oficial `Caprinexus`.
 
 ---
 
-## 1. Escopo Cirúrgico e Prevenção de Quebras (Non-Regression)
-- **Modificações Estritamente Localizadas:** Ao receber uma solicitação para alterar uma aba, tela, componente ou regra de negócio, **modifique única e exclusivamente o arquivo alvo em questão**.
-- **Proibição de Efeitos Colaterais Globais:** É estritamente proibido alterar arquivos globais do sistema (`App.tsx`, `Layout.tsx`, `Header.tsx`, `Sidebar.tsx`, `src/types/index.ts`, `rbac.ts`) a menos que o usuário solicite explicitamente uma alteração global.
-- **Proibição de Reescrita Destrutiva:** Nunca substitua ou reescreva arquivos completos quando apenas linhas específicas precisarem de ajuste. Utilize sempre substituições pontuais (*diffs* cirúrgicos).
+## 1. Entendimento da solicitação
+
+Antes de alterar qualquer arquivo, o responsável deverá:
+
+1. Ler integralmente a solicitação.
+2. Identificar o objetivo principal.
+3. Identificar o módulo, tela, componente ou regra afetada.
+4. Localizar os arquivos envolvidos.
+5. Verificar dependências e possíveis impactos.
+6. Confirmar se existem dúvidas que alterem o resultado.
+7. Definir critérios objetivos de aceite.
+8. Definir os testes necessários.
+
+Não iniciar uma alteração enquanto o objetivo estiver ambíguo.
+
+Não inventar regras de negócio, campos, permissões, fluxos ou comportamentos não informados.
+
+Dúvidas pequenas que não mudem o funcionamento podem ser resolvidas mantendo o padrão já existente. Dúvidas que possam alterar dados, permissões, cálculos ou fluxos deverão ser apresentadas ao usuário.
 
 ---
 
-## 2. Padrão Arquitetural de Layout e Proporções
-- Todas as novas páginas, visualizações de módulos e containers principais **DEVEM OBRIGATORIAMENTE** utilizar o componente padrão `<ModuleContainer>` ou a seguinte estrutura de layout responsiva homologada:
+## 2. Planejamento obrigatório para mudanças estruturais
+
+Antes de modificar o código, apresentar um plano e aguardar aprovação quando a solicitação envolver:
+
+- Firebase ou Firestore;
+- LocalStorage ou outra persistência;
+- estrutura de banco de dados;
+- migração ou exclusão de dados;
+- autenticação;
+- permissões e RBAC;
+- novas rotas;
+- integrações entre módulos;
+- arquivos globais;
+- instalação ou atualização de dependências;
+- refatoração de mais de um módulo;
+- mudança no processo de deploy;
+- contratos de API;
+- tipos compartilhados;
+- alterações em PWA ou Service Worker;
+- funções de reset ou restauração;
+- alterações que possam afetar usuários ativos.
+
+O plano deverá informar:
+
+1. objetivo;
+2. arquivos previstos;
+3. funcionamento esperado;
+4. impacto nos dados existentes;
+5. impacto nas permissões;
+6. riscos;
+7. estratégia de reversão;
+8. critérios de aceite;
+9. testes obrigatórios.
+
+A aprovação autoriza somente o escopo apresentado.
+
+---
+
+## 3. Sincronização entre desenvolvedores
+
+Antes de iniciar qualquer alteração, verificar:
+
+```bash
+git status
+git branch --show-current
+git fetch origin
+```
+
+Se a árvore de trabalho estiver limpa, sincronizar:
+
+```bash
+git pull --rebase origin main
+```
+
+Se existirem alterações locais não commitadas, conflitos ou arquivos modificados por outro desenvolvedor:
+
+1. não apagar;
+2. não sobrescrever;
+3. não descartar;
+4. identificar a origem das alterações;
+5. interromper a sincronização quando houver risco;
+6. informar o usuário.
+
+É proibido utilizar:
+
+```bash
+git push --force
+git push -f
+git reset --hard
+```
+
+Também é proibido:
+
+- apagar commits;
+- reescrever o histórico;
+- excluir branches;
+- descartar alterações de outro desenvolvedor;
+- resolver conflitos sem compreender os dois lados;
+- realizar push contendo arquivos que não pertencem à tarefa.
+
+---
+
+## 4. Escopo cirúrgico e prevenção de regressões
+
+Toda implementação deverá utilizar o menor conjunto de arquivos e linhas tecnicamente necessário.
+
+Podem ser modificados:
+
+- o arquivo-alvo;
+- componentes diretamente dependentes;
+- tipos necessários;
+- serviços relacionados;
+- testes diretamente relacionados;
+- configurações indispensáveis.
+
+Alterações em arquivos adicionais deverão possuir justificativa técnica.
+
+É proibido:
+
+- alterar funcionalidades que não fazem parte da solicitação;
+- aproveitar a tarefa para realizar mudanças não pedidas;
+- remover recursos para simplificar a implementação;
+- alterar textos, cores ou layouts não solicitados;
+- substituir componentes existentes sem necessidade;
+- desativar validações;
+- modificar permissões;
+- apagar dados;
+- introduzir dados fictícios;
+- alterar comportamentos globais sem aprovação.
+
+---
+
+## 5. Arquivos globais protegidos
+
+Os seguintes arquivos e grupos são considerados globais e protegidos:
+
+```text
+App.tsx
+Layout.tsx
+Header.tsx
+Sidebar.tsx
+src/types/index.ts
+rbac.ts
+arquivos centrais de rotas
+arquivos globais de tema
+arquivos globais de autenticação
+configurações centrais do Firebase
+Service Worker
+manifesto da PWA
+```
+
+Esses arquivos somente poderão ser alterados quando:
+
+- o usuário solicitar expressamente uma alteração global; ou
+- uma mudança estrutural aprovada depender tecnicamente disso.
+
+Antes de modificar um arquivo global, informar:
+
+1. motivo;
+2. arquivos afetados;
+3. riscos;
+4. comportamento esperado;
+5. testes necessários.
+
+---
+
+## 6. Proibição de reescrita destrutiva
+
+Nunca substituir ou reescrever um arquivo completo quando uma alteração pontual for suficiente.
+
+Utilizar diffs pequenos, localizados e rastreáveis.
+
+Uma reescrita integral somente será permitida quando:
+
+- houver necessidade técnica comprovada;
+- o usuário autorizar;
+- todas as funcionalidades anteriores forem preservadas;
+- houver estratégia de reversão;
+- os testes necessários forem executados.
+
+Não utilizar uma reescrita completa como atalho para evitar compreender o código existente.
+
+---
+
+## 7. Preservação das funcionalidades existentes
+
+Toda funcionalidade fora do escopo deverá permanecer inalterada.
+
+Antes de concluir, verificar se a alteração afetou:
+
+- navegação;
+- autenticação;
+- permissões;
+- tema claro;
+- tema escuro;
+- mobile;
+- desktop;
+- persistência;
+- notificações;
+- filtros;
+- ordenações;
+- cálculos;
+- relatórios;
+- integrações;
+- dados existentes.
+
+Correções não podem criar regressões em outros módulos.
+
+---
+
+## 8. Padrão arquitetural de layout
+
+Todas as novas páginas e visualizações principais deverão utilizar:
+
+```tsx
+<ModuleContainer>
+  {/* Conteúdo do módulo */}
+</ModuleContainer>
+```
+
+Quando o componente não for aplicável, utilizar:
 
 ```tsx
 <div className="p-3 sm:p-5 lg:p-7 space-y-6 max-w-[1600px] mx-auto min-h-screen text-slate-800 dark:text-slate-200">
-  {/* Conteúdo do Módulo */}
+  {/* Conteúdo do módulo */}
 </div>
 ```
 
-- **Nunca utilize `max-w-7xl` ou restrições arbitrárias menores** para os wrappers de módulos principais. A proporção oficial do sistema é sempre `max-w-[1600px]`.
+É proibido utilizar `max-w-7xl` ou limitações arbitrárias menores nos wrappers principais.
+
+A largura homologada para os módulos é:
+
+```text
+max-w-[1600px]
+```
+
+Modais, formulários e componentes internos podem utilizar larguras menores quando necessário para legibilidade.
+
+Antes de criar um componente, verificar se já existe uma solução homologada reutilizável.
 
 ---
 
-## 3. Padrão Visual e Backgrounds Homologados
-- Todos os módulos operacionais e de gestão possuem suas imagens temáticas exclusivas homologadas com background em tela inteira fixo a **35% de opacidade** (`opacity-[0.35]`):
+## 9. Backgrounds e banners homologados
+
+Módulos que já possuam identidade visual deverão manter suas imagens temáticas, banners, cores e overlays.
+
+Estrutura homologada:
 
 ```tsx
 <div className="relative min-h-screen">
-  {/* Background Exclusivo do Módulo (35% Opacidade) */}
-  <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
-    <img 
-      src="/<nome_da_imagem>_bg.jpg?v=1" 
-      alt="Identificação Visual do Módulo" 
+  <div
+    className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden"
+    aria-hidden="true"
+  >
+    <img
+      src="/<nome_da_imagem>_bg.jpg?v=1"
+      alt=""
       className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]"
     />
-    <div className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/65"></div>
-    <div className="absolute inset-0 bg-radial from-<theme-color>-500/5 via-transparent to-slate-950/70"></div>
+
+    <div className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/65" />
+
+    <div className="absolute inset-0 bg-radial from-<theme-color>-500/5 via-transparent to-slate-950/70" />
   </div>
 
   <ModuleContainer className="relative z-10">
@@ -47,40 +281,756 @@ Este documento estabelece as **regras obrigatórias e inegociáveis** para qualq
       themeColor="..."
       backgroundImage="/<nome_da_imagem>_bg.jpg?v=1"
     />
+
     {/* Conteúdo */}
   </ModuleContainer>
 </div>
 ```
 
-- **Proibição:** Não remova nem desconfigure as imagens de fundo ou os banners temáticos já aplicados aos módulos sem solicitação expressa do usuário.
+É proibido, sem solicitação expressa:
+
+- remover backgrounds;
+- trocar imagens homologadas;
+- alterar a opacidade de 35%;
+- remover banners;
+- mudar cores temáticas;
+- modificar overlays;
+- descaracterizar visualmente o módulo.
+
+Imagens exclusivamente decorativas deverão utilizar `alt=""` e `aria-hidden="true"`.
 
 ---
 
-## 4. Validação Obrigatória de Compilação (Zero Erros)
-- Toda e qualquer edição de código TypeScript/React deve ser validada estaticamente para garantir **0 erros de tipo ou compilação** (`npx tsc --noEmit`).
-- Caso algum ajuste introduza avisos ou erros de compilação, o problema deve ser corrigido imediatamente antes de dar a tarefa por finalizada.
+## 10. Ícones semânticos e proibição de aparência gerada por IA
+
+Todo ícone deverá representar diretamente a função, ação, módulo, aba, card ou informação à qual está associado.
+
+É proibido utilizar:
+
+- ícones abstratos sem significado operacional;
+- símbolos aleatórios combinados;
+- ícones decorativos com brilho, estrelas ou efeitos mágicos;
+- imagens genéricas com aparência de conteúdo gerado por inteligência artificial;
+- ilustrações decorativas no lugar de ícones funcionais;
+- emojis como ícones da interface;
+- imagens rasterizadas para representar botões, abas ou cards;
+- ícones que não tenham relação com a funcionalidade;
+- estilos excessivamente tridimensionais, neon ou fantasiosos;
+- bibliotecas diferentes sem necessidade;
+- ícones diferentes para a mesma função.
+
+Cards e abas deverão utilizar o ícone que represente seu conteúdo.
+
+Exemplos de associação:
+
+- Almoxarifado: caixa, pacote ou estoque;
+- Ordem de Serviço: prancheta, ferramenta ou documento técnico;
+- Manutenção: chave de boca ou engrenagem;
+- Registro Patrimonial: etiqueta, QR Code ou equipamento;
+- Recebimento: caminhão entrando ou recebimento de carga;
+- Expedição: caminhão saindo ou envio;
+- Rebenefício: equipamento, engrenagem ou fluxo operacional;
+- Qualidade: escudo de verificação ou checklist;
+- Usuários: grupo de pessoas;
+- Permissões: escudo, chave ou cadeado;
+- Calendário: calendário;
+- Notificações: sino;
+- Relatórios: gráfico ou documento;
+- Configurações: engrenagem;
+- Editar: lápis;
+- Excluir: lixeira;
+- Adicionar: sinal de adição;
+- Pesquisar: lupa.
+
+Regras obrigatórias:
+
+1. Utilizar prioritariamente a biblioteca já adotada pelo sistema.
+2. Não criar SVG ou imagem quando já existir um ícone apropriado.
+3. Não misturar estilos preenchidos, contornados e ilustrativos.
+4. Manter tamanho, espessura, cor e alinhamento consistentes.
+5. Utilizar o mesmo ícone para a mesma função.
+6. Permitir a aplicação da cor temática do módulo sem efeitos exagerados.
+7. Utilizar `aria-label` em botões compostos somente por ícones.
+8. Quando não existir um ícone exato, utilizar o símbolo funcional mais próximo.
+9. Em caso de dúvida, priorizar significado e clareza, não decoração.
+10. Logotipos e imagens institucionais homologadas são exceções.
+
+Uma alteração visual não será aprovada se apresentar ícones genéricos, aleatórios ou com aparência evidente de conteúdo criado por IA.
 
 ---
 
-## 5. Planejamento Prévio para Mudanças Estruturais
-- Caso uma solicitação envolva persistência de dados (Firebase Firestore/LocalStorage), criação de novas rotas no roteador ou refatorações que toquem mais de um módulo, o assistente deve obrigatoriamente apresentar um plano prévio de execução e aguardar a aprovação do usuário antes de realizar alterações no código-fonte.
+## 11. Consistência visual
+
+Obrigatoriamente:
+
+- reutilizar componentes existentes;
+- utilizar os tokens e cores homologados;
+- manter espaçamentos consistentes;
+- preservar tipografia;
+- manter bordas e sombras coerentes;
+- utilizar a biblioteca de ícones existente;
+- manter estados de hover, foco, carregamento e desabilitado;
+- evitar estilos inline quando houver padrão existente;
+- evitar duplicação de classes;
+- manter o mesmo padrão visual entre telas relacionadas.
+
+É proibido criar um novo estilo isolado que pareça pertencer a outro sistema.
+
+A interface deverá parecer planejada e consistente, sem excesso de efeitos, gradientes, brilhos, ilustrações ou elementos meramente decorativos.
 
 ---
 
-## 6. Deploy ao Final de Toda Atualização (Regra Oficial)
-- **Deploy Obrigatório ao Final de Toda Atualização:** A cada atualização concluída e validada (zero erros com `npx tsc --noEmit`), execute a compilação de produção (`npm run build`), comite as alterações com mensagem semântica e realize o `git push origin main` para acionar o deploy em produção.
-- **Link Local em Cada Entrega:** Forneça sempre o link do servidor local ativo (`http://localhost:3000`) para conferência imediata, além da confirmação do deploy realizado.
+## 12. Responsividade obrigatória
+
+Toda alteração visual deverá considerar:
+
+- celular;
+- tablet;
+- desktop;
+- telas grandes;
+- tema claro;
+- tema escuro;
+- textos extensos;
+- listas vazias;
+- grande quantidade de registros;
+- campos com valores longos;
+- carregamento;
+- erro.
+
+É proibido corrigir o desktop prejudicando o mobile ou corrigir o mobile prejudicando o desktop.
+
+A interface não poderá apresentar:
+
+- rolagem horizontal desnecessária;
+- sobreposição;
+- textos importantes cortados;
+- botões inacessíveis;
+- elementos fora da tela;
+- filtros inutilizáveis;
+- tabelas impossíveis de consultar;
+- modais maiores que a tela.
 
 ---
 
-## 7. Proibição de Abertura Automática do Navegador
-- **Não Abrir o Navegador Automaticamente:** É estritamente proibido abrir o navegador ou iniciar ferramentas automatizadas de inspeção web (`browser_subagent`) para validar alterações sem que o usuário peça explicitamente.
-- **Validação Ágil e Sem Demora:** As validações do assistente devem ser feitas exclusivamente via compilação estática (`npx tsc --noEmit`) e comandos de terminal rápidos, entregando diretamente o link local (`http://localhost:3000`) para que o usuário teste no próprio navegador.
+## 13. Acessibilidade
+
+Toda nova interface deverá possuir, quando aplicável:
+
+- labels associados aos campos;
+- `aria-label` em botões com ícones;
+- foco visível;
+- navegação por teclado;
+- ordem lógica de navegação;
+- contraste suficiente;
+- mensagens de erro compreensíveis;
+- botões com `type` definido;
+- confirmação para ações destrutivas;
+- indicação textual além da cor.
+
+Não utilizar apenas cor para representar sucesso, erro, prioridade ou situação.
 
 ---
 
-## 8. Padronização Textual e Terminologia Oficial
-- **Proibição Absoluta do Caractere `&`:** É expressamente proibido o uso do caractere comercial `&` em títulos, banners, menus laterais, abas, botões e qualquer elemento de interface do sistema. Deve-se empregar invariavelmente a conjunção gramatical `e` por extenso (ex: *"Fila de Maquinação e Operações"*, *"Maquinação e Rebenefício"*).
-- **Terminologia Oficial de Processamento:** É estritamente vedado o uso da palavra *"beneficiamento"*. O termo técnico, operacional e homologado em todo o ecossistema CAPRI_NEXUS é exclusivamente **Rebenefício** (ex: *"Fila de Rebenefício"*, *"Maquinação e Rebenefício"*, *"operacionais de rebenefício"*).
+## 14. Terminologia oficial
 
+### 14.1 Caractere comercial
 
+É proibido utilizar `&` em textos visíveis, incluindo:
+
+- títulos;
+- banners;
+- menus;
+- abas;
+- botões;
+- descrições;
+- mensagens;
+- relatórios;
+- cabeçalhos.
+
+Utilizar sempre `e`.
+
+Exemplos corretos:
+
+```text
+Fila de Maquinação e Operações
+Maquinação e Rebenefício
+Termonebulização e Desinfecção
+```
+
+Essa proibição não se aplica a operadores de código, como `&&`, URLs ou conteúdos técnicos obrigatórios.
+
+### 14.2 Terminologia de processamento
+
+É proibido utilizar a palavra “beneficiamento” nos textos visíveis e na terminologia operacional.
+
+O termo oficial é:
+
+```text
+Rebenefício
+```
+
+Exemplos:
+
+```text
+Fila de Rebenefício
+Maquinação e Rebenefício
+Operações de Rebenefício
+```
+
+Identificadores técnicos antigos não deverão ser renomeados automaticamente quando isso puder quebrar rotas, integrações, banco de dados ou históricos.
+
+### 14.3 Nome do sistema
+
+Utilizar `Caprinexus` nos elementos visíveis.
+
+Não utilizar novamente nomes antigos como `Talos`, salvo em registros históricos ou migrações técnicas que dependam deles.
+
+---
+
+## 15. Formulários e experiência do usuário
+
+Todo formulário deverá:
+
+- indicar campos obrigatórios;
+- validar antes de salvar;
+- impedir envio duplicado;
+- preservar dados digitados quando ocorrer erro recuperável;
+- apresentar carregamento;
+- informar sucesso somente após confirmação real;
+- apresentar mensagens compreensíveis;
+- manter botões desabilitados durante o processamento;
+- posicionar o foco no primeiro erro relevante;
+- confirmar ações irreversíveis.
+
+É proibido apresentar sucesso antes da confirmação do banco de dados ou serviço responsável.
+
+---
+
+## 16. Persistência e integridade dos dados
+
+É proibido apagar, redefinir, substituir ou migrar dados existentes sem autorização expressa.
+
+Toda alteração de persistência deverá:
+
+1. preservar dados existentes;
+2. tratar registros antigos;
+3. definir valores padrão seguros;
+4. evitar perda silenciosa;
+5. tratar falhas de leitura e gravação;
+6. impedir duplicidades;
+7. validar os dados;
+8. informar erros;
+9. possuir estratégia de reversão quando aplicável.
+
+Alterações em Firestore deverão considerar:
+
+- regras de segurança;
+- índices;
+- consultas;
+- custos;
+- permissões;
+- compatibilidade com documentos existentes;
+- quantidade de leituras;
+- listeners ativos;
+- paginação;
+- migração de registros antigos.
+
+É proibido incluir dados fictícios, mocks ou bases de demonstração na produção sem autorização.
+
+---
+
+## 17. Exclusões, resets e ações destrutivas
+
+Nenhuma função de exclusão em massa, restauração, limpeza, reset ou sobrescrita poderá ser criada ou executada sem confirmação expressa.
+
+Ações destrutivas deverão:
+
+- identificar claramente o que será removido;
+- solicitar confirmação;
+- impedir execução acidental;
+- informar se existe recuperação;
+- registrar o resultado;
+- apresentar erro quando a operação falhar.
+
+Quando possível, utilizar exclusão lógica ou mecanismo recuperável.
+
+É proibido esconder reset de dados em botões genéricos ou menus pouco claros.
+
+---
+
+## 18. Autenticação, permissões e RBAC
+
+Permissões deverão seguir o princípio de menor privilégio.
+
+É proibido:
+
+- conceder acesso global por conveniência;
+- depender apenas de esconder botões;
+- desativar verificações de autorização;
+- criar usuários administrativos automaticamente;
+- inserir permissões fixas sem necessidade;
+- permitir acesso indevido entre módulos;
+- confiar somente no frontend para proteger dados.
+
+Toda alteração de permissão deverá validar:
+
+- usuário autorizado;
+- usuário sem autorização;
+- acesso direto pela URL;
+- persistência da sessão;
+- comportamento após logout;
+- regras do Firestore ou backend;
+- comportamento no mobile e desktop.
+
+---
+
+## 19. Segurança e informações confidenciais
+
+Nunca expor ou incluir no repositório:
+
+- senhas;
+- tokens;
+- chaves privadas;
+- credenciais;
+- cookies;
+- dados pessoais desnecessários;
+- arquivos `.env`;
+- informações confidenciais de produção.
+
+É proibido:
+
+- desativar segurança para concluir uma tarefa;
+- modificar `.gitignore` para enviar arquivos confidenciais;
+- registrar dados sensíveis em logs;
+- copiar credenciais para prompts;
+- inserir segredos diretamente no código;
+- publicar arquivos de configuração privados.
+
+---
+
+## 20. PWA, cache e atualização entre dispositivos
+
+Alterações em PWA, cache ou Service Worker exigem planejamento prévio.
+
+Toda mudança deverá evitar que celular e desktop apresentem versões diferentes do sistema.
+
+Quando houver nova versão:
+
+- o cache deverá ser invalidado corretamente;
+- os arquivos alterados deverão receber versão atualizada quando necessário;
+- a atualização não deverá depender permanentemente de limpeza manual;
+- dados locais do usuário não poderão ser apagados sem autorização;
+- o usuário deverá receber orientação quando for necessário recarregar;
+- versões antigas não deverão permanecer presas no dispositivo.
+
+É proibido corrigir problemas de cache apagando dados persistentes do usuário sem confirmação.
+
+---
+
+## 21. Datas, horários, números e unidades
+
+Dados visíveis deverão seguir o padrão brasileiro, salvo regra específica.
+
+Utilizar, quando aplicável:
+
+```text
+Data: dd/mm/aaaa
+Horário: HH:mm
+Moeda: R$ 1.234,56
+Decimal: 1.234,56
+Peso: kg
+Quantidade: sacas, bags ou unidades
+```
+
+Não misturar formatos brasileiros e americanos na mesma tela.
+
+Cálculos deverão manter precisão adequada e evitar arredondamentos silenciosos.
+
+Datas armazenadas deverão preservar consistência de fuso horário.
+
+---
+
+## 22. Desempenho
+
+Evitar:
+
+- consultas desnecessárias;
+- leitura integral de coleções grandes;
+- listeners duplicados;
+- renderizações excessivas;
+- loops pesados na interface;
+- carregamento repetido da mesma imagem;
+- requisições sem cancelamento;
+- componentes duplicados;
+- dependências pesadas sem necessidade.
+
+Listas extensas deverão utilizar paginação, filtros ou carregamento progressivo quando necessário.
+
+Listeners deverão ser encerrados corretamente quando o componente for desmontado.
+
+Otimizações não poderão alterar regras de negócio nem remover funcionalidades.
+
+---
+
+## 23. Dependências e gerenciador de pacotes
+
+Utilizar o gerenciador já definido pelo projeto.
+
+Não misturar:
+
+```text
+npm
+pnpm
+yarn
+```
+
+A identificação deverá ser feita pelo arquivo de lock existente.
+
+É proibido instalar, remover ou atualizar dependências sem necessidade e sem aprovação quando houver impacto estrutural.
+
+Quando uma dependência for aprovada:
+
+- utilizar versão compatível;
+- atualizar o lockfile correspondente;
+- justificar a necessidade;
+- verificar vulnerabilidades relevantes;
+- confirmar que o build continua funcionando.
+
+---
+
+## 24. Tratamento de erros e estados da interface
+
+Toda funcionalidade assíncrona deverá prever:
+
+- carregamento;
+- sucesso;
+- ausência de dados;
+- erro;
+- nova tentativa;
+- prevenção de cliques duplicados;
+- desmontagem do componente;
+- perda temporária de conexão, quando aplicável.
+
+É proibido:
+
+- ignorar erros silenciosamente;
+- mostrar sucesso falso;
+- deixar carregamento infinito;
+- exibir mensagens técnicas ao usuário final;
+- esconder falhas de persistência;
+- manter `console.log` de diagnóstico na produção.
+
+---
+
+## 25. Qualidade do código
+
+Toda implementação deverá:
+
+- manter tipagem segura;
+- evitar `any` sem justificativa;
+- evitar duplicação;
+- utilizar nomes claros;
+- manter funções com responsabilidade definida;
+- remover imports não utilizados;
+- remover código morto;
+- preservar o padrão existente;
+- evitar abstrações desnecessárias;
+- documentar apenas comportamentos não óbvios;
+- evitar soluções temporárias apresentadas como definitivas.
+
+Não criar arquivos de backup dentro do projeto, como:
+
+```text
+arquivo-old.tsx
+arquivo-backup.tsx
+arquivo-final.tsx
+arquivo-novo.tsx
+```
+
+O histórico deverá ser preservado pelo Git.
+
+---
+
+## 26. Critérios de aceite
+
+Toda solicitação deverá ser convertida em critérios objetivos antes da implementação.
+
+Uma funcionalidade somente poderá ser considerada concluída quando:
+
+1. o comportamento solicitado estiver implementado;
+2. as regras de negócio estiverem preservadas;
+3. os dados existentes permanecerem compatíveis;
+4. as permissões estiverem corretas;
+5. os erros estiverem tratados;
+6. os textos seguirem a terminologia oficial;
+7. os ícones forem semanticamente corretos;
+8. o layout seguir o padrão;
+9. a responsividade tiver sido considerada;
+10. não existirem alterações fora do escopo;
+11. os testes obrigatórios forem executados;
+12. o build for concluído;
+13. o commit e o push forem realizados;
+14. o deploy for confirmado.
+
+Não declarar como validado aquilo que não foi testado.
+
+---
+
+## 27. Validação técnica obrigatória
+
+Após alterações em TypeScript ou React, executar os scripts existentes no projeto.
+
+Ordem recomendada:
+
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
+
+Quando não existir script de typecheck:
+
+```bash
+npx tsc --noEmit
+```
+
+Se algum script não existir, informar claramente. Não afirmar que ele foi executado.
+
+Resultado mínimo:
+
+- zero erros de TypeScript;
+- zero erros de compilação;
+- zero testes relacionados falhando;
+- zero imports quebrados;
+- zero novos erros de lint;
+- build de produção concluído.
+
+Falhas que já existiam antes deverão ser separadas das falhas introduzidas pela tarefa.
+
+Nenhuma nova falha poderá ser ignorada.
+
+---
+
+## 28. Validação visual e funcional
+
+Compilação estática não comprova funcionamento visual.
+
+Quando o usuário não autorizar abertura automática do navegador:
+
+1. iniciar o servidor local quando necessário;
+2. informar a URL real do terminal;
+3. não presumir a porta;
+4. informar os cenários que o usuário deverá testar;
+5. marcar a validação visual como pendente;
+6. aguardar confirmação quando a aparência for parte essencial da tarefa.
+
+É proibido afirmar que uma tela foi visualmente validada sem que ela tenha sido aberta e conferida.
+
+---
+
+## 29. Proibição de abertura automática do navegador
+
+Não abrir navegador nem utilizar ferramentas automatizadas de inspeção web sem solicitação ou autorização expressa.
+
+As validações automáticas padrão deverão utilizar:
+
+- TypeScript;
+- lint;
+- testes;
+- build;
+- comandos rápidos de terminal.
+
+Essa regra não permite declarar como aprovado aquilo que depende de teste visual.
+
+---
+
+## 30. Servidor local e link de conferência
+
+Quando houver servidor local ativo, fornecer a URL real exibida pelo terminal.
+
+Exemplos:
+
+```text
+http://localhost:3000
+http://localhost:5173
+```
+
+Nunca inventar ou presumir a porta.
+
+`localhost` funciona somente no computador que executa o servidor.
+
+Para acesso por celular ou outro computador, utilizar:
+
+- endereço de rede local configurado com segurança;
+- ambiente de preview;
+- URL de produção.
+
+Não afirmar que um endereço local pode ser aberto remotamente sem configuração específica.
+
+---
+
+## 31. Commit, push e deploy
+
+Depois de concluir e validar a alteração:
+
+1. executar `git status`;
+2. revisar todos os arquivos modificados;
+3. incluir somente os arquivos da tarefa;
+4. sincronizar novamente com a `main`;
+5. resolver conflitos com segurança;
+6. repetir testes afetados após conflitos;
+7. criar commit semântico;
+8. realizar push;
+9. confirmar o deploy;
+10. informar a identificação do commit;
+11. informar a URL disponível.
+
+Antes do push:
+
+```bash
+git fetch origin
+git pull --rebase origin main
+```
+
+Exemplos de commits:
+
+```text
+feat: adiciona controle por almoxarifado
+fix: corrige persistência das notificações
+refactor: reorganiza consulta da fila de rebenefício
+style: ajusta responsividade do painel operacional
+docs: atualiza diretrizes de desenvolvimento
+```
+
+Depois:
+
+```bash
+git push origin main
+```
+
+Se o push for rejeitado:
+
+- não utilizar `force`;
+- buscar as alterações remotas;
+- resolver conflitos;
+- repetir as validações afetadas;
+- realizar um novo push.
+
+Um push concluído não comprova que o deploy terminou.
+
+O deploy somente poderá ser declarado como concluído após confirmação real da plataforma responsável.
+
+---
+
+## 32. Situações em que não deverá ocorrer deploy
+
+Não realizar commit, push ou deploy quando:
+
+- o usuário solicitar somente análise;
+- o usuário solicitar apenas um plano;
+- a implementação estiver incompleta;
+- existirem testes falhando;
+- houver conflito não resolvido;
+- existir dúvida relevante de regra de negócio;
+- a alteração depender de aprovação;
+- houver arquivos confidenciais;
+- existir risco de perda de dados;
+- o usuário determinar que a alteração não deve ser publicada.
+
+---
+
+## 33. Relatório obrigatório de entrega
+
+Ao finalizar, informar:
+
+### Alterações realizadas
+
+- arquivos modificados;
+- comportamento implementado;
+- impactos relevantes.
+
+### Validações executadas
+
+- typecheck;
+- lint;
+- testes;
+- build;
+- validação manual;
+- pendências visuais.
+
+### Versionamento
+
+- branch;
+- mensagem do commit;
+- identificação do commit;
+- resultado do push.
+
+### Deploy
+
+- status real;
+- ambiente;
+- URL disponível.
+
+### Pendências
+
+- testes não executados;
+- limitações;
+- validações que dependem do usuário;
+- riscos restantes.
+
+É proibido omitir falhas ou declarar como concluída uma ação que não foi executada.
+
+---
+
+## 34. Regra contra falsa conclusão
+
+Nunca declarar que:
+
+- um teste passou sem executá-lo;
+- o build foi concluído sem confirmação;
+- o deploy ocorreu somente porque houve push;
+- a interface foi validada sem inspeção;
+- um erro foi corrigido sem reproduzir ou verificar;
+- os dados foram preservados sem analisar a persistência;
+- não existem regressões sem realizar as verificações aplicáveis.
+
+Quando não for possível validar alguma etapa, informar claramente:
+
+```text
+Não validado
+Pendente de confirmação
+Não executado
+Bloqueado por...
+```
+
+---
+
+## 35. Regra final de segurança
+
+Quando houver dúvida entre preservar o funcionamento existente e realizar uma alteração ampla, preservar o funcionamento existente.
+
+Quando uma ação puder causar:
+
+- perda de dados;
+- quebra global;
+- alteração de permissões;
+- exposição de informações;
+- publicação indevida;
+- conflito entre desenvolvedores;
+- regressão em produção;
+
+interromper a execução e solicitar confirmação.
+
+Nenhuma tarefa será considerada concluída apenas porque o código foi escrito.
+
+A conclusão exige:
+
+1. implementação;
+2. validação técnica;
+3. validação funcional aplicável;
+4. preservação dos dados;
+5. versionamento;
+6. push;
+7. confirmação real do deploy;
+8. relatório final.
