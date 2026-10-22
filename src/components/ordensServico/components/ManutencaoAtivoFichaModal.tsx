@@ -89,8 +89,13 @@ export const ManutencaoAtivoFichaModal: React.FC<ManutencaoAtivoFichaModalProps>
     let downtimeTotal = 0;
     let corretivas = 0;
     let preventivas = 0;
+    let ordensValidas = 0;
 
     ordens.forEach(o => {
+      const st = (o.status || '').toUpperCase();
+      if (st === 'CANCELADA' || st === 'CANCELADO') return;
+
+      ordensValidas++;
       custoTotal += (o.custo || 0);
       custoPecas += (o.custoPecas || 0);
       downtimeTotal += (o.tempoParadaHoras || 0);
@@ -99,7 +104,7 @@ export const ManutencaoAtivoFichaModal: React.FC<ManutencaoAtivoFichaModalProps>
     });
 
     const totalHorasBase = 720; // 720 horas de operação mensal de referência
-    const mttr = ordens.length > 0 ? (downtimeTotal / ordens.length).toFixed(1) : '0';
+    const mttr = ordensValidas > 0 ? (downtimeTotal / ordensValidas).toFixed(1) : '0';
     const mtbf = corretivas > 0 
       ? Math.max(0, (totalHorasBase - downtimeTotal) / corretivas).toFixed(1) 
       : (totalHorasBase - downtimeTotal).toFixed(0);
@@ -113,7 +118,8 @@ export const ManutencaoAtivoFichaModal: React.FC<ManutencaoAtivoFichaModalProps>
       downtimeTotal,
       corretivas,
       preventivas,
-      total: ordens.length,
+      total: ordensValidas,
+      totalRegistradas: ordens.length,
       mttr,
       mtbf,
       disponibilidade
@@ -411,9 +417,22 @@ export const ManutencaoAtivoFichaModal: React.FC<ManutencaoAtivoFichaModalProps>
                           </span>
                         </td>
                         <td className="p-3">
-                          <span className="font-semibold text-slate-800 dark:text-slate-200">
-                            {o.status}
-                          </span>
+                          {(() => {
+                            const st = (o.status || '').toUpperCase();
+                            const isCancelada = st === 'CANCELADA' || st === 'CANCELADO';
+                            if (isCancelada) {
+                              return (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                                  Cancelada
+                                </span>
+                              );
+                            }
+                            return (
+                              <span className="font-semibold text-slate-800 dark:text-slate-200">
+                                {o.status}
+                              </span>
+                            );
+                          })()}
                         </td>
                         <td className="p-3 text-slate-700 dark:text-slate-300">
                           {o.tecnicoResponsavel || o.responsavel || '-'}
@@ -422,22 +441,44 @@ export const ManutencaoAtivoFichaModal: React.FC<ManutencaoAtivoFichaModalProps>
                           {o.acoesRealizadas || o.descricaoOcorrencia || '-'}
                         </td>
                         <td className="p-3 max-w-[140px] truncate">
-                          {o.pecasUtilizadas && o.pecasUtilizadas.length > 0 ? (
-                            <span 
-                              className="font-mono text-[10px] text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-1.5 py-0.5 rounded"
-                              title={o.pecasUtilizadas.map(p => `${p.quantidade}x ${p.codigo} (${p.descricao})`).join(', ')}
-                            >
-                              {o.pecasUtilizadas.map(p => `${p.quantidade}x ${p.codigo}`).join(', ')}
-                            </span>
-                          ) : (
-                            <span className="text-slate-400 text-[10px]">-</span>
-                          )}
+                          {(() => {
+                            const isCancelada = (o.status || '').toUpperCase() === 'CANCELADA' || (o.status || '').toUpperCase() === 'CANCELADO';
+                            if (isCancelada) {
+                              return (
+                                <span className="text-[10px] text-slate-400 italic">
+                                  Estornada / Cancelada
+                                </span>
+                              );
+                            }
+                            if (o.pecasUtilizadas && o.pecasUtilizadas.length > 0) {
+                              return (
+                                <span 
+                                  className="font-mono text-[10px] text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-1.5 py-0.5 rounded"
+                                  title={o.pecasUtilizadas.map(p => `${p.quantidade}x ${p.codigo} (${p.descricao})`).join(', ')}
+                                >
+                                  {o.pecasUtilizadas.map(p => `${p.quantidade}x ${p.codigo}`).join(', ')}
+                                </span>
+                              );
+                            }
+                            return <span className="text-slate-400 text-[10px]">-</span>;
+                          })()}
                         </td>
                         <td className="p-3 text-center font-semibold text-slate-700 dark:text-slate-300">
-                          {o.tempoParadaHoras ? `${o.tempoParadaHoras}h` : '-'}
+                          {((o.status || '').toUpperCase() === 'CANCELADA' || (o.status || '').toUpperCase() === 'CANCELADO') ? '-' : (o.tempoParadaHoras ? `${o.tempoParadaHoras}h` : '-')}
                         </td>
                         <td className="p-3 text-right font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                          R$ {Number(o.custo || 0).toFixed(2)}
+                          {((o.status || '').toUpperCase() === 'CANCELADA' || (o.status || '').toUpperCase() === 'CANCELADO') ? (
+                            <div>
+                              <span className="line-through text-slate-400 text-[11px] font-normal block">
+                                R$ {Number(o.custo || 0).toFixed(2)}
+                              </span>
+                              <span className="text-[10px] text-rose-600 dark:text-rose-400 block font-bold">
+                                R$ 0,00 (Cancelada)
+                              </span>
+                            </div>
+                          ) : (
+                            `R$ ${Number(o.custo || 0).toFixed(2)}`
+                          )}
                         </td>
                         <td className="p-3 text-center">
                           {onSelectOrder && (

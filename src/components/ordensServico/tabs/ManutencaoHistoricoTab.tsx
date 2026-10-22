@@ -205,16 +205,21 @@ export const ManutencaoHistoricoTab: React.FC<ManutencaoHistoricoTabProps> = ({
     const ativosDistintos = new Set<string>();
 
     itensMovimentados.forEach(item => {
-      totalPecasQtd += item.quantidade;
-      valorTotalPecas += item.valorTotal;
+      const isCancelada = (item.statusOs || '').toUpperCase() === 'CANCELADA' || (item.statusOs || '').toUpperCase() === 'CANCELADO';
+      if (!isCancelada) {
+        totalPecasQtd += item.quantidade;
+        valorTotalPecas += item.valorTotal;
+      }
       osDistintas.add(item.numeroOs);
       if (item.ativoTag) ativosDistintos.add(item.ativoTag);
     });
 
-    // Custo geral das ordens filtradas (Peças + MO + Terceiros)
+    // Custo geral das ordens filtradas (Peças + MO + Terceiros) excluindo O.S canceladas
     let custoGeralOrdens = 0;
     let downtimeGeral = 0;
     filteredOrders.forEach(o => {
+      const st = (o.status || '').toUpperCase();
+      if (st === 'CANCELADA' || st === 'CANCELADO') return;
       custoGeralOrdens += Number(o.custo || 0);
       downtimeGeral += Number(o.tempoParadaHoras || 0);
     });

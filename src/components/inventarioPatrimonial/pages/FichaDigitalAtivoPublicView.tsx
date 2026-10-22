@@ -92,14 +92,14 @@ export const FichaDigitalAtivoPublicView: React.FC = () => {
     );
   }, [assetOrders]);
 
-  // Última O.S finalizada
+  // Última O.S finalizada (apenas O.S válidas)
   const lastFinishedOrder = useMemo(() => {
     return assetOrders.find(
       os => os.status === 'CONCLUIDA' || os.status === 'Concluído'
-    ) || assetOrders[0];
+    ) || assetOrders.find(os => (os.status || '').toUpperCase() !== 'CANCELADA' && (os.status || '').toUpperCase() !== 'CANCELADO');
   }, [assetOrders]);
 
-  // Peças consumidas pelo equipamento
+  // Peças consumidas pelo equipamento (apenas O.S não-canceladas e itens com baixa confirmada)
   const usedParts = useMemo(() => {
     const parts: Array<{
       codigo: string;
@@ -111,8 +111,12 @@ export const FichaDigitalAtivoPublicView: React.FC = () => {
     }> = [];
 
     assetOrders.forEach(os => {
+      const st = (os.status || '').toUpperCase();
+      if (st === 'CANCELADA' || st === 'CANCELADO') return;
+
       if (os.pecasUtilizadas && Array.isArray(os.pecasUtilizadas)) {
         os.pecasUtilizadas.forEach(p => {
+          if (p.baixadaNoAlmoxarifado === false) return;
           parts.push({
             codigo: p.codigo,
             descricao: p.descricao,

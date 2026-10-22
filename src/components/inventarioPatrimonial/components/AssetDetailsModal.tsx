@@ -35,12 +35,15 @@ import {
   ChevronRight,
   Copy,
   Download,
-  FileSignature
+  FileSignature,
+  RotateCcw
 } from 'lucide-react';
 import { AssetRecord, AssetStatus, AssetMovement, AssetDocument } from '../types';
 import { getMacroAreaLabel } from '../utils';
 import { useFirestoreCollection } from '../../../hooks/useFirestoreCollection';
 import { OrdemServico } from '../../ordensServico/types';
+import { AlmoxarifadoMovimentacao } from '../../../types/almoxarifadoTypes';
+import { almoxarifadoService } from '../../../services/almoxarifadoService';
 import { TermoCautelaModal } from './TermoCautelaModal';
 
 interface AssetDetailsModalProps {
@@ -80,6 +83,14 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
 
   // Consulta em tempo real de todas as Ordens de Serviço do sistema
   const { data: ordensServico } = useFirestoreCollection<OrdemServico>('ordens_servico');
+  // Consulta em tempo real das movimentações do Almoxarifado para rastrear saídas e estornos
+  const { data: movimentacoesAlmox } = useFirestoreCollection<AlmoxarifadoMovimentacao>('almoxarifado_movimentacoes');
+
+  // Helper homologado: identifica se uma O.S está cancelada
+  const isOsCancelada = (os: OrdemServico | { status?: string }) => {
+    const st = (os.status || '').toUpperCase();
+    return st === 'CANCELADA' || st === 'CANCELADO';
+  };
 
   // Filtra Ordens de Serviço vinculadas a este ativo específico
   const assetOsList = useMemo(() => {
@@ -103,75 +114,188 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
       });
   }, [asset, ordensServico]);
 
-  // Agrega todas as peças do Almoxarifado consumidas por este ativo em suas O.S
+  // Agrega todas as peças do Almoxarifado associadas a este ativo em suas O.S,
+  // diferenciando rigorosamente aplicação efetiva, estorno no almoxarifado, cancelamento e reserva pendente
   const usedPartsList = useMemo(() => {
-    const parts: Array<{
+    type UsedPartRecord = {
       key: string;
       codigo: string;
       descricao: string;
-      quantidade: number;
+      quantidadeOriginal: number;
+      quantidadeEfetiva: number;
       unidade: string;
       custoUnitario: number;
-      valorTotal: number;
+      valorTotalOriginal: number;
+      valorTotalEfetivo: number;
       osNumero: number;
+      osStatus: string;
       osTipo?: string;
       data: string;
-    }> = [];
+      statusConsumo: 'APLICADA' | 'ESTORNADA' | 'CANCELADA' | 'RESERVA_PENDENTE';
+      motivoStatus: string;
+    };
+
+    const parts: UsedPartRecord[] = [];
+    const todasMovs = (movimentacoesAlmox && movimentacoesAlmox.length > 0)
+      ? movimentacoesAlmox
+      : almoxarifadoService.getMovimentacoes();
 
     assetOsList.forEach(os => {
       if (os.pecasUtilizadas && Array.isArray(os.pecasUtilizadas)) {
+        const osCancelada = isOsCancelada(os);
+        const movsOs = todasMovs.filter(x => 
+          (x.area || 'armazem') === 'armazem' && 
+          String(x.numeroOs || '').trim() === String(os.numeroOs).trim()
+        );
+
         os.pecasUtilizadas.forEach((m, idx) => {
+          const qtdOriginal = m.quantidade || 1;
+          const custoUnit = m.custoUnitario || 0;
+          const valorTotalOrig = m.valorTotal || (qtdOriginal * custoUnit);
+
+          let statusConsumo: 'APLICADA' | 'ESTORNADA' | 'CANCELADA' | 'RESERVA_PENDENTE' = 'APLICADA';
+          let motivoStatus = 'Aplicação confirmada no equipamento';
+          let qtdEfetiva = qtdOriginal;
+          let valorEfetivo = valorTotalOrig;
+
+          // Rastreia saídas e estornos no Almoxarifado para esta O.S e item
+          const codigoMatch = (m.codigo || '').trim().toLowerCase();
+          const itemIdMatch = (m.itemId || '').trim().toLowerCase();
+
+          const movsItem = movsOs.filter(x => {
+            const cItem = (x.codigo || x.codigoItem || '').trim().toLowerCase();
+            const idItem = (x.itemId || '').trim().toLowerCase();
+            return (codigoMatch && cItem === codigoMatch) || (itemIdMatch && idItem === itemIdMatch);
+          });
+
+          const saidasQtd = movsItem
+            .filter(x => x.tipo === 'SAIDA')
+            .reduce((acc, x) => acc + (x.quantidade || 0), 0);
+
+          const estornosQtd = movsItem
+            .filter(x => x.tipo === 'ENTRADA' && (
+              (x.motivo || '').toLowerCase().includes('estorno') || 
+              (x.observacoes || '').toLowerCase().includes('estorno')
+            ))
+            .reduce((acc, x) => acc + (x.quantidade || 0), 0);
+
+          if (osCancelada) {
+            // Caso 1: O.S Cancelada
+            if (estornosQtd > 0 || (saidasQtd > 0 && estornosQtd >= saidasQtd)) {
+              statusConsumo = 'ESTORNADA';
+              motivoStatus = 'O.S cancelada com estorno no Almoxarifado';
+            } else {
+              statusConsumo = 'CANCELADA';
+              motivoStatus = 'O.S cancelada (sem consumo de estoque)';
+            }
+            qtdEfetiva = 0;
+            valorEfetivo = 0;
+          } else if (m.baixadaNoAlmoxarifado === false) {
+            // Caso 2: Reserva Técnica Pendente (não baixada do estoque físico)
+            statusConsumo = 'RESERVA_PENDENTE';
+            motivoStatus = 'Reserva técnica pendente de baixa no Almoxarifado';
+            qtdEfetiva = 0;
+            valorEfetivo = 0;
+          } else {
+            // Caso 3: O.S Ativa / Concluída com baixa
+            if (saidasQtd > 0 && estornosQtd >= saidasQtd) {
+              // Integralmente estornada no Almoxarifado
+              statusConsumo = 'ESTORNADA';
+              motivoStatus = 'Item integralmente estornado no Almoxarifado';
+              qtdEfetiva = 0;
+              valorEfetivo = 0;
+            } else if (saidasQtd > 0 && estornosQtd > 0 && estornosQtd < saidasQtd) {
+              // Parcialmente estornada
+              const saldoLiquido = Math.max(0, saidasQtd - estornosQtd);
+              qtdEfetiva = Math.min(qtdOriginal, saldoLiquido);
+              valorEfetivo = qtdEfetiva * custoUnit;
+              statusConsumo = qtdEfetiva > 0 ? 'APLICADA' : 'ESTORNADA';
+              motivoStatus = `Parcialmente estornada (${estornosQtd} un devolvidas ao estoque)`;
+            } else {
+              // Aplicação plena confirmada
+              statusConsumo = 'APLICADA';
+              motivoStatus = 'Aplicação confirmada no equipamento';
+              qtdEfetiva = qtdOriginal;
+              valorEfetivo = valorTotalOrig;
+            }
+          }
+
           parts.push({
             key: `${os.id || os.numeroOs}-${idx}`,
             codigo: m.codigo,
             descricao: m.descricao,
-            quantidade: m.quantidade || 1,
+            quantidadeOriginal: qtdOriginal,
+            quantidadeEfetiva: qtdEfetiva,
             unidade: m.unidade || 'UN',
-            custoUnitario: m.custoUnitario || 0,
-            valorTotal: m.valorTotal || ((m.quantidade || 1) * (m.custoUnitario || 0)),
+            custoUnitario: custoUnit,
+            valorTotalOriginal: valorTotalOrig,
+            valorTotalEfetivo: valorEfetivo,
             osNumero: os.numeroOs,
+            osStatus: os.status,
             osTipo: os.tipoManutencao,
-            data: os.dataFechamento || os.dataAbertura || '-'
+            data: os.dataFechamento || os.dataAbertura || '-',
+            statusConsumo,
+            motivoStatus
           });
         });
       }
     });
 
     return parts;
-  }, [assetOsList]);
+  }, [assetOsList, movimentacoesAlmox]);
 
   // Cálculos consolidados em tempo real
   const totalOsCostFromList = useMemo(() => {
-    return assetOsList.reduce((acc, os) => acc + (os.custo || 0), 0);
+    return assetOsList
+      .filter(os => !isOsCancelada(os))
+      .reduce((acc, os) => acc + (os.custo || 0), 0);
   }, [assetOsList]);
 
+  // Total gasto em peças considera exclusivamente o consumo líquido efetivo
   const totalPartsCost = useMemo(() => {
-    return usedPartsList.reduce((acc, p) => acc + p.valorTotal, 0);
+    return usedPartsList.reduce((acc, p) => acc + p.valorTotalEfetivo, 0);
+  }, [usedPartsList]);
+
+  // Quantidade de unidades de peças com consumo efetivo
+  const totalPartsEffectiveCount = useMemo(() => {
+    return usedPartsList.reduce((acc, p) => acc + p.quantidadeEfetiva, 0);
   }, [usedPartsList]);
 
   const totalDowntimeHours = useMemo(() => {
-    return assetOsList.reduce((acc, os) => acc + (os.tempoParadaHoras || 0), 0);
+    return assetOsList
+      .filter(os => !isOsCancelada(os))
+      .reduce((acc, os) => acc + (os.tempoParadaHoras || 0), 0);
   }, [assetOsList]);
 
   const activeOsRunning = useMemo(() => {
     return assetOsList.find(
-      os => os.status !== 'CONCLUIDA' && os.status !== 'CANCELADA' && os.status !== 'Concluído' && os.status !== 'Cancelado'
+      os => !isOsCancelada(os) && os.status !== 'CONCLUIDA' && os.status !== 'Concluído'
     );
   }, [assetOsList]);
 
-  const effectiveMaintenanceCost = Math.max(
-    totalOsCostFromList,
-    asset?.custoTotalManutencaoAcumulado || 0
-  );
+  // Custo Efetivo de Manutenção Consolidado:
+  // Se existirem O.S vinculadas no sistema, calcula exatamente sobre as O.S válidas não-canceladas.
+  // Caso não existam O.S mas haja valor acumulado gravado no ativo, utiliza o gravado.
+  const effectiveMaintenanceCost = useMemo(() => {
+    const hasOsRecords = assetOsList.length > 0;
+    if (hasOsRecords) {
+      return totalOsCostFromList;
+    }
+    return asset?.custoTotalManutencaoAcumulado || 0;
+  }, [assetOsList, totalOsCostFromList, asset?.custoTotalManutencaoAcumulado]);
 
-  const effectiveTotalOsCount = Math.max(
-    assetOsList.length,
-    asset?.totalOsRealizadas || 0
-  );
+  const effectiveTotalOsCount = useMemo(() => {
+    const validOs = assetOsList.filter(os => !isOsCancelada(os));
+    if (assetOsList.length > 0) {
+      return validOs.length;
+    }
+    return asset?.totalOsRealizadas || 0;
+  }, [assetOsList, asset?.totalOsRealizadas]);
 
   // Métricas de Confiabilidade do Ativo (Padrão SMRP / Fracttal One)
   const assetReliability = useMemo(() => {
     const corretivas = assetOsList.filter(os => {
+      if (isOsCancelada(os)) return false;
       const tipo = (os.tipoManutencao || '').toUpperCase();
       return tipo.includes('CORRET') || tipo.includes('EMERG');
     });
@@ -198,7 +322,7 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
       id: string;
       data: string;
       timestamp: number;
-      tipo: 'AQUISICAO' | 'OS_CRIADA' | 'OS_CONCLUIDA' | 'PECA' | 'TRANSFERENCIA' | 'DOCUMENTO' | 'CALIBRACAO';
+      tipo: 'AQUISICAO' | 'OS_CRIADA' | 'OS_CONCLUIDA' | 'OS_CANCELADA' | 'PECA' | 'TRANSFERENCIA' | 'DOCUMENTO' | 'CALIBRACAO';
       titulo: string;
       descricao: string;
       badge?: string;
@@ -238,7 +362,19 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
         });
       }
 
-      if (os.status === 'CONCLUIDA' || os.status === 'Concluído') {
+      if (isOsCancelada(os)) {
+        const cancelDate = os.dataFechamento || openDate;
+        events.push({
+          id: `evt-os-cancel-${os.numeroOs}`,
+          data: cancelDate,
+          timestamp: (new Date(cancelDate).getTime() || 0) + 1000,
+          tipo: 'OS_CANCELADA',
+          titulo: `Cancelamento de O.S #${os.numeroOs}`,
+          descricao: `Ordem de serviço cancelada. Custos revertidos e peças sobressalentes estornadas no Almoxarifado (Efeito líquido: R$ 0,00).`,
+          badge: 'CANCELADA',
+          color: 'rose'
+        });
+      } else if (os.status === 'CONCLUIDA' || os.status === 'Concluído') {
         const closeDate = os.dataFechamento || openDate;
         events.push({
           id: `evt-os-close-${os.numeroOs}`,
@@ -246,23 +382,23 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
           timestamp: new Date(closeDate).getTime() || 0,
           tipo: 'OS_CONCLUIDA',
           titulo: `Conclusão de O.S #${os.numeroOs}`,
-          descricao: `Serviço concluído com sucesso. Custo: R$ ${(os.custo || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}. Tempo de parada: ${os.tempoParadaHoras ? `${os.tempoParadaHoras}h` : '0h'}.`,
+          descricao: `Serviço concluído com sucesso. Custo efetivo: R$ ${(os.custo || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}. Tempo de parada: ${os.tempoParadaHoras ? `${os.tempoParadaHoras}h` : '0h'}.`,
           badge: 'CONCLUÍDA',
           color: 'emerald'
         });
       }
     });
 
-    // 3. Peças Utilizadas
+    // 3. Peças Utilizadas (inclui na timeline somente peças com aplicação efetiva confirmada)
     usedPartsList.forEach((p, idx) => {
-      if (p.data && p.data !== '-') {
+      if (p.data && p.data !== '-' && p.statusConsumo === 'APLICADA' && p.quantidadeEfetiva > 0) {
         events.push({
           id: `evt-part-${idx}`,
           data: p.data,
           timestamp: new Date(p.data).getTime() || 0,
           tipo: 'PECA',
-          titulo: `Peça Utilizada: ${p.quantidade}x ${p.descricao}`,
-          descricao: `Item requisitado do Almoxarifado (Cód: ${p.codigo}). Custo total: R$ ${p.valorTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} na O.S #${p.osNumero}.`,
+          titulo: `Peça Utilizada: ${p.quantidadeEfetiva}x ${p.descricao}`,
+          descricao: `Item requisitado do Almoxarifado (Cód: ${p.codigo}). Custo total: R$ ${p.valorTotalEfetivo.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} na O.S #${p.osNumero}.`,
           badge: 'ALMOXARIFADO',
           color: 'amber'
         });
@@ -555,7 +691,7 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
               R$ {effectiveMaintenanceCost.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
             </div>
             <span className="text-[10px] text-slate-400 block mt-0.5">
-              {effectiveTotalOsCount} O.S registradas
+              {effectiveTotalOsCount} O.S concluídas / ativas
             </span>
           </div>
 
@@ -567,7 +703,7 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
               R$ {totalPartsCost.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
             </div>
             <span className="text-[10px] text-slate-400 block mt-0.5">
-              {usedPartsList.length} itens aplicados
+              {totalPartsEffectiveCount} {totalPartsEffectiveCount === 1 ? 'item aplicado' : 'itens aplicados'}
             </span>
           </div>
 
@@ -653,7 +789,7 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
             }`}
           >
             <Wrench size={15} />
-            <span>Manutenções & O.S ({assetOsList.length})</span>
+            <span>Manutenções e O.S ({assetOsList.length})</span>
           </button>
 
           <button
@@ -666,7 +802,7 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
             }`}
           >
             <Package size={15} />
-            <span>Peças Utilizadas ({usedPartsList.length})</span>
+            <span>Peças Utilizadas ({totalPartsEffectiveCount})</span>
           </button>
 
           <button
@@ -946,7 +1082,11 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
                               {os.tecnicoResponsavel || 'Não atribuído'}
                             </td>
                             <td className="p-3">
-                              {os.status === 'CONCLUIDA' || os.status === 'Concluído' ? (
+                              {isOsCancelada(os) ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                                  <X size={10} /> Cancelada
+                                </span>
+                              ) : os.status === 'CONCLUIDA' || os.status === 'Concluído' ? (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                                   <CheckCircle2 size={10} /> Concluída
                                 </span>
@@ -957,10 +1097,21 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
                               )}
                             </td>
                             <td className="p-3 text-right text-slate-600 dark:text-slate-400">
-                              {os.tempoParadaHoras ? `${os.tempoParadaHoras}h` : '-'}
+                              {isOsCancelada(os) ? '-' : (os.tempoParadaHoras ? `${os.tempoParadaHoras}h` : '-')}
                             </td>
                             <td className="p-3 text-right font-bold text-slate-900 dark:text-white">
-                              R$ {(os.custo || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                              {isOsCancelada(os) ? (
+                                <div>
+                                  <span className="line-through text-slate-400 text-[11px] font-normal block">
+                                    R$ {(os.custo || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                  </span>
+                                  <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400 block">
+                                    R$ 0,00 (Cancelada)
+                                  </span>
+                                </div>
+                              ) : (
+                                `R$ ${(os.custo || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+                              )}
                             </td>
                           </tr>
                         ))}
@@ -978,14 +1129,21 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
                 <div>
                   <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Histórico de Consumo de Peças & Materiais
+                    Histórico de Consumo de Peças e Materiais
                   </h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Peças requisitadas no módulo de Almoxarifado aplicadas nas manutenções deste equipamento.
                   </p>
                 </div>
-                <div className="text-xs font-semibold px-3 py-1 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 rounded-lg border border-blue-200 dark:border-blue-800">
-                  Total Gasto em Peças: <strong>R$ {totalPartsCost.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>
+                <div className="text-right">
+                  <div className="text-xs font-semibold px-3 py-1 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 rounded-lg border border-blue-200 dark:border-blue-800 inline-block">
+                    Consumo Efetivo em Peças: <strong>R$ {totalPartsCost.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> ({totalPartsEffectiveCount} {totalPartsEffectiveCount === 1 ? 'unidade' : 'unidades'})
+                  </div>
+                  {usedPartsList.length > totalPartsEffectiveCount && (
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                      {usedPartsList.length - totalPartsEffectiveCount} {usedPartsList.length - totalPartsEffectiveCount === 1 ? 'item estornado/cancelado mantido' : 'itens estornados/cancelados mantidos'} para auditoria
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -1009,8 +1167,9 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
                           <th className="p-3">Descrição da Peça</th>
                           <th className="p-3 text-center">Quantidade</th>
                           <th className="p-3 text-right">Custo Unitário</th>
-                          <th className="p-3 text-right">Custo Total</th>
+                          <th className="p-3 text-right">Custo Efetivo</th>
                           <th className="p-3 text-center">O.S Vinculada</th>
+                          <th className="p-3 text-center">Situação</th>
                           <th className="p-3">Data Aplicação</th>
                         </tr>
                       </thead>
@@ -1021,24 +1180,72 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
                               {item.codigo}
                             </td>
                             <td className="p-3 font-semibold text-slate-800 dark:text-slate-200">
-                              {item.descricao}
+                              <div>{item.descricao}</div>
+                              {item.motivoStatus && (
+                                <span className="text-[10px] text-slate-400 block font-normal">
+                                  {item.motivoStatus}
+                                </span>
+                              )}
                             </td>
                             <td className="p-3 text-center">
-                              <span className="font-bold text-slate-900 dark:text-white">
-                                {item.quantidade}
-                              </span>{' '}
-                              <span className="text-[10px] text-slate-400">{item.unidade}</span>
+                              {item.statusConsumo === 'APLICADA' ? (
+                                <>
+                                  <span className="font-bold text-slate-900 dark:text-white">
+                                    {item.quantidadeEfetiva}
+                                  </span>{' '}
+                                  <span className="text-[10px] text-slate-400">{item.unidade}</span>
+                                </>
+                              ) : (
+                                <div>
+                                  <span className="line-through text-slate-400 text-xs">
+                                    {item.quantidadeOriginal} {item.unidade}
+                                  </span>
+                                  <span className="block text-[10px] font-bold text-slate-500">
+                                    0 un efetiva
+                                  </span>
+                                </div>
+                              )}
                             </td>
                             <td className="p-3 text-right text-slate-600 dark:text-slate-400">
                               R$ {item.custoUnitario.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                             </td>
                             <td className="p-3 text-right font-bold text-slate-900 dark:text-white">
-                              R$ {item.valorTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                              {item.statusConsumo === 'APLICADA' ? (
+                                `R$ ${item.valorTotalEfetivo.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+                              ) : (
+                                <div>
+                                  <span className="line-through text-slate-400 text-[11px] font-normal block">
+                                    R$ {item.valorTotalOriginal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                  </span>
+                                  <span className="text-slate-500 text-xs block font-bold">
+                                    R$ 0,00
+                                  </span>
+                                </div>
+                              )}
                             </td>
                             <td className="p-3 text-center">
                               <span className="px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                                 #{item.osNumero}
                               </span>
+                            </td>
+                            <td className="p-3 text-center">
+                              {item.statusConsumo === 'APLICADA' ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                  <CheckCircle2 size={10} /> Confirmada
+                                </span>
+                              ) : item.statusConsumo === 'ESTORNADA' ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20" title={item.motivoStatus}>
+                                  <RotateCcw size={10} /> Estornada
+                                </span>
+                              ) : item.statusConsumo === 'CANCELADA' ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/20" title={item.motivoStatus}>
+                                  <X size={10} /> Cancelada
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20" title={item.motivoStatus}>
+                                  <Clock size={10} /> Reserva
+                                </span>
+                              )}
                             </td>
                             <td className="p-3 text-slate-600 dark:text-slate-400">
                               {item.data}
@@ -1046,6 +1253,23 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
                           </tr>
                         ))}
                       </tbody>
+                      <tfoot className="bg-slate-50 dark:bg-slate-800/60 font-bold border-t border-slate-200 dark:border-slate-700">
+                        <tr>
+                          <td colSpan={2} className="p-3 text-slate-800 dark:text-slate-200">
+                            Total Líquido Efetivo:
+                          </td>
+                          <td className="p-3 text-center text-slate-900 dark:text-white">
+                            {totalPartsEffectiveCount} {totalPartsEffectiveCount === 1 ? 'item' : 'itens'}
+                          </td>
+                          <td className="p-3"></td>
+                          <td className="p-3 text-right text-blue-600 dark:text-blue-400">
+                            R$ {totalPartsCost.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </td>
+                          <td colSpan={3} className="p-3 text-slate-400 font-normal text-[10px]">
+                            {usedPartsList.length > totalPartsEffectiveCount ? 'Itens estornados e cancelados deduzidos' : 'Aplicação confirmada'}
+                          </td>
+                        </tr>
+                      </tfoot>
                     </table>
                   </div>
                 </div>
@@ -1133,7 +1357,7 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200 dark:border-slate-800">
                 <div>
                   <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Documentação Técnica & Arquivos do Ativo
+                    Documentação Técnica e Arquivos do Ativo
                   </h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Notas fiscais, manuais de instrução, certificados de calibração e termos de garantia.
