@@ -389,12 +389,17 @@ input[type="number"] {
 }
 
 /* ==========================================================================
-   SCROLLBAR UNIVERSAL (SIDEBAR, PÁGINAS, ABAS E TABELAS)
-   Permite clique e arraste suave com mouse ou trackpad em qualquer navegador
+   SCROLLBAR GLOBAL ULTRAFINA E DISCRETA (SISTEMA CAPRI NEXUS)
+   Largura ultrafina (4px), trilha praticamente invisível e thumb sutil
+   que ganha destaque apenas no hover. Totalmente integrado aos temas.
    ========================================================================== */
 
+:root {
+  --sidebar-width: 300px;
+}
+
 .sidebar-scroll {
-  overflow-y: scroll !important;
+  overflow-y: auto !important;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -403,119 +408,88 @@ input[type="number"] {
   -webkit-overflow-scrolling: touch;
 }
 
-/* Rolagem Horizontal Dedicada com Barra Visível e Arrastável para Abas */
+/* Rolagem Horizontal Dedicada para Abas e Tabelas */
 .tabs-scroll,
 .custom-scroll-x {
   overflow-x: auto !important;
   overflow-y: hidden !important;
   -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
 }
 
+/* Largura e Altura Ultrafina (4px) em todos os navegadores WebKit */
 .tabs-scroll::-webkit-scrollbar,
-.custom-scroll-x::-webkit-scrollbar {
-  height: 6px !important;
-  width: 6px !important;
-  display: block !important;
-}
-
-.tabs-scroll::-webkit-scrollbar-track,
-.custom-scroll-x::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.12) !important;
-  border-radius: 9999px !important;
-}
-
-.dark .tabs-scroll::-webkit-scrollbar-track,
-.dark .custom-scroll-x::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.06) !important;
-  border-radius: 9999px !important;
-}
-
-.tabs-scroll::-webkit-scrollbar-thumb,
-.custom-scroll-x::-webkit-scrollbar-thumb {
-  background: rgba(99, 102, 241, 0.45) !important;
-  border-radius: 9999px !important;
-  cursor: grab !important;
-}
-
-.tabs-scroll::-webkit-scrollbar-thumb:hover,
-.tabs-scroll::-webkit-scrollbar-thumb:active,
-.custom-scroll-x::-webkit-scrollbar-thumb:hover,
-.custom-scroll-x::-webkit-scrollbar-thumb:active {
-  background: rgba(99, 102, 241, 0.85) !important;
-  cursor: grabbing !important;
-}
-
-/* Largura da Scrollbar para WebKit (Chrome, Edge, Safari, Opera) */
+.custom-scroll-x::-webkit-scrollbar,
 .custom-scroll::-webkit-scrollbar,
 .sidebar-scroll::-webkit-scrollbar,
 ::-webkit-scrollbar {
-  width: 7px !important;
-  height: 7px !important;
-  display: block !important;
+  width: 4px !important;
+  height: 4px !important;
 }
 
-/* Fundo da Trilha (Sutilmente visível para dar referência visual perfeita dos cantos) */
+/* Trilha Transparente e Discreta (Não polui nem compete com o layout) */
+.tabs-scroll::-webkit-scrollbar-track,
+.custom-scroll-x::-webkit-scrollbar-track,
 .custom-scroll::-webkit-scrollbar-track,
 .sidebar-scroll::-webkit-scrollbar-track,
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.25) !important;
-  border-radius: 9999px !important;
+  background: transparent !important;
 }
 
-/* Pílula / Indicador de Rolagem (Thumb) - Tons Índigo/Slate idênticos ao menu lateral */
+/* Thumb Ultrafino - Tema Escuro Padrão */
+.tabs-scroll::-webkit-scrollbar-thumb,
+.custom-scroll-x::-webkit-scrollbar-thumb,
 .custom-scroll::-webkit-scrollbar-thumb,
 .sidebar-scroll::-webkit-scrollbar-thumb,
 ::-webkit-scrollbar-thumb {
-  background: rgba(99, 102, 241, 0.5) !important;
+  background: rgba(148, 163, 184, 0.28) !important;
   border-radius: 9999px !important;
-  cursor: pointer !important;
-  min-height: 40px !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  transition: background-color 0.2s ease;
 }
 
-/* Destaque ao passar o mouse ou arrastar */
+/* Thumb em Hover / Arraste Ativo - Ganha destaque suave e elegante */
+.tabs-scroll::-webkit-scrollbar-thumb:hover,
+.tabs-scroll::-webkit-scrollbar-thumb:active,
+.custom-scroll-x::-webkit-scrollbar-thumb:hover,
+.custom-scroll-x::-webkit-scrollbar-thumb:active,
 .custom-scroll::-webkit-scrollbar-thumb:hover,
-.sidebar-scroll::-webkit-scrollbar-thumb:hover,
-::-webkit-scrollbar-thumb:hover,
 .custom-scroll::-webkit-scrollbar-thumb:active,
+.sidebar-scroll::-webkit-scrollbar-thumb:hover,
 .sidebar-scroll::-webkit-scrollbar-thumb:active,
+::-webkit-scrollbar-thumb:hover,
 ::-webkit-scrollbar-thumb:active {
-  background: rgba(99, 102, 241, 0.85) !important;
+  background: rgba(99, 102, 241, 0.7) !important;
 }
 
-/* Adaptação suave para tema claro quando ativo */
-html:not(.dark) .custom-scroll::-webkit-scrollbar-track,
-html:not(.dark) .sidebar-scroll::-webkit-scrollbar-track,
-html:not(.dark) ::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.08) !important;
-}
-
+/* Thumb Ultrafino - Adaptação para Tema Claro */
+html:not(.dark) .tabs-scroll::-webkit-scrollbar-thumb,
+html:not(.dark) .custom-scroll-x::-webkit-scrollbar-thumb,
 html:not(.dark) .custom-scroll::-webkit-scrollbar-thumb,
 html:not(.dark) .sidebar-scroll::-webkit-scrollbar-thumb,
 html:not(.dark) ::-webkit-scrollbar-thumb {
-  background: rgba(79, 70, 229, 0.5) !important;
-  border: 1px solid rgba(0, 0, 0, 0.05) !important;
-}
-html:not(.dark) .custom-scroll::-webkit-scrollbar-thumb:hover,
-html:not(.dark) .sidebar-scroll::-webkit-scrollbar-thumb:hover,
-html:not(.dark) ::-webkit-scrollbar-thumb:hover,
-html:not(.dark) .custom-scroll::-webkit-scrollbar-thumb:active,
-html:not(.dark) .sidebar-scroll::-webkit-scrollbar-thumb:active,
-html:not(.dark) ::-webkit-scrollbar-thumb:active {
-  background: rgba(79, 70, 229, 0.85) !important;
+  background: rgba(100, 116, 139, 0.24) !important;
 }
 
-/* Suporte Firefox via @supports para não anular o ::-webkit-scrollbar no Chromium */
-@supports not selector(::-webkit-scrollbar) {
-  .custom-scroll,
-  .sidebar-scroll,
-  html,
-  body,
-  main {
-    scrollbar-width: thin !important;
-    scrollbar-color: rgba(99, 102, 241, 0.6) rgba(15, 23, 42, 0.25) !important;
-  }
+html:not(.dark) .tabs-scroll::-webkit-scrollbar-thumb:hover,
+html:not(.dark) .tabs-scroll::-webkit-scrollbar-thumb:active,
+html:not(.dark) .custom-scroll-x::-webkit-scrollbar-thumb:hover,
+html:not(.dark) .custom-scroll-x::-webkit-scrollbar-thumb:active,
+html:not(.dark) .custom-scroll::-webkit-scrollbar-thumb:hover,
+html:not(.dark) .custom-scroll::-webkit-scrollbar-thumb:active,
+html:not(.dark) .sidebar-scroll::-webkit-scrollbar-thumb:hover,
+html:not(.dark) .sidebar-scroll::-webkit-scrollbar-thumb:active,
+html:not(.dark) ::-webkit-scrollbar-thumb:hover,
+html:not(.dark) ::-webkit-scrollbar-thumb:active {
+  background: rgba(79, 70, 229, 0.65) !important;
+}
+
+/* Suporte Firefox com scrollbar ultrafina */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+}
+
+html:not(.dark) * {
+  scrollbar-color: rgba(100, 116, 139, 0.28) transparent;
 }
 
 /* ==========================================================================

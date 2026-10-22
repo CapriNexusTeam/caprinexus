@@ -73,6 +73,15 @@ export function isWilianUser(userOrIdent?: any): boolean {
   return clean === 'wilianjcr' || clean === 'wilian' || clean.startsWith('wilianjcr@') || clean.startsWith('wilian@');
 }
 
+import { 
+  SIDEBAR_MIN_WIDTH, 
+  SIDEBAR_DEFAULT_WIDTH, 
+  SIDEBAR_MAX_WIDTH, 
+  SIDEBAR_STORAGE_KEY, 
+  clampSidebarWidth, 
+  getInitialSidebarWidth 
+} from '../constants/sidebarConfig';
+
 interface UIContextType {
   view: View;
   viewHistory: View[];
@@ -83,6 +92,9 @@ interface UIContextType {
   isNotificationPanelOpen: boolean;
   canGoBack: boolean;
   ticketForModal: Ticket | null;
+  sidebarWidth: number;
+  setSidebarWidth: (width: number | ((prev: number) => number)) => void;
+  resetSidebarWidth: () => void;
   setView: (view: View, payload?: any) => void;
   goBack: () => void;
   setTheme: (theme: ThemeMode) => void;
@@ -140,6 +152,34 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       localStorage.setItem('capri_test_view_mode', mode);
     } catch {}
   }, [isWilian]);
+
+  // Largura dinâmica da sidebar (Desktop fixada)
+  const [sidebarWidth, setSidebarWidthState] = useState<number>(() => getInitialSidebarWidth());
+
+  const setSidebarWidth = useCallback((newWidthOrUpdater: number | ((prev: number) => number)) => {
+    setSidebarWidthState(prev => {
+      const nextRaw = typeof newWidthOrUpdater === 'function' ? newWidthOrUpdater(prev) : newWidthOrUpdater;
+      const nextClamped = clampSidebarWidth(nextRaw);
+      try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, String(nextClamped));
+      } catch {}
+      if (typeof document !== 'undefined') {
+        document.documentElement.style.setProperty('--sidebar-width', `${nextClamped}px`);
+      }
+      return nextClamped;
+    });
+  }, []);
+
+  const resetSidebarWidth = useCallback(() => {
+    setSidebarWidth(SIDEBAR_DEFAULT_WIDTH);
+  }, [setSidebarWidth]);
+
+  useEffect(() => {
+    // Sincroniza a variável CSS global na inicialização
+    if (typeof document !== 'undefined') {
+      document.documentElement.style.setProperty('--sidebar-width', `${sidebarWidth}px`);
+    }
+  }, [sidebarWidth]);
 
   const [theme, setThemeState] = useState<ThemeMode>(() => {
     const savedTheme = localStorage.getItem('theme') as ThemeMode;
@@ -297,6 +337,9 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     isNotificationPanelOpen,
     canGoBack: location.key !== 'default',
     ticketForModal,
+    sidebarWidth,
+    setSidebarWidth,
+    resetSidebarWidth,
     setView: handleSetView,
     goBack,
     setTheme,

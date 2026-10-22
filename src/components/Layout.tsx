@@ -20,6 +20,7 @@ import { RetroDesktop } from './retro/RetroDesktop';
 import { RetroWindowWrapper } from './retro/RetroWindowWrapper';
 import { RetroTaskbar } from './retro/RetroTaskbar';
 import { MENU_ITEMS_CONFIG } from './Sidebar';
+import { SidebarResizeHandle } from './SidebarResizeHandle';
 
 interface LayoutProps {
   userEmail: string;
@@ -48,7 +49,17 @@ interface LayoutProps {
 
 const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
     const [sidebarOpen, setSidebarOpen] = useState(false);
-    const { isNotificationPanelOpen, toggleNotificationPanel, addNotification, testViewMode, setTestViewMode, isWilian } = useUI();
+    const { 
+      isNotificationPanelOpen, 
+      toggleNotificationPanel, 
+      addNotification, 
+      testViewMode, 
+      setTestViewMode, 
+      isWilian,
+      sidebarWidth,
+      setSidebarWidth,
+      resetSidebarWidth
+    } = useUI();
     const isWelcome = props.view === 'welcome';
     
     const [profileModalOpen, setProfileModalOpen] = useState(false);
@@ -236,9 +247,12 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
 
             {/* Pinned Desktop Sidebar (Oculta se forcedMobile estiver ativo) */}
             {isPinned && !forcedMobile && (
-                <aside className={`shrink-0 h-full border-r border-slate-200 dark:border-slate-800 flex-col bg-white dark:bg-slate-900 z-30 shadow-md ${
-                    forcedDesktop ? 'flex w-72 lg:w-80' : 'hidden md:flex w-72 lg:w-80'
-                }`}>
+                <aside 
+                    style={{ width: `${sidebarWidth}px` }}
+                    className={`shrink-0 h-full border-r border-slate-200 dark:border-slate-800 flex-col bg-white dark:bg-slate-900 z-30 shadow-md relative transition-[width] duration-75 ease-out select-none ${
+                        forcedDesktop ? 'flex' : 'hidden md:flex'
+                    }`}
+                >
                     <Sidebar 
                         {...props} 
                         username={username || displayName}
@@ -246,6 +260,13 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
                         isPinned={isPinned}
                         onTogglePin={togglePin}
                         onOpenProfile={() => setProfileModalOpen(true)}
+                    />
+                    
+                    {/* Divisor / Resize Handle arrastável horizontalmente */}
+                    <SidebarResizeHandle 
+                        sidebarWidth={sidebarWidth}
+                        onWidthChange={setSidebarWidth}
+                        onReset={resetSidebarWidth}
                     />
                 </aside>
             )}
