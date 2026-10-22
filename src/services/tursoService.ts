@@ -134,8 +134,11 @@ export async function saveProductionEntryToTurso(entry: ProductionEntry): Promis
 }
 
 export async function batchSaveProductionEntriesToTurso(entries: ProductionEntry[]): Promise<void> {
+  if (!entries || !entries.length) return;
   const client = getTursoClient();
-  if (!client || !entries.length) return;
+  if (!client) {
+    throw new Error('Cliente SQL Turso indisponível ou credenciais de conexão não configuradas.');
+  }
 
   const chunkSize = 100;
   for (let i = 0; i < entries.length; i += chunkSize) {

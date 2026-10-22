@@ -282,6 +282,60 @@ export const ALLOWED_FUNCTIONAL_LOCAL_KEYS = [
   'talos_ncac2_max_seq_cursor'
 ];
 
+/**
+ * Valida se uma chave do localStorage é uma chave funcional autorizada,
+ * suportando cursores anuais específicos como 'talos_ncac2_max_seq_cursor_2026'
+ */
+export function isAllowedFunctionalKey(key: string): boolean {
+  if (ALLOWED_FUNCTIONAL_LOCAL_KEYS.includes(key)) return true;
+  // Padrão restrito para cursores anuais da NCAC 2 (anos entre 2020 e 2050)
+  const match = key.match(/^talos_ncac2_max_seq_cursor_(\d{4})$/);
+  if (match) {
+    const year = parseInt(match[1], 10);
+    return year >= 2020 && year <= 2050;
+  }
+  return false;
+}
+
+/**
+ * Validação de esquema estrito para dados funcionais locais da NCAC 2
+ */
+export function validateFunctionalDataEntry(key: string, value: any): { valid: boolean; error?: string } {
+  if (!isAllowedFunctionalKey(key)) {
+    return { valid: false, error: `Chave funcional '${key}' não é autorizada no catálogo.` };
+  }
+
+  // Chaves de lista (registros, setores, sugestões, logs, notificações)
+  if (
+    key === 'talos_ncac2_records_v2' ||
+    key === 'talos_ncac2_setores_v1' ||
+    key === 'talos_ncac2_sugestoes_v2' ||
+    key === 'talos_ncac2_logs_v2' ||
+    key === 'talos_ncac2_notificacoes_v2'
+  ) {
+    if (!Array.isArray(value)) {
+      return { valid: false, error: `A chave funcional '${key}' deve conter uma lista (Array), mas foi fornecida com tipo '${typeof value}'.` };
+    }
+    // Para sugestões, garantir que cada item seja string ou objeto
+    if (key === 'talos_ncac2_sugestoes_v2') {
+      const temInvalido = value.some(it => typeof it !== 'string' && (typeof it !== 'object' || it === null));
+      if (temInvalido) {
+        return { valid: false, error: `Itens na lista de sugestões '${key}' devem ser strings ou objetos válidos.` };
+      }
+    }
+  }
+
+  // Chaves de cursor sequencial (número inteiro >= 0)
+  if (key === 'talos_ncac2_max_seq_cursor' || key.startsWith('talos_ncac2_max_seq_cursor_')) {
+    const num = typeof value === 'number' ? value : parseInt(String(value), 10);
+    if (isNaN(num) || num < 0 || !Number.isInteger(num)) {
+      return { valid: false, error: `O cursor sequencial '${key}' deve conter um número inteiro maior ou igual a zero.` };
+    }
+  }
+
+  return { valid: true };
+}
+
 export const ALLOWED_PREFERENCE_PREFIXES = [
   'talos_theme',
   'talos_filtro_',

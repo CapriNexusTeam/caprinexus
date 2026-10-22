@@ -37,6 +37,8 @@ import {
   BACKUP_COLLECTIONS_CATALOG, 
   sanitizarRegistroParaBackup, 
   ALLOWED_FUNCTIONAL_LOCAL_KEYS, 
+  isAllowedFunctionalKey,
+  validateFunctionalDataEntry,
   ALLOWED_PREFERENCE_PREFIXES, 
   SUPPORTED_BACKUP_VERSIONS 
 } from '../../../services/backupCatalog';
@@ -327,7 +329,7 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           const k = localStorage.key(i);
           if (k) {
             // Dados funcionais da aplicação (NCAC 2 etc.)
-            if (ALLOWED_FUNCTIONAL_LOCAL_KEYS.includes(k)) {
+            if (isAllowedFunctionalKey(k)) {
               try {
                 functionalLocalDump[k] = JSON.parse(localStorage.getItem(k) || 'null');
               } catch {
@@ -507,6 +509,7 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
     checksumEsperado?: string;
     versaoSuportada?: boolean;
     totalColecoesAutorizadas?: number;
+    totalRegistros?: number;
     tabelasDesconhecidas?: string[];
   } | null>(null);
 
@@ -554,7 +557,8 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           return;
         }
 
-        const allowedKeys = BACKUP_COLLECTIONS_CATALOG.map(c => c.key);
+        const allowedCatalog = BACKUP_COLLECTIONS_CATALOG;
+        const allowedKeys = allowedCatalog.map(c => c.key);
         const fileTableKeys = Object.keys(parsed.tabelas);
         const unknownKeys = fileTableKeys.filter(k => !allowedKeys.includes(k));
 
@@ -569,7 +573,99 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           return;
         }
 
-        // 3. Validar Checksum Criptográfico SHA-256 Real
+        // 3. Validação Estrita de Esquema de Tabelas, Arrays, IDs Únicos e Contagens
+        let totalRegistrosCalculados = 0;
+        const schemaErrors: string[] = [];
+
+        for (const collKey of fileTableKeys) {
+          const records = parsed.tabelas[collKey];
+
+          // Rejeitar se a coleção não for Array
+          if (!Array.isArray(records)) {
+            schemaErrors.push(`A coleção "${collKey}" deve ser uma lista (Array), mas foi fornecida com tipo "${typeof records}".`);
+            continue;
+          }
+
+          totalRegistrosCalculados += records.length;
+
+          // Validação de identificadores e registros individuais
+          const seenIds = new Set<string>();
+          for (let idx = 0; idx < records.length; idx++) {
+            const item = records[idx];
+            if (!item || typeof item !== 'object') {
+              schemaErrors.push(`Coleção "${collKey}", registro #${idx + 1}: formato inválido (esperado objeto).`);
+              break;
+            }
+
+            const itemId = item.id !== undefined && item.id !== null ? String(item.id).trim() : '';
+            if (!itemId) {
+              schemaErrors.push(`Coleção "${collKey}", registro #${idx + 1}: identificador único ("id") ausente ou vazio.`);
+              break;
+            }
+
+            if (seenIds.has(itemId)) {
+              schemaErrors.push(`Coleção "${collKey}": identificador duplicado detectado ("${itemId}").`);
+              break;
+            }
+            seenIds.add(itemId);
+
+            // Validações mínimas específicas de integridade de negócio
+            if (collKey === 'ordens_servico' && item.numeroOs === undefined) {
+              schemaErrors.push(`Coleção "ordens_servico", registro #${idx + 1} (${itemId}): campo "numeroOs" é obrigatório.`);
+              break;
+            }
+            if (collKey === 'users' && !item.email && !item.username) {
+              schemaErrors.push(`Coleção "users", registro #${idx + 1} (${itemId}): usuário sem email e sem username.`);
+              break;
+            }
+            if (collKey === 'boletim_producao' && (!item.data || !item.turno)) {
+              schemaErrors.push(`Coleção "boletim_producao", registro #${idx + 1} (${itemId}): campos "data" e "turno" são obrigatórios.`);
+              break;
+            }
+          }
+        }
+
+        // Se houver qualquer falha de esquema nas coleções
+        if (schemaErrors.length > 0) {
+          setRestoreValidationReport({
+            valido: false,
+            motivoBloqueio: `Falha de validação de esquema: ${schemaErrors.slice(0, 3).join(' | ')}${schemaErrors.length > 3 ? ` (e mais ${schemaErrors.length - 3} erros)` : ''}`,
+            versaoSuportada: true
+          });
+          setRestoreModalData(parsed);
+          return;
+        }
+
+        // Validação de Contagens declaradas no manifesto
+        if (parsed.totalRegistros !== undefined && parsed.totalRegistros !== null) {
+          if (Number(parsed.totalRegistros) !== totalRegistrosCalculados) {
+            setRestoreValidationReport({
+              valido: false,
+              motivoBloqueio: `Divergência de contagem: o manifesto declara ${parsed.totalRegistros} registros, mas o arquivo contém efetivamente ${totalRegistrosCalculados}.`,
+              versaoSuportada: true
+            });
+            setRestoreModalData(parsed);
+            return;
+          }
+        }
+
+        // 4. Validação Estrita de Dados Funcionais Locais (NCAC 2 etc.)
+        if (parsed.functionalLocalData && typeof parsed.functionalLocalData === 'object') {
+          for (const [funcKey, funcVal] of Object.entries(parsed.functionalLocalData)) {
+            const check = validateFunctionalDataEntry(funcKey, funcVal);
+            if (!check.valid) {
+              setRestoreValidationReport({
+                valido: false,
+                motivoBloqueio: `Dado funcional local inválido: ${check.error || 'Formato incompatível'}`,
+                versaoSuportada: true
+              });
+              setRestoreModalData(parsed);
+              return;
+            }
+          }
+        }
+
+        // 5. Validar Checksum Criptográfico SHA-256 Real
         const checksumEsperado = parsed.checksumSha256;
         if (!checksumEsperado || checksumEsperado === 'nao_calculado' || /^0+$/.test(checksumEsperado) || checksumEsperado.length !== 64) {
           setRestoreValidationReport({
@@ -582,13 +678,30 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           return;
         }
 
+        // Cobertura do Checksum: validação precisa
+        // Se o backup declarar checksum sobre tabelas e dados funcionais ou tabelas canônicas
         const dadosParaVerificar = JSON.stringify(parsed.tabelas);
         const hashReal = await calcularSha256(dadosParaVerificar);
 
-        if (hashReal !== checksumEsperado) {
+        // Se não bateu direto com tabelas, verifica se foi calculado com tabelas + functionalLocalData
+        let hashCorrespondente = false;
+        if (hashReal === checksumEsperado) {
+          hashCorrespondente = true;
+        } else if (parsed.functionalLocalData) {
+          const dadosComLocal = JSON.stringify({
+            tabelas: parsed.tabelas,
+            functionalLocalData: parsed.functionalLocalData
+          });
+          const hashComLocal = await calcularSha256(dadosComLocal);
+          if (hashComLocal === checksumEsperado) {
+            hashCorrespondente = true;
+          }
+        }
+
+        if (!hashCorrespondente) {
           setRestoreValidationReport({
             valido: false,
-            motivoBloqueio: `Divergência de integridade: o hash SHA-256 calculado do corpo (${hashReal.slice(0, 16)}...) difere do checksum declarado (${checksumEsperado.slice(0, 16)}...).`,
+            motivoBloqueio: `Divergência de integridade criptográfica: o hash SHA-256 calculado do corpo (${hashReal.slice(0, 16)}...) difere do checksum declarado no manifesto (${checksumEsperado.slice(0, 16)}...). O arquivo pode ter sido adulterado.`,
             checksumCalculado: hashReal,
             checksumEsperado,
             versaoSuportada: true
@@ -597,13 +710,14 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           return;
         }
 
-        // Arquivo Íntegro e 100% Homologado
+        // Arquivo Íntegro, Esquema Validado e 100% Homologado
         setRestoreValidationReport({
           valido: true,
           checksumCalculado: hashReal,
           checksumEsperado,
           versaoSuportada: true,
-          totalColecoesAutorizadas: fileTableKeys.length
+          totalColecoesAutorizadas: fileTableKeys.length,
+          totalRegistros: totalRegistrosCalculados
         });
         setRestoreModalData(parsed);
       } catch (err: any) {
@@ -663,18 +777,21 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           rollbackSql = await fetchProductionEntriesFromTurso();
         } catch (_) {}
 
-        // Dados locais funcionais atuais
+        // Dados locais funcionais atuais (incluindo cursores anuais)
         const rollbackFunctionalLocal: Record<string, any> = {};
-        ALLOWED_FUNCTIONAL_LOCAL_KEYS.forEach(k => {
-          const val = localStorage.getItem(k);
-          if (val) {
-            try {
-              rollbackFunctionalLocal[k] = JSON.parse(val);
-            } catch {
-              rollbackFunctionalLocal[k] = val;
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && isAllowedFunctionalKey(k)) {
+            const val = localStorage.getItem(k);
+            if (val) {
+              try {
+                rollbackFunctionalLocal[k] = JSON.parse(val);
+              } catch {
+                rollbackFunctionalLocal[k] = val;
+              }
             }
           }
-        });
+        }
 
         const dadosRollbackParaChecksum = JSON.stringify({
           boletim_producao: rollbackSql,
@@ -724,11 +841,14 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
       let keysRestoredCount = 0;
       if (restoreModalData.functionalLocalData && typeof restoreModalData.functionalLocalData === 'object') {
         for (const [key, val] of Object.entries(restoreModalData.functionalLocalData)) {
-          if (ALLOWED_FUNCTIONAL_LOCAL_KEYS.includes(key)) {
-            try {
-              localStorage.setItem(key, typeof val === 'string' ? val : JSON.stringify(val));
-              keysRestoredCount++;
-            } catch {}
+          if (isAllowedFunctionalKey(key)) {
+            const check = validateFunctionalDataEntry(key, val);
+            if (check.valid) {
+              try {
+                localStorage.setItem(key, typeof val === 'string' ? val : JSON.stringify(val));
+                keysRestoredCount++;
+              } catch {}
+            }
           }
         }
       }
@@ -762,13 +882,16 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
                 addNotification?.(`Restaurando ${records.length} apontamentos no banco SQL Turso...`, 'info');
                 await batchSaveProductionEntriesToTurso(records as ProductionEntry[]);
                 
-                // Verificação real: checar contagem recuperada
+                // Verificação real por amostra de IDs efetivamente gravados no banco SQL
                 const currentRows = await fetchProductionEntriesFromTurso();
-                if (currentRows.length >= records.length) {
+                const sampleIds = records.slice(0, 10).map((r: any) => String(r.id));
+                const foundSample = currentRows.filter(r => sampleIds.includes(String(r.id)));
+                
+                if (foundSample.length === sampleIds.length) {
                   sqlRestoredCount += records.length;
                   collectionsRestoredCount += records.length;
                 } else {
-                  throw new Error(`Inconsistência SQL: esperado ${records.length}, encontrado ${currentRows.length}`);
+                  throw new Error(`Inconsistência de verificação SQL: registros gravados não foram localizados na conferência por ID.`);
                 }
               } catch (sqlErr: any) {
                 console.error('Falha na restauração do Turso SQL:', sqlErr);
@@ -777,12 +900,14 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
               continue;
             }
 
-            // Caso 2B: Coleções Cloud Firestore em lotes atômicos
+            // Caso 2B: Coleções Cloud Firestore em lotes atômicos com contagem verificada
             try {
               const batchSize = 250;
+              let collCommittedCount = 0;
               for (let i = 0; i < records.length; i += batchSize) {
                 const chunk = records.slice(i, i + batchSize);
                 const batch = db.batch();
+                let chunkValidCount = 0;
                 for (const item of chunk) {
                   if (item && item.id) {
                     const docRef = db.collection(collKey).doc(String(item.id));
@@ -796,11 +921,15 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
                     }
 
                     batch.set(docRef, dataWithoutId, { merge: true });
+                    chunkValidCount++;
                   }
                 }
-                await batch.commit();
+                if (chunkValidCount > 0) {
+                  await batch.commit();
+                  collCommittedCount += chunkValidCount;
+                }
               }
-              collectionsRestoredCount += records.length;
+              collectionsRestoredCount += collCommittedCount;
             } catch (collErr: any) {
               console.warn(`Aviso na restauração da coleção ${collKey} no Firestore:`, collErr);
               falhasRestauracao.push(`${collKey}: ${collErr?.message || 'Falha de gravação'}`);
@@ -1088,7 +1217,7 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
             </h4>
           </div>
           <span className="text-[11px] text-slate-400">
-            Gravados na pasta local e na nuvem
+            Armazenamento local / Sincronização via OneDrive
           </span>
         </div>
 

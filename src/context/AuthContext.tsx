@@ -226,16 +226,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (data) {
             setUser(prev => {
               if (!prev) return null;
+              // Se localmente já foi concluída a troca de senha, não permite que o snapshot remoto reative forcePasswordChange
+              const resolvedForceChange = prev.forcePasswordChange === false 
+                ? false 
+                : (data.forcePasswordChange !== undefined ? Boolean(data.forcePasswordChange) : prev.forcePasswordChange);
+
               const updated: AppUser = {
                 ...prev,
                 ...data,
+                forcePasswordChange: resolvedForceChange,
                 id: snap.id,
               };
               localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updated));
               return updated;
             });
+
+            if (data.forcePasswordChange === false) {
+              setForcePasswordChange(false);
+            }
           }
         }
+      }, err => {
+        console.warn('[AuthContext] Snapshot listener offline ou sem conectividade:', err);
       });
       return () => unsub();
     } catch (_) {}
@@ -276,8 +288,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
-    // 2. Consulta de credencial: tenta no Firestore primeiro para garantir permissões e dados 100% atualizados
-    try {
+    // 2. Consulta de credencial: tenta no Firestore primeiro com timeout resiliente para evitar loading infinito
+    const fetchFirestoreUserSnap = async () => {
       let snap = await db.collection('users')
         .where('username', '==', cleanId)
         .limit(1)
@@ -296,8 +308,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           .limit(1)
           .get();
       }
+      return snap;
+    };
 
-      if (!snap.empty) {
+    try {
+      // Timeout de segurança de 3.5s para evitar que o Firestore segure o login indefinidamente
+      const timeoutPromise = new Promise<null>((_, reject) => 
+        setTimeout(() => reject(new Error('FIRESTORE_TIMEOUT')), 3500)
+      );
+
+      const snap = await Promise.race([fetchFirestoreUserSnap(), timeoutPromise]) as any;
+
+      if (snap && !snap.empty) {
         const docData = snap.docs[0].data();
         const savedPass = docData.password || docData.senha || '123';
         if (pass === savedPass) {
@@ -344,6 +366,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } catch (err: any) {
       if (err?.message?.includes('Senha incorreta')) throw err;
+      console.warn('[AuthContext] Firestore demorou ou falhou, acionando fallback local imediato:', err?.message || err);
     }
 
     // 3. Fallback no catálogo de contas locais se offline ou Firestore inacessível
@@ -411,28 +434,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       favoriteAssets: []
     };
 
-    // Salva localmente
+    // Salva localmente de forma imediata
     accounts.push({
       user: newUser,
       passwordHash: pass
     });
     saveStoredAccounts(accounts);
 
-    // Salva no Firestore para que o administrador possa liberar módulos no UserManagementView
-    try {
-      await db.collection('users').doc(newUserId).set({
-        ...newUser,
-        password: pass,
-        status: 'AGUARDANDO_LIBERACAO',
-        criadoEm: new Date().toISOString()
-      }, { merge: true });
-    } catch (err) {
-      console.warn('[AuthContext] Aviso ao salvar usuário no Firestore:', err);
-    }
-
-    // Conecta imediatamente o usuário recém-solicitado
+    // Conecta imediatamente o usuário recém-solicitado para que ele não fique preso esperando Firestore
     setUser(newUser);
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(newUser));
+
+    // Salva no Firestore em background com timeout para não prender a interface
+    const saveToFirestorePromise = db.collection('users').doc(newUserId).set({
+      ...newUser,
+      password: pass,
+      status: 'AGUARDANDO_LIBERACAO',
+      criadoEm: new Date().toISOString()
+    }, { merge: true });
+
+    const timeoutPromise = new Promise<void>((_, reject) => 
+      setTimeout(() => reject(new Error('FIRESTORE_WRITE_TIMEOUT')), 3000)
+    );
+
+    try {
+      await Promise.race([saveToFirestorePromise, timeoutPromise]);
+    } catch (err) {
+      console.warn('[AuthContext] Gravação no Firestore executada em modo assíncrono/offline:', err);
+    }
   }, [getStoredAccounts, saveStoredAccounts]);
 
   // Logout Oficial
@@ -463,18 +492,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       saveStoredAccounts(accounts);
     }
 
-    try {
-      await db.collection('users').doc(user.id).update({
-        password: newPass,
-        senha: newPass,
-        forcePasswordChange: false
-      });
-    } catch (_) {}
-
+    // 1. Atualização imediata no estado local e sessão salva para romper qualquer loop na interface
     const updatedUser = { ...user, forcePasswordChange: false };
     setUser(updatedUser);
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updatedUser));
     setForcePasswordChange(false);
+
+    // 2. Atualização no Firestore com timeout resiliente
+    try {
+      const updateFirestorePromise = db.collection('users').doc(user.id).update({
+        password: newPass,
+        senha: newPass,
+        forcePasswordChange: false
+      });
+      const timeoutPromise = new Promise<void>((_, reject) => 
+        setTimeout(() => reject(new Error('FIRESTORE_UPDATE_TIMEOUT')), 3500)
+      );
+      await Promise.race([updateFirestorePromise, timeoutPromise]);
+    } catch (err) {
+      console.warn('[AuthContext] Atualização remota de senha processada localmente/offline:', err);
+    }
   }, [user, getStoredAccounts, saveStoredAccounts]);
 
   const clearLoginError = () => setLoginError(null);
