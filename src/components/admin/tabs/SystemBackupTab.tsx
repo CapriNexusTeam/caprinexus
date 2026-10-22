@@ -800,11 +800,44 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           hashCorrespondente = true;
           checksumScopeDetectado = 'TABLES_ONLY';
           const hasLocalData = parsed.functionalLocalData && Object.keys(parsed.functionalLocalData).length > 0;
-          if (hasLocalData) {
+          const hasPrefs = (parsed.localStoragePreferences && Object.keys(parsed.localStoragePreferences).length > 0) || (parsed.localStorageData && Object.keys(parsed.localStorageData).length > 0);
+          if (hasLocalData || hasPrefs) {
             isPartialChecksum = true;
-            checksumNotice = 'Atenção - Cobertura Parcial (Legado): O checksum SHA-256 deste arquivo cobre apenas as tabelas/coleções. Dados funcionais locais não estão cobertos pela assinatura criptográfica legada.';
+            const itensFora = [
+              hasLocalData ? 'dados funcionais locais (NC/AC 2)' : null,
+              hasPrefs ? 'preferências de interface do usuário' : null
+            ].filter(Boolean).join(' e ');
+            checksumNotice = `Atenção - Cobertura Parcial (Legado): O checksum SHA-256 deste arquivo cobre apenas as tabelas/coleções canônicas. Os seguintes dados restauráveis presentes no arquivo ficaram FORA da assinatura criptográfica: ${itensFora}.`;
           } else {
             checksumNotice = 'Cobertura de Tabelas: Checksum SHA-256 válido para as tabelas do arquivo.';
+          }
+        }
+
+        // Respeitar estritamente o checksumScope declarado no manifesto:
+        // Um arquivo que declarou FULL_DATASET não pode ser aceito por correspondência com escopo menor
+        const declaredScope = parsed.checksumScope || parsed.escopoChecksum;
+        if (declaredScope) {
+          if (declaredScope === 'FULL_DATASET' && checksumScopeDetectado !== 'FULL_DATASET') {
+            setRestoreValidationReport({
+              valido: false,
+              motivoBloqueio: `Violação de integridade de escopo: o manifesto declara explicitamente escopo "FULL_DATASET", mas os dados completos divergiram da assinatura SHA-256 informada. A correspondência parcial com escopo menor ("${checksumScopeDetectado || 'INCOMPATÍVEL'}") foi terminantemente bloqueada para impedir a importação de dados locais ou preferências não assinadas.`,
+              checksumCalculado: hashFullDataset,
+              checksumEsperado,
+              versaoSuportada: true
+            });
+            setRestoreModalData(parsed);
+            return;
+          }
+          if (declaredScope === 'TABLES_AND_LOCAL' && checksumScopeDetectado === 'TABLES_ONLY') {
+            setRestoreValidationReport({
+              valido: false,
+              motivoBloqueio: `Violação de integridade de escopo: o manifesto declara escopo "TABLES_AND_LOCAL", mas os dados funcionais locais não coincidem com o checksum SHA-256. Bloqueado por segurança.`,
+              checksumCalculado: hashTablesAndLocal,
+              checksumEsperado,
+              versaoSuportada: true
+            });
+            setRestoreModalData(parsed);
+            return;
           }
         }
 
@@ -952,6 +985,8 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
 
       // 1. Restaurar Dados Funcionais Locais (NCAC 2 etc.) e Preferências Seguras
       let keysRestoredCount = 0;
+      const falhasRestauracao: string[] = [];
+
       if (restoreModalData.functionalLocalData && typeof restoreModalData.functionalLocalData === 'object') {
         for (const [key, val] of Object.entries(restoreModalData.functionalLocalData)) {
           if (isAllowedFunctionalKey(key)) {
@@ -961,7 +996,9 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
                 const finalVal = check.normalizedValue !== undefined ? check.normalizedValue : val;
                 localStorage.setItem(key, typeof finalVal === 'string' ? finalVal : JSON.stringify(finalVal));
                 keysRestoredCount++;
-              } catch {}
+              } catch (lsErr: any) {
+                falhasRestauracao.push(`Chave local "${key}": ${lsErr?.message || 'Quota do localStorage excedida'}`);
+              }
             }
           }
         }
@@ -969,7 +1006,7 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
 
       const rawPreferences = restoreModalData.localStoragePreferences || restoreModalData.localStorageData;
       if (rawPreferences && typeof rawPreferences === 'object') {
-        const chavesProtegidas = ['talos_user', 'user_email', 'auth_token', 'session_id', 'firebase:authUser'];
+        const chavesProtegidas = ['talos_user', 'user_email', 'auth_token', 'session_id', 'sessiontoken', 'token', 'refreshtoken', 'firebase:authUser'];
         for (const [key, val] of Object.entries(rawPreferences)) {
           try {
             if (chavesProtegidas.some(p => key.toLowerCase().includes(p.toLowerCase()))) continue;
@@ -977,14 +1014,15 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
               localStorage.setItem(key, val);
               keysRestoredCount++;
             }
-          } catch {}
+          } catch (prefErr: any) {
+            falhasRestauracao.push(`Preferência "${key}": ${prefErr?.message || 'Falha de gravação local'}`);
+          }
         }
       }
 
       // 2. Restaurar Coleções no Banco Firestore e Turso SQL
       let collectionsRestoredCount = 0;
       let sqlRestoredCount = 0;
-      const falhasRestauracao: string[] = [];
 
       if (restoreModalData.tabelas && typeof restoreModalData.tabelas === 'object') {
         for (const [collKey, records] of Object.entries(restoreModalData.tabelas)) {
@@ -1059,11 +1097,14 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
                     const docRef = db.collection(collKey).doc(String(item.id));
                     const { id, ...dataWithoutId } = item;
                     
-                    // Proteção estrita: jamais restaurar senhas de usuários
+                    // Proteção estrita: jamais restaurar senhas ou tokens de usuários
                     if (collKey === 'users') {
                       delete (dataWithoutId as any).password;
                       delete (dataWithoutId as any).senha;
                       delete (dataWithoutId as any).passwordHash;
+                      delete (dataWithoutId as any).sessionToken;
+                      delete (dataWithoutId as any).token;
+                      delete (dataWithoutId as any).refreshToken;
                     }
 
                     batch.set(docRef, dataWithoutId, { merge: true });
@@ -1106,7 +1147,7 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
       if (falhasRestauracao.length === 0) {
         addNotification?.(`Restauração integral CONCLUÍDA com sucesso! ${collectionsRestoredCount.toLocaleString('pt-BR')} registros gravados (incluindo SQL Turso).`, 'success');
       } else {
-        addNotification?.(`Restauração concluída parcialmente com ${falhasRestauracao.length} falhas. Nem todos os bancos foram restaurados.`, 'warning' as any);
+        addNotification?.(`Restauração concluída parcialmente com ${falhasRestauracao.length} falha(s). Nem todos os dados foram restaurados: ${falhasRestauracao.slice(0, 2).join(' | ')}.`, 'error');
       }
 
       setRestoreModalData(null);

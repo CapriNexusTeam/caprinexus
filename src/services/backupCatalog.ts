@@ -434,23 +434,23 @@ export function validateCollectionRecord(
     };
   }
 
-  // ID do registro obrigatório e não vazio
+  // ID do registro obrigatório e não vazio (rejeitando identificadores vazios ou contendo apenas espaços)
   const itemId = item.id !== undefined && item.id !== null ? String(item.id).trim() : '';
   if (!itemId) {
-    return { valid: false, error: `Coleção "${collKey}", registro #${index + 1}: identificador único ("id") ausente ou vazio.` };
+    return { valid: false, error: `Coleção "${collKey}", registro #${index + 1}: identificador único ("id") ausente, vazio ou contendo somente espaços.` };
   }
 
   // 1. Ordens de Serviço (ordens_servico e tickets)
   if (collKey === 'ordens_servico' || collKey === 'tickets') {
-    // 1.1 numeroOs: campo numérico inteiro positivo obrigatório
+    // 1.1 numeroOs: campo numérico inteiro positivo obrigatório (rejeita estritamente objetos, listas, strings com letras, etc.)
     if (item.numeroOs === undefined || item.numeroOs === null) {
       return { valid: false, error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "numeroOs" é obrigatório.` };
     }
 
-    if (typeof item.numeroOs === 'object' || typeof item.numeroOs === 'boolean') {
+    if (typeof item.numeroOs === 'object' || Array.isArray(item.numeroOs) || typeof item.numeroOs === 'boolean') {
       return { 
         valid: false, 
-        error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "numeroOs" deve ser um número inteiro, mas foi fornecido com tipo '${typeof item.numeroOs}'.` 
+        error: `Coleção "${collKey}", registro #${index + 1} (${itemId}): campo "numeroOs" deve ser um número inteiro, mas foi fornecido com tipo '${Array.isArray(item.numeroOs) ? 'Array' : typeof item.numeroOs}'. Objetos e listas são terminantemente rejeitados.` 
       };
     }
 

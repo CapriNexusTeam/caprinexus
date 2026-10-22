@@ -529,22 +529,6 @@ export const hasPermission = (
     // Custom granular permissions enabled (respeita estritamente o que foi ou não selecionado)
     if (user.useCustomPermissions || (user.permissions !== undefined && user.permissions !== null)) {
       const perms = user.permissions || {};
-      
-      // Herda permissão de logistica_balanca para garantir visualização imediata nos testes locais
-      if (viewOrModule === 'patio_logistica') {
-        const balancaPerm = perms['logistica_balanca'] || perms['logistica_armazem'];
-        if (balancaPerm && Array.isArray(balancaPerm) && balancaPerm.length > 0) {
-          return true;
-        }
-      }
-
-      if (viewOrModule === 'controle_lotes' || viewOrModule === 'calculadora_paletizacao') {
-        const balancaPerm = perms['logistica_balanca'] || perms[viewOrModule];
-        if (balancaPerm && Array.isArray(balancaPerm) && balancaPerm.length > 0) {
-          if (!action) return true;
-          return balancaPerm.includes(action);
-        }
-      }
 
       // Almoxarifado: Se verificar o portal 'almoxarifado', tem acesso se possuir acesso a qualquer um dos três
       if (viewOrModule === 'almoxarifado') {
@@ -556,10 +540,12 @@ export const hasPermission = (
         if (hasAnyAlmox) return true;
       }
 
-      // Se usuário legado tem permissão 'almoxarifado', herda para 'almoxarifado_armazem'
-      if (viewOrModule === 'almoxarifado_armazem' && perms['almoxarifado'] && perms['almoxarifado'].length > 0) {
-        if (!action) return true;
-        return perms['almoxarifado'].includes(action);
+      // Se usuário legado possui permissão no catálogo geral 'almoxarifado', mapeia apenas para 'almoxarifado_armazem'
+      if (viewOrModule === 'almoxarifado_armazem' && (!perms['almoxarifado_armazem'] || perms['almoxarifado_armazem'].length === 0)) {
+        if (perms['almoxarifado'] && perms['almoxarifado'].length > 0) {
+          if (!action) return true;
+          return perms['almoxarifado'].includes(action);
+        }
       }
 
       const modulePerms = perms[viewOrModule];

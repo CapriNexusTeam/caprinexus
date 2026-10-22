@@ -170,20 +170,25 @@ const EditTicketModal: React.FC<EditTicketModalProps> = ({ isOpen, onClose, tick
         }
     };
 
-    const handleDelete = async () => {
+    const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
+
+    const handleDelete = () => {
         if (!canDelete) return;
-        if (window.confirm(`Tem certeza que deseja excluir definitivamente a OS-${String(ticket.ticketNumber).padStart(4, '0')} do banco de dados?\n\nEsta ação é irreversível.`)) {
-            setIsSaving(true);
-            try {
-                await deleteTicket(ticket.id);
-                logAction('delete_ticket', { ticketId: ticket.id, ticketNumber: ticket.ticketNumber, motivo: 'Exclusão definitiva permanente' });
-                onClose();
-            } catch (error) {
-                console.error("Failed to delete ticket", error);
-                alert("Erro ao excluir a OS.");
-            } finally {
-                setIsSaving(false);
-            }
+        setIsDeleteConfirmOpen(true);
+    };
+
+    const confirmDeleteTicket = async () => {
+        setIsSaving(true);
+        try {
+            await deleteTicket(ticket.id);
+            logAction('delete_ticket', { ticketId: ticket.id, ticketNumber: ticket.ticketNumber, motivo: 'Exclusão definitiva permanente' });
+            setIsDeleteConfirmOpen(false);
+            onClose();
+        } catch (error) {
+            console.error("Failed to delete ticket", error);
+            alert("Erro ao excluir a OS.");
+        } finally {
+            setIsSaving(false);
         }
     };
 
@@ -481,6 +486,53 @@ const EditTicketModal: React.FC<EditTicketModalProps> = ({ isOpen, onClose, tick
                     </div>
                 </footer>
             </div>
+
+            {/* Modal Homologado de Confirmação de Exclusão de O.S */}
+            {isDeleteConfirmOpen && (
+                <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm animate-in fade-in duration-150">
+                    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
+                        <div className="flex items-center gap-3">
+                            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-400">
+                                <Trash2 size={22} />
+                            </div>
+                            <div>
+                                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                                    Excluir Ordem de Serviço
+                                </h3>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">
+                                    OS-{String(ticket.ticketNumber).padStart(4, '0')} • Ação Irreversível
+                                </p>
+                            </div>
+                        </div>
+
+                        <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                            Tem certeza que deseja excluir definitivamente a <strong>OS-{String(ticket.ticketNumber).padStart(4, '0')}</strong> do banco de dados?
+                            Esta ação removerá todos os registros técnicos, apontamentos de peças e histórico associados.
+                        </p>
+
+                        <div className="pt-2 flex items-center justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
+                            <Button 
+                                variant="secondary" 
+                                size="sm" 
+                                onClick={() => setIsDeleteConfirmOpen(false)}
+                                disabled={isSaving}
+                            >
+                                Cancelar
+                            </Button>
+                            <Button 
+                                variant="primary" 
+                                size="sm" 
+                                onClick={confirmDeleteTicket} 
+                                disabled={isSaving}
+                                className="bg-rose-600 hover:bg-rose-700 text-white font-bold"
+                            >
+                                {isSaving ? <Spinner className="w-4 h-4 mr-1.5" /> : <Trash2 size={14} className="mr-1.5" />}
+                                Excluir Definitivamente
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

@@ -116,11 +116,18 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
         return `Adicionou o usuário ${log.details?.email || '-'} com perfil ${log.details?.role || '-'}.`;
       case 'update_user_role':
         return `Alterou a permissão de ${log.details?.email || '-'} para ${log.details?.role || '-'}.`;
-      case 'delete_user':
-      case 'batch_delete_user':
-        return `Excluiu definitivamente o usuário ${log.details?.username || log.details?.email || '-'}.`;
       case 'delete_ticket':
         return `Excluiu a OS-${String(log.details?.ticketNumber || '').padStart(4, '0')}.`;
+      case 'reset_password':
+        return `Redefiniu a senha de acesso do usuário ${log.details?.targetUsername || log.details?.targetUserId || '-'} para o padrão inicial.`;
+      case 'toggle_user_status':
+        return `Alterou o status do usuário ${log.details?.username || '-'} para "${log.details?.newStatus || '-'}".`;
+      case 'restore_backup':
+        return 'Executou processo de restauração do sistema a partir de arquivo de backup.';
+      case 'create_backup':
+        return 'Gerou snapshot de backup dos registros do sistema.';
+      case 'UPDATE_SIGNATURE':
+        return `Atualizou a assinatura digital oficial do usuário ${log.details?.user || '-'}.`;
       default:
         return log.action.replace(/_/g, ' ');
     }
@@ -263,7 +270,7 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm backdrop-blur-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Eventos Carregados</span>
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total de Eventos</span>
             <div className="p-2 rounded-xl bg-slate-500/10 text-slate-500">
               <Database size={18} />
             </div>
@@ -272,7 +279,7 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
             {stats.loadedCount}
           </div>
           <p className="text-[11px] text-slate-400 mt-0.5">
-            {filteredLogs.length !== stats.loadedCount ? `${filteredLogs.length} filtrados na tela` : 'Registros em memória'}
+            {filteredLogs.length !== stats.loadedCount ? `${filteredLogs.length} filtrados na visualização` : 'Total geral sincronizado'}
           </p>
         </div>
 
@@ -483,7 +490,7 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
               <span>
                 Exibindo <strong>{(currentPage - 1) * pageSize + 1}</strong> a{' '}
                 <strong>{Math.min(currentPage * pageSize, filteredLogs.length)}</strong> de{' '}
-                <strong>{filteredLogs.length}</strong> registros
+                <strong>{filteredLogs.length}</strong> filtrados (de {logs.length} no banco)
               </span>
 
               <div className="flex items-center gap-1.5 pl-3 border-l border-slate-200 dark:border-slate-800">

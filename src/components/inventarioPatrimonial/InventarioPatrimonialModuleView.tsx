@@ -21,6 +21,7 @@ import { AssetRecord, MacroArea, AssetCategory, SetorPatrimonial } from './types
 import { DEFAULT_SETORES_PATRIMONIAIS, DEFAULT_ASSET_RECORDS } from './mockData';
 import { exportAssetsToCsv, exportAssetsToPdf } from './utils';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
+import { useUI } from '../../context/UIContext';
 
 // Tabs
 import { InventarioCentralAtivosTab } from './tabs/InventarioCentralAtivosTab';
@@ -53,7 +54,12 @@ const STORAGE_KEY_ASSETS = 'capricornio_inventario_patrimonial_assets_v2';
 const STORAGE_KEY_REVISIONS = 'capricornio_inventario_patrimonial_revisions_v2';
 
 export const InventarioPatrimonialModuleView: React.FC = () => {
+  const { addNotification } = useUI();
   const [activeTab, setActiveTab] = useState<InventarioTabKey>('central');
+
+  // Consulta de integridade referencial com Ordens de Serviço e Planos de Manutenção
+  const { data: allOsData } = useFirestoreCollection<any>('ordens_servico', { initialData: [] });
+  const { data: allPlanosData } = useFirestoreCollection<any>('maintenance_plans', { initialData: [] });
 
   // Modal States
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
@@ -162,20 +168,56 @@ export const InventarioPatrimonialModuleView: React.FC = () => {
   };
 
   const handleDeleteAsset = async (id: string) => {
-    if (confirm('Deseja realmente marcar este ativo como Desativado / Baixa Patrimonial?')) {
-      await updateAssetDoc(id, {
-        status: 'DESATIVADO',
-        deactivationDate: new Date().toISOString().split('T')[0],
-        deactivationReason: 'Baixa solicitada pelo operador',
-        destination: 'ARMAZEM_INSERVIVEIS'
-      });
-    }
+    const targetAsset = assets.find(a => a.id === id || a.tag === id);
+    const targetId = targetAsset ? targetAsset.id : id;
+    await updateAssetDoc(targetId, {
+      status: 'DESATIVADO',
+      deactivationDate: new Date().toISOString().split('T')[0],
+      deactivationReason: 'Baixa solicitada pelo operador',
+      destination: 'ARMAZEM_INSERVIVEIS'
+    });
+    addNotification?.(`Ativo ${targetAsset?.tag || id} marcado como Desativado / Baixa Patrimonial.`, 'info');
   };
 
   const handleDeleteAssetPermanently = async (id: string) => {
-    if (confirm('Deseja excluir permanentemente este registro do inventário?')) {
-      await deleteAssetDoc(id);
+    const targetAsset = assets.find(a => a.id === id || a.tag === id);
+    const targetId = targetAsset ? targetAsset.id : id;
+    const targetTag = targetAsset?.tag || id;
+
+    // 1. Bloqueio estrito se possuir histórico de Ordens de Serviço
+    const osVinculadas = (allOsData || []).filter(os => {
+      const matchId = os.ativoId && (os.ativoId === targetId || os.ativoId === id);
+      const matchTag = os.ativoTag && targetTag && os.ativoTag.toLowerCase().trim() === targetTag.toLowerCase().trim();
+      const matchEquipTag = os.equipamentoTag && targetTag && os.equipamentoTag.toLowerCase().trim() === targetTag.toLowerCase().trim();
+      return matchId || matchTag || matchEquipTag;
+    });
+
+    if (osVinculadas.length > 0) {
+      addNotification?.(
+        `Não é permitido excluir permanentemente o ativo ${targetTag} pois ele possui ${osVinculadas.length} Ordem(ns) de Serviço vinculada(s) em seu histórico. Para preservar a rastreabilidade técnica e auditoria, mantenha o item como Desativado / Baixa Patrimonial.`,
+        'error'
+      );
+      return;
     }
+
+    // 2. Bloqueio estrito se possuir Planos de Manutenção Preventiva vinculados
+    const planosVinculados = (allPlanosData || []).filter(plan => {
+      const matchId = plan.ativoId && (plan.ativoId === targetId || plan.ativoId === id);
+      const matchTag = plan.ativoTag && targetTag && plan.ativoTag.toLowerCase().trim() === targetTag.toLowerCase().trim();
+      return matchId || matchTag;
+    });
+
+    if (planosVinculados.length > 0) {
+      addNotification?.(
+        `Não é permitido excluir permanentemente o ativo ${targetTag} pois ele possui ${planosVinculados.length} Plano(s) de Manutenção Preventiva associado(s).`,
+        'error'
+      );
+      return;
+    }
+
+    // Exclusão definitiva para itens sem histórico
+    await deleteAssetDoc(targetId);
+    addNotification?.(`Ativo ${targetTag} excluído definitivamente do cadastro.`, 'info');
   };
 
   const handleBatchDeactivateAssets = async (ids: string[]) => {
@@ -191,7 +233,45 @@ export const InventarioPatrimonialModuleView: React.FC = () => {
   };
 
   const handleBatchDeleteAssetsPermanently = async (ids: string[]) => {
-    await batchDeleteAssets(ids);
+    const allowedIds: string[] = [];
+    let blockedCount = 0;
+
+    for (const id of ids) {
+      const targetAsset = assets.find(a => a.id === id || a.tag === id);
+      const targetId = targetAsset ? targetAsset.id : id;
+      const targetTag = targetAsset?.tag || id;
+
+      const hasOs = (allOsData || []).some(os => {
+        const matchId = os.ativoId && (os.ativoId === targetId || os.ativoId === id);
+        const matchTag = os.ativoTag && targetTag && os.ativoTag.toLowerCase().trim() === targetTag.toLowerCase().trim();
+        const matchEquipTag = os.equipamentoTag && targetTag && os.equipamentoTag.toLowerCase().trim() === targetTag.toLowerCase().trim();
+        return matchId || matchTag || matchEquipTag;
+      });
+
+      const hasPlano = (allPlanosData || []).some(plan => {
+        const matchId = plan.ativoId && (plan.ativoId === targetId || plan.ativoId === id);
+        const matchTag = plan.ativoTag && targetTag && plan.ativoTag.toLowerCase().trim() === targetTag.toLowerCase().trim();
+        return matchId || matchTag;
+      });
+
+      if (hasOs || hasPlano) {
+        blockedCount++;
+      } else {
+        allowedIds.push(targetId);
+      }
+    }
+
+    if (allowedIds.length > 0) {
+      await batchDeleteAssets(allowedIds);
+      addNotification?.(`${allowedIds.length} ativo(s) sem histórico excluídos permanentemente.`, 'info');
+    }
+
+    if (blockedCount > 0) {
+      addNotification?.(
+        `${blockedCount} ativo(s) não puderam ser excluídos definitivamente porque possuem histórico de O.S ou planos preventivos vinculados.`,
+        'error'
+      );
+    }
   };
 
   const handleBatchReactivateAssets = async (ids: string[]) => {

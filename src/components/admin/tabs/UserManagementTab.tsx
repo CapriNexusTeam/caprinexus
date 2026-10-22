@@ -41,6 +41,7 @@ import {
   copySignatureToClipboard,
   DEFAULT_OFFICIAL_SIGNATURE
 } from '../../patioLogistica/signatureService';
+import { useAuth } from '../../../context/AuthContext';
 
 export interface UserManagementTabProps {
   users: AppUser[];
@@ -59,6 +60,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
   loadMore,
   hasMore,
 }) => {
+  const { user: currentUser } = useAuth();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<AppUser | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -472,6 +474,17 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
   };
 
   const handleDeleteUser = (user: AppUser) => {
+    const isSelf = Boolean(
+      currentUser && (
+        user.id === currentUser.id ||
+        (user.email && currentUser.email && user.email.toLowerCase() === currentUser.email.toLowerCase()) ||
+        (user.username && currentUser.username && user.username.toLowerCase() === currentUser.username.toLowerCase())
+      )
+    );
+    if (isSelf) {
+      addNotification?.('Você não pode excluir seu próprio usuário logado.', 'error');
+      return;
+    }
     const name = user.username || user.email;
     setModalConfirm({
       isOpen: true,
@@ -491,6 +504,18 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
     if (isMaster) {
       addNotification?.('Não é permitido inativar a conta Administrador Master.', 'error');
+      return;
+    }
+
+    const isSelf = Boolean(
+      currentUser && (
+        user.id === currentUser.id ||
+        (user.email && currentUser.email && user.email.toLowerCase() === currentUser.email.toLowerCase()) ||
+        (user.username && currentUser.username && user.username.toLowerCase() === currentUser.username.toLowerCase())
+      )
+    );
+    if (isSelf) {
+      addNotification?.('Não é permitido inativar seu próprio usuário administrador logado.', 'error');
       return;
     }
 
@@ -741,6 +766,13 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                   user.username?.toLowerCase() === 'wilianjcr' || 
                   user.username?.toLowerCase() === 'wilian' || 
                   user.email.toLowerCase() === 'wilian@capricorniocoffees.com.br';
+                const isSelf = Boolean(
+                  currentUser && (
+                    user.id === currentUser.id ||
+                    (user.email && currentUser.email && user.email.toLowerCase() === currentUser.email.toLowerCase()) ||
+                    (user.username && currentUser.username && user.username.toLowerCase() === currentUser.username.toLowerCase())
+                  )
+                );
                 const isUserActive = user.status !== 'Inativo';
                 const isUpdatingStatus = updatingStatusId === user.id;
 
@@ -762,6 +794,11 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                                 Master
                               </span>
                             )}
+                            {isSelf && !isMaster && (
+                              <span className="px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-400 text-[9px] font-black uppercase border border-blue-500/40">
+                                Você
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -770,11 +807,17 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                     <td className="px-4 py-3 text-center">
                       <button
                         type="button"
-                        disabled={isMaster || isUpdatingStatus}
+                        disabled={isMaster || isSelf || isUpdatingStatus}
                         onClick={() => handleToggleStatus(user)}
-                        title={isMaster ? 'Conta Master não pode ser alterada' : `Clique para ${isUserActive ? 'inativar' : 'ativar'} colaborador`}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
+                        title={
                           isMaster
+                            ? 'Conta Master não pode ser alterada'
+                            : isSelf
+                            ? 'Você não pode inativar seu próprio usuário logado'
+                            : `Clique para ${isUserActive ? 'inativar' : 'ativar'} colaborador`
+                        }
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
+                          isMaster || isSelf
                             ? 'opacity-80 cursor-not-allowed'
                             : 'cursor-pointer hover:scale-105 active:scale-95'
                         } ${
@@ -822,14 +865,16 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                           >
                             <Edit3 size={15} />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteUser(user)}
-                            className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                            title="Excluir colaborador definitivamente"
-                          >
-                            <Trash2 size={15} />
-                          </button>
+                          {!isSelf && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteUser(user)}
+                              className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                              title="Excluir colaborador definitivamente"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          )}
                         </div>
                       )}
                     </td>
@@ -839,7 +884,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
             </tbody>
           </table>
 
-          {/* Sentinela de Scroll Infinito Automático dentro do container com scroll */}
+          {/* Sentinela de Scroll Infinito Automático contínuo dentro do container com scroll */}
           {hasMore && (
             <div 
               ref={(node) => {
@@ -856,21 +901,15 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                 observer.observe(node);
                 return () => observer.disconnect();
               }}
-              className="text-center p-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-center gap-2"
+              className="text-center p-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-center gap-2"
             >
               {isLoading ? (
                 <div className="flex items-center gap-2 text-xs text-amber-500 font-semibold">
                   <Spinner className="w-3.5 h-3.5" />
-                  <span>Carregando mais colaboradores da nuvem...</span>
+                  <span>Carregando colaboradores...</span>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => loadMore?.()}
-                  className="text-[11px] text-amber-600 dark:text-amber-400 font-bold hover:underline cursor-pointer"
-                >
-                  Role ou clique aqui para carregar mais colaboradores
-                </button>
+                <div className="h-4 w-full opacity-0 pointer-events-none" aria-hidden="true" />
               )}
             </div>
           )}
