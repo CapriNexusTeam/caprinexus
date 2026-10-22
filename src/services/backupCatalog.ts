@@ -273,6 +273,27 @@ export interface BackupManifest {
   checksumSha256?: string;
 }
 
+export const ALLOWED_FUNCTIONAL_LOCAL_KEYS = [
+  'talos_ncac2_records_v2',
+  'talos_ncac2_setores_v1',
+  'talos_ncac2_sugestoes_v2',
+  'talos_ncac2_logs_v2',
+  'talos_ncac2_notificacoes_v2',
+  'talos_ncac2_max_seq_cursor'
+];
+
+export const ALLOWED_PREFERENCE_PREFIXES = [
+  'talos_theme',
+  'talos_filtro_',
+  'ui_preferences_',
+  'capri_nexus_prefs_',
+  'talos_sidebar_pinned'
+];
+
+export const SUPPORTED_BACKUP_VERSIONS = [
+  'CAPRI_NEXUS_BACKUP_V3'
+];
+
 /**
  * Sanitiza dados do usuário para expurgar senhas em texto puro e tokens de autenticação
  */

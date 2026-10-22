@@ -324,10 +324,11 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
       } else if (order.pecasRequisitadas && order.pecasRequisitadas.length > 0) {
         setPrecisaPecasAlmox(true);
         const itensAlmox = almoxarifadoService.getItens('armazem');
-        const preenchidas: OsMaterialItem[] = order.pecasRequisitadas.map(req => {
+        const preenchidas: OsMaterialItem[] = order.pecasRequisitadas.map((req, idx) => {
           const itemAlmox = itensAlmox.find(i => i.id === req.itemId || (i.codigo === req.codigo && (i.area || 'armazem') === 'armazem'));
           const custoUnit = Number(itemAlmox?.custoUnitario || itemAlmox?.custoMedio || 0);
           return {
+            id: `peca_req_${order.numeroOs || 'os'}_${idx}_${Date.now()}`,
             itemId: req.itemId || itemAlmox?.id || req.codigo,
             codigo: req.codigo,
             descricao: req.descricao,

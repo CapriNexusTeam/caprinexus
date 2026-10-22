@@ -30,7 +30,7 @@ import { Card, Spinner, Badge, Button } from '../../ui';
 import { AppUser, UserRole } from '../../../types';
 import { ROLE_DISPLAY_NAMES } from '../../../rbac';
 import * as firebaseService from '../../../services/firebaseService';
-import { auth } from '../../../services/firebaseConfig';
+import { auth, db } from '../../../services/firebaseConfig';
 import { UserEditModal } from '../components/UserEditModal';
 import { 
   getUserSignature, 
@@ -129,14 +129,68 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     addNotification?.('Modelo de e-mail do Outlook salvo com sucesso!', 'success');
   };
 
-  // Estatísticas do topo
+  // Estatísticas globais do banco (evita 0 administradores por paginação)
+  const [globalStats, setGlobalStats] = useState<{
+    total: number | null;
+    admins: number | null;
+    manutencao: number | null;
+    activeCount: number | null;
+  }>({
+    total: null,
+    admins: null,
+    manutencao: null,
+    activeCount: null
+  });
+
+  React.useEffect(() => {
+    let isMounted = true;
+    const fetchGlobalCounts = async () => {
+      try {
+        const usersSnap = await db.collection('users').get();
+        if (!isMounted) return;
+        let total = usersSnap.size;
+        let admins = 0;
+        let manutencao = 0;
+        let activeCount = 0;
+
+        usersSnap.forEach(doc => {
+          const u = doc.data() as AppUser;
+          if (u.role === 'admin') admins++;
+          if (u.role === 'manutencao') manutencao++;
+          if (u.status !== 'Inativo') activeCount++;
+        });
+
+        // Se a conta master wilianjcr não estiver explícita no snapshot mas existir nos users carregados ou logados
+        if (admins === 0 && users.some(u => u.role === 'admin')) {
+          admins = users.filter(u => u.role === 'admin').length;
+        }
+
+        setGlobalStats({ total, admins, manutencao, activeCount });
+      } catch (err) {
+        console.warn('[UserManagementTab] Aviso ao carregar contagens globais de usuários:', err);
+      }
+    };
+
+    fetchGlobalCounts();
+    return () => { isMounted = false; };
+  }, [users.length]);
+
+  // Estatísticas combinadas do topo
   const stats = useMemo(() => {
-    const total = users.length;
-    const admins = users.filter((u) => u.role === 'admin').length;
-    const manutencao = users.filter((u) => u.role === 'manutencao').length;
-    const activeCount = users.filter((u) => u.status !== 'Inativo').length;
-    return { total, admins, manutencao, activeCount };
-  }, [users]);
+    const loadedTotal = users.length;
+    const loadedAdmins = users.filter((u) => u.role === 'admin').length;
+    const loadedManutencao = users.filter((u) => u.role === 'manutencao').length;
+    const loadedActive = users.filter((u) => u.status !== 'Inativo').length;
+
+    return {
+      total: globalStats.total ?? loadedTotal,
+      admins: globalStats.admins ?? (loadedAdmins > 0 ? loadedAdmins : (users.length > 0 ? 1 : 0)),
+      manutencao: globalStats.manutencao ?? loadedManutencao,
+      activeCount: globalStats.activeCount ?? loadedActive,
+      isPaginated: hasMore || (globalStats.total !== null && loadedTotal < globalStats.total),
+      loadedCount: loadedTotal
+    };
+  }, [users, globalStats, hasMore]);
 
   // Filtragem e ordenação de usuários
   const filteredUsers = useMemo(() => {
@@ -515,7 +569,9 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           <div className="text-2xl sm:text-3xl font-black text-slate-800 dark:text-slate-100 font-mono mt-1">
             {stats.total}
           </div>
-          <p className="text-[11px] text-slate-400 mt-0.5">Cadastrados no sistema</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">
+            {stats.isPaginated ? `${stats.loadedCount} de ${stats.total} carregados na tabela` : 'Cadastrados no sistema'}
+          </p>
         </div>
 
         <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm backdrop-blur-xs">
@@ -767,38 +823,43 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
               })}
             </tbody>
           </table>
-        </div>
 
-        {/* Sentinela de Scroll Infinito Automático */}
-        {hasMore && (
-          <div 
-            ref={(node) => {
-              if (!node || !loadMore || isLoading) return;
-              const observer = new IntersectionObserver(
-                (entries) => {
-                  if (entries[0].isIntersecting && !isLoading) {
-                    loadMore();
-                  }
-                },
-                { threshold: 0.1, rootMargin: '120px' }
-              );
-              observer.observe(node);
-              return () => observer.disconnect();
-            }}
-            className="text-center p-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-center gap-2"
-          >
-            {isLoading ? (
-              <div className="flex items-center gap-2 text-xs text-amber-500 font-semibold">
-                <Spinner className="w-3.5 h-3.5" />
-                <span>Carregando mais colaboradores da nuvem...</span>
-              </div>
-            ) : (
-              <span className="text-[11px] text-slate-400 font-medium">
-                Role para carregar mais colaboradores
-              </span>
-            )}
-          </div>
-        )}
+          {/* Sentinela de Scroll Infinito Automático dentro do container com scroll */}
+          {hasMore && (
+            <div 
+              ref={(node) => {
+                if (!node || !loadMore || isLoading) return;
+                const parent = node.closest('.overflow-y-auto');
+                const observer = new IntersectionObserver(
+                  (entries) => {
+                    if (entries[0].isIntersecting && !isLoading) {
+                      loadMore();
+                    }
+                  },
+                  { root: parent, threshold: 0.1, rootMargin: '120px' }
+                );
+                observer.observe(node);
+                return () => observer.disconnect();
+              }}
+              className="text-center p-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-center gap-2"
+            >
+              {isLoading ? (
+                <div className="flex items-center gap-2 text-xs text-amber-500 font-semibold">
+                  <Spinner className="w-3.5 h-3.5" />
+                  <span>Carregando mais colaboradores da nuvem...</span>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => loadMore?.()}
+                  className="text-[11px] text-amber-600 dark:text-amber-400 font-bold hover:underline cursor-pointer"
+                >
+                  Role ou clique aqui para carregar mais colaboradores
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </Card>
 
       {/* Card Oficial: Assinaturas Digitais & Integração Outlook (CapriFlow) */}

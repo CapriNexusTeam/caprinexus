@@ -705,26 +705,21 @@ class ManutencaoService {
         for (const pOld of oldPecas) {
           if (!pOld.baixadaNoAlmoxarifado) continue;
 
-          // Busca primeiro por id único da linha
+          // Busca estritamente primeiro por id único da linha
           let matchedIdx = -1;
           if (pOld.id) {
             matchedIdx = newPecas.findIndex((p, idx) => !matchedNewIndices.has(idx) && p.id === pOld.id);
           }
 
-          // Se não encontrou por id (ou pOld não possuía id), busca por itemId/codigo preferindo quem já estava marcado como baixado
+          // Se não encontrou por id (ou pOld não possuía id prévio), busca por itemId/codigo
+          // EXCLUSIVAMENTE entre linhas que também estejam marcadas como baixadas (baixadaNoAlmoxarifado === true).
+          // NUNCA casar uma linha baixada com uma linha que foi adicionada/mantida como pendente (!p.baixadaNoAlmoxarifado),
+          // pois isso converteria a linha pendente em baixada e anularia a reserva do estoque!
           if (matchedIdx === -1) {
             matchedIdx = newPecas.findIndex((p, idx) => 
               !matchedNewIndices.has(idx) && 
               ((p.itemId && p.itemId === pOld.itemId) || (p.codigo && p.codigo === pOld.codigo)) &&
               p.baixadaNoAlmoxarifado === true
-            );
-          }
-
-          // Se ainda não encontrou, casa com qualquer linha disponível de mesmo itemId/codigo
-          if (matchedIdx === -1) {
-            matchedIdx = newPecas.findIndex((p, idx) => 
-              !matchedNewIndices.has(idx) && 
-              ((p.itemId && p.itemId === pOld.itemId) || (p.codigo && p.codigo === pOld.codigo))
             );
           }
 

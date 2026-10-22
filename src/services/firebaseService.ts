@@ -849,11 +849,9 @@ export const getSystemBackupsSubscription = (callback: (backups: SystemBackupRec
 };
 
 export const saveSystemBackupRecord = async (record: SystemBackupRecord): Promise<void> => {
-    try {
-        await db.collection('system_backups').doc(record.id).set(record);
-    } catch (e) {
-        console.warn("Falha ao salvar registro de backup no Firestore:", e);
-    }
+    // Sanitização profunda para eliminar quaisquer campos com valor undefined (rejeitados pelo Firestore)
+    const cleanRecord = JSON.parse(JSON.stringify(record, (_, value) => (value === undefined ? null : value)));
+    await db.collection('system_backups').doc(record.id).set(cleanRecord);
 };
 
 

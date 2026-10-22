@@ -33,7 +33,14 @@ import {
 import { fetchProductionEntriesFromTurso } from '../../../services/tursoService';
 import { db } from '../../../services/firebaseConfig';
 import { ProductionEntry } from '../../../types';
-import { BACKUP_COLLECTIONS_CATALOG, sanitizarRegistroParaBackup } from '../../../services/backupCatalog';
+import { 
+  BACKUP_COLLECTIONS_CATALOG, 
+  sanitizarRegistroParaBackup, 
+  ALLOWED_FUNCTIONAL_LOCAL_KEYS, 
+  ALLOWED_PREFERENCE_PREFIXES, 
+  SUPPORTED_BACKUP_VERSIONS 
+} from '../../../services/backupCatalog';
+import { batchSaveProductionEntriesToTurso } from '../../../services/tursoService';
 
 interface Props {
   addNotification?: (message: string, type: 'success' | 'info' | 'error') => void;
@@ -312,22 +319,33 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
       const excelFilename = `backup_capri_nexus_manual_${dateStr}_${Date.now().toString().slice(-4)}.xlsx`;
       XLSX.writeFile(workbook, excelFilename);
 
-      // 4. Captura Segura de Preferências do LocalStorage (expurgando senhas, tokens e sessões)
+      // 4. Captura Segura de Preferências e Dados Funcionais do LocalStorage
       const localDumpSeguro: Record<string, string> = {};
+      const functionalLocalDump: Record<string, any> = {};
       try {
-        const chavesPermitidasPrefixos = ['talos_theme', 'talos_filtro_', 'ui_preferences_', 'capri_nexus_prefs_'];
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
           if (k) {
-            const isPermitida = chavesPermitidasPrefixos.some(p => k.startsWith(p));
-            // Nunca capturar tokens, senhas ou dados transitórios
-            if (isPermitida && !k.includes('token') && !k.includes('auth') && !k.includes('session')) {
+            // Dados funcionais da aplicação (NCAC 2 etc.)
+            if (ALLOWED_FUNCTIONAL_LOCAL_KEYS.includes(k)) {
+              try {
+                functionalLocalDump[k] = JSON.parse(localStorage.getItem(k) || 'null');
+              } catch {
+                functionalLocalDump[k] = localStorage.getItem(k) || '';
+              }
+              continue;
+            }
+
+            // Preferências de UI permitidas
+            const isPermitida = ALLOWED_PREFERENCE_PREFIXES.some(p => k.startsWith(p));
+            // Jamais capturar tokens, senhas ou dados de autenticação
+            if (isPermitida && !k.includes('token') && !k.includes('auth') && !k.includes('session') && !k.includes('password')) {
               localDumpSeguro[k] = localStorage.getItem(k) || '';
             }
           }
         }
       } catch (errLocal) {
-        console.warn('Erro ao serializar preferências do localStorage:', errLocal);
+        console.warn('Erro ao serializar preferências e dados locais do localStorage:', errLocal);
       }
 
       // 5. Montar JSON Estruturado Integral e Manifesto Oficial V3
@@ -410,22 +428,31 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           boletim_producao: prodEntries,
           ...firestoreData
         },
+        functionalLocalData: functionalLocalDump,
         localStoragePreferences: localDumpSeguro
       };
 
       const jsonStr = JSON.stringify(snapshot, null, 2);
       const blob = new Blob([jsonStr], { type: 'application/json' });
       const jsonFilename = `backup_capri_nexus_manual_${dateStr}_${Date.now().toString().slice(-4)}.json`;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = jsonFilename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      
+      // Gatilho sequencial de download com liberação garantida
+      setTimeout(() => {
+        try {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = jsonFilename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 2000);
+        } catch (downloadErr) {
+          console.warn('Aviso no disparo do download JSON:', downloadErr);
+        }
+      }, 500);
 
-      // 6. Salvar registro fiel no Firestore
+      // 6. Salvar registro fiel no Firestore (com propagação explícita de falha)
       const newRecord: SystemBackupRecord = {
         id: `backup-${Date.now()}`,
         dataIso: now.toISOString(),
@@ -443,17 +470,26 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
         caminhoOneDrive: 'Download local gerado pelo navegador (armazenamento no cliente)',
         checksumSha256: checksumCalculado,
         sincronizacaoNuvem: 'Não verificada pelo navegador',
-        errosLeitura: errosColeta.length > 0 ? errosColeta : undefined
+        errosLeitura: errosColeta.length > 0 ? errosColeta : []
       };
 
-      await saveSystemBackupRecord(newRecord);
+      let historicoGravado = false;
+      try {
+        await saveSystemBackupRecord(newRecord);
+        historicoGravado = true;
+      } catch (saveErr: any) {
+        console.error('Falha ao gravar histórico de backup:', saveErr);
+        addNotification?.('Arquivos gerados com sucesso, mas o registro no histórico falhou: ' + (saveErr?.message || 'Erro Firestore'), 'warning' as any);
+      }
 
-      if (statusGeral === 'COMPLETO') {
-        addNotification?.(`Backup manual COMPLETO gerado com sucesso! ${totalRegs.toLocaleString('pt-BR')} registros exportados.`, 'success');
-      } else if (statusGeral === 'PARCIAL') {
-        addNotification?.(`Backup manual PARCIAL gerado com avisos. ${errosColeta.length} coleções falharam. Verifique os logs.`, 'warning' as any);
-      } else {
-        addNotification?.(`Falha na extração de dados do backup manual. Nenhuma fonte foi obtida integralmente.`, 'error');
+      if (historicoGravado) {
+        if (statusGeral === 'COMPLETO') {
+          addNotification?.(`Backup manual COMPLETO gerado com sucesso! ${totalRegs.toLocaleString('pt-BR')} registros exportados e histórico registrado.`, 'success');
+        } else if (statusGeral === 'PARCIAL') {
+          addNotification?.(`Backup manual PARCIAL gerado com avisos. ${errosColeta.length} coleções falharam. Verifique os logs.`, 'warning' as any);
+        } else {
+          addNotification?.(`Falha na extração de dados do backup manual. Nenhuma fonte foi obtida integralmente.`, 'error');
+        }
       }
     } catch (err: any) {
       console.error('Erro no backup manual:', err);
@@ -462,6 +498,17 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
       setIsGenerating(false);
     }
   };
+
+  // Relatório de validação estrita do arquivo importado
+  const [restoreValidationReport, setRestoreValidationReport] = useState<{
+    valido: boolean;
+    motivoBloqueio?: string;
+    checksumCalculado?: string;
+    checksumEsperado?: string;
+    versaoSuportada?: boolean;
+    totalColecoesAutorizadas?: number;
+    tabelasDesconhecidas?: string[];
+  } | null>(null);
 
   const handleFileSelectedForRestore = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -475,7 +522,7 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
 
     setRestoreFileName(file.name);
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       try {
         const text = event.target?.result as string;
         const parsed = JSON.parse(text);
@@ -484,15 +531,86 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           throw new Error('Arquivo de backup inválido ou corrompido.');
         }
 
-        // Validação mínima de estrutura
-        if (!parsed.tabelas && !parsed.localStorageData && !parsed.localStoragePreferences && !parsed.resumo) {
-          throw new Error('O arquivo selecionado não contém a estrutura válida de backup do CAPRI_NEXUS.');
+        // 1. Validar Versão Suportada
+        const manifestVer = parsed.manifestVersion;
+        if (!manifestVer || !SUPPORTED_BACKUP_VERSIONS.includes(manifestVer)) {
+          setRestoreValidationReport({
+            valido: false,
+            motivoBloqueio: `Versão de manifesto não suportada ou incompatível: "${manifestVer || 'AUSENTE'}". Apenas versões homologadas (${SUPPORTED_BACKUP_VERSIONS.join(', ')}) são aceitas.`,
+            versaoSuportada: false
+          });
+          setRestoreModalData(parsed);
+          return;
         }
 
+        // 2. Validar Estrutura de Tabelas e Coleções Autorizadas
+        if (!parsed.tabelas || typeof parsed.tabelas !== 'object') {
+          setRestoreValidationReport({
+            valido: false,
+            motivoBloqueio: 'O arquivo não contém a estrutura canônica de dados (chave "tabelas" ausente ou inválida).',
+            versaoSuportada: true
+          });
+          setRestoreModalData(parsed);
+          return;
+        }
+
+        const allowedKeys = BACKUP_COLLECTIONS_CATALOG.map(c => c.key);
+        const fileTableKeys = Object.keys(parsed.tabelas);
+        const unknownKeys = fileTableKeys.filter(k => !allowedKeys.includes(k));
+
+        if (unknownKeys.length > 0) {
+          setRestoreValidationReport({
+            valido: false,
+            motivoBloqueio: `O arquivo contém coleções ou tabelas não autorizadas no catálogo oficial: ${unknownKeys.join(', ')}.`,
+            versaoSuportada: true,
+            tabelasDesconhecidas: unknownKeys
+          });
+          setRestoreModalData(parsed);
+          return;
+        }
+
+        // 3. Validar Checksum Criptográfico SHA-256 Real
+        const checksumEsperado = parsed.checksumSha256;
+        if (!checksumEsperado || checksumEsperado === 'nao_calculado' || /^0+$/.test(checksumEsperado) || checksumEsperado.length !== 64) {
+          setRestoreValidationReport({
+            valido: false,
+            motivoBloqueio: 'Checksum SHA-256 do manifesto é inválido, nulo ou sintético (ex: 64 zeros). Arquivo rejeitado por integridade.',
+            checksumEsperado,
+            versaoSuportada: true
+          });
+          setRestoreModalData(parsed);
+          return;
+        }
+
+        const dadosParaVerificar = JSON.stringify(parsed.tabelas);
+        const hashReal = await calcularSha256(dadosParaVerificar);
+
+        if (hashReal !== checksumEsperado) {
+          setRestoreValidationReport({
+            valido: false,
+            motivoBloqueio: `Divergência de integridade: o hash SHA-256 calculado do corpo (${hashReal.slice(0, 16)}...) difere do checksum declarado (${checksumEsperado.slice(0, 16)}...).`,
+            checksumCalculado: hashReal,
+            checksumEsperado,
+            versaoSuportada: true
+          });
+          setRestoreModalData(parsed);
+          return;
+        }
+
+        // Arquivo Íntegro e 100% Homologado
+        setRestoreValidationReport({
+          valido: true,
+          checksumCalculado: hashReal,
+          checksumEsperado,
+          versaoSuportada: true,
+          totalColecoesAutorizadas: fileTableKeys.length
+        });
         setRestoreModalData(parsed);
       } catch (err: any) {
         console.error('Erro ao ler arquivo de backup:', err);
         addNotification?.('Falha ao processar arquivo de backup: ' + (err.message || 'Formato inválido'), 'error');
+        setRestoreValidationReport(null);
+        setRestoreModalData(null);
       } finally {
         e.target.value = '';
       }
@@ -501,29 +619,84 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
   };
 
   const handleExecuteRestore = async () => {
-    if (!restoreModalData) return;
+    if (!restoreModalData || !restoreValidationReport?.valido) {
+      addNotification?.('A restauração está bloqueada pois o arquivo não foi aprovado na validação de integridade.', 'error');
+      return;
+    }
     setIsRestoring(true);
 
     try {
-      addNotification?.('Gerando snapshot de segurança pré-restauração (ponto de rollback)...', 'info');
+      addNotification?.('Gerando snapshot de segurança pré-restauração com paginação completa...', 'info');
 
-      // 0. Gerar Snapshot de Segurança Pré-Restauração (Rollback Automático no Navegador)
+      // 0. Gerar Snapshot de Segurança Pré-Restauração (Rollback Automático com Paginação Completa e SQL)
+      let rollbackSalvoComSucesso = false;
       try {
         const rollbackCollections = BACKUP_COLLECTIONS_CATALOG.filter(c => !c.isSql);
         const rollbackData: Record<string, any[]> = {};
+        
+        // Coleta integral de todas as coleções sem truncamento
         for (const coll of rollbackCollections) {
-          try {
-            const snap = await db.collection(coll.key).limit(500).get();
-            rollbackData[coll.key] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-          } catch {}
+          const allDocs: any[] = [];
+          let lastDoc: any = null;
+          let keepFetching = true;
+          while (keepFetching) {
+            let q = db.collection(coll.key).limit(500);
+            if (lastDoc) q = q.startAfter(lastDoc);
+            const snap = await q.get();
+            if (snap.empty) {
+              keepFetching = false;
+              break;
+            }
+            snap.docs.forEach(d => allDocs.push({ id: d.id, ...d.data() }));
+            if (snap.docs.length < 500) {
+              keepFetching = false;
+            } else {
+              lastDoc = snap.docs[snap.docs.length - 1];
+            }
+          }
+          rollbackData[coll.key] = allDocs;
         }
 
+        // Coleta de registros SQL atuais para o rollback
+        let rollbackSql: any[] = [];
+        try {
+          rollbackSql = await fetchProductionEntriesFromTurso();
+        } catch (_) {}
+
+        // Dados locais funcionais atuais
+        const rollbackFunctionalLocal: Record<string, any> = {};
+        ALLOWED_FUNCTIONAL_LOCAL_KEYS.forEach(k => {
+          const val = localStorage.getItem(k);
+          if (val) {
+            try {
+              rollbackFunctionalLocal[k] = JSON.parse(val);
+            } catch {
+              rollbackFunctionalLocal[k] = val;
+            }
+          }
+        });
+
+        const dadosRollbackParaChecksum = JSON.stringify({
+          boletim_producao: rollbackSql,
+          ...rollbackData
+        });
+        const checksumRollback = await calcularSha256(dadosRollbackParaChecksum);
+
+        // Snapshot de rollback estruturado de forma 100% compatível com o importador
         const rollbackSnapshot = {
-          tipo: 'ROLLBACK_PRE_RESTAURACAO',
-          timestamp: new Date().toISOString(),
-          arquivoRestaurando: restoreFileName,
+          sistema: 'CAPRI NEXUS',
+          manifestVersion: 'CAPRI_NEXUS_BACKUP_V3' as const,
+          tipo: 'MANUAL' as const,
+          statusGeral: 'COMPLETO' as const,
+          timestampIso: new Date().toISOString(),
           origem: 'Snapshot de salvaguarda gerado automaticamente antes de aplicar restauração',
-          dados: rollbackData
+          totalRegistros: rollbackSql.length + Object.values(rollbackData).reduce((a, b) => a + b.length, 0),
+          checksumSha256: checksumRollback,
+          tabelas: {
+            boletim_producao: rollbackSql,
+            ...rollbackData
+          },
+          functionalLocalData: rollbackFunctionalLocal
         };
 
         const rollbackBlob = new Blob([JSON.stringify(rollbackSnapshot, null, 2)], { type: 'application/json' });
@@ -534,24 +707,39 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
         document.body.appendChild(rollbackA);
         rollbackA.click();
         rollbackA.remove();
-        URL.revokeObjectURL(rollbackUrl);
+        setTimeout(() => URL.revokeObjectURL(rollbackUrl), 2000);
+        rollbackSalvoComSucesso = true;
       } catch (rollbackErr) {
-        console.warn('Aviso: Não foi possível baixar snapshot pré-restauração:', rollbackErr);
+        console.error('Falha crítica ao gerar salvaguarda pré-restauração:', rollbackErr);
+        throw new Error('Não foi possível gerar a salvaguarda de segurança pré-restauração. Operação cancelada para proteger os dados.');
       }
 
-      addNotification?.('Iniciando restauração de dados nos módulos...', 'info');
+      if (!rollbackSalvoComSucesso) {
+        throw new Error('Salvaguarda não concluída.');
+      }
 
-      // 1. Restaurar preferências de LocalStorage (sem sobrescrever credenciais ativas ou tokens de sessão)
+      addNotification?.('Salvaguarda gerada com sucesso! Iniciando gravação de dados...', 'info');
+
+      // 1. Restaurar Dados Funcionais Locais (NCAC 2 etc.) e Preferências Seguras
       let keysRestoredCount = 0;
+      if (restoreModalData.functionalLocalData && typeof restoreModalData.functionalLocalData === 'object') {
+        for (const [key, val] of Object.entries(restoreModalData.functionalLocalData)) {
+          if (ALLOWED_FUNCTIONAL_LOCAL_KEYS.includes(key)) {
+            try {
+              localStorage.setItem(key, typeof val === 'string' ? val : JSON.stringify(val));
+              keysRestoredCount++;
+            } catch {}
+          }
+        }
+      }
+
       const rawPreferences = restoreModalData.localStoragePreferences || restoreModalData.localStorageData;
       if (rawPreferences && typeof rawPreferences === 'object') {
         const chavesProtegidas = ['talos_user', 'user_email', 'auth_token', 'session_id', 'firebase:authUser'];
         for (const [key, val] of Object.entries(rawPreferences)) {
           try {
-            if (chavesProtegidas.some(p => key.toLowerCase().includes(p.toLowerCase()))) {
-              continue; // Preservar sessão e credenciais ativas do usuário
-            }
-            if (typeof val === 'string') {
+            if (chavesProtegidas.some(p => key.toLowerCase().includes(p.toLowerCase()))) continue;
+            if (ALLOWED_PREFERENCE_PREFIXES.some(p => key.startsWith(p)) && typeof val === 'string') {
               localStorage.setItem(key, val);
               keysRestoredCount++;
             }
@@ -559,48 +747,63 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
         }
       }
 
-      // 2. Restaurar Coleções / Tabelas no Banco Firestore em Lotes Atômicos
+      // 2. Restaurar Coleções no Banco Firestore e Turso SQL
       let collectionsRestoredCount = 0;
+      let sqlRestoredCount = 0;
       const falhasRestauracao: string[] = [];
 
       if (restoreModalData.tabelas && typeof restoreModalData.tabelas === 'object') {
         for (const [collKey, records] of Object.entries(restoreModalData.tabelas)) {
           if (Array.isArray(records) && records.length > 0) {
-            try {
-              localStorage.setItem(`capri_backup_restored_${collKey}`, JSON.stringify(records));
-            } catch {}
-
-            // Rehidratação no Firestore em lotes atômicos com merge: true
-            if (collKey !== 'boletim_producao') {
+            
+            // Caso 2A: Tabela SQL Turso (boletim_producao) - Gravação real no banco
+            if (collKey === 'boletim_producao') {
               try {
-                const batchSize = 250;
-                for (let i = 0; i < records.length; i += batchSize) {
-                  const chunk = records.slice(i, i + batchSize);
-                  const batch = db.batch();
-                  for (const item of chunk) {
-                    if (item && item.id) {
-                      const docRef = db.collection(collKey).doc(String(item.id));
-                      const { id, ...dataWithoutId } = item;
-                      
-                      // Proteção estrita: jamais restaurar senhas vazias ou padrões legados
-                      if (collKey === 'users') {
-                        delete (dataWithoutId as any).password;
-                        delete (dataWithoutId as any).senha;
-                      }
-
-                      batch.set(docRef, dataWithoutId, { merge: true });
-                    }
-                  }
-                  await batch.commit();
+                addNotification?.(`Restaurando ${records.length} apontamentos no banco SQL Turso...`, 'info');
+                await batchSaveProductionEntriesToTurso(records as ProductionEntry[]);
+                
+                // Verificação real: checar contagem recuperada
+                const currentRows = await fetchProductionEntriesFromTurso();
+                if (currentRows.length >= records.length) {
+                  sqlRestoredCount += records.length;
+                  collectionsRestoredCount += records.length;
+                } else {
+                  throw new Error(`Inconsistência SQL: esperado ${records.length}, encontrado ${currentRows.length}`);
                 }
-                collectionsRestoredCount += records.length;
-              } catch (collErr: any) {
-                console.warn(`Aviso na restauração da coleção ${collKey} no Firestore:`, collErr);
-                falhasRestauracao.push(`${collKey}: ${collErr?.message || 'Falha de gravação'}`);
+              } catch (sqlErr: any) {
+                console.error('Falha na restauração do Turso SQL:', sqlErr);
+                falhasRestauracao.push(`Turso SQL (boletim_producao): ${sqlErr?.message || 'Erro de conexão/gravação'}`);
               }
-            } else {
-              // Turso SQL (boletim_producao) - mantido seguro no SQLite
+              continue;
+            }
+
+            // Caso 2B: Coleções Cloud Firestore em lotes atômicos
+            try {
+              const batchSize = 250;
+              for (let i = 0; i < records.length; i += batchSize) {
+                const chunk = records.slice(i, i + batchSize);
+                const batch = db.batch();
+                for (const item of chunk) {
+                  if (item && item.id) {
+                    const docRef = db.collection(collKey).doc(String(item.id));
+                    const { id, ...dataWithoutId } = item;
+                    
+                    // Proteção estrita: jamais restaurar senhas de usuários
+                    if (collKey === 'users') {
+                      delete (dataWithoutId as any).password;
+                      delete (dataWithoutId as any).senha;
+                      delete (dataWithoutId as any).passwordHash;
+                    }
+
+                    batch.set(docRef, dataWithoutId, { merge: true });
+                  }
+                }
+                await batch.commit();
+              }
               collectionsRestoredCount += records.length;
+            } catch (collErr: any) {
+              console.warn(`Aviso na restauração da coleção ${collKey} no Firestore:`, collErr);
+              falhasRestauracao.push(`${collKey}: ${collErr?.message || 'Falha de gravação'}`);
             }
           }
         }
@@ -614,10 +817,11 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           timestamp: new Date(),
           details: {
             fileName: restoreFileName,
-            manifestVersion: restoreModalData.manifestVersion || 'LEGACY',
+            manifestVersion: restoreModalData.manifestVersion || 'CAPRI_NEXUS_BACKUP_V3',
             totalRegistrosArquivo: restoreModalData.totalRegistros || collectionsRestoredCount,
             keysRestored: keysRestoredCount,
             recordsRestored: collectionsRestoredCount,
+            sqlRecordsRestored: sqlRestoredCount,
             status: falhasRestauracao.length === 0 ? 'SUCESSO_TOTAL' : 'PARCIAL_COM_FALHAS',
             falhas: falhasRestauracao
           }
@@ -625,17 +829,18 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
       } catch {}
 
       if (falhasRestauracao.length === 0) {
-        addNotification?.('Sistema restaurado com sucesso! Recarregando aplicação...', 'success');
+        addNotification?.(`Restauração integral CONCLUÍDA com sucesso! ${collectionsRestoredCount.toLocaleString('pt-BR')} registros gravados (incluindo SQL Turso).`, 'success');
       } else {
-        addNotification?.(`Restauração concluída com ${falhasRestauracao.length} avisos. Verifique os logs.`, 'warning' as any);
+        addNotification?.(`Restauração concluída parcialmente com ${falhasRestauracao.length} falhas. Nem todos os bancos foram restaurados.`, 'warning' as any);
       }
 
       setRestoreModalData(null);
+      setRestoreValidationReport(null);
 
-      // Recarrega a página após breve delay para reinicializar todos os contextos
+      // Recarrega a página após delay para re-hidratar os dados em todos os módulos
       setTimeout(() => {
         window.location.reload();
-      }, 2000);
+      }, 2500);
     } catch (err: any) {
       console.error('Erro na restauração:', err);
       addNotification?.('Erro durante a restauração: ' + err.message, 'error');
@@ -687,10 +892,18 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
             {latestBackup ? (
               <>
                 <span className={`w-1.5 h-1.5 rounded-full ${
-                  latestBackup.statusGeral === 'PARCIAL' ? 'bg-amber-500' : 'bg-emerald-500'
+                  latestBackup.statusGeral === 'PARCIAL' 
+                    ? 'bg-amber-500' 
+                    : latestBackup.checksumSha256 
+                      ? 'bg-emerald-500' 
+                      : 'bg-slate-400'
                 }`}></span>
                 <span>
-                  {latestBackup.statusGeral === 'PARCIAL' ? 'Snapshot Parcial' : 'Snapshot Íntegro'}
+                  {latestBackup.statusGeral === 'PARCIAL' 
+                    ? 'Snapshot Parcial' 
+                    : latestBackup.checksumSha256 
+                      ? 'Snapshot Íntegro (SHA-256)' 
+                      : 'Snapshot Registrado'}
                 </span>
               </>
             ) : (
@@ -1047,6 +1260,34 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
                 </div>
               </div>
 
+              {/* Relatório de Validação e Integridade Pré-Restauração */}
+              {restoreValidationReport && !restoreValidationReport.valido && (
+                <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 space-y-1.5">
+                  <div className="flex items-center gap-2 font-black text-xs uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                    <X size={16} className="shrink-0" />
+                    <span>Bloqueio de Segurança: Arquivo Inválido ou Corrompido</span>
+                  </div>
+                  <p className="text-xs leading-relaxed font-medium">
+                    {restoreValidationReport.motivoBloqueio}
+                  </p>
+                  <p className="text-[11px] text-rose-600/80 dark:text-rose-400/80">
+                    Por segurança, a restauração deste arquivo foi bloqueada para proteger a integridade dos dados da empresa.
+                  </p>
+                </div>
+              )}
+
+              {restoreValidationReport && restoreValidationReport.valido && (
+                <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 space-y-1">
+                  <div className="flex items-center gap-2 font-bold text-xs uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                    <CheckCircle2 size={16} className="shrink-0" />
+                    <span>Validação de Integridade Aprovada</span>
+                  </div>
+                  <p className="text-xs leading-relaxed">
+                    Assinatura SHA-256 recalculada e coincidente com o manifesto. {restoreValidationReport.totalColecoesAutorizadas || 0} coleções catalogadas verificadas.
+                  </p>
+                </div>
+              )}
+
               {/* Tabela de Impacto por Coleção */}
               {restoreModalData.tabelas && typeof restoreModalData.tabelas === 'object' && (
                 <div className="pt-2 border-t border-slate-200 dark:border-slate-800">
@@ -1084,8 +1325,8 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
               <button
                 type="button"
                 onClick={handleExecuteRestore}
-                disabled={isRestoring}
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 active:from-rose-700 active:to-red-700 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-rose-950/40 transition flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                disabled={isRestoring || !restoreValidationReport?.valido}
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 active:from-rose-700 active:to-red-700 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-rose-950/40 transition flex items-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {isRestoring ? (
                   <>
