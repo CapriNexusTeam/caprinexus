@@ -19,7 +19,6 @@ import { calculateRDVFinancials, StorageService } from '../services/storage';
 import { exportExpensesToCSV } from '../services/exportService';
 import { useToast } from '../components/Toast';
 import { ConfirmModal } from '../components/ConfirmModal';
-
 import { ActiveUser } from '../services/storage';
 
 interface RDVListViewProps {
@@ -85,7 +84,6 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
     });
   }, [computedRdvs, searchTerm, statusFilter, activeUser]);
 
-
   const toggleSelect = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     setSelectedIds(prev =>
@@ -127,13 +125,13 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
   return (
     <div className="space-y-4 animate-in fade-in">
       {/* Top Bar with Filters and Actions */}
-      <div className="bg-[#200a16] rounded-2xl p-4 sm:p-5 border border-[#381123] shadow-xs space-y-3">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-white">
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
               Relatórios de Viagem (RDV)
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Gerencie seus relatórios de despesas, adiantamentos e pedidos de reembolso
             </p>
           </div>
@@ -141,25 +139,26 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
           {canCreate && (
             <div className="flex items-center gap-2">
               <button
+                type="button"
                 onClick={onOpenNewRDV}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-[#821a36] to-[#a32247] hover:from-[#961e3f] hover:to-[#ba2752] text-white text-xs font-bold shadow-md shadow-[#821a36]/30 transition-all cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95"
               >
                 <Plus className="w-4 h-4" />
-                Novo RDV
+                <span>Novo RDV</span>
               </button>
             </div>
           )}
         </div>
 
         {/* Filter Controls */}
-        <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-[#361023]">
+        <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2">
             <Filter className="w-3.5 h-3.5 text-slate-400" />
-            <span className="text-xs font-semibold text-slate-300">Status:</span>
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Status:</span>
             <select
               value={statusFilter}
               onChange={e => setStatusFilter(e.target.value)}
-              className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-[#44152e] bg-[#280c1d] text-slate-200 focus:outline-none focus:ring-1 focus:ring-[#9b1f41] cursor-pointer"
+              className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-rose-500 cursor-pointer"
             >
               <option value="todos">Todos os Status</option>
               <option value="Rascunho">Rascunho</option>
@@ -174,18 +173,20 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
           {/* Bulk Actions if items selected */}
           {selectedIds.length > 0 && (
             <div className="flex items-center gap-2 ml-auto animate-in fade-in">
-              <span className="text-xs text-[#f4728f] font-bold bg-[#381123] border border-[#631c38] px-2 py-1 rounded-md">
+              <span className="text-xs text-rose-600 dark:text-rose-400 font-bold bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 px-2.5 py-1 rounded-md">
                 {selectedIds.length} selecionado(s)
               </span>
               <button
+                type="button"
                 onClick={handleBulkExport}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#280c1d] hover:bg-[#361127] border border-[#44152e] text-slate-200 text-xs font-semibold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer shadow-2xs"
               >
                 <Download className="w-3.5 h-3.5" /> Exportar CSV
               </button>
               <button
+                type="button"
                 onClick={() => setShowConfirmDelete(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#3d111c] hover:bg-[#4d1624] border border-rose-800 text-rose-300 text-xs font-semibold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold cursor-pointer shadow-2xs"
               >
                 <Trash2 className="w-3.5 h-3.5" /> Excluir
               </button>
@@ -196,18 +197,19 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
 
       {/* RDV List Cards */}
       {filteredRdvs.length === 0 ? (
-        <div className="bg-[#200a16] rounded-2xl p-12 text-center border border-[#381123] shadow-xs">
-          <Plane className="w-12 h-12 text-slate-600 mx-auto mb-3" />
-          <h3 className="text-base font-bold text-white">Nenhum Relatório Encontrado</h3>
-          <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl p-12 text-center border border-slate-200/80 dark:border-slate-800 shadow-xs">
+          <Plane className="w-12 h-12 text-slate-400 dark:text-slate-600 mx-auto mb-3" />
+          <h3 className="text-base font-bold text-slate-900 dark:text-white">Nenhum Relatório Encontrado</h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
             {searchTerm || statusFilter !== 'todos'
               ? 'Nenhum RDV corresponde aos filtros selecionados. Tente limpar os filtros.'
               : 'Você ainda não possui relatórios de viagem cadastrados.'}
           </p>
           {canCreate && (
             <button
+              type="button"
               onClick={onOpenNewRDV}
-              className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#821a36] to-[#a32247] text-white text-xs font-bold hover:from-[#961e3f] hover:to-[#ba2752] transition-colors cursor-pointer"
+              className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-500 transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Criar Primeiro RDV
             </button>
@@ -221,22 +223,22 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
             const net = rdv.netBalance || 0;
 
             const statusColors: Record<string, string> = {
-              Rascunho: 'bg-[#2b0f1e] text-slate-300 border-[#48152e]',
-              'Em Análise': 'bg-[#3b2112] text-amber-300 border-[#b45309]/60',
-              'Devolvido para Correção': 'bg-[#3d111c] text-rose-300 border-rose-800 font-bold',
-              Aprovado: 'bg-[#0e2e21] text-emerald-300 border-emerald-800/80',
-              Rejeitado: 'bg-[#3d111c] text-rose-300 border-rose-800',
-              Reembolsado: 'bg-[#1e1e38] text-blue-300 border-blue-800/80'
+              Rascunho: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700',
+              'Em Análise': 'bg-amber-50 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
+              'Devolvido para Correção': 'bg-rose-50 dark:bg-rose-950/90 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-700 font-bold',
+              Aprovado: 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
+              Rejeitado: 'bg-rose-50 dark:bg-rose-950/90 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-700',
+              Reembolsado: 'bg-blue-50 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800'
             };
 
             return (
               <div
                 key={rdv.id}
                 onClick={() => onSelectRDV(rdv.id)}
-                className={`bg-[#200a16] rounded-2xl p-4 sm:p-5 border transition-all cursor-pointer shadow-xs hover:shadow-md group ${
+                className={`bg-white dark:bg-slate-850 rounded-2xl p-4 sm:p-5 border transition-all cursor-pointer shadow-2xs hover:shadow-md group ${
                   isSelected
-                    ? 'border-[#f4728f] ring-2 ring-[#821a36]/40'
-                    : 'border-[#381123] hover:border-[#631c38] hover:bg-[#250d1d]'
+                    ? 'border-rose-500 ring-2 ring-rose-500/20'
+                    : 'border-slate-200/80 dark:border-slate-800 hover:border-rose-300 dark:hover:border-rose-600 hover:bg-slate-50/60 dark:hover:bg-slate-800/40'
                 }`}
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -247,42 +249,42 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
                       checked={isSelected}
                       onClick={e => e.stopPropagation()}
                       onChange={e => toggleSelect(rdv.id, e as any)}
-                      className="mt-1 rounded text-[#821a36] focus:ring-[#9b1f41] w-4 h-4 cursor-pointer bg-[#280c1d] border-[#44152e]"
+                      className="mt-1 rounded text-rose-600 focus:ring-rose-500 w-4 h-4 cursor-pointer bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700"
                     />
 
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-extrabold text-[#f4728f]">
+                        <span className="font-mono text-xs font-extrabold text-rose-600 dark:text-rose-400">
                           {rdv.code}
                         </span>
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                            statusColors[rdv.status] || 'bg-[#2b0f1e]'
+                            statusColors[rdv.status] || 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                           }`}
                         >
                           {rdv.status}
                         </span>
                         {rdv.costCenter && (
-                          <span className="text-[11px] text-slate-400 font-medium">
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                             {rdv.costCenter}
                           </span>
                         )}
                       </div>
 
-                      <h3 className="text-sm font-bold text-white group-hover:text-[#f4728f] transition-colors mt-1 truncate">
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-rose-600 dark:group-hover:text-rose-400 transition-colors mt-1 truncate">
                         {rdv.title}
                       </h3>
 
-                      <div className="flex flex-wrap items-center gap-4 text-xs text-slate-400 mt-2">
+                      <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 dark:text-slate-400 mt-2">
                         <span className="flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5 text-[#f4728f]" />
+                          <MapPin className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400" />
                           {rdv.destination}
                         </span>
                         <span className="flex items-center gap-1">
-                          <Calendar className="w-3.5 h-3.5 text-[#f4728f]" />
+                          <Calendar className="w-3.5 h-3.5 text-slate-400" />
                           {rdv.departureDate} até {rdv.returnDate}
                         </span>
-                        <span className="text-slate-400 font-medium">
+                        <span className="text-slate-500 dark:text-slate-400 font-medium">
                           Resp: {rdv.employeeName}
                         </span>
                       </div>
@@ -290,16 +292,16 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
                   </div>
 
                   {/* Right Column: Financial Summary & Link */}
-                  <div className="flex items-center justify-between sm:justify-end gap-6 pt-3 sm:pt-0 border-t sm:border-t-0 border-[#361023]">
+                  <div className="flex items-center justify-between sm:justify-end gap-6 pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-slate-800">
                     <div className="text-right">
                       <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
                         Total Gasto
                       </span>
-                      <span className="text-base font-extrabold text-white">
+                      <span className="text-base font-extrabold text-slate-900 dark:text-white">
                         R$ {totalSpent.toFixed(2)}
                       </span>
                       {rdv.advanceAmount > 0 && (
-                        <span className="text-[11px] text-slate-400 block">
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
                           Adiantado: R$ {rdv.advanceAmount.toFixed(2)}
                         </span>
                       )}
@@ -311,7 +313,7 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
                       </span>
                       <span
                         className={`text-base font-black ${
-                          net >= 0 ? 'text-emerald-400' : 'text-amber-400'
+                          net >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
                         }`}
                       >
                         R$ {Math.abs(net).toFixed(2)}
@@ -321,7 +323,7 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
                       </span>
                     </div>
 
-                    <div className="w-8 h-8 rounded-xl bg-[#280c1d] group-hover:bg-[#821a36] group-hover:text-white text-slate-400 flex items-center justify-center transition-colors">
+                    <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 group-hover:bg-rose-600 group-hover:text-white text-slate-400 dark:text-slate-500 flex items-center justify-center transition-colors">
                       <ChevronRight className="w-4 h-4" />
                     </div>
                   </div>

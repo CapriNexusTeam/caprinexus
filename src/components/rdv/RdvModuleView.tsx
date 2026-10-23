@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { ToastProvider } from './components/Toast';
 import { DashboardView } from './views/DashboardView';
 import { RDVListView } from './views/RDVListView';
@@ -20,6 +20,8 @@ import { RDVReport, Expense, MileageRecord } from './types/rdv';
 import { StorageService, ActiveUser, DEFAULT_USER } from './services/storage';
 import { useAuth } from '../../context/AuthContext';
 import { ModuleContainer } from '../ModuleContainer';
+import { ModuleBanner } from '../ModuleBanner';
+import { ModuleTabs, TabItem } from '../ModuleTabs';
 import {
   Sparkles,
   Search,
@@ -233,76 +235,66 @@ const RdvModuleInner: React.FC = () => {
   const pendingApprovalsCount = rdvs.filter(r => r.status === 'Em Análise').length;
   const currentSelectedRdv = selectedRdvId ? rdvs.find(r => r.id === selectedRdvId) : null;
 
+    // Define standard CapriNexus tabs with badges
+  const moduleTabs: TabItem[] = useMemo(() => {
+    const list: TabItem[] = [
+      { id: 'dashboard', label: 'Painel Geral', icon: LayoutDashboard },
+      { id: 'rdvs', label: 'Viagens e Relatórios', icon: Plane, badge: rdvs.length },
+      { id: 'expenses', label: 'Notas e Comprovantes', icon: Receipt, badge: expenses.length },
+    ];
+    if (activeUser.role !== 'Colaborador') {
+      list.push({
+        id: 'approvals',
+        label: 'Fila de Auditoria',
+        icon: CheckSquare,
+        badge: pendingApprovalsCount > 0 ? pendingApprovalsCount : undefined,
+      });
+    }
+    if (activeUser.role === 'Administrador') {
+      list.push({
+        id: 'admin',
+        label: 'Gestão de Usuários',
+        icon: Users,
+      });
+    }
+    list.push({
+      id: 'settings',
+      label: 'Políticas e Tetos',
+      icon: Sliders,
+    });
+    return list;
+  }, [rdvs.length, expenses.length, activeUser.role, pendingApprovalsCount]);
+
   return (
-    <div className="min-h-screen bg-[#14080e] text-slate-100 flex flex-col rounded-2xl overflow-hidden border border-[#3b1226] shadow-2xl">
-      {/* Sub-Header Integrado do RDV / CapriGo */}
-      <header className="sticky top-0 z-30 bg-[#190913]/95 backdrop-blur-md border-b border-[#3b1226] px-4 sm:px-6 py-3 shadow-md">
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 sm:gap-4">
-          {/* Logo CapriGo e Informação / Breadcrumb */}
-          <div className="flex items-center gap-3">
-            <div className="flex items-center shrink-0">
-              <img
-                src="/assets/caprigo_logo.jpg"
-                alt="CapriGo"
-                className="h-8 sm:h-9 w-auto object-contain rounded-lg drop-shadow-sm select-none"
-                onError={(e) => {
-                  // Fallback elegante caso a imagem falhe
-                  (e.target as HTMLElement).style.display = 'none';
-                }}
-              />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs uppercase tracking-wider font-bold text-[#f4728f]">CapriGo</span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#341123] border border-[#541a38] text-slate-300 font-semibold">
-                  Módulo RDV
-                </span>
-              </div>
-              <h1 className="text-sm sm:text-base font-black text-white tracking-tight">
-                Relatório de Despesas de Viagem
-              </h1>
-            </div>
-
+    <div className="space-y-6">
+      {/* 1. Banner Oficial do Módulo - Padrão CapriNexus */}
+      <ModuleBanner
+        title="Relatório de Despesas de Viagem (RDV)"
+        subtitle="Gestão corporativa de viagens, prestação de contas, auditoria fiscal e aprovação financeira"
+        badgeText="Capri Go • Gestão Financeira"
+        icon={<Receipt size={24} />}
+        themeColor="rose"
+        actions={
+          <div className="flex items-center gap-2.5 flex-wrap">
             {selectedRdvId && currentSelectedRdv && (
-              <div className="flex items-center gap-2 text-xs truncate pl-2 border-l border-[#3b1226]">
-                <button
-                  type="button"
-                  onClick={() => setSelectedRdvId(null)}
-                  className="inline-flex items-center gap-1 text-slate-400 hover:text-white font-medium hover:bg-[#2c0f20] px-2 py-1 rounded-lg transition-colors cursor-pointer shrink-0"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Voltar</span>
-                </button>
-                <ChevronRight className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                <span className="font-mono font-bold text-[#f4728f] px-2 py-0.5 rounded bg-[#2b0f1e] border border-[#48152e] shrink-0">
-                  {currentSelectedRdv.code}
-                </span>
-              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedRdvId(null)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-white text-xs font-bold border border-slate-700 transition cursor-pointer shadow-sm"
+              >
+                <ArrowLeft size={14} />
+                <span>Voltar ({currentSelectedRdv.code})</span>
+              </button>
             )}
-          </div>
 
-          {/* Barra de Pesquisa e Ações Rápidas */}
-          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 flex-1 justify-end">
-            <div className="relative min-w-[200px] sm:min-w-[260px] max-w-sm flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-                placeholder="Pesquisar por viagem, cidade, nota ou CNPJ..."
-                className="w-full text-xs sm:text-sm pl-9 pr-4 py-1.5 sm:py-2 rounded-xl bg-[#230c19] border border-[#44152e] text-slate-100 focus:bg-[#2c0f20] focus:outline-none focus:ring-2 focus:ring-[#9b1f41] transition-all placeholder:text-slate-500"
-              />
-            </div>
-
-            {/* Ações Rápidas de Criação e Scanner */}
             {StorageService.canCreateRDV(activeUser) && (
               <button
                 type="button"
                 onClick={handleOpenNewRDV}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-xl border border-[#44152e] hover:border-[#631e42] bg-[#230c19] hover:bg-[#2f1022] text-slate-200 text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold border border-white/20 transition cursor-pointer shadow-sm"
               >
-                <Plus className="w-4 h-4 text-[#f4728f]" />
-                <span className="hidden sm:inline">Nova Viagem</span>
+                <Plus size={15} />
+                <span>Nova Viagem</span>
               </button>
             )}
 
@@ -310,144 +302,57 @@ const RdvModuleInner: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleOpenScanner(selectedRdvId || undefined)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 sm:py-2 rounded-xl bg-gradient-to-r from-[#9b1f41] to-[#e11d48] hover:from-[#b0234a] hover:to-[#f43f5e] text-white text-xs font-bold shadow-md shadow-[#9b1f41]/25 transition-all cursor-pointer active:scale-95"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black transition cursor-pointer shadow-md"
               >
-                <Sparkles className="w-4 h-4 text-amber-200 animate-pulse" />
+                <Sparkles size={15} className="text-amber-300 animate-pulse" />
                 <span>Escanear Cupom</span>
               </button>
             )}
 
             {/* Seletor de Perfil Ativo para testes e aprovação */}
-            <div className="flex items-center gap-1.5 pl-2 border-l border-[#3b1226]">
-              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+            <div className="flex items-center gap-1.5 bg-slate-900/80 border border-slate-700/80 rounded-xl px-2.5 py-1.5 text-xs text-slate-200">
+              <ShieldCheck size={14} className="text-emerald-400 shrink-0" />
               <select
                 aria-label="Perfil de Acesso no RDV"
                 value={activeUser.role}
                 onChange={e => handleChangeUserRole(e.target.value as ActiveUser['role'])}
-                className="text-xs bg-[#240c1a] border border-[#48152e] text-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-[#9b1f41] cursor-pointer"
+                className="bg-transparent border-none text-slate-200 text-xs font-semibold focus:outline-none cursor-pointer"
               >
-                <option value="Colaborador">Viajante (Colaborador)</option>
-                <option value="Gestor Aprovador">Gestor Aprovador</option>
-                <option value="Auditor Financeiro">Auditor Financeiro</option>
-                <option value="Administrador">Administrador</option>
+                <option value="Colaborador" className="bg-slate-900 text-slate-100">Viajante (Colaborador)</option>
+                <option value="Gestor Aprovador" className="bg-slate-900 text-slate-100">Gestor Aprovador</option>
+                <option value="Auditor Financeiro" className="bg-slate-900 text-slate-100">Auditor Financeiro</option>
+                <option value="Administrador" className="bg-slate-900 text-slate-100">Administrador</option>
               </select>
             </div>
           </div>
-        </div>
+        }
+      />
 
-        {/* Abas de Navegação Interna do RDV */}
-        <div className="flex items-center gap-1 sm:gap-2 mt-3 pt-2.5 border-t border-[#2d0e20] overflow-x-auto pb-1 scrollbar-none">
-          <button
-            type="button"
-            onClick={() => {
-              setCurrentTab('dashboard');
-              setSelectedRdvId(null);
-            }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer transition-all shrink-0 ${
-              currentTab === 'dashboard' && !selectedRdvId
-                ? 'bg-gradient-to-r from-[#9b1f41] to-[#e11d48] text-white shadow-md shadow-[#9b1f41]/30'
-                : 'text-slate-400 hover:text-white hover:bg-[#2b0e20]'
-            }`}
-          >
-            <LayoutDashboard className="w-3.5 h-3.5" />
-            <span>Painel</span>
-          </button>
+      {/* 2. Barra de Abas do CapriNexus */}
+      <ModuleTabs
+        tabs={moduleTabs}
+        activeTab={selectedRdvId ? 'rdvs' : currentTab}
+        onChange={tabId => {
+          setSelectedRdvId(null);
+          setCurrentTab(tabId as RdvTab);
+        }}
+        themeColor="rose"
+        extraActions={
+          <div className="relative min-w-[200px] sm:min-w-[260px]">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={e => setSearchTerm(e.target.value)}
+              placeholder="Pesquisar viagem, nota ou CNPJ..."
+              className="w-full text-xs pl-8 pr-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 placeholder:text-slate-400"
+            />
+          </div>
+        }
+      />
 
-          <button
-            type="button"
-            onClick={() => {
-              setCurrentTab('rdvs');
-              setSelectedRdvId(null);
-            }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer transition-all shrink-0 ${
-              currentTab === 'rdvs' && !selectedRdvId
-                ? 'bg-gradient-to-r from-[#9b1f41] to-[#e11d48] text-white shadow-md shadow-[#9b1f41]/30'
-                : 'text-slate-400 hover:text-white hover:bg-[#2b0e20]'
-            }`}
-          >
-            <Plane className="w-3.5 h-3.5" />
-            <span>Viagens e Relatórios</span>
-          </button>
-
-          {activeUser.role !== 'Colaborador' || true ? (
-            <button
-              type="button"
-              onClick={() => {
-                setCurrentTab('expenses');
-                setSelectedRdvId(null);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer transition-all shrink-0 ${
-                currentTab === 'expenses' && !selectedRdvId
-                  ? 'bg-gradient-to-r from-[#9b1f41] to-[#e11d48] text-white shadow-md shadow-[#9b1f41]/30'
-                  : 'text-slate-400 hover:text-white hover:bg-[#2b0e20]'
-              }`}
-            >
-              <Receipt className="w-3.5 h-3.5" />
-              <span>Notas Fiscais</span>
-            </button>
-          ) : null}
-
-          {activeUser.role !== 'Colaborador' && (
-            <button
-              type="button"
-              onClick={() => {
-                setCurrentTab('approvals');
-                setSelectedRdvId(null);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer transition-all shrink-0 ${
-                currentTab === 'approvals' && !selectedRdvId
-                  ? 'bg-gradient-to-r from-[#9b1f41] to-[#e11d48] text-white shadow-md shadow-[#9b1f41]/30'
-                  : 'text-slate-400 hover:text-white hover:bg-[#2b0e20]'
-              }`}
-            >
-              <CheckSquare className="w-3.5 h-3.5" />
-              <span>Fila de Auditoria</span>
-              {pendingApprovalsCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-slate-950">
-                  {pendingApprovalsCount}
-                </span>
-              )}
-            </button>
-          )}
-
-          {activeUser.role === 'Administrador' && (
-            <button
-              type="button"
-              onClick={() => {
-                setCurrentTab('admin');
-                setSelectedRdvId(null);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer transition-all shrink-0 ${
-                currentTab === 'admin' && !selectedRdvId
-                  ? 'bg-gradient-to-r from-[#9b1f41] to-[#e11d48] text-white shadow-md shadow-[#9b1f41]/30'
-                  : 'text-slate-400 hover:text-white hover:bg-[#2b0e20]'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>Gestão de Usuários</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              setCurrentTab('settings');
-              setSelectedRdvId(null);
-            }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer transition-all shrink-0 ${
-              currentTab === 'settings' && !selectedRdvId
-                ? 'bg-gradient-to-r from-[#9b1f41] to-[#e11d48] text-white shadow-md shadow-[#9b1f41]/30'
-                : 'text-slate-400 hover:text-white hover:bg-[#2b0e20]'
-            }`}
-          >
-            <Sliders className="w-3.5 h-3.5" />
-            <span>Políticas e Tetos</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Conteúdo Principal da Aba Selecionada */}
-      <main className="flex-1 p-3 sm:p-5 lg:p-6 w-full mx-auto">
+      {/* Conteúdo Principal */}
+      <main className="w-full">
         {currentSelectedRdv ? (
           <RDVDetailView
             rdv={currentSelectedRdv}

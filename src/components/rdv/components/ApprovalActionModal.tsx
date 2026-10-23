@@ -74,36 +74,36 @@ export const ApprovalActionModal: React.FC<ApprovalActionModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/80 backdrop-blur-xs">
-      <div className="bg-[#180812] rounded-2xl w-full max-w-lg shadow-2xl border border-[#381123] overflow-hidden animate-in zoom-in-95">
-        <div className="px-6 py-4 bg-[#14080e] border-b border-[#381123] text-white flex items-center justify-between">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60 backdrop-blur-xs">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-lg shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-in zoom-in-95">
+        <div className="px-6 py-4 bg-slate-50 dark:bg-slate-850/80 border-b border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 flex items-center justify-between">
           <div>
-            <h2 className="text-base font-bold">Avaliação & Parecer do Gestor</h2>
-            <p className="text-xs text-slate-400">
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Avaliação e Parecer do Gestor</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               {rdv.code} — {rdv.employeeName}
             </p>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white p-2">
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-2 rounded-lg">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 bg-[#180812]">
-          <div className="p-3 bg-[#200a16] rounded-xl border border-[#381123] text-xs space-y-1">
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 bg-white dark:bg-slate-900">
+          <div className="p-3 bg-slate-50 dark:bg-slate-850/60 rounded-xl border border-slate-200 dark:border-slate-800 text-xs space-y-1">
             <div className="flex justify-between">
-              <span className="text-slate-400">Destino:</span>
-              <span className="font-semibold text-slate-200">{rdv.destination}</span>
+              <span className="text-slate-500 dark:text-slate-400">Destino:</span>
+              <span className="font-semibold text-slate-800 dark:text-slate-200">{rdv.destination}</span>
             </div>
             {rdv.costCenter && (
               <div className="flex justify-between">
-                <span className="text-slate-400">Centro de Custo:</span>
-                <span className="font-semibold text-slate-200">{rdv.costCenter}</span>
+                <span className="text-slate-500 dark:text-slate-400">Centro de Custo:</span>
+                <span className="font-semibold text-slate-800 dark:text-slate-200">{rdv.costCenter}</span>
               </div>
             )}
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-2">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
               Decisão de Auditoria *
             </label>
             <div className="grid grid-cols-3 gap-2">
@@ -112,11 +112,11 @@ export const ApprovalActionModal: React.FC<ApprovalActionModalProps> = ({
                 onClick={() => setDecision('Aprovado')}
                 className={`p-3 rounded-xl border text-xs font-bold flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
                   decision === 'Aprovado'
-                    ? 'bg-emerald-950/60 border-emerald-500 text-emerald-300 ring-2 ring-emerald-500/30'
-                    : 'border-[#381123] bg-[#200a16] hover:bg-[#280c1d] text-slate-300'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 text-emerald-700 dark:text-emerald-300 ring-2 ring-emerald-500/20'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300'
                 }`}
               >
-                <CheckCircle className="w-5 h-5 text-emerald-400" />
+                <CheckCircle className="w-5 h-5 text-emerald-500" />
                 Aprovar RDV
               </button>
 
@@ -125,11 +125,11 @@ export const ApprovalActionModal: React.FC<ApprovalActionModalProps> = ({
                 onClick={() => setDecision('Rascunho')}
                 className={`p-3 rounded-xl border text-xs font-bold flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
                   decision === 'Rascunho'
-                    ? 'bg-amber-950/60 border-amber-500 text-amber-300 ring-2 ring-amber-500/30'
-                    : 'border-[#381123] bg-[#200a16] hover:bg-[#280c1d] text-slate-300'
+                    ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-500 text-amber-700 dark:text-amber-300 ring-2 ring-amber-500/20'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300'
                 }`}
               >
-                <AlertCircle className="w-5 h-5 text-amber-400" />
+                <AlertCircle className="w-5 h-5 text-amber-500" />
                 Pedir Ajuste
               </button>
 
@@ -138,18 +138,18 @@ export const ApprovalActionModal: React.FC<ApprovalActionModalProps> = ({
                 onClick={() => setDecision('Rejeitado')}
                 className={`p-3 rounded-xl border text-xs font-bold flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
                   decision === 'Rejeitado'
-                    ? 'bg-rose-950/60 border-rose-500 text-rose-300 ring-2 ring-rose-500/30'
-                    : 'border-[#381123] bg-[#200a16] hover:bg-[#280c1d] text-slate-300'
+                    ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-500 text-rose-700 dark:text-rose-300 ring-2 ring-rose-500/20'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300'
                 }`}
               >
-                <XCircle className="w-5 h-5 text-rose-400" />
+                <XCircle className="w-5 h-5 text-rose-500" />
                 Reprovar
               </button>
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
               Comentário / Parecer de Aprovação
             </label>
             <textarea
@@ -161,26 +161,26 @@ export const ApprovalActionModal: React.FC<ApprovalActionModalProps> = ({
                   ? 'Ex: Todas as notas conferidas de acordo com as políticas corporativas.'
                   : 'Descreva a pendência ou o motivo da glosa...'
               }
-              className="w-full text-xs px-3 py-2 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
+              className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
             />
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#381123]">
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-300 bg-[#280c1d] hover:bg-[#341026] border border-[#381123] rounded-xl transition-colors cursor-pointer"
+              className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xs transition-colors cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className={`px-5 py-2 rounded-xl text-white text-xs font-bold shadow-md transition-all cursor-pointer ${
+              className={`px-5 py-2 rounded-xl text-white text-xs font-bold uppercase tracking-wider shadow-xs transition-colors cursor-pointer active:scale-95 ${
                 decision === 'Aprovado'
-                  ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/30'
+                  ? 'bg-emerald-600 hover:bg-emerald-500'
                   : decision === 'Rejeitado'
-                  ? 'bg-rose-600 hover:bg-rose-700 shadow-rose-600/30'
-                  : 'bg-amber-600 hover:bg-amber-700 shadow-amber-600/30'
+                  ? 'bg-rose-600 hover:bg-rose-500'
+                  : 'bg-amber-600 hover:bg-amber-500'
               }`}
             >
               Confirmar Decisão

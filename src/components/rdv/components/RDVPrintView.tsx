@@ -238,7 +238,7 @@ export const RDVPrintView: React.FC<RDVPrintViewProps> = ({
             </div>
             <div>
               <div className="border-b border-slate-400 pb-1 mb-2">
-                <span className="font-bold text-slate-900 block">Controladoria & Tesouraria</span>
+                <span className="font-bold text-slate-900 block">Controladoria e Tesouraria</span>
               </div>
               <span>Auditoria Financeira</span>
             </div>

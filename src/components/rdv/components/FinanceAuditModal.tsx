@@ -557,7 +557,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                 <div>
                   <h3 className="text-base font-bold text-white flex items-center gap-2">
                     <History className="w-5 h-5 text-[#f4728f]" />
-                    Trilha de Auditoria & Histórico de Alterações
+                    Trilha de Auditoria e Histórico de Alterações
                   </h3>
                   <p className="text-xs text-slate-400">
                     Registro cronológico imutável de todas as ações de envio, conferência, ajustes e aprovação.
@@ -704,7 +704,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                       : 'text-slate-400'
                   }`}
                 >
-                  2. Documento & IA
+                  2. Documento e IA
                 </button>
               </div>
 
@@ -827,7 +827,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                     <div className="flex items-center gap-2">
                       <FileText className="w-4 h-4 text-[#f4728f]" />
                       <h4 className="text-xs font-bold uppercase tracking-wider text-white">
-                        2. Nota Fiscal & Leitura da IA
+                        2. Nota Fiscal e Leitura da IA
                       </h4>
                     </div>
 

@@ -295,6 +295,30 @@ export const StorageService = {
     return true;
   },
 
+  addUser(user: ActiveUser, adminUser?: ActiveUser): ActiveUser {
+    return this.registerUser(user, adminUser);
+  },
+
+  setUserStatus(userId: string, status: UserStatus, adminUser?: ActiveUser): boolean {
+    const users = this.getUsers();
+    const user = users.find(u => (u.id && u.id === userId) || u.email.toLowerCase() === userId.toLowerCase());
+    if (!user) return false;
+
+    user.status = status;
+    this.saveUsers(users);
+
+    if (adminUser) {
+      this.addAdminAuditLog({
+        adminName: adminUser.name,
+        adminEmail: adminUser.email,
+        action: status === 'Ativo' ? 'Reativação de Conta' : 'Desativação de Conta',
+        targetUserEmail: user.email,
+        details: `Conta ${status === 'Ativo' ? 'reativada' : 'bloqueada/desativada'} pelo administrador.`
+      });
+    }
+    return true;
+  },
+
   getAdminAuditLogs(): AdminAuditLog[] {
     try {
       const data = localStorage.getItem(STORAGE_KEYS.ADMIN_AUDIT);

@@ -67,45 +67,29 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       setNotes('');
       setItems([]);
     }
-  }, [editingExpense, targetRdvId, isOpen]);
+  }, [editingExpense, isOpen, targetRdvId, availableRdvs]);
 
   if (!isOpen) return null;
 
-  const handleAddItem = () => {
-    const newItem: ExpenseItem = {
-      id: `item-${Date.now()}`,
-      description: 'Item do comprovante',
-      quantity: 1,
-      unitPrice: 0,
-      totalPrice: 0
-    };
-    setItems([...items, newItem]);
-  };
-
-  const handleUpdateItem = (index: number, field: keyof ExpenseItem, value: any) => {
-    const updated = [...items];
-    const item = { ...updated[index], [field]: value };
-    if (field === 'quantity' || field === 'unitPrice') {
-      item.totalPrice = Number(item.quantity || 1) * Number(item.unitPrice || 0);
-    }
-    updated[index] = item;
-    setItems(updated);
-  };
-
-  const handleRemoveItem = (index: number) => {
-    setItems(items.filter((_, i) => i !== index));
-  };
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const numAmount = parseFloat(totalAmount.replace(',', '.')) || 0;
 
     if (!establishment.trim()) {
-      toast({ type: 'warning', title: 'Campo obrigatório', description: 'Informe o estabelecimento.' });
+      toast({
+        type: 'warning',
+        title: 'Campo obrigatório',
+        description: 'Informe o nome ou razão social do estabelecimento.'
+      });
       return;
     }
+
+    const numAmount = parseFloat(totalAmount.replace(',', '.')) || 0;
     if (numAmount <= 0) {
-      toast({ type: 'warning', title: 'Valor inválido', description: 'O valor deve ser maior que zero.' });
+      toast({
+        type: 'warning',
+        title: 'Valor inválido',
+        description: 'O valor da despesa deve ser maior que zero.'
+      });
       return;
     }
 
@@ -149,35 +133,35 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/80 backdrop-blur-xs overflow-y-auto">
-      <div className="bg-[#180812] rounded-2xl w-full max-w-2xl shadow-2xl border border-[#381123] overflow-hidden my-6 animate-in zoom-in-95">
-        <div className="px-6 py-4 bg-[#14080e] border-b border-[#381123] text-white flex items-center justify-between">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60 backdrop-blur-xs overflow-y-auto">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-6 animate-in zoom-in-95">
+        <div className="px-6 py-4 bg-slate-50 dark:bg-slate-850/80 border-b border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 flex items-center justify-between">
           <div>
-            <h2 className="text-base font-bold">
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
               {editingExpense ? 'Editar Despesa' : 'Novo Lançamento Manual de Despesa'}
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Cadastre ou altere informações da despesa de viagem
             </p>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white p-2">
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-2 rounded-lg">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 bg-[#180812]">
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 bg-white dark:bg-slate-900">
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
               Vincular ao Relatório de Viagem (RDV)
             </label>
             <select
               value={rdvId}
               onChange={e => setRdvId(e.target.value)}
-              className="w-full text-sm px-3 py-2 rounded-xl border border-[#381123] focus:outline-none focus:ring-2 focus:ring-[#a32247] bg-[#280c1d] text-slate-100"
+              className="w-full text-xs sm:text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 bg-slate-50 dark:bg-slate-950/70 text-slate-800 dark:text-slate-100"
             >
-              <option value="" className="bg-[#200a16] text-slate-200">Despesa Avulsa (Sem RDV)</option>
+              <option value="">Despesa Avulsa (Sem RDV)</option>
               {availableRdvs.map(r => (
-                <option key={r.id} value={r.id} className="bg-[#200a16] text-slate-200">
+                <option key={r.id} value={r.id}>
                   {r.code} — {r.title} ({r.destination})
                 </option>
               ))}
@@ -186,7 +170,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Estabelecimento / Razão Social *
               </label>
               <input
@@ -195,11 +179,11 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
                 value={establishment}
                 onChange={e => setEstablishment(e.target.value)}
                 placeholder="Ex: Hotel Ibis São Paulo"
-                className="w-full text-sm px-3 py-2 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
+                className="w-full text-xs sm:text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 CNPJ do Estabelecimento
               </label>
               <input
@@ -207,14 +191,14 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
                 value={cnpj}
                 onChange={e => setCnpj(e.target.value)}
                 placeholder="00.000.000/0000-00"
-                className="w-full text-sm px-3 py-2 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247] font-mono"
+                className="w-full text-xs sm:text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-mono"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Valor Total (R$) *
               </label>
               <input
@@ -223,29 +207,29 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
                 value={totalAmount}
                 onChange={e => setTotalAmount(e.target.value)}
                 placeholder="0,00"
-                className="w-full text-sm font-bold px-3 py-2 rounded-xl border border-[#381123] bg-[#280c1d] focus:outline-none focus:ring-2 focus:ring-[#a32247] text-[#f4728f]"
+                className="w-full text-xs sm:text-sm font-bold px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 text-rose-600 dark:text-rose-400"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Categoria *
               </label>
               <select
                 value={category}
                 onChange={e => setCategory(e.target.value as ExpenseCategory)}
-                className="w-full text-sm px-3 py-2 rounded-xl border border-[#381123] focus:outline-none focus:ring-2 focus:ring-[#a32247] bg-[#280c1d] text-slate-100"
+                className="w-full text-xs sm:text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100"
               >
-                <option value="Alimentação" className="bg-[#200a16] text-slate-200">Alimentação</option>
-                <option value="Hospedagem" className="bg-[#200a16] text-slate-200">Hospedagem</option>
-                <option value="Transporte" className="bg-[#200a16] text-slate-200">Transporte / Uber / Táxi</option>
-                <option value="Combustível" className="bg-[#200a16] text-slate-200">Combustível</option>
-                <option value="Pedágio" className="bg-[#200a16] text-slate-200">Pedágio</option>
-                <option value="Estacionamento" className="bg-[#200a16] text-slate-200">Estacionamento</option>
-                <option value="Outros" className="bg-[#200a16] text-slate-200">Outros</option>
+                <option value="Alimentação">Alimentação</option>
+                <option value="Hospedagem">Hospedagem</option>
+                <option value="Transporte">Transporte / Aplicativo / Táxi</option>
+                <option value="Combustível">Combustível</option>
+                <option value="Pedágio">Pedágio</option>
+                <option value="Estacionamento">Estacionamento</option>
+                <option value="Outros">Outros</option>
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Data *
               </label>
               <input
@@ -253,47 +237,47 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
                 required
                 value={date}
                 onChange={e => setDate(e.target.value)}
-                className="w-full text-sm px-3 py-2 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
+                className="w-full text-xs sm:text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Forma de Pagamento
               </label>
               <select
                 value={paymentMethod}
                 onChange={e => setPaymentMethod(e.target.value as PaymentMethod)}
-                className="w-full text-sm px-3 py-2 rounded-xl border border-[#381123] focus:outline-none focus:ring-2 focus:ring-[#a32247] bg-[#280c1d] text-slate-100"
+                className="w-full text-xs sm:text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100"
               >
-                <option value="Cartão Pessoal" className="bg-[#200a16] text-slate-200">Cartão Pessoal (Reembolsável)</option>
-                <option value="Cartão Corporativo" className="bg-[#200a16] text-slate-200">Cartão Corporativo</option>
-                <option value="PIX" className="bg-[#200a16] text-slate-200">PIX</option>
-                <option value="Dinheiro" className="bg-[#200a16] text-slate-200">Dinheiro</option>
-                <option value="Faturado pela Empresa" className="bg-[#200a16] text-slate-200">Faturado pela Empresa</option>
+                <option value="Cartão Pessoal">Cartão Pessoal (Reembolsável)</option>
+                <option value="Cartão Corporativo">Cartão Corporativo</option>
+                <option value="PIX">PIX</option>
+                <option value="Dinheiro">Dinheiro</option>
+                <option value="Faturado pela Empresa">Faturado pela Empresa</option>
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
-                Nº Nota Fiscal / Comprovante
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Nº Documento / Cupom Fiscal
               </label>
               <input
                 type="text"
                 value={receiptNumber}
                 onChange={e => setReceiptNumber(e.target.value)}
                 placeholder="Ex: 0048291"
-                className="w-full text-sm px-3 py-2 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247] font-mono"
+                className="w-full text-xs sm:text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-mono"
               />
             </div>
             <div className="flex items-center pt-5">
-              <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-200">
+              <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-700 dark:text-slate-200">
                 <input
                   type="checkbox"
                   checked={isFiscalDocument}
                   onChange={e => setIsFiscalDocument(e.target.checked)}
-                  className="rounded text-[#a32247] focus:ring-[#a32247] bg-[#180812] border-[#381123] w-4 h-4"
+                  className="rounded text-rose-600 focus:ring-rose-500 bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 w-4 h-4"
                 />
                 Nota Fiscal Oficial (NFC-e / NF-e)
               </label>
@@ -301,7 +285,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
               Observações / Justificativa
             </label>
             <textarea
@@ -309,21 +293,21 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
               value={notes}
               onChange={e => setNotes(e.target.value)}
               placeholder="Descreva detalhes adicionais ou justificativa para auditoria..."
-              className="w-full text-xs px-3 py-2 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
+              className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
             />
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#381123]">
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-300 bg-[#280c1d] hover:bg-[#341026] border border-[#381123] rounded-xl transition-colors cursor-pointer"
+              className="px-4 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xs transition-colors cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#821a36] to-[#a32247] hover:from-[#961e3f] hover:to-[#ba2752] text-white text-xs font-bold shadow-md shadow-[#821a36]/30 transition-all cursor-pointer"
+              className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold uppercase tracking-wider shadow-xs transition-colors cursor-pointer active:scale-95"
             >
               {editingExpense ? 'Atualizar Despesa' : 'Salvar Despesa'}
             </button>

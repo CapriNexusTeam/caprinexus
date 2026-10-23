@@ -54,12 +54,12 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
   // Security guard for Colaborador (Viajante)
   if (activeUser?.role === 'Colaborador') {
     return (
-      <div className="max-w-md mx-auto my-16 p-8 bg-[#1f0a17] border border-rose-900/60 rounded-2xl text-center shadow-2xl space-y-4">
-        <div className="w-12 h-12 rounded-xl bg-rose-950/80 border border-rose-800 text-rose-400 flex items-center justify-center mx-auto">
+      <div className="max-w-md mx-auto my-16 p-8 bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-900/60 rounded-2xl text-center shadow-xl space-y-4">
+        <div className="w-12 h-12 rounded-xl bg-rose-50 dark:bg-rose-950/80 border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
           <AlertCircle className="w-6 h-6" />
         </div>
-        <h2 className="text-xl font-bold text-white">Acesso Exclusivo à Auditoria Financeira</h2>
-        <p className="text-xs text-slate-300">
+        <h2 className="text-xl font-bold text-slate-900 dark:text-white">Acesso Exclusivo à Auditoria Financeira</h2>
+        <p className="text-xs text-slate-500 dark:text-slate-300">
           A fila de aprovação e auditoria financeira é restrita aos perfis Auditor Financeiro e Gestor Aprovador.
         </p>
       </div>
@@ -118,28 +118,24 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
   // Filter and sort reports
   const filteredAndSortedRdvs = useMemo(() => {
     let result = computedRdvs.filter(r => {
-      // 1. Status Filter
       if (statusFilter === 'pendencias') {
-        const isPend = pendenciasRdvs.some(p => p.id === r.id);
-        if (!isPend) return false;
-      } else if (statusFilter !== 'todos') {
-        if (r.status !== statusFilter) return false;
+        if (!pendenciasRdvs.some(p => p.id === r.id)) return false;
+      } else if (statusFilter !== 'todos' && r.status !== statusFilter) {
+        return false;
       }
 
-      // 2. Traveler Filter
-      if (travelerFilter !== 'todos') {
-        if (r.employeeEmail.toLowerCase() !== travelerFilter.toLowerCase()) return false;
+      if (travelerFilter !== 'todos' && r.employeeEmail !== travelerFilter) {
+        return false;
       }
 
-      // 3. Search Term (Code, Name, Destination, Cost Center, Purpose)
-      if (searchTerm.trim()) {
+      if (searchTerm) {
         const term = searchTerm.toLowerCase();
-        const codeMatch = r.code.toLowerCase().includes(term);
-        const nameMatch = r.employeeName.toLowerCase().includes(term);
-        const destMatch = r.destination.toLowerCase().includes(term);
-        const costMatch = (r.costCenter || '').toLowerCase().includes(term);
-        const titleMatch = (r.title || '').toLowerCase().includes(term);
-        if (!codeMatch && !nameMatch && !destMatch && !costMatch && !titleMatch) {
+        const matchesCode = r.code.toLowerCase().includes(term);
+        const matchesTitle = r.title.toLowerCase().includes(term);
+        const matchesEmp = r.employeeName.toLowerCase().includes(term);
+        const matchesDest = r.destination.toLowerCase().includes(term);
+        const matchesCc = (r.costCenter || '').toLowerCase().includes(term);
+        if (!matchesCode && !matchesTitle && !matchesEmp && !matchesDest && !matchesCc) {
           return false;
         }
       }
@@ -147,17 +143,16 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
       return true;
     });
 
-    // Sort result
     result.sort((a, b) => {
       if (sortOption === 'data_desc') {
-        const dateA = new Date(a.submittedAt || a.updatedAt || a.createdAt).getTime();
-        const dateB = new Date(b.submittedAt || b.updatedAt || b.createdAt).getTime();
-        return dateB - dateA;
+        const dateA = a.submittedAt || a.createdAt;
+        const dateB = b.submittedAt || b.createdAt;
+        return new Date(dateB).getTime() - new Date(dateA).getTime();
       }
       if (sortOption === 'data_asc') {
-        const dateA = new Date(a.submittedAt || a.updatedAt || a.createdAt).getTime();
-        const dateB = new Date(b.submittedAt || b.updatedAt || b.createdAt).getTime();
-        return dateA - dateB;
+        const dateA = a.submittedAt || a.createdAt;
+        const dateB = b.submittedAt || b.createdAt;
+        return new Date(dateA).getTime() - new Date(dateB).getTime();
       }
       if (sortOption === 'valor_desc') {
         const valA = (a.totalExpenses || 0) + (a.totalMileage || 0);
@@ -169,13 +164,13 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
         const valB = (b.totalExpenses || 0) + (b.totalMileage || 0);
         return valA - valB;
       }
+      if (sortOption === 'urgencia') {
+        const hasIssueA = pendenciasRdvs.some(p => p.id === a.id) ? 1 : 0;
+        const hasIssueB = pendenciasRdvs.some(p => p.id === b.id) ? 1 : 0;
+        return hasIssueB - hasIssueA;
+      }
       if (sortOption === 'viajante') {
         return a.employeeName.localeCompare(b.employeeName);
-      }
-      if (sortOption === 'urgencia') {
-        const isAPend = pendenciasRdvs.some(p => p.id === a.id) ? 1 : 0;
-        const isBPend = pendenciasRdvs.some(p => p.id === b.id) ? 1 : 0;
-        return isBPend - isAPend;
       }
       return 0;
     });
@@ -193,159 +188,164 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
   };
 
   const statusColors: Record<string, string> = {
-    Rascunho: 'bg-slate-900/80 text-slate-300 border-slate-700',
-    'Em Análise': 'bg-amber-950/80 text-amber-300 border-amber-700/80',
-    'Devolvido para Correção': 'bg-rose-950/90 text-rose-300 border-rose-700 font-bold',
-    Aprovado: 'bg-emerald-950/80 text-emerald-300 border-emerald-700/80',
-    Rejeitado: 'bg-rose-950/80 text-rose-300 border-rose-800',
-    Reembolsado: 'bg-blue-950/80 text-blue-300 border-blue-700/80'
+    Rascunho: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700',
+    'Em Análise': 'bg-amber-50 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-700/80',
+    'Devolvido para Correção': 'bg-rose-50 dark:bg-rose-950/90 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-700 font-bold',
+    Aprovado: 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-700/80',
+    Rejeitado: 'bg-rose-50 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
+    Reembolsado: 'bg-blue-50 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-700/80'
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in pb-16">
+    <div className="space-y-5 animate-in fade-in pb-12">
       {/* 1. Header Executivo do Financeiro */}
-      <div className="bg-[#1e0a16] rounded-2xl p-5 sm:p-6 border border-[#381123] shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="text-[10px] uppercase font-black tracking-widest text-[#f4728f] bg-[#3a1122] px-2.5 py-0.5 rounded-full border border-[#641b3a]">
+            <span className="text-[10px] uppercase font-black tracking-wider text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 px-2.5 py-0.5 rounded-full border border-rose-200 dark:border-rose-800">
               Painel de Controle Financeiro
             </span>
-            <span className="text-xs text-slate-400">CapriFlow Auditoria</span>
+            <span className="text-xs text-slate-500 dark:text-slate-400">CapriFlow Auditoria</span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2.5">
-            <CheckSquare className="w-6 h-6 text-[#f4728f]" />
-            Conferência & Auditoria de Relatórios de Despesas
+          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2.5 tracking-tight">
+            <CheckSquare className="w-6 h-6 text-rose-600 dark:text-rose-400" />
+            Conferência e Auditoria de Relatórios de Despesas
           </h1>
-          <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Analista responsável: <strong className="text-slate-200">{activeUser?.name}</strong> ({activeUser?.role}) · Monitoramento em tempo real
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+            Analista responsável: <strong className="text-slate-800 dark:text-slate-200">{activeUser?.name}</strong> ({activeUser?.role}) · Monitoramento em tempo real
           </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
           <button
+            type="button"
             onClick={handleExportConsolidatedCsv}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#44152e] hover:border-[#631e42] bg-[#280c1d] hover:bg-[#341126] text-slate-200 text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
             title="Exportar dados da lista em CSV"
           >
-            <Download className="w-4 h-4 text-[#f4728f]" />
+            <Download className="w-4 h-4 text-rose-600 dark:text-rose-400" />
             <span>Exportar CSV</span>
           </button>
         </div>
       </div>
 
-      {/* 2. Indicadores em Tempo Real (KPIs Interativos e Clicáveis) */}
+      {/* 2. Indicadores em Tempo Real */}
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
         {/* KPI 1: Aguardando Análise */}
         <button
+          type="button"
           onClick={() => setStatusFilter('Em Análise')}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden group ${
+          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden group shadow-2xs ${
             statusFilter === 'Em Análise'
-              ? 'bg-[#2a0e1f] border-[#f4728f] shadow-lg shadow-[#821a36]/30 ring-1 ring-[#f4728f]/50'
-              : 'bg-[#1c0914] border-[#381123] hover:border-[#631c38] hover:bg-[#230c19]'
+              ? 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-400 dark:border-amber-600 ring-2 ring-amber-500/20'
+              : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-amber-300 dark:hover:border-amber-700'
           }`}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-amber-300">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-amber-700 dark:text-amber-300">
               Aguardando Análise
             </span>
-            <div className="w-7 h-7 rounded-lg bg-amber-950/80 border border-amber-800/80 text-amber-400 flex items-center justify-center">
+            <div className="w-7 h-7 rounded-lg bg-amber-100 dark:bg-amber-950/80 text-amber-600 dark:text-amber-400 flex items-center justify-center">
               <Clock className="w-3.5 h-3.5" />
             </div>
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+          <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
             {pendingRdvs.length}
           </div>
-          <div className="text-[11px] text-slate-400 mt-1 font-medium">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
             R$ {totalPendingAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
         </button>
 
         {/* KPI 2: Devolvidos para Correção */}
         <button
+          type="button"
           onClick={() => setStatusFilter('Devolvido para Correção')}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden group ${
+          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden group shadow-2xs ${
             statusFilter === 'Devolvido para Correção'
-              ? 'bg-[#2a0e1f] border-[#f4728f] shadow-lg shadow-[#821a36]/30 ring-1 ring-[#f4728f]/50'
-              : 'bg-[#1c0914] border-[#381123] hover:border-[#631c38] hover:bg-[#230c19]'
+              ? 'bg-rose-50/70 dark:bg-rose-950/40 border-rose-400 dark:border-rose-600 ring-2 ring-rose-500/20'
+              : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-rose-300 dark:hover:border-rose-700'
           }`}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-rose-300">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-rose-700 dark:text-rose-300">
               Em Correção
             </span>
-            <div className="w-7 h-7 rounded-lg bg-rose-950/80 border border-rose-800/80 text-rose-400 flex items-center justify-center">
+            <div className="w-7 h-7 rounded-lg bg-rose-100 dark:bg-rose-950/80 text-rose-600 dark:text-rose-400 flex items-center justify-center">
               <Undo2 className="w-3.5 h-3.5" />
             </div>
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+          <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
             {returnedRdvs.length}
           </div>
-          <div className="text-[11px] text-slate-400 mt-1 font-medium">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
             Devolvidos ao viajante
           </div>
         </button>
 
         {/* KPI 3: Com Pendências ou Divergências */}
         <button
+          type="button"
           onClick={() => setStatusFilter('pendencias')}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden group ${
+          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden group shadow-2xs ${
             statusFilter === 'pendencias'
-              ? 'bg-[#2a0e1f] border-[#f4728f] shadow-lg shadow-[#821a36]/30 ring-1 ring-[#f4728f]/50'
-              : 'bg-[#1c0914] border-[#381123] hover:border-[#631c38] hover:bg-[#230c19]'
+              ? 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-400 dark:border-amber-600 ring-2 ring-amber-500/20'
+              : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-amber-300 dark:hover:border-amber-700'
           }`}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-amber-400">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-amber-700 dark:text-amber-400">
               Com Pendências
             </span>
-            <div className="w-7 h-7 rounded-lg bg-[#3b2112] border border-[#b45309]/80 text-amber-400 flex items-center justify-center">
+            <div className="w-7 h-7 rounded-lg bg-amber-100 dark:bg-amber-950/80 text-amber-600 dark:text-amber-400 flex items-center justify-center">
               <AlertTriangle className="w-3.5 h-3.5" />
             </div>
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-amber-300 tracking-tight">
+          <div className="text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-300 tracking-tight">
             {pendenciasRdvs.length}
           </div>
-          <div className="text-[11px] text-slate-400 mt-1 font-medium">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
             Exigem atenção imediata
           </div>
         </button>
 
         {/* KPI 4: Aprovados */}
         <button
+          type="button"
           onClick={() => setStatusFilter('Aprovado')}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden group ${
+          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden group shadow-2xs ${
             statusFilter === 'Aprovado'
-              ? 'bg-[#2a0e1f] border-[#f4728f] shadow-lg shadow-[#821a36]/30 ring-1 ring-[#f4728f]/50'
-              : 'bg-[#1c0914] border-[#381123] hover:border-[#631c38] hover:bg-[#230c19]'
+              ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-600 ring-2 ring-emerald-500/20'
+              : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-700'
           }`}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-400">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-700 dark:text-emerald-400">
               Aprovados
             </span>
-            <div className="w-7 h-7 rounded-lg bg-emerald-950/80 border border-emerald-800/80 text-emerald-400 flex items-center justify-center">
+            <div className="w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
               <CheckCircle2 className="w-3.5 h-3.5" />
             </div>
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+          <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
             {approvedRdvs.length}
           </div>
-          <div className="text-[11px] text-slate-400 mt-1 font-medium">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
             Prontos p/ lote de pagamento
           </div>
         </button>
 
-        {/* KPI 5: Saldo Líquido a Reembolsar (destaque executivo) */}
-        <div className="col-span-2 md:col-span-4 lg:col-span-1 p-4 rounded-2xl border border-[#44152e] bg-[#220c1a] shadow-xs text-left">
+        {/* KPI 5: Saldo Líquido a Reembolsar */}
+        <div className="col-span-2 md:col-span-4 lg:col-span-1 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs text-left">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-[#f4728f]">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-rose-600 dark:text-rose-400">
               Reembolso Pendente
             </span>
-            <div className="w-7 h-7 rounded-lg bg-[#3d1222] border border-[#631c38] text-[#f4728f] flex items-center justify-center">
+            <div className="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center">
               <DollarSign className="w-3.5 h-3.5" />
             </div>
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-[#f4728f] tracking-tight">
+          <div className="text-2xl sm:text-3xl font-black text-rose-600 dark:text-rose-400 tracking-tight">
             R$ {totalNetReimbursement.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
           </div>
           <div className="text-[11px] text-slate-400 mt-1">
@@ -354,10 +354,10 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
         </div>
       </div>
 
-      {/* 3. Barra de Filtros e Pesquisa Completa */}
-      <div className="bg-[#1e0a16] rounded-2xl p-4 border border-[#381123] shadow-xs space-y-3">
+      {/* 3. Barra de Filtros e Pesquisa */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-          {/* Universal Search Input (Col 5) */}
+          {/* Universal Search Input */}
           <div className="md:col-span-5 relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
             <input
@@ -365,79 +365,81 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
               placeholder="Buscar por código RDV, viajante, cidade, centro de custo..."
-              className="w-full text-xs pl-9 pr-4 py-2 rounded-xl bg-[#280c1d] border border-[#44152e] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#9b1f41] transition-all"
+              className="w-full text-xs pl-9 pr-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all"
             />
           </div>
 
-          {/* Status Filter (Col 3) */}
+          {/* Status Filter */}
           <div className="md:col-span-3">
             <select
               value={statusFilter}
               onChange={e => setStatusFilter(e.target.value)}
-              className="w-full text-xs px-3 py-2 rounded-xl bg-[#280c1d] border border-[#44152e] text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#9b1f41] font-semibold cursor-pointer"
+              className="w-full text-xs px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-rose-500/20 font-semibold cursor-pointer"
             >
-              <option value="Em Análise" className="bg-[#1c0914]">Status: Aguardando Análise ({pendingRdvs.length})</option>
-              <option value="pendencias" className="bg-[#1c0914]">Status: Com Pendências ({pendenciasRdvs.length})</option>
-              <option value="Devolvido para Correção" className="bg-[#1c0914]">Status: Devolvidos p/ Correção ({returnedRdvs.length})</option>
-              <option value="Aprovado" className="bg-[#1c0914]">Status: Aprovados ({approvedRdvs.length})</option>
-              <option value="todos" className="bg-[#1c0914]">Todos os Status ({computedRdvs.length})</option>
+              <option value="Em Análise">Status: Aguardando Análise ({pendingRdvs.length})</option>
+              <option value="pendencias">Status: Com Pendências ({pendenciasRdvs.length})</option>
+              <option value="Devolvido para Correção">Status: Devolvidos p/ Correção ({returnedRdvs.length})</option>
+              <option value="Aprovado">Status: Aprovados ({approvedRdvs.length})</option>
+              <option value="todos">Todos os Status ({computedRdvs.length})</option>
             </select>
           </div>
 
-          {/* Traveler Filter (Col 2) */}
+          {/* Traveler Filter */}
           <div className="md:col-span-2">
             <select
               value={travelerFilter}
               onChange={e => setTravelerFilter(e.target.value)}
-              className="w-full text-xs px-3 py-2 rounded-xl bg-[#280c1d] border border-[#44152e] text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#9b1f41] cursor-pointer"
+              className="w-full text-xs px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-rose-500/20 cursor-pointer"
             >
-              <option value="todos" className="bg-[#1c0914]">Todos os Viajantes</option>
+              <option value="todos">Todos os Viajantes</option>
               {uniqueTravelers.map(t => (
-                <option key={t.email} value={t.email} className="bg-[#1c0914]">
+                <option key={t.email} value={t.email}>
                   {t.name}
                 </option>
               ))}
             </select>
           </div>
 
-          {/* Sort By (Col 2) */}
+          {/* Sort By */}
           <div className="md:col-span-2">
             <select
               value={sortOption}
               onChange={e => setSortOption(e.target.value)}
-              className="w-full text-xs px-3 py-2 rounded-xl bg-[#280c1d] border border-[#44152e] text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#9b1f41] cursor-pointer font-medium"
+              className="w-full text-xs px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-rose-500/20 cursor-pointer font-medium"
             >
-              <option value="data_desc" className="bg-[#1c0914]">Data Envio (Recentes)</option>
-              <option value="data_asc" className="bg-[#1c0914]">Data Envio (Antigos)</option>
-              <option value="valor_desc" className="bg-[#1c0914]">Valor Total (Maior)</option>
-              <option value="valor_asc" className="bg-[#1c0914]">Valor Total (Menor)</option>
-              <option value="urgencia" className="bg-[#1c0914]">Prioridade / Pendências</option>
-              <option value="viajante" className="bg-[#1c0914]">Viajante (A-Z)</option>
+              <option value="data_desc">Data Envio (Recentes)</option>
+              <option value="data_asc">Data Envio (Antigos)</option>
+              <option value="valor_desc">Valor Total (Maior)</option>
+              <option value="valor_asc">Valor Total (Menor)</option>
+              <option value="urgencia">Prioridade / Pendências</option>
+              <option value="viajante">Viajante (A-Z)</option>
             </select>
           </div>
         </div>
 
         {/* Filter Pills Active Bar */}
-        <div className="flex flex-wrap items-center justify-between text-xs pt-1 border-t border-[#381123] text-slate-400">
+        <div className="flex flex-wrap items-center justify-between text-xs pt-2 border-t border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400">
           <div>
-            Exibindo <strong className="text-white">{filteredAndSortedRdvs.length}</strong> de {computedRdvs.length} relatórios
+            Exibindo <strong className="text-slate-900 dark:text-white">{filteredAndSortedRdvs.length}</strong> de {computedRdvs.length} relatórios
             {statusFilter !== 'todos' && (
-              <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#331121] text-[#f4728f] text-[10px] font-bold border border-[#5c1a39]">
+              <span className="ml-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-400 text-[10px] font-bold border border-rose-200 dark:border-rose-800">
                 Filtro: {statusFilter === 'pendencias' ? 'Com Pendências' : statusFilter}
                 <button
+                  type="button"
                   onClick={() => setStatusFilter('todos')}
-                  className="hover:text-white cursor-pointer ml-1"
+                  className="hover:text-rose-900 dark:hover:text-white cursor-pointer ml-1"
                 >
                   ×
                 </button>
               </span>
             )}
             {travelerFilter !== 'todos' && (
-              <span className="ml-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#331121] text-[#f4728f] text-[10px] font-bold border border-[#5c1a39]">
+              <span className="ml-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-400 text-[10px] font-bold border border-rose-200 dark:border-rose-800">
                 Viajante: {uniqueTravelers.find(t => t.email === travelerFilter)?.name || travelerFilter}
                 <button
+                  type="button"
                   onClick={() => setTravelerFilter('todos')}
-                  className="hover:text-white cursor-pointer ml-1"
+                  className="hover:text-rose-900 dark:hover:text-white cursor-pointer ml-1"
                 >
                   ×
                 </button>
@@ -447,12 +449,13 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
 
           {(statusFilter !== 'todos' || travelerFilter !== 'todos' || searchTerm) && (
             <button
+              type="button"
               onClick={() => {
                 setStatusFilter('todos');
                 setTravelerFilter('todos');
                 setSearchTerm('');
               }}
-              className="text-[#f4728f] hover:underline cursor-pointer text-xs font-semibold"
+              className="text-rose-600 dark:text-rose-400 hover:underline cursor-pointer text-xs font-semibold"
             >
               Limpar todos os filtros
             </button>
@@ -462,21 +465,22 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
 
       {/* 4. Lista e Organização dos Relatórios */}
       {filteredAndSortedRdvs.length === 0 ? (
-        <div className="bg-[#1e0a16] rounded-2xl p-12 text-center border border-[#381123] shadow-md space-y-3">
-          <div className="w-14 h-14 rounded-2xl bg-[#321123] border border-[#5a1a39] text-[#f4728f] flex items-center justify-center mx-auto">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl p-12 text-center border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
+          <div className="w-14 h-14 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
             <CheckCircle2 className="w-7 h-7" />
           </div>
-          <h3 className="text-base font-bold text-white">Nenhum Relatório Encontrado nesta Consulta</h3>
-          <p className="text-xs text-slate-400 max-w-sm mx-auto">
+          <h3 className="text-base font-bold text-slate-900 dark:text-white">Nenhum Relatório Encontrado nesta Consulta</h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
             Não existem relatórios correspondentes aos filtros aplicados. Tente alterar o termo de pesquisa ou limpar os filtros.
           </p>
           <button
+            type="button"
             onClick={() => {
               setStatusFilter('todos');
               setTravelerFilter('todos');
               setSearchTerm('');
             }}
-            className="px-4 py-2 rounded-xl bg-[#821a36] hover:bg-[#961e3f] text-white text-xs font-bold transition-all shadow-md cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
           >
             Ver Todos os Relatórios
           </button>
@@ -489,7 +493,6 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
             const net = rdv.netBalance || 0;
             const violations = rdvExps.flatMap(e => e.policyViolations || []);
 
-            // Document breakdown & conference statistics
             const verifiedCount = rdvExps.filter(e => e.verificationStatus === 'Conferido').length;
             const divergenceCount = rdvExps.filter(e =>
               e.verificationStatus === 'Com divergência' ||
@@ -507,25 +510,25 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
             return (
               <div
                 key={rdv.id}
-                className={`bg-[#1e0a16] rounded-2xl p-5 border transition-all shadow-xs space-y-4 ${
+                className={`bg-white dark:bg-slate-900 rounded-2xl p-5 border transition-all shadow-xs space-y-4 ${
                   divergenceCount > 0 || isReturned
-                    ? 'border-rose-900/60 hover:border-rose-700'
+                    ? 'border-rose-300 dark:border-rose-900/60 hover:border-rose-500'
                     : isPendingAudit
-                    ? 'border-[#44152e] hover:border-[#6b1c3e]'
-                    : 'border-[#361023] hover:border-[#4d1632]'
+                    ? 'border-slate-200/80 dark:border-slate-800 hover:border-rose-400 dark:hover:border-rose-600'
+                    : 'border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
                 }`}
               >
                 {/* Top Row: Identification, Status & Actions */}
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-extrabold text-[#f4728f] bg-[#361023] px-2.5 py-0.5 rounded-lg border border-[#521835]">
+                      <span className="font-mono text-xs font-extrabold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 px-2.5 py-0.5 rounded-lg border border-rose-200 dark:border-rose-800">
                         {rdv.code}
                       </span>
 
                       <span
                         className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
-                          statusColors[rdv.status] || 'bg-[#2b0f1e] text-slate-300'
+                          statusColors[rdv.status] || 'bg-slate-100 text-slate-700'
                         }`}
                       >
                         {rdv.status}
@@ -536,10 +539,10 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                             divergenceCount > 0
-                              ? 'bg-rose-950/80 text-rose-300 border-rose-800'
+                              ? 'bg-rose-50 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
                               : verifiedCount === rdvExps.length
-                              ? 'bg-emerald-950/80 text-emerald-300 border-emerald-800'
-                              : 'bg-[#280c1d] text-slate-300 border-[#44152e]'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                           }`}
                         >
                           Conferência: {verifiedCount}/{rdvExps.length} notas
@@ -548,16 +551,16 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
                       )}
 
                       {editedByFinanceCount > 0 && (
-                        <span className="text-[10px] bg-blue-950/80 text-blue-300 border border-blue-800 px-2 py-0.5 rounded-full font-semibold">
+                        <span className="text-[10px] bg-blue-50 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded-full font-semibold">
                           {editedByFinanceCount} ajustada(s) pelo Financeiro
                         </span>
                       )}
                     </div>
 
-                    <h2 className="text-sm sm:text-base font-extrabold text-white mt-1">
+                    <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white mt-1">
                       {rdv.title}
                     </h2>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
                       {rdv.purpose || 'Prestação de contas corporativa'}
                     </p>
                   </div>
@@ -565,49 +568,51 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
                   {/* Action Buttons */}
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
+                      type="button"
                       onClick={() => onSelectRDV(rdv.id)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#44152e] hover:border-[#631e42] bg-[#280c1d] hover:bg-[#341126] text-slate-200 text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
                     >
                       <Eye className="w-3.5 h-3.5 text-slate-400" />
                       <span>Ver RDV</span>
                     </button>
 
                     <button
+                      type="button"
                       onClick={() => onOpenAuditCockpit(rdv)}
-                      className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold shadow-md transition-all cursor-pointer ${
+                      className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer ${
                         isApproved
-                          ? 'bg-[#280c1d] hover:bg-[#341126] text-emerald-300 border border-emerald-800/60'
-                          : 'bg-gradient-to-r from-[#821a36] to-[#a32247] hover:from-[#961e3f] hover:to-[#ba2752] text-white shadow-[#821a36]/40'
+                          ? 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-emerald-700 dark:text-emerald-400 border border-slate-200 dark:border-slate-700'
+                          : 'bg-rose-600 hover:bg-rose-500 text-white shadow-rose-600/20 active:scale-95'
                       }`}
                     >
-                      <ShieldCheck className="w-4 h-4 text-[#fca5a5]" />
-                      <span>{isApproved ? 'Revisar Conferência' : 'Conferir & Auditar (Lado a Lado)'}</span>
+                      <ShieldCheck className="w-4 h-4 text-amber-200" />
+                      <span>{isApproved ? 'Revisar Conferência' : 'Conferir e Auditar (Lado a Lado)'}</span>
                     </button>
                   </div>
                 </div>
 
-                {/* Details Matrix (4 Columns) */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-3.5 rounded-xl bg-[#15070f] border border-[#381123] text-xs">
-                  {/* Col 1: Viajante & Depto */}
+                {/* Details Matrix */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-850/60 border border-slate-200/80 dark:border-slate-800 text-xs">
+                  {/* Col 1: Viajante */}
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">
                       Viajante
                     </span>
-                    <p className="font-bold text-white flex items-center gap-1.5">
-                      <User className="w-3.5 h-3.5 text-[#f4728f]" />
+                    <p className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <User className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400" />
                       <span className="truncate">{rdv.employeeName}</span>
                     </p>
-                    <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
                       {rdv.department || rdv.costCenter}
                     </p>
                   </div>
 
-                  {/* Col 2: Período & Envio */}
+                  {/* Col 2: Período e Envio */}
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">
-                      Período & Envio
+                      Período e Envio
                     </span>
-                    <p className="font-semibold text-slate-200 flex items-center gap-1.5">
+                    <p className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                       <Calendar className="w-3.5 h-3.5 text-slate-400" />
                       <span>{rdv.departureDate} a {rdv.returnDate}</span>
                     </p>
@@ -617,16 +622,16 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
                     </p>
                   </div>
 
-                  {/* Col 3: Documentos & Notas Fiscais */}
+                  {/* Col 3: Comprovantes */}
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">
                       Comprovantes
                     </span>
-                    <p className="font-semibold text-slate-200 flex items-center gap-1.5">
+                    <p className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                       <FileText className="w-3.5 h-3.5 text-slate-400" />
                       <span>{rdvExps.length} comprovante(s)</span>
                     </p>
-                    <p className="text-[11px] text-emerald-400 mt-0.5">
+                    <p className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-0.5">
                       {fiscalCount} Nota(s) Fiscal(is) NFC-e/NF-e
                     </p>
                   </div>
@@ -637,43 +642,43 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
                       <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">
                         Total Declarado
                       </span>
-                      <span className="font-black text-white text-xs">
+                      <span className="font-black text-slate-900 dark:text-white text-xs">
                         R$ {totalSpent.toFixed(2)}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                       <span>Adiantamento:</span>
                       <span>R$ {rdv.advanceAmount.toFixed(2)}</span>
                     </div>
-                    <div className="flex items-center justify-between text-xs font-bold pt-0.5 border-t border-[#381123] mt-0.5">
-                      <span className={net >= 0 ? 'text-emerald-400' : 'text-amber-400'}>
+                    <div className="flex items-center justify-between text-xs font-bold pt-0.5 border-t border-slate-200 dark:border-slate-800 mt-0.5">
+                      <span className={net >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>
                         {net >= 0 ? 'A Reembolsar:' : 'A Devolver:'}
                       </span>
-                      <span className={net >= 0 ? 'text-emerald-400' : 'text-amber-400'}>
+                      <span className={net >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>
                         R$ {Math.abs(net).toFixed(2)}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                {/* Return Request Banner (when returned for correction) */}
+                {/* Return Request Banner */}
                 {rdv.correctionRequest && rdv.status === 'Devolvido para Correção' && (
-                  <div className="p-3.5 rounded-xl bg-[#33180b] border border-[#b45309] text-xs text-amber-200 flex items-start gap-3">
-                    <Undo2 className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                  <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-3">
+                    <Undo2 className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                     <div className="flex-1 space-y-1">
                       <div className="flex items-center justify-between">
-                        <span className="font-bold text-amber-300">
+                        <span className="font-bold text-amber-800 dark:text-amber-300">
                           Devolução Solicitada por {rdv.correctionRequest.requestedBy}
                         </span>
-                        <span className="text-[11px] text-amber-400 font-mono">
+                        <span className="text-[11px] text-amber-700 dark:text-amber-400 font-mono">
                           {new Date(rdv.correctionRequest.requestedAt).toLocaleDateString('pt-BR')} às {new Date(rdv.correctionRequest.requestedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                         </span>
                       </div>
-                      <p className="font-semibold text-amber-100">
+                      <p className="font-semibold text-amber-900 dark:text-amber-100">
                         Motivo: <span className="underline">{rdv.correctionRequest.reason}</span>
                         {rdv.correctionRequest.relatedExpenseName && ` · Item: ${rdv.correctionRequest.relatedExpenseName}`}
                       </p>
-                      <p className="text-amber-200 bg-[#281308] p-2 rounded-lg border border-[#b45309]/50 italic">
+                      <p className="text-amber-800 dark:text-amber-200 bg-white/60 dark:bg-amber-900/30 p-2 rounded-lg border border-amber-200 dark:border-amber-800/60 italic">
                         "{rdv.correctionRequest.instructions}"
                       </p>
                     </div>
@@ -682,8 +687,8 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
 
                 {/* Policy Alert Banner if violations exist */}
                 {violations.length > 0 && (
-                  <div className="p-2.5 rounded-xl bg-[#3d111c] border border-rose-800 text-xs text-rose-300 flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                     <div>
                       <span className="font-bold">Alerta de Conformidade com Políticas:</span> {violations[0]}
                     </div>

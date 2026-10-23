@@ -71,7 +71,7 @@ export const AllExpensesView: React.FC<AllExpensesViewProps> = ({
 
       return true;
     });
-  }, [expenses, searchTerm, categoryFilter, fiscalFilter]);
+  }, [visibleExpenses, searchTerm, categoryFilter, fiscalFilter]);
 
   const toggleSelect = (id: string) => {
     setSelectedIds(prev =>
@@ -101,44 +101,46 @@ export const AllExpensesView: React.FC<AllExpensesViewProps> = ({
   return (
     <div className="space-y-4 animate-in fade-in">
       {/* Top Filter Bar */}
-      <div className="bg-[#200a16] rounded-2xl p-4 sm:p-5 border border-[#381123] shadow-xs space-y-3">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-white">
-              Banco Central de Comprovantes & Despesas ({filteredExpenses.length})
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              Banco Central de Comprovantes e Despesas ({filteredExpenses.length})
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Todas as notas fiscais e comprovantes de despesas de viagem digitalizados
             </p>
           </div>
 
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={onOpenScanner}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#821a36] to-[#a32247] hover:from-[#961e3f] hover:to-[#ba2752] text-white text-xs font-bold shadow-sm cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-xs cursor-pointer active:scale-95"
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#fca5a5]" />
-              Escanear com OCR
+              <Sparkles className="w-3.5 h-3.5 text-amber-200 animate-pulse" />
+              <span>Escanear Cupom</span>
             </button>
             <button
+              type="button"
               onClick={onOpenManualExpense}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#44152e] bg-[#280c1d] hover:bg-[#341126] text-slate-200 text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer shadow-xs active:scale-95"
             >
               <Plus className="w-3.5 h-3.5" />
-              Manual
+              <span>Manual</span>
             </button>
           </div>
         </div>
 
         {/* Filters */}
-        <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-[#361023]">
+        <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2">
             <Filter className="w-3.5 h-3.5 text-slate-400" />
-            <span className="text-xs font-semibold text-slate-300">Categoria:</span>
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Categoria:</span>
             <select
               value={categoryFilter}
               onChange={e => setCategoryFilter(e.target.value)}
-              className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-[#44152e] bg-[#280c1d] text-slate-200 focus:outline-none focus:ring-1 focus:ring-[#9b1f41] cursor-pointer"
+              className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-rose-500 cursor-pointer"
             >
               <option value="todos">Todas as Categorias</option>
               <option value="Alimentação">Alimentação</option>
@@ -152,11 +154,11 @@ export const AllExpensesView: React.FC<AllExpensesViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-slate-300">Tipo Fiscal:</span>
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Tipo Fiscal:</span>
             <select
               value={fiscalFilter}
               onChange={e => setFiscalFilter(e.target.value)}
-              className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-[#44152e] bg-[#280c1d] text-slate-200 focus:outline-none focus:ring-1 focus:ring-[#9b1f41] cursor-pointer"
+              className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-rose-500 cursor-pointer"
             >
               <option value="todos">Todos os Tipos</option>
               <option value="fiscal">Apenas Notas Fiscais (NFC-e)</option>
@@ -166,12 +168,13 @@ export const AllExpensesView: React.FC<AllExpensesViewProps> = ({
 
           {selectedIds.length > 0 && (
             <div className="flex items-center gap-2 ml-auto animate-in fade-in">
-              <span className="text-xs text-[#f4728f] font-bold bg-[#381123] border border-[#631c38] px-2 py-1 rounded-md">
+              <span className="text-xs text-rose-600 dark:text-rose-400 font-bold bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 px-2.5 py-1 rounded-md">
                 {selectedIds.length} selecionados
               </span>
               <button
+                type="button"
                 onClick={() => setShowConfirmDelete(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#3d111c] hover:bg-[#4d1624] border border-rose-800 text-rose-300 text-xs font-semibold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold cursor-pointer shadow-2xs"
               >
                 <Trash2 className="w-3.5 h-3.5" /> Excluir Selecionados
               </button>
@@ -181,17 +184,17 @@ export const AllExpensesView: React.FC<AllExpensesViewProps> = ({
       </div>
 
       {/* Expenses Table */}
-      <div className="bg-[#200a16] rounded-2xl border border-[#381123] shadow-xs overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
         <div className="overflow-x-auto -mx-1 sm:mx-0">
           <table className="w-full text-left text-xs min-w-[680px] sm:min-w-full">
-            <thead className="bg-[#180812] text-slate-300 font-semibold border-b border-[#361023]">
+            <thead className="bg-slate-50/80 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider border-b border-slate-200/80 dark:border-slate-800 text-[11px]">
               <tr>
                 <th className="p-3 pl-4 w-10">
                   <input
                     type="checkbox"
                     checked={selectedIds.length > 0 && selectedIds.length === filteredExpenses.length}
                     onChange={toggleSelectAll}
-                    className="rounded text-[#821a36] focus:ring-[#9b1f41] w-4 h-4 cursor-pointer bg-[#280c1d] border-[#44152e]"
+                    className="rounded text-rose-600 focus:ring-rose-500 w-4 h-4 cursor-pointer bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700"
                   />
                 </th>
                 <th className="p-3">Comprovante</th>
@@ -205,7 +208,7 @@ export const AllExpensesView: React.FC<AllExpensesViewProps> = ({
                 <th className="p-3 text-right pr-4">Ações</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#361023]">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
               {filteredExpenses.map(exp => {
                 const isSelected = selectedIds.includes(exp.id);
                 const rdv = rdvs.find(r => r.id === exp.rdvId);
@@ -213,8 +216,8 @@ export const AllExpensesView: React.FC<AllExpensesViewProps> = ({
                 return (
                   <tr
                     key={exp.id}
-                    className={`hover:bg-[#280c1d] transition-colors ${
-                      isSelected ? 'bg-[#331124]' : ''
+                    className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors ${
+                      isSelected ? 'bg-rose-50/50 dark:bg-rose-950/20' : ''
                     }`}
                   >
                     <td className="p-3 pl-4">
@@ -222,15 +225,16 @@ export const AllExpensesView: React.FC<AllExpensesViewProps> = ({
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => toggleSelect(exp.id)}
-                        className="rounded text-[#821a36] focus:ring-[#9b1f41] w-4 h-4 cursor-pointer bg-[#280c1d] border-[#44152e]"
+                        className="rounded text-rose-600 focus:ring-rose-500 w-4 h-4 cursor-pointer bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700"
                       />
                     </td>
 
                     <td className="p-3">
                       {exp.receiptThumbnail ? (
                         <button
+                          type="button"
                           onClick={() => setPreviewImage(exp.receiptThumbnail || null)}
-                          className="w-10 h-10 rounded-lg overflow-hidden border border-[#44152e] bg-[#180812] hover:ring-2 hover:ring-[#821a36] transition-all cursor-pointer flex items-center justify-center"
+                          className="w-10 h-10 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:ring-2 hover:ring-rose-500 transition-all cursor-pointer flex items-center justify-center shadow-2xs"
                         >
                           <img
                             src={exp.receiptThumbnail}
@@ -239,25 +243,25 @@ export const AllExpensesView: React.FC<AllExpensesViewProps> = ({
                           />
                         </button>
                       ) : (
-                        <div className="w-10 h-10 rounded-lg bg-[#280c1d] border border-[#44152e] flex items-center justify-center text-slate-500">
+                        <div className="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400">
                           <FileText className="w-5 h-5" />
                         </div>
                       )}
                     </td>
 
-                    <td className="p-3 font-mono font-medium text-slate-300 whitespace-nowrap">
+                    <td className="p-3 font-mono font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">
                       {exp.date}
                     </td>
 
                     <td className="p-3">
-                      <div className="font-bold text-white truncate max-w-[200px]">
+                      <div className="font-bold text-slate-900 dark:text-white truncate max-w-[200px]">
                         {exp.establishment}
                       </div>
-                      <div className="text-[11px] text-slate-400 font-mono">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
                         {exp.cnpj || (exp.receiptNumber ? `Nº ${exp.receiptNumber}` : '-')}
                       </div>
                       {exp.policyViolations && exp.policyViolations.length > 0 && (
-                        <div className="text-[10px] text-rose-400 font-semibold flex items-center gap-1 mt-0.5">
+                        <div className="text-[10px] text-rose-600 dark:text-rose-400 font-semibold flex items-center gap-1 mt-0.5">
                           <AlertTriangle className="w-3 h-3 shrink-0" />
                           <span>Excedeu teto de política</span>
                         </div>
@@ -265,7 +269,7 @@ export const AllExpensesView: React.FC<AllExpensesViewProps> = ({
                     </td>
 
                     <td className="p-3">
-                      <span className="px-2 py-0.5 rounded-md bg-[#2b0f1e] text-slate-200 border border-[#48152e] font-medium">
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-medium">
                         {exp.category}
                       </span>
                     </td>
@@ -273,26 +277,27 @@ export const AllExpensesView: React.FC<AllExpensesViewProps> = ({
                     <td className="p-3">
                       {rdv ? (
                         <button
+                          type="button"
                           onClick={() => onSelectRDV(rdv.id)}
-                          className="text-xs font-semibold text-[#f4728f] hover:underline flex flex-col text-left cursor-pointer"
+                          className="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline flex flex-col text-left cursor-pointer"
                         >
-                          <span>{rdv.code}</span>
-                          <span className="text-[10px] text-slate-400 truncate max-w-[150px]">
+                          <span className="font-mono font-bold">{rdv.code}</span>
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-[150px]">
                             {rdv.destination}
                           </span>
                         </button>
                       ) : (
-                        <span className="text-[11px] text-slate-500 italic">Avulsa (Sem RDV)</span>
+                        <span className="text-[11px] text-slate-400 italic">Avulsa (Sem RDV)</span>
                       )}
                     </td>
 
                     <td className="p-3">
                       {exp.isFiscalDocument ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-[#0e2e21] text-emerald-300 border border-emerald-800">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
                           <CheckCircle2 className="w-3 h-3" /> NFC-e
                         </span>
                       ) : (
-                        <span className="text-[10px] text-slate-400 bg-[#2b0f1e] px-2 py-0.5 rounded border border-[#48152e]">
+                        <span className="text-[10px] text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
                           Recibo
                         </span>
                       )}
@@ -303,34 +308,36 @@ export const AllExpensesView: React.FC<AllExpensesViewProps> = ({
                         <span
                           className={`w-2 h-2 rounded-full ${
                             (exp.confidence?.overall || 0.9) >= 0.9
-                              ? 'bg-emerald-400'
-                              : 'bg-amber-400'
+                              ? 'bg-emerald-500'
+                              : 'bg-amber-500'
                           }`}
                         />
-                        <span className="text-[11px] font-semibold text-slate-300">
+                        <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                           {Math.round((exp.confidence?.overall || 0.9) * 100)}%
                         </span>
                       </div>
                     </td>
 
-                    <td className="p-3 text-right font-black text-white text-sm">
+                    <td className="p-3 text-right font-black text-slate-900 dark:text-white text-sm">
                       R$ {exp.totalAmount.toFixed(2)}
                     </td>
 
                     <td className="p-3 text-right pr-4">
                       <div className="inline-flex items-center gap-1">
                         <button
+                          type="button"
                           onClick={() => onEditExpense(exp)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-[#f4728f] hover:bg-[#2c0f20] transition-colors cursor-pointer"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                         >
                           <Edit3 className="w-4 h-4" />
                         </button>
                         <button
+                          type="button"
                           onClick={() => {
                             setSelectedIds([exp.id]);
                             setShowConfirmDelete(true);
                           }}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-[#3d111c] transition-colors cursor-pointer"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -359,15 +366,15 @@ export const AllExpensesView: React.FC<AllExpensesViewProps> = ({
       {previewImage && (
         <div
           onClick={() => setPreviewImage(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-xs cursor-pointer"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs cursor-pointer"
         >
-          <div className="relative max-w-lg max-h-[85vh] p-3 bg-[#200a16] border border-[#381123] rounded-2xl shadow-2xl">
+          <div className="relative max-w-lg max-h-[85vh] p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl">
             <img
               src={previewImage}
               alt="Comprovante"
               className="max-h-[80vh] w-auto object-contain rounded-xl"
             />
-            <p className="text-center text-xs font-semibold text-slate-400 mt-2">
+            <p className="text-center text-xs font-semibold text-slate-500 dark:text-slate-400 mt-2">
               Clique em qualquer lugar para fechar
             </p>
           </div>

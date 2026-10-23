@@ -63,7 +63,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         },
         {
           id: 'settings' as NavigationTab,
-          label: 'Políticas & Tetos',
+          label: 'Políticas e Tetos',
           hint: 'Regras de reembolso',
           icon: <Sliders className="w-4 h-4" />
         }
@@ -91,7 +91,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         },
         {
           id: 'settings' as NavigationTab,
-          label: 'Políticas & Tetos',
+          label: 'Políticas e Tetos',
           hint: 'Regras de reembolso',
           icon: <Sliders className="w-4 h-4" />
         }

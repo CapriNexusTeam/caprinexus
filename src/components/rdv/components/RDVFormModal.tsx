@@ -104,7 +104,7 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
         }
       : {
           id: `rdv-${Date.now()}`,
-          code: `RDV-2026-${String(Math.floor(100 + Math.random() * 900))}`,
+          code: `RDV-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
           title: title.trim(),
           destination: destination.trim(),
           purpose: purpose.trim(),
@@ -114,19 +114,22 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
           project: project.trim() || undefined,
           departureDate,
           returnDate,
-          status: 'Rascunho' as RDVStatus,
           advanceAmount: numAdvance,
+          notes: notes.trim() || undefined,
+          status: 'Rascunho',
+          totalExpenses: 0,
+          totalMileage: 0,
+          netBalance: -numAdvance,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
-          notes: notes.trim() || undefined,
           history: [
             {
               id: `hist-${Date.now()}`,
               date: new Date().toISOString(),
-              user: employeeName,
-              role: 'Colaborador',
+              user: activeUser.name,
+              role: activeUser.role,
               action: 'Criação do Relatório',
-              comment: `RDV criado com adiantamento de R$ ${numAdvance.toFixed(2)}`
+              newStatus: 'Rascunho'
             }
           ]
         };
@@ -141,30 +144,30 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/80 backdrop-blur-xs overflow-y-auto">
-      <div className="bg-[#180812] rounded-2xl w-full max-w-2xl shadow-2xl border border-[#381123] overflow-hidden my-6 animate-in zoom-in-95">
-        <div className="px-6 py-4 bg-[#14080e] border-b border-[#381123] text-white flex items-center justify-between">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60 backdrop-blur-xs overflow-y-auto">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-6 animate-in zoom-in-95">
+        <div className="px-6 py-4 bg-slate-50 dark:bg-slate-850/80 border-b border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#821a36]/20 border border-[#a32247]/30 flex items-center justify-center text-[#f4728f]">
+            <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-500">
               <Plane className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold">
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                 {editingRdv ? `Editar ${editingRdv.code}` : 'Criar Novo Relatório de Viagem (RDV)'}
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Preencha as informações do deslocamento e adiantamento corporativo
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white p-2">
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-2 rounded-lg">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 bg-[#180812]">
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 bg-white dark:bg-slate-900">
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
               Título / Motivo Resumido da Viagem *
             </label>
             <input
@@ -173,30 +176,30 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
               value={title}
               onChange={e => setTitle(e.target.value)}
               placeholder="Ex: Visita Comercial e Alinhamento Técnico"
-              className="w-full text-sm px-3.5 py-2.5 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
+              className="w-full text-xs sm:text-sm px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
               Destino (Cidade / UF) *
             </label>
             <div className="relative">
-              <MapPin className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+              <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
               <input
                 type="text"
                 required
                 value={destination}
                 onChange={e => setDestination(e.target.value)}
                 placeholder="Ex: Belo Horizonte / MG"
-                className="w-full text-sm pl-9 pr-3 py-2.5 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
+                className="w-full text-xs sm:text-sm pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Data de Partida *
               </label>
               <input
@@ -204,11 +207,11 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
                 required
                 value={departureDate}
                 onChange={e => setDepartureDate(e.target.value)}
-                className="w-full text-sm px-3 py-2 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
+                className="w-full text-xs sm:text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Data de Retorno *
               </label>
               <input
@@ -216,34 +219,34 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
                 required
                 value={returnDate}
                 onChange={e => setReturnDate(e.target.value)}
-                className="w-full text-sm px-3 py-2 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
+                className="w-full text-xs sm:text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Colaborador Solicitante
               </label>
               <div className="relative">
-                <User className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
+                <User className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                 <input
                   type="text"
                   required
                   value={employeeName}
                   onChange={e => setEmployeeName(e.target.value)}
-                  className="w-full text-sm pl-9 pr-3 py-2 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
+                  className="w-full text-xs sm:text-sm pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Adiantamento Financeiro Recebido (R$)
               </label>
               <div className="relative">
-                <span className="text-sm font-bold text-slate-500 absolute left-3 top-2">
+                <span className="text-xs font-bold text-slate-400 dark:text-slate-500 absolute left-3 top-2.5">
                   R$
                 </span>
                 <input
@@ -251,17 +254,17 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
                   value={advanceAmount}
                   onChange={e => setAdvanceAmount(e.target.value)}
                   placeholder="0,00"
-                  className="w-full text-sm font-bold pl-10 pr-3 py-2 rounded-xl border border-[#381123] bg-[#280c1d] focus:outline-none focus:ring-2 focus:ring-[#a32247] text-[#f4728f]"
+                  className="w-full text-xs sm:text-sm font-bold pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 text-rose-600 dark:text-rose-400"
                 />
               </div>
-              <span className="text-[11px] text-slate-400 mt-0.5 block">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">
                 Valor prévio depositado pela empresa para custear a viagem
               </span>
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
               Finalidade Detalhada da Viagem
             </label>
             <textarea
@@ -269,21 +272,21 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
               value={purpose}
               onChange={e => setPurpose(e.target.value)}
               placeholder="Descreva os objetivos, clientes visitados ou eventos participados..."
-              className="w-full text-xs px-3 py-2 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
+              className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
             />
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#381123]">
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 text-xs font-semibold text-slate-300 bg-[#280c1d] hover:bg-[#341026] border border-[#381123] rounded-xl transition-colors cursor-pointer"
+              className="px-4 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xs transition-colors cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#821a36] to-[#a32247] hover:from-[#961e3f] hover:to-[#ba2752] text-white text-xs font-bold shadow-md shadow-[#821a36]/30 transition-all cursor-pointer"
+              className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold uppercase tracking-wider shadow-xs transition-colors cursor-pointer active:scale-95"
             >
               {editingRdv ? 'Salvar Alterações' : 'Criar Relatório de Viagem'}
             </button>
