@@ -30,7 +30,7 @@ export const HorasExtrasNotificacoesPopover: React.FC<HorasExtrasNotificacoesPop
   const currentUserId = user?.id || user?.email || user?.username || 'usuario_he';
 
   const [isOpen, setIsOpen] = useState(false);
-  const [apenasNaoLidas, setApenasNaoLidas] = useState(false);
+  const [apenasNaoLidas, setApenasNaoLidas] = useState(true);
   const popoverRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [popoverCoords, setPopoverCoords] = useState<{ top: number; right: number }>({ top: 80, right: 24 });

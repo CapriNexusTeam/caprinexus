@@ -95,7 +95,6 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
   // Estados de Filtro e Pesquisa (Item 9)
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'TODOS' | SugestaoStatus>('TODOS');
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   // Modal de Edição (Somente para o próprio criador ou com senha mestre)
   const [editingSugestao, setEditingSugestao] = useState<GoteiraSugestao | null>(null);
@@ -229,37 +228,9 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
               `Sugestão #${item.id} removida do sistema`
             );
           }
-          setSelectedIds(prev => prev.filter(x => x !== item.id));
           notify.success('Sugestão excluída com sucesso!');
         } catch (err: any) {
           notify.error(`Erro ao excluir: ${err.message}`);
-        }
-      }
-    });
-  };
-
-  // Exclusão em Lote com Senha Obrigatória
-  const handleSolicitarExcluirLote = () => {
-    if (selectedIds.length === 0) return;
-    setSenhaModalConfig({
-      isOpen: true,
-      acaoNome: `Excluir ${selectedIds.length} sugestões`,
-      descricao: `Informe a senha de autorização do módulo para excluir as ${selectedIds.length} sugestões selecionadas.`,
-      onSuccess: async () => {
-        try {
-          await onBatchDeleteSugestoes(selectedIds);
-          if (onRegistrarLog) {
-            await onRegistrarLog(
-              'SUGESTAO',
-              'Registro excluído',
-              undefined,
-              `Exclusão em lote de ${selectedIds.length} sugestões`
-            );
-          }
-          notify.success(`${selectedIds.length} sugestões excluídas.`);
-          setSelectedIds([]);
-        } catch (err: any) {
-          notify.error(`Erro ao excluir em lote: ${err.message}`);
         }
       }
     });
@@ -288,7 +259,6 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
               `${aplicadasIds.length} sugestões aplicadas foram limpas`
             );
           }
-          setSelectedIds(prev => prev.filter(x => !aplicadasIds.includes(x)));
           notify.success(`${aplicadasIds.length} sugestões aplicadas foram limpas com sucesso!`);
         } catch (err: any) {
           notify.error(`Erro ao limpar sugestões: ${err.message}`);
@@ -365,20 +335,6 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
   // Contagens
   const totalPendentes = useMemo(() => sugestoes.filter(s => s.status === 'PENDENTE').length, [sugestoes]);
   const totalAplicadas = useMemo(() => sugestoes.filter(s => s.status === 'APLICADO').length, [sugestoes]);
-
-  const toggleSelectAll = () => {
-    if (selectedIds.length === sugestoesFiltradas.length) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(sugestoesFiltradas.map(s => s.id));
-    }
-  };
-
-  const toggleSelectOne = (id: string) => {
-    setSelectedIds(prev => 
-      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
-    );
-  };
 
   return (
     <div className="space-y-4">
@@ -496,7 +452,7 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
       </div>
 
       {/* ========================================================================= */}
-      {/* 2. BARRA DE PESQUISA, BOTÃO NOVA SUGESTÃO E AÇÕES (Item 7, 9) */}
+      {/* 2. BARRA DE PESQUISA E AÇÕES (Item 7, 9) */}
       {/* ========================================================================= */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
         {/* Campo de Pesquisa: texto | onde se aplica | autor | data (Item 9) */}
@@ -520,20 +476,8 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
           )}
         </div>
 
-        {/* Botão Nova Sugestão (+) e Ações */}
+        {/* Ações da Tabela */}
         <div className="flex items-center gap-2 shrink-0 justify-end">
-          {/* Botão de Excluir Selecionadas */}
-          {selectedIds.length > 0 && (
-            <button
-              type="button"
-              onClick={handleSolicitarExcluirLote}
-              className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 hover:bg-rose-100 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
-            >
-              <Trash2 size={13} />
-              <span>Excluir ({selectedIds.length})</span>
-            </button>
-          )}
-
           {/* Botão Limpar Tratadas */}
           {totalAplicadas > 0 && (
             <button
@@ -562,15 +506,6 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
             <table className="min-w-[900px] w-full border-separate border-spacing-0 text-left text-xs bg-white dark:bg-slate-900">
               <thead className="sticky top-0 z-30 select-none text-[11px] font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 bg-slate-200 dark:bg-slate-800">
                 <tr>
-                  <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[44px]">
-                    <input
-                      type="checkbox"
-                      checked={paginatedSugestoes.length > 0 && paginatedSugestoes.every(s => selectedIds.includes(s.id))}
-                      onChange={toggleSelectAll}
-                      className="w-3.5 h-3.5 rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer"
-                      aria-label="Selecionar todas"
-                    />
-                  </th>
                   <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[140px]">Data</th>
                   <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[140px]">Usuário</th>
                   <th className="sticky top-0 z-30 bg-slate-200 dark:bg-slate-800 p-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600">Sugestão</th>
@@ -582,14 +517,14 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
               <tbody>
                 {isLoading ? (
                   <tr>
-                    <td colSpan={7} className="p-8 text-center text-slate-400">
+                    <td colSpan={6} className="p-8 text-center text-slate-400">
                       <div className="w-6 h-6 rounded-full border-2 border-cyan-500 border-t-transparent animate-spin mx-auto mb-2" />
                       <span>Carregando sugestões...</span>
                     </td>
                   </tr>
                 ) : paginatedSugestoes.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-8 text-center text-slate-400">
+                    <td colSpan={6} className="p-8 text-center text-slate-400">
                       <div className="w-10 h-10 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 mx-auto flex items-center justify-center mb-2">
                         <Lightbulb size={20} />
                       </div>
@@ -599,35 +534,20 @@ export const GoteirasSugestoesTab: React.FC<GoteirasSugestoesTabProps> = ({
                       <p className="text-[11px] text-slate-400 mt-1">
                         {searchTerm || statusFilter !== 'TODOS'
                           ? 'Tente ajustar os filtros ou a busca acima.'
-                          : 'Clique no botão "+" para registrar a primeira!'}
+                          : 'Utilize o botão "Nova Sugestão" no cabeçalho do módulo para registrar a primeira!'}
                       </p>
                     </td>
                   </tr>
                 ) : (
                   paginatedSugestoes.map((s) => {
                     const isPendente = s.status === 'PENDENTE';
-                    const isSelected = selectedIds.includes(s.id);
                     const isCriador = podeEditar(s);
 
                     return (
                       <tr
                         key={s.id}
-                        className={`text-xs transition-colors odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 ${
-                          isSelected
-                            ? 'bg-cyan-500/15 dark:bg-cyan-500/20'
-                            : 'hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30'
-                        }`}
+                        className="text-xs transition-colors odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30"
                       >
-                        {/* Checkbox */}
-                        <td className="p-2 text-center border-b border-r border-slate-300 dark:border-slate-700/80">
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => toggleSelectOne(s.id)}
-                            className="w-3.5 h-3.5 rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer"
-                          />
-                        </td>
-
                         {/* Data (Item 21: DD/MM/AAAA — HH:mm) */}
                         <td className="p-2 font-mono text-[11px] text-slate-600 dark:text-slate-400 border-b border-r border-slate-300 dark:border-slate-700/80 text-center whitespace-nowrap">
                           <span className="font-bold text-slate-800 dark:text-slate-200">

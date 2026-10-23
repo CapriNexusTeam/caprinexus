@@ -723,18 +723,8 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                       return (
                         <tr 
                           key={r.id} 
-                          onDoubleClick={() => {
-                            setSenhaModalConfig({
-                              isOpen: true,
-                              acaoNome: `Editar Goteira #${r.id}`,
-                              descricao: `Informe a senha de autorização do módulo para editar os dados da goteira #${r.id}.`,
-                              onSuccess: () => {
-                                onOpenEditarModal(r);
-                              }
-                            });
-                          }}
-                          className="text-xs border-b border-slate-300 dark:border-slate-700 odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30 transition-colors select-none"
-                          title="Duplo clique para editar (Requer Senha)"
+                          onClick={() => setDetailRecord(r)}
+                          className="text-xs border-b border-slate-300 dark:border-slate-700 odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30 transition-colors select-none cursor-pointer"
                         >
                           {/* ID */}
                           <td className="p-2 text-center font-mono font-black text-cyan-700 dark:text-cyan-400 whitespace-nowrap border-b border-r border-slate-300 dark:border-slate-700 w-[76px]">
@@ -759,36 +749,22 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                             {r.quadradoPosicao || '-'}
                           </td>
 
-                          {/* Status */}
+                          {/* Status Informativo (Não Clicável na Linha) */}
                           <td className="p-2 text-center whitespace-nowrap border-b border-r border-slate-300 dark:border-slate-700 w-[120px]">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                const proximoStatus: GoteiraStatus = r.status === 'Concluído' ? 'Pendente' : 'Concluído';
-                                setSenhaModalConfig({
-                                  isOpen: true,
-                                  acaoNome: `Alterar Status para "${proximoStatus}" (Goteira #${r.id})`,
-                                  descricao: `Informe a senha de autorização do módulo para alterar o status da goteira #${r.id} para "${proximoStatus}".`,
-                                  onSuccess: async () => {
-                                    await onToggleStatus(r, proximoStatus);
-                                  }
-                                });
-                              }}
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer hover:scale-105 active:scale-95 transition-transform ${
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold ${
                                 r.status === 'Concluído'
                                   ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
                                   : r.status === 'Em Andamento'
                                   ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-300 dark:border-blue-800'
                                   : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
                               }`}
-                              title="Clique para alternar status (Requer Senha)"
                             >
                               <span className={`w-1.5 h-1.5 rounded-full ${
                                 r.status === 'Concluído' ? 'bg-emerald-500' : r.status === 'Em Andamento' ? 'bg-blue-500' : 'bg-amber-500'
                               }`}></span>
                               <span>{r.status}</span>
-                            </button>
+                            </span>
                           </td>
 
                           {/* Prioridade */}
@@ -880,30 +856,17 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                     {formatGoteiraId(r.id)}
                   </span>
                   <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const proximoStatus: GoteiraStatus = r.status === 'Concluído' ? 'Pendente' : 'Concluído';
-                        setSenhaModalConfig({
-                          isOpen: true,
-                          acaoNome: `Alterar Status para "${proximoStatus}" (Goteira #${r.id})`,
-                          descricao: `Informe a senha de autorização para alternar o status da goteira #${r.id} para "${proximoStatus}".`,
-                          onSuccess: async () => {
-                            await onToggleStatus(r, proximoStatus);
-                          }
-                        });
-                      }}
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer active:scale-95 transition-transform ${
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                         r.status === 'Concluído'
                           ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                           : r.status === 'Em Andamento'
                           ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
                           : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
                       }`}
-                      title="Clique para alternar status (Requer Senha)"
                     >
                       {r.status}
-                    </button>
+                    </span>
                     <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
                       r.prioridade === 'Urgente'
                         ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
@@ -1190,8 +1153,15 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
           }
           onEdit={() => {
             const rec = detailRecord;
-            setDetailRecord(null);
-            onOpenEditarModal(rec);
+            setSenhaModalConfig({
+              isOpen: true,
+              acaoNome: `Editar Goteira #${rec.id}`,
+              descricao: `Informe a senha de autorização do módulo para editar os dados da goteira #${rec.id}.`,
+              onSuccess: () => {
+                setDetailRecord(null);
+                onOpenEditarModal(rec);
+              }
+            });
           }}
           onDelete={() => {
             const rec = detailRecord;
@@ -1203,10 +1173,18 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
           customActions={
             <button
               type="button"
-              onClick={async () => {
-                const proximoStatus: GoteiraStatus = detailRecord.status === 'Concluído' ? 'Pendente' : 'Concluído';
-                await onToggleStatus(detailRecord, proximoStatus);
-                setDetailRecord(prev => prev ? { ...prev, status: proximoStatus } : null);
+              onClick={() => {
+                const rec = detailRecord;
+                const proximoStatus: GoteiraStatus = rec.status === 'Concluído' ? 'Pendente' : 'Concluído';
+                setSenhaModalConfig({
+                  isOpen: true,
+                  acaoNome: `Alterar Status para "${proximoStatus}" (Goteira #${rec.id})`,
+                  descricao: `Informe a senha de autorização do módulo para alterar o status da goteira #${rec.id} para "${proximoStatus}".`,
+                  onSuccess: async () => {
+                    await onToggleStatus(rec, proximoStatus);
+                    setDetailRecord(prev => prev ? { ...prev, status: proximoStatus } : null);
+                  }
+                });
               }}
               className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition cursor-pointer"
             >

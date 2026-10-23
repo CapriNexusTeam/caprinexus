@@ -50,7 +50,7 @@ export const NcAc2NotificacoesPopover: React.FC<NcAc2NotificacoesPopoverProps> =
   const currentUserId = user?.id || user?.email || user?.username || 'usuario_ncac2';
 
   const [isOpen, setIsOpen] = useState(false);
-  const [apenasNaoLidas, setApenasNaoLidas] = useState(false);
+  const [apenasNaoLidas, setApenasNaoLidas] = useState(true);
   const [showConfigMenu, setShowConfigMenu] = useState(false);
   const [frequencia, setFrequencia] = useState<NotificacaoFrequencia>('instantanea');
 

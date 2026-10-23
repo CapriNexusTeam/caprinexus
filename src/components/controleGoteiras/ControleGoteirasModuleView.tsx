@@ -74,7 +74,6 @@ export const ControleGoteirasModuleView: React.FC = () => {
   const [isImportarModalOpen, setIsImportarModalOpen] = useState(false);
   const [isNovoChuvaModalOpen, setIsNovoChuvaModalOpen] = useState(false);
   const [isNovaSugestaoModalOpen, setIsNovaSugestaoModalOpen] = useState(false);
-  const [isPainelMenuOpen, setIsPainelMenuOpen] = useState(false);
 
   // Filtros aplicados quando navega do Dashboard para o Registro
   const [dashboardPreFilterLocal, setDashboardPreFilterLocal] = useState<string | undefined>();
@@ -806,52 +805,54 @@ export const ControleGoteirasModuleView: React.FC = () => {
           </div>
 
           <div className="shrink-0 flex items-center justify-end">
-            <ContextualCreateButton
-              label={
-                activeTab === 'sugestoes'
-                  ? 'Nova Sugestão'
-                  : activeTab === 'registro_goteiras'
-                  ? (registroSubTab === 'goteiras' ? 'Nova Goteira' : 'Nova Medição')
-                  : 'Novo Registro'
-              }
-              themeColor="blue"
-              options={
-                activeTab === 'painel_analise'
-                  ? [
-                      {
-                        id: 'nova_goteira',
-                        label: 'Nova Goteira',
-                        description: 'Registrar infiltração ou goteira em telhado',
-                        onClick: () => {
-                          setEditingRecord(null);
-                          setIsNovoModalOpen(true);
+            {activeTab !== 'logs' && (
+              <ContextualCreateButton
+                label={
+                  activeTab === 'sugestoes'
+                    ? 'Nova Sugestão'
+                    : activeTab === 'registro_goteiras'
+                    ? (registroSubTab === 'goteiras' ? 'Nova Goteira' : 'Nova Medição')
+                    : 'Novo Registro'
+                }
+                themeColor="blue"
+                options={
+                  activeTab === 'painel_analise'
+                    ? [
+                        {
+                          id: 'nova_goteira',
+                          label: 'Nova Goteira',
+                          description: 'Registrar infiltração ou goteira em telhado',
+                          onClick: () => {
+                            setEditingRecord(null);
+                            setIsNovoModalOpen(true);
+                          }
+                        },
+                        {
+                          id: 'nova_chuva',
+                          label: 'Nova Medição Pluviométrica',
+                          description: 'Lançar volume de chuva registrado',
+                          onClick: () => setIsNovoChuvaModalOpen(true)
                         }
-                      },
-                      {
-                        id: 'nova_chuva',
-                        label: 'Nova Medição Pluviométrica',
-                        description: 'Lançar volume de chuva registrado',
-                        onClick: () => setIsNovoChuvaModalOpen(true)
-                      }
-                    ]
-                  : undefined
-              }
-              onClick={() => {
-                if (activeTab === 'sugestoes') {
-                  setIsNovaSugestaoModalOpen(true);
-                } else if (activeTab === 'registro_goteiras') {
-                  if (registroSubTab === 'goteiras') {
+                      ]
+                    : undefined
+                }
+                onClick={() => {
+                  if (activeTab === 'sugestoes') {
+                    setIsNovaSugestaoModalOpen(true);
+                  } else if (activeTab === 'registro_goteiras') {
+                    if (registroSubTab === 'goteiras') {
+                      setEditingRecord(null);
+                      setIsNovoModalOpen(true);
+                    } else {
+                      setIsNovoChuvaModalOpen(true);
+                    }
+                  } else {
                     setEditingRecord(null);
                     setIsNovoModalOpen(true);
-                  } else {
-                    setIsNovoChuvaModalOpen(true);
                   }
-                } else {
-                  setEditingRecord(null);
-                  setIsNovoModalOpen(true);
-                }
-              }}
-            />
+                }}
+              />
+            )}
           </div>
         </div>
 
@@ -1027,106 +1028,6 @@ export const ControleGoteirasModuleView: React.FC = () => {
         />
       </ModuleContainer>
 
-      {/* Botão de Ação Rápida Flutuante (+) Contextual e Direto (Itens 3, 6, 14, 19 e 21) */}
-      {activeTab !== 'logs' && (
-        <div className="fixed bottom-24 sm:bottom-8 right-5 sm:right-7 z-50 flex flex-col items-end gap-2 print:hidden">
-          {/* Menu Flutuante Contextual do Painel de Análise */}
-          {isPainelMenuOpen && activeTab === 'painel_analise' && (
-            <>
-              <div 
-                className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-xs" 
-                onClick={() => setIsPainelMenuOpen(false)} 
-              />
-              <div className="relative z-50 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-2 mb-2 w-56 flex flex-col gap-1.5 animate-scale-in">
-                <div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-slate-800">
-                  Criar Registro
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsPainelMenuOpen(false);
-                    setEditingRecord(null);
-                    setIsNovoModalOpen(true);
-                  }}
-                  className="w-full px-3 py-2 text-left rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 hover:text-cyan-600 dark:hover:text-cyan-400 transition flex items-center gap-2 cursor-pointer"
-                >
-                  <div className="w-6 h-6 rounded-lg bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 flex items-center justify-center">
-                    <CloudRain size={13} />
-                  </div>
-                  <span>Nova Goteira</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsPainelMenuOpen(false);
-                    setIsNovoChuvaModalOpen(true);
-                  }}
-                  className="w-full px-3 py-2 text-left rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-blue-950/40 hover:text-blue-600 dark:hover:text-blue-400 transition flex items-center gap-2 cursor-pointer"
-                >
-                  <div className="w-6 h-6 rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-                    <Droplets size={13} />
-                  </div>
-                  <span>Novo Apontamento de Chuva</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsPainelMenuOpen(false);
-                    setIsNovaSugestaoModalOpen(true);
-                  }}
-                  className="w-full px-3 py-2 text-left rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-amber-50 dark:hover:bg-amber-950/40 hover:text-amber-600 dark:hover:text-amber-400 transition flex items-center gap-2 cursor-pointer"
-                >
-                  <div className="w-6 h-6 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                    <Lightbulb size={13} />
-                  </div>
-                  <span>Nova Sugestão</span>
-                </button>
-              </div>
-            </>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              if (activeTab === 'painel_analise') {
-                setIsPainelMenuOpen(prev => !prev);
-              } else if (activeTab === 'registro_goteiras') {
-                if (registroSubTab === 'pluviometro') {
-                  setIsNovoChuvaModalOpen(true);
-                } else {
-                  setEditingRecord(null);
-                  setIsNovoModalOpen(true);
-                }
-              } else if (activeTab === 'sugestoes') {
-                setIsNovaSugestaoModalOpen(true);
-              }
-            }}
-            aria-label="Ação rápida"
-            className={`w-14 h-14 rounded-full flex items-center justify-center shadow-2xl transition-all duration-300 active:scale-90 cursor-pointer text-white ring-4 hover:scale-105 z-50 ${
-              activeTab === 'registro_goteiras' && registroSubTab === 'pluviometro'
-                ? 'bg-blue-600 hover:bg-blue-500 shadow-blue-500/30 ring-blue-500/20'
-                : activeTab === 'sugestoes'
-                ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-500/30 ring-amber-500/20'
-                : activeTab === 'painel_analise' && isPainelMenuOpen
-                ? 'bg-slate-800 hover:bg-slate-700 rotate-45 shadow-slate-900/30 ring-slate-700/20'
-                : 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-500/30 ring-emerald-500/20'
-            }`}
-            title={
-              activeTab === 'painel_analise'
-                ? 'Criar (Goteira, Chuva ou Sugestão)'
-                : activeTab === 'registro_goteiras' && registroSubTab === 'pluviometro'
-                ? 'Novo Apontamento de Chuva'
-                : activeTab === 'sugestoes'
-                ? 'Nova Sugestão'
-                : 'Nova Goteira'
-            }
-          >
-            <Plus size={30} className="stroke-[2.5]" />
-          </button>
-        </div>
-      )}
 
       {/* Modais Globais do Módulo */}
       <NovaGoteiraModal

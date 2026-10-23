@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Users, 
   UserPlus, 
@@ -24,7 +24,10 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
-  Power
+  Power,
+  Eye,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { Card, Spinner, Badge, Button } from '../../ui';
 import { AppUser, UserRole } from '../../../types';
@@ -32,6 +35,7 @@ import { ROLE_DISPLAY_NAMES } from '../../../rbac';
 import * as firebaseService from '../../../services/firebaseService';
 import { auth, db } from '../../../services/firebaseConfig';
 import { UserEditModal } from '../components/UserEditModal';
+import { StandardDetailModal } from '../../common';
 import { 
   getUserSignature, 
   saveUserSignature, 
@@ -255,6 +259,28 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       return timeA - timeB;
     });
   }, [users, roleFilter, searchQuery, sortOrder]);
+
+  // Paginação Padronizada (12 registros por página)
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const pageSize = 12;
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [roleFilter, searchQuery, sortOrder]);
+
+  const totalPages = Math.ceil(filteredUsers.length / pageSize) || 1;
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+
+  const paginatedUsers = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredUsers.slice(start, start + pageSize);
+  }, [filteredUsers, safePage, pageSize]);
+
+  const startIndex = filteredUsers.length > 0 ? (safePage - 1) * pageSize + 1 : 0;
+  const endIndex = Math.min(safePage * pageSize, filteredUsers.length);
+
+  // Estado para Modal de Detalhes do Usuário
+  const [userParaDetalhes, setUserParaDetalhes] = useState<AppUser | null>(null);
 
   // Estado para Modal de Confirmação Homologado
   const [modalConfirm, setModalConfirm] = useState<{
@@ -755,7 +781,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                     </span>
                   </button>
                 </th>
-                <th className="px-4 py-3 text-center">Status (Clique p/ Alternar)</th>
+                <th className="px-4 py-3 text-center">Status</th>
                 <th className="px-4 py-3 text-center">Nível de Acesso</th>
                 <th className="px-4 py-3 text-center">Ações</th>
               </tr>
@@ -780,7 +806,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                 </tr>
               )}
 
-              {filteredUsers.map((user) => {
+              {paginatedUsers.map((user) => {
                 const isMaster = 
                   user.username?.toLowerCase() === 'wilianjcr' || 
                   user.username?.toLowerCase() === 'wilian' || 
@@ -793,12 +819,12 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                   )
                 );
                 const isUserActive = user.status !== 'Inativo';
-                const isUpdatingStatus = updatingStatusId === user.id;
 
                 return (
                   <tr
                     key={user.id}
-                    className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
+                    onClick={() => setUserParaDetalhes(user)}
+                    className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
                   >
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
@@ -823,113 +849,67 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                       </div>
                     </td>
 
+                    {/* Status Informativo Padronizado (Não Clicável na Linha) */}
                     <td className="px-4 py-3 text-center">
-                      <button
-                        type="button"
-                        disabled={isMaster || isSelf || isUpdatingStatus}
-                        onClick={() => handleToggleStatus(user)}
-                        title={
-                          isMaster
-                            ? 'Conta Master não pode ser alterada'
-                            : isSelf
-                            ? 'Você não pode inativar seu próprio usuário logado'
-                            : `Clique para ${isUserActive ? 'inativar' : 'ativar'} colaborador`
-                        }
-                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
-                          isMaster || isSelf
-                            ? 'opacity-80 cursor-not-allowed'
-                            : 'cursor-pointer hover:scale-105 active:scale-95'
-                        } ${
-                          isUserActive
-                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 hover:bg-emerald-500/25'
-                            : 'bg-rose-500/15 text-rose-500 dark:text-rose-400 border border-rose-500/40 hover:bg-rose-500/25'
-                        }`}
-                      >
-                        {isUpdatingStatus ? (
-                          <Spinner className="w-3 h-3" />
-                        ) : (
-                          <Power size={11} className={isUserActive ? 'text-emerald-500' : 'text-rose-500'} />
-                        )}
+                      <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold ${
+                        isUserActive
+                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40'
+                          : 'bg-rose-500/15 text-rose-500 dark:text-rose-400 border border-rose-500/40'
+                      }`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${isUserActive ? 'bg-emerald-500' : 'bg-rose-500'}`} />
                         <span>{isUserActive ? 'Ativo' : 'Inativo'}</span>
-                      </button>
+                      </span>
                     </td>
 
                     <td className="px-4 py-3 text-center border-l border-slate-100 dark:border-slate-800/80">{getRoleBadge(user)}</td>
 
-                    <td className="px-4 py-3 text-center border-l border-slate-100 dark:border-slate-800/80">
-                      {isMaster ? (
-                        <div className="flex items-center justify-end">
-                          <span 
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-400 text-[11px] font-bold border border-amber-500/20"
-                            title="Conta Administrador Master protegida"
-                          >
-                            <Lock size={12} /> Protegido
-                          </span>
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleResetPasswordTo0000(user)}
-                            className="p-1.5 text-slate-400 hover:text-amber-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                            title="Redefinir senha para 0000 (Exige troca no login)"
-                          >
-                            <KeyRound size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEdit(user)}
-                            className="p-1.5 text-slate-500 hover:text-amber-500 dark:hover:text-amber-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                            title="Editar colaborador e permissões"
-                          >
-                            <Edit3 size={15} />
-                          </button>
-                          {!isSelf && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteUser(user)}
-                              className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                              title="Excluir colaborador definitivamente"
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          )}
-                        </div>
-                      )}
+                    {/* Ações Padronizadas: Ação Principal é Ver detalhes */}
+                    <td className="px-4 py-3 text-center border-l border-slate-100 dark:border-slate-800/80" onClick={e => e.stopPropagation()}>
+                      <div className="flex items-center justify-center">
+                        <button
+                          type="button"
+                          onClick={() => setUserParaDetalhes(user)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/80 border border-amber-200 dark:border-amber-800 rounded-lg transition-colors cursor-pointer"
+                          title="Ver detalhes e permissões do colaborador"
+                        >
+                          <Eye size={13} className="text-amber-600 dark:text-amber-400" />
+                          <span>Ver detalhes</span>
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
+        </div>
 
-          {/* Sentinela de Scroll Infinito Automático contínuo dentro do container com scroll */}
-          {hasMore && (
-            <div 
-              ref={(node) => {
-                if (!node || !loadMore || isLoading) return;
-                const parent = node.closest('.overflow-y-auto');
-                const observer = new IntersectionObserver(
-                  (entries) => {
-                    if (entries[0].isIntersecting && !isLoading) {
-                      loadMore();
-                    }
-                  },
-                  { root: parent, threshold: 0.1, rootMargin: '120px' }
-                );
-                observer.observe(node);
-                return () => observer.disconnect();
-              }}
-              className="text-center p-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-center gap-2"
-            >
-              {isLoading ? (
-                <div className="flex items-center gap-2 text-xs text-amber-500 font-semibold">
-                  <Spinner className="w-3.5 h-3.5" />
-                  <span>Carregando colaboradores...</span>
-                </div>
-              ) : (
-                <div className="h-4 w-full opacity-0 pointer-events-none" aria-hidden="true" />
-              )}
+        {/* Rodapé Oficial da Tabela: Paginação Padronizada de 12 Registros por Página */}
+        <div className="p-3.5 bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+          <div>
+            Mostrando <strong>{startIndex}–{endIndex}</strong> de <strong>{filteredUsers.length}</strong> colaboradores
+          </div>
+          {totalPages > 1 && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+              >
+                <ChevronLeft size={14} /> Anterior
+              </button>
+              <span className="font-bold text-slate-700 dark:text-slate-300">
+                Página {safePage} de {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+              >
+                Próxima <ChevronRight size={14} />
+              </button>
             </div>
           )}
         </div>
@@ -1106,6 +1086,188 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           </div>
         </div>
       </Card>
+
+      {/* Modal de Detalhes Padronizado do Colaborador */}
+      {userParaDetalhes && (() => {
+        const isMaster = 
+          userParaDetalhes.username?.toLowerCase() === 'wilianjcr' || 
+          userParaDetalhes.username?.toLowerCase() === 'wilian' || 
+          userParaDetalhes.email.toLowerCase() === 'wilian@capricorniocoffees.com.br';
+        const isSelf = Boolean(
+          currentUser && (
+            userParaDetalhes.id === currentUser.id ||
+            (userParaDetalhes.email && currentUser.email && userParaDetalhes.email.toLowerCase() === currentUser.email.toLowerCase()) ||
+            (userParaDetalhes.username && currentUser.username && userParaDetalhes.username.toLowerCase() === currentUser.username.toLowerCase())
+          )
+        );
+        const isUserActive = userParaDetalhes.status !== 'Inativo';
+
+        return (
+          <StandardDetailModal
+            isOpen={true}
+            onClose={() => setUserParaDetalhes(null)}
+            title="Detalhes do Colaborador"
+            subtitle={userParaDetalhes.username || userParaDetalhes.email}
+            badge={
+              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold ${
+                isUserActive
+                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40'
+                  : 'bg-rose-500/15 text-rose-500 dark:text-rose-400 border border-rose-500/40'
+              }`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${isUserActive ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                <span>{isUserActive ? 'Ativo' : 'Inativo'}</span>
+              </span>
+            }
+            icon={<Users className="text-amber-500" size={20} />}
+            onEdit={() => {
+              const u = userParaDetalhes;
+              setUserParaDetalhes(null);
+              handleOpenEdit(u);
+            }}
+            editLabel="Editar Cadastro e Permissões"
+            canEdit={true}
+            onDelete={!isMaster && !isSelf ? () => {
+              const u = userParaDetalhes;
+              setUserParaDetalhes(null);
+              handleDeleteUser(u);
+            } : undefined}
+            deleteLabel="Excluir Colaborador"
+            canDelete={!isMaster && !isSelf}
+            customActions={
+              <div className="flex items-center gap-2">
+                {!isMaster && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      const u = userParaDetalhes;
+                      setUserParaDetalhes(null);
+                      handleResetPasswordTo0000(u);
+                    }}
+                    className="text-amber-600 dark:text-amber-400 border border-amber-300 dark:border-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/40 flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+                    title="Redefinir senha para 0000"
+                  >
+                    <KeyRound size={14} />
+                    <span>Redefinir Senha</span>
+                  </Button>
+                )}
+                {!isMaster && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={async () => {
+                      const u = userParaDetalhes;
+                      await handleToggleStatus(u);
+                      setUserParaDetalhes(prev => prev ? { ...prev, status: prev.status === 'Inativo' ? 'Ativo' : 'Inativo' } : null);
+                    }}
+                    className={`flex items-center gap-1.5 text-xs font-semibold cursor-pointer border ${
+                      isUserActive
+                        ? 'text-rose-600 dark:text-rose-400 border-rose-300 dark:border-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                        : 'text-emerald-600 dark:text-emerald-400 border-emerald-300 dark:border-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                    }`}
+                  >
+                    <Power size={14} />
+                    <span>{isUserActive ? 'Inativar Acesso' : 'Ativar Acesso'}</span>
+                  </Button>
+                )}
+              </div>
+            }
+          >
+            {/* Conteúdo dos detalhes */}
+            <div className="space-y-6">
+              {/* Header com Avatar e Cargo */}
+              <div className="flex items-center gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/60">
+                <div className="w-14 h-14 rounded-full bg-amber-500/10 border-2 border-amber-500/30 flex items-center justify-center text-amber-600 dark:text-amber-400 font-bold text-xl uppercase">
+                  {userParaDetalhes.username ? userParaDetalhes.username.charAt(0) : (userParaDetalhes.email ? userParaDetalhes.email.charAt(0) : '?')}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <h4 className="text-base font-bold text-slate-900 dark:text-slate-100 truncate">
+                      {userParaDetalhes.username || userParaDetalhes.email}
+                    </h4>
+                    {isMaster && (
+                      <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-500 text-[10px] font-black uppercase border border-amber-500/30">
+                        Master
+                      </span>
+                    )}
+                    {isSelf && (
+                      <span className="px-2 py-0.5 rounded bg-blue-500/20 text-blue-400 text-[10px] font-black uppercase border border-blue-500/30">
+                        Você (Logado)
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    {userParaDetalhes.email}
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {getRoleBadge(userParaDetalhes)}
+                  </div>
+                </div>
+              </div>
+
+              {/* Grid de Informações Cadastrais */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="p-3.5 rounded-xl bg-white dark:bg-slate-800/30 border border-slate-200 dark:border-slate-700/50 space-y-1">
+                  <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Identificador / Username</span>
+                  <p className="text-sm font-mono font-medium text-slate-800 dark:text-slate-200">
+                    {userParaDetalhes.username || 'Não informado'}
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-xl bg-white dark:bg-slate-800/30 border border-slate-200 dark:border-slate-700/50 space-y-1">
+                  <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">E-mail Institucional</span>
+                  <p className="text-sm font-mono font-medium text-slate-800 dark:text-slate-200 truncate">
+                    {userParaDetalhes.email}
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-xl bg-white dark:bg-slate-800/30 border border-slate-200 dark:border-slate-700/50 space-y-1">
+                  <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Cargo ou Especialidade</span>
+                  <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                    {userParaDetalhes.cargo || userParaDetalhes.specialty || 'Não informado'}
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-xl bg-white dark:bg-slate-800/30 border border-slate-200 dark:border-slate-700/50 space-y-1">
+                  <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Telefone ou Ramal</span>
+                  <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                    {(userParaDetalhes as any).phone || 'Não informado'}
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-xl bg-white dark:bg-slate-800/30 border border-slate-200 dark:border-slate-700/50 space-y-1">
+                  <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Troca de Senha Obrigatória</span>
+                  <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                    {userParaDetalhes.forcePasswordChange ? 'Sim (Exige nova senha no próximo login)' : 'Não'}
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-xl bg-white dark:bg-slate-800/30 border border-slate-200 dark:border-slate-700/50 space-y-1">
+                  <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Data de Admissão / Cadastro</span>
+                  <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                    {userParaDetalhes.dataAdmissao 
+                      ? new Date(userParaDetalhes.dataAdmissao).toLocaleDateString('pt-BR') 
+                      : ((userParaDetalhes as any).createdAt ? String((userParaDetalhes as any).createdAt).substring(0, 10) : 'Não informada')}
+                  </p>
+                </div>
+              </div>
+
+              {/* Seção de Permissões */}
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 space-y-2">
+                <div className="flex items-center justify-between">
+                  <h5 className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+                    <Shield size={14} className="text-amber-500" />
+                    Regime de Permissões
+                  </h5>
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                    {userParaDetalhes.useCustomPermissions ? 'Permissões Personalizadas' : 'Padrão do Perfil'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  {isMaster 
+                    ? 'Esta conta possui privilégio Master irrestrito e imutável de governança geral do sistema.' 
+                    : 'Para alterar os módulos autorizados, permissões de edição, visualização ou regras especiais, utilize o botão "Editar Cadastro e Permissões".'}
+                </p>
+              </div>
+            </div>
+          </StandardDetailModal>
+        );
+      })()}
 
       {/* Modal de Criação / Edição */}
       <UserEditModal

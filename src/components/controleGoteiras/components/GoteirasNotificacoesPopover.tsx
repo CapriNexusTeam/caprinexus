@@ -100,7 +100,7 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
   const currentUserId = user?.id || user?.email || user?.username || 'usuario_padrao';
 
   const [isOpen, setIsOpen] = useState(false);
-  const [apenasNaoLidas, setApenasNaoLidas] = useState(false);
+  const [apenasNaoLidas, setApenasNaoLidas] = useState(true);
   const [showConfigMenu, setShowConfigMenu] = useState(false);
   const [showConfirmClearModal, setShowConfirmClearModal] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -252,63 +252,13 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
     };
   }, [isOpen]);
 
-  // Construção consolidada de notificações: utiliza banco ou sintetiza dos registros
+  // Notificações reais registradas no Firestore para o módulo
   const allNotifications = useMemo<GoteiraNotificacaoItem[]>(() => {
-    if (notificacoesDb && notificacoesDb.length > 0) {
-      return [...notificacoesDb].sort((a, b) => b.timestamp - a.timestamp);
+    if (!notificacoesDb || notificacoesDb.length === 0) {
+      return [];
     }
-
-    const list: GoteiraNotificacaoItem[] = [];
-
-    // Sugestões
-    sugestoes.forEach((s) => {
-      const isPendente = s.status === 'PENDENTE';
-      const ts = s.dataHoraIso ? new Date(s.dataHoraIso).getTime() : Date.now();
-
-      list.push({
-        id: `sug_${s.id}`,
-        tipo: 'SUGESTAO',
-        titulo: isPendente ? 'Sugestão Pendente' : 'Nova Sugestão',
-        detalhes: s.sugestao,
-        subdetalhes: `Onde: ${s.ondeSeAplica || 'Geral'} | Por: ${s.criadoPor || 'Colaborador'}`,
-        dataHora: formatarDataHoraBR(s.data, s.hora),
-        timestamp: isNaN(ts) ? Date.now() : ts,
-        targetTab: 'sugestoes'
-      });
-    });
-
-    // Apontamentos de chuva
-    ultimosRegistrosPluv.slice(0, 6).forEach((p) => {
-      const ts = p.criadoEm ? new Date(p.criadoEm).getTime() : Date.now();
-      list.push({
-        id: `pluv_${p.id}`,
-        tipo: 'CHUVA',
-        titulo: `Novo Apontamento de Chuva (${p.volumeMm} mm)`,
-        detalhes: `Medição pluviométrica de ${p.volumeMm} mm registrada no telhado.`,
-        subdetalhes: `Data: ${formatarDataHoraBR(p.data, p.hora)}`,
-        dataHora: formatarDataHoraBR(p.data, p.hora),
-        timestamp: isNaN(ts) ? Date.now() : ts,
-        targetTab: 'registro_goteiras'
-      });
-    });
-
-    // Goteiras
-    recordsGoteiras.slice(0, 8).forEach((r) => {
-      const ts = r.criadoEm ? new Date(r.criadoEm).getTime() : Date.now() - 100000;
-      list.push({
-        id: `got_${r.id}`,
-        tipo: 'GOTEIRA',
-        titulo: `Goteira #${r.id} (${r.status})`,
-        detalhes: `Local: ${r.localRua || 'Galpão'}${r.numeroTerca ? ` | Terça ${r.numeroTerca}` : ''}`,
-        subdetalhes: `Prioridade: ${r.prioridade} | Posição: ${r.quadradoPosicao || '-'}`,
-        dataHora: formatarDataHoraBR(r.dataVerificacao),
-        timestamp: isNaN(ts) ? Date.now() : ts,
-        targetTab: 'registro_goteiras'
-      });
-    });
-
-    return list.sort((a, b) => b.timestamp - a.timestamp);
-  }, [notificacoesDb, sugestoes, ultimosRegistrosPluv, recordsGoteiras]);
+    return [...notificacoesDb].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+  }, [notificacoesDb]);
 
   // Lista filtrada segundo a opção "☑ Mostrar apenas não lidas"
   const displayedNotifications = useMemo(() => {

@@ -22,12 +22,14 @@ import {
   ChevronsRight,
   X,
   AlertTriangle,
-  RotateCcw
+  RotateCcw,
+  Eye
 } from 'lucide-react';
 import { Card, Spinner, Badge, Button } from '../../ui';
 import { AuditLog, UserRole } from '../../../types';
 import { ROLE_DISPLAY_NAMES } from '../../../rbac';
 import { deleteAuditLog, batchDeleteAuditLogs } from '../../../services/firebaseService';
+import { StandardDetailModal } from '../../common';
 
 export interface AuditingTabProps {
   logs: AuditLog[];
@@ -47,13 +49,14 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
   const [actionCategory, setActionCategory] = useState<string>('ALL');
   const [roleFilter, setRoleFilter] = useState<'ALL' | UserRole>('ALL');
 
-  // Estados de Paginação
+  // Estados de Paginação Padronizada (12 registros por página)
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const [pageSize, setPageSize] = useState<number>(25);
+  const pageSize = 12;
 
-  // Estados de Limpeza / Exclusão
-  const [deleteConfirmLog, setDeleteConfirmLog] = useState<AuditLog | null>(null);
-  const [isDeletingIndividual, setIsDeletingIndividual] = useState<boolean>(false);
+  // Estado para Modal de Detalhes do Log (Auditoria)
+  const [logParaDetalhes, setLogParaDetalhes] = useState<AuditLog | null>(null);
+
+  // Estados de Limpeza por Período (Governança de Retenção)
   const [isPeriodCleanModalOpen, setIsPeriodCleanModalOpen] = useState<boolean>(false);
   const [cleanMode, setCleanMode] = useState<'days' | 'range'>('days');
   const [cleanDays, setCleanDays] = useState<number>(30);
@@ -65,7 +68,7 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
   // Resetar página quando filtros mudarem
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, actionCategory, roleFilter, pageSize]);
+  }, [searchQuery, actionCategory, roleFilter]);
 
   // Formatação segura de timestamps (Timestamp Firestore, Date ou ISO string)
   const formatTimestamp = (timestamp: any) => {
@@ -298,19 +301,7 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
     }
   }, [logs, isPeriodCleanModalOpen, cleanMode, cleanDays, cleanStartDate, cleanEndDate]);
 
-  // 1. Executar Exclusão Individual
-  const handleConfirmDeleteIndividual = async () => {
-    if (!deleteConfirmLog) return;
-    setIsDeletingIndividual(true);
-    try {
-      await deleteAuditLog(deleteConfirmLog.id);
-      setDeleteConfirmLog(null);
-    } catch (err: any) {
-      alert('Erro ao excluir log: ' + err.message);
-    } finally {
-      setIsDeletingIndividual(false);
-    }
-  };
+
 
   // 2. Executar Limpeza em Lote por Período
   const handleConfirmBatchClean = async () => {
@@ -496,7 +487,7 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
                 <th className="px-5 py-3.5 text-left">Colaborador / Login</th>
                 <th className="px-5 py-3.5 text-left">Nível</th>
                 <th className="px-5 py-3.5 text-left">Ação Transacional</th>
-                <th className="px-4 py-3.5 text-center w-16">Ação</th>
+                <th className="px-4 py-3.5 text-center w-28">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
@@ -525,7 +516,11 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
                 const isSecurity = log.action.includes('user') || log.action.includes('role');
 
                 return (
-                  <tr key={log.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors group">
+                  <tr 
+                    key={log.id} 
+                    onClick={() => setLogParaDetalhes(log)}
+                    className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors group cursor-pointer"
+                  >
                     <td className="px-5 py-3.5 font-mono text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
                       {formatTimestamp(log.createdAt)}
                     </td>
@@ -557,15 +552,16 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
                       </div>
                     </td>
 
-                    {/* Excluir individual */}
-                    <td className="px-4 py-3.5 text-center">
+                    {/* Ações Padronizadas: Ação Principal é Ver detalhes */}
+                    <td className="px-4 py-3.5 text-center" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
-                        onClick={() => setDeleteConfirmLog(log)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer opacity-70 group-hover:opacity-100"
-                        title="Excluir este registro de log"
+                        onClick={() => setLogParaDetalhes(log)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/80 border border-amber-200 dark:border-amber-800 rounded-lg transition-colors cursor-pointer"
+                        title="Ver detalhes completos do evento de auditoria"
                       >
-                        <Trash2 size={14} />
+                        <Eye size={13} className="text-amber-600 dark:text-amber-400" />
+                        <span>Ver detalhes</span>
                       </button>
                     </td>
                   </tr>
@@ -575,104 +571,37 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
           </table>
         </div>
 
-        {/* Rodapé de Paginação Avançada */}
+        {/* Rodapé Oficial da Tabela: Paginação Padronizada de 12 Registros por Página */}
         {filteredLogs.length > 0 && (
-          <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-950/80 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-            {/* Totalizadores e Seletor de Tamanho de Página */}
-            <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400">
-              <span>
-                Exibindo <strong>{(currentPage - 1) * pageSize + 1}</strong> a{' '}
-                <strong>{Math.min(currentPage * pageSize, filteredLogs.length)}</strong> de{' '}
-                <strong>{filteredLogs.length}</strong> filtrados (de {logs.length} no banco)
-              </span>
+          <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-950/80 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+            <div>
+              Mostrando <strong>{(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredLogs.length)}</strong> de{' '}
+              <strong>{filteredLogs.length}</strong> registros filtrados (de {logs.length} no banco)
+            </div>
 
-              <div className="flex items-center gap-1.5 pl-3 border-l border-slate-200 dark:border-slate-800">
-                <span>Por página:</span>
-                <select
-                  value={pageSize}
-                  onChange={(e) => setPageSize(Number(e.target.value))}
-                  className="px-2 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-bold focus:outline-none"
+            {totalPages > 1 && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1}
+                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                  className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
                 >
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
+                  <ChevronLeft size={14} /> Anterior
+                </button>
+                <span className="font-bold text-slate-700 dark:text-slate-300 px-1">
+                  Página {currentPage} de {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                  className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  Próxima <ChevronRight size={14} />
+                </button>
               </div>
-            </div>
-
-            {/* Controles de Navegação de Página */}
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setCurrentPage(1)}
-                disabled={currentPage === 1}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 transition disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                title="Primeira página"
-              >
-                <ChevronsLeft size={14} />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 transition disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                title="Página anterior"
-              >
-                <ChevronLeft size={14} />
-              </button>
-
-              {/* Botões de Página Numerados */}
-              <div className="flex items-center gap-1 px-1">
-                {Array.from({ length: Math.min(5, totalPages) }, (_, idx) => {
-                  let pageNum: number;
-                  if (totalPages <= 5) {
-                    pageNum = idx + 1;
-                  } else if (currentPage <= 3) {
-                    pageNum = idx + 1;
-                  } else if (currentPage >= totalPages - 2) {
-                    pageNum = totalPages - 4 + idx;
-                  } else {
-                    pageNum = currentPage - 2 + idx;
-                  }
-
-                  return (
-                    <button
-                      key={pageNum}
-                      type="button"
-                      onClick={() => setCurrentPage(pageNum)}
-                      className={`min-w-[28px] h-7 px-2 rounded-lg font-bold text-xs transition cursor-pointer ${
-                        currentPage === pageNum
-                          ? 'bg-amber-500 text-white shadow-xs font-black'
-                          : 'border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      {pageNum}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 transition disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                title="Próxima página"
-              >
-                <ChevronRight size={14} />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setCurrentPage(totalPages)}
-                disabled={currentPage === totalPages}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 transition disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                title="Última página"
-              >
-                <ChevronsRight size={14} />
-              </button>
-            </div>
+            )}
           </div>
         )}
 
@@ -708,48 +637,75 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
         )}
       </Card>
 
-      {/* Modal de Confirmação de Exclusão Individual */}
-      {deleteConfirmLog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4 animate-in zoom-in-95 duration-150">
-            <div className="flex items-center gap-3 text-rose-600">
-              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20">
-                <Trash2 size={20} />
+      {/* Modal de Detalhes Padronizado do Log (Auditoria) */}
+      {logParaDetalhes && (
+        <StandardDetailModal
+          isOpen={true}
+          onClose={() => setLogParaDetalhes(null)}
+          title="Detalhes do Registro de Log"
+          subtitle={formatActionDescription(logParaDetalhes)}
+          badge={
+            <Badge color={getRoleBadgeColor(logParaDetalhes.userRole)}>
+              {ROLE_DISPLAY_NAMES[logParaDetalhes.userRole] || logParaDetalhes.userRole}
+            </Badge>
+          }
+          icon={<Shield className="text-amber-500" size={20} />}
+          canEdit={false}
+          canDelete={false}
+        >
+          <div className="space-y-5">
+            {/* Grid de Informações do Evento */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 space-y-1">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Data e Horário</span>
+                <p className="text-xs font-mono font-medium text-slate-800 dark:text-slate-200">
+                  {formatTimestamp(logParaDetalhes.createdAt)}
+                </p>
               </div>
-              <div>
-                <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
-                  Excluir Registro de Log
-                </h3>
-                <p className="text-xs text-slate-500">Confirmação de exclusão permanente</p>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 space-y-1">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Colaborador / E-mail</span>
+                <p className="text-xs font-mono font-medium text-slate-800 dark:text-slate-200 truncate">
+                  {logParaDetalhes.userEmail}
+                </p>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 space-y-1">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Ação Transacional</span>
+                <p className="text-xs font-mono font-semibold text-amber-600 dark:text-amber-400">
+                  {logParaDetalhes.action}
+                </p>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 space-y-1">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Categoria do Evento</span>
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {getActionCategory(logParaDetalhes.action)}
+                </p>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 space-y-1 sm:col-span-2">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Identificador Único do Log (ID)</span>
+                <p className="text-xs font-mono text-slate-600 dark:text-slate-400 select-all">
+                  {logParaDetalhes.id}
+                </p>
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs space-y-1">
-              <p><span className="text-slate-400">Usuário:</span> <strong className="text-slate-800 dark:text-slate-200">{deleteConfirmLog.userEmail}</strong></p>
-              <p><span className="text-slate-400">Data:</span> <span className="font-mono">{formatTimestamp(deleteConfirmLog.createdAt)}</span></p>
-              <p><span className="text-slate-400">Ação:</span> <span>{formatActionDescription(deleteConfirmLog)}</span></p>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setDeleteConfirmLog(null)}
-                disabled={isDeletingIndividual}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDeleteIndividual}
-                disabled={isDeletingIndividual}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                {isDeletingIndividual ? 'Excluindo...' : 'Sim, Excluir Log'}
-              </button>
+            {/* Carga de Dados (Payload JSON) */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                  Carga Útil do Evento (Payload JSON)
+                </span>
+                <span className="text-[10px] text-slate-400 font-mono">
+                  {Object.keys(logParaDetalhes.details || {}).length} propriedades registradas
+                </span>
+              </div>
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-slate-950">
+                <pre className="p-4 text-[11px] font-mono text-slate-200 overflow-x-auto max-h-[300px] leading-relaxed select-all">
+                  {JSON.stringify(logParaDetalhes.details || {}, null, 2)}
+                </pre>
+              </div>
             </div>
           </div>
-        </div>
+        </StandardDetailModal>
       )}
 
       {/* Modal de Limpeza de Logs por Período */}

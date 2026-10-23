@@ -63,7 +63,7 @@ export const QualilabNotificacoesPopover: React.FC<QualilabNotificacoesPopoverPr
   const currentUserId = user?.id || user?.email || user?.username || 'usuario_padrao';
 
   const [isOpen, setIsOpen] = useState(false);
-  const [apenasNaoLidas, setApenasNaoLidas] = useState(false);
+  const [apenasNaoLidas, setApenasNaoLidas] = useState(true);
   const [showConfigMenu, setShowConfigMenu] = useState(false);
   const [showConfirmClearModal, setShowConfirmClearModal] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
