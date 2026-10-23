@@ -84,6 +84,7 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
     const agora = new Date();
     const horaAtual = agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     const dataAtual = agora.toISOString().slice(0, 10);
+    const isContainer = formOperacao === 'Expedição Contêiner';
 
     const novoVeiculo: VeiculoPatio = {
       id: `patio_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
@@ -97,25 +98,37 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
       origem: formOrigem.trim() || undefined,
       destino: formDestino.trim() || undefined,
       operacao: formOperacao,
-      tipoCafe: formTipoCafe.trim() || undefined,
-      forracao: formForracao,
-      embarcadorExigeValidacao: formEmbarcador,
-      embarcadorAprovado: formEmbarcador ? false : undefined,
-      doca: formDoca,
-      status: 'Portaria',
-      bloqueado: formForracao === 'Pendente' || formEmbarcador,
-      motivoBloqueio:
-        formForracao === 'Pendente'
-          ? 'Forração pendente de verificação'
-          : formEmbarcador
-          ? 'Aguardando validação do Embarcador'
-          : undefined,
+      tipoCafe: isContainer ? undefined : (formTipoCafe.trim() || undefined),
+      forracao: isContainer ? 'Sim' : formForracao,
+      embarcadorExigeValidacao: isContainer ? false : formEmbarcador,
+      embarcadorAprovado: isContainer ? undefined : (formEmbarcador ? false : undefined),
+      doca: isContainer ? 'Doca 01' : formDoca,
+      status: isContainer ? 'Armazém' : 'Portaria',
+      bloqueado: isContainer ? false : (formForracao === 'Pendente' || formEmbarcador),
+      motivoBloqueio: isContainer
+        ? undefined
+        : formForracao === 'Pendente'
+        ? 'Forração pendente de verificação'
+        : formEmbarcador
+        ? 'Aguardando validação do Embarcador'
+        : undefined,
       dataEntrada: dataAtual,
       horaEntrada: horaAtual,
       fotos: [],
-      checklistsConcluidos: {},
+      checklistsConcluidos: isContainer ? { portaria: true } : {},
       observacoes: formObservacoes.trim() || undefined,
-      criadoEm: agora.toISOString()
+      criadoEm: agora.toISOString(),
+      auditoriaHistorico: isContainer
+        ? [
+            {
+              etapa: 'Armazém',
+              responsavel: formMotorista.trim() || 'Portaria',
+              dataHora: `${dataAtual} ${horaAtual}`,
+              transicao: 'Entrada registrada pela Portaria sem exigência de fotos. Processo direcionado automaticamente para o Armazém.',
+              observacao: formObservacoes.trim() || undefined
+            }
+          ]
+        : undefined
     };
 
     const motoristaInfo: CadastroMotoristaHistorico = {
@@ -408,7 +421,7 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
             </div>
           </div>
 
-          {/* Grid: Tipo de Operação e Carga */}
+          {/* Grid: Tipo de Operação e Carga (Campos condicionais para Expedição Contêiner) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100 dark:border-slate-800">
             <div>
               <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
@@ -426,70 +439,76 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
               </select>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-                Tipo de Café / Carga
-              </label>
-              <input
-                type="text"
-                placeholder="Ex: Café Arábica Natural, Bags..."
-                value={formTipoCafe}
-                onChange={e => setFormTipoCafe(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
-              />
-            </div>
+            {formOperacao !== 'Expedição Contêiner' && (
+              <>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Tipo de Café e Carga
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ex: Café Arábica Natural, Bags..."
+                    value={formTipoCafe}
+                    onChange={e => setFormTipoCafe(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                  />
+                </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-                Forração de Proteção *
-              </label>
-              <select
-                value={formForracao}
-                onChange={e => setFormForracao(e.target.value as ForracaoStatus)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold cursor-pointer"
-              >
-                <option value="Sim">Sim (Adequada)</option>
-                <option value="Não">Não possui</option>
-                <option value="Pendente">Pendente de verificação (Bloqueia)</option>
-              </select>
-            </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Forração de Proteção *
+                  </label>
+                  <select
+                    value={formForracao}
+                    onChange={e => setFormForracao(e.target.value as ForracaoStatus)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold cursor-pointer"
+                  >
+                    <option value="Sim">Sim (Adequada)</option>
+                    <option value="Não">Não possui</option>
+                    <option value="Pendente">Pendente de verificação (Bloqueia)</option>
+                  </select>
+                </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-                Doca Designada
-              </label>
-              <select
-                value={formDoca}
-                onChange={e => setFormDoca(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold cursor-pointer"
-              >
-                <option value="Doca 01">Doca 01 (Estufagem de Contêiner)</option>
-                <option value="Doca 02">Doca 02 (Descarga Grãos / Bags)</option>
-                <option value="Doca 03">Doca 03 (Expedição Mercado Interno)</option>
-                <option value="Pátio Externo">Pátio Externo (Aguardando chamada)</option>
-              </select>
-            </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Doca Designada
+                  </label>
+                  <select
+                    value={formDoca}
+                    onChange={e => setFormDoca(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold cursor-pointer"
+                  >
+                    <option value="Doca 01">Doca 01 (Estufagem de Contêiner)</option>
+                    <option value="Doca 02">Doca 02 (Descarga Grãos / Bags)</option>
+                    <option value="Doca 03">Doca 03 (Expedição Mercado Interno)</option>
+                    <option value="Pátio Externo">Pátio Externo (Aguardando chamada)</option>
+                  </select>
+                </div>
+              </>
+            )}
           </div>
 
-          {/* Checkbox de Embarcador */}
-          <div className="pt-2">
-            <label className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={formEmbarcador}
-                onChange={e => setFormEmbarcador(e.target.checked)}
-                className="w-4 h-4 rounded text-teal-600 focus:ring-teal-500 cursor-pointer"
-              />
-              <div>
-                <span className="text-xs font-black text-slate-800 dark:text-slate-200 block">
-                  Operação com Exigência de Embarcador
-                </span>
-                <span className="text-[11px] text-slate-400">
-                  Requer aprovação prévia das fotos do caminhão e amostra de café antes da liberação final.
-                </span>
-              </div>
-            </label>
-          </div>
+          {/* Checkbox de Embarcador (Oculto para Expedição Contêiner) */}
+          {formOperacao !== 'Expedição Contêiner' && (
+            <div className="pt-2">
+              <label className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formEmbarcador}
+                  onChange={e => setFormEmbarcador(e.target.checked)}
+                  className="w-4 h-4 rounded text-teal-600 focus:ring-teal-500 cursor-pointer"
+                />
+                <div>
+                  <span className="text-xs font-black text-slate-800 dark:text-slate-200 block">
+                    Operação com Exigência de Embarcador
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    Requer aprovação prévia das fotos do caminhão e amostra de café antes da liberação final.
+                  </span>
+                </div>
+              </label>
+            </div>
+          )}
 
           <div>
             <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
@@ -516,7 +535,9 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
               type="submit"
               className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black shadow-xs cursor-pointer transition flex items-center gap-2"
             >
-              Confirmar Entrada e Abrir Checklist ➔
+              {formOperacao === 'Expedição Contêiner'
+                ? 'Confirmar Entrada e Encaminhar ao Armazém ➔'
+                : 'Confirmar Entrada e Abrir Checklist ➔'}
             </button>
           </div>
         </form>

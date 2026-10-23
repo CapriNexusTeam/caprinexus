@@ -573,8 +573,13 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
         // Se NÃO houve reprovação bloqueante, avança automaticamente a etapa conforme o fluxo
         if (!registro.bloqueanteReprovado) {
           if (registro.acesso === 'portaria' && v.status === 'Portaria') {
-            novoStatus = 'Balança';
-            proximaEtapaAutomatica = 'Balança';
+            if (v.operacao === 'Expedição Contêiner') {
+              novoStatus = 'Armazém';
+              proximaEtapaAutomatica = 'Armazém';
+            } else {
+              novoStatus = 'Balança';
+              proximaEtapaAutomatica = 'Balança';
+            }
           } else if (registro.acesso === 'balanca' && v.status === 'Balança') {
             novoStatus = (v.embarcadorExigeValidacao || v.operacao === 'Recebimento Próprio') ? 'Qualidade' : 'Armazém';
             proximaEtapaAutomatica = novoStatus;
@@ -603,6 +608,14 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
           }
         ];
 
+        // Mesclar fotos salvas no checklist com as fotos persistidas do veículo
+        const fotosRegistro = registro.fotos || [];
+        const fotosVeiculoAtuais = v.fotos || [];
+        const novasFotosParaVeiculo = fotosRegistro.filter(
+          fr => !fotosVeiculoAtuais.some(fv => fv.id === fr.id)
+        );
+        const fotosAtualizadas = [...fotosVeiculoAtuais, ...novasFotosParaVeiculo];
+
         const veiculoAtualizado: VeiculoPatio = {
           ...v,
           status: novoStatus,
@@ -612,6 +625,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
             ...v.checklistsConcluidos,
             [registro.acesso]: !registro.bloqueanteReprovado
           },
+          fotos: fotosAtualizadas,
           bloqueado: registro.bloqueanteReprovado ? true : v.bloqueado,
           motivoBloqueio: registro.bloqueanteReprovado
             ? `Reprovado no Checklist de ${registro.acesso}`

@@ -32,7 +32,8 @@ import {
   FotoEvidencia,
   RespostaChecklist,
   ItemChecklistConfig,
-  CadastroMotoristaHistorico
+  CadastroMotoristaHistorico,
+  CategoriaFotoPortaria
 } from '../types';
 import { CHECKLIST_CONFIGS_BY_ROLE } from '../constants';
 import { CadastrarEntradaModal } from '../components/CadastrarEntradaModal';
@@ -63,6 +64,19 @@ const ACESSOS_LISTA: Array<{
   { id: 'armazem', label: 'Armazém', setor: 'Doca, Contêiner e Movimentação', icon: Warehouse },
   { id: 'qualidade', label: 'Qualidade', setor: 'Classificação e Validação', icon: Sparkles },
   { id: 'logistica', label: 'Logística', setor: 'Documentação e Embarcador', icon: FileText }
+];
+
+export const CATEGORIAS_FOTOS_PORTARIA: Array<{
+  id: CategoriaFotoPortaria;
+  label: string;
+  desc: string;
+}> = [
+  { id: 'frente', label: '1. Frente do caminhão', desc: 'Frente do veículo e placa dianteira legíveis' },
+  { id: 'traseira', label: '2. Traseira do caminhão', desc: 'Traseira do caminhão e placa traseira visíveis' },
+  { id: 'lateral_direita', label: '3. Lateral direita', desc: 'Visão lateral direita da carroceria ou tanque' },
+  { id: 'lateral_esquerda', label: '4. Lateral esquerda', desc: 'Visão lateral esquerda da carroceria ou tanque' },
+  { id: 'tanque', label: '5. Tanque', desc: 'Tanque de combustível e integridade' },
+  { id: 'outros', label: '6. Outros', desc: 'Lacre, pneus, cabine ou evidências gerais' }
 ];
 
 // Comprime imagem para Base64 ultraleve visando persistência segura no LocalStorage e nuvem (Firestore)
@@ -216,16 +230,23 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
         setResponsavel(checklistExistente.responsavel || 'Operador Local');
         setRespostas(checklistExistente.respostas || {});
         setObservacaoGeral(checklistExistente.observacaoGeral || '');
-        setFotosLocais(checklistExistente.fotos || []);
+        const fotosIniciais = [...(checklistExistente.fotos || [])];
+        if (veiculoPreSelecionado.fotos) {
+          veiculoPreSelecionado.fotos.forEach(fv => {
+            if (!fotosIniciais.some(fi => fi.id === fv.id)) {
+              fotosIniciais.push(fv);
+            }
+          });
+        }
+        setFotosLocais(fotosIniciais);
       } else {
         setChecklistEmEdicaoId(null);
         setRespostas({});
         setObservacaoGeral('');
-        setFotosLocais([]);
+        setFotosLocais(veiculoPreSelecionado.fotos || []);
       }
     }
   }, [veiculoPreSelecionado, acessoEfetivo, checklistsSalvos]);
-
 
   // Ao selecionar um veículo da fila
   const handleSelecionarVeiculo = (id: string) => {
@@ -242,12 +263,20 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
         setResponsavel(checklistExistente.responsavel || 'Operador Local');
         setRespostas(checklistExistente.respostas || {});
         setObservacaoGeral(checklistExistente.observacaoGeral || '');
-        setFotosLocais(checklistExistente.fotos || []);
+        const fotosIniciais = [...(checklistExistente.fotos || [])];
+        if (encontrado.fotos) {
+          encontrado.fotos.forEach(fv => {
+            if (!fotosIniciais.some(fi => fi.id === fv.id)) {
+              fotosIniciais.push(fv);
+            }
+          });
+        }
+        setFotosLocais(fotosIniciais);
       } else {
         setChecklistEmEdicaoId(null);
         setRespostas({});
         setObservacaoGeral('');
-        setFotosLocais([]);
+        setFotosLocais(encontrado.fotos || []);
       }
     } else {
       setChecklistEmEdicaoId(null);
@@ -367,6 +396,24 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
     setCameraErro('');
   };
 
+  // Helper para extrair categoria ou dados de item
+  const extrairInfoItem = (id: string, tituloPadrao: string) => {
+    if (id.startsWith('portaria_cat_')) {
+      const catId = id.replace('portaria_cat_', '') as CategoriaFotoPortaria;
+      const catConfig = CATEGORIAS_FOTOS_PORTARIA.find(c => c.id === catId);
+      return {
+        categoria: catId,
+        tipo: catId,
+        titulo: catConfig ? catConfig.label : tituloPadrao
+      };
+    }
+    return {
+      categoria: undefined,
+      tipo: 'inspecao',
+      titulo: tituloPadrao
+    };
+  };
+
   // Capturar foto da câmera ao vivo
   const capturarFotoCamera = () => {
     if (!videoRef.current || !cameraItemAlvo) return;
@@ -381,11 +428,14 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
 
+    const info = extrairInfoItem(cameraItemAlvo.id, cameraItemAlvo.titulo);
+
     const novaFoto: FotoEvidencia = {
       id: `foto_${cameraItemAlvo.id}_${Date.now()}`,
-      tipo: 'inspecao',
+      tipo: info.tipo,
+      categoria: info.categoria,
       url: dataUrl,
-      descricao: `${cameraItemAlvo.titulo} - ${new Date().toLocaleTimeString('pt-BR')}`,
+      descricao: `${info.titulo} - ${new Date().toLocaleTimeString('pt-BR')}`,
       data: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
     };
 
@@ -411,13 +461,14 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
       try {
         const base64 = await comprimirImagemBase64(file);
         const itemConfig = configAtual.itens.find(it => it.id === itemUploadAlvo);
-        const titulo = itemConfig?.texto || 'Evidência Fotográfica';
+        const info = extrairInfoItem(itemUploadAlvo, itemConfig?.texto || 'Evidência Fotográfica');
 
         const novaFoto: FotoEvidencia = {
           id: `foto_${itemUploadAlvo}_${Date.now()}_${i}`,
-          tipo: 'inspecao',
+          tipo: info.tipo,
+          categoria: info.categoria,
           url: base64,
-          descricao: `${titulo} (${file.name})`,
+          descricao: `${info.titulo} (${file.name})`,
           data: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
         };
         adicionarFotoAoItem(itemUploadAlvo, novaFoto);
@@ -438,11 +489,14 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
     const file = files[0];
     try {
       const base64 = await comprimirImagemBase64(file);
+      const info = extrairInfoItem(cameraItemAlvo.id, cameraItemAlvo.titulo);
+
       const novaFoto: FotoEvidencia = {
         id: `foto_${cameraItemAlvo.id}_${Date.now()}`,
-        tipo: 'inspecao',
+        tipo: info.tipo,
+        categoria: info.categoria,
         url: base64,
-        descricao: `${cameraItemAlvo.titulo} (Captura mobile)`,
+        descricao: `${info.titulo} (Captura mobile)`,
         data: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
       };
       adicionarFotoAoItem(cameraItemAlvo.id, novaFoto);
@@ -455,7 +509,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
 
   // Adicionar foto ao item
   const adicionarFotoAoItem = (itemId: string, foto: FotoEvidencia) => {
-    if (itemId === 'geral') {
+    if (itemId === 'geral' || itemId.startsWith('portaria_cat_')) {
       setFotosLocais(prev => [...prev, foto]);
       return;
     }
@@ -476,7 +530,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
 
   // Remover foto de um item
   const removerFotoDoItem = (itemId: string, fotoId: string) => {
-    if (itemId === 'geral') {
+    if (itemId === 'geral' || itemId.startsWith('portaria_cat_')) {
       setFotosLocais(prev => prev.filter(f => f.id !== fotoId));
       return;
     }
@@ -499,11 +553,14 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
     e.preventDefault();
     if (!linkModalItem || !linkInputUrl.trim()) return;
 
+    const info = extrairInfoItem(linkModalItem.id, linkModalItem.titulo);
+
     const novaFoto: FotoEvidencia = {
       id: `foto_link_${linkModalItem.id}_${Date.now()}`,
-      tipo: 'inspecao',
+      tipo: info.tipo,
+      categoria: info.categoria,
       url: linkInputUrl.trim(),
-      descricao: `${linkModalItem.titulo} (Link externo)`,
+      descricao: `${info.titulo} (Link externo)`,
       data: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
     };
 
@@ -512,35 +569,68 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
     setLinkInputUrl('');
   };
 
+  // Identificação do veículo selecionado e regras condicionais por tipo de operação
+  const veiculoSelecionado = useMemo(() => {
+    return (
+      veiculos.find(
+        v => v.id === veiculoId || (placaManual && v.placa.toUpperCase() === placaManual.toUpperCase())
+      ) || null
+    );
+  }, [veiculos, veiculoId, placaManual]);
+
+  const operacaoAtual = veiculoSelecionado?.operacao;
+  const isContainer = operacaoAtual === 'Expedição Contêiner';
+  const isRecebimentoOuMercadoInterno =
+    operacaoAtual === 'Recebimento Próprio' ||
+    operacaoAtual === 'Recebimento Terceiros' ||
+    operacaoAtual === 'Expedição Mercado Interno';
+
+  // Itens exibidos no checklist: se for Portaria para Expedição Contêiner, remover os campos indicados
+  const itensExibidos = useMemo(() => {
+    if (acessoEfetivo === 'portaria' && isContainer) {
+      return configAtual.itens.filter(
+        item =>
+          item.id !== 'forracao_portaria' &&
+          item.id !== 'embarcador_portaria' &&
+          item.id !== 'validacao_amostra_portaria'
+      );
+    }
+    return configAtual.itens;
+  }, [acessoEfetivo, isContainer, configAtual.itens]);
+
   // Verificação de itens bloqueantes reprovados
   const bloqueanteReprovado = useMemo(() => {
-    return configAtual.itens.some(item => {
+    return itensExibidos.some(item => {
       if (item.bloqueante && respostas[item.id] && respostas[item.id].aprovado === false) {
         return true;
       }
       return false;
     });
-  }, [configAtual, respostas]);
+  }, [itensExibidos, respostas]);
 
   // Verificação de itens que exigem fotos pendentes
   const itensComFotoPendente = useMemo(() => {
-    return configAtual.itens.filter(item => {
+    // Portaria nunca exige fotos obrigatórias na Expedição de Contêiner
+    if (acessoEfetivo === 'portaria' && isContainer) {
+      return [];
+    }
+    return itensExibidos.filter(item => {
       if (!item.exigeFoto) return false;
       const resp = respostas[item.id];
       return !resp || !resp.fotos || resp.fotos.length === 0;
     });
-  }, [configAtual, respostas]);
+  }, [acessoEfetivo, isContainer, itensExibidos, respostas]);
 
   // Contagem de itens preenchidos
   const totalRespondidos = useMemo(() => {
-    return configAtual.itens.filter(item => {
+    return itensExibidos.filter(item => {
       const r = respostas[item.id];
       if (!r) return false;
       if (item.exigeFoto && (!r.fotos || r.fotos.length === 0)) return false;
       if (item.tipoResposta === 'text') return (r.valorTexto || '').trim().length > 0;
       return r.aprovado !== undefined || (r.valorTexto || '').trim().length > 0;
     }).length;
-  }, [configAtual, respostas]);
+  }, [itensExibidos, respostas]);
 
   // Salvar checklist
   const handleSalvar = (e: React.FormEvent) => {
@@ -585,7 +675,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
       responsavel: responsavel.trim(),
       respostas,
       bloqueanteReprovado,
-      concluido: totalRespondidos >= configAtual.itens.filter(i => i.obrigatorio).length,
+      concluido: totalRespondidos >= itensExibidos.filter(i => i.obrigatorio).length,
       observacaoGeral: observacaoGeral.trim() || undefined,
       fotos: todasFotos,
       criadoEm: checklistEmEdicaoId ? (checklistsSalvos.find(c => c.id === checklistEmEdicaoId)?.criadoEm || agora.toISOString()) : agora.toISOString()
@@ -826,7 +916,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
           {/* Lista de Itens do Checklist */}
           <div className="space-y-4">
 
-            {configAtual.itens.map((item, idx) => {
+            {itensExibidos.map((item, idx) => {
               const resp = respostas[item.id];
               const fotosDoItem = resp?.fotos || [];
               const temFotos = fotosDoItem.length > 0;
@@ -1064,70 +1154,249 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
             })}
           </div>
 
-          {/* Registro Opcional de Fotos Gerais do Setor */}
-          <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/20 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                  <Camera size={16} className="text-teal-600" />
-                  Galeria Geral de Evidências do Setor
-                </h4>
-                <p className="text-xs text-slate-400 mt-0.5">{configAtual.dicaFotos}</p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => abrirCamera('geral', `Evidência Geral - ${configAtual.titulo}`)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition cursor-pointer"
-                >
-                  <Camera size={14} />
-                  Câmera
-                </button>
-                <button
-                  type="button"
-                  onClick={() => abrirUploadArquivo('geral')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
-                >
-                  <Upload size={14} />
-                  Galeria
-                </button>
-              </div>
-            </div>
-
-            {fotosLocais.length > 0 && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 pt-2">
-                {fotosLocais.map(f => (
-                  <div
-                    key={f.id}
-                    className="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 aspect-video bg-slate-950"
-                  >
-                    <img
-                      src={f.url}
-                      alt={f.descricao}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                    />
-                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setFotoZoom(f)}
-                        className="p-1.5 rounded-lg bg-white/80 hover:bg-white text-slate-900 transition"
-                      >
-                        <ZoomIn size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => removerFotoDoItem('geral', f.id)}
-                        className="p-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white transition"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
+          {/* Fotografias da Portaria por Categoria OU Galeria Geral de Evidências */}
+          {acessoEfetivo === 'portaria' ? (
+            isContainer ? (
+              /* Expedição de Container: Banner de Dispensa de Fotos na Portaria */
+              <div className="p-5 rounded-2xl border border-teal-200 dark:border-teal-800 bg-teal-50/40 dark:bg-teal-950/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+                    <CheckCircle2 size={22} />
                   </div>
-                ))}
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-teal-600 text-white">
+                        Expedição de Container
+                      </span>
+                      <span className="text-xs font-black text-teal-950 dark:text-teal-200">
+                        Dispensa de Fotos na Portaria
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      A Portaria não exige fotos nesta etapa. A conferência completa, checklist e fotos obrigatórias serão cumpridos pelo Armazém.
+                    </p>
+                  </div>
+                </div>
+                <span className="text-[11px] font-bold text-teal-700 dark:text-teal-300 bg-teal-100/70 dark:bg-teal-900/40 px-3 py-1.5 rounded-xl shrink-0">
+                  Responsabilidade transferida ao Armazém
+                </span>
               </div>
-            )}
-          </div>
+            ) : (
+              /* Recebimento de Café e Expedição Mercado Interno: 6 Categorias Fotográficas */
+              <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/20 space-y-4 shadow-2xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-slate-800">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-teal-600 text-white">
+                        Portaria · {operacaoAtual || 'Recebimento e Expedição'}
+                      </span>
+                      <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <Camera size={15} className="text-teal-600" />
+                        Fotografias da Portaria (6 Categorias Operacionais)
+                      </h4>
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Inclusão de fotos habilitada após o cadastro. Organize as evidências fotográficas por categoria.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 bg-white dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                    <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                      Categorias com fotos:
+                    </span>
+                    <span className="text-xs font-black text-teal-600 dark:text-teal-400">
+                      {CATEGORIAS_FOTOS_PORTARIA.filter(cat =>
+                        fotosLocais.some(f => f.categoria === cat.id || f.tipo === cat.id)
+                      ).length}{' '}
+                      de 6
+                    </span>
+                  </div>
+                </div>
+
+                {/* Grid das 6 Categorias */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  {CATEGORIAS_FOTOS_PORTARIA.map(cat => {
+                    const fotosDaCategoria = fotosLocais.filter(
+                      f => f.categoria === cat.id || f.tipo === cat.id
+                    );
+                    const temFotos = fotosDaCategoria.length > 0;
+
+                    return (
+                      <div
+                        key={cat.id}
+                        className={`p-3.5 rounded-2xl border transition-all ${
+                          temFotos
+                            ? 'border-emerald-300 dark:border-emerald-800 bg-white dark:bg-slate-900 shadow-2xs'
+                            : 'border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-slate-900/60'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <h5 className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5 truncate">
+                              <Camera size={14} className={temFotos ? 'text-emerald-600' : 'text-slate-400'} />
+                              {cat.label}
+                            </h5>
+                            <p className="text-[11px] text-slate-400 mt-0.5 truncate">{cat.desc}</p>
+                          </div>
+
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-md shrink-0 flex items-center gap-1 ${
+                              temFotos
+                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-black'
+                                : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                            }`}
+                          >
+                            {temFotos ? (
+                              <>
+                                <Check size={11} strokeWidth={3} />
+                                {fotosDaCategoria.length} foto(s)
+                              </>
+                            ) : (
+                              'Disponível'
+                            )}
+                          </span>
+                        </div>
+
+                        {/* Botões de Ação da Categoria */}
+                        <div className="flex items-center gap-1.5 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800">
+                          <button
+                            type="button"
+                            onClick={() => abrirCamera(`portaria_cat_${cat.id}`, cat.label)}
+                            className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition cursor-pointer"
+                            title="Tirar foto com câmera"
+                          >
+                            <Camera size={13} />
+                            Foto
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => abrirUploadArquivo(`portaria_cat_${cat.id}`)}
+                            className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
+                            title="Selecionar da galeria ou arquivo"
+                          >
+                            <Upload size={13} />
+                            Galeria
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLinkModalItem({ id: `portaria_cat_${cat.id}`, titulo: cat.label });
+                              setLinkInputUrl('');
+                            }}
+                            className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 transition cursor-pointer"
+                            title="Inserir link URL"
+                          >
+                            <LinkIcon size={13} />
+                          </button>
+                        </div>
+
+                        {/* Miniaturas de Fotos Anexadas nesta Categoria */}
+                        {temFotos && (
+                          <div className="grid grid-cols-3 gap-1.5 mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                            {fotosDaCategoria.map(f => (
+                              <div
+                                key={f.id}
+                                className="relative group rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 aspect-video bg-slate-950"
+                              >
+                                <img
+                                  src={f.url}
+                                  alt={f.descricao}
+                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                />
+                                <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => setFotoZoom(f)}
+                                    className="p-1 rounded bg-white/80 hover:bg-white text-slate-900 transition cursor-pointer"
+                                    title="Visualizar em tamanho real"
+                                  >
+                                    <ZoomIn size={12} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => removerFotoDoItem('geral', f.id)}
+                                    className="p-1 rounded bg-rose-600 hover:bg-rose-700 text-white transition cursor-pointer"
+                                    title="Remover foto"
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )
+          ) : (
+            /* Registro de Fotos Gerais para os Demais Acessos (Balança, Armazém, Qualidade, Logística) */
+            <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/20 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                    <Camera size={16} className="text-teal-600" />
+                    Galeria Geral de Evidências do Setor
+                  </h4>
+                  <p className="text-xs text-slate-400 mt-0.5">{configAtual.dicaFotos}</p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => abrirCamera('geral', `Evidência Geral - ${configAtual.titulo}`)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition cursor-pointer"
+                  >
+                    <Camera size={14} />
+                    Câmera
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => abrirUploadArquivo('geral')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
+                  >
+                    <Upload size={14} />
+                    Galeria
+                  </button>
+                </div>
+              </div>
+
+              {fotosLocais.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 pt-2">
+                  {fotosLocais.map(f => (
+                    <div
+                      key={f.id}
+                      className="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 aspect-video bg-slate-950"
+                    >
+                      <img
+                        src={f.url}
+                        alt={f.descricao}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                      />
+                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setFotoZoom(f)}
+                          className="p-1.5 rounded-lg bg-white/80 hover:bg-white text-slate-900 transition"
+                        >
+                          <ZoomIn size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removerFotoDoItem('geral', f.id)}
+                          className="p-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white transition"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Observações Gerais */}
           <div>
@@ -1146,7 +1415,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
           {/* Botão de Salvar Checklist */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
             <span className="text-xs text-slate-400">
-              {totalRespondidos} de {configAtual.itens.length} itens respondidos.
+              {totalRespondidos} de {itensExibidos.length} itens respondidos.
               {itensComFotoPendente.length > 0 && (
                 <span className="text-amber-500 font-bold ml-2">
                   ({itensComFotoPendente.length} foto(s) obrigatória(s) pendente(s))
@@ -1163,7 +1432,9 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
               {checklistEmEdicaoId
                 ? 'Atualizar Checklist'
                 : acessoEfetivo === 'portaria'
-                ? 'Salvar e Liberar para Balança ➔'
+                ? isContainer
+                  ? 'Salvar e Encaminhar para o Armazém ➔'
+                  : 'Salvar e Liberar para Balança ➔'
                 : 'Salvar e Concluir Checklist ➔'}
             </button>
           </div>

@@ -14,9 +14,18 @@ export type StatusEtapaPatio =
 
 export type ForracaoStatus = 'Sim' | 'Não' | 'Pendente';
 
+export type CategoriaFotoPortaria =
+  | 'frente'
+  | 'traseira'
+  | 'lateral_direita'
+  | 'lateral_esquerda'
+  | 'tanque'
+  | 'outros';
+
 export interface FotoEvidencia {
   id: string;
-  tipo: 'frente' | 'lateral' | 'lacre' | 'carga' | 'inspecao' | 'documento' | 'outro';
+  tipo: 'frente' | 'lateral' | 'lacre' | 'carga' | 'inspecao' | 'documento' | 'outro' | 'traseira' | 'lateral_direita' | 'lateral_esquerda' | 'tanque' | 'outros' | string;
+  categoria?: CategoriaFotoPortaria | string;
   url: string;
   descricao: string;
   data: string;
