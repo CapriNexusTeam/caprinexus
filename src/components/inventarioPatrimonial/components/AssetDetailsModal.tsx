@@ -343,22 +343,55 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
     return asset?.totalOsRealizadas || 0;
   }, [assetOsList, asset?.totalOsRealizadas]);
 
-  // Métricas de Confiabilidade do Ativo (Padrão SMRP / Fracttal One)
+  // Helper homologado: identifica se uma O.S foi concluída
+  const isOsConcluida = (os: OrdemServico | { status?: string }) => {
+    const st = (os.status || '').toUpperCase().trim();
+    return st === 'CONCLUIDA' || st === 'CONCLUIDO' || st === 'FINALIZADA' || st === 'ENCERRADA';
+  };
+
+  // Métricas de Confiabilidade do Ativo (Padrão SMRP / ISO 55000)
   const assetReliability = useMemo(() => {
+    // 1. Filtrar corretivas e emergenciais descartando canceladas
     const corretivas = assetOsList.filter(os => {
       if (isOsCancelada(os)) return false;
       const tipo = (os.tipoManutencao || '').toUpperCase();
       return tipo.includes('CORRET') || tipo.includes('EMERG');
     });
     const falhas = corretivas.length;
-    const downtime = corretivas.reduce((acc, os) => acc + (os.tempoParadaHoras || 0), 0);
-    const horasOperacao = 720;
+
+    // 2. Separar reparos concluídos de ordens abertas
+    const corretivasConcluidas = corretivas.filter(os => isOsConcluida(os));
+    const abertas = corretivas.filter(os => !isOsConcluida(os)).length;
+
+    // 3. Reparos concluídos elegíveis para MTTR (duração válida informada)
+    // Duração zero explicitamente informada (tempoParadaHoras === 0) é válida.
+    // Duração ausente (null/undefined) não é tratada como zero horas para não distorcer a média.
+    const reparosElegiveisComDuracao = corretivasConcluidas.filter(os =>
+      typeof os.tempoParadaHoras === 'number' && !isNaN(os.tempoParadaHoras)
+    );
+    const downtime = reparosElegiveisComDuracao.reduce((acc, os) => acc + (os.tempoParadaHoras || 0), 0);
+    const numReparosConcluidos = reparosElegiveisComDuracao.length;
+
+    const horasOperacao = 720; // Base nominal estimada de 720 h/mês por ativo operacional
     const mtbf = falhas > 0 ? Math.round((horasOperacao - downtime) / falhas) : 720;
-    const rawMttr = falhas > 0 ? (downtime / falhas) : 0;
-    const mttr = falhas === 0 ? 1.5 : (rawMttr > 0 && rawMttr < 0.1 ? Number(rawMttr.toFixed(2)) : Number(rawMttr.toFixed(1)));
+
+    // MTTR calculado estritamente sobre reparos concluídos elegíveis
+    const rawMttr = numReparosConcluidos > 0 ? (downtime / numReparosConcluidos) : 0;
+    const mttr = numReparosConcluidos === 0
+      ? (falhas === 0 ? 1.5 : 0)
+      : (rawMttr > 0 && rawMttr < 0.1 ? Number(rawMttr.toFixed(2)) : Number(rawMttr.toFixed(1)));
     const disp = Number(((mtbf / (mtbf + (rawMttr || 0.1))) * 100).toFixed(1));
 
-    return { mtbf, mttr, rawMttr, disp, falhas, downtime: Math.round(downtime * 100) / 100 };
+    return {
+      mtbf,
+      mttr,
+      rawMttr,
+      disp,
+      falhas,
+      abertas,
+      reparosConcluidos: numReparosConcluidos,
+      downtime: Math.round(downtime * 100) / 100
+    };
   }, [assetOsList]);
 
   const tcoRatio = useMemo(() => {
@@ -809,23 +842,23 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
           </div>
         </div>
 
-        {/* CONFIABILIDADE & TCO DO ATIVO (SMRP / FRACTTAL ONE) */}
+        {/* CONFIABILIDADE DO ATIVO (SMRP / ISO 55000) */}
         <div className="mx-4 sm:mx-6 mt-3 p-3 rounded-xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white border border-indigo-900/40 flex flex-wrap items-center justify-between gap-3 text-xs shadow-xs">
           <div className="flex items-center gap-2">
             <Activity size={16} className="text-amber-400 shrink-0" />
-            <span className="font-bold text-slate-200">Confiabilidade do Ativo (SMRP):</span>
+            <span className="font-bold text-slate-200">Confiabilidade Estimada (SMRP - Base Nominal 720h/mês):</span>
           </div>
           <div className="flex flex-wrap items-center gap-4 font-mono">
             <div>
-              <span className="text-slate-400 font-sans mr-1 text-[11px]">MTBF:</span>
+              <span className="text-slate-400 font-sans mr-1 text-[11px]" title="Tempo Médio Entre Falhas (Base Nominal: 720h/mês)">MTBF:</span>
               <strong className="text-amber-400">{assetReliability.mtbf}h</strong>
             </div>
             <div>
-              <span className="text-slate-400 font-sans mr-1 text-[11px]">MTTR:</span>
+              <span className="text-slate-400 font-sans mr-1 text-[11px]" title={`Tempo Médio Para Reparo (${assetReliability.reparosConcluidos} reparos concluídos elegíveis)`}>MTTR:</span>
               <strong className="text-sky-400">{assetReliability.mttr.toString().replace('.', ',')}h</strong>
             </div>
             <div>
-              <span className="text-slate-400 font-sans mr-1 text-[11px]">Disponibilidade:</span>
+              <span className="text-slate-400 font-sans mr-1 text-[11px]" title="Disponibilidade Estimada sobre Base Nominal">Disp. Estimada:</span>
               <strong className="text-emerald-400">{assetReliability.disp}%</strong>
             </div>
             {tcoRatio !== null && (

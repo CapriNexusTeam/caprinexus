@@ -1,6 +1,6 @@
 {
-  "version": "2026.10.22",
-  "buildId": "BUILD-1792706300000",
-  "buildTime": "2026-10-22T21:56:00.000Z",
-  "description": "Correção de inconsistências do Registro Patrimonial: contadores de peças estornadas/canceladas, descrições da linha do tempo e indicadores de confiabilidade (MTBF/MTTR)."
+  "version": "2026.09.28",
+  "buildId": "BUILD-1792758142333",
+  "buildTime": "2026-10-23T12:22:22.333Z",
+  "description": "Nova versão oficial do sistema CAPRI NEXUS publicada no servidor."
 }

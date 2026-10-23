@@ -64,43 +64,99 @@ export const InventarioDashboardTab: React.FC<InventarioDashboardTabProps> = ({
     return st === 'CANCELADA' || st === 'CANCELADO';
   };
 
-  // Métricas de Confiabilidade (Padrão SMRP / Fracttal One)
+  // Helper homologado: identifica se uma O.S foi concluída
+  const isOsConcluida = (os: OrdemServico | { status?: string }) => {
+    const st = (os.status || '').toUpperCase().trim();
+    return st === 'CONCLUIDA' || st === 'CONCLUIDO' || st === 'FINALIZADA' || st === 'ENCERRADA';
+  };
+
+  // Métricas de Confiabilidade (Padrão SMRP / ISO 55000)
   const reliabilityMetrics = React.useMemo(() => {
     const list = ordensServico || [];
-    // Desconsidera O.S canceladas do cômputo de falhas corretivas da planta
+
+    // Mapeamento de ativos para verificação de coerência de relacionamentos
+    const assetMapById = new Map<string, AssetRecord>();
+    const assetMapByTag = new Map<string, AssetRecord>();
+    assets.forEach(a => {
+      if (a.id) assetMapById.set(a.id, a);
+      if (a.tag) assetMapByTag.set(a.tag.toUpperCase().trim(), a);
+    });
+
+    // 1. Filtrar falhas corretivas e emergenciais (canceladas expurgadas)
     const corretivas = list.filter(os => {
       if (isOsCancelada(os)) return false;
       const tipo = (os.tipoManutencao || '').toUpperCase();
       return tipo.includes('CORRET') || tipo.includes('EMERG');
     });
 
-    const totalDowntimeHoras = corretivas.reduce((acc, os) => acc + (os.tempoParadaHoras || 0), 0);
-    const numFalhas = corretivas.length;
+    const numFalhasIdentificadas = corretivas.length;
 
-    // Tempo de operação da planta estimado (base de 720h/mês por ativo operacional cadastrado)
-    const totalHorasOperacao = Math.max(720 * (assets.filter(a => a.status === 'ATIVO').length || 1), 720);
+    // 2. Coerência entre ativos patrimoniais e falhas
+    let falhasVinculadasCount = 0;
+    let falhasSemAtivoCount = 0;
+    corretivas.forEach(os => {
+      const idMatch = os.ativoId ? assetMapById.get(os.ativoId) : undefined;
+      const tag = (os.ativoTag || os.equipamentoTag || '').toUpperCase().trim();
+      const tagMatch = tag ? assetMapByTag.get(tag) : undefined;
+      if (idMatch || tagMatch) {
+        falhasVinculadasCount++;
+      } else {
+        falhasSemAtivoCount++;
+      }
+    });
 
-    const mtbf = numFalhas > 0
-      ? Math.round((totalHorasOperacao - totalDowntimeHoras) / numFalhas)
-      : (assets.length > 0 ? 720 : 0);
+    // 3. Separar reparos concluídos de ordens abertas
+    const corretivasConcluidas = corretivas.filter(os => isOsConcluida(os));
+    const corretivasAbertas = corretivas.filter(os => !isOsConcluida(os));
+    const abertasCount = corretivasAbertas.length;
 
-    // Evita mascarar tempo positivo de parada como zero:
-    // Se a duração média for positiva mas menor que 0.1h (ex: 2 min = 0.03h), adota 2 casas decimais
-    const rawMttr = numFalhas > 0 ? (totalDowntimeHoras / numFalhas) : 0;
+    // 4. Reparos concluídos elegíveis para o MTTR:
+    // - Duração explicitamente informada: é elegível.
+    // - Duração zero explicitamente registrada (tempoParadaHoras === 0): é elegível (reparo sem parada de linha).
+    // - Duração ausente (null, undefined ou NaN): NÃO é tratada como zero horas; é excluída do denominador do MTTR.
+    const reparosElegiveisComDuracao = corretivasConcluidas.filter(os => 
+      typeof os.tempoParadaHoras === 'number' && !isNaN(os.tempoParadaHoras)
+    );
+    const reparosDuracaoAusenteCount = corretivasConcluidas.length - reparosElegiveisComDuracao.length;
+
+    const totalDowntimeHoras = reparosElegiveisComDuracao.reduce((acc, os) => acc + (os.tempoParadaHoras || 0), 0);
+    const numReparosConcluidos = reparosElegiveisComDuracao.length;
+
+    // MTTR: Denominador estritamente composto por reparos concluídos elegíveis
+    const rawMttr = numReparosConcluidos > 0 ? (totalDowntimeHoras / numReparosConcluidos) : 0;
     const mttr = rawMttr > 0 && rawMttr < 0.1
       ? Number(rawMttr.toFixed(2))
       : Number(rawMttr.toFixed(1));
 
-    const disponibilidade = assets.length === 0
+    // 5. População de ativos e base nominal de horas operacionais
+    const ativosOperacionais = assets.filter(a => a.status === 'ATIVO');
+    const populacaoAtivosAtivos = ativosOperacionais.length;
+    // Base nominal estimada: 720 h/mês por ativo operacional cadastrado
+    const totalHorasOperacaoNominal = Math.max(720 * (populacaoAtivosAtivos || 1), 720);
+
+    // MTBF Nominal: (Horas Nominais da População - Downtime Total) / Falhas Identificadas
+    const mtbf = numFalhasIdentificadas > 0
+      ? Math.round((totalHorasOperacaoNominal - totalDowntimeHoras) / numFalhasIdentificadas)
+      : (assets.length > 0 ? 720 : 0);
+
+    // Disponibilidade Estimada sobre Base Nominal (não telemétrica)
+    const disponibilidadeEstimada = assets.length === 0
       ? 0
-      : (numFalhas === 0 ? 100.0 : Number(((mtbf / (mtbf + (rawMttr || 0.1))) * 100).toFixed(1)));
+      : (numFalhasIdentificadas === 0 ? 100.0 : Number(((mtbf / (mtbf + (rawMttr || 0.1))) * 100).toFixed(1)));
 
     return {
       mtbf,
       mttr,
       rawMttr,
-      disponibilidade,
-      falhasTotal: numFalhas,
+      disponibilidadeEstimada,
+      falhasTotal: numFalhasIdentificadas,
+      reparosConcluidosCount: numReparosConcluidos,
+      abertasCount,
+      reparosDuracaoAusenteCount,
+      falhasVinculadasCount,
+      falhasSemAtivoCount,
+      populacaoAtivosAtivos,
+      totalHorasOperacaoNominal,
       totalDowntimeHoras: Math.round(totalDowntimeHoras * 100) / 100
     };
   }, [ordensServico, assets]);
@@ -282,7 +338,7 @@ export const InventarioDashboardTab: React.FC<InventarioDashboardTabProps> = ({
         </div>
       </div>
 
-      {/* CONFIABILIDADE INDUSTRIAL: MTBF, MTTR, DISPONIBILIDADE (PADRÃO SMRP / FRACTTAL ONE) */}
+      {/* CONFIABILIDADE INDUSTRIAL: MTBF, MTTR, DISPONIBILIDADE (PADRÃO SMRP / ISO 55000) */}
       <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl p-5 sm:p-6 border border-indigo-900/40 shadow-md">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 border-b border-white/10 pb-4">
           <div className="flex items-center gap-3">
@@ -294,12 +350,12 @@ export const InventarioDashboardTab: React.FC<InventarioDashboardTabProps> = ({
                 <h3 className="text-base sm:text-lg font-black tracking-tight text-white">
                   Indicadores de Confiabilidade e Manutenibilidade (SMRP / ISO 55000)
                 </h3>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                  Em Tempo Real
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                  Estimativa Nominal (SMRP)
                 </span>
               </div>
               <p className="text-xs text-slate-300">
-                Calculado com base em Ordens de Serviço Corretivas efetivas (excluídas canceladas), paradas e base de 720 h/mês por ativo operacional.
+                Estimativa nominal calculada a partir de Ordens de Serviço Corretivas e Emergenciais (canceladas excluídas), separando reparos concluídos de ordens abertas, sobre base de 720 h/mês por ativo operacional cadastrado ({reliabilityMetrics.populacaoAtivosAtivos} ativos em operação). Não representa telemetria de horímetro em tempo real.
               </p>
             </div>
           </div>
@@ -316,7 +372,7 @@ export const InventarioDashboardTab: React.FC<InventarioDashboardTabProps> = ({
               {reliabilityMetrics.mtbf}<span className="text-sm font-normal text-slate-400 ml-1">h</span>
             </div>
             <div className="text-[11px] text-amber-400 mt-1">
-              Tempo Médio Entre Falhas
+              Tempo Médio Entre Falhas (Base: 720 h/mês/ativo)
             </div>
           </div>
 
@@ -333,21 +389,21 @@ export const InventarioDashboardTab: React.FC<InventarioDashboardTabProps> = ({
               <span className="text-sm font-normal text-slate-400 ml-1">h</span>
             </div>
             <div className="text-[11px] text-sky-400 mt-1">
-              Tempo Médio Para Reparo
+              {reliabilityMetrics.reparosConcluidosCount} reparos concluídos elegíveis ({reliabilityMetrics.abertasCount} em aberto)
             </div>
           </div>
 
           {/* DISPONIBILIDADE % */}
           <div className="p-4 rounded-xl bg-white/5 border border-white/10 backdrop-blur-xs">
             <div className="flex items-center justify-between text-xs text-slate-300 font-medium mb-1">
-              <span>Disponibilidade Operacional</span>
+              <span>Disponibilidade Estimada</span>
               <ShieldCheck size={15} className="text-emerald-400" />
             </div>
             <div className="text-2xl sm:text-3xl font-black text-emerald-400 font-mono">
-              {reliabilityMetrics.disponibilidade}<span className="text-sm font-normal text-emerald-300 ml-1">%</span>
+              {reliabilityMetrics.disponibilidadeEstimada}<span className="text-sm font-normal text-emerald-300 ml-1">%</span>
             </div>
             <div className="text-[11px] text-slate-300 mt-1">
-              Meta: &gt; 95% (Indústria Classe Mundial)
+              Base nominal estimada (Meta: &gt; 95%)
             </div>
           </div>
 
@@ -361,7 +417,7 @@ export const InventarioDashboardTab: React.FC<InventarioDashboardTabProps> = ({
               {reliabilityMetrics.totalDowntimeHoras.toString().replace('.', ',')}<span className="text-sm font-normal text-slate-400 ml-1">h</span>
             </div>
             <div className="text-[11px] text-slate-300 mt-1">
-              {reliabilityMetrics.falhasTotal} falhas corretivas registradas (canceladas desconsideradas)
+              {reliabilityMetrics.falhasTotal} falhas ({reliabilityMetrics.reparosConcluidosCount} concluídas, {reliabilityMetrics.abertasCount} abertas{reliabilityMetrics.falhasSemAtivoCount > 0 ? `, ${reliabilityMetrics.falhasSemAtivoCount} sem vínculo` : ''})
             </div>
           </div>
         </div>
