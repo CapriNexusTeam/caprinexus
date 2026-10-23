@@ -15,6 +15,7 @@ import { PwaInstallPrompt } from './pwa/PwaInstallPrompt';
 import { NotificationPromptModal } from './pwa/NotificationPromptModal';
 import { CookieConsentBanner } from './pwa/CookieConsentBanner';
 import { OsAberturaGlobalModal } from './ordensServico/components/OsAberturaGlobalModal';
+import { NotificationPanel } from './NotificationPanel';
 import { manutencaoService } from '../services/manutencaoService';
 import { RetroDesktop } from './retro/RetroDesktop';
 import { RetroWindowWrapper } from './retro/RetroWindowWrapper';
@@ -209,6 +210,7 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
             <PwaInstallPrompt />
             <NotificationPromptModal />
             <CookieConsentBanner />
+            {isNotificationPanelOpen && <NotificationPanel />}
         </div>
       );
     }
@@ -332,6 +334,9 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
 
                 {/* Discreet Essential Cookies Banner */}
                 <CookieConsentBanner />
+
+                {/* Central Drawer Global de Notificações */}
+                {isNotificationPanelOpen && <NotificationPanel />}
             </div>
         </div>
     </div>

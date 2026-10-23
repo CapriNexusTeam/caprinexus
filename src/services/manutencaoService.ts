@@ -1050,6 +1050,105 @@ class ManutencaoService {
     }, log.usuario || 'Técnico');
   }
 
+  /**
+   * Ajusta consumo e custos de uma peça na O.S decorrente de devolução/estorno parcial ou total pelo Almoxarifado
+   */
+  public async ajustarCustoPecaPorEstorno(params: {
+    numeroOs: string | number;
+    itemIdOrCodigo: string;
+    quantidadeDevolvida: number;
+    valorDevolvido: number;
+    usuario: string;
+    motivo: string;
+  }): Promise<void> {
+    const osIdStr = String(params.numeroOs);
+    const ord = this.ordens.find(o => o.id === osIdStr || String(o.numeroOs) === osIdStr);
+    if (!ord) {
+      console.warn(`[ManutencaoService] O.S #${params.numeroOs} não encontrada para ajuste de estorno.`);
+      return;
+    }
+
+    const pecasAtuais = ord.pecasUtilizadas ? [...ord.pecasUtilizadas] : [];
+    const itemIdx = pecasAtuais.findIndex(p => 
+      (p.itemId && p.itemId === params.itemIdOrCodigo) || 
+      (p.codigo && p.codigo === params.itemIdOrCodigo)
+    );
+
+    let pecaDesc = params.itemIdOrCodigo;
+    if (itemIdx >= 0) {
+      const peca = { ...pecasAtuais[itemIdx] };
+      pecaDesc = peca.descricao || peca.codigo || pecaDesc;
+      const qtdAtual = Number(peca.quantidade || 0);
+      const novaQtd = Math.max(0, qtdAtual - params.quantidadeDevolvida);
+      const custoUnit = Number(peca.custoUnitario || 0);
+      peca.quantidade = novaQtd;
+      peca.valorTotal = novaQtd * custoUnit;
+      
+      if (novaQtd === 0) {
+        pecasAtuais.splice(itemIdx, 1);
+      } else {
+        pecasAtuais[itemIdx] = peca;
+      }
+    }
+
+    // Recalcula custos da O.S
+    const novoCustoPecas = pecasAtuais.reduce((acc, p) => acc + (Number(p.valorTotal) || (Number(p.quantidade) * Number(p.custoUnitario)) || 0), 0);
+    const cMO = Number(ord.custoMaoDeObra || 0);
+    const cTerc = Number(ord.custoTerceiros || 0);
+    const cOutros = Number(ord.custoOutros || 0);
+    const novoCustoTotal = novoCustoPecas + cMO + cTerc + cOutros;
+
+    const novoLog: OsLogEntry = {
+      id: `log-${Date.now()}-estorno`,
+      dataHora: new Date().toISOString(),
+      usuario: params.usuario,
+      acao: 'Estorno de Peça pelo Almoxarifado',
+      detalhes: `Devolução de ${params.quantidadeDevolvida} un de [${pecaDesc}] ao Almoxarifado. Motivo: ${params.motivo}. Abatimento de custo: R$ ${params.valorDevolvido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}.`,
+      tipo: 'peca'
+    };
+
+    const historicoAtual = Array.isArray(ord.historicoLogs) ? [...ord.historicoLogs] : [];
+    historicoAtual.push(novoLog);
+
+    await this.atualizarOrdem(ord.id, {
+      pecasUtilizadas: pecasAtuais,
+      custoPecas: novoCustoPecas,
+      custo: novoCustoTotal,
+      historicoLogs: historicoAtual,
+    }, params.usuario);
+
+    // Se a O.S. já estava concluída e vinculada ao Patrimônio, ajusta o custo acumulado no Ativo
+    if (ord.status === 'CONCLUIDA' && (ord.ativoId || ord.ativoTag)) {
+      try {
+        let ativoRef: any = null;
+        let snap: any = null;
+
+        if (ord.ativoId) {
+          ativoRef = db.collection(COLS.PATRIMONIO).doc(ord.ativoId);
+          snap = await ativoRef.get();
+        }
+        if ((!snap || !snap.exists) && ord.ativoTag) {
+          const qSnap = await db.collection(COLS.PATRIMONIO).where('tag', '==', ord.ativoTag).limit(1).get();
+          if (!qSnap.empty) {
+            ativoRef = qSnap.docs[0].ref;
+            snap = qSnap.docs[0];
+          }
+        }
+
+        if (ativoRef && snap && snap.exists) {
+          const dataAtivo = snap.data() as AssetRecord;
+          const custoAntigo = Number(dataAtivo.custoTotalManutencaoAcumulado || 0);
+          const novoCustoAcumulado = Math.max(0, custoAntigo - params.valorDevolvido);
+          await ativoRef.set({
+            custoTotalManutencaoAcumulado: novoCustoAcumulado,
+          }, { merge: true });
+        }
+      } catch (patErr) {
+        console.warn('[ManutencaoService] Falha ao ajustar custo no Inventário Patrimonial por estorno:', patErr);
+      }
+    }
+  }
+
   public async excluirOrdem(numeroOsOrId: number | string, usuarioResponsavel = 'Sistema'): Promise<void> {
     const id = String(numeroOsOrId);
     const ord = this.ordens.find(o => o.id === id || String(o.numeroOs) === id);

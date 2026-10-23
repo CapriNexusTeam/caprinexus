@@ -28,9 +28,12 @@ import {
   Eye,
   AlertTriangle,
   Layers,
-  CheckCircle2
+  CheckCircle2,
+  RotateCcw
 } from 'lucide-react';
 import { ConfirmDeleteModal } from '../../common';
+import { AlmoxarifadoEstornoParcialModal } from '../components/AlmoxarifadoEstornoParcialModal';
+import { useAuth } from '../../../context/AuthContext';
 
 interface AlmoxarifadoMovimentacoesTabProps {
   movimentacoes: AlmoxarifadoMovimentacao[];
@@ -49,6 +52,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
   onOpenMovimento,
   onOpenFichaItem,
 }) => {
+  const { user } = useAuth();
   const [busca, setBusca] = useState('');
   const [tipoFiltro, setTipoFiltro] = useState<'TODOS' | 'ENTRADA' | 'SAIDA' | 'AJUSTE'>('TODOS');
   const [apenasComOs, setApenasComOs] = useState(false);
@@ -57,6 +61,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
   const { notify } = useNotify();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [movimentacaoParaExcluir, setMovimentacaoParaExcluir] = useState<AlmoxarifadoMovimentacao | null>(null);
+  const [movimentacaoParaEstornoParcial, setMovimentacaoParaEstornoParcial] = useState<AlmoxarifadoMovimentacao | null>(null);
   const [isLoteExcluirOpen, setIsLoteExcluirOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [reverterSaldo, setReverterSaldo] = useState(true);
@@ -531,15 +536,29 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
                 )}
 
                 {selectedIds.length === 1 && singleSelectedMov && (
-                  <button
-                    type="button"
-                    onClick={() => setMovimentacaoParaExcluir(singleSelectedMov)}
-                    className="px-3 py-1.5 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
-                    title="Excluir / Estornar Movimentação"
-                  >
-                    <Trash2 size={14} />
-                    <span>Estornar / Excluir</span>
-                  </button>
+                  <>
+                    {singleSelectedMov.tipo === 'SAIDA' && (
+                      <button
+                        type="button"
+                        disabled={(singleSelectedMov.saldoEstornavel !== undefined ? singleSelectedMov.saldoEstornavel : (singleSelectedMov.quantidade - (singleSelectedMov.quantidadeEstornada || 0))) <= 0}
+                        onClick={() => setMovimentacaoParaEstornoParcial(singleSelectedMov)}
+                        className="px-3 py-1.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                        title="Devolução Parcial de Material"
+                      >
+                        <RotateCcw size={14} />
+                        <span>Devolução Parcial</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setMovimentacaoParaExcluir(singleSelectedMov)}
+                      className="px-3 py-1.5 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+                      title="Excluir Definitivamente o Lançamento"
+                    >
+                      <Trash2 size={14} />
+                      <span>Excluir Lançamento</span>
+                    </button>
+                  </>
                 )}
 
                 {selectedIds.length > 1 && (
@@ -608,13 +627,35 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1.5">
+                      {isSaida && (
+                        <button
+                          type="button"
+                          disabled={(m.saldoEstornavel !== undefined ? m.saldoEstornavel : (m.quantidade - (m.quantidadeEstornada || 0))) <= 0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setMovimentacaoParaEstornoParcial(m);
+                          }}
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold transition flex items-center gap-1 border shadow-xs cursor-pointer ${
+                            (m.saldoEstornavel !== undefined ? m.saldoEstornavel : (m.quantidade - (m.quantidadeEstornada || 0))) <= 0
+                              ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700 opacity-50 cursor-not-allowed'
+                              : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 hover:bg-amber-500 hover:text-white'
+                          }`}
+                          title="Devolução / Estorno Parcial"
+                        >
+                          <RotateCcw size={10} />
+                          <span>Devolver</span>
+                        </button>
+                      )}
                       <span className="text-[11px] font-mono text-slate-400">
                         {new Date(m.dataHora || m.data).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
                       </span>
                       <button
                         type="button"
-                        onClick={() => setMovimentacaoParaExcluir(m)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setMovimentacaoParaExcluir(m);
+                        }}
                         className="p-1 rounded-md text-slate-400 hover:text-rose-600 transition-colors ml-1 cursor-pointer"
                         title="Excluir movimentação"
                       >
@@ -716,6 +757,15 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
               <table className="w-full text-xs text-center border-collapse select-none min-w-[1100px]">
                 <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider shadow-xs">
                   <tr className="border-b border-slate-200 dark:border-slate-800 divide-x divide-slate-200 dark:divide-slate-800">
+                    <th className="py-3 px-2 text-center w-10 whitespace-nowrap">
+                      <input 
+                        type="checkbox"
+                        checked={paginatedMovimentacoes.length > 0 && paginatedMovimentacoes.every(m => selectedIds.includes(m.id))}
+                        onChange={handleToggleSelectAll}
+                        className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                        title="Selecionar todos da página"
+                      />
+                    </th>
                     <th className="py-3 px-3 text-center font-bold w-28 whitespace-nowrap">Código</th>
                     <th className="py-3 px-4 text-center font-bold whitespace-nowrap">Descrição da Peça</th>
                     <th className="py-3 px-3 text-center font-bold whitespace-nowrap w-36">Data / Hora</th>
@@ -725,7 +775,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
                     <th className="py-3 px-3 text-center font-bold whitespace-nowrap w-28">Valor Total</th>
                     <th className="py-3 px-3 text-center font-bold whitespace-nowrap w-32">Vínculo O.S / Doc</th>
                     <th className="py-3 px-4 text-center font-bold whitespace-nowrap">Responsável / Motivo</th>
-                    <th className="py-3 px-3 text-center font-bold whitespace-nowrap w-24">Ações</th>
+                    <th className="py-3 px-3 text-center font-bold whitespace-nowrap w-36">Ações</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
@@ -733,12 +783,30 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
                     const item = itensMap.get(m.itemId);
                     const isEntrada = m.tipo === 'ENTRADA';
                     const isSaida = m.tipo === 'SAIDA';
+                    const isSelected = selectedIds.includes(m.id);
+                    const saldoEstornavel = m.saldoEstornavel !== undefined ? m.saldoEstornavel : (m.quantidade - (m.quantidadeEstornada || 0));
+                    const isDevolvidoTotal = saldoEstornavel <= 0;
 
                     return (
                       <tr 
                         key={m.id} 
-                        className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors divide-x divide-slate-200 dark:divide-slate-800"
+                        onClick={() => handleToggleSelect(m.id)}
+                        className={`transition-colors divide-x divide-slate-200 dark:divide-slate-800 cursor-pointer ${
+                          isSelected 
+                            ? 'bg-amber-50/50 dark:bg-amber-950/20' 
+                            : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
+                        }`}
                       >
+                        {/* Checkbox de Seleção */}
+                        <td className="py-2.5 px-2 text-center whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                          <input 
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => handleToggleSelect(m.id)}
+                            className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                          />
+                        </td>
+
                         {/* Código da Peça */}
                         <td className="py-2.5 px-3 text-center whitespace-nowrap">
                           <span className="font-mono text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded border border-rose-200/50 dark:border-rose-900/40 inline-block">
@@ -771,25 +839,49 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
 
                         {/* Tipo Badge */}
                         <td className="py-2.5 px-3 text-center whitespace-nowrap">
-                          <span className={`inline-flex items-center justify-center gap-1 px-2.5 py-0.5 rounded text-[10px] font-bold uppercase ${
-                            isEntrada ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' :
-                            isSaida ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' :
-                            'bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                          }`}>
-                            {isEntrada ? <ArrowUpRight size={11} /> : isSaida ? <ArrowDownRight size={11} /> : <RotateCw size={11} />}
-                            <span>{m.tipo}</span>
-                          </span>
+                          {m.subtipo === 'DEVOLUCAO_PARCIAL' || Boolean(m.movimentoOrigemId) ? (
+                            <span 
+                              className="inline-flex items-center justify-center gap-1 px-2.5 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30"
+                              title={m.movimentoOrigemId ? `Devolução vinculada à saída (Ref: ${m.movimentoOrigemId})` : 'Devolução Parcial'}
+                            >
+                              <RotateCcw size={11} />
+                              <span>Devolução</span>
+                            </span>
+                          ) : (
+                            <span className={`inline-flex items-center justify-center gap-1 px-2.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                              isEntrada ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' :
+                              isSaida ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' :
+                              'bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                            }`}>
+                              {isEntrada ? <ArrowUpRight size={11} /> : isSaida ? <ArrowDownRight size={11} /> : <RotateCw size={11} />}
+                              <span>{m.tipo}</span>
+                            </span>
+                          )}
                         </td>
 
                         {/* Qtd Movimentada */}
                         <td className="py-2.5 px-3 text-center whitespace-nowrap">
-                          <span className={`font-black text-sm ${
-                            isEntrada ? 'text-emerald-600 dark:text-emerald-400' :
-                            isSaida ? 'text-rose-600 dark:text-rose-400' :
-                            'text-blue-600 dark:text-blue-400'
-                          }`}>
-                            {isEntrada ? `+${m.quantidade}` : isSaida ? `-${m.quantidade}` : m.quantidade} {item?.unidade || 'UN'}
-                          </span>
+                          {isSaida && m.quantidadeEstornada && m.quantidadeEstornada > 0 ? (
+                            <div className="flex flex-col items-center">
+                              <span className="font-black text-sm text-rose-600 dark:text-rose-400">
+                                -{m.quantidade} {item?.unidade || 'UN'}
+                              </span>
+                              <span 
+                                className="text-[10px] font-bold text-amber-600 dark:text-amber-400" 
+                                title={`Devolvido ao estoque: ${m.quantidadeEstornada} un. Saldo líquido consumido: ${m.quantidade - m.quantidadeEstornada} un`}
+                              >
+                                (Devolvido: {m.quantidadeEstornada})
+                              </span>
+                            </div>
+                          ) : (
+                            <span className={`font-black text-sm ${
+                              isEntrada ? 'text-emerald-600 dark:text-emerald-400' :
+                              isSaida ? 'text-rose-600 dark:text-rose-400' :
+                              'text-blue-600 dark:text-blue-400'
+                            }`}>
+                              {isEntrada ? `+${m.quantidade}` : isSaida ? `-${m.quantidade}` : m.quantidade} {item?.unidade || 'UN'}
+                            </span>
+                          )}
                         </td>
 
                         {/* Saldo Resultante */}
@@ -841,22 +933,41 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
 
                         {/* Ações */}
                         <td className="py-2.5 px-3 text-center whitespace-nowrap" onClick={e => e.stopPropagation()}>
-                          <div className="flex items-center justify-center gap-1">
+                          <div className="flex items-center justify-center gap-1.5">
+                            {/* Ação Oficial de Devolução / Estorno Parcial de Saída */}
+                            {m.tipo === 'SAIDA' && (
+                              <button
+                                type="button"
+                                disabled={isDevolvidoTotal}
+                                onClick={() => setMovimentacaoParaEstornoParcial(m)}
+                                className={`px-2.5 py-1 rounded-md text-xs font-bold transition flex items-center gap-1 border shadow-xs cursor-pointer ${
+                                  isDevolvidoTotal
+                                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700 opacity-50 cursor-not-allowed'
+                                    : 'bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-600 hover:text-white text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 active:scale-95'
+                                }`}
+                                title={isDevolvidoTotal ? "Esta saída já foi integralmente devolvida ao estoque" : "Devolução / Estorno Parcial ao Estoque Físico"}
+                              >
+                                <RotateCcw size={12} className={isDevolvidoTotal ? "" : "text-amber-600 dark:text-amber-400"} />
+                                <span>{isDevolvidoTotal ? 'Devolvido' : 'Devolver'}</span>
+                              </button>
+                            )}
+
                             {item && (
                               <button
                                 type="button"
                                 onClick={() => onOpenFichaItem(item)}
-                                className="p-1 rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition cursor-pointer"
+                                className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition cursor-pointer"
                                 title="Ficha Técnica 360º"
                               >
                                 <Eye size={15} />
                               </button>
                             )}
+
                             <button
                               type="button"
                               onClick={() => setMovimentacaoParaExcluir(m)}
                               className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
-                              title="Estornar / Excluir Lançamento"
+                              title="Excluir Definitivamente o Lançamento"
                             >
                               <Trash2 size={15} />
                             </button>
@@ -913,6 +1024,29 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
         itemDescription={movimentacaoParaExcluir ? `${movimentacaoParaExcluir.tipo} - ${movimentacaoParaExcluir.codigoItem || movimentacaoParaExcluir.codigo} - ${movimentacaoParaExcluir.descricaoItem || movimentacaoParaExcluir.descricao} (${movimentacaoParaExcluir.quantidade} un)` : ''}
         impactWarning="Esta ação é irreversível e removerá permanentemente o lançamento com estorno automático no saldo físico da peça."
         isLoading={isDeleting}
+        customAlert={movimentacaoParaExcluir?.tipo === 'SAIDA' ? (
+          <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 space-y-2">
+            <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300 font-bold text-xs">
+              <RotateCcw size={16} />
+              <span>Deseja devolver parte da quantidade ao estoque?</span>
+            </div>
+            <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+              A exclusão remove o registro permanentemente com estorno integral. Se você deseja apenas devolver unidades não aplicadas mantendo o histórico da O.S., utilize o fluxo oficial de <strong>Devolução Parcial</strong>.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                const mov = movimentacaoParaExcluir;
+                setMovimentacaoParaExcluir(null);
+                setMovimentacaoParaEstornoParcial(mov);
+              }}
+              className="w-full py-2 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-xs cursor-pointer transition active:scale-95"
+            >
+              <RotateCcw size={14} />
+              <span>Fazer Devolução Parcial em vez de Excluir</span>
+            </button>
+          </div>
+        ) : undefined}
       />
 
       {/* ========================================================================= */}
@@ -926,6 +1060,17 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
         itemDescription={`${selectedIds.length} lançamento(s) selecionado(s)`}
         impactWarning="Esta ação é irreversível e removerá permanentemente todos os lançamentos selecionados com estorno nos saldos físicos das peças."
         isLoading={isDeleting}
+      />
+
+      {/* ========================================================================= */}
+      {/* MODAL DE DEVOLUÇÃO / ESTORNO PARCIAL DE SAÍDA                             */}
+      {/* ========================================================================= */}
+      <AlmoxarifadoEstornoParcialModal
+        isOpen={!!movimentacaoParaEstornoParcial}
+        onClose={() => setMovimentacaoParaEstornoParcial(null)}
+        movimentacao={movimentacaoParaEstornoParcial}
+        item={movimentacaoParaEstornoParcial ? itensMap.get(movimentacaoParaEstornoParcial.itemId || movimentacaoParaEstornoParcial.codigo || '') : null}
+        usuarioLogado={user?.username || user?.email || 'Operador'}
       />
     </div>
   );

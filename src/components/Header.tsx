@@ -99,8 +99,28 @@ const Header: React.FC<HeaderProps> = ({
                 </button>
             </div>
 
-            {/* Right Side: Seletor de Temas + Menu do Usuário (Alterar Senha / Perfil) */}
+            {/* Right Side: Notificações + Seletor de Temas + Menu do Usuário */}
             <div className="flex items-center gap-2 sm:gap-2.5 pointer-events-auto">
+
+                {/* 1. Botão do Sino de Notificações Globais */}
+                <button
+                    type="button"
+                    onClick={toggleNotificationPanel}
+                    className={`relative p-2 rounded-full border transition-all cursor-pointer flex items-center justify-center ${
+                        isWelcome
+                            ? 'bg-slate-900/60 hover:bg-slate-800/80 text-white border-white/15'
+                            : 'bg-slate-100/90 hover:bg-slate-200/90 dark:bg-slate-800/80 dark:hover:bg-slate-750 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700 shadow-xs'
+                    }`}
+                    title={`Central de Notificações${unreadNotificationCount > 0 ? ` (${unreadNotificationCount} não lidas)` : ' (Tudo em dia)'}`}
+                    aria-label="Abrir central de notificações"
+                >
+                    <Bell size={16} className={unreadNotificationCount > 0 ? "text-amber-500 dark:text-amber-400" : "text-slate-600 dark:text-slate-300"} />
+                    {unreadNotificationCount > 0 && (
+                        <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] px-1 items-center justify-center rounded-full bg-rose-600 text-[9px] font-black text-white shadow-xs animate-in zoom-in duration-200">
+                            {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
+                        </span>
+                    )}
+                </button>
 
                 {/* 2. Menu Seletor de Temas */}
                 <div className="relative" ref={themeMenuRef}>

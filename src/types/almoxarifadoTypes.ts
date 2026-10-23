@@ -159,6 +159,13 @@ export interface AlmoxarifadoMovimentacao {
   validade?: string;
   observacao?: string;
 
+  // Controle e Auditoria de Estorno Parcial / Devolução
+  quantidadeEstornada?: number; // Total acumulado já devolvido desta saída
+  saldoEstornavel?: number; // Saldo líquido restante passível de devolução
+  movimentoOrigemId?: string; // ID da saída original caso seja uma devolução
+  estornosIds?: string[]; // IDs das movimentações filhas de estorno/devolução
+  subtipo?: 'DEVOLUCAO_PARCIAL' | 'SAIDA_ORIGINAL';
+
   // Aliases de conveniência
   codigoItem?: string;
   descricaoItem?: string;

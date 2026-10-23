@@ -358,7 +358,7 @@ export const NotificationPanel: React.FC = () => {
             </div>
           </div>
 
-          {/* Main Tabs: Não Lidas vs Todas */}
+          {/* Main Tabs: Somente não lidas vs Todas */}
           <div className="grid grid-cols-2 gap-2 mt-4 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/60 text-xs">
             <button
               type="button"
@@ -369,7 +369,7 @@ export const NotificationPanel: React.FC = () => {
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
               }`}
             >
-              <span>Não Lidas</span>
+              <span>Somente não lidas</span>
               {unreadCount > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-indigo-600 text-white font-mono font-bold">
                   {unreadCount}
@@ -496,7 +496,7 @@ export const NotificationPanel: React.FC = () => {
                 <CheckCheck size={32} />
               </div>
               <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
-                {mainTab === 'unread' ? 'Você está em dia!' : 'Nenhuma notificação encontrada'}
+                {mainTab === 'unread' ? 'Tudo em dia' : 'Nenhuma notificação encontrada'}
               </h3>
               <p className="text-xs text-slate-400 mt-1 max-w-xs leading-relaxed">
                 {mainTab === 'unread' 

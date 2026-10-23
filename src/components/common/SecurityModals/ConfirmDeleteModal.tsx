@@ -9,6 +9,7 @@ export interface ConfirmDeleteModalProps {
   itemDescription?: string;
   impactWarning?: string;
   isLoading?: boolean;
+  customAlert?: React.ReactNode;
 }
 
 export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
@@ -18,7 +19,8 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
   title = 'Confirmar Exclusão Definitiva',
   itemDescription,
   impactWarning = 'Esta ação é irreversível e removerá os dados selecionados do sistema.',
-  isLoading = false
+  isLoading = false,
+  customAlert
 }) => {
   const [hasAcknowledged, setHasAcknowledged] = useState(false);
   const [typedConfirmation, setTypedConfirmation] = useState('');
@@ -78,6 +80,8 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
             <span className="font-mono font-medium">{itemDescription}</span>
           </div>
         )}
+
+        {customAlert}
 
         {/* Alerta de Impacto */}
         <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 space-y-1.5 text-xs text-rose-800 dark:text-rose-300">

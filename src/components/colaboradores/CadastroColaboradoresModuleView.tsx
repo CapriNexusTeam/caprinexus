@@ -25,6 +25,9 @@ import {
   Award,
   ShieldCheck,
   ChevronRight,
+  ChevronLeft,
+  ChevronsLeft,
+  ChevronsRight,
   Filter,
   Check,
   Building2,
@@ -38,7 +41,7 @@ import { useData } from '../../context/DataContext';
 import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
 import { CadastroSenhaModal } from './CadastroSenhaModal';
-import { ConfirmDeleteModal, ContextualCreateButton } from '../common';
+import { ConfirmDeleteModal, ConfirmEditModal, ContextualCreateButton } from '../common';
 import { hasPermission } from '../../rbac';
 
 /**
@@ -254,6 +257,18 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
     });
   }, [collaborators, rankingStatusFilter]);
 
+  // Paginação Oficial do Ranking de Tempo de Empresa (12 registros por página)
+  const [rankingPage, setRankingPage] = useState(1);
+  const RANKING_PAGE_SIZE = 12;
+  const rankingTotalPages = Math.max(1, Math.ceil(tenureRanking.length / RANKING_PAGE_SIZE));
+  const paginatedTenureRanking = useMemo(() => {
+    const start = (rankingPage - 1) * RANKING_PAGE_SIZE;
+    return tenureRanking.slice(start, start + RANKING_PAGE_SIZE);
+  }, [tenureRanking, rankingPage, RANKING_PAGE_SIZE]);
+
+  // Destaque visual do colaborador recém-criado ou recém-editado
+  const [highlightedColabId, setHighlightedColabId] = useState<string | null>(null);
+
   // Estados de Filtro e Ordenação da Tabela
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'TODOS' | 'Ativo' | 'Inativo'>('TODOS');
@@ -332,6 +347,17 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
     overtimeCount: 0,
   });
 
+  // Modal de Confirmação de Edição (Resumo de Alterações + Confirmação textual EDITAR)
+  const [editConfirmState, setEditConfirmState] = useState<{
+    isOpen: boolean;
+    diffSummary: Array<{ campo: string; anterior: string; novo: string }>;
+    payload: Collaborator | null;
+  }>({
+    isOpen: false,
+    diffSummary: [],
+    payload: null
+  });
+
   // Form State
   const [formData, setFormData] = useState({
     name: '',
@@ -350,7 +376,7 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Abertura do Modal de Cadastro (Novo)
+  // Abertura do Modal de Cadastro (Novo) - com foco em primeiro plano
   const handleOpenAdd = () => {
     if (!canCreate) {
       notify.warning({ title: 'Acesso Restrito', message: 'Seu perfil possui permissão apenas de visualização.' });
@@ -374,58 +400,43 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
     setIsModalOpen(true);
   };
 
-  // Solicitar Autorização para Editar
-  const requestEditWithPassword = (colab: Collaborator) => {
+  // Abrir Edição a partir do painel de detalhes
+  const handleOpenEditFromDetails = (colab: Collaborator) => {
     if (!canEdit) {
       notify.warning({ title: 'Acesso Restrito', message: 'Seu perfil possui permissão apenas de visualização.' });
       return;
     }
-
-    setSenhaModalState({
-      isOpen: true,
-      acaoNome: `Editar Cadastro: ${colab.name}`,
-      descricao: `Informe a senha de autorização para liberar a edição dos dados cadastrais de "${colab.name}".`,
-      onSuccess: () => {
-        setEditingColab(colab);
-        setFormError(null);
-        setFormData({
-          name: colab.name || '',
-          role: colab.role || '',
-          department: colab.department || 'Operações / Armazém',
-          dataAdmissao: colab.dataAdmissao || '',
-          matricula: colab.matricula || '',
-          status: colab.status || 'Ativo',
-          dataDemissao: colab.dataDemissao || '',
-          motivoDemissao: colab.motivoDemissao || '',
-          observacoesDemissao: colab.observacoesDemissao || '',
-          rdvViajante: colab.rdvAccess?.viajante ?? true,
-          rdvFinanceiro: colab.rdvAccess?.financeiro ?? false,
-        });
-        setIsModalOpen(true);
-      }
+    setViewingColab(null);
+    setEditingColab(colab);
+    setFormError(null);
+    setFormData({
+      name: colab.name || '',
+      role: colab.role || '',
+      department: colab.department || 'Operações / Armazém',
+      dataAdmissao: colab.dataAdmissao || '',
+      matricula: colab.matricula || '',
+      status: colab.status || 'Ativo',
+      dataDemissao: colab.dataDemissao || '',
+      motivoDemissao: colab.motivoDemissao || '',
+      observacoesDemissao: colab.observacoesDemissao || '',
+      rdvViajante: colab.rdvAccess?.viajante ?? true,
+      rdvFinanceiro: colab.rdvAccess?.financeiro ?? false,
     });
+    setIsModalOpen(true);
   };
 
-  // Solicitar Autorização para Excluir
-  const requestDeleteWithPassword = (colab: Collaborator) => {
+  // Abrir Exclusão a partir do painel de detalhes (com dupla ciência e confirmação EXCLUIR)
+  const handleOpenDeleteFromDetails = (colab: Collaborator) => {
     if (!canDelete) {
       notify.warning({ title: 'Acesso Restrito', message: 'Seu perfil não possui permissão para excluir colaboradores.' });
       return;
     }
-
-    setSenhaModalState({
+    setViewingColab(null);
+    const linkedCount = (overtimeRecords || []).filter(r => r.colaborador === colab.name).length;
+    setDeleteConfirmState({
       isOpen: true,
-      acaoNome: `Excluir Colaborador: ${colab.name}`,
-      descricao: `Informe a senha de autorização para prosseguir com a exclusão de "${colab.name}".`,
-      onSuccess: () => {
-        // Verificar dependências em Horas Extras
-        const linkedCount = (overtimeRecords || []).filter(r => r.colaborador === colab.name).length;
-        setDeleteConfirmState({
-          isOpen: true,
-          colab,
-          overtimeCount: linkedCount
-        });
-      }
+      colab,
+      overtimeCount: linkedCount
     });
   };
 
@@ -444,6 +455,51 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
     } catch (err: any) {
       console.error(err);
       notify.error({ title: 'Erro ao excluir', message: err.message || 'Falha ao excluir colaborador.' });
+    }
+  };
+
+  // Executar Confirmação Final de Edição após digitação textual de EDITAR
+  const handleExecuteEditConfirm = async (motivo?: string) => {
+    if (!editConfirmState.payload || !editingColab) return;
+    setIsSubmitting(true);
+    try {
+      const updatedPayload = editConfirmState.payload;
+      await firestoreUpdateColab(editingColab.id, updatedPayload);
+
+      // Log de Auditoria
+      try {
+        const auditEntry = {
+          tipo: 'EDICAO_COLABORADOR',
+          usuario: user?.email || user?.username || 'Usuário',
+          dataHora: new Date().toISOString(),
+          colaboradorId: editingColab.id,
+          colaboradorNome: updatedPayload.name,
+          motivo: motivo || 'Edição confirmada com validação textual EDITAR',
+          alteracoes: editConfirmState.diffSummary
+        };
+        console.info('[AUDIT] Edição de Colaborador realizada:', auditEntry);
+        if (typeof StorageService !== 'undefined' && (StorageService as any).logAuditAction) {
+          (StorageService as any).logAuditAction(auditEntry);
+        }
+      } catch (_) {}
+
+      notify.success({
+        title: 'Cadastro Atualizado',
+        message: `Colaborador "${updatedPayload.name}" atualizado com sucesso!`
+      });
+
+      // Destacar registro alterado na tabela
+      setHighlightedColabId(editingColab.id);
+      setTimeout(() => setHighlightedColabId(null), 5000);
+
+      setEditConfirmState({ isOpen: false, diffSummary: [], payload: null });
+      setIsModalOpen(false);
+      setEditingColab(null);
+    } catch (err: any) {
+      console.error(err);
+      notify.error({ title: 'Erro ao salvar', message: err.message || 'Falha ao atualizar colaborador.' });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -513,15 +569,76 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
       } catch (_) {}
 
       if (editingColab) {
-        await firestoreUpdateColab(editingColab.id, {
-          ...editingColab,
-          ...payload,
+        // Computar diferenças entre o registro original e o novo
+        const diffs: Array<{ campo: string; anterior: string; novo: string }> = [];
+        if ((editingColab.name || '').trim() !== payload.name) {
+          diffs.push({ campo: 'Nome Completo', anterior: editingColab.name || '(vazio)', novo: payload.name });
+        }
+        if ((editingColab.role || '').trim() !== payload.role) {
+          diffs.push({ campo: 'Cargo / Função', anterior: editingColab.role || '(vazio)', novo: payload.role });
+        }
+        if ((editingColab.department || '').trim() !== payload.department) {
+          diffs.push({ campo: 'Setor / Departamento', anterior: editingColab.department || '(vazio)', novo: payload.department });
+        }
+        if ((editingColab.matricula || '').trim() !== (payload.matricula || '')) {
+          diffs.push({ campo: 'Matrícula', anterior: editingColab.matricula || '(vazio)', novo: payload.matricula || '(vazio)' });
+        }
+        if ((editingColab.dataAdmissao || '').trim() !== (payload.dataAdmissao || '')) {
+          diffs.push({ 
+            campo: 'Data de Admissão', 
+            anterior: editingColab.dataAdmissao ? editingColab.dataAdmissao.split('-').reverse().join('/') : '(não informada)', 
+            novo: payload.dataAdmissao ? payload.dataAdmissao.split('-').reverse().join('/') : '(não informada)' 
+          });
+        }
+        if ((editingColab.status || 'Ativo') !== payload.status) {
+          diffs.push({ campo: 'Situação / Status', anterior: editingColab.status || 'Ativo', novo: payload.status });
+        }
+        if ((editingColab.dataDemissao || '').trim() !== (payload.dataDemissao || '')) {
+          diffs.push({ 
+            campo: 'Data de Demissão', 
+            anterior: editingColab.dataDemissao ? editingColab.dataDemissao.split('-').reverse().join('/') : '(não informada)', 
+            novo: payload.dataDemissao ? payload.dataDemissao.split('-').reverse().join('/') : '(não informada)' 
+          });
+        }
+        if ((editingColab.motivoDemissao || '').trim() !== (payload.motivoDemissao || '')) {
+          diffs.push({ campo: 'Motivo da Demissão', anterior: editingColab.motivoDemissao || '(vazio)', novo: payload.motivoDemissao || '(vazio)' });
+        }
+        if ((editingColab.observacoesDemissao || '').trim() !== (payload.observacoesDemissao || '')) {
+          diffs.push({ campo: 'Observações da Demissão', anterior: editingColab.observacoesDemissao || '(vazio)', novo: payload.observacoesDemissao || '(vazio)' });
+        }
+        const prevViajante = editingColab.rdvAccess?.viajante ?? true;
+        const prevFinanceiro = editingColab.rdvAccess?.financeiro ?? false;
+        if (prevViajante !== formData.rdvViajante) {
+          diffs.push({ campo: 'Acesso RDV Viajante', anterior: prevViajante ? 'Sim' : 'Não', novo: formData.rdvViajante ? 'Sim' : 'Não' });
+        }
+        if (prevFinanceiro !== formData.rdvFinanceiro) {
+          diffs.push({ campo: 'Acesso RDV Financeiro', anterior: prevFinanceiro ? 'Sim' : 'Não', novo: formData.rdvFinanceiro ? 'Sim' : 'Não' });
+        }
+
+        if (diffs.length === 0) {
+          notify.info({ title: 'Sem Alterações', message: 'Nenhuma alteração foi realizada nos dados do colaborador.' });
+          setIsModalOpen(false);
+          setEditingColab(null);
+          return;
+        }
+
+        // Exigir confirmação textual EDITAR com resumo de alterações
+        setEditConfirmState({
+          isOpen: true,
+          diffSummary: diffs,
+          payload: {
+            ...editingColab,
+            ...payload,
+          }
         });
-        notify.success({ title: 'Cadastro Atualizado', message: `Colaborador "${formData.name.trim()}" atualizado com sucesso!` });
+        return;
       } else {
         const id = `colab-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
         await firestoreAddColab({ ...payload, id }, id);
         notify.success({ title: 'Colaborador Cadastrado', message: `Colaborador "${formData.name.trim()}" cadastrado com sucesso!` });
+        setIsModalOpen(false);
+        setHighlightedColabId(id);
+        setTimeout(() => setHighlightedColabId(null), 5000);
       }
 
       setIsModalOpen(false);
@@ -542,7 +659,7 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
   }, [formData.dataAdmissao, formData.dataDemissao, formData.status]);
 
   return (
-    <div className="relative min-h-screen">
+    <div className="relative min-h-screen w-full max-w-full overflow-x-hidden">
       {/* Background Exclusivo do Módulo (35% Opacidade) */}
       <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
         <img 
@@ -731,7 +848,7 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                 <div className="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700 text-xs font-bold">
                   <button
                     type="button"
-                    onClick={() => setRankingStatusFilter('Ativo')}
+                    onClick={() => { setRankingStatusFilter('Ativo'); setRankingPage(1); }}
                     className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 ${
                       rankingStatusFilter === 'Ativo'
                         ? 'bg-emerald-600 text-white shadow-xs'
@@ -743,7 +860,7 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setRankingStatusFilter('Inativo')}
+                    onClick={() => { setRankingStatusFilter('Inativo'); setRankingPage(1); }}
                     className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 ${
                       rankingStatusFilter === 'Inativo'
                         ? 'bg-rose-600 text-white shadow-xs'
@@ -755,7 +872,7 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setRankingStatusFilter('Todos')}
+                    onClick={() => { setRankingStatusFilter('Todos'); setRankingPage(1); }}
                     className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
                       rankingStatusFilter === 'Todos'
                         ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
@@ -767,9 +884,9 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Tabela do Ranking com Divisórias Completas */}
-              <div className="overflow-x-auto max-h-[500px] overflow-y-auto">
-                <table className="w-full text-left border-collapse border-b border-slate-200 dark:border-slate-800">
+              {/* Tabela do Ranking com Divisórias Completas e Rolagem Isolada */}
+              <div className="overflow-x-auto max-h-[500px] overflow-y-auto w-full max-w-full">
+                <table className="w-full text-left border-collapse border-b border-slate-200 dark:border-slate-800 min-w-[700px]">
                   <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-950 text-[11px] font-black uppercase text-slate-600 dark:text-slate-300 tracking-wider">
                     <tr className="border-b border-slate-200 dark:border-slate-800 divide-x divide-slate-200 dark:divide-slate-800">
                       <th className="py-3 px-3 text-center w-14">#</th>
@@ -782,85 +899,134 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
-                    {tenureRanking.length === 0 ? (
+                    {paginatedTenureRanking.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="py-10 text-center text-slate-400">
                           Nenhum colaborador encontrado para este filtro de ranking.
                         </td>
                       </tr>
                     ) : (
-                      tenureRanking.map((colab, idx) => (
-                        <tr 
-                          key={colab.id}
-                          className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors divide-x divide-slate-200 dark:divide-slate-800"
-                        >
-                          {/* Posição */}
-                          <td className="py-2.5 px-3 text-center font-black">
-                            {idx === 0 && <span className="inline-block px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 text-[10px]">🥇 1º</span>}
-                            {idx === 1 && <span className="inline-block px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px]">🥈 2º</span>}
-                            {idx === 2 && <span className="inline-block px-1.5 py-0.5 rounded bg-amber-700/10 text-amber-800 dark:text-amber-400 text-[10px]">🥉 3º</span>}
-                            {idx > 2 && <span className="text-slate-400 font-mono">{idx + 1}º</span>}
-                          </td>
+                      paginatedTenureRanking.map((colab, idx) => {
+                        const globalIdx = (rankingPage - 1) * RANKING_PAGE_SIZE + idx;
+                        return (
+                          <tr 
+                            key={colab.id}
+                            className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors divide-x divide-slate-200 dark:divide-slate-800"
+                          >
+                            {/* Posição */}
+                            <td className="py-2.5 px-3 text-center font-black">
+                              {globalIdx === 0 && <span className="inline-block px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 text-[10px]">🥇 1º</span>}
+                              {globalIdx === 1 && <span className="inline-block px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px]">🥈 2º</span>}
+                              {globalIdx === 2 && <span className="inline-block px-1.5 py-0.5 rounded bg-amber-700/10 text-amber-800 dark:text-amber-400 text-[10px]">🥉 3º</span>}
+                              {globalIdx > 2 && <span className="text-slate-400 font-mono">{globalIdx + 1}º</span>}
+                            </td>
 
-                          {/* Nome */}
-                          <td className="py-2.5 px-4 font-bold text-slate-900 dark:text-white">
-                            <div className="flex items-center gap-2">
-                              <span>{colab.name}</span>
-                              {colab.matricula && (
-                                <span className="text-[10px] text-slate-400 font-mono">
-                                  ({colab.matricula})
+                            {/* Nome */}
+                            <td className="py-2.5 px-4 font-bold text-slate-900 dark:text-white">
+                              <div className="flex items-center gap-2">
+                                <span>{colab.name}</span>
+                                {colab.matricula && (
+                                  <span className="text-[10px] text-slate-400 font-mono">
+                                    ({colab.matricula})
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+
+                            {/* Setor */}
+                            <td className="py-2.5 px-4 text-slate-600 dark:text-slate-400">
+                              {colab.department || 'Sem Setor'}
+                            </td>
+
+                            {/* Data Admissão */}
+                            <td className="py-2.5 px-4 text-center font-mono text-slate-700 dark:text-slate-300">
+                              {colab.dataAdmissao ? colab.dataAdmissao.split('-').reverse().join('/') : '—'}
+                            </td>
+
+                            {/* Tempo de Empresa */}
+                            <td className="py-2.5 px-4 text-center font-bold text-indigo-600 dark:text-indigo-400">
+                              {colab.tenureFormatted}
+                              {!colab.isAtivo && (
+                                <span className="block text-[10px] text-slate-400 font-normal">
+                                  (congelado na demissão)
                                 </span>
                               )}
-                            </div>
-                          </td>
+                            </td>
 
-                          {/* Setor */}
-                          <td className="py-2.5 px-4 text-slate-600 dark:text-slate-400">
-                            {colab.department || 'Sem Setor'}
-                          </td>
-
-                          {/* Data Admissão */}
-                          <td className="py-2.5 px-4 text-center font-mono text-slate-700 dark:text-slate-300">
-                            {colab.dataAdmissao ? colab.dataAdmissao.split('-').reverse().join('/') : '—'}
-                          </td>
-
-                          {/* Tempo de Empresa */}
-                          <td className="py-2.5 px-4 text-center font-bold text-indigo-600 dark:text-indigo-400">
-                            {colab.tenureFormatted}
-                            {!colab.isAtivo && (
-                              <span className="block text-[10px] text-slate-400 font-normal">
-                                (congelado na demissão)
+                            {/* Situação */}
+                            <td className="py-2.5 px-4 text-center">
+                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                colab.isAtivo
+                                  ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                              }`}>
+                                {colab.isAtivo ? 'Ativo' : 'Inativo'}
                               </span>
-                            )}
-                          </td>
+                            </td>
 
-                          {/* Situação */}
-                          <td className="py-2.5 px-4 text-center">
-                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              colab.isAtivo
-                                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
-                                : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
-                            }`}>
-                              {colab.isAtivo ? 'Ativo' : 'Inativo'}
-                            </span>
-                          </td>
-
-                          {/* Ação Ver Cadastro */}
-                          <td className="py-2.5 px-4 text-center">
-                            <button
-                              type="button"
-                              onClick={() => setViewingColab(colab)}
-                              className="p-1 rounded-lg text-indigo-600 hover:bg-indigo-50 dark:hover:bg-slate-800 transition cursor-pointer"
-                              title="Visualizar Detalhes do Colaborador"
-                            >
-                              <Eye size={15} />
-                            </button>
-                          </td>
-                        </tr>
-                      ))
+                            {/* Ação Ver Cadastro */}
+                            <td className="py-2.5 px-4 text-center">
+                              <button
+                                type="button"
+                                onClick={() => setViewingColab(colab)}
+                                className="p-1 rounded-lg text-indigo-600 hover:bg-indigo-50 dark:hover:bg-slate-800 transition cursor-pointer"
+                                title="Visualizar Detalhes do Colaborador"
+                              >
+                                <Eye size={15} />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
+              </div>
+
+              {/* Rodapé Oficial de Paginação do Ranking (12 por página) */}
+              <div className="px-4 py-3 bg-slate-50 dark:bg-slate-950/40 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-3">
+                <span>
+                  Mostrando {tenureRanking.length === 0 ? 0 : (rankingPage - 1) * RANKING_PAGE_SIZE + 1}–{Math.min(rankingPage * RANKING_PAGE_SIZE, tenureRanking.length)} de {tenureRanking.length} registros
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setRankingPage(1)}
+                    disabled={rankingPage === 1}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition text-xs font-semibold cursor-pointer"
+                  >
+                    Primeira
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRankingPage(prev => Math.max(1, prev - 1))}
+                    disabled={rankingPage === 1}
+                    className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
+                    title="Página Anterior"
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+                  <span className="px-2.5 py-1 text-xs font-bold text-slate-800 dark:text-slate-200">
+                    Página {rankingPage} de {rankingTotalPages}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setRankingPage(prev => Math.min(rankingTotalPages, prev + 1))}
+                    disabled={rankingPage === rankingTotalPages}
+                    className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
+                    title="Próxima Página"
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRankingPage(rankingTotalPages)}
+                    disabled={rankingPage === rankingTotalPages}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition text-xs font-semibold cursor-pointer"
+                  >
+                    Última
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -938,27 +1104,23 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Botão Oficial: Cadastro de Colaborador */}
-              <button
-                type="button"
+              {/* Botão Contextual de Criação Oficial (+) */}
+              <ContextualCreateButton
+                label="Novo Colaborador"
                 onClick={handleOpenAdd}
-                className="w-full md:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md shadow-indigo-600/20 transition-all cursor-pointer hover:scale-[1.02] active:scale-95 shrink-0"
-                title="Cadastrar novo colaborador na base central"
-              >
-                <UserPlus size={18} />
-                <span>Cadastro de Colaborador</span>
-              </button>
+                themeColor="indigo"
+              />
             </div>
 
             {/* Tabela Padronizada com Grade Completa e Largura Estável */}
             <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden capri-table-container">
-              <div className="overflow-x-auto max-h-[560px] overflow-y-auto capri-table-scroll">
+              <div className="overflow-x-auto max-h-[560px] overflow-y-auto capri-table-scroll w-full max-w-full">
                 <table className="w-full text-center border-collapse table-fixed min-w-[980px]">
                   <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider shadow-xs">
                     <tr className="border-b border-slate-200 dark:border-slate-800 divide-x divide-slate-200 dark:divide-slate-800">
                       {/* Coluna Colaborador */}
                       <th 
-                        className="py-3 px-4 w-[25%] cursor-pointer hover:bg-slate-200/70 dark:hover:bg-slate-800 transition select-none text-center"
+                        className="py-3 px-4 w-[24%] cursor-pointer hover:bg-slate-200/70 dark:hover:bg-slate-800 transition select-none text-center"
                         onClick={toggleSortDirection}
                         title="Alternar ordem alfabética"
                       >
@@ -970,13 +1132,13 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                           </div>
                         </div>
                       </th>
-                      <th className="py-3 px-4 text-center w-[16%]">Cargo / Função</th>
-                      <th className="py-3 px-4 text-center w-[16%]">Setor / Dep.</th>
+                      <th className="py-3 px-4 text-center w-[15%]">Cargo / Função</th>
+                      <th className="py-3 px-4 text-center w-[15%]">Setor / Dep.</th>
                       <th className="py-3 px-3 text-center w-[11%]">Admissão</th>
                       <th className="py-3 px-3 text-center w-[11%]">Demissão</th>
                       <th className="py-3 px-3 text-center w-[13%]">Tempo Empresa</th>
-                      <th className="py-3 px-3 text-center w-[10%]">Situação</th>
-                      <th className="py-3 px-3 text-center w-[8%]">Ações</th>
+                      <th className="py-3 px-3 text-center w-[9%]">Situação</th>
+                      <th className="py-3 px-3 text-center w-[13%]">Ação</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
@@ -988,13 +1150,14 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                             Nenhum colaborador encontrado com os filtros atuais.
                           </p>
                           <p className="text-xs text-slate-400 mt-1">
-                            {searchTerm ? 'Tente ajustar os termos de busca.' : 'Clique em "Cadastro de Colaborador" para registrar.'}
+                            {searchTerm ? 'Tente ajustar os termos de busca.' : 'Utilize o botão de cadastro acima para registrar.'}
                           </p>
                         </td>
                       </tr>
                     ) : (
                       paginatedCollaborators.map((c) => {
                         const isAtivo = (c.status || 'Ativo') === 'Ativo';
+                        const isHighlighted = highlightedColabId === c.id;
                         const tenure = calculateTenureDetails(
                           c.dataAdmissao,
                           !isAtivo ? c.dataDemissao : undefined
@@ -1003,7 +1166,11 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                         return (
                           <tr
                             key={c.id}
-                            className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors divide-x divide-slate-200 dark:divide-slate-800"
+                            className={`transition-colors divide-x divide-slate-200 dark:divide-slate-800 ${
+                              isHighlighted 
+                                ? 'bg-amber-100/80 dark:bg-amber-950/60 ring-2 ring-indigo-500 ring-inset' 
+                                : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
+                            }`}
                           >
                             {/* Colaborador */}
                             <td className="py-2.5 px-4 font-bold text-slate-900 dark:text-white text-center">
@@ -1085,26 +1252,17 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                               </span>
                             </td>
 
-                            {/* Ações com Proteção por Senha */}
+                            {/* Ação Principal Única: Ver detalhes */}
                             <td className="py-2.5 px-3 text-center">
-                              <div className="flex items-center justify-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => requestEditWithPassword(c)}
-                                  className="p-1 rounded-lg text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-                                  title="Editar (Exige Senha)"
-                                >
-                                  <Edit3 size={15} />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => requestDeleteWithPassword(c)}
-                                  className="p-1 rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition cursor-pointer"
-                                  title="Excluir (Exige Senha)"
-                                >
-                                  <Trash2 size={15} />
-                                </button>
-                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setViewingColab(c)}
+                                className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 transition cursor-pointer"
+                                title="Ver detalhes do colaborador"
+                              >
+                                <Eye size={15} />
+                                <span>Ver detalhes</span>
+                              </button>
                             </td>
                           </tr>
                         );
@@ -1162,11 +1320,11 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
         )}
 
         {/* ========================================================================= */}
-        {/* MODAL 1: FORMULÁRIO DE CADASTRO / EDIÇÃO */}
+        {/* MODAL 1: FORMULÁRIO DE CADASTRO / EDIÇÃO (TELA CHEIA NO MOBILE) */}
         {/* ========================================================================= */}
         {isModalOpen && (
-          <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs animate-fade-in">
-            <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col my-auto max-h-[90vh] text-slate-900 dark:text-white animate-scale-up">
+          <div className="fixed inset-0 z-[150] flex items-center justify-center p-0 sm:p-4 bg-slate-950/75 backdrop-blur-xs animate-fade-in">
+            <div className="w-full h-full sm:h-auto sm:max-h-[90vh] sm:max-w-lg sm:rounded-2xl rounded-none bg-white dark:bg-slate-900 border-0 sm:border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col text-slate-900 dark:text-white animate-scale-up">
               {/* Modal Header */}
               <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80 shrink-0">
                 <div className="flex items-center gap-3">
@@ -1208,6 +1366,7 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                   <input
                     type="text"
                     required
+                    autoFocus
                     placeholder="Ex: Carlos Eduardo de Oliveira"
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -1507,111 +1666,124 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
         )}
 
         {/* ========================================================================= */}
-        {/* MODAL 2: DETALHES DO COLABORADOR (VISUALIZAÇÃO RESUMIDA) */}
+        {/* MODAL 2: DETALHES DO COLABORADOR (AÇÕES PERMITIDAS DENTRO DO MODAL) */}
         {/* ========================================================================= */}
         {viewingColab && (
-          <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs animate-fade-in">
-            <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden p-6 text-slate-900 dark:text-white animate-scale-up space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-                <div className="flex items-center gap-3">
-                  <div className={`w-10 h-10 rounded-full flex items-center justify-center font-black text-sm ${
-                    (viewingColab.status || 'Ativo') === 'Ativo'
-                      ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400'
-                      : 'bg-rose-100 dark:bg-rose-950 text-rose-600 dark:text-rose-400'
-                  }`}>
-                    {viewingColab.name.charAt(0).toUpperCase()}
-                  </div>
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white leading-tight">
-                      {viewingColab.name}
-                    </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {viewingColab.role}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setViewingColab(null)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              <div className="space-y-2.5 text-xs">
-                <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
-                  <span className="text-slate-500 dark:text-slate-400">Setor / Departamento:</span>
-                  <span className="font-bold">{viewingColab.department || 'Sem Setor'}</span>
-                </div>
-                {viewingColab.matricula && (
-                  <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
-                    <span className="text-slate-500 dark:text-slate-400">Matrícula:</span>
-                    <span className="font-mono font-bold">{viewingColab.matricula}</span>
-                  </div>
-                )}
-                <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
-                  <span className="text-slate-500 dark:text-slate-400">Data de Admissão:</span>
-                  <span className="font-mono font-bold">
-                    {viewingColab.dataAdmissao ? viewingColab.dataAdmissao.split('-').reverse().join('/') : 'Não informada'}
-                  </span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
-                  <span className="text-slate-500 dark:text-slate-400">Situação:</span>
-                  <span className={`font-bold ${
-                    (viewingColab.status || 'Ativo') === 'Ativo'
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-rose-600 dark:text-rose-400'
-                  }`}>
-                    {(viewingColab.status || 'Ativo') === 'Ativo' ? 'Ativo' : 'Inativo (Desligado)'}
-                  </span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
-                  <span className="text-slate-500 dark:text-slate-400">Tempo de Permanência:</span>
-                  <span className="font-bold text-indigo-600 dark:text-indigo-400">
-                    {calculateTenureDetails(
-                      viewingColab.dataAdmissao,
-                      viewingColab.status === 'Inativo' ? viewingColab.dataDemissao : undefined
-                    ).formatted}
-                  </span>
-                </div>
-
-                {viewingColab.status === 'Inativo' && (
-                  <div className="mt-3 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 space-y-1.5">
-                    <div className="flex justify-between">
-                      <span className="text-rose-700 dark:text-rose-300 font-semibold">Data da Demissão:</span>
-                      <span className="font-mono font-bold text-rose-800 dark:text-rose-200">
-                        {viewingColab.dataDemissao ? viewingColab.dataDemissao.split('-').reverse().join('/') : '—'}
-                      </span>
+          <div className="fixed inset-0 z-[150] flex items-center justify-center p-0 sm:p-4 bg-slate-950/75 backdrop-blur-xs animate-fade-in">
+            <div className="w-full h-full sm:h-auto sm:max-h-[90vh] sm:max-w-md sm:rounded-2xl rounded-none bg-white dark:bg-slate-900 border-0 sm:border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden p-5 sm:p-6 text-slate-900 dark:text-white animate-scale-up flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-10 h-10 rounded-full flex items-center justify-center font-black text-sm ${
+                      (viewingColab.status || 'Ativo') === 'Ativo'
+                        ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400'
+                        : 'bg-rose-100 dark:bg-rose-950 text-rose-600 dark:text-rose-400'
+                    }`}>
+                      {viewingColab.name.charAt(0).toUpperCase()}
                     </div>
-                    {viewingColab.motivoDemissao && (
-                      <div className="flex justify-between">
-                        <span className="text-rose-700 dark:text-rose-300 font-semibold">Motivo:</span>
-                        <span className="font-bold text-rose-800 dark:text-rose-200">{viewingColab.motivoDemissao}</span>
-                      </div>
-                    )}
-                    {viewingColab.observacoesDemissao && (
-                      <div className="pt-1 text-[11px] text-slate-600 dark:text-slate-300 border-t border-rose-200/60 dark:border-rose-900/40">
-                        {viewingColab.observacoesDemissao}
-                      </div>
-                    )}
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900 dark:text-white leading-tight">
+                        {viewingColab.name}
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {viewingColab.role}
+                      </p>
+                    </div>
                   </div>
-                )}
+                  <button
+                    type="button"
+                    onClick={() => setViewingColab(null)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <div className="space-y-2.5 text-xs mt-4">
+                  <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
+                    <span className="text-slate-500 dark:text-slate-400">Setor / Departamento:</span>
+                    <span className="font-bold">{viewingColab.department || 'Sem Setor'}</span>
+                  </div>
+                  {viewingColab.matricula && (
+                    <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
+                      <span className="text-slate-500 dark:text-slate-400">Matrícula:</span>
+                      <span className="font-mono font-bold">{viewingColab.matricula}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
+                    <span className="text-slate-500 dark:text-slate-400">Data de Admissão:</span>
+                    <span className="font-mono font-bold">
+                      {viewingColab.dataAdmissao ? viewingColab.dataAdmissao.split('-').reverse().join('/') : 'Não informada'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
+                    <span className="text-slate-500 dark:text-slate-400">Situação:</span>
+                    <span className={`font-bold ${
+                      (viewingColab.status || 'Ativo') === 'Ativo'
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
+                    }`}>
+                      {(viewingColab.status || 'Ativo') === 'Ativo' ? 'Ativo' : 'Inativo (Desligado)'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
+                    <span className="text-slate-500 dark:text-slate-400">Tempo de Permanência:</span>
+                    <span className="font-bold text-indigo-600 dark:text-indigo-400">
+                      {calculateTenureDetails(
+                        viewingColab.dataAdmissao,
+                        viewingColab.status === 'Inativo' ? viewingColab.dataDemissao : undefined
+                      ).formatted}
+                    </span>
+                  </div>
+
+                  {viewingColab.status === 'Inativo' && (
+                    <div className="mt-3 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 space-y-1.5">
+                      <div className="flex justify-between">
+                        <span className="text-rose-700 dark:text-rose-300 font-semibold">Data da Demissão:</span>
+                        <span className="font-mono font-bold text-rose-800 dark:text-rose-200">
+                          {viewingColab.dataDemissao ? viewingColab.dataDemissao.split('-').reverse().join('/') : '—'}
+                        </span>
+                      </div>
+                      {viewingColab.motivoDemissao && (
+                        <div className="flex justify-between">
+                          <span className="text-rose-700 dark:text-rose-300 font-semibold">Motivo:</span>
+                          <span className="font-bold text-rose-800 dark:text-rose-200">{viewingColab.motivoDemissao}</span>
+                        </div>
+                      )}
+                      {viewingColab.observacoesDemissao && (
+                        <div className="pt-1 text-[11px] text-slate-600 dark:text-slate-300 border-t border-rose-200/60 dark:border-rose-900/40">
+                          {viewingColab.observacoesDemissao}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = viewingColab;
-                    setViewingColab(null);
-                    requestEditWithPassword(target);
-                  }}
-                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5"
-                >
-                  <Edit3 size={14} />
-                  <span>Editar Cadastro</span>
-                </button>
+              {/* Ações Permitidas dentro do Painel de Detalhes */}
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-4 mt-4 border-t border-slate-200 dark:border-slate-800">
+                {canDelete && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenDeleteFromDetails(viewingColab)}
+                    className="px-3 py-2 rounded-xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-bold transition cursor-pointer flex items-center gap-1.5 border border-rose-200 dark:border-rose-900/50"
+                    title="Excluir Colaborador"
+                  >
+                    <Trash2 size={14} />
+                    <span>Excluir</span>
+                  </button>
+                )}
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEditFromDetails(viewingColab)}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5 shadow-xs"
+                    title="Editar Cadastro do Colaborador"
+                  >
+                    <Edit3 size={14} />
+                    <span>Editar Cadastro</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setViewingColab(null)}
@@ -1628,8 +1800,8 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
         {/* MODAL 3: DETALHES DO SETOR (LISTA DE COLABORADORES DO SETOR) */}
         {/* ========================================================================= */}
         {viewingSector && (
-          <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs animate-fade-in">
-            <div className="w-full max-w-xl rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col my-auto max-h-[85vh] text-slate-900 dark:text-white animate-scale-up">
+          <div className="fixed inset-0 z-[150] flex items-center justify-center p-0 sm:p-4 bg-slate-950/75 backdrop-blur-xs animate-fade-in">
+            <div className="w-full h-full sm:h-auto sm:max-h-[85vh] sm:max-w-xl sm:rounded-2xl rounded-none bg-white dark:bg-slate-900 border-0 sm:border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col text-slate-900 dark:text-white animate-scale-up">
               <div className="flex items-center justify-between p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80">
                 <div className="flex items-center gap-3">
                   <div className="p-2.5 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
@@ -1741,7 +1913,22 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
         )}
 
         {/* ========================================================================= */}
-        {/* MODAL 5: MODAL DE SENHA DE AUTORIZAÇÃO */}
+        {/* MODAL 5: CONFIRMAÇÃO DE EDIÇÃO (RESUMO DE ALTERAÇÕES E DIGITAÇÃO EDITAR) */}
+        {/* ========================================================================= */}
+        {editConfirmState.isOpen && editConfirmState.payload && (
+          <ConfirmEditModal
+            isOpen={editConfirmState.isOpen && !!editConfirmState.payload}
+            onClose={() => setEditConfirmState({ isOpen: false, diffSummary: [], payload: null })}
+            onConfirm={handleExecuteEditConfirm}
+            title="Confirmar Edição do Colaborador"
+            itemDescription={`Colaborador: ${editConfirmState.payload.name} (${editConfirmState.payload.role || 'Sem cargo'})`}
+            changesSummary={editConfirmState.diffSummary}
+            isLoading={isSubmitting}
+          />
+        )}
+
+        {/* ========================================================================= */}
+        {/* MODAL 6: MODAL DE SENHA DE AUTORIZAÇÃO (QUANDO EXIGIDO) */}
         {/* ========================================================================= */}
         <CadastroSenhaModal
           isOpen={senhaModalState.isOpen}
@@ -1749,21 +1936,6 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
           onSuccess={senhaModalState.onSuccess}
           acaoNome={senhaModalState.acaoNome}
           descricao={senhaModalState.descricao}
-        />
-
-        {/* FAB Contextual de Criação */}
-        <ContextualCreateButton
-          label="Novo Colaborador"
-          onClick={handleOpenAdd}
-          options={[
-            {
-              id: 'novo-colaborador',
-              label: 'Novo Colaborador',
-              icon: <UserPlus size={16} />,
-              onClick: handleOpenAdd
-            }
-          ]}
-          themeColor="indigo"
         />
       </ModuleContainer>
     </div>

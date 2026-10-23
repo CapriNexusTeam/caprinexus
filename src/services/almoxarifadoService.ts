@@ -864,8 +864,10 @@ class AlmoxarifadoService {
         // Estorno de Entrada: subtrai o que havia sido adicionado
         novoSaldo = Math.max(0, novoSaldo - qtd);
       } else if (mov.tipo === 'SAIDA') {
-        // Estorno de Saída: devolve a quantidade para o estoque disponível
-        novoSaldo = novoSaldo + qtd;
+        // Estorno de Saída: devolve apenas o saldo remanescente que ainda não foi estornado parcialmente
+        const jaEstornado = Math.abs(Number(mov.quantidadeEstornada || 0));
+        const saldoRemanescente = Math.max(0, qtd - jaEstornado);
+        novoSaldo = novoSaldo + saldoRemanescente;
       } else if (mov.tipo === 'AJUSTE') {
         // Estorno de Ajuste: se houver saldo anterior registrado, restaura-o
         if (mov.saldoAnterior !== undefined && mov.saldoAnterior !== null) {
@@ -894,6 +896,152 @@ class AlmoxarifadoService {
     this.movimentacoes = this.movimentacoes.filter(m => m.id !== id);
     this.saveToCache();
     this.notify();
+  }
+
+  /**
+   * Realiza o estorno/devolução parcial de uma saída existente no Almoxarifado,
+   * preservando a movimentação original, vinculando a devolução e ajustando custos na O.S. e Patrimônio.
+   */
+  public async estornarParcialmenteSaida(params: {
+    movimentacaoId: string;
+    quantidade: number;
+    motivo: string;
+    usuario: string;
+  }): Promise<{ movimentacaoDevolucao: AlmoxarifadoMovimentacao; movimentacaoOriginalAtualizada: AlmoxarifadoMovimentacao }> {
+    const movOriginal = this.movimentacoes.find(m => m.id === params.movimentacaoId);
+    if (!movOriginal) {
+      throw new Error(`Movimentação de saída com ID ${params.movimentacaoId} não foi localizada.`);
+    }
+
+    if (movOriginal.tipo !== 'SAIDA') {
+      throw new Error('Apenas movimentações do tipo SAÍDA podem receber estorno ou devolução.');
+    }
+
+    const qtdOriginal = Math.abs(Number(movOriginal.quantidade || 0));
+    const jaEstornado = Math.abs(Number(movOriginal.quantidadeEstornada || 0));
+    const saldoEstornavel = Math.max(0, qtdOriginal - jaEstornado);
+
+    const qtdDevolver = Number(params.quantidade);
+    if (isNaN(qtdDevolver) || qtdDevolver <= 0) {
+      throw new Error('A quantidade para devolução deve ser maior que zero.');
+    }
+
+    if (qtdDevolver > saldoEstornavel) {
+      throw new Error(`Quantidade solicitada (${qtdDevolver}) é superior ao saldo ainda estornável (${saldoEstornavel}).`);
+    }
+
+    const motivoInformado = (params.motivo || '').trim();
+    if (!motivoInformado) {
+      throw new Error('O motivo da devolução / estorno parcial é obrigatório.');
+    }
+
+    // 1. Atualizar o saldo físico do item no Almoxarifado
+    const item = this.getItem(movOriginal.itemId || movOriginal.codigo || '');
+    if (!item) {
+      throw new Error(`Peça vinculada [${movOriginal.codigoItem || movOriginal.codigo || ''}] não foi encontrada no catálogo.`);
+    }
+
+    const saldoAnteriorItem = item.estoqueAtual || 0;
+    const novoSaldoItem = saldoAnteriorItem + qtdDevolver;
+    const novoStatusItem = calcularStatusEstoque(novoSaldoItem, item.estoqueMinimo);
+    const nowIso = new Date().toISOString();
+    const dataFormatada = nowIso.split('T')[0];
+
+    await db.collection(COLS.ITENS).doc(item.id).update(sanitizeFirestoreDoc({
+      estoqueAtual: novoSaldoItem,
+      status: novoStatusItem,
+      atualizadoEm: nowIso,
+      atualizadoPor: params.usuario || 'Estorno Parcial',
+    }));
+
+    item.estoqueAtual = novoSaldoItem;
+    item.quantidade = novoSaldoItem;
+    item.status = novoStatusItem;
+
+    // 2. Criar a nova movimentação oficial de Devolução (ENTRADA vinculada)
+    const movDevolucaoId = `mov_estorno_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    const custoUnitario = Number(movOriginal.custoUnitario || item.custoMedio || 0);
+    const valorTotalDevolvido = qtdDevolver * custoUnitario;
+
+    const novaDevolucao: AlmoxarifadoMovimentacao = {
+      id: movDevolucaoId,
+      area: movOriginal.area || item.area || 'armazem',
+      itemId: item.id,
+      codigo: item.codigo,
+      descricao: item.descricao,
+      tipo: 'ENTRADA',
+      subtipo: 'DEVOLUCAO_PARCIAL',
+      movimentoOrigemId: movOriginal.id,
+      quantidade: qtdDevolver,
+      saldoAnterior: saldoAnteriorItem,
+      saldoResultante: novoSaldoItem,
+      custoUnitario: custoUnitario,
+      valorTotal: valorTotalDevolvido,
+      dataHora: nowIso,
+      data: dataFormatada,
+      usuario: params.usuario,
+      origem: movOriginal.destino || 'Devolução Operacional',
+      destino: 'Estoque Físico',
+      solicitante: movOriginal.solicitante || '',
+      fornecedor: '',
+      motivo: `Devolução parcial da saída (Ref: ${movOriginal.id}): ${motivoInformado}`,
+      numeroOs: movOriginal.numeroOs,
+      equipamento: movOriginal.equipamento,
+      ativoTag: movOriginal.ativoTag,
+      ativoId: movOriginal.ativoId,
+      lote: movOriginal.lote || '',
+      validade: movOriginal.validade || '',
+      observacao: `Estorno de ${qtdDevolver} un da saída original de ${qtdOriginal} un realizada em ${movOriginal.dataHora || movOriginal.data}. Motivo: ${motivoInformado}`
+    };
+
+    await db.collection(COLS.MOVIMENTACOES).doc(movDevolucaoId).set(sanitizeFirestoreDoc(novaDevolucao));
+
+    // 3. Atualizar a movimentação de saída original com os dados do estorno
+    const novaQtdEstornada = jaEstornado + qtdDevolver;
+    const novoSaldoEstornavel = Math.max(0, qtdOriginal - novaQtdEstornada);
+    const novosEstornosIds = [...(movOriginal.estornosIds || []), movDevolucaoId];
+
+    await db.collection(COLS.MOVIMENTACOES).doc(movOriginal.id).update(sanitizeFirestoreDoc({
+      quantidadeEstornada: novaQtdEstornada,
+      saldoEstornavel: novoSaldoEstornavel,
+      estornosIds: novosEstornosIds,
+      atualizadoEm: nowIso,
+      atualizadoPor: params.usuario,
+    }));
+
+    movOriginal.quantidadeEstornada = novaQtdEstornada;
+    movOriginal.saldoEstornavel = novoSaldoEstornavel;
+    movOriginal.estornosIds = novosEstornosIds;
+
+    // Adiciona a nova devolução no cache local
+    if (!this.movimentacoes.some(m => m.id === movDevolucaoId)) {
+      this.movimentacoes.unshift(novaDevolucao);
+    }
+
+    this.saveToCache();
+    this.notify();
+
+    // 4. Integração com O.S e Patrimônio (se houver número de O.S vinculado)
+    if (movOriginal.numeroOs) {
+      try {
+        const { manutencaoService } = await import('./manutencaoService');
+        await manutencaoService.ajustarCustoPecaPorEstorno({
+          numeroOs: movOriginal.numeroOs,
+          itemIdOrCodigo: movOriginal.itemId || movOriginal.codigo || item.id,
+          quantidadeDevolvida: qtdDevolver,
+          valorDevolvido: valorTotalDevolvido,
+          usuario: params.usuario,
+          motivo: motivoInformado,
+        });
+      } catch (osErr) {
+        console.warn(`[AlmoxarifadoService] Falha ao sincronizar estorno parcial com a O.S #${movOriginal.numeroOs}:`, osErr);
+      }
+    }
+
+    return {
+      movimentacaoDevolucao: novaDevolucao,
+      movimentacaoOriginalAtualizada: movOriginal
+    };
   }
 
   public async deleteMultipleMovimentacoes(ids: string[], reverterSaldo: boolean = true): Promise<number> {
