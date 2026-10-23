@@ -261,3 +261,56 @@ export function exportAssetsToPdf(
   const fileClean = title.toLowerCase().replace(/[^a-z0-9]/gi, '_');
   doc.save(`${fileClean}_${dateFormatted.replace(/\//g, '-')}.pdf`);
 }
+
+export interface AssetVinculosInfo {
+  hasVinculos: boolean;
+  osCount: number;
+  planosCount: number;
+  osList: any[];
+  planosList: any[];
+  detalhes: string[];
+}
+
+/**
+ * Verifica integridade referencial e vínculos impeditivos de um ativo patrimonial
+ * (Ordens de Serviço e Planos de Manutenção Preventiva).
+ */
+export function getAssetVinculos(
+  asset: AssetRecord | { id: string; tag?: string },
+  allOs: any[],
+  allPlanos: any[]
+): AssetVinculosInfo {
+  const targetId = asset.id;
+  const targetTag = (asset.tag || '').toLowerCase().trim();
+
+  const osVinculadas = (allOs || []).filter(os => {
+    const matchId = os.ativoId && (os.ativoId === targetId || os.ativoId === asset.id);
+    const matchTag = targetTag && os.ativoTag && os.ativoTag.toLowerCase().trim() === targetTag;
+    const matchEquipTag = targetTag && os.equipamentoTag && os.equipamentoTag.toLowerCase().trim() === targetTag;
+    return matchId || matchTag || matchEquipTag;
+  });
+
+  const planosVinculados = (allPlanos || []).filter(plan => {
+    const matchId = plan.ativoId && (plan.ativoId === targetId || plan.ativoId === asset.id);
+    const matchTag = targetTag && plan.ativoTag && plan.ativoTag.toLowerCase().trim() === targetTag;
+    return matchId || matchTag;
+  });
+
+  const detalhes: string[] = [];
+  if (osVinculadas.length > 0) {
+    detalhes.push(`${osVinculadas.length} Ordem(ns) de Serviço vinculada(s)`);
+  }
+  if (planosVinculados.length > 0) {
+    detalhes.push(`${planosVinculados.length} Plano(s) de Manutenção Preventiva vinculado(s)`);
+  }
+
+  return {
+    hasVinculos: osVinculadas.length > 0 || planosVinculados.length > 0,
+    osCount: osVinculadas.length,
+    planosCount: planosVinculados.length,
+    osList: osVinculadas,
+    planosList: planosVinculados,
+    detalhes
+  };
+}
+

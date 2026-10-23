@@ -10,13 +10,16 @@ import {
   FileText,
   Tag,
   Boxes,
-  Layers
+  Layers,
+  ShieldAlert
 } from 'lucide-react';
 import { AssetRecord } from '../types';
-import { getMacroAreaLabel } from '../utils';
+import { getMacroAreaLabel, getAssetVinculos } from '../utils';
 
 interface InventarioDesativadosTabProps {
   assets: AssetRecord[];
+  allOs?: any[];
+  allPlanos?: any[];
   onReactivateAsset: (id: string) => void;
   onBatchReactivateAssets?: (ids: string[]) => void;
   onOpenNewDeactivatedModal: () => void;
@@ -26,6 +29,8 @@ interface InventarioDesativadosTabProps {
 
 export const InventarioDesativadosTab: React.FC<InventarioDesativadosTabProps> = ({
   assets,
+  allOs = [],
+  allPlanos = [],
   onReactivateAsset,
   onBatchReactivateAssets,
   onOpenNewDeactivatedModal,
@@ -236,25 +241,38 @@ export const InventarioDesativadosTab: React.FC<InventarioDesativadosTabProps> =
                         {getDestinationBadge(item.destination)}
                       </td>
                       <td className="py-3 px-3 text-center whitespace-nowrap">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => onReactivateAsset(item.id)}
-                            className="px-2.5 py-1 rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 font-bold text-[11px] flex items-center gap-1 transition cursor-pointer border border-emerald-500/30"
-                            title="Reativar ativo e retornar para a Central de Ativos"
-                          >
-                            <RotateCcw size={12} />
-                            <span>Reativar</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setAssetParaExcluir(item)}
-                            className="p-1 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
-                            title="Excluir Definitivamente"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
+                        {(() => {
+                          const vinculosItem = getAssetVinculos(item, allOs, allPlanos);
+                          return (
+                            <div className="flex items-center justify-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => onReactivateAsset(item.id)}
+                                className="px-2.5 py-1 rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 font-bold text-[11px] flex items-center gap-1 transition cursor-pointer border border-emerald-500/30"
+                                title="Reativar ativo e retornar para a Central de Ativos"
+                              >
+                                <RotateCcw size={12} />
+                                <span>Reativar</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setAssetParaExcluir(item)}
+                                className={`p-1 rounded-lg transition cursor-pointer ${
+                                  vinculosItem.hasVinculos
+                                    ? 'text-amber-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                                    : 'text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                                }`}
+                                title={
+                                  vinculosItem.hasVinculos
+                                    ? `Exclusão Bloqueada: Ativo possui ${vinculosItem.detalhes.join(' e ')}. Clique para detalhes.`
+                                    : "Excluir Definitivamente"
+                                }
+                              >
+                                {vinculosItem.hasVinculos ? <ShieldAlert size={14} /> : <Trash2 size={14} />}
+                              </button>
+                            </div>
+                          );
+                        })()}
                       </td>
                     </tr>
                   ))
@@ -331,25 +349,38 @@ export const InventarioDesativadosTab: React.FC<InventarioDesativadosTabProps> =
                         {getDestinationBadge(item.destination)}
                       </td>
                       <td className="py-3 px-3 text-center whitespace-nowrap">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => onReactivateAsset(item.id)}
-                            className="px-2.5 py-1 rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 font-bold text-[11px] flex items-center gap-1 transition cursor-pointer border border-emerald-500/30"
-                            title="Reativar e regularizar equipamento"
-                          >
-                            <RotateCcw size={12} />
-                            <span>Reativar</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setAssetParaExcluir(item)}
-                            className="p-1 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
-                            title="Excluir Definitivamente"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
+                        {(() => {
+                          const vinculosItem = getAssetVinculos(item, allOs, allPlanos);
+                          return (
+                            <div className="flex items-center justify-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => onReactivateAsset(item.id)}
+                                className="px-2.5 py-1 rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 font-bold text-[11px] flex items-center gap-1 transition cursor-pointer border border-emerald-500/30"
+                                title="Reativar e regularizar equipamento"
+                              >
+                                <RotateCcw size={12} />
+                                <span>Reativar</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setAssetParaExcluir(item)}
+                                className={`p-1 rounded-lg transition cursor-pointer ${
+                                  vinculosItem.hasVinculos
+                                    ? 'text-amber-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                                    : 'text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                                }`}
+                                title={
+                                  vinculosItem.hasVinculos
+                                    ? `Exclusão Bloqueada: Ativo possui ${vinculosItem.detalhes.join(' e ')}. Clique para detalhes.`
+                                    : "Excluir Definitivamente"
+                                }
+                              >
+                                {vinculosItem.hasVinculos ? <ShieldAlert size={14} /> : <Trash2 size={14} />}
+                              </button>
+                            </div>
+                          );
+                        })()}
                       </td>
                     </tr>
                   ))
@@ -360,67 +391,148 @@ export const InventarioDesativadosTab: React.FC<InventarioDesativadosTabProps> =
         </div>
       )}
 
-      {/* Modal de Confirmação Homologado do Sistema para Exclusão Permanente */}
-      {assetParaExcluir && (
-        <div 
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in"
-          onClick={() => setAssetParaExcluir(null)}
-        >
-          <div 
-            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 max-w-md w-full shadow-2xl space-y-4"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex items-center gap-3">
-              <div className="p-3 rounded-xl bg-rose-100 dark:bg-rose-950/50 text-rose-600">
-                <Trash2 size={22} />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  Confirmar Exclusão Permanente
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Descomissionamento e Baixas Patrimoniais
+      {/* Modal de Confirmação Homologado do Sistema ou Bloqueio por Integridade Histórica */}
+      {assetParaExcluir && (() => {
+        const vinculosModal = getAssetVinculos(assetParaExcluir, allOs, allPlanos);
+
+        if (vinculosModal.hasVinculos) {
+          return (
+            <div 
+              className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in"
+              onClick={() => setAssetParaExcluir(null)}
+            >
+              <div 
+                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 max-w-md w-full shadow-2xl space-y-4"
+                onClick={e => e.stopPropagation()}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="p-3 rounded-xl bg-amber-100 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400">
+                    <ShieldAlert size={22} />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                      Exclusão Bloqueada por Integridade Histórica
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Rastreabilidade Técnica e Auditoria Patrimonial
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 space-y-1.5 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500 dark:text-slate-400">TAG / Código:</span>
+                    <span className="font-mono font-bold text-slate-900 dark:text-white">{assetParaExcluir.tag}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500 dark:text-slate-400">Descrição:</span>
+                    <span className="font-bold text-slate-900 dark:text-white truncate max-w-[240px]">{assetParaExcluir.description}</span>
+                  </div>
+                </div>
+
+                {/* Vínculos impeditivos encontrados */}
+                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 space-y-2 text-xs">
+                  <div className="font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                    <AlertOctagon size={14} className="shrink-0" />
+                    <span>Vínculos operacionais impeditivos identificados:</span>
+                  </div>
+                  <ul className="list-disc pl-5 space-y-1 text-slate-700 dark:text-slate-300 text-[11px]">
+                    {vinculosModal.osCount > 0 && (
+                      <li>
+                        <strong>{vinculosModal.osCount}</strong> Ordem(ns) de Serviço vinculada(s) ao ativo.
+                      </li>
+                    )}
+                    {vinculosModal.planosCount > 0 && (
+                      <li>
+                        <strong>{vinculosModal.planosCount}</strong> Plano(s) de Manutenção Preventiva associado(s).
+                      </li>
+                    )}
+                  </ul>
+                </div>
+
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Para preservar a rastreabilidade técnica, custos acumulados de manutenção, peças aplicadas e conformidade de auditoria, registros com histórico <strong>não podem ser excluídos definitivamente</strong> do banco de dados.
                 </p>
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Orientação: Mantenha o equipamento inativado na aba <strong>Descomissionamento e Baixas</strong>.
+                </p>
+
+                <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setAssetParaExcluir(null)}
+                    className="px-4 py-2 text-xs font-bold text-white bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 rounded-xl shadow-sm cursor-pointer transition-colors"
+                  >
+                    Entendido, Manter Desativado
+                  </button>
+                </div>
               </div>
             </div>
+          );
+        }
 
-            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 space-y-1.5 text-xs">
-              <div className="flex justify-between">
-                <span className="text-slate-500 dark:text-slate-400">TAG / Código:</span>
-                <span className="font-mono font-bold text-slate-900 dark:text-white">{assetParaExcluir.tag}</span>
+        // Ativo sem vínculos impeditivos: Confirmação normal de exclusão
+        return (
+          <div 
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in"
+            onClick={() => setAssetParaExcluir(null)}
+          >
+            <div 
+              className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 max-w-md w-full shadow-2xl space-y-4"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-3">
+                <div className="p-3 rounded-xl bg-rose-100 dark:bg-rose-950/50 text-rose-600">
+                  <Trash2 size={22} />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                    Confirmar Exclusão Permanente
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Descomissionamento e Baixas Patrimoniais
+                  </p>
+                </div>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500 dark:text-slate-400">Descrição:</span>
-                <span className="font-bold text-slate-900 dark:text-white truncate max-w-[240px]">{assetParaExcluir.description}</span>
+
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 space-y-1.5 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-slate-500 dark:text-slate-400">TAG / Código:</span>
+                  <span className="font-mono font-bold text-slate-900 dark:text-white">{assetParaExcluir.tag}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500 dark:text-slate-400">Descrição:</span>
+                  <span className="font-bold text-slate-900 dark:text-white truncate max-w-[240px]">{assetParaExcluir.description}</span>
+                </div>
               </div>
-            </div>
 
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              Tem certeza que deseja remover definitivamente este registro? Esta ação é irreversível e excluirá permanentemente o item do cadastro.
-            </p>
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Este ativo não possui ordens de serviço nem planos preventivos vinculados. Tem certeza que deseja remover definitivamente este registro? Esta ação é irreversível.
+              </p>
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => setAssetParaExcluir(null)}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onDeleteAssetPermanently(assetParaExcluir.id);
-                  setAssetParaExcluir(null);
-                }}
-                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl flex items-center gap-1.5 shadow-sm cursor-pointer"
-              >
-                <Trash2 size={14} /> Excluir Permanentemente
-              </button>
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setAssetParaExcluir(null)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDeleteAssetPermanently(assetParaExcluir.id);
+                    setAssetParaExcluir(null);
+                  }}
+                  className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl flex items-center gap-1.5 shadow-sm cursor-pointer"
+                >
+                  <Trash2 size={14} /> Excluir Permanentemente
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

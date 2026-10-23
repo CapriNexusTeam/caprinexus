@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { AssetRecord, MacroArea, AssetCategory, SetorPatrimonial } from './types';
 import { DEFAULT_SETORES_PATRIMONIAIS, DEFAULT_ASSET_RECORDS } from './mockData';
-import { exportAssetsToCsv, exportAssetsToPdf } from './utils';
+import { exportAssetsToCsv, exportAssetsToPdf, getAssetVinculos } from './utils';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useUI } from '../../context/UIContext';
 
@@ -184,32 +184,12 @@ export const InventarioPatrimonialModuleView: React.FC = () => {
     const targetId = targetAsset ? targetAsset.id : id;
     const targetTag = targetAsset?.tag || id;
 
-    // 1. Bloqueio estrito se possuir histórico de Ordens de Serviço
-    const osVinculadas = (allOsData || []).filter(os => {
-      const matchId = os.ativoId && (os.ativoId === targetId || os.ativoId === id);
-      const matchTag = os.ativoTag && targetTag && os.ativoTag.toLowerCase().trim() === targetTag.toLowerCase().trim();
-      const matchEquipTag = os.equipamentoTag && targetTag && os.equipamentoTag.toLowerCase().trim() === targetTag.toLowerCase().trim();
-      return matchId || matchTag || matchEquipTag;
-    });
+    // Bloqueio rigoroso de integridade referencial: O.S. e Planos Preventivos
+    const vinculos = getAssetVinculos(targetAsset || { id: targetId, tag: targetTag }, allOsData || [], allPlanosData || []);
 
-    if (osVinculadas.length > 0) {
+    if (vinculos.hasVinculos) {
       addNotification?.(
-        `Não é permitido excluir permanentemente o ativo ${targetTag} pois ele possui ${osVinculadas.length} Ordem(ns) de Serviço vinculada(s) em seu histórico. Para preservar a rastreabilidade técnica e auditoria, mantenha o item como Desativado / Baixa Patrimonial.`,
-        'error'
-      );
-      return;
-    }
-
-    // 2. Bloqueio estrito se possuir Planos de Manutenção Preventiva vinculados
-    const planosVinculados = (allPlanosData || []).filter(plan => {
-      const matchId = plan.ativoId && (plan.ativoId === targetId || plan.ativoId === id);
-      const matchTag = plan.ativoTag && targetTag && plan.ativoTag.toLowerCase().trim() === targetTag.toLowerCase().trim();
-      return matchId || matchTag;
-    });
-
-    if (planosVinculados.length > 0) {
-      addNotification?.(
-        `Não é permitido excluir permanentemente o ativo ${targetTag} pois ele possui ${planosVinculados.length} Plano(s) de Manutenção Preventiva associado(s).`,
+        `Não é permitido excluir permanentemente o ativo ${targetTag} pois ele possui ${vinculos.detalhes.join(' e ')}. Para preservar a rastreabilidade técnica e auditoria, mantenha o item como Desativado / Baixa Patrimonial.`,
         'error'
       );
       return;
@@ -239,22 +219,9 @@ export const InventarioPatrimonialModuleView: React.FC = () => {
     for (const id of ids) {
       const targetAsset = assets.find(a => a.id === id || a.tag === id);
       const targetId = targetAsset ? targetAsset.id : id;
-      const targetTag = targetAsset?.tag || id;
+      const vinculos = getAssetVinculos(targetAsset || { id: targetId }, allOsData || [], allPlanosData || []);
 
-      const hasOs = (allOsData || []).some(os => {
-        const matchId = os.ativoId && (os.ativoId === targetId || os.ativoId === id);
-        const matchTag = os.ativoTag && targetTag && os.ativoTag.toLowerCase().trim() === targetTag.toLowerCase().trim();
-        const matchEquipTag = os.equipamentoTag && targetTag && os.equipamentoTag.toLowerCase().trim() === targetTag.toLowerCase().trim();
-        return matchId || matchTag || matchEquipTag;
-      });
-
-      const hasPlano = (allPlanosData || []).some(plan => {
-        const matchId = plan.ativoId && (plan.ativoId === targetId || plan.ativoId === id);
-        const matchTag = plan.ativoTag && targetTag && plan.ativoTag.toLowerCase().trim() === targetTag.toLowerCase().trim();
-        return matchId || matchTag;
-      });
-
-      if (hasOs || hasPlano) {
+      if (vinculos.hasVinculos) {
         blockedCount++;
       } else {
         allowedIds.push(targetId);
@@ -460,6 +427,8 @@ export const InventarioPatrimonialModuleView: React.FC = () => {
         {activeTab === 'desativados' && (
           <InventarioDesativadosTab
             assets={assets}
+            allOs={allOsData}
+            allPlanos={allPlanosData}
             onReactivateAsset={handleReactivateAsset}
             onBatchReactivateAssets={handleBatchReactivateAssets}
             onOpenNewDeactivatedModal={() => handleOpenNewModal(undefined, undefined, undefined)}
