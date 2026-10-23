@@ -46,7 +46,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const canScan = StorageService.canManageExpenses(activeUser);
 
   // Apply Role-Based Data Isolation (RBAC)
-  const isTraveler = activeUser?.role === 'Colaborador';
+  const isTraveler = StorageService.isTraveler(activeUser);
   const visibleRdvs = useMemo<RDVReport[]>(() => {
     return isTraveler
       ? rdvs.filter(r =>

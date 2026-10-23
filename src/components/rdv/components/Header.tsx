@@ -117,10 +117,10 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Verified Profile Badge */}
           <div className="hidden md:flex items-center gap-2.5 pl-3 border-l border-slate-800">
             <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs ${
-              activeUser.role === 'Auditor Financeiro'
-                ? 'bg-blue-950/80 border border-blue-800 text-blue-300'
-                : activeUser.role === 'Gestor Aprovador'
+              StorageService.isAdminUser(activeUser)
                 ? 'bg-purple-950/80 border border-purple-800 text-purple-300'
+                : StorageService.isFinanceUser(activeUser)
+                ? 'bg-blue-950/80 border border-blue-800 text-blue-300'
                 : 'bg-[#3d1222] border border-rose-500/40 text-rose-400'
             }`}>
               <ShieldCheck className="w-4 h-4" />
@@ -130,9 +130,13 @@ export const Header: React.FC<HeaderProps> = ({
                 Perfil Autenticado
               </span>
               <span className={`text-xs font-bold block ${
-                activeUser.role !== 'Colaborador' ? 'text-amber-300' : 'text-emerald-400'
+                StorageService.isAdminUser(activeUser)
+                  ? 'text-purple-300'
+                  : StorageService.isFinanceUser(activeUser)
+                  ? 'text-blue-300'
+                  : 'text-emerald-400'
               }`}>
-                {activeUser.role}
+                {StorageService.isAdminUser(activeUser) ? 'Administrador' : StorageService.isFinanceUser(activeUser) ? 'Financeiro' : 'Viajante'}
               </span>
             </div>
           </div>

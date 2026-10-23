@@ -60,7 +60,7 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
   const filteredRdvs = useMemo(() => {
     return computedRdvs.filter(r => {
       // RBAC: If Colaborador (Viajante), only show their own reports
-      if (activeUser?.role === 'Colaborador') {
+      if (StorageService.isTraveler(activeUser)) {
         const isOwn =
           r.employeeEmail.toLowerCase() === activeUser.email.toLowerCase() ||
           r.employeeName.toLowerCase().includes(activeUser.name.toLowerCase().split(' ')[0]);

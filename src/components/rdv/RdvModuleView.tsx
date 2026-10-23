@@ -111,10 +111,10 @@ const RdvModuleInner: React.FC = () => {
 
   // Guard RBAC para abas restritas
   useEffect(() => {
-    if (activeUser.role === 'Colaborador' && (currentTab === 'approvals' || currentTab === 'admin')) {
+    if (StorageService.isTraveler(activeUser) && (currentTab === 'approvals' || currentTab === 'admin')) {
       setCurrentTab('dashboard');
     }
-    if ((activeUser.role === 'Auditor Financeiro' || activeUser.role === 'Gestor Aprovador') && currentTab === 'admin') {
+    if (StorageService.isFinanceUser(activeUser) && currentTab === 'admin') {
       setCurrentTab('approvals');
     }
   }, [activeUser.role, currentTab]);
@@ -127,6 +127,7 @@ const RdvModuleInner: React.FC = () => {
   };
 
   const handleChangeUserRole = (newRole: ActiveUser['role']) => {
+    if (!StorageService.isAdminUser(activeUser)) return;
     const updated: ActiveUser = {
       ...activeUser,
       role: newRole,
@@ -242,7 +243,7 @@ const RdvModuleInner: React.FC = () => {
       { id: 'rdvs', label: 'Viagens e Relatórios', icon: Plane, badge: rdvs.length },
       { id: 'expenses', label: 'Notas e Comprovantes', icon: Receipt, badge: expenses.length },
     ];
-    if (activeUser.role !== 'Colaborador') {
+    if (StorageService.isFinanceUser(activeUser) || StorageService.isAdminUser(activeUser)) {
       list.push({
         id: 'approvals',
         label: 'Fila de Auditoria',
@@ -250,7 +251,7 @@ const RdvModuleInner: React.FC = () => {
         badge: pendingApprovalsCount > 0 ? pendingApprovalsCount : undefined,
       });
     }
-    if (activeUser.role === 'Administrador') {
+    if (StorageService.isAdminUser(activeUser)) {
       list.push({
         id: 'admin',
         label: 'Gestão de Usuários',
@@ -318,9 +319,8 @@ const RdvModuleInner: React.FC = () => {
                 onChange={e => handleChangeUserRole(e.target.value as ActiveUser['role'])}
                 className="bg-transparent border-none text-slate-200 text-xs font-semibold focus:outline-none cursor-pointer"
               >
-                <option value="Colaborador" className="bg-slate-900 text-slate-100">Viajante (Colaborador)</option>
-                <option value="Gestor Aprovador" className="bg-slate-900 text-slate-100">Gestor Aprovador</option>
-                <option value="Auditor Financeiro" className="bg-slate-900 text-slate-100">Auditor Financeiro</option>
+                <option value="Viajante" className="bg-slate-900 text-slate-100">Viajante</option>
+                <option value="Financeiro" className="bg-slate-900 text-slate-100">Financeiro</option>
                 <option value="Administrador" className="bg-slate-900 text-slate-100">Administrador</option>
               </select>
             </div>
@@ -436,7 +436,7 @@ const RdvModuleInner: React.FC = () => {
             onSelectRDV={id => setSelectedRdvId(id)}
             searchTerm={searchTerm}
           />
-        ) : currentTab === 'approvals' && activeUser.role !== 'Colaborador' ? (
+        ) : currentTab === 'approvals' && (StorageService.isFinanceUser(activeUser) || StorageService.isAdminUser(activeUser)) ? (
           <ApprovalsView
             rdvs={rdvs}
             expenses={expenses}

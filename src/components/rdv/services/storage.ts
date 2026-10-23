@@ -12,7 +12,7 @@ const STORAGE_KEYS = {
   ADMIN_AUDIT: 'rdv_admin_audit_logs_v1'
 };
 
-export type UserRole = 'Colaborador' | 'Auditor Financeiro' | 'Gestor Aprovador' | 'Administrador';
+export type UserRole = 'Viajante' | 'Financeiro' | 'Administrador' | 'Colaborador' | 'Auditor Financeiro' | 'Gestor Aprovador';
 export type UserStatus = 'Ativo' | 'Inativo';
 
 export interface ActiveUser {
@@ -49,7 +49,7 @@ export const REGISTERED_USERS: ActiveUser[] = [
     name: 'Ana Beatriz Mendes',
     email: 'admin@empresa.com.br',
     role: 'Administrador',
-    department: 'Governança & TI',
+    department: 'Governança e TI',
     status: 'Ativo',
     createdAt: '2026-01-10T08:00:00.000Z'
   },
@@ -57,8 +57,8 @@ export const REGISTERED_USERS: ActiveUser[] = [
     id: 'usr-renato',
     name: 'Renato Souza',
     email: 'renato.souza@empresa.com.br',
-    role: 'Auditor Financeiro',
-    department: 'Controladoria & Finanças',
+    role: 'Financeiro',
+    department: 'Controladoria e Finanças',
     status: 'Ativo',
     createdAt: '2026-01-15T09:00:00.000Z'
   },
@@ -66,8 +66,8 @@ export const REGISTERED_USERS: ActiveUser[] = [
     id: 'usr-fernanda',
     name: 'Fernanda Rocha',
     email: 'fernanda.rocha@empresa.com.br',
-    role: 'Gestor Aprovador',
-    department: 'Gerência Geral',
+    role: 'Financeiro',
+    department: 'Gerência Financeira',
     status: 'Ativo',
     createdAt: '2026-01-18T10:00:00.000Z'
   },
@@ -75,8 +75,8 @@ export const REGISTERED_USERS: ActiveUser[] = [
     id: 'usr-pedro',
     name: 'Pedro Alcântara',
     email: 'pedro.alcantara@empresa.com.br',
-    role: 'Colaborador',
-    department: 'Comercial & Vendas',
+    role: 'Viajante',
+    department: 'Comercial e Vendas',
     status: 'Ativo',
     createdAt: '2026-02-01T11:00:00.000Z'
   },
@@ -84,8 +84,8 @@ export const REGISTERED_USERS: ActiveUser[] = [
     id: 'usr-mariana',
     name: 'Mariana Duarte Silva',
     email: 'mariana.silva@empresa.com.br',
-    role: 'Colaborador',
-    department: 'Marketing & Eventos',
+    role: 'Viajante',
+    department: 'Marketing e Eventos',
     status: 'Ativo',
     createdAt: '2026-02-10T14:00:00.000Z'
   },
@@ -93,7 +93,7 @@ export const REGISTERED_USERS: ActiveUser[] = [
     id: 'usr-rodrigo',
     name: 'Rodrigo Antunes',
     email: 'rodrigo.antunes@empresa.com.br',
-    role: 'Colaborador',
+    role: 'Viajante',
     department: 'Operações Técnicas',
     status: 'Ativo',
     createdAt: '2026-02-15T16:00:00.000Z'
@@ -203,7 +203,31 @@ export const StorageService = {
         localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(REGISTERED_USERS));
         return REGISTERED_USERS;
       }
-      return users;
+      // Normaliza papéis legados para os novos perfis oficiais ('Viajante', 'Financeiro', 'Administrador')
+      let changed = false;
+      const normalized = users.map(u => {
+        let role = u.role;
+        if (role === 'Colaborador') {
+          role = 'Viajante';
+          changed = true;
+        } else if (role === 'Auditor Financeiro' || role === 'Gestor Aprovador') {
+          role = 'Financeiro';
+          changed = true;
+        }
+        const department = (u.department || 'Geral').replace('&', 'e');
+        if (department !== u.department) changed = true;
+        return {
+          ...u,
+          role,
+          department
+        };
+      });
+      if (changed) {
+        try {
+          localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(normalized));
+        } catch {}
+      }
+      return normalized;
     } catch (e) {
       console.error('Error loading users:', e);
       return REGISTERED_USERS;
@@ -393,9 +417,8 @@ export const StorageService = {
     }
 
     if (!user) {
-      // If user is not yet registered, register with default role Viajante (Colaborador)
-      const isFinance = cleanEmail.includes('finance') || cleanEmail.includes('auditor');
-      const isManager = cleanEmail.includes('gestor') || cleanEmail.includes('gerente');
+      // If user is not yet registered, register with default role Viajante
+      const isFinance = cleanEmail.includes('finance') || cleanEmail.includes('auditor') || cleanEmail.includes('gestor') || cleanEmail.includes('controladoria');
       const formattedName = cleanEmail
         .split('@')[0]
         .replace(/[._]/g, ' ')
@@ -404,8 +427,8 @@ export const StorageService = {
       user = this.registerUser({
         name: formattedName,
         email: cleanEmail,
-        role: isFinance ? 'Auditor Financeiro' : isManager ? 'Gestor Aprovador' : 'Colaborador',
-        department: isFinance ? 'Controladoria & Finanças' : isManager ? 'Gerência' : 'Operações'
+        role: isFinance ? 'Financeiro' : 'Viajante',
+        department: isFinance ? 'Controladoria e Finanças' : 'Operações Técnicas'
       });
     }
 
@@ -479,19 +502,25 @@ export const StorageService = {
 
   isFinanceUser(user?: ActiveUser | null): boolean {
     if (!user) return false;
-    return user.role === 'Auditor Financeiro' || user.role === 'Gestor Aprovador';
+    return user.role === 'Financeiro' || user.role === 'Auditor Financeiro' || user.role === 'Gestor Aprovador';
+  },
+
+  isTraveler(user?: ActiveUser | null): boolean {
+    if (!user) return false;
+    return user.role === 'Viajante' || user.role === 'Colaborador';
   },
 
   canCreateRDV(user?: ActiveUser | null): boolean {
     if (!user) return false;
     // REGRA OBRIGATÓRIA: Financeiro e Administrador NÃO podem cadastrar viagens.
-    // Apenas colaboradores (Viajantes) têm permissão de criar novas viagens ou RDVs.
-    return user.role === 'Colaborador';
+    // Apenas colaboradores/viajantes têm permissão de criar novas viagens ou RDVs.
+    return this.isTraveler(user);
   },
 
   canManageExpenses(user?: ActiveUser | null): boolean {
     if (!user) return false;
-    return user.role === 'Colaborador';
+    // Financeiro não lança despesas em nome de viajantes. Restrito ao Viajante.
+    return this.isTraveler(user);
   },
 
   createRDV(rdv: RDVReport, user?: ActiveUser | null): RDVReport {

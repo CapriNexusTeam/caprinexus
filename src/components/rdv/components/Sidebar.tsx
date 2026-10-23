@@ -8,7 +8,7 @@ import {
   LogOut,
   Users
 } from 'lucide-react';
-import { ActiveUser } from '../services/storage';
+import { ActiveUser, StorageService } from '../services/storage';
 
 export type NavigationTab =
   | 'dashboard'
@@ -37,8 +37,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeUser,
   onLogout
 }) => {
-  const isAdmin = activeUser.role === 'Administrador';
-  const isFinance = activeUser.role === 'Auditor Financeiro' || activeUser.role === 'Gestor Aprovador';
+  const isAdmin = StorageService.isAdminUser(activeUser);
+  const isFinance = StorageService.isFinanceUser(activeUser);
 
   const navItems = isAdmin
     ? [

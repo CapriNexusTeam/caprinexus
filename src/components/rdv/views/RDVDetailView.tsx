@@ -281,7 +281,7 @@ export const RDVDetailView: React.FC<RDVDetailViewProps> = ({
             )}
 
             {(rdv.status === 'Em Análise' || rdv.status === 'Devolvido para Correção') &&
-              activeUser.role !== 'Colaborador' && (
+              (StorageService.isFinanceUser(activeUser) || StorageService.isAdminUser(activeUser)) && (
                 <button
                   type="button"
                   onClick={() => onOpenApprovalModal(rdv)}
@@ -292,7 +292,7 @@ export const RDVDetailView: React.FC<RDVDetailViewProps> = ({
                 </button>
               )}
 
-            {rdv.status === 'Aprovado' && activeUser.role !== 'Colaborador' && (
+            {rdv.status === 'Aprovado' && (StorageService.isFinanceUser(activeUser) || StorageService.isAdminUser(activeUser)) && (
               <button
                 type="button"
                 onClick={handleMarkAsReimbursed}

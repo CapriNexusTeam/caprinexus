@@ -37,7 +37,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
   // Registration states (Always registers as Colaborador / Viajante)
   const [regName, setRegName] = useState<string>('');
   const [regEmail, setRegEmail] = useState<string>('');
-  const [regDepartment, setRegDepartment] = useState<string>('Comercial & Vendas');
+  const [regDepartment, setRegDepartment] = useState<string>('Comercial e Vendas');
   const [regPassword, setRegPassword] = useState<string>('');
   const [regConfirmPassword, setRegConfirmPassword] = useState<string>('');
 
@@ -135,7 +135,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
       const newUser = StorageService.registerUser({
         name: cleanName,
         email: cleanEmail,
-        role: 'Colaborador',
+        role: 'Viajante',
         department: regDepartment.trim() || 'Geral',
         status: 'Ativo'
       });

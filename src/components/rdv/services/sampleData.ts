@@ -8,14 +8,14 @@ export const DEFAULT_POLICY: CompanyPolicy = {
   allowAlcohol: false,
   costCenters: [
     '1010 - Diretoria Comercial',
-    '2020 - Engenharia & Suporte Técnico',
+    '2020 - Engenharia e Suporte Técnico',
     '3030 - Consultoria de Implantação',
-    '4040 - Financeiro & Administrativo',
-    '5050 - Marketing & Eventos'
+    '4040 - Financeiro e Administrativo',
+    '5050 - Marketing e Eventos'
   ],
   departments: [
     'Comercial',
-    'Operações & TI',
+    'Operações e TI',
     'Consultoria',
     'Financeiro',
     'Marketing'

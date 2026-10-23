@@ -22,7 +22,7 @@ import {
   BadgeAlert
 } from 'lucide-react';
 import { RDVReport, Expense, MileageRecord } from '../types/rdv';
-import { calculateRDVFinancials, ActiveUser } from '../services/storage';
+import { calculateRDVFinancials, ActiveUser, StorageService } from '../services/storage';
 import { exportConsolidatedReportToCSV } from '../services/exportService';
 import { useToast } from '../components/Toast';
 
@@ -52,7 +52,7 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
   const [sortOption, setSortOption] = useState<string>('data_desc');
 
   // Security guard for Colaborador (Viajante)
-  if (activeUser?.role === 'Colaborador') {
+  if (StorageService.isTraveler(activeUser)) {
     return (
       <div className="max-w-md mx-auto my-16 p-8 bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-900/60 rounded-2xl text-center shadow-xl space-y-4">
         <div className="w-12 h-12 rounded-xl bg-rose-50 dark:bg-rose-950/80 border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
@@ -60,7 +60,7 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
         </div>
         <h2 className="text-xl font-bold text-slate-900 dark:text-white">Acesso Exclusivo à Auditoria Financeira</h2>
         <p className="text-xs text-slate-500 dark:text-slate-300">
-          A fila de aprovação e auditoria financeira é restrita aos perfis Auditor Financeiro e Gestor Aprovador.
+          A fila de aprovação e auditoria financeira é restrita aos perfis Financeiro e Administrador.
         </p>
       </div>
     );

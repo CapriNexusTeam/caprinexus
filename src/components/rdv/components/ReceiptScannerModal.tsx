@@ -847,7 +847,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                             required
                             value={establishment}
                             onChange={e => setEstablishment(e.target.value)}
-                            placeholder="Ex: Restaurante Fogo & Brasa Ltda"
+                            placeholder="Ex: Restaurante Fogo e Brasa Ltda"
                             className="w-full text-sm pl-9 pr-3 py-2.5 rounded-xl border border-slate-800 bg-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
                           />
                         </div>
