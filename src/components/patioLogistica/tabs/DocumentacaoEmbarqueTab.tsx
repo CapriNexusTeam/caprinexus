@@ -324,9 +324,17 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
     e.target.value = '';
   };
 
+  const toastTimeoutRef = useRef<any>(null);
+
   const mostrarToast = (msg: string) => {
+    if (toastTimeoutRef.current) {
+      clearTimeout(toastTimeoutRef.current);
+    }
     setToastMensagem(msg);
-    setTimeout(() => setToastMensagem(''), 4500);
+    toastTimeoutRef.current = setTimeout(() => {
+      setToastMensagem('');
+      toastTimeoutRef.current = null;
+    }, 3500);
   };
 
   // Helper para montar um DocumentacaoEmbarque a partir do formulário atual
@@ -859,7 +867,7 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
   const [fotoParaExcluir, setFotoParaExcluir] = useState<{ index: number; foto: FotoEvidencia } | null>(null);
   const [fotoAmpliadaModal, setFotoAmpliadaModal] = useState<{ foto: FotoEvidencia; index: number } | null>(null);
 
-  // Mover foto para cima na lista e sincronizar ordem
+  // Mover foto para cima na lista (puramente local e estável, sem disparar re-render do módulo pai)
   const handleMoverFotoCima = (index: number) => {
     if (index <= 0) return;
     setFotos(prev => {
@@ -867,17 +875,12 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
       const item = novaLista[index];
       novaLista[index] = novaLista[index - 1];
       novaLista[index - 1] = item;
-
-      if (docEmEdicaoId) {
-        const docAtual = getDocumentoAtualForm();
-        onSalvarDocumento({ ...docAtual, photos: novaLista });
-      }
       return novaLista;
     });
     mostrarToast(`Foto movida para cima (posição ${index} de ${fotos.length})`);
   };
 
-  // Mover foto para baixo na lista e sincronizar ordem
+  // Mover foto para baixo na lista (puramente local e estável, sem disparar re-render do módulo pai)
   const handleMoverFotoBaixo = (index: number) => {
     if (index >= fotos.length - 1) return;
     setFotos(prev => {
@@ -885,28 +888,16 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
       const item = novaLista[index];
       novaLista[index] = novaLista[index + 1];
       novaLista[index + 1] = item;
-
-      if (docEmEdicaoId) {
-        const docAtual = getDocumentoAtualForm();
-        onSalvarDocumento({ ...docAtual, photos: novaLista });
-      }
       return novaLista;
     });
     mostrarToast(`Foto movida para baixo (posição ${index + 2} de ${fotos.length})`);
   };
 
-  // Confirmar exclusão individual da fotografia
+  // Confirmar exclusão individual da fotografia (puramente local e estável)
   const handleConfirmarExclusaoFoto = () => {
     if (!fotoParaExcluir) return;
     const { index } = fotoParaExcluir;
-    setFotos(prev => {
-      const novaLista = prev.filter((_, i) => i !== index);
-      if (docEmEdicaoId) {
-        const docAtual = getDocumentoAtualForm();
-        onSalvarDocumento({ ...docAtual, photos: novaLista });
-      }
-      return novaLista;
-    });
+    setFotos(prev => prev.filter((_, i) => i !== index));
     setFotoParaExcluir(null);
     mostrarToast('Fotografia excluída com sucesso.');
   };
@@ -1176,7 +1167,7 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
   }, [docsAtuais, filtroBuscaSalvos]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full max-w-full">
       {/* Hidden inputs para arquivos */}
       <input
         ref={galeriaInputRef}
@@ -2050,12 +2041,13 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
 
           {/* Fotografias Anexadas: Exibição Vertical em Coluna Única */}
           {fotos.length > 0 && (
-            <div className="space-y-4 pt-2">
+            <div className="space-y-4 pt-2" style={{ overflowAnchor: 'none' }}>
               <div className="flex flex-col space-y-4 w-full">
                 {fotos.map((f, i) => (
                   <div
                     key={f.id}
-                    className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 transition-all"
+                    className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4"
+                    style={{ contain: 'layout style', contentVisibility: 'visible' }}
                   >
                     {/* Topo do Card da Foto com Identificador e Reordenação */}
                     <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100 dark:border-slate-800">
@@ -2096,13 +2088,13 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
                       </div>
                     </div>
 
-                    {/* Área da Imagem com Dimensões Reservadas para Estabilidade Total no Celular */}
-                    <div className="relative w-full rounded-xl bg-slate-950 overflow-hidden min-h-[220px] max-h-[480px] flex items-center justify-center border border-slate-200 dark:border-slate-800">
+                    {/* Área da Imagem com Dimensões Reservadas Rígidas para Estabilidade Total no Celular */}
+                    <div className="relative w-full rounded-xl bg-slate-950 overflow-hidden h-[260px] xs:h-[300px] sm:h-[360px] md:h-[420px] flex items-center justify-center border border-slate-200 dark:border-slate-800">
                       <img
                         src={f.url}
                         alt={f.descricao || `Foto ${i + 1}`}
-                        className="w-full h-auto max-h-[480px] object-contain rounded-xl select-none"
-                        loading="lazy"
+                        className="w-full h-full object-contain rounded-xl select-none"
+                        decoding="async"
                       />
 
                       {/* Botão de Ampliar Foto no Canto Inferior */}
@@ -3359,11 +3351,11 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
         </div>
       )}
 
-      {/* TOAST FLUTUANTE DE NOTIFICAÇÃO (ESTÁVEL E SUAVE NO CELULAR) */}
+      {/* TOAST FLUTUANTE DE NOTIFICAÇÃO (ESTÁVEL, TOPO SEGURO E SUAVE NO CELULAR) */}
       {toastMensagem && (
-        <div className="fixed bottom-6 right-6 z-50 max-w-md p-4 rounded-2xl bg-slate-900/95 dark:bg-slate-900/95 text-white shadow-2xl border border-slate-700 text-xs font-bold flex items-center gap-3 backdrop-blur-md animate-in fade-in slide-in-from-bottom-2 duration-200">
-          <CheckCircle2 size={20} className="text-emerald-400 shrink-0" />
-          <span>{toastMensagem}</span>
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 max-w-sm w-[92%] sm:w-auto p-3.5 rounded-2xl bg-slate-900/95 dark:bg-slate-900/95 text-white shadow-2xl border border-slate-700 text-xs font-bold flex items-center gap-2.5 backdrop-blur-md pointer-events-none animate-in fade-in duration-150">
+          <CheckCircle2 size={18} className="text-emerald-400 shrink-0" />
+          <span className="truncate">{toastMensagem}</span>
         </div>
       )}
     </div>
