@@ -21,7 +21,9 @@ import {
   Check,
   BookOpen,
   Edit3,
-  RotateCcw
+  RotateCcw,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import {
   PerfilAcessoChecklist,
@@ -56,11 +58,11 @@ const ACESSOS_LISTA: Array<{
   setor: string;
   icon: any;
 }> = [
-  { id: 'portaria', label: 'Portaria', setor: 'Entrada & Condições Externas', icon: Truck },
-  { id: 'balanca', label: 'Balança', setor: 'Pesagens & Liberação', icon: Scale },
-  { id: 'armazem', label: 'Armazém', setor: 'Doca, Contêiner & Movimentação', icon: Warehouse },
-  { id: 'qualidade', label: 'Qualidade', setor: 'Classificação & Validação', icon: Sparkles },
-  { id: 'logistica', label: 'Logística', setor: 'Documentação & Embarcador', icon: FileText }
+  { id: 'portaria', label: 'Portaria', setor: 'Entrada e Condições Externas', icon: Truck },
+  { id: 'balanca', label: 'Balança', setor: 'Pesagens e Liberação', icon: Scale },
+  { id: 'armazem', label: 'Armazém', setor: 'Doca, Contêiner e Movimentação', icon: Warehouse },
+  { id: 'qualidade', label: 'Qualidade', setor: 'Classificação e Validação', icon: Sparkles },
+  { id: 'logistica', label: 'Logística', setor: 'Documentação e Embarcador', icon: FileText }
 ];
 
 // Comprime imagem para Base64 ultraleve visando persistência segura no LocalStorage e nuvem (Firestore)
@@ -610,6 +612,19 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
       })
       .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
   }, [checklistsSalvos, acessoEfetivo, filtroHistorico]);
+
+  const [currentPageHistorico, setCurrentPageHistorico] = useState(1);
+  const pageSizeHistorico = 12;
+
+  useEffect(() => {
+    setCurrentPageHistorico(1);
+  }, [acessoEfetivo, filtroHistorico]);
+
+  const totalPagesHistorico = Math.ceil(historicoFiltrado.length / pageSizeHistorico) || 1;
+  const paginatedHistorico = useMemo(() => {
+    const start = (currentPageHistorico - 1) * pageSizeHistorico;
+    return historicoFiltrado.slice(start, start + pageSizeHistorico);
+  }, [historicoFiltrado, currentPageHistorico, pageSizeHistorico]);
 
   return (
     <div className="space-y-6">
@@ -1180,7 +1195,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
               Nenhum checklist registrado localmente para o acesso {configAtual.titulo}.
             </div>
           ) : (
-            historicoFiltrado.map(reg => (
+            paginatedHistorico.map(reg => (
               <div
                 key={reg.id}
                 className="p-4 rounded-xl border border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -1246,6 +1261,41 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
             ))
           )}
         </div>
+
+        {/* Rodapé Oficial de Paginação */}
+        {historicoFiltrado.length > 0 && (
+          <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+            <span>
+              Mostrando {(currentPageHistorico - 1) * pageSizeHistorico + 1}–{Math.min(currentPageHistorico * pageSizeHistorico, historicoFiltrado.length)} de {historicoFiltrado.length} registros
+            </span>
+
+            {totalPagesHistorico > 1 && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPageHistorico(p => Math.max(1, p - 1))}
+                  disabled={currentPageHistorico === 1}
+                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 transition"
+                  title="Página Anterior"
+                >
+                  <ChevronLeft size={14} />
+                </button>
+                <span className="text-[11px] px-2 font-bold text-teal-600 dark:text-teal-400">
+                  {currentPageHistorico} / {totalPagesHistorico}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCurrentPageHistorico(p => Math.min(totalPagesHistorico, p + 1))}
+                  disabled={currentPageHistorico >= totalPagesHistorico}
+                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 transition"
+                  title="Próxima Página"
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* MODAL CÂMERA AO VIVO */}

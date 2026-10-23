@@ -1,4 +1,4 @@
-﻿import React, { useRef } from 'react';
+import React, { useRef } from 'react';
 import {
   Printer,
   FileSpreadsheet,
@@ -22,11 +22,11 @@ export const RegistroMovimentacoesImpreTab: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Top Action Bar */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs flex items-center justify-between">
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs flex items-center justify-between">
         <div>
           <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <Printer className="text-amber-500" size={18} />
-            REGISTRO_DE_MOVIMENTAÇÕES_IMPRE — Versão para Impressão & Prancheta
+            REGISTRO_DE_MOVIMENTAÇÕES_IMPRE — Versão para Impressão e Prancheta
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Formulário em branco conforme modelo controlado F_057 para anotação manual na doca antes do lançamento no sistema.
@@ -55,7 +55,7 @@ export const RegistroMovimentacoesImpreTab: React.FC = () => {
                 Capricornio COFFEES
               </div>
               <div className="text-xs font-bold text-slate-600">
-                SISTEMA DE GESTÃO DA QUALIDADE • ARMAZÉM & BENEFÍCIO
+                SISTEMA DE GESTÃO DA QUALIDADE • ARMAZÉM e REBENEFÍCIO
               </div>
             </div>
 
@@ -168,7 +168,7 @@ export const RegistroMovimentacoesImpreTab: React.FC = () => {
           </div>
           <div className="text-center">
             <div className="border-b border-slate-900 mb-1.5 mx-8"></div>
-            <span className="font-bold">Supervisor de Armazém & Qualidade</span>
+            <span className="font-bold">Supervisor de Armazém e Qualidade</span>
             <div className="text-[10px] text-slate-500">Visto e Liberação</div>
           </div>
         </div>

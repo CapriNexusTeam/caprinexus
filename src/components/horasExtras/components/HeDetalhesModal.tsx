@@ -14,6 +14,7 @@ import {
   Trash2, 
   CheckCheck
 } from 'lucide-react';
+import { ConfirmDeleteModal } from '../../common';
 
 interface HeDetalhesModalProps {
   isOpen: boolean;
@@ -41,6 +42,7 @@ export const HeDetalhesModal: React.FC<HeDetalhesModalProps> = ({
   canValidateRh,
 }) => {
   const { user } = useAuth();
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = React.useState(false);
 
   if (!isOpen || !record) return null;
 
@@ -58,17 +60,14 @@ export const HeDetalhesModal: React.FC<HeDetalhesModalProps> = ({
   };
 
   const handleConfirmUnvalidate = () => {
-    if (window.confirm(`Deseja realmente retornar o lançamento de ${record.colaborador} (${dataFormatada}) para o status Pendente?`)) {
-      onUnvalidate(record.id);
-      onClose();
-    }
+    onUnvalidate(record.id);
+    onClose();
   };
 
   const handleConfirmDelete = () => {
-    if (window.confirm(`Atenção: Deseja excluir definitivamente o apontamento de ${record.colaborador} em ${dataFormatada}?`)) {
-      onDelete(record.id);
-      onClose();
-    }
+    onDelete(record.id);
+    setIsDeleteModalOpen(false);
+    onClose();
   };
 
   const handleTriggerEdit = () => {
@@ -227,7 +226,7 @@ export const HeDetalhesModal: React.FC<HeDetalhesModalProps> = ({
           {canDelete && (
             <button
               type="button"
-              onClick={handleConfirmDelete}
+              onClick={() => setIsDeleteModalOpen(true)}
               className="px-3.5 py-2 text-rose-600 hover:text-white hover:bg-rose-600 active:bg-rose-700 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer border border-rose-200 dark:border-rose-900/50"
               title="Excluir este lançamento"
             >
@@ -287,6 +286,17 @@ export const HeDetalhesModal: React.FC<HeDetalhesModalProps> = ({
           </div>
         </div>
       </div>
+
+      {isDeleteModalOpen && (
+        <ConfirmDeleteModal
+          isOpen={isDeleteModalOpen}
+          onClose={() => setIsDeleteModalOpen(false)}
+          onConfirm={handleConfirmDelete}
+          title="Excluir Lançamento de Hora Extra"
+          itemDescription={`Apontamento: ${record.colaborador} em ${dataFormatada} (${record.totalHeFormatado || '00:00'})`}
+          impactWarning="Esta ação removerá o registro de hora extra permanentemente da base de dados."
+        />
+      )}
     </div>
   );
 };

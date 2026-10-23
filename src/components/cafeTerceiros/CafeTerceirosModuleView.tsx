@@ -1,7 +1,7 @@
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import { ModuleTabs } from '../ModuleTabs';
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   Layers,
   FileSpreadsheet,
@@ -25,7 +25,8 @@ import { RegistroMovimentacoesImpreTab } from './tabs/RegistroMovimentacoesImpre
 import { ControleRevisaoTab } from './tabs/ControleRevisaoTab';
 import { ExtratoClienteTab } from './tabs/ExtratoClienteTab';
 import { NovaMovimentacaoModal } from './components/NovaMovimentacaoModal';
-
+import { ConfirmDeleteModal } from '../common/SecurityModals/ConfirmDeleteModal';
+import { ContextualCreateButton } from '../common/GlobalFab/ContextualCreateButton';
 
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 
@@ -49,6 +50,7 @@ export const CafeTerceirosModuleView: React.FC = () => {
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [editingMovement, setEditingMovement] = useState<ThirdPartyMovement | null>(null);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
 
   // Handlers
   const handleSaveMovement = async (newMov: ThirdPartyMovement) => {
@@ -66,10 +68,8 @@ export const CafeTerceirosModuleView: React.FC = () => {
     setIsModalOpen(true);
   };
 
-  const handleDeleteMovement = async (id: string) => {
-    if (window.confirm('Deseja realmente remover este lançamento do livro de movimentações?')) {
-      await deleteMovementDoc(id);
-    }
+  const handleDeleteMovement = (id: string) => {
+    setDeleteId(id);
   };
 
   const handleBatchDeleteMovements = async (ids: string[]) => {
@@ -92,29 +92,34 @@ export const CafeTerceirosModuleView: React.FC = () => {
       </div>
 
       <ModuleContainer className="relative z-10">
+        {/* Breadcrumb Contextual Homologado */}
+        <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2 flex items-center gap-1.5">
+          <span className="hover:text-slate-700 dark:hover:text-slate-200">Módulo</span>
+          <span>›</span>
+          <span className="hover:text-slate-700 dark:hover:text-slate-200">Qualidade e Recepção de Café</span>
+          <span>›</span>
+          <span className="text-amber-600 dark:text-amber-400 font-bold">Café de Terceiros</span>
+        </div>
+
         {/* Top Banner Controlado SGQ F_057 */}
         <ModuleBanner
           title="Movimentação de Café de Terceiros"
-          subtitle="Controle e rastreabilidade de café armazenado e beneficiado para terceiros com detalhamento por máquina."
+          subtitle="Controle e rastreabilidade de café armazenado e rebeneficiado para terceiros com detalhamento por máquina."
           badgeText="F_057 • Ver.00"
           icon={<Layers size={24} />}
           themeColor="amber"
           backgroundImage="/cafe_terceiros_bg.jpg?v=1"
           actions={
-          <>
-            <button
+            <ContextualCreateButton
+              label="Novo Lançamento"
+              themeColor="amber"
               onClick={() => {
                 setEditingMovement(null);
                 setIsModalOpen(true);
               }}
-              className="px-4 py-2 text-xs font-bold rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 transition-colors flex items-center gap-1.5 shadow-md shadow-amber-500/20 cursor-pointer"
-            >
-              <Plus size={16} />
-              Novo Lançamento
-            </button>
-          </>
-        }
-      />
+            />
+          }
+        />
 
       {/* Sub-Tabs Bar */}
       <ModuleTabs
@@ -161,6 +166,21 @@ export const CafeTerceirosModuleView: React.FC = () => {
         onSave={handleSaveMovement}
         editingMovement={editingMovement}
         totalExistingRows={movements.length}
+      />
+
+      {/* Modal Oficial de Exclusão com Digitação de EXCLUIR */}
+      <ConfirmDeleteModal
+        isOpen={!!deleteId}
+        onClose={() => setDeleteId(null)}
+        onConfirm={async () => {
+          if (deleteId) {
+            await deleteMovementDoc(deleteId);
+            setDeleteId(null);
+          }
+        }}
+        title="Excluir Lançamento de Café de Terceiros"
+        itemDescription="Lançamento do livro de movimentações de terceiros"
+        impactWarning="Tem certeza que deseja remover este lançamento do livro principal de movimentações? Esta ação não pode ser desfeita."
       />
       </ModuleContainer>
     </div>

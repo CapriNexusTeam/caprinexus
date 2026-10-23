@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   MovimentacaoArmazem,
   ParametrosConfig,
@@ -23,8 +23,11 @@ import {
   FileSpreadsheet,
   Trash2,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
+import { ConfirmDeleteModal } from '../../common';
 
 interface MovimentacoesTabProps {
   movimentacoes: MovimentacaoArmazem[];
@@ -98,6 +101,19 @@ export const MovimentacoesTab: React.FC<MovimentacoesTabProps> = ({
       return true;
     });
   }, [movimentacoes, selectedTipo, selectedSetor, searchTerm]);
+
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 12;
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedTipo, selectedSetor, searchTerm]);
+
+  const totalPages = Math.ceil(filteredMovs.length / pageSize) || 1;
+  const paginatedMovs = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredMovs.slice(start, start + pageSize);
+  }, [filteredMovs, currentPage, pageSize]);
 
   const isAllSelected = filteredMovs.length > 0 && filteredMovs.every(m => selectedIds.includes(m.id));
   const isSomeSelected = filteredMovs.some(m => selectedIds.includes(m.id)) && !isAllSelected;
@@ -213,11 +229,11 @@ export const MovimentacoesTab: React.FC<MovimentacoesTabProps> = ({
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Header */}
-      <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <h3 className="text-lg font-black text-slate-900 dark:text-white uppercase tracking-wider">
-              Movimentações — Livro de Registro de Cargas & Slotting
+              Movimentações — Livro de Registro de Cargas e Slotting
             </h3>
             <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300">
               {movimentacoes.length} registros
@@ -329,10 +345,10 @@ export const MovimentacoesTab: React.FC<MovimentacoesTabProps> = ({
       </div>
 
       {/* Main Ledger Table */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden">
+        <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
           <table className="w-full text-xs text-left border-collapse">
-            <thead>
+            <thead className="sticky top-0 z-10">
               <tr className="bg-slate-900 text-white font-bold uppercase tracking-wider text-[10px]">
                 <th className="p-3 w-12 text-center">
                   <input 
@@ -363,7 +379,7 @@ export const MovimentacoesTab: React.FC<MovimentacoesTabProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredMovs.map(m => {
+                paginatedMovs.map(m => {
                   const setorCores = SETOR_COLORS[m.setor] || SETOR_COLORS['Estoque'];
                   const isSelected = selectedIds.includes(m.id);
 
@@ -480,6 +496,39 @@ export const MovimentacoesTab: React.FC<MovimentacoesTabProps> = ({
             </tbody>
           </table>
         </div>
+
+        {/* Rodapé Oficial de Paginação */}
+        <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+          <span>
+            Mostrando {filteredMovs.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredMovs.length)} de {filteredMovs.length} registros
+          </span>
+
+          {totalPages > 1 && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 transition"
+                title="Página Anterior"
+              >
+                <ChevronLeft size={14} />
+              </button>
+              <span className="text-[11px] px-2 font-bold text-indigo-600 dark:text-indigo-400">
+                {currentPage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                disabled={currentPage >= totalPages}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 transition"
+                title="Próxima Página"
+              >
+                <ChevronRight size={14} />
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Floating Batch Action Bar */}
@@ -525,52 +574,14 @@ export const MovimentacoesTab: React.FC<MovimentacoesTabProps> = ({
       )}
 
       {/* Modal de Confirmação de Exclusão em Lote */}
-      {isBatchDeleteModalOpen && (
-        <div 
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in"
-          onClick={() => setIsBatchDeleteModalOpen(false)}
-        >
-          <div 
-            className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 max-w-md w-full shadow-2xl space-y-4"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex items-center gap-3">
-              <div className="p-3 rounded-2xl bg-rose-100 dark:bg-rose-950/50 text-rose-600">
-                <Trash2 size={22} />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  Confirmar Exclusão ({selectedIds.length})
-                </h3>
-                <p className="text-xs text-slate-500">
-                  As movimentações selecionadas serão excluídas do histórico.
-                </p>
-              </div>
-            </div>
-
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              Tem certeza que deseja excluir as <strong>{selectedIds.length}</strong> movimentações selecionadas?
-            </p>
-
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => setIsBatchDeleteModalOpen(false)}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmBatchDelete}
-                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl flex items-center gap-1.5 shadow-sm cursor-pointer"
-              >
-                <Trash2 size={14} /> Excluir Definitivamente
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDeleteModal
+        isOpen={isBatchDeleteModalOpen}
+        onClose={() => setIsBatchDeleteModalOpen(false)}
+        onConfirm={handleConfirmBatchDelete}
+        title="Confirmar Exclusão de Movimentações"
+        itemDescription={`${selectedIds.length} movimentação(ões) de carga selecionada(s)`}
+        impactWarning="Os registros serão removidos do histórico de movimentações permanentemente."
+      />
 
       {/* Modal de Lançamento de Nova Movimentação */}
       {isModalOpen && (

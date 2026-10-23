@@ -89,7 +89,7 @@ export const QualilabSugestoesTab: React.FC<QualilabSugestoesTabProps> = ({
 
   // Paginação
   const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 15;
+  const pageSize = 12;
 
   // Verifica se o usuário logado tem permissão direta (criador)
   const podeEditar = (item: QualilabSugestao): boolean => {
@@ -276,7 +276,7 @@ export const QualilabSugestoesTab: React.FC<QualilabSugestoesTabProps> = ({
   return (
     <div className="space-y-4">
       {/* Top Banner de Resumo e Ações Rápidas */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
             <Lightbulb size={22} />
@@ -284,7 +284,7 @@ export const QualilabSugestoesTab: React.FC<QualilabSugestoesTabProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Sugestões & Melhorias do Registro Operacional
+                Sugestões e Melhorias do Registro Operacional
               </h3>
               <span className="text-[11px] px-2 py-0.5 rounded-full font-bold bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300">
                 {pendentesCount} Pendente{pendentesCount !== 1 ? 's' : ''}
@@ -398,7 +398,7 @@ export const QualilabSugestoesTab: React.FC<QualilabSugestoesTabProps> = ({
       </div>
 
       {/* Tabela / Lista com Scroll Interno */}
-      <div className="bg-white/90 dark:bg-slate-900/90 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+      <div className="bg-white/90 dark:bg-slate-900/90 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
         <div className="overflow-x-auto max-h-[620px] overflow-y-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-slate-50 dark:bg-slate-950/80 sticky top-0 z-10 border-b border-slate-200 dark:border-slate-800 select-none">
@@ -407,7 +407,7 @@ export const QualilabSugestoesTab: React.FC<QualilabSugestoesTabProps> = ({
                 <th className="py-3 px-4">Sugestão / Melhoria</th>
                 <th className="py-3 px-3">Onde se Aplica</th>
                 <th className="py-3 px-3">Autor</th>
-                <th className="py-3 px-3">Data & Hora</th>
+                <th className="py-3 px-3">Data e Hora</th>
                 <th className="py-3 px-3 text-right">Ações</th>
               </tr>
             </thead>
@@ -562,7 +562,7 @@ export const QualilabSugestoesTab: React.FC<QualilabSugestoesTabProps> = ({
         {totalPages > 1 && (
           <div className="flex items-center justify-between p-3 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 text-xs text-slate-500">
             <span>
-              Exibindo {(currentPage - 1) * pageSize + 1} a {Math.min(currentPage * pageSize, sugestoesFiltradas.length)} de {sugestoesFiltradas.length} sugestões
+              Mostrando {sugestoesFiltradas.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, sugestoesFiltradas.length)} de {sugestoesFiltradas.length} registros
             </span>
 
             <div className="flex items-center gap-1">
@@ -607,7 +607,7 @@ export const QualilabSugestoesTab: React.FC<QualilabSugestoesTabProps> = ({
           onClick={() => setEditingSugestao(null)}
         >
           <div 
-            className="relative w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl p-5 sm:p-6 text-slate-800 dark:text-slate-100"
+            className="relative w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl p-5 sm:p-6 text-slate-800 dark:text-slate-100"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3.5 mb-4 border-b border-slate-100 dark:border-slate-800">

@@ -431,7 +431,7 @@ export const NovaMovimentacaoModal: React.FC<NovaMovimentacaoModalProps> = ({
           {/* Observações */}
           <div>
             <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Observações & Detalhes Operacionais
+              Observações e Detalhes Operacionais
             </label>
             <textarea
               rows={2}

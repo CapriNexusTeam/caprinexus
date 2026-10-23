@@ -1,6 +1,7 @@
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import { ModuleTabs } from '../ModuleTabs';
+import { ConfirmDeleteModal, ContextualCreateButton } from '../common';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Users,
@@ -183,10 +184,21 @@ export const AbsenteismoModuleView: React.FC = () => {
     setIsAbsenceModalOpen(true);
   };
 
-  const handleDeleteAbsence = async (id: string) => {
-    if (confirm('Tem certeza que deseja excluir este registro de ausência?')) {
-      await deleteAbsenceDoc(id);
-    }
+  // Controle de Exclusão Segura com ConfirmDeleteModal
+  const [deleteTarget, setDeleteTarget] = useState<{
+    type: 'absence' | 'ferias' | 'exFuncionario';
+    id: string;
+    description: string;
+  } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleDeleteAbsence = (id: string) => {
+    const record = records.find(r => r.id === id);
+    setDeleteTarget({
+      type: 'absence',
+      id,
+      description: record ? `Registro de Ausência: ${record.colaborador} (${record.data} - ${record.motivo})` : `Ausência #${id}`
+    });
   };
 
   const handleBatchDeleteAbsence = async (ids: string[]) => {
@@ -232,10 +244,13 @@ export const AbsenteismoModuleView: React.FC = () => {
     await addFeriasDoc(newFerias, newFerias.id);
   };
 
-  const handleDeleteFerias = async (id: string) => {
-    if (confirm('Tem certeza que deseja excluir esta programação de férias?')) {
-      await deleteFeriasDoc(id);
-    }
+  const handleDeleteFerias = (id: string) => {
+    const item = ferias.find(f => f.id === id);
+    setDeleteTarget({
+      type: 'ferias',
+      id,
+      description: item ? `Programação de Férias: ${item.colaborador} (${item.mesProgramado || item.inicioFerias || id})` : `Férias #${id}`
+    });
   };
 
   const handleBatchDeleteFerias = async (ids: string[]) => {
@@ -247,19 +262,41 @@ export const AbsenteismoModuleView: React.FC = () => {
     await addExDoc(newEx, newEx.id);
   };
 
-  const handleDeleteExFuncionario = async (id: string) => {
-    if (confirm('Tem certeza que deseja excluir este registro histórico?')) {
-      await deleteExDoc(id);
-    }
+  const handleDeleteExFuncionario = (id: string) => {
+    const item = exFuncionarios.find(e => e.id === id);
+    setDeleteTarget({
+      type: 'exFuncionario',
+      id,
+      description: item ? `Registro de Desligamento: ${item.colaborador} (${item.funcao || id})` : `Ex-Colaborador #${id}`
+    });
   };
 
   const handleBatchDeleteExFuncionario = async (ids: string[]) => {
     await batchDeleteEx(ids);
   };
 
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setIsDeleting(true);
+    try {
+      if (deleteTarget.type === 'absence') {
+        await deleteAbsenceDoc(deleteTarget.id);
+      } else if (deleteTarget.type === 'ferias') {
+        await deleteFeriasDoc(deleteTarget.id);
+      } else if (deleteTarget.type === 'exFuncionario') {
+        await deleteExDoc(deleteTarget.id);
+      }
+      setDeleteTarget(null);
+    } catch (err) {
+      console.error('Erro ao excluir registro:', err);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   return (
     <div className="relative min-h-screen">
-      {/* Background Exclusivo da aba Absenteísmo & RH (35% Opacidade) */}
+      {/* Background Exclusivo da aba Absenteísmo e RH (35% Opacidade) */}
       <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
         <img 
           src="/absenteismo_rh_bg.jpg?v=2" 
@@ -271,6 +308,13 @@ export const AbsenteismoModuleView: React.FC = () => {
       </div>
 
       <ModuleContainer className="relative z-10">
+        {/* Breadcrumb Oficial */}
+        <nav className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-2">
+          <span>Recursos Humanos e Gestão</span>
+          <span>/</span>
+          <span className="font-semibold text-slate-800 dark:text-slate-200">Absenteísmo</span>
+        </nav>
+
         {/* Top Banner */}
         <ModuleBanner
           title="Absenteísmo e Gestão de Equipe do Armazém"
@@ -537,6 +581,32 @@ export const AbsenteismoModuleView: React.FC = () => {
           </div>
         </div>
       )}
+
+        {/* Modal de Exclusão Segura */}
+        <ConfirmDeleteModal
+          isOpen={!!deleteTarget}
+          onClose={() => setDeleteTarget(null)}
+          onConfirm={handleConfirmDelete}
+          title="Confirmar Exclusão de Registro"
+          itemDescription={deleteTarget?.description}
+          impactWarning="Esta ação é irreversível e removerá este registro do banco de dados do Armazém."
+          isLoading={isDeleting}
+        />
+
+        {/* FAB Contextual de Criação */}
+        <ContextualCreateButton
+          label="Lançar Ausência"
+          onClick={handleOpenNewAbsence}
+          options={[
+            {
+              id: 'lancar-ausencia',
+              label: 'Lançar Nova Ausência',
+              icon: <Plus size={16} />,
+              onClick: handleOpenNewAbsence
+            }
+          ]}
+          themeColor="indigo"
+        />
       </ModuleContainer>
     </div>
   );

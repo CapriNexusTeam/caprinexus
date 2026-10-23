@@ -17,6 +17,7 @@ import {
   Layers,
   Sparkles
 } from 'lucide-react';
+import { ContextualCreateButton, ConfirmDeleteModal } from '../common';
 import {
   CargoMovementRecord,
   ServicePriceItem,
@@ -43,6 +44,8 @@ import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 
 export const MovimentacaoCargaModuleView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('resultado');
+  const [isResetModalOpen, setIsResetModalOpen] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
 
   // Estado do Motor de Reajuste (Histórico Anual e Índices com persistência local)
   const [motorState, setMotorState] = useState<MotorReajusteState>(() => {
@@ -181,13 +184,17 @@ export const MovimentacaoCargaModuleView: React.FC = () => {
     setIsRecordModalOpen(true);
   };
 
-  const handleResetToDefault = async () => {
-    if (window.confirm('Deseja redefinir os dados para os valores padrão da planilha F_060?')) {
+  const handleConfirmReset = async () => {
+    try {
+      setIsResetting(true);
       await batchDeleteRecords(records.map(r => r.id));
       await batchAddRecords(INITIAL_CARGO_RECORDS);
       await batchDeleteTickets(tickets.map(t => t.id));
       await batchAddTickets(INITIAL_FIELD_TICKETS);
       handleUpdateMotorState(INITIAL_MOTOR_REAJUSTE_STATE);
+      setIsResetModalOpen(false);
+    } finally {
+      setIsResetting(false);
     }
   };
 
@@ -216,7 +223,7 @@ export const MovimentacaoCargaModuleView: React.FC = () => {
           actions={
             <>
               <button
-                onClick={handleResetToDefault}
+                onClick={() => setIsResetModalOpen(true)}
                 className="p-2.5 text-slate-300 hover:text-white bg-slate-800/90 hover:bg-slate-700 rounded-xl transition-colors border border-slate-700 cursor-pointer shadow-sm"
                 title="Redefinir Dados F_060"
               >
@@ -235,6 +242,21 @@ export const MovimentacaoCargaModuleView: React.FC = () => {
             </>
           }
         />
+
+        {/* Breadcrumb Contextual */}
+        <div className="flex items-center gap-2 text-xs text-slate-400 my-2 font-medium">
+          <span>Módulo</span>
+          <span>/</span>
+          <span className="text-cyan-400 font-semibold">Movimentação de Carga</span>
+          <span>/</span>
+          <span className="text-slate-200 capitalize">
+            {activeTab === 'resultado' ? 'Resultado (Apuração Semanal)' :
+             activeTab === 'registros' ? 'Registros (Lançamentos Diários)' :
+             activeTab === 'tabela_precos' ? 'Reajuste de Valores' :
+             activeTab === 'simulador' ? 'Simulador de Custo' :
+             activeTab === 'etiqueta' ? 'Etiquetas (Ficha de Doca)' : activeTab}
+          </span>
+        </div>
 
         {/* Navigation Sub-Tabs Bar */}
         <ModuleTabs
@@ -332,6 +354,44 @@ export const MovimentacaoCargaModuleView: React.FC = () => {
           onClose={() => setIsTicketModalOpen(false)}
           onSave={handleSaveTicket}
           priceTable={priceTable}
+        />
+
+        {/* Modal de Confirmação de Redefinição Geral */}
+        <ConfirmDeleteModal
+          isOpen={isResetModalOpen}
+          onClose={() => setIsResetModalOpen(false)}
+          onConfirm={handleConfirmReset}
+          title="Redefinir Dados F_060"
+          itemDescription="Todos os lançamentos e fichas de doca da planilha padrão F_060"
+          impactWarning="Esta ação redefinirá a base de movimentação de carga para os padrões oficiais SGQ."
+          isLoading={isResetting}
+        />
+
+        {/* FAB Contextual de Criação */}
+        <ContextualCreateButton
+          label="Novo Lançamento"
+          onClick={() => {
+            setEditingRecord(null);
+            setIsRecordModalOpen(true);
+          }}
+          options={[
+            {
+              id: 'novo-lancamento',
+              label: 'Novo Lançamento Diário',
+              icon: <Plus size={16} />,
+              onClick: () => {
+                setEditingRecord(null);
+                setIsRecordModalOpen(true);
+              }
+            },
+            {
+              id: 'nova-ficha-doca',
+              label: 'Nova Ficha de Doca (Etiqueta)',
+              icon: <Tag size={16} />,
+              onClick: () => setIsTicketModalOpen(true)
+            }
+          ]}
+          themeColor="cyan"
         />
       </ModuleContainer>
     </div>

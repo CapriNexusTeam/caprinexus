@@ -180,19 +180,19 @@ export const FeriasArmazemTab: React.FC<FeriasArmazemTabProps> = ({
   return (
     <div className="space-y-6">
       {/* Top Header Card */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-0.5 rounded text-xs font-mono font-black bg-amber-500 text-slate-950 shadow-xs">
               CONTROLE DE FÉRIAS ARMAZÉM
             </span>
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              Planejamento Anual & Legislação Trabalhista (20+10 dias)
+              Planejamento Anual e Legislação Trabalhista (20+10 dias)
             </span>
           </div>
           <h2 className="text-lg font-bold text-slate-900 dark:text-white mt-1 flex items-center gap-2">
             <CalendarCheck className="text-amber-500" size={20} />
-            Programação de Férias, Tempo de Empresa & Experiência
+            Programação de Férias, Tempo de Empresa e Experiência
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
             Relação dos colaboradores do Armazém com cálculo automático do tempo de casa (DATEDIF), prazos legais de retorno (20 ou 30 dias) e controle de vencimento de contratos de experiência.

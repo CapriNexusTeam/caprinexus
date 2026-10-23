@@ -1,6 +1,7 @@
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import { ModuleTabs } from '../ModuleTabs';
+import { ContextualCreateButton } from '../common/GlobalFab/ContextualCreateButton';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useUI } from '../../context/UIContext';
 import { useNotify } from '../../context/NotificationContext';
@@ -515,6 +516,13 @@ export const HorasExtrasModuleView: React.FC = () => {
       </div>
 
       <ModuleContainer className="relative z-10">
+        {/* Breadcrumb Contextual */}
+        <nav className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-2">
+          <span>Recursos Humanos e Gestão</span>
+          <span>/</span>
+          <span className="font-semibold text-slate-800 dark:text-slate-200">Horas Extras</span>
+        </nav>
+
         {/* Standard Top Banner */}
         <ModuleBanner
           title="Controle e Aprovação de Horas Extras"
@@ -594,20 +602,21 @@ export const HorasExtrasModuleView: React.FC = () => {
             />
           )}
         </div>
-      </ModuleContainer>
-
-      {/* Botão de Ação Rápida Flutuante (+) Contextual e Padronizado (Dashboard e Registros) */}
-      <div className="fixed bottom-24 sm:bottom-8 right-5 sm:right-7 z-50 flex flex-col items-end gap-2 print:hidden">
-        <button
-          type="button"
+        {/* FAB Contextual de Criação */}
+        <ContextualCreateButton
+          label="Novo Lançamento"
           onClick={() => setIsCreateModalOpen(true)}
-          aria-label="Novo Lançamento de Hora Extra"
-          className="w-14 h-14 rounded-full flex items-center justify-center shadow-2xl transition-all duration-300 active:scale-90 cursor-pointer text-white ring-4 ring-indigo-300 dark:ring-indigo-900 bg-indigo-600 hover:bg-indigo-700 hover:scale-105 z-50 shadow-indigo-600/40"
-          title="Novo Lançamento de Hora Extra"
-        >
-          <Plus size={26} className="stroke-[2.5]" />
-        </button>
-      </div>
+          options={[
+            {
+              id: 'novo-lancamento-he',
+              label: 'Novo Lançamento de Hora Extra',
+              icon: <Clock size={16} />,
+              onClick: () => setIsCreateModalOpen(true)
+            }
+          ]}
+          themeColor="indigo"
+        />
+      </ModuleContainer>
 
       {/* Modal Unificado de Novo Lançamento de Hora Extra */}
       <HeLancamentoModal

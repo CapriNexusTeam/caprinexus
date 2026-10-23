@@ -37,8 +37,9 @@ import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useData } from '../../context/DataContext';
 import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
-import { hasPermission } from '../../rbac';
 import { CadastroSenhaModal } from './CadastroSenhaModal';
+import { ConfirmDeleteModal, ContextualCreateButton } from '../common';
+import { hasPermission } from '../../rbac';
 
 /**
  * Cálculo exato do tempo de permanência ou tempo de empresa (DATEDIF em anos, meses e dias)
@@ -291,6 +292,15 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
       return sortDirection === 'asc' ? cmp : -cmp;
     });
   }, [collaborators, searchTerm, statusFilter, sortDirection]);
+
+  // Paginação Padrão Oficial (12 registros por página)
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 12;
+  const totalPages = Math.max(1, Math.ceil(displayedCollaborators.length / pageSize));
+  const paginatedCollaborators = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return displayedCollaborators.slice(start, start + pageSize);
+  }, [displayedCollaborators, currentPage, pageSize]);
 
   // Modais
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -545,6 +555,13 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
       </div>
 
       <ModuleContainer className="relative z-10">
+        {/* Breadcrumb Contextual */}
+        <nav className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-2">
+          <span>Recursos Humanos e Gestão</span>
+          <span>/</span>
+          <span className="font-semibold text-slate-800 dark:text-slate-200">Colaboradores</span>
+        </nav>
+
         {/* Banner Padrão Homologado */}
         <ModuleBanner
           title="Cadastro"
@@ -855,7 +872,7 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
         {activeSubTab === 'colaboradores' && (
           <div className="space-y-4 animate-fade-in">
             {/* Barra de Controle: Filtro Situação + Busca + Botão Cadastro de Colaborador */}
-            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
+            <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
               <div className="flex flex-1 flex-col sm:flex-row items-center gap-3 w-full">
                 {/* Busca Textual */}
                 <div className="relative w-full sm:w-80">
@@ -864,7 +881,10 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                     type="text"
                     placeholder="Buscar por nome, cargo, matrícula..."
                     value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
+                    onChange={(e) => {
+                      setSearchTerm(e.target.value);
+                      setCurrentPage(1);
+                    }}
                     className="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
@@ -873,7 +893,10 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                 <div className="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700 w-full sm:w-auto">
                   <button
                     type="button"
-                    onClick={() => setStatusFilter('TODOS')}
+                    onClick={() => {
+                      setStatusFilter('TODOS');
+                      setCurrentPage(1);
+                    }}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       statusFilter === 'TODOS'
                         ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
@@ -884,7 +907,10 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setStatusFilter('Ativo')}
+                    onClick={() => {
+                      setStatusFilter('Ativo');
+                      setCurrentPage(1);
+                    }}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                       statusFilter === 'Ativo'
                         ? 'bg-emerald-600 text-white shadow-xs'
@@ -896,7 +922,10 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setStatusFilter('Inativo')}
+                    onClick={() => {
+                      setStatusFilter('Inativo');
+                      setCurrentPage(1);
+                    }}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                       statusFilter === 'Inativo'
                         ? 'bg-rose-600 text-white shadow-xs'
@@ -922,7 +951,7 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
             </div>
 
             {/* Tabela Padronizada com Grade Completa e Largura Estável */}
-            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden capri-table-container">
+            <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden capri-table-container">
               <div className="overflow-x-auto max-h-[560px] overflow-y-auto capri-table-scroll">
                 <table className="w-full text-center border-collapse table-fixed min-w-[980px]">
                   <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider shadow-xs">
@@ -964,7 +993,7 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                         </td>
                       </tr>
                     ) : (
-                      displayedCollaborators.map((c) => {
+                      paginatedCollaborators.map((c) => {
                         const isAtivo = (c.status || 'Ativo') === 'Ativo';
                         const tenure = calculateTenureDetails(
                           c.dataAdmissao,
@@ -1085,14 +1114,48 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                 </table>
               </div>
 
-              {/* Rodapé Informativo */}
-              <div className="px-4 py-3 bg-slate-50 dark:bg-slate-950/40 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2">
+              {/* Rodapé Oficial de Paginação */}
+              <div className="px-4 py-3 bg-slate-50 dark:bg-slate-950/40 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-3">
                 <span>
-                  Exibindo <strong>{displayedCollaborators.length}</strong> de <strong>{totalCount}</strong> colaboradores
+                  Mostrando {displayedCollaborators.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, displayedCollaborators.length)} de {displayedCollaborators.length} registros
                 </span>
-                <span className="text-[11px] text-slate-400">
-                  Operações de edição e exclusão protegidas por senha de segurança
-                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage(1)}
+                    disabled={currentPage === 1}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition text-xs font-semibold cursor-pointer"
+                  >
+                    Primeira
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                    disabled={currentPage === 1}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition text-xs font-semibold cursor-pointer"
+                  >
+                    Anterior
+                  </button>
+                  <span className="px-3 py-1 font-semibold text-slate-800 dark:text-slate-200 text-xs">
+                    Página {currentPage} de {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                    disabled={currentPage === totalPages}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition text-xs font-semibold cursor-pointer"
+                  >
+                    Próxima
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage(totalPages)}
+                    disabled={currentPage === totalPages}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition text-xs font-semibold cursor-pointer"
+                  >
+                    Última
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -1660,60 +1723,21 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
         )}
 
         {/* ========================================================================= */}
-        {/* MODAL 4: CONFIRMAÇÃO DE EXCLUSÃO COM VERIFICAÇÃO DE DEPENDÊNCIAS */}
+        {/* MODAL 4: CONFIRMAÇÃO DE EXCLUSÃO (DUPLA CIÊNCIA E DIGITAÇÃO OBRIGATÓRIA) */}
         {/* ========================================================================= */}
         {deleteConfirmState.isOpen && deleteConfirmState.colab && (
-          <div className="fixed inset-0 z-[170] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-fade-in">
-            <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 text-slate-900 dark:text-white animate-scale-up space-y-4">
-              <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
-                <div className="p-2.5 rounded-xl bg-rose-100 dark:bg-rose-950/80">
-                  <AlertTriangle size={24} />
-                </div>
-                <div>
-                  <h3 className="text-base font-black uppercase">
-                    Confirmar Exclusão
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Ação irreversível de exclusão do banco de dados.
-                  </p>
-                </div>
-              </div>
-
-              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                Tem certeza que deseja excluir definitivamente o colaborador <strong>"{deleteConfirmState.colab.name}"</strong>?
-              </p>
-
-              {deleteConfirmState.overtimeCount > 0 && (
-                <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs space-y-1">
-                  <p className="font-bold flex items-center gap-1.5">
-                    <ShieldCheck size={14} className="text-amber-600 shrink-0" />
-                    <span>Atenção: Dependência Identificada!</span>
-                  </p>
-                  <p className="text-[11px] leading-relaxed">
-                    Este colaborador possui <strong>{deleteConfirmState.overtimeCount}</strong> lançamento(s) de horas extras vinculados. Para manter a integridade dos relatórios e históricos do sistema, recomendamos alterar a situação do colaborador para <strong>"Inativo"</strong> em vez de excluí-lo.
-                  </p>
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-200 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setDeleteConfirmState({ isOpen: false, colab: null, overtimeCount: 0 })}
-                  className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmDelete}
-                  className="px-5 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 active:bg-rose-800 rounded-xl shadow-md shadow-rose-600/20 transition cursor-pointer flex items-center gap-1.5"
-                >
-                  <Trash2 size={14} />
-                  <span>Excluir Definitivamente</span>
-                </button>
-              </div>
-            </div>
-          </div>
+          <ConfirmDeleteModal
+            isOpen={deleteConfirmState.isOpen && !!deleteConfirmState.colab}
+            onClose={() => setDeleteConfirmState({ isOpen: false, colab: null, overtimeCount: 0 })}
+            onConfirm={handleConfirmDelete}
+            title="Excluir Colaborador"
+            itemDescription={`Colaborador: ${deleteConfirmState.colab.name} (${deleteConfirmState.colab.role || 'Sem cargo'})`}
+            impactWarning={
+              deleteConfirmState.overtimeCount > 0
+                ? `ATENÇÃO: Este colaborador possui ${deleteConfirmState.overtimeCount} lançamento(s) de horas extras vinculados. Recomenda-se inativar o colaborador em vez de excluí-lo para preservar a integridade do histórico operacional.`
+                : 'Esta ação removerá o colaborador do quadro funcional central permanentemente.'
+            }
+          />
         )}
 
         {/* ========================================================================= */}
@@ -1725,6 +1749,21 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
           onSuccess={senhaModalState.onSuccess}
           acaoNome={senhaModalState.acaoNome}
           descricao={senhaModalState.descricao}
+        />
+
+        {/* FAB Contextual de Criação */}
+        <ContextualCreateButton
+          label="Novo Colaborador"
+          onClick={handleOpenAdd}
+          options={[
+            {
+              id: 'novo-colaborador',
+              label: 'Novo Colaborador',
+              icon: <UserPlus size={16} />,
+              onClick: handleOpenAdd
+            }
+          ]}
+          themeColor="indigo"
         />
       </ModuleContainer>
     </div>

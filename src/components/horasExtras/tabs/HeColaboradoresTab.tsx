@@ -16,6 +16,7 @@ import {
   Filter
 } from 'lucide-react';
 import { Collaborator } from '../types';
+import { ConfirmDeleteModal } from '../../common';
 
 export interface HeColaboradoresTabProps {
   collaborators: Collaborator[];
@@ -177,15 +178,25 @@ export const HeColaboradoresTab: React.FC<HeColaboradoresTabProps> = ({
     }
   };
 
-  const handleDelete = async (id: string, name: string) => {
-    if (window.confirm(`Deseja realmente remover o colaborador "${name}" do cadastro de Horas Extras?`)) {
-      try {
-        await onDeleteCollaborator(id);
-        showToast(`Colaborador "${name}" removido com sucesso.`, 'info');
-      } catch (err: any) {
-        console.error(err);
-        showToast('Erro ao excluir colaborador.', 'error');
-      }
+  const [colabToDelete, setColabToDelete] = useState<{ id: string; name: string } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleDelete = (id: string, name: string) => {
+    setColabToDelete({ id, name });
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!colabToDelete) return;
+    try {
+      setIsDeleting(true);
+      await onDeleteCollaborator(colabToDelete.id);
+      showToast(`Colaborador "${colabToDelete.name}" removido com sucesso.`, 'info');
+      setColabToDelete(null);
+    } catch (err: any) {
+      console.error(err);
+      showToast('Erro ao excluir colaborador.', 'error');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -193,7 +204,7 @@ export const HeColaboradoresTab: React.FC<HeColaboradoresTabProps> = ({
     <div className="space-y-6">
       {/* Top Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-4">
+        <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-4">
           <div className="p-3 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
             <Users size={24} />
           </div>
@@ -207,7 +218,7 @@ export const HeColaboradoresTab: React.FC<HeColaboradoresTabProps> = ({
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-4">
+        <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-4">
           <div className="p-3 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
             <CheckCircle2 size={24} />
           </div>
@@ -221,7 +232,7 @@ export const HeColaboradoresTab: React.FC<HeColaboradoresTabProps> = ({
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-4">
+        <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-4">
           <div className="p-3 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
             <Clock size={24} />
           </div>
@@ -230,14 +241,14 @@ export const HeColaboradoresTab: React.FC<HeColaboradoresTabProps> = ({
               Escopo Exclusivo
             </p>
             <p className="text-sm font-bold text-slate-700 dark:text-slate-300">
-              Banco de Horas & Extras
+              Banco de Horas e Extras
             </p>
           </div>
         </div>
       </div>
 
       {/* Control Bar: Search + Filter + Add Button */}
-      <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
+      <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
         <div className="flex flex-1 flex-col sm:flex-row items-center gap-3 w-full">
           <div className="relative w-full sm:w-80">
             <Search className="absolute left-3 top-2.5 text-slate-400" size={18} />
@@ -553,6 +564,18 @@ export const HeColaboradoresTab: React.FC<HeColaboradoresTabProps> = ({
             </form>
           </div>
         </div>
+      )}
+
+      {colabToDelete && (
+        <ConfirmDeleteModal
+          isOpen={!!colabToDelete}
+          onClose={() => setColabToDelete(null)}
+          onConfirm={handleConfirmDelete}
+          title="Excluir Colaborador"
+          itemDescription={`Colaborador: ${colabToDelete.name}`}
+          impactWarning="Esta ação removerá o colaborador do cadastro de horas extras permanentemente."
+          isLoading={isDeleting}
+        />
       )}
     </div>
   );

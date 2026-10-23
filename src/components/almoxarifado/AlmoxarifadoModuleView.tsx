@@ -40,6 +40,7 @@ import {
   ArrowUpRight,
   ArrowDownRight, 
   ChevronDown,
+  ChevronRight,
   Sparkles,
   ShoppingCart,
   ArrowLeft,
@@ -49,6 +50,7 @@ import {
   ShieldCheck,
   Lock
 } from 'lucide-react';
+import { ContextualCreateButton } from '../common';
 
 type AlmoxarifadoTabKey = 'dashboard' | 'estoque' | 'movimentacoes';
 
@@ -420,7 +422,7 @@ export const AlmoxarifadoModuleView: React.FC = () => {
 
         {/* Botão de Retorno e Barra de Navegação se dentro de uma área específica */}
         {selectedArea && (
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-2 p-3 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800/80">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-2 p-3 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md rounded-xl border border-slate-200/80 dark:border-slate-800/80">
             <button
               type="button"
               onClick={handleVoltarSelecao}
@@ -575,6 +577,71 @@ export const AlmoxarifadoModuleView: React.FC = () => {
               </div>
             }
           />
+        )}
+
+        {/* Trilha de Navegação (Breadcrumb) + Botão Contextual Global de Criação (+) */}
+        {selectedArea && (
+          <div className="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="px-3 py-1.5 bg-white/70 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-xl flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-semibold shadow-2xs flex-1 min-w-0 overflow-x-auto">
+              <span className="text-slate-400 dark:text-slate-500 shrink-0">Módulo</span>
+              <ChevronRight size={13} className="text-slate-400 shrink-0" />
+              <button
+                type="button"
+                onClick={handleVoltarSelecao}
+                className="text-slate-700 dark:text-slate-300 font-bold shrink-0 hover:underline cursor-pointer"
+              >
+                Almoxarifado
+              </button>
+              <ChevronRight size={13} className="text-slate-400 shrink-0" />
+              <span className="text-slate-700 dark:text-slate-300 font-bold shrink-0">{currentAreaInfo?.title}</span>
+              <ChevronRight size={13} className="text-slate-400 shrink-0" />
+              {activeTab === 'dashboard' && (
+                <span className="text-rose-700 dark:text-rose-400 font-black shrink-0">Painel e Indicadores</span>
+              )}
+              {activeTab === 'estoque' && (
+                <span className="text-rose-700 dark:text-rose-400 font-black shrink-0">Catálogo de Peças</span>
+              )}
+              {activeTab === 'movimentacoes' && (
+                <span className="text-rose-700 dark:text-rose-400 font-black shrink-0">Entradas e Saídas</span>
+              )}
+            </div>
+
+            <ContextualCreateButton
+              label="Novo Item"
+              onClick={handleOpenNovoItem}
+              options={[
+                {
+                  id: 'novo_item',
+                  label: 'Novo Item',
+                  description: 'Cadastrar nova peça no catálogo',
+                  onClick: handleOpenNovoItem,
+                  icon: <Plus size={16} />
+                },
+                {
+                  id: 'entrada',
+                  label: 'Registrar Entrada',
+                  description: 'Dar entrada em estoque e saldo',
+                  onClick: () => handleOpenMovimento('ENTRADA'),
+                  icon: <ArrowUpRight size={16} />
+                },
+                {
+                  id: 'baixa',
+                  label: 'Registrar Baixa',
+                  description: 'Dar baixa ou saída de material',
+                  onClick: () => handleOpenMovimento('SAIDA'),
+                  icon: <ArrowDownRight size={16} />
+                },
+                {
+                  id: 'compra',
+                  label: 'Solicitar Compra',
+                  description: 'Cotação de fornecedores',
+                  onClick: () => setIsPedidoCompraOpen(true),
+                  icon: <ShoppingCart size={16} />
+                }
+              ]}
+              themeColor={selectedArea === 'embalagem' ? 'amber' : selectedArea === 'administrativo' ? 'blue' : 'rose'}
+            />
+          </div>
         )}
 
         {/* Conteúdo da Tela */}

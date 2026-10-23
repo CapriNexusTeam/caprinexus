@@ -11,10 +11,13 @@ import {
   Tag,
   Boxes,
   Layers,
-  ShieldAlert
+  ShieldAlert,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { AssetRecord } from '../types';
 import { getMacroAreaLabel, getAssetVinculos } from '../utils';
+import { ConfirmDeleteModal } from '../../common';
 
 interface InventarioDesativadosTabProps {
   assets: AssetRecord[];
@@ -50,6 +53,17 @@ export const InventarioDesativadosTab: React.FC<InventarioDesativadosTabProps> =
 
   // Block 2: Undefined TAG / Scrap / Spares without TAG
   const undefinedBlock = deactivatedAssets.filter(a => a.isUndefinedTag || a.tag.startsWith('A DEFINIR'));
+
+  // Paginação Oficial (Até 12 registros por página)
+  const pageSize = 12;
+  const [currentPageTagged, setCurrentPageTagged] = useState(1);
+  const [currentPageUndefined, setCurrentPageUndefined] = useState(1);
+
+  const totalPagesTagged = Math.max(1, Math.ceil(taggedBlock.length / pageSize));
+  const paginatedTaggedBlock = taggedBlock.slice((currentPageTagged - 1) * pageSize, currentPageTagged * pageSize);
+
+  const totalPagesUndefined = Math.max(1, Math.ceil(undefinedBlock.length / pageSize));
+  const paginatedUndefinedBlock = undefinedBlock.slice((currentPageUndefined - 1) * pageSize, currentPageUndefined * pageSize);
 
   const getDestinationBadge = (dest?: string) => {
     switch (dest) {
@@ -212,7 +226,7 @@ export const InventarioDesativadosTab: React.FC<InventarioDesativadosTabProps> =
                     </td>
                   </tr>
                 ) : (
-                  taggedBlock.map(item => (
+                  paginatedTaggedBlock.map(item => (
                     <tr 
                       key={item.id} 
                       className="divide-x divide-slate-200 dark:divide-slate-800/60 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors select-none"
@@ -280,6 +294,36 @@ export const InventarioDesativadosTab: React.FC<InventarioDesativadosTabProps> =
               </tbody>
             </table>
           </div>
+
+          {/* Rodapé Oficial de Paginação Bloco 1 */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-3.5 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
+            <div>
+              Mostrando {taggedBlock.length === 0 ? 0 : (currentPageTagged - 1) * pageSize + 1}–{Math.min(currentPageTagged * pageSize, taggedBlock.length)} de {taggedBlock.length} registros
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCurrentPageTagged(p => Math.max(1, p - 1))}
+                disabled={currentPageTagged === 1}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1 font-medium"
+              >
+                <ChevronLeft size={14} />
+                <span>Anterior</span>
+              </button>
+              <span className="font-semibold px-2">
+                Página {currentPageTagged} de {totalPagesTagged}
+              </span>
+              <button
+                type="button"
+                onClick={() => setCurrentPageTagged(p => Math.min(totalPagesTagged, p + 1))}
+                disabled={currentPageTagged === totalPagesTagged || totalPagesTagged === 0}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1 font-medium"
+              >
+                <span>Próxima</span>
+                <ChevronRight size={14} />
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -322,7 +366,7 @@ export const InventarioDesativadosTab: React.FC<InventarioDesativadosTabProps> =
                     </td>
                   </tr>
                 ) : (
-                  undefinedBlock.map(item => (
+                  paginatedUndefinedBlock.map(item => (
                     <tr 
                       key={item.id} 
                       className="divide-x divide-slate-200 dark:divide-slate-800/60 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors select-none"
@@ -387,6 +431,36 @@ export const InventarioDesativadosTab: React.FC<InventarioDesativadosTabProps> =
                 )}
               </tbody>
             </table>
+          </div>
+
+          {/* Rodapé Oficial de Paginação Bloco 2 */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-3.5 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
+            <div>
+              Mostrando {undefinedBlock.length === 0 ? 0 : (currentPageUndefined - 1) * pageSize + 1}–{Math.min(currentPageUndefined * pageSize, undefinedBlock.length)} de {undefinedBlock.length} registros
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCurrentPageUndefined(p => Math.max(1, p - 1))}
+                disabled={currentPageUndefined === 1}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1 font-medium"
+              >
+                <ChevronLeft size={14} />
+                <span>Anterior</span>
+              </button>
+              <span className="font-semibold px-2">
+                Página {currentPageUndefined} de {totalPagesUndefined}
+              </span>
+              <button
+                type="button"
+                onClick={() => setCurrentPageUndefined(p => Math.min(totalPagesUndefined, p + 1))}
+                disabled={currentPageUndefined === totalPagesUndefined || totalPagesUndefined === 0}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1 font-medium"
+              >
+                <span>Próxima</span>
+                <ChevronRight size={14} />
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -471,66 +545,19 @@ export const InventarioDesativadosTab: React.FC<InventarioDesativadosTabProps> =
           );
         }
 
-        // Ativo sem vínculos impeditivos: Confirmação normal de exclusão
+        // Ativo sem vínculos impeditivos: Confirmação protegida de exclusão definitiva (Exige digitação de EXCLUIR)
         return (
-          <div 
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in"
-            onClick={() => setAssetParaExcluir(null)}
-          >
-            <div 
-              className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 max-w-md w-full shadow-2xl space-y-4"
-              onClick={e => e.stopPropagation()}
-            >
-              <div className="flex items-center gap-3">
-                <div className="p-3 rounded-xl bg-rose-100 dark:bg-rose-950/50 text-rose-600">
-                  <Trash2 size={22} />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                    Confirmar Exclusão Permanente
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Descomissionamento e Baixas Patrimoniais
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 space-y-1.5 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-slate-500 dark:text-slate-400">TAG / Código:</span>
-                  <span className="font-mono font-bold text-slate-900 dark:text-white">{assetParaExcluir.tag}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500 dark:text-slate-400">Descrição:</span>
-                  <span className="font-bold text-slate-900 dark:text-white truncate max-w-[240px]">{assetParaExcluir.description}</span>
-                </div>
-              </div>
-
-              <p className="text-xs text-slate-600 dark:text-slate-300">
-                Este ativo não possui ordens de serviço nem planos preventivos vinculados. Tem certeza que deseja remover definitivamente este registro? Esta ação é irreversível.
-              </p>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setAssetParaExcluir(null)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onDeleteAssetPermanently(assetParaExcluir.id);
-                    setAssetParaExcluir(null);
-                  }}
-                  className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl flex items-center gap-1.5 shadow-sm cursor-pointer"
-                >
-                  <Trash2 size={14} /> Excluir Permanentemente
-                </button>
-              </div>
-            </div>
-          </div>
+          <ConfirmDeleteModal
+            isOpen={!!assetParaExcluir}
+            onClose={() => setAssetParaExcluir(null)}
+            onConfirm={() => {
+              onDeleteAssetPermanently(assetParaExcluir.id);
+              setAssetParaExcluir(null);
+            }}
+            title="Confirmar Exclusão Permanente do Ativo"
+            itemDescription={`${assetParaExcluir.tag} — ${assetParaExcluir.description}`}
+            impactWarning="Este ativo não possui ordens de serviço nem planos preventivos vinculados. A exclusão permanente removerá definitivamente o ativo da base de dados e esta ação não poderá ser desfeita."
+          />
         );
       })()}
     </div>

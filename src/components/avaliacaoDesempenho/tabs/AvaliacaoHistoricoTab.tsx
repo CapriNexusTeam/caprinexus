@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { AvaliacaoDesempenhoItem, CargoOperacional, DesempenhoClassificacao } from '../../../types';
 import { CARGOS_DISPONIVEIS, CLASSIFICACAO_CONFIG } from '../types';
 import { 
@@ -17,6 +17,7 @@ import {
   Table as TableIcon
 } from 'lucide-react';
 import { AvaliacaoFichaModal } from '../components/AvaliacaoFichaModal';
+import { ConfirmDeleteModal } from '../../common';
 
 interface AvaliacaoHistoricoTabProps {
   avaliacoes: AvaliacaoDesempenhoItem[];
@@ -39,6 +40,14 @@ export const AvaliacaoHistoricoTab: React.FC<AvaliacaoHistoricoTabProps> = ({
   // Modal da Ficha
   const [selectedFicha, setSelectedFicha] = useState<AvaliacaoDesempenhoItem | null>(null);
 
+  // Paginação Oficial (12 registros por página)
+  const ITEMS_PER_PAGE = 12;
+  const [currentPage, setCurrentPage] = useState(1);
+
+  // Exclusão Segura com ConfirmDeleteModal
+  const [deleteTarget, setDeleteTarget] = useState<AvaliacaoDesempenhoItem | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
   // Filtragem dinâmica
   const filtered = useMemo(() => {
     return avaliacoes.filter(item => {
@@ -56,11 +65,35 @@ export const AvaliacaoHistoricoTab: React.FC<AvaliacaoHistoricoTabProps> = ({
     });
   }, [avaliacoes, searchTerm, selectedCargo, selectedClassificacao]);
 
+  // Reset de página ao filtrar
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, selectedCargo, selectedClassificacao]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
+  const paginated = useMemo(() => {
+    const start = (currentPage - 1) * ITEMS_PER_PAGE;
+    return filtered.slice(start, start + ITEMS_PER_PAGE);
+  }, [filtered, currentPage]);
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setIsDeleting(true);
+    try {
+      await onDeleteAvaliacao(deleteTarget.id);
+      setDeleteTarget(null);
+    } catch (err) {
+      console.error('Erro ao excluir avaliação:', err);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   return (
     <div className="space-y-6 animate-fade-in">
       
       {/* Barra de Filtros e Ações */}
-      <div className="p-5 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+      <div className="p-5 rounded-xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
         
         <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
           
@@ -190,12 +223,12 @@ export const AvaliacaoHistoricoTab: React.FC<AvaliacaoHistoricoTabProps> = ({
         
         /* MODO CARDS */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filtered.map(item => {
+          {paginated.map(item => {
             const classConfig = CLASSIFICACAO_CONFIG[item.classificacao] || CLASSIFICACAO_CONFIG['Atende Plenamente'];
             return (
               <div
                 key={item.id}
-                className="p-6 rounded-3xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm hover:shadow-md hover:border-indigo-500/40 transition-all flex flex-col justify-between space-y-4"
+                className="p-6 rounded-xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm hover:shadow-md hover:border-indigo-500/40 transition-all flex flex-col justify-between space-y-4"
               >
                 <div className="space-y-3">
                   
@@ -228,7 +261,7 @@ export const AvaliacaoHistoricoTab: React.FC<AvaliacaoHistoricoTabProps> = ({
                   </div>
 
                   {/* Detalhamento das Notas */}
-                  <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60 grid grid-cols-2 gap-3 text-xs">
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60 grid grid-cols-2 gap-3 text-xs">
                     <div>
                       <span className="text-[10px] uppercase font-bold text-slate-400">Metas (50%)</span>
                       <p className="text-sm font-black text-emerald-600 dark:text-emerald-400">{item.notaMetas}%</p>
@@ -259,7 +292,7 @@ export const AvaliacaoHistoricoTab: React.FC<AvaliacaoHistoricoTabProps> = ({
                     <button
                       type="button"
                       onClick={() => setSelectedFicha(item)}
-                      className="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-xs font-bold flex items-center gap-1 transition-colors"
+                      className="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
                       title="Ver Ficha Completa"
                     >
                       <Eye size={13} />
@@ -269,12 +302,8 @@ export const AvaliacaoHistoricoTab: React.FC<AvaliacaoHistoricoTabProps> = ({
                     {canManage && (
                       <button
                         type="button"
-                        onClick={() => {
-                          if (window.confirm(`Deseja excluir a avaliação de ${item.colaboradorNome}?`)) {
-                            onDeleteAvaliacao(item.id);
-                          }
-                        }}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg transition-colors"
+                        onClick={() => setDeleteTarget(item)}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg transition-colors cursor-pointer"
                         title="Excluir Avaliação"
                       >
                         <Trash2 size={14} />
@@ -291,10 +320,10 @@ export const AvaliacaoHistoricoTab: React.FC<AvaliacaoHistoricoTabProps> = ({
       ) : (
 
         /* MODO TABELA */
-        <div className="rounded-3xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="rounded-xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div className="overflow-x-auto max-h-[560px] overflow-y-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50/80 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 text-[10px] font-black uppercase tracking-wider text-slate-500">
+              <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 text-[10px] font-black uppercase tracking-wider text-slate-500">
                 <tr>
                   <th className="p-4">Colaborador</th>
                   <th className="p-4">Cargo</th>
@@ -308,7 +337,7 @@ export const AvaliacaoHistoricoTab: React.FC<AvaliacaoHistoricoTabProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filtered.map(item => {
+                {paginated.map(item => {
                   const classConfig = CLASSIFICACAO_CONFIG[item.classificacao] || CLASSIFICACAO_CONFIG['Atende Plenamente'];
                   return (
                     <tr key={item.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors">
@@ -342,19 +371,15 @@ export const AvaliacaoHistoricoTab: React.FC<AvaliacaoHistoricoTabProps> = ({
                         <button
                           type="button"
                           onClick={() => setSelectedFicha(item)}
-                          className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 text-[11px] font-bold"
+                          className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 text-[11px] font-bold cursor-pointer"
                         >
                           Ver Ficha
                         </button>
                         {canManage && (
                           <button
                             type="button"
-                            onClick={() => {
-                              if (window.confirm(`Excluir avaliação de ${item.colaboradorNome}?`)) {
-                                onDeleteAvaliacao(item.id);
-                              }
-                            }}
-                            className="p-1 text-slate-400 hover:text-rose-600"
+                            onClick={() => setDeleteTarget(item)}
+                            className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
                             title="Excluir"
                           >
                             <Trash2 size={14} />
@@ -371,6 +396,52 @@ export const AvaliacaoHistoricoTab: React.FC<AvaliacaoHistoricoTabProps> = ({
 
       )}
 
+      {/* Rodapé Oficial de Paginação (Até 12 registros por página) */}
+      {filtered.length > 0 && (
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-500 dark:text-slate-400">
+          <div>
+            Mostrando {filtered.length === 0 ? 0 : (currentPage - 1) * ITEMS_PER_PAGE + 1}–{Math.min(currentPage * ITEMS_PER_PAGE, filtered.length)} de {filtered.length} registros
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              disabled={currentPage === 1}
+              onClick={() => setCurrentPage(1)}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer text-xs font-semibold"
+            >
+              Primeira
+            </button>
+            <button
+              type="button"
+              disabled={currentPage === 1}
+              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer text-xs font-semibold"
+            >
+              Anterior
+            </button>
+            <span className="px-3 py-1 font-semibold text-slate-800 dark:text-slate-200 text-xs">
+              Página {currentPage} de {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={currentPage === totalPages}
+              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer text-xs font-semibold"
+            >
+              Próxima
+            </button>
+            <button
+              type="button"
+              disabled={currentPage === totalPages}
+              onClick={() => setCurrentPage(totalPages)}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer text-xs font-semibold"
+            >
+              Última
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Modal Ficha Completa */}
       {selectedFicha && (
         <AvaliacaoFichaModal
@@ -379,6 +450,17 @@ export const AvaliacaoHistoricoTab: React.FC<AvaliacaoHistoricoTabProps> = ({
           avaliacao={selectedFicha}
         />
       )}
+
+      {/* Modal de Exclusão Segura */}
+      <ConfirmDeleteModal
+        isOpen={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        title="Excluir Avaliação de Desempenho"
+        itemDescription={deleteTarget ? `Avaliação de ${deleteTarget.colaboradorNome} (${deleteTarget.periodo}) - Nota: ${deleteTarget.notaFinal}%` : undefined}
+        impactWarning="Esta ação é definitiva e removerá a avaliação e seus apontamentos de competências e metas."
+        isLoading={isDeleting}
+      />
 
     </div>
   );

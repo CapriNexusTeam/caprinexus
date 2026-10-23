@@ -154,17 +154,17 @@ export const ExFuncionariosTab: React.FC<ExFuncionariosTabProps> = ({
   return (
     <div className="space-y-6">
       {/* Header Info */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-0.5 rounded text-xs font-mono font-black bg-rose-500 text-white shadow-xs">
               RH-TURNOVER • REV 01
             </span>
-            <span className="text-xs text-slate-500">Gestão de Turn-over & Desligamentos</span>
+            <span className="text-xs text-slate-500">Gestão de Turn-over e Desligamentos</span>
           </div>
           <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 mt-1">
             <Building2 size={16} className="text-rose-500" />
-            <span>Histórico de Desligamentos & Entrevistas de Saída</span>
+            <span>Histórico de Desligamentos e Entrevistas de Saída</span>
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Registro de ex-colaboradores, tempo de casa até o desligamento e motivos reais informados

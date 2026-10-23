@@ -26,13 +26,16 @@ import {
   AlertCircle,
   FileSpreadsheet,
   CheckSquare,
-  Square
+  Square,
+  Eye,
+  ChevronLeft
 } from 'lucide-react';
 import { OrdemServico, OsStatus, OsPriority, OsMaintenanceType } from '../types';
 import { DEPARTMENTS } from '../mockData';
 import { manutencaoService } from '../../../services/manutencaoService';
 import { useAuth } from '../../../context/AuthContext';
 import { useNotify } from '../../../context/NotificationContext';
+import { ConfirmDeleteModal } from '../../common';
 
 interface ManutencaoOsTabProps {
   orders: OrdemServico[];
@@ -176,6 +179,20 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
       return 0;
     });
   }, [orders, searchTerm, statusFilter, typeFilter, departmentFilter, sortField, sortDirection]);
+
+  // Paginação Oficial (12 registros por página)
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 12;
+
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, statusFilter, typeFilter, departmentFilter, sortField, sortDirection]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
+  const paginatedOrders = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredOrders.slice(start, start + pageSize);
+  }, [filteredOrders, currentPage]);
 
   // Contadores para chips
   const counts = useMemo(() => {
@@ -625,7 +642,7 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-                  {filteredOrders.map((order, idx) => {
+                  {paginatedOrders.map((order, idx) => {
                     const st = (order.status || '').toUpperCase();
                     const isClosed = st === 'CONCLUIDA' || st === 'CONCLUÍDO' || (order.status as any) === 'Concluído';
                     const isCancelled = st === 'CANCELADA' || st === 'CANCELADO' || (order.status as any) === 'Cancelado';
@@ -730,26 +747,17 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
                           {(order as any).fechadoPor || order.tecnicoResponsavel || order.responsavel || '—'}
                         </td>
 
-                        {/* 13. Ações */}
+                        {/* 13. Ações (Padronizado para Ver detalhes) */}
                         <td className="py-2.5 px-3 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                          <div className="flex items-center justify-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => onSelectOrderParaAtendimento(order)}
-                              className="p-1.5 rounded-md text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition cursor-pointer"
-                              title="Atender / Abrir O.S"
-                            >
-                              <Wrench size={14} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setOrderParaExcluir(order)}
-                              className="p-1.5 rounded-md text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
-                              title="Excluir O.S"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onSelectOrderParaAtendimento(order)}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/50 rounded-lg transition-colors cursor-pointer"
+                            title="Ver detalhes da O.S"
+                          >
+                            <Eye size={13} />
+                            <span>Ver detalhes</span>
+                          </button>
                         </td>
                       </tr>
                     );
@@ -761,7 +769,7 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
         ) : (
           /* MODO CARDS TOUCH (Mobile & Tablet na fábrica) */
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredOrders.map(order => {
+            {paginatedOrders.map(order => {
               const st = (order.status || '').toUpperCase();
               const isClosed = st === 'CONCLUIDA' || st === 'CONCLUÍDO' || (order.status as any) === 'Concluído';
               const isCancelled = st === 'CANCELADA' || st === 'CANCELADO' || (order.status as any) === 'Cancelado';
@@ -769,7 +777,7 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
                 <div
                   key={order.id || order.numeroOs}
                   onDoubleClick={() => onSelectOrderParaAtendimento(order)}
-                  className="bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-md p-4 shadow-xs hover:shadow-md transition space-y-3 flex flex-col justify-between cursor-pointer"
+                  className="bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-xs hover:shadow-md transition space-y-3 flex flex-col justify-between cursor-pointer"
                 >
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
@@ -816,25 +824,14 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
                       </strong>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onSelectOrderParaAtendimento(order)}
-                        className="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md transition shadow-xs cursor-pointer flex items-center gap-1"
-                      >
-                        <Wrench size={13} />
-                        <span>Atender</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setOrderParaExcluir(order)}
-                        className="p-2 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-                        title="Excluir O.S (com estorno de peças)"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onSelectOrderParaAtendimento(order)}
+                      className="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition shadow-xs cursor-pointer flex items-center gap-1.5"
+                    >
+                      <Eye size={13} />
+                      <span>Ver detalhes</span>
+                    </button>
                   </div>
                 </div>
               );
@@ -842,72 +839,46 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
           </div>
         )}
 
-      {/* Modal Seguro de Confirmação de Exclusão de O.S com Estorno */}
-      {orderParaExcluir && (
-        <div 
-          className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fade-in"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-6 space-y-4">
-            <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
-              <div className="p-3 bg-rose-100 dark:bg-rose-950/60 rounded-xl">
-                <Trash2 size={24} />
-              </div>
-              <div>
-                <h3 className="text-base font-black text-slate-900 dark:text-white">
-                  Confirmar Exclusão da {orderParaExcluir.numeroOSFormatado || manutencaoService.formatarNumeroOs(orderParaExcluir.numeroOs)}
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {orderParaExcluir.equipamento} ({orderParaExcluir.departamento})
-                </p>
-              </div>
-            </div>
-
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              Deseja realmente remover esta Ordem de Serviço? Esta ação é definitiva e removerá o histórico no banco de dados.
-            </p>
-
-            {/* Aviso de Estorno de Peças do Almoxarifado */}
-            {orderParaExcluir.pecasUtilizadas && orderParaExcluir.pecasUtilizadas.some(p => p.baixadaNoAlmoxarifado) && (
-              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs space-y-1">
-                <span className="font-bold flex items-center gap-1.5">
-                  <AlertTriangle size={14} className="text-amber-600 shrink-0" />
-                  Regra de Estorno Automático:
-                </span>
-                <p className="text-[11px] leading-relaxed">
-                  As peças com baixa já realizada serão devolvidas automaticamente ao estoque físico do Almoxarifado:
-                </p>
-                <ul className="list-disc list-inside text-[11px] font-semibold mt-1">
-                  {orderParaExcluir.pecasUtilizadas.filter(p => p.baixadaNoAlmoxarifado).map((p, idx) => (
-                    <li key={idx}>+{p.quantidade} {p.unidade} - {p.codigo} ({p.descricao})</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => setOrderParaExcluir(null)}
-                disabled={isDeleting}
-                className="px-4 py-2 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmarExclusao}
-                disabled={isDeleting}
-                className="px-4 py-2 text-xs font-black rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-95 text-white transition shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <Trash2 size={14} />
-                <span>{isDeleting ? 'Excluindo e Estornando...' : 'Sim, Excluir O.S'}</span>
-              </button>
-            </div>
-          </div>
+      {/* Rodapé Oficial de Paginação (Até 12 registros por página) */}
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
+        <div>
+          Mostrando {filteredOrders.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredOrders.length)} de {filteredOrders.length} registros
         </div>
-      )}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+            disabled={currentPage === 1}
+            className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1 font-medium"
+          >
+            <ChevronLeft size={14} />
+            <span>Anterior</span>
+          </button>
+          <span className="font-semibold px-2">
+            Página {currentPage} de {totalPages}
+          </span>
+          <button
+            type="button"
+            onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+            disabled={currentPage === totalPages || totalPages === 0}
+            className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1 font-medium"
+          >
+            <span>Próxima</span>
+            <ChevronRight size={14} />
+          </button>
+        </div>
+      </div>
+
+      {/* Modal Seguro de Confirmação de Exclusão de O.S com Estorno (Exige digitação de EXCLUIR) */}
+      <ConfirmDeleteModal
+        isOpen={!!orderParaExcluir}
+        onClose={() => setOrderParaExcluir(null)}
+        onConfirm={handleConfirmarExclusao}
+        title={`Confirmar Exclusão da ${orderParaExcluir ? (orderParaExcluir.numeroOSFormatado || manutencaoService.formatarNumeroOs(orderParaExcluir.numeroOs)) : ''}`}
+        itemDescription={orderParaExcluir ? `${limparNomeEquipamento(orderParaExcluir.equipamento)} — ${orderParaExcluir.departamento || orderParaExcluir.setor || 'Geral'}` : ''}
+        impactWarning="Esta ação é definitiva e removerá esta Ordem de Serviço do banco de dados. Caso existam peças baixadas no Almoxarifado, elas serão estornadas automaticamente ao estoque físico."
+        isLoading={isDeleting}
+      />
 
     </div>
   );

@@ -102,7 +102,7 @@ export const QualilabCadastrosTab: React.FC<QualilabCadastrosTabProps> = ({
         <div className="relative z-10 max-w-3xl space-y-2">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30">
             <ShieldCheck size={14} className="text-blue-400" />
-            <span>Cadastros & Parametrizações do QUALILAB</span>
+            <span>Cadastros e Parametrizações do QUALILAB</span>
           </div>
           <h2 className="text-2xl font-bold tracking-tight">
             Estrutura de Apoio e Regras Operacionais

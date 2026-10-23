@@ -21,9 +21,12 @@ import {
   Building2,
   CheckCircle2,
   SlidersHorizontal,
-  X
+  X,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import { ConfirmDeleteModal } from '../../common';
 import { ControleLoteRecord } from '../types';
 import { calcularMetricasLote, calcularTotaisLotes } from '../mockData';
 import { useNotify } from '../../../context/NotificationContext';
@@ -49,10 +52,12 @@ export const ControleLotesTab: React.FC<ControleLotesTabProps> = ({
   const [dataFilter, setDataFilter] = useState<string>('');
   const [guiaFilter, setGuiaFilter] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState<string>('');
+  const [recordParaExcluir, setRecordParaExcluir] = useState<ControleLoteRecord | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
-  // Paginação
+  // Paginação Oficial: até 12 registros por página
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const pageSize = 15;
+  const pageSize = 12;
 
   // Filtragem Dinâmica
   const filteredRecords = useMemo(() => {
@@ -416,7 +421,7 @@ export const ControleLotesTab: React.FC<ControleLotesTabProps> = ({
       </div>
 
       {/* 2. Tabela Principal de Registros (Lote a Lote) */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-xl overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl overflow-hidden">
         
         {/* Cabeçalho da Grade */}
         <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
@@ -435,10 +440,10 @@ export const ControleLotesTab: React.FC<ControleLotesTabProps> = ({
         </div>
 
         {/* Tabela Responsiva */}
-        <div className="overflow-x-auto custom-scrollbar">
+        <div className="overflow-x-auto max-h-[600px] overflow-y-auto custom-scrollbar">
           <table className="w-full text-left border-collapse min-w-[1100px]">
-            <thead>
-              <tr className="bg-slate-50/80 dark:bg-slate-800/60 text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
+            <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800">
+              <tr className="text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                 <th className="py-3 px-3.5">Data</th>
                 <th className="py-3 px-3.5">Guia</th>
                 <th className="py-3 px-3.5">Contrato</th>
@@ -535,11 +540,7 @@ export const ControleLotesTab: React.FC<ControleLotesTabProps> = ({
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              if (window.confirm(`Deseja realmente remover o lote ${r.lote}?`)) {
-                                onDeleteRecord(r.id);
-                              }
-                            }}
+                            onClick={() => setRecordParaExcluir(r)}
                             title="Excluir Lote"
                             className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
                           >
@@ -555,35 +556,61 @@ export const ControleLotesTab: React.FC<ControleLotesTabProps> = ({
           </table>
         </div>
 
-        {/* Rodapé da Grade com Paginação */}
-        {totalPages > 1 && (
-          <div className="p-3.5 sm:p-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
-            <span>
-              Página {currentPage} de {totalPages}
-            </span>
+        {/* Rodapé Oficial de Paginação */}
+        <div className="p-3.5 sm:p-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+          <span>
+            Mostrando {filteredRecords.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredRecords.length)} de {filteredRecords.length} registros
+          </span>
+
+          {totalPages > 1 && (
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                disabled={currentPage <= 1}
-                onClick={() => setCurrentPage(p => Math.max(p - 1, 1))}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-40 cursor-pointer"
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 transition"
+                title="Página Anterior"
               >
-                Anterior
+                <ChevronLeft size={14} />
               </button>
+              <span className="text-[11px] px-2 font-bold text-indigo-600 dark:text-indigo-400">
+                {currentPage} / {totalPages}
+              </span>
               <button
                 type="button"
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
                 disabled={currentPage >= totalPages}
-                onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages))}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-40 cursor-pointer"
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 transition"
+                title="Próxima Página"
               >
-                Próxima
+                <ChevronRight size={14} />
               </button>
             </div>
-          </div>
-        )}
+          )}
+        </div>
 
       </div>
 
+      {/* Modal de Confirmação de Exclusão */}
+      {recordParaExcluir && (
+        <ConfirmDeleteModal
+          isOpen={!!recordParaExcluir}
+          onClose={() => setRecordParaExcluir(null)}
+          onConfirm={async () => {
+            try {
+              setIsDeleting(true);
+              await onDeleteRecord(recordParaExcluir.id);
+              setRecordParaExcluir(null);
+            } finally {
+              setIsDeleting(false);
+            }
+          }}
+          title="Excluir Lote Operacional"
+          itemDescription={`Lote: ${recordParaExcluir.lote} (Contrato: ${recordParaExcluir.contrato})`}
+          impactWarning="Esta ação removerá o registro de aferição de peso do lote permanentemente."
+          isLoading={isDeleting}
+        />
+      )}
     </div>
   );
 };

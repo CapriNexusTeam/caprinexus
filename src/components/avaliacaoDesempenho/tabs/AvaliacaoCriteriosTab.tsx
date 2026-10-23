@@ -61,7 +61,7 @@ export const AvaliacaoCriteriosTab: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         
         {/* Metas Padrão */}
-        <div className="p-6 rounded-3xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+        <div className="p-6 rounded-xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <h4 className="text-sm font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider flex items-center gap-2">
               <TrendingUp size={16} className="text-emerald-500" />
@@ -76,7 +76,7 @@ export const AvaliacaoCriteriosTab: React.FC = () => {
             {template.metas.map((m, idx) => (
               <div
                 key={idx}
-                className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-700/60 space-y-1.5"
+                className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-700/60 space-y-1.5"
               >
                 <div className="flex items-center justify-between text-xs">
                   <p className="font-bold text-slate-900 dark:text-slate-100">{m.descricao}</p>
@@ -94,11 +94,11 @@ export const AvaliacaoCriteriosTab: React.FC = () => {
         </div>
 
         {/* Competências Padrão */}
-        <div className="p-6 rounded-3xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+        <div className="p-6 rounded-xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <h4 className="text-sm font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider flex items-center gap-2">
               <Star size={16} className="text-amber-500 fill-amber-500" />
-              <span>Competências, Zelo & Segurança (Peso 50%)</span>
+              <span>Competências, Zelo e Segurança (Peso 50%)</span>
             </h4>
             <span className="text-[10px] font-bold text-slate-400 uppercase">
               Escala de 1 a 5

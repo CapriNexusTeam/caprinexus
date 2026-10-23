@@ -169,9 +169,9 @@ export const AvaliacaoNovaTab: React.FC<AvaliacaoNovaTabProps> = ({
     <div className="max-w-5xl mx-auto space-y-6 animate-fade-in">
       
       {/* Banner Superior com Cálculo ao Vivo */}
-      <div className="sticky top-2 z-30 p-5 rounded-3xl bg-slate-900/95 backdrop-blur-xl border border-indigo-500/40 shadow-2xl shadow-black/60 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div className="sticky top-2 z-30 p-5 rounded-xl bg-slate-900/95 backdrop-blur-xl border border-indigo-500/40 shadow-2xl shadow-black/60 flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-indigo-500 text-white flex items-center justify-center shadow-lg shadow-indigo-500/30 shrink-0">
+          <div className="w-12 h-12 rounded-xl bg-indigo-500 text-white flex items-center justify-center shadow-lg shadow-indigo-500/30 shrink-0">
             <Award size={26} />
           </div>
           <div>
@@ -203,11 +203,11 @@ export const AvaliacaoNovaTab: React.FC<AvaliacaoNovaTabProps> = ({
       </div>
 
       {/* Formulário Completo */}
-      <div className="p-6 sm:p-8 rounded-3xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm">
+      <div className="p-6 sm:p-8 rounded-xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm">
         
         {isSuccess ? (
           <div className="py-12 text-center space-y-3">
-            <div className="w-16 h-16 mx-auto rounded-3xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center border border-emerald-500/30 animate-bounce">
+            <div className="w-16 h-16 mx-auto rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center border border-emerald-500/30 animate-bounce">
               <CheckCircle2 size={36} />
             </div>
             <h4 className="text-xl font-black text-slate-900 dark:text-slate-100">
@@ -224,7 +224,7 @@ export const AvaliacaoNovaTab: React.FC<AvaliacaoNovaTabProps> = ({
             <div className="space-y-4">
               <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
                 <User size={15} className="text-indigo-500" />
-                <span>1. Identificação do Colaborador & Função</span>
+                <span>1. Identificação do Colaborador e Função</span>
               </h4>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -390,7 +390,7 @@ export const AvaliacaoNovaTab: React.FC<AvaliacaoNovaTabProps> = ({
                 <div>
                   <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
                     <Star size={15} className="text-amber-500 fill-amber-500" />
-                    <span>3. Avaliação de Competências, Segurança & Zelo (Peso 50%)</span>
+                    <span>3. Avaliação de Competências, Segurança e Zelo (Peso 50%)</span>
                   </h4>
                   <p className="text-[11px] text-slate-500">
                     Atribua de 1 a 5 estrelas em cada competência comportamental e operacional.
@@ -452,7 +452,7 @@ export const AvaliacaoNovaTab: React.FC<AvaliacaoNovaTabProps> = ({
             <div className="space-y-4 pt-4 border-t border-slate-200 dark:border-slate-800">
               <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
                 <FileText size={15} className="text-blue-500" />
-                <span>4. Feedback da Liderança & Plano de Desenvolvimento Individual (PDI)</span>
+                <span>4. Feedback da Liderança e Plano de Desenvolvimento Individual (PDI)</span>
               </h4>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -507,7 +507,7 @@ export const AvaliacaoNovaTab: React.FC<AvaliacaoNovaTabProps> = ({
                 className="w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-xl shadow-indigo-600/25 transition-all transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
               >
                 <Save size={16} />
-                <span>{isSubmitting ? 'Salvando Avaliação...' : 'Concluir & Validar Avaliação'}</span>
+                <span>{isSubmitting ? 'Salvando Avaliação...' : 'Concluir e Validar Avaliação'}</span>
               </button>
             </div>
 

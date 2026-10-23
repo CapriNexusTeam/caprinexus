@@ -139,7 +139,7 @@ export const QualilabColetaApontamentoTab: React.FC<QualilabColetaApontamentoTab
           </div>
           <div>
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              Coleta & Apontamento Operacional — QUALILAB
+              Coleta e Apontamento Operacional — QUALILAB
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Formulário ágil de entrada de lotes, amostras e tarefas laboratoriais

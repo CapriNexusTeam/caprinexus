@@ -1,4 +1,4 @@
-﻿import {
+import {
   ThirdPartyMovement,
   RebeneficioMachineInfo,
   DocumentRevisionF057
@@ -20,14 +20,14 @@ export const INITIAL_F057_REVISIONS: DocumentRevisionF057[] = [
     date: '17/02/2026',
     item: 'Emissão Inicial',
     description: 'Criação do Livro de Controle de Movimentação de Café de Terceiros (F_057), unificando rastreamento de entrada (ENT), pilha simples (PS), saída/embarque (SD) e fluxo detalhado de máquinas de rebenefício (PL, SDP, CLASS, MESA, SEL) para clientes como Capal e Eisa.',
-    responsible: 'Operações & Armazém / SGQ Capricornio Coffees'
+    responsible: 'Operações e Armazém / SGQ Capricornio Coffees'
   },
   {
     rev: 'Rev.01',
     date: '26/08/2026',
-    item: 'Padronização do Código & Auditoria',
+    item: 'Padronização do Código e Auditoria',
     description: 'Uniformização do código documental F_057 em todas as abas (corrigindo inconsistência histórica de numeração), inclusão de sinalização visual de lançamentos incompletos e módulo de extrato de faturamento por cliente.',
-    responsible: 'Gestão da Qualidade & Armazém'
+    responsible: 'Gestão da Qualidade e Armazém'
   }
 ];
 

@@ -77,7 +77,7 @@ export const CalendarioFeriadosModal: React.FC<CalendarioFeriadosModalProps> = (
             </span>
             <div>
               <h3 className="font-black text-base sm:text-lg tracking-tight text-slate-900 dark:text-slate-100 uppercase">
-                Calendário Produtivo & Feriados
+                Calendário Produtivo e Feriados
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Regras oficiais de dias úteis utilizadas nos Simuladores 1 e 2

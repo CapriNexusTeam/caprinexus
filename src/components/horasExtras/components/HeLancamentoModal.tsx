@@ -3,6 +3,7 @@ import { OvertimeRecord, Collaborator, isRhUser } from '../types';
 import { calculateMinutes, formatMinutesToHHMM } from '../mockData';
 import { Clock, X, Trash2, CheckCircle2, ShieldCheck, AlertCircle, Users } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
+import { ConfirmDeleteModal } from '../../common';
 
 interface SingleRecordData {
   data: string;
@@ -56,6 +57,7 @@ export const HeLancamentoModal: React.FC<HeLancamentoModalProps> = ({
 }) => {
   const { user } = useAuth();
   const canValidateRh = useMemo(() => isRhUser(user), [user]);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
   // Modo: 'single' (individual) ou 'batch' (em lote / múltiplos colaboradores)
   const [entryMode, setEntryMode] = useState<'single' | 'batch'>('single');
@@ -183,11 +185,6 @@ export const HeLancamentoModal: React.FC<HeLancamentoModalProps> = ({
       if (!formData.colaborador.trim()) {
         alert('Por favor, selecione um colaborador da lista oficial.');
         return;
-      }
-
-      if (editingRecord) {
-        const confirmar = window.confirm(`Deseja salvar as alterações no lançamento de ${formData.colaborador}?`);
-        if (!confirmar) return;
       }
 
       onSave({
@@ -441,16 +438,7 @@ export const HeLancamentoModal: React.FC<HeLancamentoModalProps> = ({
                         <input
                           type="checkbox"
                           checked={formData.validadoRh}
-                          onChange={(e) => {
-                            const next = e.target.checked;
-                            if (!next) {
-                              if (window.confirm('Deseja realmente desmarcar a validação deste registro e torná-lo pendente novamente?')) {
-                                setFormData(prev => ({ ...prev, validadoRh: false }));
-                              }
-                            } else {
-                              setFormData(prev => ({ ...prev, validadoRh: true }));
-                            }
-                          }}
+                          onChange={(e) => setFormData(prev => ({ ...prev, validadoRh: e.target.checked }))}
                           className="sr-only peer"
                         />
                         <div className="w-11 h-6 bg-slate-300 peer-focus:outline-hidden rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-slate-600 peer-checked:bg-emerald-600"></div>
@@ -647,12 +635,7 @@ export const HeLancamentoModal: React.FC<HeLancamentoModalProps> = ({
             {editingRecord && onDeleteRecord && (
               <button
                 type="button"
-                onClick={() => {
-                  if (window.confirm(`Tem certeza que deseja excluir o lançamento de hora extra de ${editingRecord.colaborador} em ${editingRecord.data}?`)) {
-                    onDeleteRecord(editingRecord.id);
-                    onClose();
-                  }
-                }}
+                onClick={() => setIsDeleteModalOpen(true)}
                 className="mr-auto px-3.5 py-2 text-rose-600 hover:text-white hover:bg-rose-600 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer border border-rose-200 dark:border-rose-900/50"
                 title="Excluir este lançamento"
               >
@@ -683,6 +666,21 @@ export const HeLancamentoModal: React.FC<HeLancamentoModalProps> = ({
           </div>
         </form>
       </div>
+
+      {editingRecord && onDeleteRecord && isDeleteModalOpen && (
+        <ConfirmDeleteModal
+          isOpen={isDeleteModalOpen}
+          onClose={() => setIsDeleteModalOpen(false)}
+          onConfirm={() => {
+            onDeleteRecord(editingRecord.id);
+            setIsDeleteModalOpen(false);
+            onClose();
+          }}
+          title="Excluir Lançamento de Hora Extra"
+          itemDescription={`Lançamento: ${editingRecord.colaborador} em ${editingRecord.data}`}
+          impactWarning="Esta ação removerá o registro de hora extra permanentemente da base de dados."
+        />
+      )}
     </div>
   );
 };

@@ -2,6 +2,7 @@ import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import { ModuleTabs } from '../ModuleTabs';
 import React, { useState, useEffect } from 'react';
+import { ConfirmDeleteModal, ContextualCreateButton } from '../common';
 import {
   MovimentacaoArmazem,
   ParametrosConfig,
@@ -54,6 +55,9 @@ export const LogisticaArmazemModuleView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<
     'dashboard' | 'controle_ruas' | 'resumo_setores' | 'mapa' | 'movimentacoes' | 'checklists' | 'gestao_patio' | 'parametros' | 'leia_me'
   >('dashboard');
+
+  const [isResetRuasModalOpen, setIsResetRuasModalOpen] = useState(false);
+  const [isClearMovsModalOpen, setIsClearMovsModalOpen] = useState(false);
 
   // Estado das Ruas (255 posições)
   const [ruas, setRuas] = useState<RuaArmazem[]>(() => {
@@ -181,9 +185,12 @@ export const LogisticaArmazemModuleView: React.FC = () => {
   };
 
   const handleResetAllRuas = () => {
-    if (window.confirm('Deseja zerar a ocupação de todas as 255 ruas do armazém?')) {
-      setRuas(prev => prev.map(r => ({ ...r, unidadesOcupadas: 0, loteAtual: undefined, tipoCafe: undefined })));
-    }
+    setIsResetRuasModalOpen(true);
+  };
+
+  const handleConfirmResetAllRuas = () => {
+    setRuas(prev => prev.map(r => ({ ...r, unidadesOcupadas: 0, loteAtual: undefined, tipoCafe: undefined })));
+    setIsResetRuasModalOpen(false);
   };
 
   const handleAddMovimentacao = (novaMov: MovimentacaoArmazem) => {
@@ -216,9 +223,12 @@ export const LogisticaArmazemModuleView: React.FC = () => {
   };
 
   const handleClearMovimentacoes = () => {
-    if (window.confirm('Deseja limpar todo o histórico de movimentações do livro?')) {
-      setMovimentacoes([]);
-    }
+    setIsClearMovsModalOpen(true);
+  };
+
+  const handleConfirmClearMovimentacoes = () => {
+    setMovimentacoes([]);
+    setIsClearMovsModalOpen(false);
   };
 
   const handleSalvarChecklist = (checklist: ChecklistOperacionalLogistica) => {
@@ -268,6 +278,17 @@ export const LogisticaArmazemModuleView: React.FC = () => {
           themeColor="teal"
           backgroundImage="/logistica_armazem_bg.jpg?v=1"
         />
+
+        {/* Breadcrumb Contextual */}
+        <div className="flex items-center gap-2 text-xs text-slate-400 my-2 font-medium">
+          <span>Módulo</span>
+          <span>/</span>
+          <span className="text-teal-400 font-semibold">Logística do Armazém</span>
+          <span>/</span>
+          <span className="text-slate-200 capitalize">
+            {tabsConfig.find(t => t.id === activeTab)?.label || activeTab}
+          </span>
+        </div>
 
       {/* Navegação de Abas do Módulo */}
       <ModuleTabs
@@ -350,6 +371,53 @@ export const LogisticaArmazemModuleView: React.FC = () => {
 
         {activeTab === 'leia_me' && <LeiaMeTab />}
       </div>
+
+      {/* Modal de Confirmação: Reset das 255 Ruas */}
+      <ConfirmDeleteModal
+        isOpen={isResetRuasModalOpen}
+        onClose={() => setIsResetRuasModalOpen(false)}
+        onConfirm={handleConfirmResetAllRuas}
+        title="Zerar Ocupação de Ruas"
+        itemDescription="Todas as 255 ruas do Armazém LAG"
+        impactWarning="A ocupação de todas as ruas será zerada para 0 bags/sacas."
+      />
+
+      {/* Modal de Confirmação: Limpar Histórico de Movimentações */}
+      <ConfirmDeleteModal
+        isOpen={isClearMovsModalOpen}
+        onClose={() => setIsClearMovsModalOpen(false)}
+        onConfirm={handleConfirmClearMovimentacoes}
+        title="Limpar Histórico de Movimentações"
+        itemDescription={`${movimentacoes.length} registro(s) do livro de movimentações`}
+        impactWarning="Todos os lançamentos do histórico de movimentações serão removidos."
+      />
+
+      {/* FAB Contextual de Ação Rápida */}
+      <ContextualCreateButton
+        label="Nova Movimentação"
+        onClick={() => setActiveTab('movimentacoes')}
+        options={[
+          {
+            id: 'nova_mov',
+            label: 'Nova Movimentação no Livro',
+            icon: <ArrowLeftRight size={16} />,
+            onClick: () => setActiveTab('movimentacoes')
+          },
+          {
+            id: 'novo_chk',
+            label: 'Novo Checklist Operacional',
+            icon: <ClipboardCheck size={16} />,
+            onClick: () => setActiveTab('checklists')
+          },
+          {
+            id: 'nova_op_patio',
+            label: 'Nova Operação de Pátio',
+            icon: <Truck size={16} />,
+            onClick: () => setActiveTab('gestao_patio')
+          }
+        ]}
+        themeColor="teal"
+      />
       </ModuleContainer>
     </div>
   );

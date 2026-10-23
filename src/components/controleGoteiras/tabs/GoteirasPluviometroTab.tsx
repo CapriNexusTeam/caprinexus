@@ -535,9 +535,9 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
     };
   }, [registrosPluv, previsao, mesAnoFiltro]);
 
-  // Paginação dos apontamentos de pluviometria: 10 registros por página (Item 4)
+  // Paginação dos apontamentos de pluviometria: até 12 registros por página (Padrão Oficial)
   const [currentPagePluv, setCurrentPagePluv] = useState(1);
-  const itemsPerPagePluv = 10;
+  const itemsPerPagePluv = 12;
 
   useEffect(() => {
     setCurrentPagePluv(1);
@@ -1236,38 +1236,40 @@ export const GoteirasPluviometroTab: React.FC<GoteirasPluviometroTabProps> = ({
                   ))}
                 </div>
 
-                {/* Rodapé e Paginação da Pluviometria (10 registros por página) */}
-                {totalPagesPluv > 1 && (
-                  <div className="p-3 bg-slate-50/80 dark:bg-slate-800/60 border-t border-slate-300 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
-                    <div className="font-medium text-[11px]">
-                      Página <span className="font-bold text-slate-800 dark:text-slate-200">{currentPagePluv}</span>: registros <span className="font-bold text-slate-800 dark:text-slate-200">{((currentPagePluv - 1) * itemsPerPagePluv) + 1}–{Math.min(currentPagePluv * itemsPerPagePluv, registrosPluvFiltrados.length)}</span> de <span className="font-bold text-slate-800 dark:text-slate-200">{registrosPluvFiltrados.length}</span>
-                    </div>
+                {/* Rodapé e Paginação da Pluviometria (Até 12 registros por página) */}
+                <div className="p-3 bg-slate-50/80 dark:bg-slate-800/60 border-t border-slate-300 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+                  <div className="font-medium text-[11px]">
+                    Mostrando <strong className="text-slate-800 dark:text-slate-200">{((currentPagePluv - 1) * itemsPerPagePluv) + 1}–{Math.min(currentPagePluv * itemsPerPagePluv, registrosPluvFiltrados.length)}</strong> de{' '}
+                    <strong className="text-slate-800 dark:text-slate-200">{registrosPluvFiltrados.length}</strong> registros
+                  </div>
 
+                  {totalPagesPluv > 1 && (
                     <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] mr-1">
+                        Página <strong className="text-slate-800 dark:text-slate-200">{currentPagePluv}</strong> de{' '}
+                        <strong className="text-slate-800 dark:text-slate-200">{totalPagesPluv}</strong>
+                      </span>
                       <button
                         type="button"
                         disabled={currentPagePluv <= 1}
                         onClick={() => setCurrentPagePluv(p => Math.max(1, p - 1))}
                         className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-all"
-                        title="Página anterior"
+                        aria-label="Página anterior"
                       >
                         <ChevronLeft size={15} />
                       </button>
-                      <span className="text-[11px] font-mono px-2 font-bold text-slate-800 dark:text-slate-200">
-                        {currentPagePluv} / {totalPagesPluv}
-                      </span>
                       <button
                         type="button"
                         disabled={currentPagePluv >= totalPagesPluv}
                         onClick={() => setCurrentPagePluv(p => Math.min(totalPagesPluv, p + 1))}
                         className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-all"
-                        title="Próxima página"
+                        aria-label="Próxima página"
                       >
                         <ChevronRight size={15} />
                       </button>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </>
             )}
           </div>

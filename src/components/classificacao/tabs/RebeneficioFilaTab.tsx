@@ -120,9 +120,9 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
   const [excelPasswordError, setExcelPasswordError] = useState(false);
   const [showExcelPassword, setShowExcelPassword] = useState(false);
 
-  // Paginação da tabela (30 registros por página)
+  // Paginação da tabela (até 12 registros por página - Padrão Oficial)
   const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 30;
+  const pageSize = 12;
 
   // Estado para Confirmação de Alteração da Ordem na Fila (Dupla Confirmação: Passo 1 e Passo 2)
   const [pendingReorder, setPendingReorder] = useState<{
@@ -1412,11 +1412,11 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
           </table>
         </div>
 
-        {/* Rodapé da Tabela com Paginação de 30 itens */}
+        {/* Rodapé da Tabela com Paginação Oficial de até 12 itens */}
         <div className="bg-slate-50 dark:bg-slate-800/60 px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between text-xs text-slate-500 dark:text-slate-400 gap-3">
           <div className="flex items-center gap-2">
             <span>
-              Exibindo <strong>{paginatedGuias.length > 0 ? (currentPage - 1) * pageSize + 1 : 0}</strong> a <strong>{Math.min(currentPage * pageSize, filteredGuias.length)}</strong> de <strong>{filteredGuias.length}</strong> guias {filteredGuias.length !== guias.length && `(Total: ${guias.length})`}
+              Mostrando <strong>{paginatedGuias.length > 0 ? (currentPage - 1) * pageSize + 1 : 0}–{Math.min(currentPage * pageSize, filteredGuias.length)}</strong> de <strong>{filteredGuias.length}</strong> registros {filteredGuias.length !== guias.length && `(Total: ${guias.length})`}
             </span>
           </div>
 
@@ -1428,6 +1428,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                 disabled={currentPage === 1}
                 onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
                 className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center gap-1 font-medium"
+                aria-label="Página anterior"
               >
                 <ChevronLeft size={13} />
                 <span>Anterior</span>
@@ -1442,6 +1443,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                 disabled={currentPage === totalPages}
                 onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
                 className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-30 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center gap-1 font-medium"
+                aria-label="Próxima página"
               >
                 <span>Próxima</span>
                 <ChevronRight size={13} />

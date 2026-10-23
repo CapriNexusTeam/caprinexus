@@ -1,4 +1,4 @@
-﻿import React, { useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   FileText,
   Printer,
@@ -29,14 +29,14 @@ export const AvisoFeriasTab: React.FC<AvisoFeriasTabProps> = ({ ferias }) => {
   return (
     <div className="space-y-6">
       {/* Top Header */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-0.5 rounded text-xs font-mono font-black bg-amber-500 text-slate-950 shadow-xs">
               AVISO DE FÉRIAS (CLT ART. 135)
             </span>
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              Comunicação Legal Prévia & Conformidade Trabalhista
+              Comunicação Legal Prévia e Conformidade Trabalhista
             </span>
           </div>
           <h2 className="text-lg font-bold text-slate-900 dark:text-white mt-1 flex items-center gap-2">
@@ -110,7 +110,7 @@ export const AvisoFeriasTab: React.FC<AvisoFeriasTabProps> = ({ ferias }) => {
               <span className="font-bold text-slate-500 block">STATUS DA APROVAÇÃO:</span>
               <span className="inline-flex items-center gap-1 font-bold text-emerald-700">
                 <CheckCircle2 size={14} />
-                {selectedColab.aprovadoAviso ? 'APROVADO PELO RH & GESTÃO' : 'PENDENTE DE APROVAÇÃO'}
+                {selectedColab.aprovadoAviso ? 'APROVADO PELO RH e GESTÃO' : 'PENDENTE DE APROVAÇÃO'}
               </span>
             </div>
           </div>

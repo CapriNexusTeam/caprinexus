@@ -4,7 +4,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
-import { Scale, Lightbulb, FileText } from 'lucide-react';
+import { Scale, Lightbulb, FileText, Plus } from 'lucide-react';
+import { ContextualCreateButton } from '../common';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
@@ -323,11 +324,23 @@ export const ControleLotesModuleView: React.FC = () => {
         <ModuleBanner
           title="OPERAÇÕES BALANÇA • CONTROLE DE LOTES"
           subtitle="Aferição de pesagens, conferência de quebras/acréscimos e conciliação entre Origem, Balança Rodoviária e Armazém."
-          badgeText="Balança Rodoviária & Armazém"
+          badgeText="Balança Rodoviária e Armazém"
           icon={<Scale size={24} />}
           themeColor="indigo"
           backgroundImage="/logistica_balanca_bg.jpg?v=1"
         />
+
+        {/* Breadcrumb Contextual */}
+        <div className="flex items-center gap-2 text-xs text-slate-400 my-2 font-medium">
+          <span>Módulo</span>
+          <span>/</span>
+          <span className="text-indigo-400 font-semibold">Operações Balança e Controle de Lotes</span>
+          <span>/</span>
+          <span className="text-slate-200 capitalize">
+            {activeSubTab === 'controle_lotes' ? 'Controle de Lotes' :
+             activeSubTab === 'sugestoes' ? 'Sugestões' : 'Logs'}
+          </span>
+        </div>
 
         {/* Sub-Navegação Interna Padronizada (Padrão Fila de Maquinação) */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md p-2 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
@@ -438,6 +451,27 @@ export const ControleLotesModuleView: React.FC = () => {
             />
           )}
         </div>
+
+        {/* FAB Contextual de Criação de Lote */}
+        <ContextualCreateButton
+          label="Novo Lote"
+          onClick={() => {
+            setEditingRecord(null);
+            setIsNovoModalOpen(true);
+          }}
+          options={[
+            {
+              id: 'novo-lote',
+              label: 'Novo Registro de Lote',
+              icon: <Plus size={16} />,
+              onClick: () => {
+                setEditingRecord(null);
+                setIsNovoModalOpen(true);
+              }
+            }
+          ]}
+          themeColor="indigo"
+        />
       </ModuleContainer>
 
       {/* Modal de Criação / Edição de Lote */}

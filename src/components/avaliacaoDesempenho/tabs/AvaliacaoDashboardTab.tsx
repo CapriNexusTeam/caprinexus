@@ -68,7 +68,7 @@ export const AvaliacaoDashboardTab: React.FC<AvaliacaoDashboardTabProps> = ({
   const mediasPorCargo = useMemo(() => {
     const grupos: { cargo: string; icon: any; color: string; list: AvaliacaoDesempenhoItem[] }[] = [
       { cargo: 'Empilhadeiristas', icon: Truck, color: 'text-amber-500', list: avaliacoes.filter(a => a.cargo === 'Empilhadeirista') },
-      { cargo: 'Operadores & Conferentes', icon: Warehouse, color: 'text-emerald-500', list: avaliacoes.filter(a => a.cargo === 'Operador de Armazém' || a.cargo === 'Conferente') },
+      { cargo: 'Operadores e Conferentes', icon: Warehouse, color: 'text-emerald-500', list: avaliacoes.filter(a => a.cargo === 'Operador de Armazém' || a.cargo === 'Conferente') },
       { cargo: 'Manutenção (Mecânica/Elétrica)', icon: Wrench, color: 'text-indigo-500', list: avaliacoes.filter(a => a.cargo.includes('Manutenção')) },
     ];
 
@@ -96,7 +96,7 @@ export const AvaliacaoDashboardTab: React.FC<AvaliacaoDashboardTabProps> = ({
       {/* 1. Indicadores Executivos Principais */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         
-        <div className="p-5 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm relative overflow-hidden group hover:border-indigo-500/50 transition-all">
+        <div className="p-5 rounded-xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm relative overflow-hidden group hover:border-indigo-500/50 transition-all">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-[11px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
@@ -109,7 +109,7 @@ export const AvaliacaoDashboardTab: React.FC<AvaliacaoDashboardTabProps> = ({
                 <span className="text-xs font-bold text-indigo-500">Geral</span>
               </div>
             </div>
-            <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center border border-indigo-500/30 group-hover:scale-110 transition-transform">
+            <div className="w-12 h-12 rounded-xl bg-indigo-500/10 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center border border-indigo-500/30 group-hover:scale-110 transition-transform">
               <Award size={24} />
             </div>
           </div>
@@ -118,7 +118,7 @@ export const AvaliacaoDashboardTab: React.FC<AvaliacaoDashboardTabProps> = ({
           </div>
         </div>
 
-        <div className="p-5 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm relative overflow-hidden group hover:border-emerald-500/50 transition-all">
+        <div className="p-5 rounded-xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm relative overflow-hidden group hover:border-emerald-500/50 transition-all">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
@@ -131,7 +131,7 @@ export const AvaliacaoDashboardTab: React.FC<AvaliacaoDashboardTabProps> = ({
                 <span className="text-xs font-bold text-emerald-500">Operacional</span>
               </div>
             </div>
-            <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-500/30 group-hover:scale-110 transition-transform">
+            <div className="w-12 h-12 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-500/30 group-hover:scale-110 transition-transform">
               <TrendingUp size={24} />
             </div>
           </div>
@@ -140,11 +140,11 @@ export const AvaliacaoDashboardTab: React.FC<AvaliacaoDashboardTabProps> = ({
           </div>
         </div>
 
-        <div className="p-5 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm relative overflow-hidden group hover:border-blue-500/50 transition-all">
+        <div className="p-5 rounded-xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm relative overflow-hidden group hover:border-blue-500/50 transition-all">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-[11px] font-black uppercase tracking-wider text-blue-600 dark:text-blue-400">
-                Competências & Zelo
+                Competências e Zelo
               </p>
               <div className="flex items-baseline gap-2 mt-1">
                 <h3 className="text-3xl font-black text-slate-900 dark:text-slate-100">
@@ -153,7 +153,7 @@ export const AvaliacaoDashboardTab: React.FC<AvaliacaoDashboardTabProps> = ({
                 <span className="text-xs font-bold text-blue-500">Média</span>
               </div>
             </div>
-            <div className="w-12 h-12 rounded-2xl bg-blue-500/10 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center border border-blue-500/30 group-hover:scale-110 transition-transform">
+            <div className="w-12 h-12 rounded-xl bg-blue-500/10 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center border border-blue-500/30 group-hover:scale-110 transition-transform">
               <Star size={24} />
             </div>
           </div>
@@ -162,7 +162,7 @@ export const AvaliacaoDashboardTab: React.FC<AvaliacaoDashboardTabProps> = ({
           </div>
         </div>
 
-        <div className="p-5 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm relative overflow-hidden group hover:border-amber-500/50 transition-all">
+        <div className="p-5 rounded-xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm relative overflow-hidden group hover:border-amber-500/50 transition-all">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-[11px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
@@ -193,11 +193,11 @@ export const AvaliacaoDashboardTab: React.FC<AvaliacaoDashboardTabProps> = ({
           return (
             <div
               key={idx}
-              className="p-6 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4"
+              className="p-6 rounded-xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4"
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className={`p-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 ${item.color}`}>
+                  <div className={`p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 ${item.color}`}>
                     <Icon size={20} />
                   </div>
                   <div>
@@ -231,11 +231,11 @@ export const AvaliacaoDashboardTab: React.FC<AvaliacaoDashboardTabProps> = ({
         })}
       </div>
 
-      {/* 3. Ranking de Destaques Operacionais & Distribuição de Performance */}
+      {/* 3. Ranking de Destaques Operacionais e Distribuição de Performance */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         
         {/* Ranking de Destaques */}
-        <div className="p-6 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+        <div className="p-6 rounded-xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <h4 className="text-sm font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider flex items-center gap-2">
               <Award size={18} className="text-amber-500" />
@@ -297,7 +297,7 @@ export const AvaliacaoDashboardTab: React.FC<AvaliacaoDashboardTabProps> = ({
         </div>
 
         {/* Distribuição por Faixa de Desempenho e Botão de Nova Avaliação */}
-        <div className="p-6 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-6 flex flex-col justify-between">
+        <div className="p-6 rounded-xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-6 flex flex-col justify-between">
           
           <div className="space-y-4">
             <h4 className="text-sm font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider flex items-center gap-2">

@@ -14,7 +14,8 @@ import {
   Clock, 
   ShieldCheck,
   Sparkles,
-  Smartphone
+  Smartphone,
+  ChevronRight
 } from 'lucide-react';
 import { 
   OrdemServico, 
@@ -27,6 +28,7 @@ import { manutencaoService } from '../../services/manutencaoService';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { AssetRecord } from '../inventarioPatrimonial/types';
 import { DEFAULT_ASSET_RECORDS } from '../inventarioPatrimonial/mockData';
+import { ContextualCreateButton } from '../common';
 
 // 5 Abas Oficiais
 import { ManutencaoDashboardTab } from './tabs/ManutencaoDashboardTab';
@@ -246,6 +248,78 @@ export const OrdensServicoModuleView: React.FC = () => {
             </button>
           }
         />
+
+        {/* Trilha de Navegação (Breadcrumb) + Botão Contextual Global de Criação (+) */}
+        <div className="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="px-3 py-1.5 bg-white/70 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-xl flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-semibold shadow-2xs flex-1 min-w-0 overflow-x-auto">
+            <span className="text-slate-400 dark:text-slate-500 shrink-0">Módulo</span>
+            <ChevronRight size={13} className="text-slate-400 shrink-0" />
+            <span className="text-slate-700 dark:text-slate-300 font-bold shrink-0">Ordem de Serviço</span>
+            <ChevronRight size={13} className="text-slate-400 shrink-0" />
+            {activeTab === 'dashboard' && (
+              <span className="text-blue-700 dark:text-blue-400 font-black shrink-0">Dashboard Executivo</span>
+            )}
+            {activeTab === 'os' && (
+              <span className="text-blue-700 dark:text-blue-400 font-black shrink-0">Registros de O.S.</span>
+            )}
+            {activeTab === 'preventivas' && (
+              <span className="text-blue-700 dark:text-blue-400 font-black shrink-0">Planos Preventivos</span>
+            )}
+            {activeTab === 'ativos' && (
+              <span className="text-blue-700 dark:text-blue-400 font-black shrink-0">Ativos e Equipamentos</span>
+            )}
+            {activeTab === 'historico' && (
+              <span className="text-blue-700 dark:text-blue-400 font-black shrink-0">Kardex e Relatórios</span>
+            )}
+          </div>
+
+          <div className="shrink-0 flex items-center justify-end">
+            <ContextualCreateButton
+              label={
+                activeTab === 'os'
+                  ? 'Nova O.S.'
+                  : activeTab === 'preventivas'
+                  ? 'Novo Plano Preventivo'
+                  : 'Novo Registro'
+              }
+              themeColor="blue"
+              onClick={activeTab === 'preventivas' ? handleOpenNovoPlano : undefined}
+              options={
+                activeTab === 'preventivas'
+                  ? undefined
+                  : activeTab === 'os'
+                  ? [
+                      {
+                        id: 'nova_os',
+                        label: 'Nova Ordem de Serviço',
+                        description: 'Abrir solicitação de manutenção corretiva ou preventiva',
+                        onClick: () => handleOpenNovaOs()
+                      },
+                      {
+                        id: 'importar_os',
+                        label: 'Importar O.S. via Planilha',
+                        description: 'Carregar planilha Excel com histórico de O.S.',
+                        onClick: () => setIsImportOsModalOpen(true)
+                      }
+                    ]
+                  : [
+                      {
+                        id: 'nova_os',
+                        label: 'Nova Ordem de Serviço',
+                        description: 'Abrir solicitação de manutenção corretiva ou preventiva',
+                        onClick: () => handleOpenNovaOs()
+                      },
+                      {
+                        id: 'novo_plano',
+                        label: 'Novo Plano Preventivo',
+                        description: 'Cadastrar rotina preventiva periódica',
+                        onClick: handleOpenNovoPlano
+                      }
+                    ]
+              }
+            />
+          </div>
+        </div>
 
         {/* Tab Content Render */}
         <div className="pt-2">

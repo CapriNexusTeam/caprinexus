@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import {
   History,
   ShieldCheck,
@@ -43,13 +43,13 @@ export const ControleRevisaoTab: React.FC<ControleRevisaoTabProps> = ({ revision
             Nota de Padronização SGQ (F_057 vs F_060):
           </p>
           <p className="mt-1 text-slate-600 dark:text-slate-300">
-            A planilha original continha uma divergência de cabeçalho na aba de revisão herdada de template anterior. No sistema integrado, o código foi unificado e consolidado oficialmente como <strong>F_057</strong> (Livro de Controle de Movimentação de Café de Terceiros), enquanto a série <strong>F_060</strong> é reservada exclusivamente para a Movimentação de Carga & Diaristas.
+            A planilha original continha uma divergência de cabeçalho na aba de revisão herdada de template anterior. No sistema integrado, o código foi unificado e consolidado oficialmente como <strong>F_057</strong> (Livro de Controle de Movimentação de Café de Terceiros), enquanto a série <strong>F_060</strong> é reservada exclusivamente para a Movimentação de Carga e Diaristas.
           </p>
         </div>
       </div>
 
       {/* Revisions Table */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden">
         <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-800/40">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <ShieldCheck className="text-emerald-500" size={16} />

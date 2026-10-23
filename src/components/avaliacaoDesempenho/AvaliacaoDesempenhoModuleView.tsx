@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import { ModuleTabs } from '../ModuleTabs';
+import { ContextualCreateButton } from '../common';
 import { AvaliacaoDesempenhoItem } from '../../types';
 import { AvaliacaoTab, DOCUMENT_CODE, DOCUMENT_REV } from './types';
 import { loadStoredAvaliacoes, saveStoredAvaliacoes } from './mockData';
@@ -134,9 +135,16 @@ export const AvaliacaoDesempenhoModuleView: React.FC = () => {
 
       <ModuleContainer className="relative z-10">
         
-        {/* Banner Superior Padrão TALOS */}
+        {/* Breadcrumb Oficial */}
+        <nav className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-2">
+          <span>Recursos Humanos e Gestão</span>
+          <span>/</span>
+          <span className="font-semibold text-slate-800 dark:text-slate-200">Avaliação de Desempenho</span>
+        </nav>
+
+        {/* Banner Superior Padrão */}
         <ModuleBanner
-          title="Avaliação de Desempenho & Metas Operacionais"
+          title="Avaliação de Desempenho e Metas Operacionais"
           subtitle="Acompanhamento de metas quantitativas, avaliação de competências e plano de desenvolvimento para Armazém, Empilhadeiras e Manutenção."
           badgeText={`${DOCUMENT_CODE} • ${DOCUMENT_REV}`}
           icon={<Award size={24} />}
@@ -147,7 +155,7 @@ export const AvaliacaoDesempenhoModuleView: React.FC = () => {
         {/* Barra Padrão de Navegação entre Sub-Abas */}
         <ModuleTabs
           tabs={[
-            { id: 'dashboard', label: 'Dashboard & Indicadores', icon: LayoutDashboard },
+            { id: 'dashboard', label: 'Dashboard e Indicadores', icon: LayoutDashboard },
             { id: 'historico', label: 'Quadro de Avaliações', icon: ClipboardCheck, badge: avaliacoes.length },
             { id: 'nova_avaliacao', label: 'Nova Avaliação', icon: UserCheck },
             { id: 'matriz_criterios', label: 'Matriz por Cargo', icon: Sliders }
@@ -189,6 +197,21 @@ export const AvaliacaoDesempenhoModuleView: React.FC = () => {
             <AvaliacaoCriteriosTab />
           )}
         </div>
+
+        {/* FAB Contextual de Criação */}
+        <ContextualCreateButton
+          label="Nova Avaliação"
+          onClick={() => setActiveTab('nova_avaliacao')}
+          options={[
+            {
+              id: 'nova-avaliacao-fab',
+              label: 'Cadastrar Avaliação de Desempenho',
+              icon: <Award size={16} />,
+              onClick: () => setActiveTab('nova_avaliacao')
+            }
+          ]}
+          themeColor="indigo"
+        />
 
       </ModuleContainer>
 

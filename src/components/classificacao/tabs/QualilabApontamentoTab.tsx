@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   QualilabApontamento, 
   QualilabCategoria, 
@@ -7,6 +7,7 @@ import {
   QUALILAB_CATEGORIAS_FIXAS 
 } from '../qualilabTypes';
 import { ApontamentoModal } from '../components/ApontamentoModal';
+import { ConfirmDeleteModal } from '../../common/SecurityModals/ConfirmDeleteModal';
 import { formatarDataBr, getHojeStr } from '../calculations';
 import { calcularDiferencaDias } from '../qualilabData';
 import * as XLSX from 'xlsx';
@@ -28,7 +29,9 @@ import {
   CheckCircle2,
   FileSpreadsheet,
   X,
-  ChevronDown
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 
 interface QualilabApontamentoTabProps {
@@ -65,6 +68,14 @@ export const QualilabApontamentoTab: React.FC<QualilabApontamentoTabProps> = ({
   // Modal
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<QualilabApontamento | null>(null);
+
+  // Modal de Exclusão Homologado
+  const [deleteItem, setDeleteItem] = useState<QualilabApontamento | null>(null);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+
+  // Paginação: 12 registros por página
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 12;
 
   // Filtragem
   const filteredApontamentos = useMemo(() => {
@@ -141,6 +152,27 @@ export const QualilabApontamentoTab: React.FC<QualilabApontamentoTabProps> = ({
 
     return { total, concluidas, andamento, naoIniciadas, atrasadas, naoConformes };
   }, [filteredApontamentos, hoje]);
+
+  // Paginação Oficial: 12 registros por página
+  const totalPages = Math.max(1, Math.ceil(filteredApontamentos.length / pageSize));
+  const paginatedApontamentos = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredApontamentos.slice(start, start + pageSize);
+  }, [filteredApontamentos, currentPage, pageSize]);
+
+  // Reset para a primeira página ao alterar qualquer filtro
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    searchTerm,
+    filtroCategoria,
+    filtroSubtipo,
+    filtroStatus,
+    filtroPrioridade,
+    filtroResponsavel,
+    filtroDataInicio,
+    filtroDataFim
+  ]);
 
   // Ação de Concluir Imediatamente com 1 Clique
   const handleToggleConcluir = (item: QualilabApontamento) => {
@@ -554,11 +586,11 @@ export const QualilabApontamentoTab: React.FC<QualilabApontamentoTabProps> = ({
       </div>
 
       {/* Tabela de Apontamentos */}
-      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300 border-collapse">
-            <thead>
-              <tr className="bg-slate-100/90 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
+            <thead className="bg-slate-100/90 dark:bg-slate-800/80 sticky top-0 z-10 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
+              <tr>
                 <th className="py-3 px-3">Status</th>
                 <th className="py-3 px-3">Data Ent.</th>
                 <th className="py-3 px-3">Categoria (Atividade)</th>
@@ -573,7 +605,7 @@ export const QualilabApontamentoTab: React.FC<QualilabApontamentoTabProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
-              {filteredApontamentos.length === 0 ? (
+              {paginatedApontamentos.length === 0 ? (
                 <tr>
                   <td colSpan={11} className="py-12 text-center text-slate-400">
                     <Coffee className="mx-auto mb-2 text-slate-300 dark:text-slate-600" size={32} />
@@ -582,7 +614,7 @@ export const QualilabApontamentoTab: React.FC<QualilabApontamentoTabProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredApontamentos.map(item => (
+                paginatedApontamentos.map(item => (
                   <tr 
                     key={item.id}
                     className="hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors group"
@@ -688,9 +720,8 @@ export const QualilabApontamentoTab: React.FC<QualilabApontamentoTabProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            if (window.confirm(`Excluir apontamento do lote ${item.loteRef}?`)) {
-                              onDeleteApontamento(item.id);
-                            }
+                            setDeleteItem(item);
+                            setIsDeleteModalOpen(true);
                           }}
                           title="Excluir"
                           className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-slate-800 transition-colors"
@@ -706,19 +737,50 @@ export const QualilabApontamentoTab: React.FC<QualilabApontamentoTabProps> = ({
           </table>
         </div>
 
-        {/* Rodapé da Tabela */}
+        {/* Rodapé Oficial da Tabela com Paginação */}
         <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 dark:text-slate-400 gap-2">
-          <span>Mostrando <strong>{filteredApontamentos.length}</strong> de <strong>{apontamentos.length}</strong> registros cadastrados</span>
+          <span>
+            Mostrando {filteredApontamentos.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredApontamentos.length)} de {filteredApontamentos.length} registros
+          </span>
+
           <div className="flex items-center gap-4 text-[11px]">
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Concluído
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span> Em Andamento
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Atrasado
-            </span>
+            {totalPages > 1 && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                  title="Página Anterior"
+                >
+                  <ChevronLeft size={14} />
+                </button>
+                <span className="font-semibold px-1 text-slate-700 dark:text-slate-300">
+                  {currentPage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                  title="Próxima Página"
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            )}
+
+            <div className="hidden md:flex items-center gap-3">
+              <span className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-emerald-500"></span> Concluído
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-blue-500"></span> Em Andamento
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-rose-500"></span> Atrasado
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -740,6 +802,25 @@ export const QualilabApontamentoTab: React.FC<QualilabApontamentoTabProps> = ({
         editingItem={editingItem}
         subtiposDisponiveis={subtipos}
         responsaveisDisponiveis={responsaveis}
+      />
+
+      {/* Modal Homologado de Exclusão com Digitação Obrigatória */}
+      <ConfirmDeleteModal
+        isOpen={isDeleteModalOpen}
+        onClose={() => {
+          setIsDeleteModalOpen(false);
+          setDeleteItem(null);
+        }}
+        onConfirm={() => {
+          if (deleteItem) {
+            onDeleteApontamento(deleteItem.id);
+            setIsDeleteModalOpen(false);
+            setDeleteItem(null);
+          }
+        }}
+        title="Excluir Apontamento Operacional"
+        itemDescription={`Lote: ${deleteItem?.loteRef || 'Apontamento'}`}
+        impactWarning={`Tem certeza que deseja excluir o apontamento do lote "${deleteItem?.loteRef || ''}"? Esta ação não pode ser desfeita.`}
       />
     </div>
   );

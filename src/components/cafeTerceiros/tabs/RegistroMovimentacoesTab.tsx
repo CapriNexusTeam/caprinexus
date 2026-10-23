@@ -1,4 +1,4 @@
-﻿import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
   Filter,
@@ -16,7 +16,9 @@ import {
   SlidersHorizontal,
   FileSpreadsheet,
   Info,
-  Calendar
+  Calendar,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import {
   ThirdPartyMovement,
@@ -24,6 +26,7 @@ import {
   ThirdPartyServiceType
 } from '../types';
 import { REBENEFICIO_MACHINES } from '../mockData';
+import { ConfirmDeleteModal } from '../../common/SecurityModals/ConfirmDeleteModal';
 
 interface RegistroMovimentacoesTabProps {
   movements: ThirdPartyMovement[];
@@ -47,6 +50,10 @@ export const RegistroMovimentacoesTab: React.FC<RegistroMovimentacoesTabProps> =
   const [selectedService, setSelectedService] = useState<string>('ALL');
   const [showIncompleteOnly, setShowIncompleteOnly] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
+
+  // Paginação Oficial: 12 registros por página
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 12;
 
   // Selection state for batch actions
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -99,6 +106,18 @@ export const RegistroMovimentacoesTab: React.FC<RegistroMovimentacoesTabProps> =
     showIncompleteOnly,
     searchQuery
   ]);
+
+  // Paginação: Fatiamento em 12 registros por página
+  const totalPages = Math.max(1, Math.ceil(filteredMovements.length / pageSize));
+  const paginatedMovements = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredMovements.slice(start, start + pageSize);
+  }, [filteredMovements, currentPage, pageSize]);
+
+  // Reset de página ao alterar filtros de busca
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedMonth, selectedSector, selectedClient, selectedService, showIncompleteOnly, searchQuery]);
 
   // KPI Calculations
   const stats = useMemo(() => {
@@ -471,7 +490,7 @@ export const RegistroMovimentacoesTab: React.FC<RegistroMovimentacoesTabProps> =
       </div>
 
       {/* Main Spreadsheet Grid Table (REGISTRO_DE_MOVIMENTAÇÕES) */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden">
         <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-800/40">
           <div className="flex items-center gap-2">
             <FileSpreadsheet className="text-amber-500" size={18} />
@@ -490,8 +509,8 @@ export const RegistroMovimentacoesTab: React.FC<RegistroMovimentacoesTabProps> =
 
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left border-collapse">
-            <thead>
-              <tr className="bg-slate-900 text-white font-bold uppercase tracking-wider text-[10px]">
+            <thead className="bg-slate-900 text-white font-bold uppercase tracking-wider text-[10px] sticky top-0 z-10">
+              <tr>
                 <th className="p-3 w-12 text-center">
                   <input 
                     type="checkbox"
@@ -521,14 +540,14 @@ export const RegistroMovimentacoesTab: React.FC<RegistroMovimentacoesTabProps> =
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
-              {filteredMovements.length === 0 ? (
+              {paginatedMovements.length === 0 ? (
                 <tr>
                   <td colSpan={16} className="py-8 text-center text-slate-500">
                     Nenhum registro encontrado com os critérios selecionados.
                   </td>
                 </tr>
               ) : (
-                filteredMovements.map((m, idx) => {
+                paginatedMovements.map((m, idx) => {
                   const isEven = idx % 2 === 0;
                   const hasWarning = m.incompleteWarning;
                   const isSelected = selectedIds.includes(m.id);
@@ -716,6 +735,39 @@ export const RegistroMovimentacoesTab: React.FC<RegistroMovimentacoesTabProps> =
             )}
           </table>
         </div>
+
+        {/* Rodapé Oficial da Tabela com Paginação */}
+        <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 dark:text-slate-400 gap-2">
+          <span>
+            Mostrando {filteredMovements.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredMovements.length)} de {filteredMovements.length} registros
+          </span>
+
+          {totalPages > 1 && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                title="Página Anterior"
+              >
+                <ChevronLeft size={14} />
+              </button>
+              <span className="font-semibold px-1 text-slate-700 dark:text-slate-300">
+                {currentPage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                disabled={currentPage === totalPages}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                title="Próxima Página"
+              >
+                <ChevronRight size={14} />
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Floating Batch Action Bar */}
@@ -772,53 +824,15 @@ export const RegistroMovimentacoesTab: React.FC<RegistroMovimentacoesTabProps> =
         </div>
       )}
 
-      {/* Modal de Confirmação de Exclusão em Lote */}
-      {isBatchDeleteModalOpen && (
-        <div 
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in"
-          onClick={() => setIsBatchDeleteModalOpen(false)}
-        >
-          <div 
-            className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 max-w-md w-full shadow-2xl space-y-4"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex items-center gap-3">
-              <div className="p-3 rounded-2xl bg-rose-100 dark:bg-rose-950/50 text-rose-600">
-                <Trash2 size={22} />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  Confirmar Exclusão ({selectedIds.length})
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Os lançamentos de terceiros selecionados serão removidos.
-                </p>
-              </div>
-            </div>
-
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              Tem certeza que deseja excluir os <strong>{selectedIds.length}</strong> lançamentos selecionados?
-            </p>
-
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => setIsBatchDeleteModalOpen(false)}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmBatchDelete}
-                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl flex items-center gap-1.5 shadow-sm cursor-pointer"
-              >
-                <Trash2 size={14} /> Excluir Definitivamente
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Modal Oficial de Exclusão em Lote com Digitação Obrigatória */}
+      <ConfirmDeleteModal
+        isOpen={isBatchDeleteModalOpen}
+        onClose={() => setIsBatchDeleteModalOpen(false)}
+        onConfirm={handleConfirmBatchDelete}
+        title={`Excluir ${selectedIds.length} Lançamentos Selecionados`}
+        itemDescription={`${selectedIds.length} lançamentos do livro de movimentações`}
+        impactWarning="Tem certeza que deseja excluir definitivamente os lançamentos selecionados do livro de movimentações? Esta ação não pode ser desfeita."
+      />
     </div>
   );
 };

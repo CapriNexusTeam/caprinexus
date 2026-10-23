@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Truck,
   Plus,
@@ -17,6 +17,7 @@ import {
   FileText,
   X,
   ExternalLink,
+  ChevronLeft,
   ChevronRight,
   ShieldAlert,
   Maximize2,
@@ -461,6 +462,25 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
     });
   }, [veiculos, filtroPill, filtroStatus, filtroOperacao, busca]);
 
+  // Paginação Padronizada (12 itens por página)
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 12;
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [busca, filtroOperacao, filtroStatus, filtroPill]);
+
+  const totalPages = Math.ceil(veiculosFiltrados.length / pageSize) || 1;
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+
+  const paginatedVeiculos = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return veiculosFiltrados.slice(start, start + pageSize);
+  }, [veiculosFiltrados, safePage]);
+
+  const startIndex = veiculosFiltrados.length > 0 ? (safePage - 1) * pageSize + 1 : 0;
+  const endIndex = Math.min(safePage * pageSize, veiculosFiltrados.length);
+
   return (
     <div className="w-full min-w-0 space-y-6">
       {/* Top Banner Operacional & Métricas */}
@@ -732,7 +752,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
             <p className="text-xs text-slate-400 mt-1">Cadastre uma nova entrada ou ajuste a busca acima.</p>
           </div>
         ) : (
-          veiculosFiltrados.map((veiculo, index) => {
+          paginatedVeiculos.map((veiculo, index) => {
             const etapaAtualIdx = ETAPAS_ORDEM.indexOf(veiculo.status);
 
             // Card Homologado Especial para Veículos Finalizados (Estilo CapriFlow)
@@ -740,7 +760,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
               return (
                 <div
                   key={veiculo.id}
-                  className="w-full min-w-0 bg-[#12141c] dark:bg-[#0f1118] border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xs transition-all relative overflow-hidden"
+                  className="w-full min-w-0 bg-[#12141c] dark:bg-[#0f1118] border border-slate-800 rounded-xl p-4 sm:p-5 shadow-xs transition-all relative overflow-hidden"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     {/* Bloco Esquerda: Ícone Check + Placa + Motorista + Status Concluído */}
@@ -768,7 +788,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
                       </div>
                     </div>
 
-                    {/* Bloco Direita: Tag de Operação + Botão Relatório & Fotos */}
+                    {/* Bloco Direita: Tag de Operação + Botão Relatório e Fotos */}
                     <div className="flex flex-wrap sm:flex-col items-start sm:items-end justify-between sm:justify-center gap-2.5 shrink-0">
                       <span className="px-3 py-1 rounded-lg text-xs font-bold bg-[#3d2e16] text-[#e0a84d] border border-[#6b4e20]/60">
                         {veiculo.operacao}
@@ -780,7 +800,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
                         className="px-4 py-2 rounded-xl bg-[#d32752] hover:bg-[#b81f45] active:scale-95 text-white font-bold text-xs flex items-center gap-2 shadow-xs transition cursor-pointer"
                       >
                         <FileText size={16} />
-                        Relatório & Fotos
+                        Relatório e Fotos
                       </button>
                     </div>
                   </div>
@@ -1046,6 +1066,38 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
           })
         )}
       </div>
+
+      {/* Rodapé Oficial de Paginação */}
+      {veiculosFiltrados.length > 0 && (
+        <div className="p-3.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 shadow-xs">
+          <div>
+            Mostrando {startIndex}–{endIndex} de {veiculosFiltrados.length} registros
+          </div>
+          {totalPages > 1 && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+              >
+                <ChevronLeft size={14} /> Anterior
+              </button>
+              <span className="font-bold text-slate-700 dark:text-slate-300">
+                Página {safePage} de {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+              >
+                Próxima <ChevronRight size={14} />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Modal: Nova Entrada de Veículo na Portaria (Fluxo em 2 Etapas: Operação -> Cadastro) */}
       {modalNovoAberto && (

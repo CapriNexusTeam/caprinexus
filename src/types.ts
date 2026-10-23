@@ -711,7 +711,7 @@ export interface MetaOperacionalItem {
 export interface CompetenciaItem {
   id: string;
   nome: string;
-  categoria: 'Técnica' | 'Comportamental' | 'Segurança & Zelo';
+  categoria: 'Técnica' | 'Comportamental' | 'Segurança e Zelo' | 'Segurança & Zelo';
   descricao: string;
   nota: number; // 1 a 5
   peso: number; // 1 a 10

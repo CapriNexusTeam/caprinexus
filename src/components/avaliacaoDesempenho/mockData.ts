@@ -42,14 +42,14 @@ export const CARGO_TEMPLATE_MAP: Record<CargoOperacional, {
     ],
     competencias: [
       {
-        nome: 'Segurança Operacional & Direção Defensiva',
-        categoria: 'Segurança & Zelo',
+        nome: 'Segurança Operacional e Direção Defensiva',
+        categoria: 'Segurança e Zelo',
         descricao: 'Cumprimento de limites de velocidade, uso de cinto/EPIs e respeito aos pedestres nas ruas de circulação.',
         peso: 10
       },
       {
         nome: 'Cuidado e Zelo com o Ativo (Empilhadeira)',
-        categoria: 'Segurança & Zelo',
+        categoria: 'Segurança e Zelo',
         descricao: 'Limpeza do equipamento, reporte imediato de anomalias e condução sem trancos mecânicos.',
         peso: 9
       },
@@ -105,7 +105,7 @@ export const CARGO_TEMPLATE_MAP: Record<CargoOperacional, {
       },
       {
         nome: 'Uso Rigoroso de EPIs e Ergonomia',
-        categoria: 'Segurança & Zelo',
+        categoria: 'Segurança e Zelo',
         descricao: 'Postura correta no levantamento de peso e uso de bota, luva e protetor auricular.',
         peso: 9
       },
@@ -181,7 +181,7 @@ export const CARGO_TEMPLATE_MAP: Record<CargoOperacional, {
   },
 
   'Mecânico / Manutenção': {
-    setorPadrao: 'Manutenção & Engenharia',
+    setorPadrao: 'Manutenção e Engenharia',
     metas: [
       {
         descricao: 'Cumprimento do Cronograma Preventivo de Máquinas',
@@ -217,13 +217,13 @@ export const CARGO_TEMPLATE_MAP: Record<CargoOperacional, {
       },
       {
         nome: 'Segurança em Máquinas e Intervenções (NR-12)',
-        categoria: 'Segurança & Zelo',
+        categoria: 'Segurança e Zelo',
         descricao: 'Bloqueio mecânico (LOTO), uso de travas e proteções obrigatórias.',
         peso: 10
       },
       {
         nome: 'Zelo por Peças Sobressalentes e Almoxarifado',
-        categoria: 'Segurança & Zelo',
+        categoria: 'Segurança e Zelo',
         descricao: 'Correto apontamento de requisição e devolução de ferramentas.',
         peso: 8
       },
@@ -237,7 +237,7 @@ export const CARGO_TEMPLATE_MAP: Record<CargoOperacional, {
   },
 
   'Eletricista de Manutenção': {
-    setorPadrao: 'Manutenção & Engenharia',
+    setorPadrao: 'Manutenção e Engenharia',
     metas: [
       {
         descricao: 'Disponibilidade Operacional dos Painéis e Automação',
@@ -267,7 +267,7 @@ export const CARGO_TEMPLATE_MAP: Record<CargoOperacional, {
     competencias: [
       {
         nome: 'Segurança Elétrica Rigorosa (NR-10 e SEP)',
-        categoria: 'Segurança & Zelo',
+        categoria: 'Segurança e Zelo',
         descricao: 'Desenergização segura, uso de EPIs dielétricos e teste de ausência de tensão.',
         peso: 10
       },
@@ -335,7 +335,7 @@ export const CARGO_TEMPLATE_MAP: Record<CargoOperacional, {
       },
       {
         nome: 'Atenção às Normas de Segurança e Saúde',
-        categoria: 'Segurança & Zelo',
+        categoria: 'Segurança e Zelo',
         descricao: 'Uso correto de EPIs e atenção a alertas de risco.',
         peso: 9
       },
@@ -438,8 +438,8 @@ export const INITIAL_AVALIACOES_SEED: AvaliacaoDesempenhoItem[] = [
       { id: 'm4', descricao: 'Índice de Zero Avarias em Sacas de Café e Pallets', meta: 100, realizado: 100, unidade: '%', atingimentoPercent: 100, peso: 10, pontuacaoCalculada: 100 }
     ],
     competencias: [
-      { id: 'c1', nome: 'Segurança Operacional & Direção Defensiva', categoria: 'Segurança & Zelo', descricao: 'Cumprimento de limites de velocidade e respeito a pedestres.', nota: 5, peso: 10 },
-      { id: 'c2', nome: 'Cuidado e Zelo com o Ativo (Empilhadeira)', categoria: 'Segurança & Zelo', descricao: 'Limpeza e conservação exemplar da máquina.', nota: 5, peso: 9 },
+      { id: 'c1', nome: 'Segurança Operacional e Direção Defensiva', categoria: 'Segurança e Zelo', descricao: 'Cumprimento de limites de velocidade e respeito a pedestres.', nota: 5, peso: 10 },
+      { id: 'c2', nome: 'Cuidado e Zelo com o Ativo (Empilhadeira)', categoria: 'Segurança e Zelo', descricao: 'Limpeza e conservação exemplar da máquina.', nota: 5, peso: 9 },
       { id: 'c3', nome: 'Atenção Concentrada e Precisão no Alinhamento', categoria: 'Técnica', descricao: 'Estivagem reta das pilhas no LAG.', nota: 4, peso: 8 },
       { id: 'c4', nome: 'Assiduidade, Pontualidade e Trabalho em Equipe', categoria: 'Comportamental', descricao: 'Zero faltas e ótimo relacionamento.', nota: 5, peso: 8 }
     ],
@@ -468,7 +468,7 @@ export const INITIAL_AVALIACOES_SEED: AvaliacaoDesempenhoItem[] = [
     ],
     competencias: [
       { id: 'c1', nome: 'Disciplina e Cumprimento de Padrões Operacionais', categoria: 'Técnica', descricao: 'Costura e ensaque de café.', nota: 4, peso: 9 },
-      { id: 'c2', nome: 'Uso Rigoroso de EPIs e Ergonomia', categoria: 'Segurança & Zelo', descricao: 'Utilização correta dos equipamentos.', nota: 5, peso: 9 },
+      { id: 'c2', nome: 'Uso Rigoroso de EPIs e Ergonomia', categoria: 'Segurança e Zelo', descricao: 'Utilização correta dos equipamentos.', nota: 5, peso: 9 },
       { id: 'c3', nome: 'Agilidade e Ritmo de Trabalho no Rebenefício', categoria: 'Técnica', descricao: 'Ritmo forte no descarregamento.', nota: 4, peso: 8 },
       { id: 'c4', nome: 'Cooperação e Disposição para Aprender', categoria: 'Comportamental', descricao: 'Boa postura com a liderança.', nota: 4, peso: 8 }
     ],
@@ -484,7 +484,7 @@ export const INITIAL_AVALIACOES_SEED: AvaliacaoDesempenhoItem[] = [
     id: 'aval-202608-03',
     colaboradorNome: 'Lucas Mendes',
     cargo: 'Mecânico / Manutenção',
-    setor: 'Manutenção & Engenharia',
+    setor: 'Manutenção e Engenharia',
     periodo: 'Agosto / 2026',
     dataAvaliacao: '2026-08-30',
     gestorAvaliador: 'Coordenação de Manutenção',
@@ -497,8 +497,8 @@ export const INITIAL_AVALIACOES_SEED: AvaliacaoDesempenhoItem[] = [
     ],
     competencias: [
       { id: 'c1', nome: 'Capacidade Diagnóstica e Resolução de Problemas', categoria: 'Técnica', descricao: 'Diagnóstico rápido e seguro.', nota: 4, peso: 10 },
-      { id: 'c2', nome: 'Segurança em Máquinas e Intervenções (NR-12)', categoria: 'Segurança & Zelo', descricao: 'Bloqueio de energia e EPIs.', nota: 5, peso: 10 },
-      { id: 'c3', nome: 'Zelo por Peças Sobressalentes e Almoxarifado', categoria: 'Segurança & Zelo', descricao: 'Baixas no almoxarifado.', nota: 4, peso: 8 },
+      { id: 'c2', nome: 'Segurança em Máquinas e Intervenções (NR-12)', categoria: 'Segurança e Zelo', descricao: 'Bloqueio de energia e EPIs.', nota: 5, peso: 10 },
+      { id: 'c3', nome: 'Zelo por Peças Sobressalentes e Almoxarifado', categoria: 'Segurança e Zelo', descricao: 'Baixas no almoxarifado.', nota: 4, peso: 8 },
       { id: 'c4', nome: 'Proatividade e Comunicação com Operadores', categoria: 'Comportamental', descricao: 'Atendimento prestativo.', nota: 4, peso: 8 }
     ],
     notaMetas: 101,

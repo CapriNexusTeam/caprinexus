@@ -27,13 +27,15 @@ import {
   FileSpreadsheet,
   UploadCloud,
   Download,
-  FileText
+  FileText,
+  Eye
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { GoteiraRecord, GoteiraStatus, GoteiraPrioridade, GoteiraLogAcao } from '../types';
 import { GoteirasSenhaModal } from '../components/GoteirasSenhaModal';
 import { GoteirasRelatorioModal } from '../components/GoteirasRelatorioModal';
 import { useNotify } from '../../../context/NotificationContext';
+import { ConfirmEditModal, ConfirmDeleteModal, StandardDetailModal } from '../../common';
 
 interface GoteirasRegistroTabProps {
   records: GoteiraRecord[];
@@ -197,9 +199,13 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
   // Seleção em Lote
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
-  // Paginação: 10 registros por página conforme especificação
+  // Paginação: até 12 registros por página conforme padrão oficial
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10;
+  const itemsPerPage = 12;
+
+  // Estados de governança e visualização de detalhes (Padrão Oficial)
+  const [detailRecord, setDetailRecord] = useState<GoteiraRecord | null>(null);
+  const [recordToDelete, setRecordToDelete] = useState<GoteiraRecord | null>(null);
 
   // Lista única de locais para o dropdown de filtros (garante Peixinho como último item - Item 1)
   const locaisUnicos = useMemo(() => {
@@ -834,44 +840,17 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                             {r.observacoes || <span className="text-slate-400 italic">-</span>}
                           </td>
 
-                          {/* Coluna Oficial de Ações */}
-                          <td className="p-2 text-center whitespace-nowrap border-b border-slate-300 dark:border-slate-700 w-[110px]" onClick={(e) => e.stopPropagation()}>
-                            <div className="flex items-center justify-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSenhaModalConfig({
-                                    isOpen: true,
-                                    acaoNome: `Editar Goteira #${r.id}`,
-                                    descricao: `Informe a senha de autorização do módulo para editar os dados da goteira #${r.id}.`,
-                                    onSuccess: () => {
-                                      onOpenEditarModal(r);
-                                    }
-                                  });
-                                }}
-                                className="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:hover:bg-blue-900/80 dark:text-blue-300 border border-blue-200 dark:border-blue-800 transition cursor-pointer"
-                                title="Editar registro (Requer Senha)"
-                              >
-                                <Edit2 size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSenhaModalConfig({
-                                    isOpen: true,
-                                    acaoNome: `Excluir Goteira #${r.id}`,
-                                    descricao: `Informe a senha de autorização do módulo para excluir a goteira #${r.id}.`,
-                                    onSuccess: async () => {
-                                      await onDeleteRecord(r.id);
-                                    }
-                                  });
-                                }}
-                                className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:hover:bg-rose-900/80 dark:text-rose-300 border border-rose-200 dark:border-rose-800 transition cursor-pointer"
-                                title="Excluir registro (Requer Senha)"
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            </div>
+                          {/* Coluna Oficial de Ações Padronizada (Ação Principal: Ver detalhes) */}
+                          <td className="p-2 text-center whitespace-nowrap border-b border-slate-300 dark:border-slate-700 w-[125px]" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={() => setDetailRecord(r)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-cyan-800 dark:text-cyan-300 bg-cyan-50 hover:bg-cyan-100 dark:bg-cyan-950/60 dark:hover:bg-cyan-900/80 border border-cyan-200 dark:border-cyan-800 rounded-lg transition-colors cursor-pointer"
+                              title="Ver detalhes completos do registro"
+                            >
+                              <Eye size={13} className="text-cyan-600 dark:text-cyan-400" />
+                              <span>Ver detalhes</span>
+                            </button>
                           </td>
                         </tr>
                       );
@@ -981,64 +960,15 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                   )}
                 </div>
 
-                {/* Ações Seguras Mobile (Requer Senha) */}
-                <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                {/* Ações Mobile Padronizadas (Ação Principal: Ver detalhes) */}
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
                   <button
                     type="button"
-                    onClick={() => {
-                      const proximoStatus: GoteiraStatus = r.status === 'Concluído' ? 'Pendente' : 'Concluído';
-                      setSenhaModalConfig({
-                        isOpen: true,
-                        acaoNome: `Alterar Status para "${proximoStatus}" (Goteira #${r.id})`,
-                        descricao: `Informe a senha de autorização para alternar o status da goteira #${r.id} para "${proximoStatus}".`,
-                        onSuccess: async () => {
-                          await onToggleStatus(r, proximoStatus);
-                        }
-                      });
-                    }}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
-                      r.status === 'Concluído'
-                        ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
-                        : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-                    }`}
+                    onClick={() => setDetailRecord(r)}
+                    className="w-full py-2 rounded-xl bg-cyan-50 dark:bg-cyan-950/60 hover:bg-cyan-100 text-cyan-800 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
                   >
-                    {r.status === 'Concluído' ? 'Reabrir' : 'Concluir'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSenhaModalConfig({
-                        isOpen: true,
-                        acaoNome: `Editar Goteira #${r.id}`,
-                        descricao: `Informe a senha de autorização para editar os dados da goteira #${r.id}.`,
-                        onSuccess: () => {
-                          onOpenEditarModal(r);
-                        }
-                      });
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
-                  >
-                    <Edit2 size={11} />
-                    <span>Editar</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSenhaModalConfig({
-                        isOpen: true,
-                        acaoNome: `Excluir Goteira #${r.id}`,
-                        descricao: `Informe a senha de autorização para excluir definitivamente a goteira #${r.id}.`,
-                        onSuccess: async () => {
-                          await onDeleteRecord(r.id);
-                        }
-                      });
-                    }}
-                    className="p-1 rounded-lg bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[10px] font-bold cursor-pointer"
-                    title="Excluir goteira (Requer Senha)"
-                  >
-                    <Trash2 size={12} />
+                    <Eye size={13} className="text-cyan-600 dark:text-cyan-400" />
+                    <span>Ver detalhes</span>
                   </button>
                 </div>
               </div>
@@ -1046,36 +976,46 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
           )}
         </div>
 
-        {/* Paginação */}
-        {totalPages > 1 && (
-          <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>
-              Mostrando {((currentPage - 1) * itemsPerPage) + 1} a {Math.min(currentPage * itemsPerPage, filteredRecords.length)} de {filteredRecords.length} registros
-            </span>
+        {/* Rodapé com Paginação Padrão Obrigatória */}
+        <div className="p-3.5 sm:p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/80 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs text-slate-500 dark:text-slate-400">
+          <div>
+            {filteredRecords.length > 0 ? (
+              <span>
+                Mostrando <strong className="text-slate-700 dark:text-slate-200">{((currentPage - 1) * itemsPerPage) + 1}–{Math.min(currentPage * itemsPerPage, filteredRecords.length)}</strong> de{' '}
+                <strong className="text-slate-700 dark:text-slate-200">{filteredRecords.length}</strong> registros
+              </span>
+            ) : (
+              <span>Nenhum registro encontrado</span>
+            )}
+          </div>
 
-            <div className="flex items-center gap-1">
+          {totalPages > 1 && (
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] mr-1">
+                Página <strong className="text-slate-700 dark:text-slate-200">{currentPage}</strong> de{' '}
+                <strong className="text-slate-700 dark:text-slate-200">{totalPages}</strong>
+              </span>
               <button
                 type="button"
                 disabled={currentPage === 1}
                 onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
+                aria-label="Página anterior"
               >
-                <ChevronLeft size={16} />
+                <ChevronLeft size={15} />
               </button>
-              <span className="px-3 py-1 font-bold text-slate-800 dark:text-slate-200">
-                {currentPage} / {totalPages}
-              </span>
               <button
                 type="button"
                 disabled={currentPage === totalPages}
                 onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
+                aria-label="Próxima página"
               >
-                <ChevronRight size={16} />
+                <ChevronRight size={15} />
               </button>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {/* 5. BARRA DE AÇÕES NO RODAPÉ (BARRA FLUTUANTE ACIONADA PELOS CHECKBOXES - DESKTOP APENAS) */}
@@ -1225,6 +1165,149 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
         records={filteredRecords}
         activeFilterSummary={activeFilterSummary}
       />
+
+      {/* ========================================================================= */}
+      {/* MODAL PADRÃO DE DETALHES DO REGISTRO (Item 4) */}
+      {/* ========================================================================= */}
+      {detailRecord && (
+        <StandardDetailModal
+          isOpen={Boolean(detailRecord)}
+          onClose={() => setDetailRecord(null)}
+          title={`Goteira #${formatGoteiraId(detailRecord.id)}`}
+          subtitle={`${detailRecord.localRua || 'Local não informado'} · Terça ${detailRecord.numeroTerca || '—'}`}
+          badge={
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                detailRecord.status === 'Concluído'
+                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  : detailRecord.status === 'Em Andamento'
+                  ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+                  : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+              }`}
+            >
+              {detailRecord.status}
+            </span>
+          }
+          onEdit={() => {
+            const rec = detailRecord;
+            setDetailRecord(null);
+            onOpenEditarModal(rec);
+          }}
+          onDelete={() => {
+            const rec = detailRecord;
+            setDetailRecord(null);
+            setRecordToDelete(rec);
+          }}
+          editLabel="Editar Dados"
+          deleteLabel="Excluir Registro"
+          customActions={
+            <button
+              type="button"
+              onClick={async () => {
+                const proximoStatus: GoteiraStatus = detailRecord.status === 'Concluído' ? 'Pendente' : 'Concluído';
+                await onToggleStatus(detailRecord, proximoStatus);
+                setDetailRecord(prev => prev ? { ...prev, status: proximoStatus } : null);
+              }}
+              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition cursor-pointer"
+            >
+              Alternar Status ({detailRecord.status === 'Concluído' ? 'Reabrir' : 'Concluir'})
+            </button>
+          }
+        >
+          <div className="space-y-4 text-xs">
+            {/* Informações Principais */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <div>
+                <span className="text-slate-400 block text-[11px]">Local / Rua:</span>
+                <span className="font-bold text-slate-800 dark:text-slate-100">{detailRecord.localRua || '—'}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[11px]">Nº Terça:</span>
+                <span className="font-bold text-slate-800 dark:text-slate-100">{detailRecord.numeroTerca || '—'}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[11px]">Quadrado / Posição:</span>
+                <span className="font-bold text-slate-800 dark:text-slate-100">{detailRecord.quadradoPosicao || '—'}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[11px]">Prioridade:</span>
+                <span className="font-bold text-slate-800 dark:text-slate-100">{detailRecord.prioridade}</span>
+              </div>
+            </div>
+
+            {/* Datas e Auditoria */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <div>
+                <span className="text-slate-400 block text-[11px]">Data de Verificação:</span>
+                <span className="font-mono font-semibold text-slate-700 dark:text-slate-300">
+                  {formatarDataBR(detailRecord.dataVerificacao)}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[11px]">Data de Manutenção:</span>
+                <span className="font-mono font-semibold text-slate-700 dark:text-slate-300">
+                  {detailRecord.dataManutencao ? formatarDataBR(detailRecord.dataManutencao) : 'Pendente'}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[11px]">Registrado por:</span>
+                <span className="font-semibold text-slate-700 dark:text-slate-300">
+                  {detailRecord.criadoPor || 'Sistema'}
+                </span>
+              </div>
+            </div>
+
+            {/* Técnicos e Observações */}
+            {detailRecord.tecnicos && detailRecord.tecnicos.length > 0 && (
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                <span className="text-slate-400 block text-[11px] mb-1">Técnicos Responsáveis:</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {detailRecord.tecnicos.map((tec, idx) => (
+                    <span key={idx} className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-700 dark:text-slate-300">
+                      {tec}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {detailRecord.observacoes && (
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                <span className="text-slate-400 block text-[11px] mb-0.5">Observações Operacionais:</span>
+                <p className="text-slate-700 dark:text-slate-300 leading-relaxed italic">
+                  "{detailRecord.observacoes}"
+                </p>
+              </div>
+            )}
+          </div>
+        </StandardDetailModal>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL DE SEGURANÇA PARA EXCLUSÃO (Item 4) */}
+      {/* ========================================================================= */}
+      {recordToDelete && (
+        <ConfirmDeleteModal
+          isOpen={Boolean(recordToDelete)}
+          onClose={() => setRecordToDelete(null)}
+          title={`Confirmar Exclusão da Goteira #${formatGoteiraId(recordToDelete.id)}`}
+          itemDescription={`Goteira #${formatGoteiraId(recordToDelete.id)} — Local: ${recordToDelete.localRua || '—'}, Terça: ${recordToDelete.numeroTerca || '—'}`}
+          impactWarning="Ao excluir esta goteira, os registros de ocorrência, histórico de inspeção e apontamentos associados serão removidos permanentemente."
+          onConfirm={async (motivo) => {
+            const id = recordToDelete.id;
+            setRecordToDelete(null);
+            await onDeleteRecord(id);
+            if (onRegistrarLog) {
+              await onRegistrarLog(
+                'EXCLUSAO',
+                `Goteira #${formatGoteiraId(id)} excluída definitivamente com confirmação textual`,
+                id,
+                { motivo: motivo || 'Sem motivo declarado', modulo: 'Controle de Goteiras' }
+              );
+            }
+          }}
+        />
+      )}
 
     </div>
   );

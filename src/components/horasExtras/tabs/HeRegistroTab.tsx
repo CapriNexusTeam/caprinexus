@@ -87,9 +87,9 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
   // Ordenação por Data: Padrão 'asc' (Mais antigo -> Mais recente) para pendentes (CA-06 e Item 12)
   const [dateSortOrder, setDateSortOrder] = useState<'desc' | 'asc'>('asc');
 
-  // Paginação com 20 registros por página
+  // Paginação com 12 registros por página (Padrão Oficial)
   const [currentPage, setCurrentPage] = useState(1);
-  const PAGE_SIZE = 20;
+  const PAGE_SIZE = 12;
 
   // Modal de Edição de Registro
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -315,7 +315,7 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
   return (
     <div className="space-y-4 animate-fade-in">
       {/* Barra de Busca e Filtros */}
-      <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col lg:flex-row items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col lg:flex-row items-center justify-between gap-4">
         
         {/* Left Side: Search & Filters */}
         <div className="flex items-center gap-3 w-full lg:w-auto flex-wrap">
@@ -326,7 +326,10 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
               type="text"
               placeholder="Buscar colaborador, motivo, data..."
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setCurrentPage(1);
+              }}
               className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-indigo-600"
             />
           </div>
@@ -338,6 +341,7 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
               onClick={() => {
                 setStatusFilter('pending');
                 setDateSortOrder('asc'); // Mais antigo -> Mais recente
+                setCurrentPage(1);
               }}
               className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
                 statusFilter === 'pending'
@@ -359,6 +363,7 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
               onClick={() => {
                 setStatusFilter('validated');
                 setDateSortOrder('desc'); // Mais recente primeiro
+                setCurrentPage(1);
               }}
               className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
                 statusFilter === 'validated'
@@ -379,6 +384,7 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
               type="button"
               onClick={() => {
                 setStatusFilter('all');
+                setCurrentPage(1);
               }}
               className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
                 statusFilter === 'all'
@@ -398,7 +404,10 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
           {/* Filtro de Colaboradores: Somente Nome (Item 10) */}
           <select
             value={selectedColabFilter}
-            onChange={(e) => setSelectedColabFilter(e.target.value)}
+            onChange={(e) => {
+              setSelectedColabFilter(e.target.value);
+              setCurrentPage(1);
+            }}
             className="px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-indigo-600 cursor-pointer font-medium max-w-[200px] truncate"
           >
             <option value="all">Colaborador: Todos</option>
@@ -410,7 +419,7 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
       </div>
 
       {/* Main Table: Grade Completa com Divisórias, Cabeçalho Fixo Centralizado e Rolagem Interna */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
         <div className="overflow-x-auto max-h-[490px] overflow-y-auto overscroll-contain scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-slate-700">
           <table className="w-full text-left text-xs border-collapse table-fixed min-w-[920px]">
             <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-950 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800 shadow-xs">
@@ -572,11 +581,11 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
           </table>
         </div>
 
-        {/* Rodapé da Tabela: Totais e Paginação */}
+        {/* Rodapé Oficial de Paginação */}
         <div className="px-4 py-3 bg-slate-50 dark:bg-slate-950/50 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-3 text-slate-600 dark:text-slate-400">
             <span>
-              Exibindo <strong>{paginatedRecords.length}</strong> de <strong>{filteredRecords.length}</strong> registros
+              Mostrando {filteredRecords.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filteredRecords.length)} de {filteredRecords.length} registros
             </span>
             <span className="hidden sm:inline text-slate-300 dark:text-slate-700">•</span>
             <span className="font-semibold text-slate-900 dark:text-slate-100">
@@ -584,34 +593,44 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
             </span>
           </div>
 
-          {/* Paginação */}
-          {totalPages > 1 && (
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={currentPage === 1}
-                onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer"
-                title="Página Anterior"
-              >
-                <ChevronLeft size={14} />
-              </button>
-
-              <span className="px-2 font-semibold text-slate-700 dark:text-slate-300">
-                {currentPage} / {totalPages}
-              </span>
-
-              <button
-                type="button"
-                disabled={currentPage === totalPages}
-                onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer"
-                title="Próxima Página"
-              >
-                <ChevronRight size={14} />
-              </button>
-            </div>
-          )}
+          {/* Controles Oficiais de Paginação */}
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              disabled={currentPage === 1}
+              onClick={() => setCurrentPage(1)}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer text-xs font-semibold"
+            >
+              Primeira
+            </button>
+            <button
+              type="button"
+              disabled={currentPage === 1}
+              onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer text-xs font-semibold"
+            >
+              Anterior
+            </button>
+            <span className="px-3 py-1 font-semibold text-slate-800 dark:text-slate-200 text-xs">
+              Página {currentPage} de {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={currentPage === totalPages}
+              onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer text-xs font-semibold"
+            >
+              Próxima
+            </button>
+            <button
+              type="button"
+              disabled={currentPage === totalPages}
+              onClick={() => setCurrentPage(totalPages)}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer text-xs font-semibold"
+            >
+              Última
+            </button>
+          </div>
         </div>
       </div>
 

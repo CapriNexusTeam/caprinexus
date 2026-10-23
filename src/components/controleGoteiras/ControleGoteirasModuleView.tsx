@@ -37,6 +37,7 @@ import { NovaSugestaoModal } from './components/NovaSugestaoModal';
 import { ImportarGoteirasExcelModal } from './components/ImportarGoteirasExcelModal';
 import { GoteirasNotificacoesPopover } from './components/GoteirasNotificacoesPopover';
 import { GoteirasSenhaModal } from './components/GoteirasSenhaModal';
+import { ContextualCreateButton } from '../common';
 
 export type GoteirasTabKey = 'painel_analise' | 'registro_goteiras' | 'sugestoes' | 'logs';
 
@@ -769,38 +770,89 @@ export const ControleGoteirasModuleView: React.FC = () => {
           />
         </div>
 
-        {/* Trilha de Navegação (Breadcrumb) Discreta - Item 8 */}
-        <div className="mt-3 px-3 py-1.5 bg-white/70 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-xl flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-semibold shadow-2xs">
-          <span className="text-slate-400 dark:text-slate-500">Módulo</span>
-          <ChevronRight size={13} className="text-slate-400" />
-          <span className="text-slate-700 dark:text-slate-300 font-bold">Pluviometria e Goteiras</span>
-          <ChevronRight size={13} className="text-slate-400" />
-          {activeTab === 'painel_analise' && (
-            <span className="text-cyan-700 dark:text-cyan-400 font-black">Painel de Análise</span>
-          )}
-          {activeTab === 'registro_goteiras' && (
-            <>
-              <span className="text-slate-700 dark:text-slate-300 font-bold">Registro</span>
-              <ChevronRight size={13} className="text-slate-400" />
-              {registroSubTab === 'goteiras' ? (
-                <span className="text-cyan-700 dark:text-cyan-400 font-black">Telhados e Goteiras</span>
-              ) : (
-                <>
-                  <span className="text-blue-700 dark:text-blue-400 font-bold">Pluviometria e Clima</span>
-                  <ChevronRight size={13} className="text-slate-400" />
-                  <span className="text-blue-700 dark:text-blue-400 font-black">
-                    {subVisaoPluvBreadcrumb === 'registros' ? 'Medições' : subVisaoPluvBreadcrumb === 'previsao' ? 'Previsão do Tempo' : 'Chuva × Goteiras'}
-                  </span>
-                </>
-              )}
-            </>
-          )}
-          {activeTab === 'sugestoes' && (
-            <span className="text-amber-700 dark:text-amber-400 font-black">Sugestões de Melhoria</span>
-          )}
-          {activeTab === 'logs' && (
-            <span className="text-rose-700 dark:text-rose-400 font-black">Histórico de Auditoria e Log</span>
-          )}
+        {/* Trilha de Navegação (Breadcrumb) + Botão Contextual Global de Criação (+) - Seção 1 e 5 */}
+        <div className="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="px-3 py-1.5 bg-white/70 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-xl flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-semibold shadow-2xs flex-1 min-w-0 overflow-x-auto">
+            <span className="text-slate-400 dark:text-slate-500 shrink-0">Módulo</span>
+            <ChevronRight size={13} className="text-slate-400 shrink-0" />
+            <span className="text-slate-700 dark:text-slate-300 font-bold shrink-0">Pluviometria e Goteiras</span>
+            <ChevronRight size={13} className="text-slate-400 shrink-0" />
+            {activeTab === 'painel_analise' && (
+              <span className="text-cyan-700 dark:text-cyan-400 font-black shrink-0">Painel de Análise</span>
+            )}
+            {activeTab === 'registro_goteiras' && (
+              <>
+                <span className="text-slate-700 dark:text-slate-300 font-bold shrink-0">Registro</span>
+                <ChevronRight size={13} className="text-slate-400 shrink-0" />
+                {registroSubTab === 'goteiras' ? (
+                  <span className="text-cyan-700 dark:text-cyan-400 font-black shrink-0">Telhados e Goteiras</span>
+                ) : (
+                  <>
+                    <span className="text-blue-700 dark:text-blue-400 font-bold shrink-0">Pluviometria e Clima</span>
+                    <ChevronRight size={13} className="text-slate-400 shrink-0" />
+                    <span className="text-blue-700 dark:text-blue-400 font-black shrink-0">
+                      {subVisaoPluvBreadcrumb === 'registros' ? 'Medições' : subVisaoPluvBreadcrumb === 'previsao' ? 'Previsão do Tempo' : 'Chuva × Goteiras'}
+                    </span>
+                  </>
+                )}
+              </>
+            )}
+            {activeTab === 'sugestoes' && (
+              <span className="text-amber-700 dark:text-amber-400 font-black shrink-0">Sugestões de Melhoria</span>
+            )}
+            {activeTab === 'logs' && (
+              <span className="text-rose-700 dark:text-rose-400 font-black shrink-0">Histórico de Auditoria e Log</span>
+            )}
+          </div>
+
+          <div className="shrink-0 flex items-center justify-end">
+            <ContextualCreateButton
+              label={
+                activeTab === 'sugestoes'
+                  ? 'Nova Sugestão'
+                  : activeTab === 'registro_goteiras'
+                  ? (registroSubTab === 'goteiras' ? 'Nova Goteira' : 'Nova Medição')
+                  : 'Novo Registro'
+              }
+              themeColor="blue"
+              options={
+                activeTab === 'painel_analise'
+                  ? [
+                      {
+                        id: 'nova_goteira',
+                        label: 'Nova Goteira',
+                        description: 'Registrar infiltração ou goteira em telhado',
+                        onClick: () => {
+                          setEditingRecord(null);
+                          setIsNovoModalOpen(true);
+                        }
+                      },
+                      {
+                        id: 'nova_chuva',
+                        label: 'Nova Medição Pluviométrica',
+                        description: 'Lançar volume de chuva registrado',
+                        onClick: () => setIsNovoChuvaModalOpen(true)
+                      }
+                    ]
+                  : undefined
+              }
+              onClick={() => {
+                if (activeTab === 'sugestoes') {
+                  setIsNovaSugestaoModalOpen(true);
+                } else if (activeTab === 'registro_goteiras') {
+                  if (registroSubTab === 'goteiras') {
+                    setEditingRecord(null);
+                    setIsNovoModalOpen(true);
+                  } else {
+                    setIsNovoChuvaModalOpen(true);
+                  }
+                } else {
+                  setEditingRecord(null);
+                  setIsNovoModalOpen(true);
+                }
+              }}
+            />
+          </div>
         </div>
 
         {/* Conteúdo das Abas */}

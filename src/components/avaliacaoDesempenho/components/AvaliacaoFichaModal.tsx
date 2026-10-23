@@ -34,7 +34,7 @@ export const AvaliacaoFichaModal: React.FC<AvaliacaoFichaModalProps> = ({
             </div>
             <div>
               <h3 className="text-base font-black text-slate-900 dark:text-slate-100">
-                Ficha Individual de Avaliação & Metas
+                Ficha Individual de Avaliação e Metas
               </h3>
               <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">
                 {DOCUMENT_CODE} • {DOCUMENT_REV}
@@ -150,7 +150,7 @@ export const AvaliacaoFichaModal: React.FC<AvaliacaoFichaModalProps> = ({
           <div className="space-y-3">
             <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
               <Star size={15} className="text-amber-500 fill-amber-500" />
-              <span>2. Competências Técnicas, Comportamentais & Zelo (Peso 50%)</span>
+              <span>2. Competências Técnicas, Comportamentais e Zelo (Peso 50%)</span>
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {avaliacao.competencias.map((comp, idx) => (
@@ -178,11 +178,11 @@ export const AvaliacaoFichaModal: React.FC<AvaliacaoFichaModalProps> = ({
             </div>
           </div>
 
-          {/* 5. Feedback do Gestor & PDI */}
+          {/* 5. Feedback do Gestor e PDI */}
           <div className="space-y-3 pt-2">
             <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
               <FileText size={15} className="text-blue-500" />
-              <span>3. Feedback da Liderança & Plano de Desenvolvimento Individual (PDI)</span>
+              <span>3. Feedback da Liderança e Plano de Desenvolvimento Individual (PDI)</span>
             </h4>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
               

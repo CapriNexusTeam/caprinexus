@@ -863,6 +863,17 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
           backgroundImage="/movimentacao_carga_bg.jpg?v=1"
         />
 
+        {/* Breadcrumb Contextual */}
+        <div className="flex items-center gap-2 text-xs text-slate-400 my-2 font-medium">
+          <span>Módulo</span>
+          <span>/</span>
+          <span className="text-teal-400 font-semibold">Pátio e Logística</span>
+          <span>/</span>
+          <span className="text-slate-200 capitalize">
+            {tabsConfig.find(t => t.id === activeTab)?.label || activeTab}
+          </span>
+        </div>
+
         {renderContent()}
       </ModuleContainer>
     </div>

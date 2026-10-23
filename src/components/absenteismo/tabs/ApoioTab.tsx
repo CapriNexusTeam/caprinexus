@@ -40,7 +40,7 @@ export const ApoioTab: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header Info */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs">
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs">
         <div className="flex items-center gap-2">
           <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
             PADRONIZAÇÃO DE CADASTROS (ABA APOIO)
@@ -48,7 +48,7 @@ export const ApoioTab: React.FC = () => {
         </div>
         <h2 className="text-lg font-bold text-slate-900 dark:text-white mt-1 flex items-center gap-2">
           <Database className="text-amber-500" size={20} />
-          Tabelas Mestras de Apoio & Validação
+          Tabelas Mestras de Apoio e Validação
         </h2>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
           Listas oficiais que alimentam os menus suspensos e validações da BASE DE DADOS (garantindo consistência e integridade dos relatórios e gráficos).

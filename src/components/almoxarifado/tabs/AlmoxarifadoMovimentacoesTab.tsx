@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   AlmoxarifadoItem, 
@@ -22,6 +22,7 @@ import {
   Building2,
   X,
   Clock,
+  ChevronLeft,
   ChevronRight,
   Trash2,
   Eye,
@@ -29,6 +30,7 @@ import {
   Layers,
   CheckCircle2
 } from 'lucide-react';
+import { ConfirmDeleteModal } from '../../common';
 
 interface AlmoxarifadoMovimentacoesTabProps {
   movimentacoes: AlmoxarifadoMovimentacao[];
@@ -243,6 +245,25 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
     if (!singleSelectedMov) return null;
     return itensMap.get(singleSelectedMov.itemId) || null;
   }, [singleSelectedMov, itensMap]);
+
+  // Paginação Padronizada (12 itens por página)
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 12;
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [tipoFiltro, apenasComOs, periodoFiltro, busca]);
+
+  const totalPages = Math.ceil(movimentacoesFiltradas.length / pageSize) || 1;
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+
+  const paginatedMovimentacoes = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return movimentacoesFiltradas.slice(start, start + pageSize);
+  }, [movimentacoesFiltradas, safePage]);
+
+  const startIndex = movimentacoesFiltradas.length > 0 ? (safePage - 1) * pageSize + 1 : 0;
+  const endIndex = Math.min(safePage * pageSize, movimentacoesFiltradas.length);
 
   return (
     <div className="space-y-4">
@@ -550,7 +571,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
           {/* 1. MODO MOBILE: TIMELINE VERTICAL TOUCH (Exibição apenas em telas < md)    */}
           {/* ========================================================================= */}
           <div className="block md:hidden space-y-3">
-            {movimentacoesFiltradas.map(m => {
+            {paginatedMovimentacoes.map(m => {
               const item = itensMap.get(m.itemId);
               const isEntrada = m.tipo === 'ENTRADA';
               const isSaida = m.tipo === 'SAIDA';
@@ -659,12 +680,38 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
                 </div>
               );
             })}
+
+            {/* Paginação Mobile */}
+            <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
+              <span>{startIndex}–{endIndex} de {movimentacoesFiltradas.length}</span>
+              {totalPages > 1 && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                    className="p-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40"
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+                  <span className="font-bold">{safePage}/{totalPages}</span>
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                    className="p-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40"
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* ========================================================================= */}
           {/* 2. MODO DESKTOP: TABELA TÉCNICA PADRONIZADA (Referência Cadastro)        */}
           {/* ========================================================================= */}
-          <div className="hidden md:block rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden capri-table-container">
+          <div className="hidden md:block rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden capri-table-container">
             <div className="overflow-x-auto max-h-[580px] overflow-y-auto capri-table-scroll">
               <table className="w-full text-xs text-center border-collapse select-none min-w-[1100px]">
                 <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider shadow-xs">
@@ -682,7 +729,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-                  {movimentacoesFiltradas.map((m) => {
+                  {paginatedMovimentacoes.map((m) => {
                     const item = itensMap.get(m.itemId);
                     const isEntrada = m.tipo === 'ENTRADA';
                     const isSaida = m.tipo === 'SAIDA';
@@ -821,6 +868,36 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
                 </tbody>
               </table>
             </div>
+
+            {/* Rodapé Oficial da Tabela */}
+            <div className="p-3 bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+              <div>
+                Mostrando {startIndex}–{endIndex} de {movimentacoesFiltradas.length} registros
+              </div>
+              {totalPages > 1 && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                    className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <ChevronLeft size={14} /> Anterior
+                  </button>
+                  <span className="font-bold text-slate-700 dark:text-slate-300">
+                    Página {safePage} de {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                    className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    Próxima <ChevronRight size={14} />
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </>
       )}
@@ -828,147 +905,28 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
       {/* ========================================================================= */}
       {/* MODAL DE CONFIRMAÇÃO DE EXCLUSÃO INDIVIDUAL COM ESTORNO                  */}
       {/* ========================================================================= */}
-      {movimentacaoParaExcluir && (typeof document !== 'undefined' ? createPortal(
-        <div 
-          onClick={(e) => { if (e.target === e.currentTarget && !isDeleting) setMovimentacaoParaExcluir(null); }}
-          className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/70 backdrop-blur-sm animate-fade-in p-4"
-        >
-          <div className="bg-white dark:bg-slate-900 max-w-md w-full rounded-md p-6 border border-rose-200 dark:border-rose-900/60 shadow-2xl space-y-4 animate-reveal-down">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 flex items-center justify-center shrink-0">
-                <Trash2 size={24} />
-              </div>
-              <div>
-                <h4 className="font-black text-base text-slate-900 dark:text-white">Excluir Movimentação</h4>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Correção de lançamento de estoque</p>
-              </div>
-            </div>
-
-            <div className="p-4 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 space-y-2 text-left">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-200/70 dark:bg-slate-700/60 px-2 py-0.5 rounded">
-                  {movimentacaoParaExcluir.codigoItem || movimentacaoParaExcluir.codigo}
-                </span>
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
-                  movimentacaoParaExcluir.tipo === 'ENTRADA' ? 'bg-emerald-500/10 text-emerald-600' :
-                  movimentacaoParaExcluir.tipo === 'SAIDA' ? 'bg-rose-500/10 text-rose-600' :
-                  'bg-blue-500/10 text-blue-600'
-                }`}>
-                  {movimentacaoParaExcluir.tipo} ({movimentacaoParaExcluir.quantidade} un)
-                </span>
-              </div>
-              <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                {movimentacaoParaExcluir.descricaoItem || movimentacaoParaExcluir.descricao}
-              </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                Data: <strong>{new Date(movimentacaoParaExcluir.dataHora || movimentacaoParaExcluir.data).toLocaleString('pt-BR')}</strong>
-              </div>
-            </div>
-
-            {/* Checkbox de Estorno de Saldo */}
-            <label className="flex items-start gap-2.5 p-3 rounded-md bg-amber-500/10 border border-amber-500/20 text-slate-800 dark:text-slate-200 text-xs cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={reverterSaldo}
-                onChange={(e) => setReverterSaldo(e.target.checked)}
-                className="mt-0.5 w-4 h-4 rounded border-amber-400 text-amber-600 focus:ring-amber-500 cursor-pointer"
-              />
-              <span className="text-[11px] leading-snug">
-                <strong>Estornar e recalcular saldo físico do item (Recomendado)</strong>
-                <span className="block text-slate-500 dark:text-slate-400 text-[10px] mt-0.5">
-                  {movimentacaoParaExcluir.tipo === 'ENTRADA' ? 'Irá subtrair a quantidade lançada de volta do estoque.' :
-                   movimentacaoParaExcluir.tipo === 'SAIDA' ? 'Irá devolver a quantidade lançada de volta ao estoque disponível.' :
-                   'Irá restaurar o saldo anterior ao ajuste.'}
-                </span>
-              </span>
-            </label>
-
-            <div className="pt-2 flex items-center justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={() => setMovimentacaoParaExcluir(null)}
-                disabled={isDeleting}
-                className="px-4 py-2 rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmarExclusaoUnica}
-                disabled={isDeleting}
-                className="px-5 py-2 rounded-md bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white text-xs font-black uppercase tracking-wider shadow-md shadow-rose-600/20 transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
-              >
-                <Trash2 size={14} />
-                <span>{isDeleting ? 'Excluindo...' : 'Sim, Excluir'}</span>
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      ) : null)}
+      <ConfirmDeleteModal
+        isOpen={!!movimentacaoParaExcluir}
+        onClose={() => !isDeleting && setMovimentacaoParaExcluir(null)}
+        onConfirm={handleConfirmarExclusaoUnica}
+        title="Excluir Movimentação de Estoque"
+        itemDescription={movimentacaoParaExcluir ? `${movimentacaoParaExcluir.tipo} - ${movimentacaoParaExcluir.codigoItem || movimentacaoParaExcluir.codigo} - ${movimentacaoParaExcluir.descricaoItem || movimentacaoParaExcluir.descricao} (${movimentacaoParaExcluir.quantidade} un)` : ''}
+        impactWarning="Esta ação é irreversível e removerá permanentemente o lançamento com estorno automático no saldo físico da peça."
+        isLoading={isDeleting}
+      />
 
       {/* ========================================================================= */}
       {/* MODAL DE CONFIRMAÇÃO DE EXCLUSÃO EM LOTE COM ESTORNO                     */}
       {/* ========================================================================= */}
-      {isLoteExcluirOpen && (typeof document !== 'undefined' ? createPortal(
-        <div 
-          onClick={(e) => { if (e.target === e.currentTarget && !isDeleting) setIsLoteExcluirOpen(false); }}
-          className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/70 backdrop-blur-sm animate-fade-in p-4"
-        >
-          <div className="bg-white dark:bg-slate-900 max-w-md w-full rounded-md p-6 border border-rose-200 dark:border-rose-900/60 shadow-2xl space-y-4 animate-reveal-down">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 flex items-center justify-center shrink-0">
-                <Layers size={24} />
-              </div>
-              <div>
-                <h4 className="font-black text-base text-slate-900 dark:text-white">Excluir {selectedIds.length} Movimentações</h4>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Operação em lote no Almoxarifado</p>
-              </div>
-            </div>
-
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              Você selecionou <strong>{selectedIds.length}</strong> lançamentos para exclusão. Deseja remover esses registros permanentemente?
-            </p>
-
-            {/* Checkbox de Estorno de Saldo em Lote */}
-            <label className="flex items-start gap-2.5 p-3 rounded-md bg-amber-500/10 border border-amber-500/20 text-slate-800 dark:text-slate-200 text-xs cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={reverterSaldo}
-                onChange={(e) => setReverterSaldo(e.target.checked)}
-                className="mt-0.5 w-4 h-4 rounded border-amber-400 text-amber-600 focus:ring-amber-500 cursor-pointer"
-              />
-              <span className="text-[11px] leading-snug">
-                <strong>Estornar e recalcular saldos de todas as peças (Recomendado)</strong>
-                <span className="block text-slate-500 dark:text-slate-400 text-[10px] mt-0.5">
-                  Os saldos físicos de cada peça vinculada serão revertidos proporcionalmente.
-                </span>
-              </span>
-            </label>
-
-            <div className="pt-2 flex items-center justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={() => setIsLoteExcluirOpen(false)}
-                disabled={isDeleting}
-                className="px-4 py-2 rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmarExclusaoEmLote}
-                disabled={isDeleting}
-                className="px-5 py-2 rounded-md bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white text-xs font-black uppercase tracking-wider shadow-md shadow-rose-600/20 transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
-              >
-                <Trash2 size={14} />
-                <span>{isDeleting ? 'Excluindo...' : `Excluir ${selectedIds.length} Lançamentos`}</span>
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      ) : null)}
+      <ConfirmDeleteModal
+        isOpen={isLoteExcluirOpen}
+        onClose={() => !isDeleting && setIsLoteExcluirOpen(false)}
+        onConfirm={handleConfirmarExclusaoEmLote}
+        title="Excluir Movimentações em Lote"
+        itemDescription={`${selectedIds.length} lançamento(s) selecionado(s)`}
+        impactWarning="Esta ação é irreversível e removerá permanentemente todos os lançamentos selecionados com estorno nos saldos físicos das peças."
+        isLoading={isDeleting}
+      />
     </div>
   );
 };

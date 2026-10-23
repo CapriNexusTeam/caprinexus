@@ -246,7 +246,7 @@ export const QualilabLogsTab: React.FC<QualilabLogsTabProps> = ({ logs, onClearL
       </div>
 
       {/* Tabela de Logs */}
-      <div className="bg-white/90 dark:bg-slate-900/90 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+      <div className="bg-white/90 dark:bg-slate-900/90 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
         <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-slate-50 dark:bg-slate-950/80 sticky top-0 z-10 border-b border-slate-200 dark:border-slate-800 select-none">
@@ -316,7 +316,7 @@ export const QualilabLogsTab: React.FC<QualilabLogsTabProps> = ({ logs, onClearL
         {totalPages > 1 && (
           <div className="flex items-center justify-between p-3 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 text-xs text-slate-500">
             <span>
-              Exibindo {(currentPage - 1) * pageSize + 1} a {Math.min(currentPage * pageSize, filteredLogs.length)} de {filteredLogs.length} logs
+              Mostrando {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredLogs.length)} de {filteredLogs.length} registros
             </span>
 
             <div className="flex items-center gap-1">
@@ -353,7 +353,7 @@ export const QualilabLogsTab: React.FC<QualilabLogsTabProps> = ({ logs, onClearL
           onClick={() => setIsPasswordModalOpen(false)}
         >
           <div 
-            className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl p-6 text-slate-800 dark:text-slate-100"
+            className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl p-6 text-slate-800 dark:text-slate-100"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-2.5 text-red-600 dark:text-red-400 mb-3 font-bold text-sm">

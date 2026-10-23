@@ -36,8 +36,11 @@ import {
   Save,
   Search,
   Smartphone,
-  Loader2
+  Loader2,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
+import { ConfirmDeleteModal } from '../../common';
 import { useAuth } from '../../../context/AuthContext';
 import { useData } from '../../../context/DataContext';
 import {
@@ -248,7 +251,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     };
 
     // 1. Departamentos Oficiais Capricornio
-    addEmail('traffic@capricorniocoffees.com.br', 'Tráfego & Logística Capricornio', 'Departamentos Oficiais');
+    addEmail('traffic@capricorniocoffees.com.br', 'Tráfego e Logística Capricornio', 'Departamentos Oficiais');
     addEmail('export@capricorniocoffees.com.br', 'Exportação Capricornio Coffees', 'Departamentos Oficiais');
 
     // 2. E-mail da conta do usuário logado
@@ -312,7 +315,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
       if (dataUrl) {
         const userIdentifier = (user?.email || user?.username || `usuario_${Date.now()}`).toLowerCase();
         const nomePessoa = user?.username || user?.email || 'Minha Assinatura';
-        const cargoPessoa = (user as any)?.cargo || (user as any)?.specialty || 'Logística & Exportação';
+        const cargoPessoa = (user as any)?.cargo || (user as any)?.specialty || 'Logística e Exportação';
         saveUserSignature(userIdentifier, dataUrl, nomePessoa, cargoPessoa);
         const novoMapa = getAllSignatures();
         setAssinaturasMap(novoMapa);
@@ -1164,6 +1167,21 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     });
   }, [docsAtuais, filtroBuscaSalvos]);
 
+  const [currentPageSalvos, setCurrentPageSalvos] = useState(1);
+  const pageSizeSalvos = 12;
+  const [docParaExcluir, setDocParaExcluir] = useState<{ id: string; titulo: string } | null>(null);
+  const [isDeletingDoc, setIsDeletingDoc] = useState(false);
+
+  React.useEffect(() => {
+    setCurrentPageSalvos(1);
+  }, [abaSalvosAtiva, filtroBuscaSalvos]);
+
+  const totalPagesSalvos = Math.ceil(docsFiltradosPorBusca.length / pageSizeSalvos) || 1;
+  const paginatedDocsSalvos = React.useMemo(() => {
+    const start = (currentPageSalvos - 1) * pageSizeSalvos;
+    return docsFiltradosPorBusca.slice(start, start + pageSizeSalvos);
+  }, [docsFiltradosPorBusca, currentPageSalvos, pageSizeSalvos]);
+
   return (
     <div className="space-y-6 w-full max-w-full overflow-hidden">
       {/* Hidden inputs para arquivos */}
@@ -1269,7 +1287,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
             <div>
               <strong className="text-sm font-bold text-white flex items-center gap-2">
                 <FileUp size={18} className="text-pink-400" />
-                Importar e agrupar PDFs por contrato / Read & Group PDFs
+                Importar e agrupar PDFs por contrato / Read and Group PDFs
               </strong>
               <p className="text-xs text-slate-300 mt-1">
                 Envie múltiplos PDFs referentes ao mesmo contrato (NFs, romaneios, laudos). O sistema identifica o contrato, soma quantidade e peso líquido e preenche os campos automaticamente.
@@ -3054,7 +3072,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
                     : `Nenhum documento ${abaSalvosAtiva === 'rascunhos' ? 'em rascunho' : 'finalizado'} no momento.`}
                 </div>
               ) : (
-                docsFiltradosPorBusca.map(doc => {
+                paginatedDocsSalvos.map(doc => {
                   const tituloCard = doc.contract || doc.reference || doc.container || 'Sem Identificação';
                   const isRascunho = (doc.status || 'rascunho') === 'rascunho';
 
@@ -3135,14 +3153,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
 
                         <button
                           type="button"
-                          onClick={() => {
-                            if (window.confirm(`Deseja realmente excluir "${tituloCard}"?`)) {
-                              onExcluirDocumento(doc.id);
-                              if (docEmEdicaoId === doc.id) {
-                                handleLimparFormulario();
-                              }
-                            }
-                          }}
+                          onClick={() => setDocParaExcluir({ id: doc.id, titulo: tituloCard })}
                           className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-[#ffebee] hover:bg-[#ffcdd2] text-[#c62828] font-bold text-xs transition cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 shadow-xs"
                           title="Excluir este documento"
                         >
@@ -3185,21 +3196,50 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
               )}
             </div>
 
-            {/* Rodapé do Modal */}
-            <div className="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+            {/* Rodapé Oficial de Paginação do Modal */}
+            <div className="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
               <div className="flex items-center gap-3">
-                <span>Mostrando {docsFiltradosPorBusca.length} de {documentos.length} documento(s)</span>
+                <span>
+                  Mostrando {docsFiltradosPorBusca.length === 0 ? 0 : (currentPageSalvos - 1) * pageSizeSalvos + 1}–{Math.min(currentPageSalvos * pageSizeSalvos, docsFiltradosPorBusca.length)} de {docsFiltradosPorBusca.length} registros
+                </span>
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold">
                   ● Mais recentes primeiro
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setModalSalvosAberto(false)}
-                className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold transition cursor-pointer"
-              >
-                Fechar
-              </button>
+              <div className="flex items-center gap-2">
+                {totalPagesSalvos > 1 && (
+                  <div className="flex items-center gap-1.5 mr-2">
+                    <button
+                      type="button"
+                      onClick={() => setCurrentPageSalvos(p => Math.max(1, p - 1))}
+                      disabled={currentPageSalvos === 1}
+                      className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-white disabled:opacity-40 disabled:cursor-not-allowed transition"
+                      title="Página Anterior"
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+                    <span className="text-[11px] px-2 font-bold text-pink-300">
+                      {currentPageSalvos} / {totalPagesSalvos}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setCurrentPageSalvos(p => Math.min(totalPagesSalvos, p + 1))}
+                      disabled={currentPageSalvos >= totalPagesSalvos}
+                      className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-white disabled:opacity-40 disabled:cursor-not-allowed transition"
+                      title="Próxima Página"
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setModalSalvosAberto(false)}
+                  className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold transition cursor-pointer"
+                >
+                  Fechar
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -3348,7 +3388,29 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
         </div>
       )}
 
-      {/* TOAST FLUTUANTE DE NOTIFICAÇÃO (RODAPÉ SEGURO, ESTÁVEL E SUAVE NO CELULAR) */}
+      {/* MODAL DE CONFIRMAÇÃO DE EXCLUSÃO */}
+      {docParaExcluir && (
+        <ConfirmDeleteModal
+          isOpen={!!docParaExcluir}
+          onClose={() => setDocParaExcluir(null)}
+          onConfirm={async () => {
+            try {
+              setIsDeletingDoc(true);
+              await onExcluirDocumento(docParaExcluir.id);
+              if (docEmEdicaoId === docParaExcluir.id) {
+                handleLimparFormulario();
+              }
+              setDocParaExcluir(null);
+            } finally {
+              setIsDeletingDoc(false);
+            }
+          }}
+          title="Excluir Documento de Embarque"
+          itemDescription={`Documento: ${docParaExcluir.titulo}`}
+          impactWarning="Esta ação removerá o registro do banco de dados e os arquivos associados permanentemente."
+          isLoading={isDeletingDoc}
+        />
+      )}
       {toastMensagem && (
         <div className="fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-sm w-[90%] sm:w-auto p-3.5 rounded-2xl bg-slate-900/95 dark:bg-slate-900/95 text-white shadow-2xl border border-slate-700 text-xs font-bold flex items-center gap-2.5 backdrop-blur-md pointer-events-none animate-in fade-in duration-150">
           <CheckCircle2 size={18} className="text-emerald-400 shrink-0" />

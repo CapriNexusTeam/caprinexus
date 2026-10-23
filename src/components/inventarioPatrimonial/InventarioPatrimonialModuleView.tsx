@@ -15,13 +15,15 @@ import {
   Sparkles,
   Layers,
   Wrench,
-  Tag
+  Tag,
+  ChevronRight
 } from 'lucide-react';
 import { AssetRecord, MacroArea, AssetCategory, SetorPatrimonial } from './types';
 import { DEFAULT_SETORES_PATRIMONIAIS, DEFAULT_ASSET_RECORDS } from './mockData';
 import { exportAssetsToCsv, exportAssetsToPdf, getAssetVinculos } from './utils';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useUI } from '../../context/UIContext';
+import { ContextualCreateButton } from '../common';
 
 // Tabs
 import { InventarioCentralAtivosTab } from './tabs/InventarioCentralAtivosTab';
@@ -350,13 +352,6 @@ export const InventarioPatrimonialModuleView: React.FC = () => {
               <Download size={14} />
               CSV
             </button>
-            <button
-              onClick={() => handleOpenNewModal()}
-              className="px-4 py-2 text-xs font-bold rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 transition-colors flex items-center gap-1.5 shadow-sm cursor-pointer"
-            >
-              <Plus size={16} />
-              Novo Ativo
-            </button>
           </>
         }
       />
@@ -375,6 +370,48 @@ export const InventarioPatrimonialModuleView: React.FC = () => {
         onChange={(tabId) => setActiveTab(tabId as any)}
         themeColor="amber"
       />
+
+      {/* Trilha de Navegação (Breadcrumb) + Botão Contextual Global de Criação (+) */}
+      <div className="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="px-3 py-1.5 bg-white/70 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-xl flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-semibold shadow-2xs flex-1 min-w-0 overflow-x-auto">
+          <span className="text-slate-400 dark:text-slate-500 shrink-0">Módulo</span>
+          <ChevronRight size={13} className="text-slate-400 shrink-0" />
+          <span className="text-slate-700 dark:text-slate-300 font-bold shrink-0">Registro Patrimonial</span>
+          <ChevronRight size={13} className="text-slate-400 shrink-0" />
+          {activeTab === 'central' && (
+            <span className="text-amber-700 dark:text-amber-400 font-black shrink-0">Central de Ativos</span>
+          )}
+          {activeTab === 'ambientes' && (
+            <span className="text-amber-700 dark:text-amber-400 font-black shrink-0">Setores e Localizações</span>
+          )}
+          {activeTab === 'etiquetas' && (
+            <span className="text-amber-700 dark:text-amber-400 font-black shrink-0">Etiquetas e QR Code</span>
+          )}
+          {activeTab === 'dashboard' && (
+            <span className="text-amber-700 dark:text-amber-400 font-black shrink-0">Analytics e Indicadores</span>
+          )}
+          {activeTab === 'desativados' && (
+            <span className="text-amber-700 dark:text-amber-400 font-black shrink-0">Descomissionamento e Baixas</span>
+          )}
+          {(activeTab === 'auditoria' || activeTab === 'revisao') && (
+            <span className="text-amber-700 dark:text-amber-400 font-black shrink-0">Auditoria e Movimentações</span>
+          )}
+        </div>
+
+        <div className="shrink-0 flex items-center justify-end">
+          <ContextualCreateButton
+            label={
+              activeTab === 'ambientes'
+                ? 'Novo Ativo no Setor'
+                : activeTab === 'desativados'
+                ? 'Novo Ativo Baixado'
+                : 'Novo Ativo'
+            }
+            themeColor="amber"
+            onClick={() => handleOpenNewModal()}
+          />
+        </div>
+      </div>
 
       {/* Main Tab Content */}
       <div className="transition-all">

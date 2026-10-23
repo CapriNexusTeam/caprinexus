@@ -28,6 +28,8 @@ import {
   User,
   MapPin,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   FileSpreadsheet,
   FileText,
   Copy,
@@ -285,6 +287,20 @@ export const InventarioCentralAtivosTab: React.FC<InventarioCentralAtivosTabProp
       return true;
     });
   }, [assets, searchTerm, filterStatus, filterCategory, filterMacroArea, filterBrand, activeOsMap]);
+
+  // Paginação Oficial (Até 12 registros por página)
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 12;
+
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, filterStatus, filterCategory, filterMacroArea, filterBrand]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredAssets.length / pageSize));
+  const paginatedAssets = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredAssets.slice(start, start + pageSize);
+  }, [filteredAssets, currentPage]);
 
   // Limpa todos os filtros
   const handleClearFilters = () => {
@@ -774,7 +790,7 @@ export const InventarioCentralAtivosTab: React.FC<InventarioCentralAtivosTabProp
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
-            {filteredAssets.map(asset => {
+            {paginatedAssets.map(asset => {
               const activeOs =
                 (asset.tag && activeOsMap.get(asset.tag.toLowerCase().trim())) ||
                 (asset.id && activeOsMap.get(asset.id.toLowerCase().trim()));
@@ -944,6 +960,36 @@ export const InventarioCentralAtivosTab: React.FC<InventarioCentralAtivosTabProp
               );
             })}
           </div>
+
+          {/* Rodapé Oficial de Paginação (Até 12 registros por página) */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
+            <div>
+              Mostrando {filteredAssets.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredAssets.length)} de {filteredAssets.length} registros
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1 font-medium"
+              >
+                <ChevronLeft size={14} />
+                <span>Anterior</span>
+              </button>
+              <span className="font-semibold px-2">
+                Página {currentPage} de {totalPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                disabled={currentPage === totalPages || totalPages === 0}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1 font-medium"
+              >
+                <span>Próxima</span>
+                <ChevronRight size={14} />
+              </button>
+            </div>
+          </div>
         </div>
       ) : (
 
@@ -983,7 +1029,7 @@ export const InventarioCentralAtivosTab: React.FC<InventarioCentralAtivosTabProp
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60 font-medium">
-                {filteredAssets.map(asset => {
+                {paginatedAssets.map(asset => {
                   const activeOs =
                     activeOsMap.get(asset.tag.toLowerCase().trim()) ||
                     (asset.id ? activeOsMap.get(asset.id.toLowerCase().trim()) : undefined) ||
@@ -1088,77 +1134,53 @@ export const InventarioCentralAtivosTab: React.FC<InventarioCentralAtivosTabProp
                         )}
                       </td>
 
-                      {/* Ações Rápidas */}
-                      <td className="p-3.5 text-center" onClick={e => e.stopPropagation()}>
-                        <div className="flex items-center justify-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => onSelectAsset(asset)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-amber-500 hover:bg-amber-500/10 transition cursor-pointer"
-                            title="Ver Cockpit 360º"
-                          >
-                            <Eye size={15} />
-                          </button>
-
-                          {onOpenNovaOs && (
-                            <button
-                              type="button"
-                              onClick={() => onOpenNovaOs(asset.tag)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-500 hover:bg-emerald-500/10 transition cursor-pointer"
-                              title="Abrir Nova Ordem de Serviço"
-                            >
-                              <Wrench size={15} />
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={e => handleOpenQr(e, asset)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-                            title="Plaqueta de Identificação & QR Code"
-                          >
-                            <QrCode size={15} />
-                          </button>
-
-                          {onOpenTransferir && (
-                            <button
-                              type="button"
-                              onClick={() => onOpenTransferir(asset)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-purple-500 hover:bg-purple-500/10 transition cursor-pointer"
-                              title="Transferir Setor ou Responsável"
-                            >
-                              <Truck size={15} />
-                            </button>
-                          )}
-
-                          {onEditAsset && (
-                            <button
-                              type="button"
-                              onClick={() => onEditAsset(asset)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-blue-500 hover:bg-blue-500/10 transition cursor-pointer"
-                              title="Editar Cadastro"
-                            >
-                              <Edit3 size={15} />
-                            </button>
-                          )}
-
-                          {onDeleteAsset && (
-                            <button
-                              type="button"
-                              onClick={() => setAssetParaInativar(asset)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
-                              title="Inativar ou Excluir Ativo"
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          )}
-                        </div>
+                      {/* Ações Padronizadas (Ver detalhes) */}
+                      <td className="p-3.5 text-center whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() => onSelectAsset(asset)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/50 rounded-lg transition-colors cursor-pointer"
+                          title="Ver detalhes e Cockpit 360º"
+                        >
+                          <Eye size={13} />
+                          <span>Ver detalhes</span>
+                        </button>
                       </td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
+          </div>
+
+          {/* Rodapé Oficial de Paginação (Até 12 registros por página) */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
+            <div>
+              Mostrando {filteredAssets.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredAssets.length)} de {filteredAssets.length} registros
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1 font-medium"
+              >
+                <ChevronLeft size={14} />
+                <span>Anterior</span>
+              </button>
+              <span className="font-semibold px-2">
+                Página {currentPage} de {totalPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                disabled={currentPage === totalPages || totalPages === 0}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1 font-medium"
+              >
+                <span>Próxima</span>
+                <ChevronRight size={14} />
+              </button>
+            </div>
           </div>
         </div>
       )}

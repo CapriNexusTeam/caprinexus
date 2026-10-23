@@ -31,7 +31,9 @@ import {
   QrCode,
   Camera,
   LayoutGrid,
-  Table as TableIcon
+  Table as TableIcon,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { almoxarifadoService } from '../../../services/almoxarifadoService';
 import { useNotify } from '../../../context/NotificationContext';
@@ -40,6 +42,7 @@ import { OrdemServico } from '../../ordensServico/types';
 import { AlmoxarifadoEtiquetaModal } from '../components/AlmoxarifadoEtiquetaModal';
 import { AlmoxarifadoScannerModal } from '../components/AlmoxarifadoScannerModal';
 import { AlmoxarifadoPedidoCompraModal } from '../components/AlmoxarifadoPedidoCompraModal';
+import { ConfirmDeleteModal } from '../../common';
 
 interface AlmoxarifadoEstoqueTabProps {
   itens: AlmoxarifadoItem[];
@@ -370,6 +373,20 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
         return 0;
       });
   }, [itens, busca, categoriaFiltro, localFiltro, statusFiltro, ordenacao, analisesMap]);
+
+  // Paginação Oficial (Até 12 registros por página)
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 12;
+
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [busca, categoriaFiltro, localFiltro, statusFiltro, ordenacao]);
+
+  const totalPages = Math.max(1, Math.ceil(itensFiltrados.length / pageSize));
+  const paginatedItens = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return itensFiltrados.slice(start, start + pageSize);
+  }, [itensFiltrados, currentPage]);
 
   // Item individual selecionado (quando selectedIds.length === 1)
   const singleSelectedItem = useMemo(() => {
@@ -814,7 +831,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
           {/* MODO MOBILE (< md)                                                        */}
           {/* ========================================================================= */}
           <div className="block md:hidden space-y-3">
-            {itensFiltrados.map(item => {
+            {paginatedItens.map(item => {
               const qtd = item.quantidade ?? item.estoqueAtual ?? 0;
               const min = item.estoqueMinimo || 0;
               const max = item.estoqueMaximo || 0;
@@ -958,7 +975,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-                    {itensFiltrados.map((item) => {
+                    {paginatedItens.map((item) => {
                       const qtd = item.quantidade ?? item.estoqueAtual ?? 0;
                       const min = item.estoqueMinimo || 0;
                       const max = item.estoqueMaximo || 0;
@@ -1092,65 +1109,53 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                             </span>
                           </td>
 
-                          {/* Ações Individuais */}
-                          <td className="py-2.5 px-3 text-center" onClick={e => e.stopPropagation()}>
-                            <div className="flex items-center justify-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => onOpenMovimento('ENTRADA', item)}
-                                className="p-1 rounded-md text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition cursor-pointer"
-                                title="Lançar Entrada"
-                              >
-                                <ArrowUpRight size={15} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onOpenMovimento('SAIDA', item)}
-                                disabled={qtd <= 0}
-                                className="p-1 rounded-md text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-30 transition cursor-pointer"
-                                title="Lançar Baixa / Saída"
-                              >
-                                <ArrowDownRight size={15} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onOpenFichaItem(item)}
-                                className="p-1 rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition cursor-pointer"
-                                title="Ficha Técnica 360º"
-                              >
-                                <Eye size={15} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenEtiquetaIndividual(item)}
-                                className="p-1 rounded-md text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition cursor-pointer"
-                                title="Etiqueta com QR Code"
-                              >
-                                <QrCode size={15} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onOpenEditarItem(item)}
-                                className="p-1 rounded-md text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition cursor-pointer"
-                                title="Editar Cadastro"
-                              >
-                                <Edit3 size={15} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setItemParaExcluir(item)}
-                                className="p-1 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition cursor-pointer"
-                                title="Excluir Peça"
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            </div>
+                          {/* Ações Padronizadas (Ver detalhes) */}
+                          <td className="py-2.5 px-3 text-center whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={() => onOpenFichaItem(item)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/50 rounded-lg transition-colors cursor-pointer"
+                              title="Ver detalhes e Ficha 360º"
+                            >
+                              <Eye size={13} />
+                              <span>Ver detalhes</span>
+                            </button>
                           </td>
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
+              </div>
+
+              {/* Rodapé Oficial de Paginação (Até 12 registros por página) */}
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
+                <div>
+                  Mostrando {itensFiltrados.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, itensFiltrados.length)} de {itensFiltrados.length} registros
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                    disabled={currentPage === 1}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1 font-medium"
+                  >
+                    <ChevronLeft size={14} />
+                    <span>Anterior</span>
+                  </button>
+                  <span className="font-semibold px-2">
+                    Página {currentPage} de {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                    disabled={currentPage === totalPages || totalPages === 0}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1 font-medium"
+                  >
+                    <span>Próxima</span>
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -1384,110 +1389,28 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
       {/* ========================================================================= */}
       {/* 4. MODAL DE CONFIRMAÇÃO DE EXCLUSÃO EM LOTE DE PEÇAS                     */}
       {/* ========================================================================= */}
-      {isLoteExcluirOpen && (typeof document !== 'undefined' ? createPortal(
-        <div 
-          onClick={(e) => { if (e.target === e.currentTarget && !isDeleting) setIsLoteExcluirOpen(false); }}
-          className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/70 backdrop-blur-sm animate-fade-in p-4"
-        >
-          <div className="bg-white dark:bg-slate-900 max-w-md w-full rounded-md p-6 border border-rose-200 dark:border-rose-900/60 shadow-2xl space-y-4 animate-reveal-down">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 flex items-center justify-center shrink-0">
-                <Layers size={20} />
-              </div>
-              <div>
-                <h4 className="font-black text-base text-slate-900 dark:text-white">Excluir {selectedIds.length} Peças</h4>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Operação em lote no Catálogo</p>
-              </div>
-            </div>
+      <ConfirmDeleteModal
+        isOpen={isLoteExcluirOpen}
+        onClose={() => !isDeleting && setIsLoteExcluirOpen(false)}
+        onConfirm={handleConfirmarExclusaoEmLote}
+        title="Excluir Peças em Lote"
+        itemDescription={`${selectedIds.length} peça(s) selecionada(s)`}
+        impactWarning="Esta ação é irreversível. As peças selecionadas serão permanentemente removidas do catálogo do Almoxarifado."
+        isLoading={isDeleting}
+      />
 
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              Você selecionou <strong>{selectedIds.length}</strong> peças para exclusão. Elas serão permanentemente removidas do catálogo do Almoxarifado. Deseja prosseguir?
-            </p>
-
-            <div className="pt-2 flex items-center justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={() => setIsLoteExcluirOpen(false)}
-                disabled={isDeleting}
-                className="px-4 py-2 rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmarExclusaoEmLote}
-                disabled={isDeleting}
-                className="px-4 py-2 rounded-md bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white text-xs font-black uppercase tracking-wider shadow-sm shadow-rose-600/20 transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
-              >
-                <Trash2 size={14} />
-                <span>{isDeleting ? 'Excluindo...' : `Excluir ${selectedIds.length} Peças`}</span>
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      ) : null)}
-
-      {/* MODAL DE CONFIRMAÇÃO DE EXCLUSÃO DE PEÇA */}
-      {itemParaExcluir && (typeof document !== 'undefined' ? createPortal(
-        <div 
-          onClick={(e) => { if (e.target === e.currentTarget && !isDeleting) setItemParaExcluir(null); }}
-          className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/70 backdrop-blur-sm animate-fade-in p-4"
-        >
-          <div className="bg-white dark:bg-slate-900 max-w-md w-full rounded-md p-6 border border-rose-200 dark:border-rose-900/60 shadow-2xl space-y-4 animate-reveal-down">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 flex items-center justify-center shrink-0">
-                <Trash2 size={20} />
-              </div>
-              <div>
-                <h4 className="font-black text-base text-slate-900 dark:text-white">Excluir Peça do Catálogo</h4>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Esta ação não pode ser desfeita no estoque.</p>
-              </div>
-            </div>
-
-            <div className="p-3 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 space-y-1.5">
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 px-2 py-0.5 rounded">
-                  {itemParaExcluir.codigo}
-                </span>
-                <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                  {itemParaExcluir.descricao}
-                </span>
-              </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
-                <span>Saldo Físico: <strong>{itemParaExcluir.quantidade ?? itemParaExcluir.estoqueAtual ?? 0} {itemParaExcluir.unidade}</strong></span>
-                <span>•</span>
-                <span>Categoria: {itemParaExcluir.categoria || 'Geral'}</span>
-              </div>
-            </div>
-
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              Tem certeza que deseja excluir esta peça? Ela será permanentemente removida do banco de dados do Almoxarifado.
-            </p>
-
-            <div className="pt-2 flex items-center justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={() => setItemParaExcluir(null)}
-                disabled={isDeleting}
-                className="px-4 py-2 rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmarExclusao}
-                disabled={isDeleting}
-                className="px-4 py-2 rounded-md bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white text-xs font-black uppercase tracking-wider shadow-sm shadow-rose-600/20 transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
-              >
-                <Trash2 size={14} />
-                <span>{isDeleting ? 'Excluindo...' : 'Sim, Excluir Peça'}</span>
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      ) : null)}
+      {/* ========================================================================= */}
+      {/* 5. MODAL DE CONFIRMAÇÃO DE EXCLUSÃO DE PEÇA                              */}
+      {/* ========================================================================= */}
+      <ConfirmDeleteModal
+        isOpen={!!itemParaExcluir}
+        onClose={() => !isDeleting && setItemParaExcluir(null)}
+        onConfirm={handleConfirmarExclusao}
+        title="Excluir Peça do Catálogo"
+        itemDescription={itemParaExcluir ? `${itemParaExcluir.codigo} - ${itemParaExcluir.descricao} (Saldo: ${itemParaExcluir.quantidade ?? itemParaExcluir.estoqueAtual ?? 0} ${itemParaExcluir.unidade})` : ''}
+        impactWarning="Esta ação é irreversível e removerá permanentemente a peça do catálogo do Almoxarifado."
+        isLoading={isDeleting}
+      />
 
       {/* 5. MODAL DE ETIQUETAS DE IDENTIFICAÇÃO COM QR CODE */}
       <AlmoxarifadoEtiquetaModal

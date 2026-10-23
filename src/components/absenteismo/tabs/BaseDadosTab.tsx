@@ -17,6 +17,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { AbsenceRecord, Genero, Departamento, MotivoAusencia, Turno, TipoMaoDeObra } from '../types';
+import { ConfirmDeleteModal } from '../../common';
 
 interface BaseDadosTabProps {
   records: AbsenceRecord[];
@@ -26,7 +27,7 @@ interface BaseDadosTabProps {
   onBatchDeleteRecords?: (ids: string[]) => void;
 }
 
-const ITEMS_PER_PAGE = 25;
+const ITEMS_PER_PAGE = 12;
 
 export const BaseDadosTab: React.FC<BaseDadosTabProps> = ({
   records,
@@ -254,11 +255,11 @@ export const BaseDadosTab: React.FC<BaseDadosTabProps> = ({
       </div>
 
       {/* Main Table */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden">
+        <div className="overflow-x-auto max-h-[560px] overflow-y-auto">
           <table className="w-full text-xs text-left border-collapse">
-            <thead>
-              <tr className="bg-slate-100/80 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-bold uppercase tracking-wider text-[10px]">
+            <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-950 shadow-xs">
+              <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold uppercase tracking-wider text-[10px]">
                 <th className="p-3 w-12 text-center">
                   <input 
                     type="checkbox"
@@ -363,28 +364,46 @@ export const BaseDadosTab: React.FC<BaseDadosTabProps> = ({
           </table>
         </div>
 
-        {/* Footer Pagination */}
-        <div className="p-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-slate-800/40">
+        {/* Rodapé Oficial de Paginação */}
+        <div className="p-3 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-slate-800/40">
           <div>
-            Exibindo <strong>{paginatedData.length}</strong> de <strong>{filtered.length}</strong> registros
+            Mostrando {filtered.length === 0 ? 0 : (currentPage - 1) * ITEMS_PER_PAGE + 1}–{Math.min(currentPage * ITEMS_PER_PAGE, filtered.length)} de {filtered.length} registros
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
               disabled={currentPage === 1}
-              className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
+              onClick={() => setCurrentPage(1)}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer text-xs font-semibold"
             >
-              <ChevronLeft size={16} />
+              Primeira
             </button>
-            <span>Página {currentPage} de {totalPages}</span>
             <button
               type="button"
-              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages}
-              className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
+              disabled={currentPage === 1}
+              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer text-xs font-semibold"
             >
-              <ChevronRight size={16} />
+              Anterior
+            </button>
+            <span className="px-3 py-1 font-semibold text-slate-800 dark:text-slate-200 text-xs">
+              Página {currentPage} de {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={currentPage === totalPages}
+              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer text-xs font-semibold"
+            >
+              Próxima
+            </button>
+            <button
+              type="button"
+              disabled={currentPage === totalPages}
+              onClick={() => setCurrentPage(totalPages)}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer text-xs font-semibold"
+            >
+              Última
             </button>
           </div>
         </div>
@@ -444,52 +463,16 @@ export const BaseDadosTab: React.FC<BaseDadosTabProps> = ({
         </div>
       )}
 
-      {/* Modal de Confirmação de Exclusão em Lote - Centered in Viewport */}
+      {/* Modal de Confirmação de Exclusão em Lote */}
       {isBatchDeleteModalOpen && (
-        <div 
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in"
-          onClick={() => setIsBatchDeleteModalOpen(false)}
-        >
-          <div 
-            className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 max-w-md w-full shadow-2xl space-y-4 my-auto"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex items-center gap-3">
-              <div className="p-3 rounded-2xl bg-rose-100 dark:bg-rose-950/50 text-rose-600">
-                <Trash2 size={22} />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  Confirmar Exclusão ({selectedIds.length})
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Os registros selecionados serão removidos permanentemente.
-                </p>
-              </div>
-            </div>
-
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              Tem certeza que deseja excluir os <strong>{selectedIds.length}</strong> registros selecionados?
-            </p>
-
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => setIsBatchDeleteModalOpen(false)}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmBatchDelete}
-                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl flex items-center gap-1.5 shadow-sm cursor-pointer"
-              >
-                <Trash2 size={14} /> Excluir Definitivamente
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmDeleteModal
+          isOpen={isBatchDeleteModalOpen}
+          onClose={() => setIsBatchDeleteModalOpen(false)}
+          onConfirm={handleConfirmBatchDelete}
+          title="Excluir Registros de Ausência"
+          itemDescription={`${selectedIds.length} registro(s) de ausência selecionado(s)`}
+          impactWarning="Esta ação removerá os registros de ausência permanentemente da base de dados de absenteísmo."
+        />
       )}
     </div>
   );

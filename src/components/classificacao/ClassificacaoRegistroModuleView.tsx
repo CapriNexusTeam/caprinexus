@@ -18,7 +18,16 @@ export const ClassificacaoRegistroModuleView: React.FC = () => {
         <div className="absolute inset-0 bg-radial from-amber-500/5 via-transparent to-slate-950/70"></div>
       </div>
 
-      <ModuleContainer className="relative z-10 p-3 sm:p-5 lg:p-7 space-y-6 max-w-[1600px] mx-auto min-h-screen text-slate-800 dark:text-slate-200">
+      <ModuleContainer className="relative z-10">
+        {/* Breadcrumb Contextual Homologado */}
+        <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2 flex items-center gap-1.5">
+          <span className="hover:text-slate-700 dark:hover:text-slate-200">Módulo</span>
+          <span>›</span>
+          <span className="hover:text-slate-700 dark:hover:text-slate-200">Qualidade e Recepção de Café</span>
+          <span>›</span>
+          <span className="text-amber-600 dark:text-amber-400 font-bold">Registro Operacional QUALILAB</span>
+        </div>
+
         {/* Banner Oficial do Módulo */}
         <ModuleBanner
           title="REGISTRO OPERACIONAL — QUALILAB"
