@@ -160,7 +160,7 @@ const PERGUNTAS_CONTAINER_OFICIAIS: PerguntaChecklistContainer[] = [
   }
 ];
 
-export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = ({
+const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> = ({
   documentos,
   onSalvarDocumento,
   onExcluirDocumento
@@ -1007,11 +1007,9 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
     const nomeRef = doc.contract || doc.reference || doc.container || 'Embarque';
     mostrarToast(`📂 Embarque "${nomeRef}" aberto no formulário!`);
 
-    const elForm = document.getElementById('form-documentacao-embarque');
-    if (elForm) {
-      elForm.scrollIntoView({ behavior: 'smooth' });
-    } else {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    const mainEl = document.querySelector('main');
+    if (mainEl && typeof mainEl.scrollTo === 'function') {
+      mainEl.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
@@ -1167,7 +1165,7 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
   }, [docsAtuais, filtroBuscaSalvos]);
 
   return (
-    <div className="space-y-6 w-full max-w-full">
+    <div className="space-y-6 w-full max-w-full overflow-hidden">
       {/* Hidden inputs para arquivos */}
       <input
         ref={galeriaInputRef}
@@ -1558,7 +1556,7 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
               <Sparkles size={18} className="text-indigo-600 dark:text-indigo-400" />
               Interpretar Texto Copiado do Easy
             </div>
-            <button onClick={() => setPainelEasyAberto(false)} className="text-indigo-400 hover:text-indigo-600">
+            <button type="button" onClick={() => setPainelEasyAberto(false)} className="text-indigo-400 hover:text-indigo-600">
               <X size={18} />
             </button>
           </div>
@@ -2039,20 +2037,19 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
             </div>
           </div>
 
-          {/* Fotografias Anexadas: Exibição Vertical em Coluna Única */}
+          {/* Fotografias Anexadas: Exibição Vertical em Coluna Única Estável */}
           {fotos.length > 0 && (
-            <div className="space-y-4 pt-2" style={{ overflowAnchor: 'none' }}>
+            <div className="space-y-4 pt-2">
               <div className="flex flex-col space-y-4 w-full">
                 {fotos.map((f, i) => (
                   <div
                     key={f.id}
                     className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4"
-                    style={{ contain: 'layout style', contentVisibility: 'visible' }}
                   >
                     {/* Topo do Card da Foto com Identificador e Reordenação */}
-                    <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100 dark:border-slate-800">
-                      <div className="flex items-center gap-2.5">
-                        <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-pink-100 text-pink-800 dark:bg-pink-950/80 dark:text-pink-300 text-xs font-black tracking-wide border border-pink-200 dark:border-pink-900/60">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="shrink-0 inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-pink-100 text-pink-800 dark:bg-pink-950/80 dark:text-pink-300 text-xs font-black tracking-wide border border-pink-200 dark:border-pink-900/60">
                           Foto {String(i + 1).padStart(2, '0')} de {String(fotos.length).padStart(2, '0')}
                         </span>
                         <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate max-w-[200px] sm:max-w-xs">
@@ -2061,12 +2058,12 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
                       </div>
 
                       {/* Controles para Mover: Subir e Descer */}
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           disabled={i === 0}
                           onClick={() => handleMoverFotoCima(i)}
-                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-2xs transition active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                          className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-2xs disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                           title={i === 0 ? 'Já é a primeira foto' : 'Mover uma posição para cima'}
                           aria-label="Mover foto para cima"
                         >
@@ -2078,7 +2075,7 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
                           type="button"
                           disabled={i === fotos.length - 1}
                           onClick={() => handleMoverFotoBaixo(i)}
-                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-2xs transition active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                          className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-2xs disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                           title={i === fotos.length - 1 ? 'Já é a última foto' : 'Mover uma posição para baixo'}
                           aria-label="Mover foto para baixo"
                         >
@@ -2088,20 +2085,20 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
                       </div>
                     </div>
 
-                    {/* Área da Imagem com Dimensões Reservadas Rígidas para Estabilidade Total no Celular */}
-                    <div className="relative w-full rounded-xl bg-slate-950 overflow-hidden h-[260px] xs:h-[300px] sm:h-[360px] md:h-[420px] flex items-center justify-center border border-slate-200 dark:border-slate-800">
+                    {/* Área da Imagem com Aspect Ratio 4/3 e Dimensão Reservada para Estabilidade Total no Celular */}
+                    <div className="relative w-full aspect-[4/3] rounded-xl bg-slate-950 overflow-hidden flex items-center justify-center border border-slate-200 dark:border-slate-800">
                       <img
                         src={f.url}
                         alt={f.descricao || `Foto ${i + 1}`}
                         className="w-full h-full object-contain rounded-xl select-none"
-                        decoding="async"
+                        loading="lazy"
                       />
 
                       {/* Botão de Ampliar Foto no Canto Inferior */}
                       <button
                         type="button"
                         onClick={() => setFotoAmpliadaModal({ foto: f, index: i })}
-                        className="absolute bottom-2.5 right-2.5 p-2 rounded-xl bg-slate-900/80 hover:bg-slate-900 text-white backdrop-blur-xs border border-white/20 shadow-md transition active:scale-95 cursor-pointer flex items-center gap-1.5 text-xs font-bold"
+                        className="absolute bottom-2.5 right-2.5 p-2 rounded-xl bg-slate-900/80 hover:bg-slate-900 text-white backdrop-blur-xs border border-white/20 shadow-md cursor-pointer flex items-center gap-1.5 text-xs font-bold"
                         title="Ampliar fotografia em tela cheia"
                       >
                         <Eye size={15} />
@@ -2114,7 +2111,7 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
                       <button
                         type="button"
                         onClick={() => handleSalvarFotoNoDispositivo(f, i)}
-                        className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-750 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold shadow-2xs transition active:scale-95 cursor-pointer"
+                        className="flex-1 sm:flex-initial min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-750 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold shadow-2xs cursor-pointer"
                         title="Salvar ou baixar esta fotografia no celular ou computador"
                       >
                         <Download size={15} className="text-pink-600 dark:text-pink-400" />
@@ -2124,7 +2121,7 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
                       <button
                         type="button"
                         onClick={() => setFotoParaExcluir({ index: i, foto: f })}
-                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-bold transition active:scale-95 cursor-pointer"
+                        className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-bold cursor-pointer"
                         title="Excluir esta fotografia da documentação"
                       >
                         <Trash2 size={15} className="text-rose-600 dark:text-rose-400" />
@@ -2140,7 +2137,7 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
                 <button
                   type="button"
                   onClick={() => handleSalvarComStatus('rascunho')}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-black shadow-sm transition active:scale-95 cursor-pointer"
+                  className="min-h-[42px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-black shadow-sm cursor-pointer"
                 >
                   <Save size={15} />
                   <span>Salvar Fotos no Rascunho</span>
@@ -3351,9 +3348,9 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
         </div>
       )}
 
-      {/* TOAST FLUTUANTE DE NOTIFICAÇÃO (ESTÁVEL, TOPO SEGURO E SUAVE NO CELULAR) */}
+      {/* TOAST FLUTUANTE DE NOTIFICAÇÃO (RODAPÉ SEGURO, ESTÁVEL E SUAVE NO CELULAR) */}
       {toastMensagem && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 max-w-sm w-[92%] sm:w-auto p-3.5 rounded-2xl bg-slate-900/95 dark:bg-slate-900/95 text-white shadow-2xl border border-slate-700 text-xs font-bold flex items-center gap-2.5 backdrop-blur-md pointer-events-none animate-in fade-in duration-150">
+        <div className="fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-sm w-[90%] sm:w-auto p-3.5 rounded-2xl bg-slate-900/95 dark:bg-slate-900/95 text-white shadow-2xl border border-slate-700 text-xs font-bold flex items-center gap-2.5 backdrop-blur-md pointer-events-none animate-in fade-in duration-150">
           <CheckCircle2 size={18} className="text-emerald-400 shrink-0" />
           <span className="truncate">{toastMensagem}</span>
         </div>
@@ -3361,4 +3358,6 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
     </div>
   );
 };
+
+export const DocumentacaoEmbarqueTab = React.memo(DocumentacaoEmbarqueTabComponent);
 

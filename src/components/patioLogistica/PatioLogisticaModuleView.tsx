@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Truck,
   ClipboardCheck,
@@ -638,8 +638,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
     setActiveTab('patio');
   };
 
-  const handleSalvarDocumento = (doc: DocumentacaoEmbarque) => {
-    const isEdicao = documentos.some(d => d.id === doc.id);
+  const handleSalvarDocumento = useCallback((doc: DocumentacaoEmbarque) => {
     setDocumentos(prev => {
       const existe = prev.some(d => d.id === doc.id);
       if (existe) {
@@ -651,22 +650,21 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
       console.warn('Erro ao salvar documento no Firestore:', err);
     });
     registrarLog(
-      isEdicao ? 'EDICAO' : 'CRIACAO',
+      'EDICAO',
       `Documentação ${doc.movementType} (Contrato: ${doc.contract || 'N/A'})`,
       `Caminhão: ${doc.truck || 'N/A'} | Motorista: ${doc.driver || 'N/A'}`
     );
-  };
+  }, []);
 
-  const handleExcluirDocumento = (id: string) => {
+  const handleExcluirDocumento = useCallback((id: string) => {
     if (window.confirm('Deseja realmente remover este documento de embarque?')) {
-      const docRemovido = documentos.find(d => d.id === id);
       setDocumentos(prev => prev.filter(d => d.id !== id));
       excluirDocumentoFirestore(id).catch(err => {
         console.warn('Erro ao excluir documento do Firestore:', err);
       });
-      registrarLog('EXCLUSAO', `Documentação excluída: Contrato ${docRemovido?.contract || id}`, `Caminhão: ${docRemovido?.truck || 'N/A'}`);
+      registrarLog('EXCLUSAO', `Documentação excluída: ID ${id}`);
     }
-  };
+  }, []);
 
   const handleNavegarParaChecklist = (veiculo: VeiculoPatio, etapaNome?: string) => {
     const mapaEtapas: Record<string, PerfilAcessoChecklist> = {
