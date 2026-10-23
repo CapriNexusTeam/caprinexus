@@ -22,7 +22,9 @@ import {
   FlaskConical,
   FileSpreadsheet,
   ClipboardCheck,
-  Sparkles
+  Sparkles,
+  Receipt,
+  Plane
 } from 'lucide-react';
 import { Card, Spinner } from '../../ui';
 import { AppUser, UserRole, UserPermissions, PermissionAction } from '../../../types';
@@ -145,6 +147,8 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [selectedTemplateUserId, setSelectedTemplateUserId] = useState<string>('');
   const [activeCategoryTab, setActiveCategoryTab] = useState<string>('TODOS');
+  const [rdvViajante, setRdvViajante] = useState<boolean>(false);
+  const [rdvFinanceiro, setRdvFinanceiro] = useState<boolean>(false);
 
   const getInitialPermissionsForRole = (r: UserRole): UserPermissions => {
     const defaults: UserPermissions = {};
@@ -201,6 +205,16 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
         setPermissions(initialPerms);
         setPassword('');
         setIsForceReset(Boolean(user.forcePasswordChange));
+
+        if (user.rdvAccess) {
+          setRdvViajante(Boolean(user.rdvAccess.viajante));
+          setRdvFinanceiro(Boolean(user.rdvAccess.financeiro));
+        } else {
+          const isFin = user.role === 'admin' || user.role === 'control' || user.role === 'qualidade';
+          const isTrav = user.role === 'admin' || !isFin;
+          setRdvViajante(isTrav);
+          setRdvFinanceiro(isFin);
+        }
       } else {
         setUsername('');
         setRole('requester');
@@ -208,6 +222,8 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
         setPermissions(getInitialPermissionsForRole('requester'));
         setPassword('0000');
         setIsForceReset(true);
+        setRdvViajante(true);
+        setRdvFinanceiro(false);
       }
     }
   }, [isOpen, user]);
@@ -432,6 +448,10 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
         forcePasswordChange: isTemp,
         useCustomPermissions: true,
         permissions,
+        rdvAccess: {
+          viajante: rdvViajante,
+          financeiro: rdvFinanceiro
+        }
       });
       onClose();
     } catch (err: any) {
@@ -555,6 +575,118 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                   )}
                 </div>
               </div>
+            </div>
+          </div>
+
+          {/* ========================================================================= */}
+          {/* SEÇÃO: ACESSOS AO RDV (RELATÓRIO DE DESPESAS DE VIAGEM) */}
+          {/* ========================================================================= */}
+          <div className="pt-4 border-t border-slate-800 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-slate-950/60 p-3.5 rounded-xl border border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 shrink-0">
+                  <Receipt size={18} />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h4 className="text-xs font-black text-white uppercase tracking-wider">
+                      Acessos ao RDV
+                    </h4>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md border bg-slate-800 text-slate-300 border-slate-700">
+                      {rdvViajante && rdvFinanceiro
+                        ? 'Viajante e Financeiro'
+                        : rdvViajante
+                        ? 'Viajante'
+                        : rdvFinanceiro
+                        ? 'Financeiro'
+                        : 'Nenhum perfil selecionado'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Defina os perfis de acesso do colaborador no módulo RDV (Relatório de Despesas de Viagem).
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Opção 1: Viajante */}
+              <label
+                className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-start gap-3 select-none ${
+                  rdvViajante
+                    ? 'bg-rose-500/10 border-rose-500/40 text-white ring-1 ring-rose-500/30'
+                    : 'bg-slate-950/40 border-slate-800 text-slate-400 hover:border-slate-700'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={rdvViajante}
+                  onChange={(e) => setRdvViajante(e.target.checked)}
+                  className="sr-only"
+                />
+                <div
+                  className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 border mt-0.5 transition-colors ${
+                    rdvViajante
+                      ? 'bg-rose-500 border-rose-500 text-white shadow-xs'
+                      : 'border-slate-700 bg-slate-900'
+                  }`}
+                >
+                  {rdvViajante && <Check size={13} strokeWidth={3} />}
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-rose-300">
+                      <Plane size={13} />
+                      <span>Viajante</span>
+                    </div>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                      Prestação de Contas
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 leading-snug">
+                    Define que o colaborador pode acessar as viagens às quais está associado e gerenciar seus próprios RDVs e despesas, conforme as permissões existentes.
+                  </p>
+                </div>
+              </label>
+
+              {/* Opção 2: Financeiro */}
+              <label
+                className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-start gap-3 select-none ${
+                  rdvFinanceiro
+                    ? 'bg-emerald-500/10 border-emerald-500/40 text-white ring-1 ring-emerald-500/30'
+                    : 'bg-slate-950/40 border-slate-800 text-slate-400 hover:border-slate-700'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={rdvFinanceiro}
+                  onChange={(e) => setRdvFinanceiro(e.target.checked)}
+                  className="sr-only"
+                />
+                <div
+                  className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 border mt-0.5 transition-colors ${
+                    rdvFinanceiro
+                      ? 'bg-emerald-500 border-emerald-500 text-white shadow-xs'
+                      : 'border-slate-700 bg-slate-900'
+                  }`}
+                >
+                  {rdvFinanceiro && <Check size={13} strokeWidth={3} />}
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-emerald-300">
+                      <Receipt size={13} />
+                      <span>Financeiro</span>
+                    </div>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                      Auditoria e Conferência
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 leading-snug">
+                    Define que o colaborador pode consultar, conferir e auditar os RDVs e as despesas autorizadas para sua função.
+                  </p>
+                </div>
+              </label>
             </div>
           </div>
 

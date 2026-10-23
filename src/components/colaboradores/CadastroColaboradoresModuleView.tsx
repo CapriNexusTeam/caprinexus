@@ -27,9 +27,12 @@ import {
   ChevronRight,
   Filter,
   Check,
-  Building2
+  Building2,
+  Receipt,
+  Plane
 } from 'lucide-react';
 import { Collaborator, OvertimeRecord } from '../horasExtras/types';
+import { StorageService } from '../rdv/services/storage';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useData } from '../../context/DataContext';
 import { useNotify } from '../../context/NotificationContext';
@@ -330,6 +333,8 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
     dataDemissao: '',
     motivoDemissao: '',
     observacoesDemissao: '',
+    rdvViajante: true,
+    rdvFinanceiro: false,
   });
 
   const [formError, setFormError] = useState<string | null>(null);
@@ -353,6 +358,8 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
       dataDemissao: '',
       motivoDemissao: '',
       observacoesDemissao: '',
+      rdvViajante: true,
+      rdvFinanceiro: false,
     });
     setIsModalOpen(true);
   };
@@ -381,6 +388,8 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
           dataDemissao: colab.dataDemissao || '',
           motivoDemissao: colab.motivoDemissao || '',
           observacoesDemissao: colab.observacoesDemissao || '',
+          rdvViajante: colab.rdvAccess?.viajante ?? true,
+          rdvFinanceiro: colab.rdvAccess?.financeiro ?? false,
         });
         setIsModalOpen(true);
       }
@@ -480,7 +489,18 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
         motivoDemissao: formData.status === 'Inativo' ? formData.motivoDemissao.trim() : undefined,
         observacoesDemissao: formData.status === 'Inativo' ? formData.observacoesDemissao.trim() : undefined,
         tempoPermanencia: tenure.isValid ? tenure.formatted : undefined,
+        rdvAccess: {
+          viajante: formData.rdvViajante,
+          financeiro: formData.rdvFinanceiro,
+        },
       };
+
+      try {
+        StorageService.updateUserRdvAccess(formData.name.trim(), {
+          viajante: formData.rdvViajante,
+          financeiro: formData.rdvFinanceiro,
+        });
+      } catch (_) {}
 
       if (editingColab) {
         await firestoreUpdateColab(editingColab.id, {
@@ -1287,6 +1307,106 @@ export const CadastroColaboradoresModuleView: React.FC = () => {
                     </div>
                   </div>
                 )}
+
+                {/* ========================================================================= */}
+                {/* SEÇÃO: ACESSOS AO RDV (RELATÓRIO DE DESPESAS DE VIAGEM) */}
+                {/* ========================================================================= */}
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <div className="p-1.5 rounded-lg bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400">
+                        <Receipt size={16} />
+                      </div>
+                      <div>
+                        <h4 className="text-xs font-bold uppercase text-slate-800 dark:text-slate-200">
+                          Acessos ao RDV
+                        </h4>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Perfis de acesso no módulo de Relatório de Despesas de Viagem.
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md border bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700">
+                      {formData.rdvViajante && formData.rdvFinanceiro
+                        ? 'Viajante e Financeiro'
+                        : formData.rdvViajante
+                        ? 'Viajante'
+                        : formData.rdvFinanceiro
+                        ? 'Financeiro'
+                        : 'Nenhum'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    {/* Opção 1: Viajante */}
+                    <label
+                      className={`p-3 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 select-none ${
+                        formData.rdvViajante
+                          ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800/80 text-slate-900 dark:text-white ring-1 ring-rose-400/30'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:border-slate-300'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={formData.rdvViajante}
+                        onChange={(e) => setFormData({ ...formData, rdvViajante: e.target.checked })}
+                        className="sr-only"
+                      />
+                      <div
+                        className={`w-4 h-4 rounded flex items-center justify-center shrink-0 border mt-0.5 transition-colors ${
+                          formData.rdvViajante
+                            ? 'bg-rose-600 border-rose-600 text-white shadow-xs'
+                            : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800'
+                        }`}
+                      >
+                        {formData.rdvViajante && <Check size={11} strokeWidth={3} />}
+                      </div>
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-1.5 text-xs font-black uppercase text-rose-700 dark:text-rose-300">
+                          <Plane size={13} />
+                          <span>Viajante</span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                          Acessa as viagens às quais está associado e gerencia seus próprios RDVs e despesas.
+                        </p>
+                      </div>
+                    </label>
+
+                    {/* Opção 2: Financeiro */}
+                    <label
+                      className={`p-3 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 select-none ${
+                        formData.rdvFinanceiro
+                          ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800/80 text-slate-900 dark:text-white ring-1 ring-emerald-400/30'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:border-slate-300'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={formData.rdvFinanceiro}
+                        onChange={(e) => setFormData({ ...formData, rdvFinanceiro: e.target.checked })}
+                        className="sr-only"
+                      />
+                      <div
+                        className={`w-4 h-4 rounded flex items-center justify-center shrink-0 border mt-0.5 transition-colors ${
+                          formData.rdvFinanceiro
+                            ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
+                            : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800'
+                        }`}
+                      >
+                        {formData.rdvFinanceiro && <Check size={11} strokeWidth={3} />}
+                      </div>
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-1.5 text-xs font-black uppercase text-emerald-700 dark:text-emerald-300">
+                          <Receipt size={13} />
+                          <span>Financeiro</span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                          Consulta, confere e audita os RDVs e as despesas autorizadas para sua função.
+                        </p>
+                      </div>
+                    </label>
+                  </div>
+                </div>
 
                 {/* Preview de Tempo de Empresa / Permanência */}
                 <div className="p-3.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900/40 flex items-center justify-between">

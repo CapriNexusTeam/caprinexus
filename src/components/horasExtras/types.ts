@@ -14,6 +14,10 @@ export interface Collaborator {
   motivoDemissao?: string;
   observacoesDemissao?: string;
   tempoPermanencia?: string;
+  rdvAccess?: {
+    viajante?: boolean;
+    financeiro?: boolean;
+  };
 }
 
 export interface OvertimeRecord {

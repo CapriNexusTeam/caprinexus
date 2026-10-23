@@ -23,6 +23,10 @@ export interface ActiveUser {
   department: string;
   status?: UserStatus;
   createdAt?: string;
+  rdvAccess?: {
+    viajante?: boolean;
+    financeiro?: boolean;
+  };
 }
 
 export interface AdminAuditLog {
@@ -246,6 +250,57 @@ export const StorageService = {
       localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(users));
     } catch (e) {
       console.error('Error saving users:', e);
+    }
+  },
+
+  updateUserRdvAccess(userIdentifier: string, rdvAccess?: { viajante?: boolean; financeiro?: boolean }): void {
+    if (!userIdentifier || !rdvAccess) return;
+    const cleanId = userIdentifier.trim().toLowerCase();
+    const users = this.getUsers();
+    let found = false;
+    const updated = users.map(u => {
+      const match = u.id === userIdentifier || 
+                    u.email.toLowerCase() === cleanId || 
+                    u.name.toLowerCase() === cleanId;
+      if (!match) return u;
+      found = true;
+      let newRole: UserRole = u.role;
+      if (rdvAccess.financeiro && !rdvAccess.viajante) {
+        newRole = 'Financeiro';
+      } else if (rdvAccess.viajante && !rdvAccess.financeiro) {
+        newRole = 'Viajante';
+      }
+      return {
+        ...u,
+        role: newRole,
+        rdvAccess
+      };
+    });
+
+    if (!found) {
+      const formattedName = cleanId.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+      const newRole: UserRole = rdvAccess.financeiro && !rdvAccess.viajante ? 'Financeiro' : 'Viajante';
+      updated.push({
+        id: `usr-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        name: formattedName,
+        email: cleanId.includes('@') ? cleanId : `${cleanId}@caprinexus.local`,
+        role: newRole,
+        department: rdvAccess.financeiro ? 'Controladoria e Finanças' : 'Operações Técnicas',
+        status: 'Ativo',
+        createdAt: new Date().toISOString(),
+        rdvAccess
+      });
+    }
+
+    this.saveUsers(updated);
+
+    const active = this.getActiveUser();
+    if (active && (active.id === userIdentifier || active.email.toLowerCase() === cleanId || active.name.toLowerCase() === cleanId)) {
+      this.saveActiveUser({
+        ...active,
+        role: rdvAccess.financeiro && !rdvAccess.viajante ? 'Financeiro' : 'Viajante',
+        rdvAccess
+      });
     }
   },
 
@@ -502,11 +557,13 @@ export const StorageService = {
 
   isFinanceUser(user?: ActiveUser | null): boolean {
     if (!user) return false;
+    if (user.rdvAccess?.financeiro !== undefined) return Boolean(user.rdvAccess.financeiro);
     return user.role === 'Financeiro' || user.role === 'Auditor Financeiro' || user.role === 'Gestor Aprovador';
   },
 
   isTraveler(user?: ActiveUser | null): boolean {
     if (!user) return false;
+    if (user.rdvAccess?.viajante !== undefined) return Boolean(user.rdvAccess.viajante);
     return user.role === 'Viajante' || user.role === 'Colaborador';
   },
 

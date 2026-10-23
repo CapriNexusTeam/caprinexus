@@ -42,6 +42,7 @@ import {
   DEFAULT_OFFICIAL_SIGNATURE
 } from '../../patioLogistica/signatureService';
 import { useAuth } from '../../../context/AuthContext';
+import { StorageService } from '../../rdv/services/storage';
 
 export interface UserManagementTabProps {
   users: AppUser[];
@@ -349,8 +350,18 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         if (data.forcePasswordChange !== undefined) {
           (updates as any).forcePasswordChange = data.forcePasswordChange;
         }
+        if (data.rdvAccess !== undefined) {
+          updates.rdvAccess = data.rdvAccess;
+        }
 
         await firebaseService.updateUser(selectedUser.id, updates);
+
+        // Sincronização com o registro de usuários do RDV
+        try {
+          if (data.rdvAccess) {
+            StorageService.updateUserRdvAccess(selectedUser.email || selectedUser.username, data.rdvAccess);
+          }
+        } catch (_) {}
 
         // Sincronização direta em talos_registered_accounts_v2
         try {
@@ -409,10 +420,18 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           useCustomPermissions: true,
           password: data.password || '0000',
           forcePasswordChange: data.forcePasswordChange !== undefined ? data.forcePasswordChange : true,
+          rdvAccess: data.rdvAccess || { viajante: true, financeiro: false },
           createdAt: data.createdAt || new Date().toISOString()
         };
 
         const createdUser = await firebaseService.addUser(newUserData);
+
+        // Sincronização com o registro de usuários do RDV
+        try {
+          if (data.rdvAccess) {
+            StorageService.updateUserRdvAccess(data.email || data.username, data.rdvAccess);
+          }
+        } catch (_) {}
 
         // Adiciona ao catálogo local de contas
         try {

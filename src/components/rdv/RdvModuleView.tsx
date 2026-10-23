@@ -49,12 +49,19 @@ const RdvModuleInner: React.FC = () => {
 
     if (capriUser) {
       const isAdmin = capriUser.role === 'admin';
-      const isFin = capriUser.role === 'control' || capriUser.role === 'qualidade';
+      const hasRdvAccess = capriUser.rdvAccess;
+      const isFin = hasRdvAccess?.financeiro !== undefined
+        ? Boolean(hasRdvAccess.financeiro)
+        : (isAdmin || capriUser.role === 'control' || capriUser.role === 'qualidade');
+      const isTrav = hasRdvAccess?.viajante !== undefined
+        ? Boolean(hasRdvAccess.viajante)
+        : (isAdmin || (!isFin));
+
       const initialRole: ActiveUser['role'] = isAdmin
         ? 'Administrador'
-        : isFin
-        ? 'Auditor Financeiro'
-        : 'Colaborador';
+        : isFin && !isTrav
+        ? 'Financeiro'
+        : 'Viajante';
 
       const initial: ActiveUser = {
         id: capriUser.id || 'usr-capri',
@@ -62,7 +69,11 @@ const RdvModuleInner: React.FC = () => {
         email: capriUser.email || 'usuario@capricornio.com.br',
         role: initialRole,
         department: 'Operações e Logística',
-        status: 'Ativo'
+        status: 'Ativo',
+        rdvAccess: {
+          viajante: isTrav,
+          financeiro: isFin
+        }
       };
       StorageService.saveActiveUser(initial);
       return initial;
@@ -111,13 +122,17 @@ const RdvModuleInner: React.FC = () => {
 
   // Guard RBAC para abas restritas
   useEffect(() => {
-    if (StorageService.isTraveler(activeUser) && (currentTab === 'approvals' || currentTab === 'admin')) {
+    const isTrav = StorageService.isTraveler(activeUser);
+    const isFin = StorageService.isFinanceUser(activeUser);
+    const isAdm = StorageService.isAdminUser(activeUser);
+
+    if (isTrav && !isFin && !isAdm && (currentTab === 'approvals' || currentTab === 'admin')) {
       setCurrentTab('dashboard');
     }
-    if (StorageService.isFinanceUser(activeUser) && currentTab === 'admin') {
+    if (isFin && !isAdm && currentTab === 'admin') {
       setCurrentTab('approvals');
     }
-  }, [activeUser.role, currentTab]);
+  }, [activeUser.role, activeUser.rdvAccess, currentTab]);
 
   const refreshFromStorage = () => {
     setRdvs(StorageService.getRDVs());

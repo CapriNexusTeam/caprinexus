@@ -462,6 +462,12 @@ export interface AppUser {
     
     // Favorites System
     favoriteAssets?: string[]; // IDs of favorite assets
+
+    // RDV Access Roles (Perfis de Acesso ao Módulo RDV)
+    rdvAccess?: {
+      viajante?: boolean;
+      financeiro?: boolean;
+    };
 }
 
 export interface InventoryItem {
