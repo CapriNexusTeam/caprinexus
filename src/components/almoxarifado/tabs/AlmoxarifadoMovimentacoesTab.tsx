@@ -5,7 +5,7 @@ import {
   AlmoxarifadoMovimentacao,
   AlmoxarifadoArea
 } from '../../../types/almoxarifadoTypes';
-import { almoxarifadoService } from '../../../services/almoxarifadoService';
+import { almoxarifadoService, SaldoEstornavelResult } from '../../../services/almoxarifadoService';
 import { useNotify } from '../../../context/NotificationContext';
 import { 
   ArrowLeftRight, 
@@ -234,6 +234,17 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
     }
     return null;
   }, [selectedIds, movimentacoes]);
+
+  // Mapa com a reconciliação autoritativa do saldo estornável de todas as saídas
+  const saldosEstornaveisMap = useMemo(() => {
+    const map = new Map<string, SaldoEstornavelResult>();
+    for (const m of movimentacoes) {
+      if (m.tipo === 'SAIDA') {
+        map.set(m.id, almoxarifadoService.calcularSaldoEstornavelSaida(m, movimentacoes));
+      }
+    }
+    return map;
+  }, [movimentacoes]);
 
   const handleToggleSelectAll = () => {
     if (selectedIds.length === movimentacoesFiltradas.length && movimentacoesFiltradas.length > 0) {
@@ -537,18 +548,28 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
 
                 {selectedIds.length === 1 && singleSelectedMov && (
                   <>
-                    {singleSelectedMov.tipo === 'SAIDA' && (
-                      <button
-                        type="button"
-                        disabled={(singleSelectedMov.saldoEstornavel !== undefined ? singleSelectedMov.saldoEstornavel : (singleSelectedMov.quantidade - (singleSelectedMov.quantidadeEstornada || 0))) <= 0}
-                        onClick={() => setMovimentacaoParaEstornoParcial(singleSelectedMov)}
-                        className="px-3 py-1.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
-                        title="Devolução Parcial de Material"
-                      >
-                        <RotateCcw size={14} />
-                        <span>Devolução Parcial</span>
-                      </button>
-                    )}
+                    {singleSelectedMov.tipo === 'SAIDA' && (() => {
+                      const infoSaldo = saldosEstornaveisMap.get(singleSelectedMov.id);
+                      const isDevolvidoTotal = infoSaldo ? infoSaldo.isEstornadoTotal : false;
+                      const saldoDisponivel = infoSaldo ? infoSaldo.saldoEstornavel : singleSelectedMov.quantidade;
+
+                      return (
+                        <button
+                          type="button"
+                          disabled={isDevolvidoTotal}
+                          onClick={() => setMovimentacaoParaEstornoParcial(singleSelectedMov)}
+                          className={`px-3 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1.5 shadow-xs ${
+                            isDevolvidoTotal
+                              ? 'bg-slate-700/60 text-slate-400 opacity-50 cursor-not-allowed border border-slate-700'
+                              : 'bg-amber-600 hover:bg-amber-700 text-white cursor-pointer active:scale-95'
+                          }`}
+                          title={isDevolvidoTotal ? "Esta saída já foi integralmente estornada ao estoque" : `Devolução Parcial de Material (${saldoDisponivel} un disponíveis)`}
+                        >
+                          <RotateCcw size={14} />
+                          <span>{isDevolvidoTotal ? 'Devolvido (Saldo 0)' : 'Devolução Parcial'}</span>
+                        </button>
+                      );
+                    })()}
                     <button
                       type="button"
                       onClick={() => setMovimentacaoParaExcluir(singleSelectedMov)}
@@ -628,25 +649,31 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                      {isSaida && (
-                        <button
-                          type="button"
-                          disabled={(m.saldoEstornavel !== undefined ? m.saldoEstornavel : (m.quantidade - (m.quantidadeEstornada || 0))) <= 0}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setMovimentacaoParaEstornoParcial(m);
-                          }}
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold transition flex items-center gap-1 border shadow-xs cursor-pointer ${
-                            (m.saldoEstornavel !== undefined ? m.saldoEstornavel : (m.quantidade - (m.quantidadeEstornada || 0))) <= 0
-                              ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700 opacity-50 cursor-not-allowed'
-                              : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 hover:bg-amber-500 hover:text-white'
-                          }`}
-                          title="Devolução / Estorno Parcial"
-                        >
-                          <RotateCcw size={10} />
-                          <span>Devolver</span>
-                        </button>
-                      )}
+                      {isSaida && (() => {
+                        const infoSaldo = saldosEstornaveisMap.get(m.id);
+                        const isDevolvidoTotal = infoSaldo ? infoSaldo.isEstornadoTotal : false;
+                        const saldoDisponivel = infoSaldo ? infoSaldo.saldoEstornavel : m.quantidade;
+
+                        return (
+                          <button
+                            type="button"
+                            disabled={isDevolvidoTotal}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setMovimentacaoParaEstornoParcial(m);
+                            }}
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold transition flex items-center gap-1 border shadow-xs ${
+                              isDevolvidoTotal
+                                ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700 opacity-50 cursor-not-allowed'
+                                : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 hover:bg-amber-500 hover:text-white cursor-pointer'
+                            }`}
+                            title={isDevolvidoTotal ? "Esta saída já foi integralmente devolvida ao estoque" : `Devolução Parcial (${saldoDisponivel} un disponíveis)`}
+                          >
+                            <RotateCcw size={10} />
+                            <span>{isDevolvidoTotal ? 'Devolvido' : 'Devolver'}</span>
+                          </button>
+                        );
+                      })()}
                       <span className="text-[11px] font-mono text-slate-400">
                         {new Date(m.dataHora || m.data).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
                       </span>
@@ -784,8 +811,10 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
                     const isEntrada = m.tipo === 'ENTRADA';
                     const isSaida = m.tipo === 'SAIDA';
                     const isSelected = selectedIds.includes(m.id);
-                    const saldoEstornavel = m.saldoEstornavel !== undefined ? m.saldoEstornavel : (m.quantidade - (m.quantidadeEstornada || 0));
-                    const isDevolvidoTotal = saldoEstornavel <= 0;
+                    const infoSaldo = isSaida ? saldosEstornaveisMap.get(m.id) : undefined;
+                    const isDevolvidoTotal = infoSaldo ? infoSaldo.isEstornadoTotal : false;
+                    const saldoEstornavel = infoSaldo ? infoSaldo.saldoEstornavel : (m.quantidade - (m.quantidadeEstornada || 0));
+                    const qtdEstornada = infoSaldo ? infoSaldo.quantidadeEstornada : (m.quantidadeEstornada || 0);
 
                     return (
                       <tr 
@@ -861,16 +890,16 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
 
                         {/* Qtd Movimentada */}
                         <td className="py-2.5 px-3 text-center whitespace-nowrap">
-                          {isSaida && m.quantidadeEstornada && m.quantidadeEstornada > 0 ? (
+                          {isSaida && qtdEstornada > 0 ? (
                             <div className="flex flex-col items-center">
                               <span className="font-black text-sm text-rose-600 dark:text-rose-400">
                                 -{m.quantidade} {item?.unidade || 'UN'}
                               </span>
                               <span 
                                 className="text-[10px] font-bold text-amber-600 dark:text-amber-400" 
-                                title={`Devolvido ao estoque: ${m.quantidadeEstornada} un. Saldo líquido consumido: ${m.quantidade - m.quantidadeEstornada} un`}
+                                title={`Devolvido ao estoque: ${qtdEstornada} un. Saldo líquido consumido: ${m.quantidade - qtdEstornada} un`}
                               >
-                                (Devolvido: {m.quantidadeEstornada})
+                                (Devolvido: {qtdEstornada})
                               </span>
                             </div>
                           ) : (
@@ -940,12 +969,12 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
                                 type="button"
                                 disabled={isDevolvidoTotal}
                                 onClick={() => setMovimentacaoParaEstornoParcial(m)}
-                                className={`px-2.5 py-1 rounded-md text-xs font-bold transition flex items-center gap-1 border shadow-xs cursor-pointer ${
+                                className={`px-2.5 py-1 rounded-md text-xs font-bold transition flex items-center gap-1 border shadow-xs ${
                                   isDevolvidoTotal
                                     ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700 opacity-50 cursor-not-allowed'
-                                    : 'bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-600 hover:text-white text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 active:scale-95'
+                                    : 'bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-600 hover:text-white text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 active:scale-95 cursor-pointer'
                                 }`}
-                                title={isDevolvidoTotal ? "Esta saída já foi integralmente devolvida ao estoque" : "Devolução / Estorno Parcial ao Estoque Físico"}
+                                title={isDevolvidoTotal ? (infoSaldo?.motivoEstornoHistorico ? `Esta saída já foi estornada (${infoSaldo.motivoEstornoHistorico})` : "Esta saída já foi integralmente devolvida ao estoque") : `Devolução / Estorno Parcial ao Estoque Físico (${saldoEstornavel} un disponíveis)`}
                               >
                                 <RotateCcw size={12} className={isDevolvidoTotal ? "" : "text-amber-600 dark:text-amber-400"} />
                                 <span>{isDevolvidoTotal ? 'Devolvido' : 'Devolver'}</span>
@@ -1069,6 +1098,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
         isOpen={!!movimentacaoParaEstornoParcial}
         onClose={() => setMovimentacaoParaEstornoParcial(null)}
         movimentacao={movimentacaoParaEstornoParcial}
+        movimentacoes={movimentacoes}
         item={movimentacaoParaEstornoParcial ? itensMap.get(movimentacaoParaEstornoParcial.itemId || movimentacaoParaEstornoParcial.codigo || '') : null}
         usuarioLogado={user?.username || user?.email || 'Operador'}
       />

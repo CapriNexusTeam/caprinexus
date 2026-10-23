@@ -368,6 +368,205 @@ export function getPrefixoPorCategoria(categoria: string, categoriasConfig: any[
   return 'MAT';
 }
 
+export interface SaldoEstornavelResult {
+  quantidadeOriginal: number;
+  quantidadeEstornada: number;
+  saldoEstornavel: number;
+  isEstornadoTotal: boolean;
+  estornosVinculados: AlmoxarifadoMovimentacao[];
+  motivoEstornoHistorico?: string;
+  isAmbiguo?: boolean;
+}
+
+/**
+ * Normaliza referências a números de O.S. (extrai apenas os dígitos para comparação segura)
+ * Ex: '10' -> '10', 'OS-0010' -> '10', 'O.S. #10' -> '10'
+ */
+export function normalizarNumeroOs(valor: string | number | undefined | null): string {
+  if (valor === undefined || valor === null) return '';
+  const str = String(valor).trim();
+  const digits = str.replace(/\D/g, '');
+  if (!digits) return '';
+  const parsed = parseInt(digits, 10);
+  return isNaN(parsed) ? '' : String(parsed);
+}
+
+/**
+ * Verifica se duas movimentações ou referências correspondem à mesma peça no Almoxarifado.
+ * Compara por itemId ou por código normalizado (case-insensitive e sem espaços).
+ */
+export function isMesmaPeca(
+  a?: { itemId?: string; codigo?: string; codigoItem?: string } | null,
+  b?: { itemId?: string; codigo?: string; codigoItem?: string } | null
+): boolean {
+  if (!a || !b) return false;
+  if (a.itemId && b.itemId && a.itemId === b.itemId) return true;
+  const codA = (a.codigo || a.codigoItem || '').trim().toUpperCase();
+  const codB = (b.codigo || b.codigoItem || '').trim().toUpperCase();
+  if (codA && codB && codA === codB) return true;
+  return false;
+}
+
+/**
+ * Identifica com precisão se uma movimentação de entrada é um estorno ou devolução ao estoque.
+ * Considera:
+ * - subtipo === 'DEVOLUCAO_PARCIAL'
+ * - presença de movimentoOrigemId
+ * - palavras-chave inequívocas de estorno/devolução no motivo ou observações
+ */
+export function isMovimentacaoEstornoOuDevolucao(m: AlmoxarifadoMovimentacao): boolean {
+  if (m.tipo !== 'ENTRADA') return false;
+  if (m.subtipo === 'DEVOLUCAO_PARCIAL') return true;
+  if (m.movimentoOrigemId) return true;
+  const texto = `${m.motivo || ''} ${m.observacao || ''} ${m.observacoes || ''}`;
+  return /\b(estorno|estornad[oa]|devolu[cç][aã]o|devolvid[oa])\b/i.test(texto);
+}
+
+/**
+ * Calcula com reconciliação autoritativa o saldo estornável de uma saída no Almoxarifado.
+ * Suporta:
+ * 1. Novas devoluções parciais (vinculadas por movimentoOrigemId ou estornosIds).
+ * 2. Estornos históricos/anteriores (por cancelamento de O.S., remoção de item na O.S., redução de quantidade ou exclusão).
+ * 3. Registros antigos onde `quantidadeEstornada` não estava gravada no Firestore.
+ * 4. Múltiplas saídas da mesma peça na mesma O.S. sem associação incorreta nem duplicação de saldo.
+ */
+export function calcularSaldoEstornavelSaida(
+  saida: AlmoxarifadoMovimentacao,
+  todasMovimentacoes: AlmoxarifadoMovimentacao[] = []
+): SaldoEstornavelResult {
+  if (saida.tipo !== 'SAIDA') {
+    return {
+      quantidadeOriginal: 0,
+      quantidadeEstornada: 0,
+      saldoEstornavel: 0,
+      isEstornadoTotal: true,
+      estornosVinculados: []
+    };
+  }
+
+  const qtdOriginal = Math.abs(Number(saida.quantidade || 0));
+  const todas = todasMovimentacoes || [];
+
+  // Filtra todas as entradas de estorno da mesma peça no catálogo
+  const estornosCandidatos = todas.filter(m => 
+    isMovimentacaoEstornoOuDevolucao(m) && isMesmaPeca(m, saida)
+  );
+
+  const estornosVinculados: AlmoxarifadoMovimentacao[] = [];
+  let totalEstornado = 0;
+  let motivoHistorico = '';
+
+  // 1. VÍNCULO DIRETO E EXPLÍCITO (Nível 1 - 100% determinístico)
+  const estornosDiretos = estornosCandidatos.filter(e => 
+    e.movimentoOrigemId === saida.id ||
+    (saida.estornosIds && saida.estornosIds.includes(e.id)) ||
+    (e.motivo && e.motivo.includes(saida.id)) ||
+    (e.observacao && e.observacao.includes(saida.id))
+  );
+
+  for (const ed of estornosDiretos) {
+    if (!estornosVinculados.some(ev => ev.id === ed.id)) {
+      estornosVinculados.push(ed);
+      totalEstornado += Math.abs(Number(ed.quantidade || 0));
+      if (!motivoHistorico) motivoHistorico = ed.motivo || '';
+    }
+  }
+
+  // 2. RECONCILIAÇÃO COM ESTORNOS HISTÓRICOS POR O.S. (Nível 2)
+  const normOsSaida = normalizarNumeroOs(saida.numeroOs);
+  if (normOsSaida) {
+    // Todas as saídas da mesma peça na mesma O.S.
+    const saidasDaMesmaOsEPeca = todas
+      .filter(m => m.tipo === 'SAIDA' && isMesmaPeca(m, saida) && normalizarNumeroOs(m.numeroOs) === normOsSaida)
+      .sort((a, b) => new Date(a.dataHora || a.data || 0).getTime() - new Date(b.dataHora || b.data || 0).getTime() || a.id.localeCompare(b.id));
+
+    // Estornos legados da mesma O.S. que não possuem vínculo direto a outra saída
+    const estornosLegadosDaOs = estornosCandidatos.filter(e => {
+      // Se já está vinculado a OUTRA saída via movimentoOrigemId direto, não pertence a esta
+      if (e.movimentoOrigemId && e.movimentoOrigemId !== saida.id) return false;
+      if (estornosVinculados.some(ev => ev.id === e.id)) return false;
+
+      const normOsEntrada = normalizarNumeroOs(e.numeroOs);
+      if (normOsEntrada && normOsEntrada === normOsSaida) return true;
+
+      const texto = `${e.motivo || ''} ${e.observacao || ''}`;
+      const osRegex = new RegExp(`(?:O\\.?S\\.?|ordem(?:\\s+de\\s+servi[cç]o)?)\\s*(?:#|n[ºo]?\\s*)?0*${normOsSaida}\\b`, 'i');
+      return osRegex.test(texto);
+    });
+
+    // Se houver estorno por cancelamento ou exclusão integral da O.S.:
+    // A O.S. inteira foi cancelada/excluída, portanto todas as suas saídas foram estornadas integralmente
+    const estornoCancelamento = estornosLegadosDaOs.find(e => 
+      /\b(cancelamento|exclus[aã]o)\b/i.test(`${e.motivo || ''} ${e.observacao || ''}`)
+    );
+
+    if (estornoCancelamento) {
+      totalEstornado = qtdOriginal;
+      if (!estornosVinculados.some(ev => ev.id === estornoCancelamento.id)) {
+        estornosVinculados.push(estornoCancelamento);
+      }
+      motivoHistorico = estornoCancelamento.motivo || `Estorno por cancelamento da O.S #${normOsSaida}`;
+    } else if (saidasDaMesmaOsEPeca.length === 1) {
+      // Caso NÃO AMBÍGUO (ex: O.S. 10 e O.S. 11):
+      // Existe apenas UMA saída daquela peça na O.S.
+      // Todos os estornos daquela peça e O.S. pertencem a essa saída!
+      for (const el of estornosLegadosDaOs) {
+        if (!estornosVinculados.some(ev => ev.id === el.id)) {
+          estornosVinculados.push(el);
+          totalEstornado += Math.abs(Number(el.quantidade || 0));
+          if (!motivoHistorico) motivoHistorico = el.motivo || '';
+        }
+      }
+    } else if (saidasDaMesmaOsEPeca.length > 1 && estornosLegadosDaOs.length > 0) {
+      // Caso de MÚLTIPLAS saídas da mesma peça na mesma O.S.:
+      // Reconciliação sem ambiguidade:
+      // Aloca os estornos legados às saídas em ordem cronológica (FIFO)
+      // garantindo que a soma dos estornos alocados nunca ultrapasse os estornos reais da O.S.
+      let saldoEstornoRestante = estornosLegadosDaOs.reduce((acc, curr) => acc + Math.abs(Number(curr.quantidade || 0)), 0);
+
+      for (const s of saidasDaMesmaOsEPeca) {
+        const sQtd = Math.abs(Number(s.quantidade || 0));
+        const jaEstornadoDireto = estornosCandidatos
+          .filter(e => e.movimentoOrigemId === s.id || (s.estornosIds && s.estornosIds.includes(e.id)))
+          .reduce((acc, curr) => acc + Math.abs(Number(curr.quantidade || 0)), 0);
+
+        const necessitaEstorno = Math.max(0, sQtd - jaEstornadoDireto);
+        const alocadoParaEsta = Math.min(necessitaEstorno, saldoEstornoRestante);
+        saldoEstornoRestante -= alocadoParaEsta;
+
+        if (s.id === saida.id) {
+          totalEstornado += alocadoParaEsta;
+          for (const el of estornosLegadosDaOs) {
+            if (!estornosVinculados.some(ev => ev.id === el.id)) {
+              estornosVinculados.push(el);
+              if (!motivoHistorico) motivoHistorico = el.motivo || '';
+            }
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  // 3. Respeitar também `quantidadeEstornada` já gravada no próprio documento de saída (se maior)
+  if (saida.quantidadeEstornada && Number(saida.quantidadeEstornada) > 0) {
+    totalEstornado = Math.max(totalEstornado, Number(saida.quantidadeEstornada));
+  }
+
+  // 4. Limitar o estorno à quantidade original da saída
+  const quantidadeEstornadaFinal = Math.min(qtdOriginal, Math.max(0, totalEstornado));
+  const saldoEstornavelFinal = Math.max(0, qtdOriginal - quantidadeEstornadaFinal);
+
+  return {
+    quantidadeOriginal: qtdOriginal,
+    quantidadeEstornada: quantidadeEstornadaFinal,
+    saldoEstornavel: saldoEstornavelFinal,
+    isEstornadoTotal: saldoEstornavelFinal <= 0,
+    estornosVinculados,
+    motivoEstornoHistorico: motivoHistorico
+  };
+}
+
 class AlmoxarifadoService {
   private itens: AlmoxarifadoItem[] = [];
   private movimentacoes: AlmoxarifadoMovimentacao[] = [];
@@ -377,8 +576,10 @@ class AlmoxarifadoService {
   private isInitialized = false;
 
   constructor() {
-    this.loadFromCache();
-    this.initRealtimeFirestore();
+    if (typeof window !== 'undefined') {
+      this.loadFromCache();
+      this.initRealtimeFirestore();
+    }
   }
 
   public async init(): Promise<void> {
@@ -844,6 +1045,13 @@ class AlmoxarifadoService {
     return novaMovimentacao;
   }
 
+  public calcularSaldoEstornavelSaida(
+    saida: AlmoxarifadoMovimentacao,
+    todasMovimentacoes?: AlmoxarifadoMovimentacao[]
+  ): SaldoEstornavelResult {
+    return calcularSaldoEstornavelSaida(saida, todasMovimentacoes || this.movimentacoes || []);
+  }
+
   public async deleteMovimentacao(id: string, reverterSaldo: boolean = true): Promise<void> {
     const mov = this.movimentacoes.find(m => m.id === id);
     if (!mov) {
@@ -864,9 +1072,9 @@ class AlmoxarifadoService {
         // Estorno de Entrada: subtrai o que havia sido adicionado
         novoSaldo = Math.max(0, novoSaldo - qtd);
       } else if (mov.tipo === 'SAIDA') {
-        // Estorno de Saída: devolve apenas o saldo remanescente que ainda não foi estornado parcialmente
-        const jaEstornado = Math.abs(Number(mov.quantidadeEstornada || 0));
-        const saldoRemanescente = Math.max(0, qtd - jaEstornado);
+        // Estorno de Saída: devolve apenas o saldo remanescente que ainda não foi estornado
+        const infoSaldo = this.calcularSaldoEstornavelSaida(mov);
+        const saldoRemanescente = infoSaldo.saldoEstornavel;
         novoSaldo = novoSaldo + saldoRemanescente;
       } else if (mov.tipo === 'AJUSTE') {
         // Estorno de Ajuste: se houver saldo anterior registrado, restaura-o
@@ -917,9 +1125,15 @@ class AlmoxarifadoService {
       throw new Error('Apenas movimentações do tipo SAÍDA podem receber estorno ou devolução.');
     }
 
-    const qtdOriginal = Math.abs(Number(movOriginal.quantidade || 0));
-    const jaEstornado = Math.abs(Number(movOriginal.quantidadeEstornada || 0));
-    const saldoEstornavel = Math.max(0, qtdOriginal - jaEstornado);
+    // Reconciliação autoritativa com estornos novos e históricos (inclusive por cancelamento e remoção de O.S.)
+    const infoSaldo = this.calcularSaldoEstornavelSaida(movOriginal);
+    const qtdOriginal = infoSaldo.quantidadeOriginal;
+    const jaEstornado = infoSaldo.quantidadeEstornada;
+    const saldoEstornavel = infoSaldo.saldoEstornavel;
+
+    if (saldoEstornavel <= 0) {
+      throw new Error(`Esta saída já foi integralmente estornada ao estoque (${infoSaldo.motivoEstornoHistorico || 'estorno ou devolução anterior'}). Saldo estornável: 0.`);
+    }
 
     const qtdDevolver = Number(params.quantidade);
     if (isNaN(qtdDevolver) || qtdDevolver <= 0) {
