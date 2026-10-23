@@ -386,17 +386,17 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-sm overflow-hidden animate-in fade-in">
-      <div className="bg-[#180812] border border-[#381123] rounded-2xl w-full max-w-6xl max-h-[96vh] flex flex-col shadow-2xl overflow-hidden">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-6xl max-h-[96vh] flex flex-col shadow-2xl overflow-hidden">
         
         {/* --- Top Header: Minimalista & Objetivo --- */}
-        <div className="px-4 sm:px-6 py-3 bg-[#14070f] border-b border-[#361023] flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-6 py-3 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#821a36] to-[#a32247] flex items-center justify-center text-white shrink-0 shadow-xs">
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-rose-700 to-rose-600 flex items-center justify-center text-white shrink-0 shadow-xs">
               <ShieldCheck className="w-4 h-4 text-white" />
             </div>
             <div className="truncate">
               <div className="flex items-center gap-2">
-                <span className="font-mono text-xs font-black text-[#f4728f] bg-[#2b0f1e] px-2 py-0.5 rounded border border-[#48152e] shrink-0">
+                <span className="font-mono text-xs font-black text-rose-400 bg-[#2b0f1e] px-2 py-0.5 rounded border border-slate-700 shrink-0">
                   {rdv.code}
                 </span>
                 <span className="text-xs font-bold text-white truncate">
@@ -411,13 +411,13 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
 
           {/* Mode Switcher Tabs */}
           <div className="flex items-center gap-2 shrink-0">
-            <div className="flex items-center p-1 bg-[#1f0a17] border border-[#381123] rounded-xl text-xs font-semibold">
+            <div className="flex items-center p-1 bg-slate-900 border border-slate-800 rounded-xl text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => setViewMode('conferencia')}
                 className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
                   viewMode === 'conferencia'
-                    ? 'bg-gradient-to-r from-[#821a36] to-[#a32247] text-white shadow-xs font-bold'
+                    ? 'bg-gradient-to-r from-rose-700 to-rose-600 text-white shadow-xs font-bold'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -428,7 +428,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                 onClick={() => setViewMode('historico')}
                 className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
                   viewMode === 'historico'
-                    ? 'bg-gradient-to-r from-[#821a36] to-[#a32247] text-white shadow-xs font-bold'
+                    ? 'bg-gradient-to-r from-rose-700 to-rose-600 text-white shadow-xs font-bold'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -452,7 +452,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
             <button
               onClick={onClose}
               title="Fechar Janela"
-              className="p-1.5 text-slate-400 hover:text-white rounded-xl hover:bg-[#280c1d] transition-colors cursor-pointer"
+              className="p-1.5 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -460,7 +460,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
         </div>
 
         {/* --- Sub-header: Resumo Financeiro Sucinto (1 Linha) --- */}
-        <div className="px-4 sm:px-6 py-2 bg-[#190913] border-b border-[#361023] text-xs flex flex-wrap items-center justify-between gap-2 shrink-0 text-slate-300">
+        <div className="px-4 sm:px-6 py-2 bg-slate-900/95 border-b border-slate-800 text-xs flex flex-wrap items-center justify-between gap-2 shrink-0 text-slate-300">
           <div className="flex items-center gap-3 text-slate-400 text-[11px]">
             {rdv.costCenter && (
               <>
@@ -482,7 +482,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
 
         {/* --- Expense Selector Ribbon com Atalhos Anterior / Próxima --- */}
         {viewMode === 'conferencia' && (
-          <div className="px-4 sm:px-6 py-2 bg-[#14070f] border-b border-[#361023] flex items-center justify-between gap-3 shrink-0">
+          <div className="px-4 sm:px-6 py-2 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-1.5 overflow-x-auto py-0.5 max-w-3xl">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0 mr-1">
                 Despesas ({rdvExpenses.length}):
@@ -502,7 +502,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                     onClick={() => setSelectedExpenseId(exp.id)}
                     className={`px-3 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
                       active
-                        ? 'bg-gradient-to-r from-[#821a36] to-[#a32247] text-white border-[#f4728f]/40 shadow-xs font-bold'
+                        ? 'bg-gradient-to-r from-rose-700 to-rose-600 text-white border-[#f4728f]/40 shadow-xs font-bold'
                         : hasProblem
                         ? 'bg-rose-950/70 text-rose-300 border-rose-800'
                         : isVerified
@@ -528,7 +528,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                 onClick={handlePrevExpense}
                 disabled={!hasPrev}
                 title="Despesa Anterior"
-                className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-[#280c1d] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -540,7 +540,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                 onClick={handleNextExpense}
                 disabled={!hasNext}
                 title="Próxima Despesa"
-                className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-[#280c1d] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -549,14 +549,14 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
         )}
 
         {/* --- Main Body Area --- */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#14080e]">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-950">
           {viewMode === 'historico' ? (
             /* Mode 1: Histórico Completo e Rastreabilidade */
             <div className="max-w-3xl mx-auto space-y-4 animate-in fade-in">
-              <div className="flex items-center justify-between pb-3 border-b border-[#361023]">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-800">
                 <div>
                   <h3 className="text-base font-bold text-white flex items-center gap-2">
-                    <History className="w-5 h-5 text-[#f4728f]" />
+                    <History className="w-5 h-5 text-rose-400" />
                     Trilha de Auditoria e Histórico de Alterações
                   </h3>
                   <p className="text-xs text-slate-400">
@@ -566,17 +566,17 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setViewMode('conferencia')}
-                  className="px-3 py-1.5 rounded-xl bg-[#280c1d] hover:bg-[#341126] text-slate-200 text-xs font-semibold border border-[#44152e] cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-[#341126] text-slate-200 text-xs font-semibold border border-slate-700 cursor-pointer"
                 >
                   Voltar à Conferência
                 </button>
               </div>
 
-              <div className="relative border-l-2 border-[#381123] ml-4 space-y-6 pt-2 pb-6">
+              <div className="relative border-l-2 border-slate-800 ml-4 space-y-6 pt-2 pb-6">
                 {rdv.history.map((item, idx) => (
                   <div key={item.id || idx} className="relative pl-6">
-                    <div className="absolute -left-[9px] top-0.5 w-4 h-4 rounded-full bg-[#821a36] border-2 border-white flex items-center justify-center" />
-                    <div className="bg-[#1f0a17] rounded-xl p-3 border border-[#381123] text-xs space-y-1">
+                    <div className="absolute -left-[9px] top-0.5 w-4 h-4 rounded-full bg-rose-600/20 border-2 border-white flex items-center justify-center" />
+                    <div className="bg-slate-900 rounded-xl p-3 border border-slate-800 text-xs space-y-1">
                       <div className="flex items-center justify-between text-slate-400">
                         <span className="font-bold text-white">{item.action}</span>
                         <span className="text-[11px] font-mono">{new Date(item.date).toLocaleString('pt-BR')}</span>
@@ -616,7 +616,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                     <select
                       value={returnTargetExpenseId}
                       onChange={e => setReturnTargetExpenseId(e.target.value)}
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-[#44152e] bg-[#1a0813] text-white focus:outline-none"
+                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-700 bg-[#1a0813] text-white focus:outline-none"
                     >
                       <option value="">Todo o Relatório de Viagem</option>
                       {rdvExpenses.map((exp, idx) => (
@@ -634,7 +634,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                     <select
                       value={returnReason}
                       onChange={e => setReturnReason(e.target.value)}
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-[#44152e] bg-[#1a0813] text-white focus:outline-none"
+                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-700 bg-[#1a0813] text-white focus:outline-none"
                     >
                       <option value="Nota fiscal ilegível ou cortada">Nota fiscal ilegível ou cortada</option>
                       <option value="Divergência entre valor lançado e nota fiscal">Divergência entre valor lançado e nota fiscal</option>
@@ -654,7 +654,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                       value={returnInstructions}
                       onChange={e => setReturnInstructions(e.target.value)}
                       placeholder="Ex: Por favor, anexe uma foto mais nítida do cupom fiscal do Hotel Ibis, pois o CNPJ e o valor total ficaram cortados na foto atual."
-                      className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-[#44152e] bg-[#1a0813] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-700 bg-[#1a0813] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
                     />
                   </div>
                 </div>
@@ -663,7 +663,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setViewMode('conferencia')}
-                    className="px-4 py-2 rounded-xl bg-[#280c1d] hover:bg-[#341126] text-slate-300 text-xs font-semibold border border-[#44152e] cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-[#341126] text-slate-300 text-xs font-semibold border border-slate-700 cursor-pointer"
                   >
                     Cancelar
                   </button>
@@ -683,13 +683,13 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
             <div className="space-y-4">
               
               {/* Mobile Tab Switcher */}
-              <div className="lg:hidden flex items-center p-1 bg-[#1a0914] rounded-xl border border-[#381123]">
+              <div className="lg:hidden flex items-center p-1 bg-[#1a0914] rounded-xl border border-slate-800">
                 <button
                   type="button"
                   onClick={() => setMobileConferenceTab('lancamento')}
                   className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all ${
                     mobileConferenceTab === 'lancamento'
-                      ? 'bg-gradient-to-r from-[#821a36] to-[#a32247] text-white'
+                      ? 'bg-gradient-to-r from-rose-700 to-rose-600 text-white'
                       : 'text-slate-400'
                   }`}
                 >
@@ -700,7 +700,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                   onClick={() => setMobileConferenceTab('documento')}
                   className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all ${
                     mobileConferenceTab === 'documento'
-                      ? 'bg-gradient-to-r from-[#821a36] to-[#a32247] text-white'
+                      ? 'bg-gradient-to-r from-rose-700 to-rose-600 text-white'
                       : 'text-slate-400'
                   }`}
                 >
@@ -713,13 +713,13 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                 
                 {/* --- COLUNA ESQUERDA: Lançamento do Viajante --- */}
                 <div
-                  className={`bg-[#1c0915] rounded-2xl border border-[#381123] p-4 sm:p-5 shadow-xs space-y-4 ${
+                  className={`bg-[#1c0915] rounded-2xl border border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 ${
                     mobileConferenceTab === 'documento' ? 'hidden lg:block' : 'block'
                   }`}
                 >
                   <div className="flex items-center justify-between pb-3 border-b border-[#311122]">
                     <div className="flex items-center gap-2">
-                      <User className="w-4 h-4 text-[#f4728f]" />
+                      <User className="w-4 h-4 text-rose-400" />
                       <h4 className="text-xs font-bold uppercase tracking-wider text-white">
                         1. Lançamento do Viajante
                       </h4>
@@ -762,16 +762,16 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                     </div>
 
                     {/* Linha 4: Valor Informado (Destaque Principal) */}
-                    <div className="p-3.5 bg-[#240c1c] rounded-xl border border-[#48152e] flex items-center justify-between">
+                    <div className="p-3.5 bg-[#240c1c] rounded-xl border border-slate-700 flex items-center justify-between">
                       <div>
-                        <span className="text-[10px] uppercase font-extrabold text-[#fca5a5] block">
+                        <span className="text-[10px] uppercase font-extrabold text-rose-300 block">
                           Valor Declarado
                         </span>
                         <p className="text-xl font-black text-white font-mono mt-0.5">
                           R$ {(selectedExpense?.totalAmount || 0).toFixed(2)}
                         </p>
                       </div>
-                      <span className="text-[11px] font-semibold text-slate-400 bg-[#160711] px-2 py-1 rounded-md border border-[#381123]">
+                      <span className="text-[11px] font-semibold text-slate-400 bg-[#160711] px-2 py-1 rounded-md border border-slate-800">
                         {selectedExpense?.currency || 'BRL'}
                       </span>
                     </div>
@@ -819,13 +819,13 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
 
                 {/* --- COLUNA DIREITA: Nota Fiscal & Leitura da IA --- */}
                 <div
-                  className={`bg-[#1c0915] rounded-2xl border border-[#381123] p-4 sm:p-5 shadow-xs space-y-4 ${
+                  className={`bg-[#1c0915] rounded-2xl border border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 ${
                     mobileConferenceTab === 'lancamento' ? 'hidden lg:block' : 'block'
                   }`}
                 >
                   <div className="flex items-center justify-between pb-3 border-b border-[#311122]">
                     <div className="flex items-center gap-2">
-                      <FileText className="w-4 h-4 text-[#f4728f]" />
+                      <FileText className="w-4 h-4 text-rose-400" />
                       <h4 className="text-xs font-bold uppercase tracking-wider text-white">
                         2. Nota Fiscal e Leitura da IA
                       </h4>
@@ -838,7 +838,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                           type="button"
                           onClick={() => setRotationDegrees((rotationDegrees + 90) % 360)}
                           title="Girar 90°"
-                          className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-[#280c1d] cursor-pointer"
+                          className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
                         >
                           <RotateCw className="w-3.5 h-3.5" />
                         </button>
@@ -846,7 +846,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                           type="button"
                           onClick={() => setZoomLevel(prev => Math.min(prev + 0.25, 2.5))}
                           title="Aumentar Zoom"
-                          className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-[#280c1d] cursor-pointer"
+                          className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
                         >
                           <ZoomIn className="w-3.5 h-3.5" />
                         </button>
@@ -854,7 +854,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                           type="button"
                           onClick={() => setZoomLevel(prev => Math.max(prev - 0.25, 0.75))}
                           title="Diminuir Zoom"
-                          className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-[#280c1d] cursor-pointer"
+                          className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
                         >
                           <ZoomOut className="w-3.5 h-3.5" />
                         </button>
@@ -862,7 +862,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                           type="button"
                           onClick={() => setIsDocExpanded(true)}
                           title="Ampliar Documento (Tela Cheia)"
-                          className="p-1 rounded-lg text-[#f4728f] hover:text-white hover:bg-[#280c1d] cursor-pointer ml-1"
+                          className="p-1 rounded-lg text-rose-400 hover:text-white hover:bg-slate-800 cursor-pointer ml-1"
                         >
                           <Maximize2 className="w-3.5 h-3.5" />
                         </button>
@@ -949,9 +949,9 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                     </div>
 
                     {/* Linha 4: Valor Total Lido na Nota */}
-                    <div className="p-3.5 bg-[#240c1c] rounded-xl border border-[#48152e] flex items-center justify-between">
+                    <div className="p-3.5 bg-[#240c1c] rounded-xl border border-slate-700 flex items-center justify-between">
                       <div>
-                        <span className="text-[10px] uppercase font-extrabold text-[#fca5a5] block">
+                        <span className="text-[10px] uppercase font-extrabold text-rose-300 block">
                           Valor Lido no Documento
                         </span>
                         <p className="text-xl font-black text-white font-mono mt-0.5">
@@ -997,7 +997,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
               </div>
 
               {/* --- Barra de Ações Rápidas da Nota (Fácil de Encontrar, Sem Poluição) --- */}
-              <div className="bg-[#1c0915] rounded-2xl border border-[#381123] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+              <div className="bg-[#1c0915] rounded-2xl border border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
                 
                 {/* Status Atual da Conferência */}
                 <div className="flex items-center gap-2">
@@ -1041,9 +1041,9 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsManualEditOpen(!isManualEditOpen)}
-                    className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#220a17] hover:bg-[#2e0f20] text-slate-200 border border-[#44152e] transition-colors cursor-pointer flex items-center gap-1.5"
+                    className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#220a17] hover:bg-[#2e0f20] text-slate-200 border border-slate-700 transition-colors cursor-pointer flex items-center gap-1.5"
                   >
-                    <Edit3 className="w-3.5 h-3.5 text-[#f4728f]" />
+                    <Edit3 className="w-3.5 h-3.5 text-rose-400" />
                     <span>Ajustar Manualmente</span>
                   </button>
 
@@ -1135,10 +1135,10 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
 
               {/* Seção Expansível de Ajuste Manual (Discreta e Opcional) */}
               {isManualEditOpen && (
-                <div className="p-4 bg-[#1f0a17] rounded-2xl border border-[#44152e] space-y-3 animate-in fade-in">
+                <div className="p-4 bg-slate-900 rounded-2xl border border-slate-700 space-y-3 animate-in fade-in">
                   <div className="flex items-center justify-between pb-2 border-b border-[#311122]">
                     <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                      <Edit3 className="w-3.5 h-3.5 text-[#f4728f]" />
+                      <Edit3 className="w-3.5 h-3.5 text-rose-400" />
                       Ajuste Direto de Valores e Dados da Nota (Controladoria)
                     </span>
                     <button
@@ -1161,7 +1161,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                           required
                           value={editEstablishment}
                           onChange={e => setEditEstablishment(e.target.value)}
-                          className="w-full text-xs px-3 py-2 rounded-xl border border-[#44152e] bg-[#160610] text-white"
+                          className="w-full text-xs px-3 py-2 rounded-xl border border-slate-700 bg-[#160610] text-white"
                         />
                       </div>
                       <div>
@@ -1175,7 +1175,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                             setEditTaxId(e.target.value);
                             setEditCnpj(e.target.value);
                           }}
-                          className="w-full text-xs font-mono px-3 py-2 rounded-xl border border-[#44152e] bg-[#160610] text-white"
+                          className="w-full text-xs font-mono px-3 py-2 rounded-xl border border-slate-700 bg-[#160610] text-white"
                         />
                       </div>
                       <div>
@@ -1187,7 +1187,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                           required
                           value={editTotalAmount}
                           onChange={e => setEditTotalAmount(e.target.value)}
-                          className="w-full text-xs font-bold px-3 py-2 rounded-xl border border-[#44152e] bg-[#160610] text-[#f4728f]"
+                          className="w-full text-xs font-bold px-3 py-2 rounded-xl border border-slate-700 bg-[#160610] text-rose-400"
                         />
                       </div>
                     </div>
@@ -1202,7 +1202,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                         value={editFinanceNotes}
                         onChange={e => setEditFinanceNotes(e.target.value)}
                         placeholder="Ex: Valor total ajustado conforme demonstrado no cupom fiscal digitalizado."
-                        className="w-full text-xs px-3 py-2 rounded-xl border border-[#44152e] bg-[#160610] text-white"
+                        className="w-full text-xs px-3 py-2 rounded-xl border border-slate-700 bg-[#160610] text-white"
                       />
                     </div>
 
@@ -1210,13 +1210,13 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setIsManualEditOpen(false)}
-                        className="px-3 py-1.5 rounded-xl bg-[#280c1d] text-slate-300 text-xs font-semibold"
+                        className="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold"
                       >
                         Cancelar
                       </button>
                       <button
                         type="submit"
-                        className="px-4 py-1.5 rounded-xl bg-[#821a36] hover:bg-[#961e3f] text-white text-xs font-bold flex items-center gap-1.5"
+                        className="px-4 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5"
                       >
                         <Save className="w-3.5 h-3.5" /> Salvar Ajuste
                       </button>
@@ -1230,7 +1230,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
 
         {/* --- Rodapé Fixo: Decisão do RDV (Aprovar / Devolver) --- */}
         {viewMode === 'conferencia' && (
-          <div className="px-4 sm:px-6 py-3 bg-[#14070f] border-t border-[#361023] flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
+          <div className="px-4 sm:px-6 py-3 bg-slate-950 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
             <div>
               <span className="text-xs font-bold text-white block">
                 Conferência Geral do Relatório {rdv.code}
@@ -1249,7 +1249,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode('devolver')}
-                className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-[#2b0f20] hover:bg-[#38142a] text-amber-300 text-xs font-bold border border-amber-900/60 transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-slate-800 hover:bg-[#38142a] text-amber-300 text-xs font-bold border border-amber-900/60 transition-colors cursor-pointer flex items-center justify-center gap-1.5"
               >
                 <Undo2 className="w-3.5 h-3.5" />
                 <span>Devolver RDV</span>
@@ -1271,9 +1271,9 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
       {/* --- Modal de Visualização Ampliada do Documento (Tela Cheia) --- */}
       {isDocExpanded && selectedExpense?.receiptImageUrl && (
         <div className="fixed inset-0 z-60 bg-black/95 flex flex-col p-4 animate-in fade-in">
-          <div className="flex items-center justify-between pb-3 border-b border-[#361023] shrink-0">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800 shrink-0">
             <div className="flex items-center gap-2">
-              <FileText className="w-5 h-5 text-[#f4728f]" />
+              <FileText className="w-5 h-5 text-rose-400" />
               <span className="text-sm font-bold text-white">
                 Comprovante: {selectedExpense.establishment} (R$ {selectedExpense.totalAmount.toFixed(2)})
               </span>
@@ -1282,7 +1282,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
               <button
                 type="button"
                 onClick={() => setRotationDegrees((rotationDegrees + 90) % 360)}
-                className="px-3 py-1.5 rounded-lg bg-[#280c1d] text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
               >
                 <RotateCw className="w-4 h-4" /> Girar
               </button>

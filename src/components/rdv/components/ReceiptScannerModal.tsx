@@ -480,7 +480,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
               {/* Dropzone */}
               <div
                 onClick={() => fileInputRef.current?.click()}
-                className="border-2 border-dashed border-[#5a1b37] hover:border-[#a32247] bg-[#200a16] hover:bg-[#280c1d] rounded-2xl p-6 sm:p-12 text-center transition-all cursor-pointer shadow-sm group"
+                className="border-2 border-dashed border-[#5a1b37] hover:border-rose-500/30 bg-slate-900 hover:bg-slate-800 rounded-2xl p-6 sm:p-12 text-center transition-all cursor-pointer shadow-sm group"
               >
                 <input
                   ref={fileInputRef}
@@ -489,20 +489,20 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                   onChange={handleFileUpload}
                   className="hidden"
                 />
-                <div className="w-14 sm:w-16 h-14 sm:h-16 rounded-2xl bg-[#821a36]/30 border border-[#a32247]/30 text-[#f4728f] mx-auto flex items-center justify-center group-hover:scale-110 transition-transform mb-3 sm:mb-4">
+                <div className="w-14 sm:w-16 h-14 sm:h-16 rounded-2xl bg-rose-600/20/30 border border-rose-500/30 text-rose-400 mx-auto flex items-center justify-center group-hover:scale-110 transition-transform mb-3 sm:mb-4">
                   <Upload className="w-7 sm:w-8 h-7 sm:h-8" />
                 </div>
-                <h3 className="text-base sm:text-lg font-bold text-white group-hover:text-[#f4728f] transition-colors">
+                <h3 className="text-base sm:text-lg font-bold text-white group-hover:text-rose-400 transition-colors">
                   Clique ou arraste a Nota Fiscal / Comprovante (PDF ou Foto)
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-md mx-auto">
                   Compatível com <strong>arquivos PDF de notas fiscais</strong> (DANFE, NFS-e), fotos de celular, recibos de viagem, Uber e imagens em PNG, JPG ou WEBP.
                 </p>
                 <div className="mt-3 sm:mt-4 flex flex-wrap items-center justify-center gap-2">
-                  <span className="text-[11px] sm:text-xs font-medium bg-[#280c1d] text-slate-300 border border-[#381123] px-3 py-1 rounded-full">
+                  <span className="text-[11px] sm:text-xs font-medium bg-slate-800 text-slate-300 border border-slate-800 px-3 py-1 rounded-full">
                     Extração automática de CNPJ, Razão Social, Data, Valor e Itens
                   </span>
-                  <span className="text-[11px] sm:text-xs font-semibold bg-[#821a36]/30 text-[#f4728f] border border-[#a32247]/30 px-2.5 py-1 rounded-full">
+                  <span className="text-[11px] sm:text-xs font-semibold bg-rose-600/20/30 text-rose-400 border border-rose-500/30 px-2.5 py-1 rounded-full">
                     PDFs nativos suportados
                   </span>
                 </div>
@@ -510,7 +510,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
 
               {/* Action Buttons: Native Phone Camera / Webcam */}
               <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
-                <label className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-[#821a36] to-[#a32247] hover:from-[#961e3f] hover:to-[#ba2752] text-white font-medium shadow-md shadow-[#821a36]/30 transition-all cursor-pointer text-xs sm:text-sm">
+                <label className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-rose-700 to-rose-600 hover:from-[#961e3f] hover:to-[#ba2752] text-white font-medium shadow-md shadow-rose-600/20 transition-all cursor-pointer text-xs sm:text-sm">
                   <Camera className="w-4 sm:w-5 h-4 sm:h-5 text-rose-200" />
                   <span>Tirar Foto da Nota Fiscal (Celular)</span>
                   <input
@@ -525,15 +525,15 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                 <button
                   type="button"
                   onClick={startCamera}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#200a16] hover:bg-[#280c1d] border border-[#381123] text-slate-200 font-medium transition-all cursor-pointer text-xs sm:text-sm"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 font-medium transition-all cursor-pointer text-xs sm:text-sm"
                 >
-                  <Eye className="w-4 sm:w-5 h-4 sm:h-5 text-[#f4728f]" />
+                  <Eye className="w-4 sm:w-5 h-4 sm:h-5 text-rose-400" />
                   <span>Abrir Câmera no Navegador</span>
                 </button>
               </div>
 
               {/* Quick Presets for Instant Testing */}
-              <div className="bg-[#200a16] rounded-2xl p-4 sm:p-5 border border-[#381123] shadow-xs">
+              <div className="bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-800 shadow-xs">
                 <div className="flex items-center justify-between mb-3">
                   <div>
                     <h4 className="text-xs sm:text-sm font-bold text-white flex items-center gap-2">
@@ -555,27 +555,27 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                         key={preset.id}
                         type="button"
                         onClick={() => handlePresetSelect(preset.id)}
-                        className="p-3 text-left rounded-xl border border-[#381123] bg-[#180812] hover:border-[#a32247] hover:bg-[#280c1d] transition-all cursor-pointer group flex flex-col justify-between"
+                        className="p-3 text-left rounded-xl border border-slate-800 bg-slate-900 hover:border-rose-500/30 hover:bg-slate-800 transition-all cursor-pointer group flex flex-col justify-between"
                       >
                         <div>
                           <div className="flex items-center justify-between gap-1">
-                            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#280c1d] text-[#f4728f] border border-[#381123]">
+                            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-800 text-rose-400 border border-slate-800">
                               {preset.category}
                             </span>
                             <span className="text-[10px] font-mono text-slate-400">
                               {cur}
                             </span>
                           </div>
-                          <p className="text-xs sm:text-sm font-semibold text-white mt-1.5 group-hover:text-[#f4728f]">
+                          <p className="text-xs sm:text-sm font-semibold text-white mt-1.5 group-hover:text-rose-400">
                             {preset.name}
                           </p>
                           <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-1">
                             {preset.description}
                           </p>
                         </div>
-                        <div className="mt-2.5 pt-2 border-t border-[#381123] flex items-center justify-between text-xs">
+                        <div className="mt-2.5 pt-2 border-t border-slate-800 flex items-center justify-between text-xs">
                           <span className="font-bold text-white">{curSymbol} {preset.total.toFixed(2)}</span>
-                          <span className="text-[#f4728f] font-medium group-hover:underline flex items-center gap-1">
+                          <span className="text-rose-400 font-medium group-hover:underline flex items-center gap-1">
                             Carregar <Check className="w-3.5 h-3.5" />
                           </span>
                         </div>
@@ -587,7 +587,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
             </div>
           ) : cameraActive ? (
             /* Live Camera Capture Interface */
-            <div className="max-w-xl mx-auto bg-[#200a16] border border-[#381123] rounded-2xl p-4 text-center">
+            <div className="max-w-xl mx-auto bg-slate-900 border border-slate-800 rounded-2xl p-4 text-center">
               <div className="relative rounded-xl overflow-hidden aspect-3/4 bg-black flex items-center justify-center">
                 <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
                 <div className="absolute inset-8 border-2 border-dashed border-[#f4728f]/60 rounded-xl pointer-events-none flex items-center justify-center">
@@ -600,14 +600,14 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                 <button
                   type="button"
                   onClick={stopCamera}
-                  className="px-4 py-2.5 rounded-xl bg-[#280c1d] text-slate-300 hover:bg-[#341026] text-xs sm:text-sm font-medium cursor-pointer border border-[#381123]"
+                  className="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 hover:bg-[#341026] text-xs sm:text-sm font-medium cursor-pointer border border-slate-800"
                 >
                   Cancelar
                 </button>
                 <button
                   type="button"
                   onClick={capturePhoto}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 sm:py-3 rounded-full bg-gradient-to-r from-[#821a36] to-[#a32247] hover:from-[#961e3f] hover:to-[#ba2752] text-white font-bold text-xs sm:text-sm shadow-lg shadow-[#821a36]/30 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-6 py-2.5 sm:py-3 rounded-full bg-gradient-to-r from-rose-700 to-rose-600 hover:from-[#961e3f] hover:to-[#ba2752] text-white font-bold text-xs sm:text-sm shadow-lg shadow-rose-600/20 cursor-pointer"
                 >
                   <Camera className="w-4 sm:w-5 h-4 sm:h-5" />
                   Capturar Foto
@@ -618,12 +618,12 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
             /* Side-by-Side Review Interface: Document on Left, Extracted Fields on Right */
             <div className="space-y-3">
               {/* Mobile View Tab Switcher (Visible only on small screens < 1024px) */}
-              <div className="flex lg:hidden items-center bg-[#200a16] border border-[#381123] p-1 rounded-xl text-xs font-bold">
+              <div className="flex lg:hidden items-center bg-slate-900 border border-slate-800 p-1 rounded-xl text-xs font-bold">
                 <button
                   type="button"
                   onClick={() => setMobileReviewTab('documento')}
                   className={`flex-1 py-2 rounded-lg text-center transition-all cursor-pointer ${
-                    mobileReviewTab === 'documento' ? 'bg-[#821a36] text-white shadow-xs' : 'text-slate-400'
+                    mobileReviewTab === 'documento' ? 'bg-rose-600/20 text-white shadow-xs' : 'text-slate-400'
                   }`}
                 >
                   1. Visualizar Documento
@@ -632,7 +632,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                   type="button"
                   onClick={() => setMobileReviewTab('dados')}
                   className={`flex-1 py-2 rounded-lg text-center transition-all cursor-pointer ${
-                    mobileReviewTab === 'dados' ? 'bg-[#821a36] text-white shadow-xs' : 'text-slate-400'
+                    mobileReviewTab === 'dados' ? 'bg-rose-600/20 text-white shadow-xs' : 'text-slate-400'
                   }`}
                 >
                   2. Dados Extraídos da Nota
@@ -642,13 +642,13 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                 {/* LEFT COLUMN: Receipt / PDF Viewer with Image Controls */}
                 <div
-                  className={`lg:col-span-5 bg-[#200a16] rounded-2xl border border-[#381123] p-3.5 sm:p-4 shadow-xs flex-col space-y-3 ${
+                  className={`lg:col-span-5 bg-slate-900 rounded-2xl border border-slate-800 p-3.5 sm:p-4 shadow-xs flex-col space-y-3 ${
                     mobileReviewTab === 'dados' ? 'hidden lg:flex' : 'flex'
                   }`}
                 >
-                  <div className="flex items-center justify-between pb-2 border-b border-[#381123]">
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-800">
                     <div className="flex items-center gap-2">
-                      <FileText className="w-4 h-4 text-[#f4728f]" />
+                      <FileText className="w-4 h-4 text-rose-400" />
                       <span className="text-xs font-bold uppercase tracking-wider text-slate-200">
                         Documento Fiscal Original
                       </span>
@@ -658,7 +658,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                         type="button"
                         onClick={handleRotate}
                         title="Girar 90 graus"
-                        className="p-1.5 rounded-lg text-slate-400 hover:bg-[#280c1d] hover:text-white transition-colors cursor-pointer"
+                        className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
                       >
                         <RotateCw className="w-4 h-4" />
                       </button>
@@ -666,7 +666,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                         type="button"
                         onClick={() => setZoomLevel(prev => Math.min(prev + 0.25, 2.5))}
                         title="Aumentar Zoom"
-                        className="p-1.5 rounded-lg text-slate-400 hover:bg-[#280c1d] hover:text-white transition-colors cursor-pointer"
+                        className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
                       >
                         <ZoomIn className="w-4 h-4" />
                       </button>
@@ -674,7 +674,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                         type="button"
                         onClick={() => setZoomLevel(prev => Math.max(prev - 0.25, 0.75))}
                         title="Diminuir Zoom"
-                        className="p-1.5 rounded-lg text-slate-400 hover:bg-[#280c1d] hover:text-white transition-colors cursor-pointer"
+                        className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
                       >
                         <ZoomOut className="w-4 h-4" />
                       </button>
@@ -683,7 +683,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                         onClick={() => setHighContrast(!highContrast)}
                         title="Alto Contraste para documentos claros/apagados"
                         className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                          highContrast ? 'bg-amber-950/60 text-amber-400 border border-amber-600 font-bold' : 'text-slate-400 hover:bg-[#280c1d] hover:text-white'
+                          highContrast ? 'bg-amber-950/60 text-amber-400 border border-amber-600 font-bold' : 'text-slate-400 hover:bg-slate-800 hover:text-white'
                         }`}
                       >
                         <Sliders className="w-4 h-4" />
@@ -700,10 +700,10 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                   </div>
 
                   {/* Image/PDF Container with Zoom & Pan */}
-                  <div className="relative w-full h-[280px] sm:h-[460px] bg-[#14080e] rounded-xl overflow-auto border border-[#381123] flex items-center justify-center p-2">
+                  <div className="relative w-full h-[280px] sm:h-[460px] bg-slate-950 rounded-xl overflow-auto border border-slate-800 flex items-center justify-center p-2">
                     {isProcessing && (
-                      <div className="absolute inset-0 bg-[#14080e]/80 backdrop-blur-xs z-10 flex flex-col items-center justify-center text-white p-4">
-                        <RefreshCw className="w-8 h-8 animate-spin text-[#f4728f] mb-3" />
+                      <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-xs z-10 flex flex-col items-center justify-center text-white p-4">
+                        <RefreshCw className="w-8 h-8 animate-spin text-rose-400 mb-3" />
                         <p className="text-sm font-semibold">Analisando nota fiscal com OCR e IA...</p>
                         <p className="text-xs text-slate-400 mt-1">Extraindo CNPJ, Razão Social, Data e Itens</p>
                       </div>
@@ -723,10 +723,10 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                   </div>
 
                   {/* Confidence & Quality Metrics */}
-                  <div className="bg-[#180812] rounded-xl p-3 border border-[#381123] text-xs space-y-2">
+                  <div className="bg-slate-900 rounded-xl p-3 border border-slate-800 text-xs space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-slate-300 flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-[#f4728f]" />
+                        <Sparkles className="w-3.5 h-3.5 text-rose-400" />
                         Nível de Confiança da Leitura:
                       </span>
                       <span
@@ -753,7 +753,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setMobileReviewTab('dados')}
-                      className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#821a36] to-[#a32247] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-[#821a36]/30"
+                      className="w-full py-2.5 rounded-xl bg-gradient-to-r from-rose-700 to-rose-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-rose-600/20"
                     >
                       <span>Avançar para Revisão dos Dados</span>
                       <Check className="w-4 h-4" />
@@ -763,11 +763,11 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
 
                 {/* RIGHT COLUMN: Extracted Data Review & Edit Form */}
                 <div
-                  className={`lg:col-span-7 bg-[#200a16] rounded-2xl border border-[#381123] p-4 sm:p-5 shadow-xs space-y-4 ${
+                  className={`lg:col-span-7 bg-slate-900 rounded-2xl border border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 ${
                     mobileReviewTab === 'documento' ? 'hidden lg:block' : 'block'
                   }`}
                 >
-                  <div className="flex items-center justify-between pb-3 border-b border-[#381123]">
+                  <div className="flex items-center justify-between pb-3 border-b border-slate-800">
                     <div>
                       <h3 className="text-sm sm:text-base font-bold text-white">
                         Revisão dos Dados Extraídos da Nota Fiscal
@@ -816,11 +816,11 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                       <select
                         value={rdvId}
                         onChange={e => setRdvId(e.target.value)}
-                        className="w-full text-sm px-3 py-2.5 rounded-xl border border-[#381123] focus:outline-none focus:ring-2 focus:ring-[#a32247] bg-[#280c1d] text-slate-100"
+                        className="w-full text-sm px-3 py-2.5 rounded-xl border border-slate-800 focus:outline-none focus:ring-2 focus:ring-[#a32247] bg-slate-800 text-slate-100"
                       >
-                        <option value="" className="bg-[#200a16] text-slate-200">Despesa Avulsa (Sem RDV vinculado)</option>
+                        <option value="" className="bg-slate-900 text-slate-200">Despesa Avulsa (Sem RDV vinculado)</option>
                         {availableRdvs.map(r => (
-                          <option key={r.id} value={r.id} className="bg-[#200a16] text-slate-200">
+                          <option key={r.id} value={r.id} className="bg-slate-900 text-slate-200">
                             {r.code} — {r.title} ({r.destination})
                           </option>
                         ))}
@@ -848,7 +848,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                             value={establishment}
                             onChange={e => setEstablishment(e.target.value)}
                             placeholder="Ex: Restaurante Fogo & Brasa Ltda"
-                            className="w-full text-sm pl-9 pr-3 py-2.5 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
+                            className="w-full text-sm pl-9 pr-3 py-2.5 rounded-xl border border-slate-800 bg-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
                           />
                         </div>
                       </div>
@@ -859,7 +859,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                             CNPJ / Identificador Fiscal (Tax ID, VAT, CIF)
                           </label>
                           {taxId || cnpj ? (
-                            <span className="text-[10px] text-[#f4728f] font-medium">Identificado</span>
+                            <span className="text-[10px] text-rose-400 font-medium">Identificado</span>
                           ) : (
                             <span className="text-[10px] text-slate-500">Opcional</span>
                           )}
@@ -872,7 +872,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                             setCnpj(e.target.value);
                           }}
                           placeholder="CNPJ, CPF, EIN ou Tax ID"
-                          className="w-full text-sm px-3 py-2.5 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247] font-mono"
+                          className="w-full text-sm px-3 py-2.5 rounded-xl border border-slate-800 bg-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247] font-mono"
                         />
                       </div>
                     </div>
@@ -886,13 +886,13 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                         <select
                           value={currency}
                           onChange={e => setCurrency(e.target.value)}
-                          className="w-full text-sm px-3 py-2.5 rounded-xl border border-[#381123] focus:outline-none focus:ring-2 focus:ring-[#a32247] bg-[#280c1d] text-slate-100 font-bold"
+                          className="w-full text-sm px-3 py-2.5 rounded-xl border border-slate-800 focus:outline-none focus:ring-2 focus:ring-[#a32247] bg-slate-800 text-slate-100 font-bold"
                         >
-                          <option value="BRL" className="bg-[#200a16] text-slate-200">BRL (R$)</option>
-                          <option value="USD" className="bg-[#200a16] text-slate-200">USD (US$)</option>
-                          <option value="EUR" className="bg-[#200a16] text-slate-200">EUR (€)</option>
-                          <option value="GBP" className="bg-[#200a16] text-slate-200">GBP (£)</option>
-                          <option value="JPY" className="bg-[#200a16] text-slate-200">JPY (¥)</option>
+                          <option value="BRL" className="bg-slate-900 text-slate-200">BRL (R$)</option>
+                          <option value="USD" className="bg-slate-900 text-slate-200">USD (US$)</option>
+                          <option value="EUR" className="bg-slate-900 text-slate-200">EUR (€)</option>
+                          <option value="GBP" className="bg-slate-900 text-slate-200">GBP (£)</option>
+                          <option value="JPY" className="bg-slate-900 text-slate-200">JPY (¥)</option>
                         </select>
                       </div>
 
@@ -917,7 +917,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                             value={totalAmount}
                             onChange={e => setTotalAmount(e.target.value)}
                             placeholder="0,00"
-                            className="w-full text-sm font-bold pl-11 pr-3 py-2.5 rounded-xl border border-[#381123] bg-[#280c1d] focus:outline-none focus:ring-2 focus:ring-[#a32247] text-[#f4728f]"
+                            className="w-full text-sm font-bold pl-11 pr-3 py-2.5 rounded-xl border border-slate-800 bg-slate-800 focus:outline-none focus:ring-2 focus:ring-[#a32247] text-rose-400"
                           />
                         </div>
                       </div>
@@ -929,15 +929,15 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                         <select
                           value={category}
                           onChange={e => setCategory(e.target.value as ExpenseCategory)}
-                          className="w-full text-sm px-3 py-2.5 rounded-xl border border-[#381123] focus:outline-none focus:ring-2 focus:ring-[#a32247] bg-[#280c1d] text-slate-100"
+                          className="w-full text-sm px-3 py-2.5 rounded-xl border border-slate-800 focus:outline-none focus:ring-2 focus:ring-[#a32247] bg-slate-800 text-slate-100"
                         >
-                          <option value="Alimentação" className="bg-[#200a16] text-slate-200">Alimentação</option>
-                          <option value="Hospedagem" className="bg-[#200a16] text-slate-200">Hospedagem</option>
-                          <option value="Transporte" className="bg-[#200a16] text-slate-200">Transporte / Táxi / Uber</option>
-                          <option value="Combustível" className="bg-[#200a16] text-slate-200">Combustível</option>
-                          <option value="Pedágio" className="bg-[#200a16] text-slate-200">Pedágio</option>
-                          <option value="Estacionamento" className="bg-[#200a16] text-slate-200">Estacionamento</option>
-                          <option value="Outros" className="bg-[#200a16] text-slate-200">Outros</option>
+                          <option value="Alimentação" className="bg-slate-900 text-slate-200">Alimentação</option>
+                          <option value="Hospedagem" className="bg-slate-900 text-slate-200">Hospedagem</option>
+                          <option value="Transporte" className="bg-slate-900 text-slate-200">Transporte / Táxi / Uber</option>
+                          <option value="Combustível" className="bg-slate-900 text-slate-200">Combustível</option>
+                          <option value="Pedágio" className="bg-slate-900 text-slate-200">Pedágio</option>
+                          <option value="Estacionamento" className="bg-slate-900 text-slate-200">Estacionamento</option>
+                          <option value="Outros" className="bg-slate-900 text-slate-200">Outros</option>
                         </select>
                       </div>
 
@@ -952,7 +952,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                             required
                             value={date}
                             onChange={e => setDate(e.target.value)}
-                            className="w-full text-sm pl-9 pr-3 py-2.5 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
+                            className="w-full text-sm pl-9 pr-3 py-2.5 rounded-xl border border-slate-800 bg-slate-800 text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
                           />
                         </div>
                       </div>
@@ -967,14 +967,14 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                         <select
                           value={paymentMethod}
                           onChange={e => setPaymentMethod(e.target.value as PaymentMethod)}
-                          className="w-full text-sm px-3 py-2.5 rounded-xl border border-[#381123] focus:outline-none focus:ring-2 focus:ring-[#a32247] bg-[#280c1d] text-slate-100"
+                          className="w-full text-sm px-3 py-2.5 rounded-xl border border-slate-800 focus:outline-none focus:ring-2 focus:ring-[#a32247] bg-slate-800 text-slate-100"
                         >
-                          <option value="Cartão Pessoal" className="bg-[#200a16] text-slate-200">Cartão Pessoal (Reembolsável)</option>
-                          <option value="Cartão Corporativo" className="bg-[#200a16] text-slate-200">Cartão Corporativo da Empresa</option>
-                          <option value="PIX" className="bg-[#200a16] text-slate-200">PIX</option>
-                          <option value="Dinheiro" className="bg-[#200a16] text-slate-200">Dinheiro em Espécie</option>
-                          <option value="Faturado pela Empresa" className="bg-[#200a16] text-slate-200">Faturado Direto</option>
-                          <option value="Outro" className="bg-[#200a16] text-slate-200">Outro</option>
+                          <option value="Cartão Pessoal" className="bg-slate-900 text-slate-200">Cartão Pessoal (Reembolsável)</option>
+                          <option value="Cartão Corporativo" className="bg-slate-900 text-slate-200">Cartão Corporativo da Empresa</option>
+                          <option value="PIX" className="bg-slate-900 text-slate-200">PIX</option>
+                          <option value="Dinheiro" className="bg-slate-900 text-slate-200">Dinheiro em Espécie</option>
+                          <option value="Faturado pela Empresa" className="bg-slate-900 text-slate-200">Faturado Direto</option>
+                          <option value="Outro" className="bg-slate-900 text-slate-200">Outro</option>
                         </select>
                       </div>
 
@@ -987,7 +987,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                           value={receiptNumber}
                           onChange={e => setReceiptNumber(e.target.value)}
                           placeholder="Ex: 0048291"
-                          className="w-full text-sm px-3 py-2.5 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247] font-mono"
+                          className="w-full text-sm px-3 py-2.5 rounded-xl border border-slate-800 bg-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247] font-mono"
                         />
                       </div>
 
@@ -995,13 +995,13 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                         <label className="block text-xs font-semibold text-slate-300 mb-1">
                           Tipo de Documento
                         </label>
-                        <div className="flex items-center h-10 px-3 bg-[#280c1d] border border-[#381123] rounded-xl">
+                        <div className="flex items-center h-10 px-3 bg-slate-800 border border-slate-800 rounded-xl">
                           <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-200">
                             <input
                               type="checkbox"
                               checked={isFiscalDocument}
                               onChange={e => setIsFiscalDocument(e.target.checked)}
-                              className="rounded text-[#a32247] focus:ring-[#a32247] bg-[#180812] border-[#381123] w-4 h-4"
+                              className="rounded text-[#a32247] focus:ring-[#a32247] bg-slate-900 border-slate-800 w-4 h-4"
                             />
                             Nota Fiscal Oficial (NFC-e / NF-e)
                           </label>
@@ -1020,7 +1020,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                           value={fiscalKey}
                           onChange={e => setFiscalKey(e.target.value)}
                           placeholder="3126 1000 0000 0000 0000 0000 0000 0000 0000 0000 0000"
-                          className="w-full text-xs font-mono px-3 py-2 rounded-xl border border-[#381123] bg-[#280c1d] focus:outline-none focus:ring-2 focus:ring-[#a32247] tracking-wider text-slate-200"
+                          className="w-full text-xs font-mono px-3 py-2 rounded-xl border border-slate-800 bg-slate-800 focus:outline-none focus:ring-2 focus:ring-[#a32247] tracking-wider text-slate-200"
                         />
                       </div>
                     )}
@@ -1034,7 +1034,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                         <button
                           type="button"
                           onClick={handleAddItem}
-                          className="text-xs font-semibold text-[#f4728f] hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                          className="text-xs font-semibold text-rose-400 hover:text-white inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" /> Adicionar Item
                         </button>
@@ -1044,21 +1044,21 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                         {items.map((it, idx) => (
                           <div
                             key={it.id || idx}
-                            className="flex items-center gap-2 p-2 rounded-lg bg-[#180812] border border-[#381123] text-xs"
+                            className="flex items-center gap-2 p-2 rounded-lg bg-slate-900 border border-slate-800 text-xs"
                           >
                             <input
                               type="text"
                               value={it.description}
                               onChange={e => handleUpdateItem(idx, 'description', e.target.value)}
                               placeholder="Descrição do item"
-                              className="flex-1 px-2 py-1 bg-[#280c1d] rounded border border-[#381123] text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                              className="flex-1 px-2 py-1 bg-slate-800 rounded border border-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none"
                             />
                             <input
                               type="number"
                               min="1"
                               value={it.quantity}
                               onChange={e => handleUpdateItem(idx, 'quantity', parseFloat(e.target.value) || 1)}
-                              className="w-14 px-2 py-1 bg-[#280c1d] rounded border border-[#381123] text-slate-100 text-center focus:outline-none"
+                              className="w-14 px-2 py-1 bg-slate-800 rounded border border-slate-800 text-slate-100 text-center focus:outline-none"
                               placeholder="Qtd"
                             />
                             <div className="relative w-24">
@@ -1068,11 +1068,11 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                                 step="0.01"
                                 value={it.unitPrice}
                                 onChange={e => handleUpdateItem(idx, 'unitPrice', parseFloat(e.target.value) || 0)}
-                                className="w-full pl-6 pr-2 py-1 bg-[#280c1d] rounded border border-[#381123] text-slate-100 text-right focus:outline-none"
+                                className="w-full pl-6 pr-2 py-1 bg-slate-800 rounded border border-slate-800 text-slate-100 text-right focus:outline-none"
                                 placeholder="Valor"
                               />
                             </div>
-                            <span className="w-20 font-bold text-[#f4728f] text-right">
+                            <span className="w-20 font-bold text-rose-400 text-right">
                               R$ {(it.totalPrice || 0).toFixed(2)}
                             </span>
                             <button
@@ -1097,16 +1097,16 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                         value={notes}
                         onChange={e => setNotes(e.target.value)}
                         placeholder="Ex: Almoço executivo durante reunião técnica de projeto."
-                        className="w-full text-xs px-3 py-2 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
+                        className="w-full text-xs px-3 py-2 rounded-xl border border-slate-800 bg-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
                       />
                     </div>
 
                     {/* Form Actions */}
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-3 border-t border-[#381123]">
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-3 border-t border-slate-800">
                       <button
                         type="button"
                         onClick={resetForm}
-                        className="px-4 py-2.5 text-xs font-semibold text-slate-300 hover:bg-[#280c1d] rounded-xl transition-colors cursor-pointer text-center"
+                        className="px-4 py-2.5 text-xs font-semibold text-slate-300 hover:bg-slate-800 rounded-xl transition-colors cursor-pointer text-center"
                       >
                         Escanear Outro Comprovante
                       </button>
@@ -1114,21 +1114,21 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                         <button
                           type="button"
                           onClick={onClose}
-                          className="flex-1 sm:flex-none px-4 py-2.5 text-xs font-semibold text-slate-300 bg-[#280c1d] hover:bg-[#341026] border border-[#381123] rounded-xl transition-colors cursor-pointer"
+                          className="flex-1 sm:flex-none px-4 py-2.5 text-xs font-semibold text-slate-300 bg-slate-800 hover:bg-[#341026] border border-slate-800 rounded-xl transition-colors cursor-pointer"
                         >
                           Cancelar
                         </button>
                         <button
                           type="button"
                           onClick={() => handleSaveExpense(false)}
-                          className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#a32247] bg-[#2d0e20] hover:bg-[#3d132c] text-[#fca5a5] text-xs font-bold transition-all cursor-pointer shadow-sm"
+                          className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-rose-500/30 bg-[#2d0e20] hover:bg-[#3d132c] text-rose-300 text-xs font-bold transition-all cursor-pointer shadow-sm"
                         >
                           <Sparkles className="w-3.5 h-3.5" />
                           Salvar e Escanear Próxima
                         </button>
                         <button
                           type="submit"
-                          className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#821a36] to-[#a32247] hover:from-[#961e3f] hover:to-[#ba2752] text-white text-xs font-bold shadow-md shadow-[#821a36]/30 transition-all cursor-pointer"
+                          className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-rose-700 to-rose-600 hover:from-[#961e3f] hover:to-[#ba2752] text-white text-xs font-bold shadow-md shadow-rose-600/20 transition-all cursor-pointer"
                         >
                           <Check className="w-4 h-4" />
                           Confirmar e Concluir

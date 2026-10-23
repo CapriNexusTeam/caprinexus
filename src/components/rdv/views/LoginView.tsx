@@ -154,15 +154,15 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
   };
 
   return (
-    <div className="min-h-screen bg-[#14080e] flex flex-col justify-center items-center p-4 sm:p-6 text-slate-100 relative overflow-hidden">
+    <div className="min-h-screen bg-slate-950 flex flex-col justify-center items-center p-4 sm:p-6 text-slate-100 relative overflow-hidden">
       {/* Background Ambient Glows */}
-      <div className="absolute top-1/4 -left-32 w-96 h-96 bg-[#821a36]/20 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-1/4 -left-32 w-96 h-96 bg-rose-600/20 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-1/4 -right-32 w-96 h-96 bg-[#a32247]/15 rounded-full blur-3xl pointer-events-none" />
 
       <div className="w-full max-w-md relative z-10 space-y-5">
         {/* Brand Header */}
         <div className="text-center space-y-2">
-          <div className="inline-flex items-center justify-center p-2 rounded-2xl bg-[#200a16] border border-[#381123] shadow-lg mb-1 overflow-hidden">
+          <div className="inline-flex items-center justify-center p-2 rounded-2xl bg-slate-900 border border-slate-800 shadow-lg mb-1 overflow-hidden">
             <img
               src="/assets/caprigo_logo.jpg"
               alt="CapriGo"
@@ -180,7 +180,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
         </div>
 
         {/* Tab Switcher: Login vs Cadastro */}
-        <div className="flex items-center p-1 bg-[#1a0914] rounded-2xl border border-[#381123] text-xs font-bold">
+        <div className="flex items-center p-1 bg-[#1a0914] rounded-2xl border border-slate-800 text-xs font-bold">
           <button
             type="button"
             onClick={() => {
@@ -188,7 +188,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
               setErrorMessage(null);
             }}
             className={`flex-1 py-2.5 rounded-xl transition-all cursor-pointer ${
-              authMode === 'login' ? 'bg-[#821a36] text-white shadow-md' : 'text-slate-400 hover:text-white'
+              authMode === 'login' ? 'bg-rose-600/20 text-white shadow-md' : 'text-slate-400 hover:text-white'
             }`}
           >
             Entrar na Conta
@@ -200,7 +200,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
               setErrorMessage(null);
             }}
             className={`flex-1 py-2.5 rounded-xl transition-all cursor-pointer ${
-              authMode === 'register' ? 'bg-[#821a36] text-white shadow-md' : 'text-slate-400 hover:text-white'
+              authMode === 'register' ? 'bg-rose-600/20 text-white shadow-md' : 'text-slate-400 hover:text-white'
             }`}
           >
             Novo Cadastro
@@ -208,7 +208,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
         </div>
 
         {/* Card Principal */}
-        <div className="bg-[#1c0914] rounded-2xl border border-[#381123] p-6 sm:p-7 shadow-xl space-y-4">
+        <div className="bg-[#1c0914] rounded-2xl border border-slate-800 p-6 sm:p-7 shadow-xl space-y-4">
           {errorMessage && (
             <div className="p-3.5 rounded-xl bg-rose-950/80 border border-rose-800 text-rose-200 text-xs flex items-center gap-2 animate-in fade-in">
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
@@ -238,7 +238,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                     value={email}
                     onChange={e => setEmail(e.target.value)}
                     placeholder="seu.nome@empresa.com.br"
-                    className="w-full text-xs sm:text-sm pl-10 pr-3 py-2.5 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#f4728f] transition-all"
+                    className="w-full text-xs sm:text-sm pl-10 pr-3 py-2.5 rounded-xl border border-slate-800 bg-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#f4728f] transition-all"
                   />
                 </div>
               </div>
@@ -257,7 +257,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                     value={password}
                     onChange={e => setPassword(e.target.value)}
                     placeholder="Digite sua senha"
-                    className="w-full text-xs sm:text-sm pl-10 pr-10 py-2.5 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#f4728f] transition-all"
+                    className="w-full text-xs sm:text-sm pl-10 pr-10 py-2.5 rounded-xl border border-slate-800 bg-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#f4728f] transition-all"
                   />
                   <button
                     type="button"
@@ -275,7 +275,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                     type="checkbox"
                     checked={rememberMe}
                     onChange={e => setRememberMe(e.target.checked)}
-                    className="w-4 h-4 rounded border-[#381123] bg-[#280c1d] text-[#821a36] cursor-pointer"
+                    className="w-4 h-4 rounded border-slate-800 bg-slate-800 text-[#821a36] cursor-pointer"
                   />
                   <span>Lembrar meu acesso</span>
                 </label>
@@ -284,7 +284,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-3 rounded-xl bg-gradient-to-r from-[#821a36] to-[#a32247] hover:from-[#961e3f] hover:to-[#ba2752] text-white font-bold text-xs sm:text-sm shadow-md shadow-[#821a36]/40 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full py-3 rounded-xl bg-gradient-to-r from-rose-700 to-rose-600 hover:from-[#961e3f] hover:to-[#ba2752] text-white font-bold text-xs sm:text-sm shadow-md shadow-rose-600/20 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {isLoading ? (
                   <span>Autenticando...</span>
@@ -299,8 +299,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
           ) : (
             /* Formulário de Cadastro de Novo Viajante */
             <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
-              <div className="p-2.5 rounded-xl bg-[#280c1d] border border-[#44152e] text-[11px] text-slate-300 flex items-start gap-2">
-                <Shield className="w-4 h-4 text-[#f4728f] shrink-0 mt-0.5" />
+              <div className="p-2.5 rounded-xl bg-slate-800 border border-slate-700 text-[11px] text-slate-300 flex items-start gap-2">
+                <Shield className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
                 <p>
                   Cadastros públicos são criados com perfil de <strong>Viajante</strong> para prestação de contas. Perfis financeiros e administrativos são gerenciados internamente pelo ADM.
                 </p>
@@ -318,7 +318,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                     value={regName}
                     onChange={e => setRegName(e.target.value)}
                     placeholder="Ex: João Silveira"
-                    className="w-full text-xs pl-10 pr-3 py-2.5 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-[#f4728f]"
+                    className="w-full text-xs pl-10 pr-3 py-2.5 rounded-xl border border-slate-800 bg-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-[#f4728f]"
                   />
                 </div>
               </div>
@@ -335,7 +335,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                     value={regEmail}
                     onChange={e => setRegEmail(e.target.value)}
                     placeholder="seu.nome@empresa.com.br"
-                    className="w-full text-xs pl-10 pr-3 py-2.5 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-[#f4728f]"
+                    className="w-full text-xs pl-10 pr-3 py-2.5 rounded-xl border border-slate-800 bg-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-[#f4728f]"
                   />
                 </div>
               </div>
@@ -351,7 +351,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                     value={regDepartment}
                     onChange={e => setRegDepartment(e.target.value)}
                     placeholder="Ex: Comercial, Marketing, Operações..."
-                    className="w-full text-xs pl-10 pr-3 py-2.5 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-[#f4728f]"
+                    className="w-full text-xs pl-10 pr-3 py-2.5 rounded-xl border border-slate-800 bg-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-[#f4728f]"
                   />
                 </div>
               </div>
@@ -367,7 +367,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                     value={regPassword}
                     onChange={e => setRegPassword(e.target.value)}
                     placeholder="Mínimo 6 dígitos"
-                    className="w-full text-xs px-3 py-2.5 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-[#f4728f]"
+                    className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-800 bg-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-[#f4728f]"
                   />
                 </div>
                 <div>
@@ -380,7 +380,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                     value={regConfirmPassword}
                     onChange={e => setRegConfirmPassword(e.target.value)}
                     placeholder="Repita a senha"
-                    className="w-full text-xs px-3 py-2.5 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-[#f4728f]"
+                    className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-800 bg-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-[#f4728f]"
                   />
                 </div>
               </div>
@@ -388,7 +388,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full mt-2 py-3 rounded-xl bg-gradient-to-r from-[#821a36] to-[#a32247] hover:from-[#961e3f] text-white font-bold text-xs sm:text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full mt-2 py-3 rounded-xl bg-gradient-to-r from-rose-700 to-rose-600 hover:from-[#961e3f] text-white font-bold text-xs sm:text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {isLoading ? (
                   <span>Criando conta...</span>
@@ -403,7 +403,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
           )}
 
           {/* Quick Demo Access Switcher */}
-          <div className="pt-4 border-t border-[#381123] space-y-2">
+          <div className="pt-4 border-t border-slate-800 space-y-2">
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block text-center">
               Acesso Rápido para Demonstração dos 3 Perfis
             </span>
@@ -414,7 +414,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                   key={p.email}
                   type="button"
                   onClick={() => handleQuickLogin(p)}
-                  className="w-full p-2.5 rounded-xl border border-[#381123] bg-[#240d1c] hover:bg-[#2e1024] hover:border-[#a32247] transition-all text-left flex items-center justify-between cursor-pointer group"
+                  className="w-full p-2.5 rounded-xl border border-slate-800 bg-[#240d1c] hover:bg-[#2e1024] hover:border-rose-500/30 transition-all text-left flex items-center justify-between cursor-pointer group"
                 >
                   <div className="flex items-center gap-2.5">
                     <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 ${
@@ -422,7 +422,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                         ? 'bg-purple-950 border border-purple-800 text-purple-300'
                         : p.role === 'Auditor Financeiro' || p.role === 'Gestor Aprovador'
                         ? 'bg-blue-950 border border-blue-800 text-blue-300'
-                        : 'bg-[#3d1222] border border-[#631c38] text-[#f4728f]'
+                        : 'bg-[#3d1222] border border-rose-500/40 text-rose-400'
                     }`}>
                       {p.role === 'Administrador' ? (
                         <Shield className="w-3.5 h-3.5" />
@@ -433,7 +433,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                       )}
                     </div>
                     <div>
-                      <p className="text-xs font-semibold text-white group-hover:text-[#f4728f] transition-colors">
+                      <p className="text-xs font-semibold text-white group-hover:text-rose-400 transition-colors">
                         {p.name}
                       </p>
                       <p className="text-[10px] text-slate-400">
@@ -441,7 +441,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                       </p>
                     </div>
                   </div>
-                  <span className="text-[10px] text-[#f4728f] font-bold opacity-0 group-hover:opacity-100 transition-opacity">
+                  <span className="text-[10px] text-rose-400 font-bold opacity-0 group-hover:opacity-100 transition-opacity">
                     Entrar &rarr;
                   </span>
                 </button>

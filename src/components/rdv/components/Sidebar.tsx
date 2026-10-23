@@ -130,12 +130,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-40 w-64 bg-[#160811] text-slate-300 flex flex-col border-r border-[#361023] transition-transform duration-300 ease-in-out lg:translate-x-0 ${
+        className={`fixed top-0 bottom-0 left-0 z-40 w-64 bg-[#160811] text-slate-300 flex flex-col border-r border-slate-800 transition-transform duration-300 ease-in-out lg:translate-x-0 ${
           isOpenMobile ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         {/* Brand / Logo */}
-        <div className="p-4 flex items-center justify-between border-b border-[#361023]">
+        <div className="p-4 flex items-center justify-between border-b border-slate-800">
           <div className="flex items-center gap-3">
             <img
               src="/assets/caprigo_logo.jpg"
@@ -143,7 +143,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className="h-10 w-auto object-contain rounded-lg"
             />
             <div className="min-w-0">
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#3d1222] text-[#f4728f] border border-[#631c38] block tracking-wide w-fit">
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#3d1222] text-rose-400 border border-rose-500/40 block tracking-wide w-fit">
                 RDV Corporativo
               </span>
             </div>
@@ -158,7 +158,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Navigation Items */}
         <nav className="flex-1 p-4 space-y-1.5 overflow-y-auto">
-          <div className="text-[10px] font-bold text-[#f4728f]/80 uppercase tracking-wider px-3 mb-2">
+          <div className="text-[10px] font-bold text-rose-400/80 uppercase tracking-wider px-3 mb-2">
             Módulos Principais
           </div>
           {navItems.map(item => {
@@ -172,7 +172,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 }}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                   active
-                    ? 'bg-gradient-to-r from-[#821a36] to-[#9b1f41] text-white shadow-md shadow-[#821a36]/40'
+                    ? 'bg-gradient-to-r from-rose-600 to-rose-500 text-white shadow-md shadow-rose-600/20'
                     : 'text-slate-400 hover:text-slate-100 hover:bg-[#250d1b]'
                 }`}
               >
@@ -195,15 +195,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </nav>
 
         {/* User Card at Bottom */}
-        <div className="p-4 border-t border-[#361023] bg-[#1a0a14]">
-          <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[#230c19] border border-[#3d1428]">
+        <div className="p-4 border-t border-slate-800 bg-[#1a0a14]">
+          <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-800/80 border border-[#3d1428]">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#821a36] to-[#f4728f] flex items-center justify-center text-white font-extrabold text-xs shadow-xs shrink-0">
                 {activeUser.name.slice(0, 2).toUpperCase()}
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-semibold text-white truncate">{activeUser.name}</p>
-                <p className="text-[10px] text-[#f4728f]/80 truncate">{activeUser.role}</p>
+                <p className="text-[10px] text-rose-400/80 truncate">{activeUser.role}</p>
               </div>
             </div>
             {onLogout && (

@@ -22,6 +22,8 @@ import {
   Eye,
   Layers,
   ArrowRight,
+  ArrowUp,
+  ArrowDown,
   Mail,
   Download,
   Copy,
@@ -850,6 +852,109 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
     } finally {
       setProcessandoFotos(false);
       e.target.value = '';
+    }
+  };
+
+  // Estados para reordenação, exclusão segura e ampliação de fotos
+  const [fotoParaExcluir, setFotoParaExcluir] = useState<{ index: number; foto: FotoEvidencia } | null>(null);
+  const [fotoAmpliadaModal, setFotoAmpliadaModal] = useState<{ foto: FotoEvidencia; index: number } | null>(null);
+
+  // Mover foto para cima na lista e sincronizar ordem
+  const handleMoverFotoCima = (index: number) => {
+    if (index <= 0) return;
+    setFotos(prev => {
+      const novaLista = [...prev];
+      const item = novaLista[index];
+      novaLista[index] = novaLista[index - 1];
+      novaLista[index - 1] = item;
+
+      if (docEmEdicaoId) {
+        const docAtual = getDocumentoAtualForm();
+        onSalvarDocumento({ ...docAtual, photos: novaLista });
+      }
+      return novaLista;
+    });
+    mostrarToast(`Foto movida para cima (posição ${index} de ${fotos.length})`);
+  };
+
+  // Mover foto para baixo na lista e sincronizar ordem
+  const handleMoverFotoBaixo = (index: number) => {
+    if (index >= fotos.length - 1) return;
+    setFotos(prev => {
+      const novaLista = [...prev];
+      const item = novaLista[index];
+      novaLista[index] = novaLista[index + 1];
+      novaLista[index + 1] = item;
+
+      if (docEmEdicaoId) {
+        const docAtual = getDocumentoAtualForm();
+        onSalvarDocumento({ ...docAtual, photos: novaLista });
+      }
+      return novaLista;
+    });
+    mostrarToast(`Foto movida para baixo (posição ${index + 2} de ${fotos.length})`);
+  };
+
+  // Confirmar exclusão individual da fotografia
+  const handleConfirmarExclusaoFoto = () => {
+    if (!fotoParaExcluir) return;
+    const { index } = fotoParaExcluir;
+    setFotos(prev => {
+      const novaLista = prev.filter((_, i) => i !== index);
+      if (docEmEdicaoId) {
+        const docAtual = getDocumentoAtualForm();
+        onSalvarDocumento({ ...docAtual, photos: novaLista });
+      }
+      return novaLista;
+    });
+    setFotoParaExcluir(null);
+    mostrarToast('Fotografia excluída com sucesso.');
+  };
+
+  // Salvar ou baixar fotografia individualmente no dispositivo com nome limpo
+  const handleSalvarFotoNoDispositivo = async (foto: FotoEvidencia, index: number) => {
+    try {
+      const sufixo = reference || container || contract || 'Embarque';
+      const nomeBase = sanitizeFileName(sufixo);
+      const nomeArquivo = `Foto_${String(index + 1).padStart(2, '0')}_${nomeBase}.jpg`;
+
+      // Converte DataURL ou URL remota para Blob
+      const res = await fetch(foto.url);
+      const blob = await res.blob();
+
+      // Suporte à Web Share API no celular (se suportar envio de arquivos)
+      if (
+        typeof navigator !== 'undefined' &&
+        navigator.share &&
+        navigator.canShare &&
+        navigator.canShare({ files: [new File([blob], nomeArquivo, { type: 'image/jpeg' })] })
+      ) {
+        try {
+          await navigator.share({
+            files: [new File([blob], nomeArquivo, { type: 'image/jpeg' })],
+            title: `Foto ${index + 1} - ${nomeBase}`,
+            text: `Registro fotográfico de embarque: ${nomeBase}`
+          });
+          mostrarToast('Fotografia compartilhada / salva no dispositivo!');
+          return;
+        } catch (shareErr: any) {
+          if (shareErr.name === 'AbortError') return;
+        }
+      }
+
+      // Download direto no dispositivo
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = nomeArquivo;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+      mostrarToast(`✓ Foto ${index + 1} baixada no dispositivo: ${nomeArquivo}`);
+    } catch (err) {
+      console.error('Erro ao baixar foto:', err);
+      mostrarToast('Não foi possível salvar a imagem. Tente novamente.');
     }
   };
 
@@ -1943,39 +2048,109 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
             </div>
           </div>
 
-          {/* Miniaturas de fotos anexadas */}
+          {/* Fotografias Anexadas: Exibição Vertical em Coluna Única */}
           {fotos.length > 0 && (
-            <div className="space-y-3 pt-2">
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+            <div className="space-y-4 pt-2">
+              <div className="flex flex-col space-y-4 w-full">
                 {fotos.map((f, i) => (
                   <div
                     key={f.id}
-                    className="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 aspect-video bg-slate-950 flex flex-col justify-end"
+                    className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 transition-all"
                   >
-                    <img src={f.url} alt={f.descricao} className="w-full h-full object-cover" />
-                    <button
-                      type="button"
-                      onClick={() => setFotos(prev => prev.filter((_, idx) => idx !== i))}
-                      className="absolute top-1 right-1 p-1 rounded-full bg-rose-600 text-white opacity-0 group-hover:opacity-100 transition shadow-sm"
-                      title="Remover foto"
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                    <div className="p-1 bg-black/70 text-[10px] text-slate-200 truncate">
-                      {f.descricao}
+                    {/* Topo do Card da Foto com Identificador e Reordenação */}
+                    <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100 dark:border-slate-800">
+                      <div className="flex items-center gap-2.5">
+                        <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-pink-100 text-pink-800 dark:bg-pink-950/80 dark:text-pink-300 text-xs font-black tracking-wide border border-pink-200 dark:border-pink-900/60">
+                          Foto {String(i + 1).padStart(2, '0')} de {String(fotos.length).padStart(2, '0')}
+                        </span>
+                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate max-w-[200px] sm:max-w-xs">
+                          {f.descricao || `Evidência Fotográfica ${i + 1}`}
+                        </span>
+                      </div>
+
+                      {/* Controles para Mover: Subir e Descer */}
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={i === 0}
+                          onClick={() => handleMoverFotoCima(i)}
+                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-2xs transition active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                          title={i === 0 ? 'Já é a primeira foto' : 'Mover uma posição para cima'}
+                          aria-label="Mover foto para cima"
+                        >
+                          <ArrowUp size={15} />
+                          <span className="hidden sm:inline">Subir</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={i === fotos.length - 1}
+                          onClick={() => handleMoverFotoBaixo(i)}
+                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-2xs transition active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                          title={i === fotos.length - 1 ? 'Já é a última foto' : 'Mover uma posição para baixo'}
+                          aria-label="Mover foto para baixo"
+                        >
+                          <ArrowDown size={15} />
+                          <span className="hidden sm:inline">Descer</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Área da Imagem com Dimensões Reservadas para Estabilidade Total no Celular */}
+                    <div className="relative w-full rounded-xl bg-slate-950 overflow-hidden min-h-[220px] max-h-[480px] flex items-center justify-center border border-slate-200 dark:border-slate-800">
+                      <img
+                        src={f.url}
+                        alt={f.descricao || `Foto ${i + 1}`}
+                        className="w-full h-auto max-h-[480px] object-contain rounded-xl select-none"
+                        loading="lazy"
+                      />
+
+                      {/* Botão de Ampliar Foto no Canto Inferior */}
+                      <button
+                        type="button"
+                        onClick={() => setFotoAmpliadaModal({ foto: f, index: i })}
+                        className="absolute bottom-2.5 right-2.5 p-2 rounded-xl bg-slate-900/80 hover:bg-slate-900 text-white backdrop-blur-xs border border-white/20 shadow-md transition active:scale-95 cursor-pointer flex items-center gap-1.5 text-xs font-bold"
+                        title="Ampliar fotografia em tela cheia"
+                      >
+                        <Eye size={15} />
+                        <span className="hidden sm:inline">Ampliar</span>
+                      </button>
+                    </div>
+
+                    {/* Barra de Ações: Salvar/Baixar no Celular e Apagar Foto */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => handleSalvarFotoNoDispositivo(f, i)}
+                        className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-750 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold shadow-2xs transition active:scale-95 cursor-pointer"
+                        title="Salvar ou baixar esta fotografia no celular ou computador"
+                      >
+                        <Download size={15} className="text-pink-600 dark:text-pink-400" />
+                        <span>Salvar no Celular / Baixar</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setFotoParaExcluir({ index: i, foto: f })}
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-bold transition active:scale-95 cursor-pointer"
+                        title="Excluir esta fotografia da documentação"
+                      >
+                        <Trash2 size={15} className="text-rose-600 dark:text-rose-400" />
+                        <span>Apagar Foto</span>
+                      </button>
                     </div>
                   </div>
                 ))}
               </div>
 
-              {/* Botão de Salvar Rápido Abaixo da Galeria */}
-              <div className="flex justify-end pt-1">
+              {/* Botão de Salvar Rápido Abaixo da Lista Vertical */}
+              <div className="flex justify-end pt-2">
                 <button
                   type="button"
                   onClick={() => handleSalvarComStatus('rascunho')}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-black shadow-sm transition active:scale-95 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-black shadow-sm transition active:scale-95 cursor-pointer"
                 >
-                  <Save size={14} />
+                  <Save size={15} />
                   <span>Salvar Fotos no Rascunho</span>
                 </button>
               </div>
@@ -3099,9 +3274,94 @@ export const DocumentacaoEmbarqueTab: React.FC<DocumentacaoEmbarqueTabProps> = (
         </div>
       )}
 
-      {/* TOAST FLUTUANTE DE NOTIFICAÇÃO */}
+      {/* MODAL DE CONFIRMAÇÃO DE EXCLUSÃO DE FOTOGRAFIA */}
+      {fotoParaExcluir && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-in zoom-in-95 space-y-4">
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                <Trash2 size={20} />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  Excluir Fotografia?
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Tem certeza que deseja apagar a <strong>Foto {fotoParaExcluir.index + 1} de {fotos.length}</strong>? Esta ação removerá a imagem da documentação de embarque.
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-2 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setFotoParaExcluir(null)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 border border-slate-200 dark:border-slate-700 shadow-2xs transition cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmarExclusaoFoto}
+                className="px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider text-white bg-rose-600 hover:bg-rose-500 shadow-xs transition active:scale-95 cursor-pointer"
+              >
+                Sim, Apagar Foto
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL VISUALIZADOR AMPLIADO DE FOTO (ZOOM / TELA CHEIA) */}
+      {fotoAmpliadaModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/90 backdrop-blur-md animate-in fade-in">
+          <div className="relative max-w-5xl w-full max-h-[94vh] bg-slate-950 rounded-3xl border border-slate-800 shadow-2xl overflow-hidden flex flex-col">
+            {/* Topo do Visualizador */}
+            <div className="px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between text-white shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="px-2.5 py-0.5 rounded-full bg-pink-500/20 text-pink-300 border border-pink-500/30 text-xs font-bold shrink-0">
+                  Foto {fotoAmpliadaModal.index + 1} de {fotos.length}
+                </span>
+                <span className="text-xs text-slate-300 truncate">
+                  {fotoAmpliadaModal.foto.descricao}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleSalvarFotoNoDispositivo(fotoAmpliadaModal.foto, fotoAmpliadaModal.index)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                  title="Baixar ou salvar foto no dispositivo"
+                >
+                  <Download size={14} />
+                  <span className="hidden sm:inline">Salvar / Baixar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFotoAmpliadaModal(null)}
+                  className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+                  title="Fechar visualizador"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+            </div>
+
+            {/* Imagem Ampliada com Rolagem e Zoom Natural */}
+            <div className="flex-1 overflow-auto p-2 sm:p-4 flex items-center justify-center min-h-[300px] bg-black/60">
+              <img
+                src={fotoAmpliadaModal.foto.url}
+                alt={fotoAmpliadaModal.foto.descricao}
+                className="max-w-full max-h-[82vh] object-contain rounded-2xl select-none"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TOAST FLUTUANTE DE NOTIFICAÇÃO (ESTÁVEL E SUAVE NO CELULAR) */}
       {toastMensagem && (
-        <div className="fixed bottom-6 right-6 z-50 max-w-md p-4 rounded-2xl bg-slate-900 text-white shadow-2xl border border-slate-700 text-xs font-bold flex items-center gap-3 animate-bounce">
+        <div className="fixed bottom-6 right-6 z-50 max-w-md p-4 rounded-2xl bg-slate-900/95 dark:bg-slate-900/95 text-white shadow-2xl border border-slate-700 text-xs font-bold flex items-center gap-3 backdrop-blur-md animate-in fade-in slide-in-from-bottom-2 duration-200">
           <CheckCircle2 size={20} className="text-emerald-400 shrink-0" />
           <span>{toastMensagem}</span>
         </div>
