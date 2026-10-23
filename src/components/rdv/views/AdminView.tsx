@@ -695,7 +695,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   required
                   value={formEmail}
                   onChange={e => setFormEmail(e.target.value)}
-                  placeholder="usuario@empresa.com.br"
+                  placeholder="usuario@caprinexus.com.br"
                   className="w-full text-xs px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
                 />
               </div>

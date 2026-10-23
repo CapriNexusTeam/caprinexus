@@ -134,27 +134,45 @@ const RdvModuleInner: React.FC = () => {
     }
   }, [activeUser.role, activeUser.rdvAccess, currentTab]);
 
+  // Sincroniza dinamicamente o usuário do RDV com as credenciais reais do CapriNexus
+  useEffect(() => {
+    if (!capriUser) return;
+    const isAdmin = capriUser.role === 'admin';
+    const hasRdvAccess = capriUser.rdvAccess;
+    const isFin = hasRdvAccess?.financeiro !== undefined
+      ? Boolean(hasRdvAccess.financeiro)
+      : (isAdmin || capriUser.role === 'control' || capriUser.role === 'qualidade');
+    const isTrav = hasRdvAccess?.viajante !== undefined
+      ? Boolean(hasRdvAccess.viajante)
+      : (isAdmin || (!isFin));
+
+    const initialRole: ActiveUser['role'] = isAdmin
+      ? 'Administrador'
+      : isFin && !isTrav
+      ? 'Financeiro'
+      : 'Viajante';
+
+    const synced: ActiveUser = {
+      id: capriUser.id || 'usr-capri',
+      name: capriUser.username || capriUser.email || 'Colaborador Capri',
+      email: capriUser.email || 'usuario@capricornio.com.br',
+      role: initialRole,
+      department: 'Operações e Logística',
+      status: 'Ativo',
+      rdvAccess: {
+        viajante: isTrav,
+        financeiro: isFin
+      }
+    };
+    setActiveUser(synced);
+    StorageService.saveActiveUser(synced);
+  }, [capriUser]);
+
   const refreshFromStorage = () => {
     setRdvs(StorageService.getRDVs());
     setExpenses(StorageService.getExpenses());
     setMileage(StorageService.getMileage());
     setActiveUser(StorageService.getActiveUser());
-  };
-
-  const handleChangeUserRole = (newRole: ActiveUser['role']) => {
-    if (!StorageService.isAdminUser(activeUser)) return;
-    const updated: ActiveUser = {
-      ...activeUser,
-      role: newRole,
-      name:
-        newRole === 'Gestor Aprovador'
-          ? (activeUser.name.includes('(Gerência)') ? activeUser.name : `${activeUser.name} (Gerência)`)
-          : newRole === 'Auditor Financeiro'
-          ? (activeUser.name.includes('(Controladoria)') ? activeUser.name : `${activeUser.name} (Controladoria)`)
-          : activeUser.name.replace(/\s\((Gerência|Controladoria)\)/, '')
-    };
-    setActiveUser(updated);
-    StorageService.saveActiveUser(updated);
   };
 
   const handleOpenNewRDV = () => {
@@ -325,19 +343,18 @@ const RdvModuleInner: React.FC = () => {
               </button>
             )}
 
-            {/* Seletor de Perfil Ativo para testes e aprovação */}
-            <div className="flex items-center gap-1.5 bg-slate-900/80 border border-slate-700/80 rounded-xl px-2.5 py-1.5 text-xs text-slate-200">
-              <ShieldCheck size={14} className="text-emerald-400 shrink-0" />
-              <select
-                aria-label="Perfil de Acesso no RDV"
-                value={activeUser.role}
-                onChange={e => handleChangeUserRole(e.target.value as ActiveUser['role'])}
-                className="bg-transparent border-none text-slate-200 text-xs font-semibold focus:outline-none cursor-pointer"
-              >
-                <option value="Viajante" className="bg-slate-900 text-slate-100">Viajante</option>
-                <option value="Financeiro" className="bg-slate-900 text-slate-100">Financeiro</option>
-                <option value="Administrador" className="bg-slate-900 text-slate-100">Administrador</option>
-              </select>
+            {/* Badge de Perfil Oficial Autenticado */}
+            <div className="flex items-center gap-1.5 bg-slate-900/80 border border-slate-700/80 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 select-none shadow-xs">
+              <ShieldCheck size={14} className={
+                StorageService.isAdminUser(activeUser)
+                  ? 'text-purple-400 shrink-0'
+                  : StorageService.isFinanceUser(activeUser)
+                  ? 'text-blue-400 shrink-0'
+                  : 'text-emerald-400 shrink-0'
+              } />
+              <span className="text-[11px] font-bold text-slate-300">
+                Perfil: <strong className="text-white font-extrabold">{activeUser.role}</strong>
+              </span>
             </div>
           </div>
         }

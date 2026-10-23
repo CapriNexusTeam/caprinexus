@@ -47,64 +47,16 @@ export interface AuthSession {
   rememberMe: boolean;
 }
 
-export const REGISTERED_USERS: ActiveUser[] = [
-  {
-    id: 'usr-admin',
-    name: 'Ana Beatriz Mendes',
-    email: 'admin@empresa.com.br',
-    role: 'Administrador',
-    department: 'Governança e TI',
-    status: 'Ativo',
-    createdAt: '2026-01-10T08:00:00.000Z'
-  },
-  {
-    id: 'usr-renato',
-    name: 'Renato Souza',
-    email: 'renato.souza@empresa.com.br',
-    role: 'Financeiro',
-    department: 'Controladoria e Finanças',
-    status: 'Ativo',
-    createdAt: '2026-01-15T09:00:00.000Z'
-  },
-  {
-    id: 'usr-fernanda',
-    name: 'Fernanda Rocha',
-    email: 'fernanda.rocha@empresa.com.br',
-    role: 'Financeiro',
-    department: 'Gerência Financeira',
-    status: 'Ativo',
-    createdAt: '2026-01-18T10:00:00.000Z'
-  },
-  {
-    id: 'usr-pedro',
-    name: 'Pedro Alcântara',
-    email: 'pedro.alcantara@empresa.com.br',
-    role: 'Viajante',
-    department: 'Comercial e Vendas',
-    status: 'Ativo',
-    createdAt: '2026-02-01T11:00:00.000Z'
-  },
-  {
-    id: 'usr-mariana',
-    name: 'Mariana Duarte Silva',
-    email: 'mariana.silva@empresa.com.br',
-    role: 'Viajante',
-    department: 'Marketing e Eventos',
-    status: 'Ativo',
-    createdAt: '2026-02-10T14:00:00.000Z'
-  },
-  {
-    id: 'usr-rodrigo',
-    name: 'Rodrigo Antunes',
-    email: 'rodrigo.antunes@empresa.com.br',
-    role: 'Viajante',
-    department: 'Operações Técnicas',
-    status: 'Ativo',
-    createdAt: '2026-02-15T16:00:00.000Z'
-  }
-];
+export const REGISTERED_USERS: ActiveUser[] = [];
 
-export const DEFAULT_USER: ActiveUser = REGISTERED_USERS[3]; // Pedro Alcântara
+export const DEFAULT_USER: ActiveUser = {
+  id: 'usr-colaborador',
+  name: 'Colaborador',
+  email: 'colaborador@caprinexus.com.br',
+  role: 'Viajante',
+  department: 'Operações e Logística',
+  status: 'Ativo'
+};
 
 export const StorageService = {
   getRDVs(): RDVReport[] {
@@ -199,17 +151,22 @@ export const StorageService = {
     try {
       const data = localStorage.getItem(STORAGE_KEYS.USERS);
       if (!data) {
-        localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(REGISTERED_USERS));
-        return REGISTERED_USERS;
+        return [];
       }
       const users: ActiveUser[] = JSON.parse(data);
       if (!Array.isArray(users) || users.length === 0) {
-        localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(REGISTERED_USERS));
-        return REGISTERED_USERS;
+        return [];
       }
+      // Filtra e descarta quaisquer perfis fictícios de teste legados
+      const cleanUsers = users.filter(u => 
+        u && 
+        u.email && 
+        !u.email.endsWith('@empresa.com.br') && 
+        !['usr-admin', 'usr-renato', 'usr-fernanda', 'usr-pedro', 'usr-mariana', 'usr-rodrigo'].includes(u.id || '')
+      );
       // Normaliza papéis legados para os novos perfis oficiais ('Viajante', 'Financeiro', 'Administrador')
-      let changed = false;
-      const normalized = users.map(u => {
+      let changed = cleanUsers.length !== users.length;
+      const normalized = cleanUsers.map(u => {
         let role = u.role;
         if (role === 'Colaborador') {
           role = 'Viajante';
@@ -234,7 +191,7 @@ export const StorageService = {
       return normalized;
     } catch (e) {
       console.error('Error loading users:', e);
-      return REGISTERED_USERS;
+      return [];
     }
   },
 
@@ -532,10 +489,17 @@ export const StorageService = {
   // Backward compatibility helper
   getActiveUser(): ActiveUser {
     const current = this.getCurrentUser();
-    if (current) return current;
+    if (current && !current.email?.endsWith('@empresa.com.br')) return current;
     try {
       const data = localStorage.getItem(STORAGE_KEYS.ACTIVE_USER);
-      return data ? JSON.parse(data) : DEFAULT_USER;
+      if (data) {
+        const parsed: ActiveUser = JSON.parse(data);
+        if (parsed && parsed.email && !parsed.email.endsWith('@empresa.com.br') && !['usr-admin', 'usr-renato', 'usr-fernanda', 'usr-pedro', 'usr-mariana', 'usr-rodrigo'].includes(parsed.id || '')) {
+          return parsed;
+        }
+        localStorage.removeItem(STORAGE_KEYS.ACTIVE_USER);
+      }
+      return DEFAULT_USER;
     } catch {
       return DEFAULT_USER;
     }

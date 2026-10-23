@@ -26,8 +26,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
 
   // Login states
-  const [email, setEmail] = useState<string>('pedro.alcantara@empresa.com.br');
-  const [password, setPassword] = useState<string>('••••••••');
+  const [email, setEmail] = useState<string>('');
+  const [password, setPassword] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [rememberMe, setRememberMe] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -40,24 +40,6 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
   const [regDepartment, setRegDepartment] = useState<string>('Comercial e Vendas');
   const [regPassword, setRegPassword] = useState<string>('');
   const [regConfirmPassword, setRegConfirmPassword] = useState<string>('');
-
-  // Sample profiles for quick testing
-  const sampleProfiles: ActiveUser[] = registeredUsers.slice(0, 4);
-
-  const handleQuickLogin = (profile: ActiveUser) => {
-    setIsLoading(true);
-    setErrorMessage(null);
-    setSuccessMessage(null);
-    setTimeout(() => {
-      const result = StorageService.createSession(profile.email, rememberMe);
-      setIsLoading(false);
-      if (result) {
-        onLoginSuccess(result.user);
-      } else {
-        setErrorMessage('Esta conta está inativa ou bloqueada. Contate o administrador.');
-      }
-    }, 200);
-  };
 
   const handleLoginSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -237,7 +219,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                     required
                     value={email}
                     onChange={e => setEmail(e.target.value)}
-                    placeholder="seu.nome@empresa.com.br"
+                    placeholder="seu.nome@caprinexus.com.br"
                     className="w-full text-xs sm:text-sm pl-10 pr-3 py-2.5 rounded-xl border border-slate-800 bg-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#f4728f] transition-all"
                   />
                 </div>
@@ -334,7 +316,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                     required
                     value={regEmail}
                     onChange={e => setRegEmail(e.target.value)}
-                    placeholder="seu.nome@empresa.com.br"
+                    placeholder="seu.nome@caprinexus.com.br"
                     className="w-full text-xs pl-10 pr-3 py-2.5 rounded-xl border border-slate-800 bg-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-[#f4728f]"
                   />
                 </div>
@@ -401,53 +383,6 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
               </button>
             </form>
           )}
-
-          {/* Quick Demo Access Switcher */}
-          <div className="pt-4 border-t border-slate-800 space-y-2">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block text-center">
-              Acesso Rápido para Demonstração dos 3 Perfis
-            </span>
-
-            <div className="grid grid-cols-1 gap-2">
-              {sampleProfiles.map(p => (
-                <button
-                  key={p.email}
-                  type="button"
-                  onClick={() => handleQuickLogin(p)}
-                  className="w-full p-2.5 rounded-xl border border-slate-800 bg-[#240d1c] hover:bg-[#2e1024] hover:border-rose-500/30 transition-all text-left flex items-center justify-between cursor-pointer group"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 ${
-                      p.role === 'Administrador'
-                        ? 'bg-purple-950 border border-purple-800 text-purple-300'
-                        : p.role === 'Auditor Financeiro' || p.role === 'Gestor Aprovador'
-                        ? 'bg-blue-950 border border-blue-800 text-blue-300'
-                        : 'bg-[#3d1222] border border-rose-500/40 text-rose-400'
-                    }`}>
-                      {p.role === 'Administrador' ? (
-                        <Shield className="w-3.5 h-3.5" />
-                      ) : p.role === 'Auditor Financeiro' || p.role === 'Gestor Aprovador' ? (
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                      ) : (
-                        <Plane className="w-3.5 h-3.5" />
-                      )}
-                    </div>
-                    <div>
-                      <p className="text-xs font-semibold text-white group-hover:text-rose-400 transition-colors">
-                        {p.name}
-                      </p>
-                      <p className="text-[10px] text-slate-400">
-                        {p.role} · {p.department}
-                      </p>
-                    </div>
-                  </div>
-                  <span className="text-[10px] text-rose-400 font-bold opacity-0 group-hover:opacity-100 transition-opacity">
-                    Entrar &rarr;
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
       </div>
     </div>

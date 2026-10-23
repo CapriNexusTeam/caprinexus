@@ -91,14 +91,29 @@ Atendendo às diretrizes operacionais por tipo de processo no módulo de **Páti
 
 ---
 
-### 2.4. Melhorias e Ajustes no Inventário Patrimonial
+### 2.4. Remoção Definitiva dos Perfis de Teste no RDV
+
+- **Eliminação do Seletor de Teste no Banner:** Removido o elemento `<select>` de troca manual de perfil ativo que existia no topo do RDV (`RdvModuleView.tsx`), substituindo-o por uma badge informativa e fixa com o perfil oficial do usuário logado.
+- **Remoção de Atalhos de Demonstração no Login:** Removido o bloco de *"Acesso Rápido para Demonstração dos 3 Perfis"* em `LoginView.tsx`, assim como as credenciais mockadas pré-preenchidas nos campos de e-mail e senha.
+- **Sanitização de Dados Fictícios:** Limpos os usuários mockados com domínio `@empresa.com.br` em `storage.ts` (`REGISTERED_USERS = []`). Adicionada rotina de filtragem automática que descarta dados de teste residuais salvos no LocalStorage de sessões anteriores.
+- **Sincronização 100% Real:** O perfil ativo do RDV passa a ser derivado estritamente do colaborador logado no CapriNexus (`capriUser`) e suas permissões configuradas na tela de Editar Colaborador (`rdvAccess.viajante` e `rdvAccess.financeiro`).
+
+**Arquivos modificados:**
+- `src/components/rdv/RdvModuleView.tsx`
+- `src/components/rdv/views/LoginView.tsx`
+- `src/components/rdv/services/storage.ts`
+- `src/components/rdv/views/AdminView.tsx`
+
+---
+
+### 2.5. Melhorias e Ajustes no Inventário Patrimonial
 
 - **Trava de Segurança na Exclusão de Ativos:** Bloqueio preventivo na exclusão de máquinas e equipamentos que possuam vínculos históricos com Ordens de Serviço (OS) ou Planos de Ação, impedindo orfandade de dados.
 - **Cálculo de Indicadores (MTTR e MTBF):** Refinamento do cálculo de MTTR considerando estritamente manutenções concluídas e consolidação da base de tempo nominal estimada no cálculo do MTBF.
 
 ---
 
-### 2.5. Integração, Resolução de Conflitos e Deploy Git
+### 2.6. Integração, Resolução de Conflitos e Deploy Git
 
 - **Sincronização com Atualizações Remotas:**
   - Identificada atualização remota simultânea do desenvolvedor Wilian Junior (`2e504ca - refactor: padronizacao global do caprinexus fases 1, 2 e 3`).
