@@ -51,8 +51,8 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
   const [travelerFilter, setTravelerFilter] = useState<string>('todos');
   const [sortOption, setSortOption] = useState<string>('data_desc');
 
-  // Security guard for Colaborador (Viajante)
-  if (StorageService.isTraveler(activeUser)) {
+  // Security guard: acesso exclusivo aos perfis autorizados (Administrador e Financeiro)
+  if (!StorageService.canAuditRDV(activeUser)) {
     return (
       <div className="max-w-md mx-auto my-16 p-8 bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-900/60 rounded-2xl text-center shadow-xl space-y-4">
         <div className="w-12 h-12 rounded-xl bg-rose-50 dark:bg-rose-950/80 border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">

@@ -44,15 +44,13 @@ const RdvModuleInner: React.FC = () => {
 
   // Active User State - sincronizado com o usuário do CapriNexus ou memória local
   const [activeUser, setActiveUser] = useState<ActiveUser>(() => {
-    const saved = StorageService.getCurrentUser();
-    if (saved) return saved;
-
     if (capriUser) {
-      const isAdmin = capriUser.role === 'admin';
+      const roleStr = (capriUser.role || '').toLowerCase().trim();
+      const isAdmin = roleStr === 'admin' || roleStr === 'administrador' || roleStr === 'adm';
       const hasRdvAccess = capriUser.rdvAccess;
       const isFin = hasRdvAccess?.financeiro !== undefined
         ? Boolean(hasRdvAccess.financeiro)
-        : (isAdmin || capriUser.role === 'control' || capriUser.role === 'qualidade');
+        : (isAdmin || roleStr === 'control' || roleStr === 'qualidade');
       const isTrav = hasRdvAccess?.viajante !== undefined
         ? Boolean(hasRdvAccess.viajante)
         : (isAdmin || (!isFin));
@@ -68,7 +66,7 @@ const RdvModuleInner: React.FC = () => {
         name: capriUser.username || capriUser.email || 'Colaborador Capri',
         email: capriUser.email || 'usuario@capricornio.com.br',
         role: initialRole,
-        department: 'Operações e Logística',
+        department: capriUser.departamento || 'Operações e Logística',
         status: 'Ativo',
         rdvAccess: {
           viajante: isTrav,
@@ -78,6 +76,10 @@ const RdvModuleInner: React.FC = () => {
       StorageService.saveActiveUser(initial);
       return initial;
     }
+
+    const saved = StorageService.getCurrentUser();
+    if (saved && !saved.email?.endsWith('@empresa.com.br')) return saved;
+
     return DEFAULT_USER;
   });
 
@@ -122,14 +124,13 @@ const RdvModuleInner: React.FC = () => {
 
   // Guard RBAC para abas restritas
   useEffect(() => {
-    const isTrav = StorageService.isTraveler(activeUser);
-    const isFin = StorageService.isFinanceUser(activeUser);
+    const isFinOrAdmin = StorageService.canAuditRDV(activeUser);
     const isAdm = StorageService.isAdminUser(activeUser);
 
-    if (isTrav && !isFin && !isAdm && (currentTab === 'approvals' || currentTab === 'admin')) {
+    if (!isFinOrAdmin && (currentTab === 'approvals' || currentTab === 'admin')) {
       setCurrentTab('dashboard');
     }
-    if (isFin && !isAdm && currentTab === 'admin') {
+    if (isFinOrAdmin && !isAdm && currentTab === 'admin') {
       setCurrentTab('approvals');
     }
   }, [activeUser.role, activeUser.rdvAccess, currentTab]);
@@ -137,11 +138,12 @@ const RdvModuleInner: React.FC = () => {
   // Sincroniza dinamicamente o usuário do RDV com as credenciais reais do CapriNexus
   useEffect(() => {
     if (!capriUser) return;
-    const isAdmin = capriUser.role === 'admin';
+    const roleStr = (capriUser.role || '').toLowerCase().trim();
+    const isAdmin = roleStr === 'admin' || roleStr === 'administrador' || roleStr === 'adm';
     const hasRdvAccess = capriUser.rdvAccess;
     const isFin = hasRdvAccess?.financeiro !== undefined
       ? Boolean(hasRdvAccess.financeiro)
-      : (isAdmin || capriUser.role === 'control' || capriUser.role === 'qualidade');
+      : (isAdmin || roleStr === 'control' || roleStr === 'qualidade');
     const isTrav = hasRdvAccess?.viajante !== undefined
       ? Boolean(hasRdvAccess.viajante)
       : (isAdmin || (!isFin));
@@ -157,7 +159,7 @@ const RdvModuleInner: React.FC = () => {
       name: capriUser.username || capriUser.email || 'Colaborador Capri',
       email: capriUser.email || 'usuario@capricornio.com.br',
       role: initialRole,
-      department: 'Operações e Logística',
+      department: capriUser.departamento || 'Operações e Logística',
       status: 'Ativo',
       rdvAccess: {
         viajante: isTrav,

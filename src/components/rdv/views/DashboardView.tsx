@@ -45,30 +45,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const canCreate = StorageService.canCreateRDV(activeUser);
   const canScan = StorageService.canManageExpenses(activeUser);
 
-  // Apply Role-Based Data Isolation (RBAC)
-  const isTraveler = StorageService.isTraveler(activeUser);
+  // Apply Role-Based Data Isolation (RBAC): isola dados apenas se for exclusivamente Viajante
+  const isOnlyTraveler = StorageService.isOnlyTraveler(activeUser);
   const visibleRdvs = useMemo<RDVReport[]>(() => {
-    return isTraveler
+    return isOnlyTraveler
       ? rdvs.filter(r =>
           (activeUser?.email && r.employeeEmail.toLowerCase() === activeUser.email.toLowerCase()) ||
           (activeUser?.name && r.employeeName.toLowerCase().trim() === activeUser.name.toLowerCase().trim())
         )
       : rdvs;
-  }, [rdvs, activeUser, isTraveler]);
+  }, [rdvs, activeUser, isOnlyTraveler]);
 
   const visibleRdvIds = useMemo<Set<string>>(() => new Set(visibleRdvs.map(r => r.id)), [visibleRdvs]);
 
   const visibleExpenses = useMemo<Expense[]>(() => {
-    return isTraveler
+    return isOnlyTraveler
       ? expenses.filter(e => e.rdvId && visibleRdvIds.has(e.rdvId))
       : expenses;
-  }, [expenses, visibleRdvIds, isTraveler]);
+  }, [expenses, visibleRdvIds, isOnlyTraveler]);
 
   const visibleMileage = useMemo<MileageRecord[]>(() => {
-    return isTraveler
+    return isOnlyTraveler
       ? mileage.filter(m => visibleRdvIds.has(m.rdvId))
       : mileage;
-  }, [mileage, visibleRdvIds, isTraveler]);
+  }, [mileage, visibleRdvIds, isOnlyTraveler]);
 
   // Compute key KPIs on visible data
   const computedRdvs = useMemo<RDVReport[]>(() => {

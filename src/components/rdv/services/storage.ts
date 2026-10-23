@@ -516,32 +516,51 @@ export const StorageService = {
   // --- Security & Access Control (RBAC) ---
   isAdminUser(user?: ActiveUser | null): boolean {
     if (!user) return false;
-    return user.role === 'Administrador';
+    const role = (user.role || '').toLowerCase().trim();
+    return role === 'administrador' || role === 'admin' || role === 'adm';
   },
 
   isFinanceUser(user?: ActiveUser | null): boolean {
     if (!user) return false;
+    if (this.isAdminUser(user)) return true; // Administrador herda acesso e poderes da auditoria financeira
     if (user.rdvAccess?.financeiro !== undefined) return Boolean(user.rdvAccess.financeiro);
-    return user.role === 'Financeiro' || user.role === 'Auditor Financeiro' || user.role === 'Gestor Aprovador';
+    const role = (user.role || '').toLowerCase().trim();
+    return role === 'financeiro' || role === 'auditor financeiro' || role === 'gestor aprovador' || role === 'control';
   },
 
   isTraveler(user?: ActiveUser | null): boolean {
     if (!user) return false;
     if (user.rdvAccess?.viajante !== undefined) return Boolean(user.rdvAccess.viajante);
-    return user.role === 'Viajante' || user.role === 'Colaborador';
+    const role = (user.role || '').toLowerCase().trim();
+    return role === 'viajante' || role === 'colaborador';
+  },
+
+  // Usuário exclusivamente viajante (sem acesso administrativo nem financeiro)
+  isOnlyTraveler(user?: ActiveUser | null): boolean {
+    if (!user) return false;
+    return this.isTraveler(user) && !this.isAdminUser(user) && !this.isFinanceUser(user);
+  },
+
+  // Permissão de acesso e conferência na Auditoria Financeira
+  canAuditRDV(user?: ActiveUser | null): boolean {
+    if (!user) return false;
+    return this.isAdminUser(user) || this.isFinanceUser(user);
+  },
+
+  // Permissão de aprovação/rejeição/estorno na Auditoria Financeira
+  canApproveRDV(user?: ActiveUser | null): boolean {
+    if (!user) return false;
+    return this.isAdminUser(user) || this.isFinanceUser(user);
   },
 
   canCreateRDV(user?: ActiveUser | null): boolean {
     if (!user) return false;
-    // REGRA OBRIGATÓRIA: Financeiro e Administrador NÃO podem cadastrar viagens.
-    // Apenas colaboradores/viajantes têm permissão de criar novas viagens ou RDVs.
-    return this.isTraveler(user);
+    return this.isAdminUser(user) || this.isTraveler(user);
   },
 
   canManageExpenses(user?: ActiveUser | null): boolean {
     if (!user) return false;
-    // Financeiro não lança despesas em nome de viajantes. Restrito ao Viajante.
-    return this.isTraveler(user);
+    return this.isAdminUser(user) || this.isTraveler(user);
   },
 
   createRDV(rdv: RDVReport, user?: ActiveUser | null): RDVReport {
