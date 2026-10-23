@@ -25,7 +25,7 @@ import {
   Sparkles,
   ClipboardCheck
 } from 'lucide-react';
-import { VeiculoPatio, TipoOperacaoPatio, StatusEtapaPatio, ForracaoStatus, FotoEvidencia, CadastroMotoristaHistorico } from '../types';
+import { VeiculoPatio, TipoOperacaoPatio, StatusEtapaPatio, ForracaoStatus, FotoEvidencia, CadastroMotoristaHistorico, isOperacaoContainer } from '../types';
 import { RelatorioAtendimentoModal } from '../components/RelatorioAtendimentoModal';
 
 interface PatioGestaoTabProps {
@@ -180,7 +180,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
     const agora = new Date();
     const horaAtual = agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     const dataAtual = agora.toISOString().slice(0, 10);
-    const isContainer = formOperacao === 'Expedição Contêiner';
+    const isContainer = isOperacaoContainer(formOperacao);
 
     const novo: VeiculoPatio = {
       id: `patio_${Date.now()}`,
@@ -198,7 +198,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
       forracao: isContainer ? 'Sim' : formForracao,
       embarcadorExigeValidacao: isContainer ? false : formEmbarcador,
       embarcadorAprovado: isContainer ? undefined : (formEmbarcador ? false : undefined),
-      doca: isContainer ? 'Doca 01' : formDoca,
+      doca: isContainer ? undefined : (formDoca || undefined),
       status: isContainer ? 'Armazém' : 'Portaria',
       bloqueado: isContainer ? false : (formForracao === 'Pendente' || formEmbarcador),
       motivoBloqueio: isContainer
@@ -319,7 +319,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
     }
 
     let proxima: StatusEtapaPatio;
-    if (veiculo.status === 'Portaria' && veiculo.operacao === 'Expedição Contêiner') {
+    if (veiculo.status === 'Portaria' && isOperacaoContainer(veiculo.operacao)) {
       proxima = 'Armazém';
     } else {
       const idx = ETAPAS_ORDEM.indexOf(veiculo.status);
@@ -448,7 +448,13 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
       if (filtroStatus === 'bloqueados' && (!v.bloqueado || v.status === 'Finalizado')) return false;
 
       // Filtro de operação
-      if (filtroOperacao !== 'todos' && v.operacao !== filtroOperacao) return false;
+      if (filtroOperacao !== 'todos') {
+        if (isOperacaoContainer(filtroOperacao)) {
+          if (!isOperacaoContainer(v.operacao)) return false;
+        } else if (v.operacao !== filtroOperacao) {
+          return false;
+        }
+      }
 
       // Filtro de busca textual
       if (busca.trim()) {
@@ -1411,11 +1417,11 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
                     <option value="Recebimento Próprio">Recebimento Próprio</option>
                     <option value="Recebimento Terceiros">Recebimento Terceiros</option>
                     <option value="Expedição Mercado Interno">Expedição Mercado Interno</option>
-                    <option value="Expedição Contêiner">Expedição Contêiner (Porto/Santos)</option>
+                    <option value="Expedição Contêiner">Expedição Contêiner / Container (Porto/Santos)</option>
                   </select>
                 </div>
 
-                {formOperacao !== 'Expedição Contêiner' && (
+                {!isOperacaoContainer(formOperacao) && (
                   <>
                     <div>
                       <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
@@ -1465,7 +1471,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
               </div>
 
               {/* Checkbox de Embarcador (Oculto para Expedição Contêiner) */}
-              {formOperacao !== 'Expedição Contêiner' && (
+              {!isOperacaoContainer(formOperacao) && (
                 <div className="pt-2">
                   <label className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer">
                     <input
@@ -1511,7 +1517,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
                   type="submit"
                   className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black shadow-xs cursor-pointer flex items-center gap-2"
                 >
-                  {formOperacao === 'Expedição Contêiner'
+                  {isOperacaoContainer(formOperacao)
                     ? 'Confirmar Entrada e Encaminhar ao Armazém ➔'
                     : 'Confirmar Entrada e Abrir Checklist ➔'}
                 </button>

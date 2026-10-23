@@ -23,7 +23,8 @@ import {
   DocumentacaoEmbarque,
   CadastroMotoristaHistorico,
   PerfilAcessoChecklist,
-  StatusEtapaPatio
+  StatusEtapaPatio,
+  isOperacaoContainer
 } from './types';
 import {
   STORAGE_PATIO_KEYS,
@@ -573,7 +574,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
         // Se NÃO houve reprovação bloqueante, avança automaticamente a etapa conforme o fluxo
         if (!registro.bloqueanteReprovado) {
           if (registro.acesso === 'portaria' && v.status === 'Portaria') {
-            if (v.operacao === 'Expedição Contêiner') {
+            if (isOperacaoContainer(v.operacao)) {
               novoStatus = 'Armazém';
               proximaEtapaAutomatica = 'Armazém';
             } else {

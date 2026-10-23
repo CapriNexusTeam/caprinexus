@@ -33,7 +33,8 @@ import {
   RespostaChecklist,
   ItemChecklistConfig,
   CadastroMotoristaHistorico,
-  CategoriaFotoPortaria
+  CategoriaFotoPortaria,
+  isOperacaoContainer
 } from '../types';
 import { CHECKLIST_CONFIGS_BY_ROLE } from '../constants';
 import { CadastrarEntradaModal } from '../components/CadastrarEntradaModal';
@@ -579,7 +580,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
   }, [veiculos, veiculoId, placaManual]);
 
   const operacaoAtual = veiculoSelecionado?.operacao;
-  const isContainer = operacaoAtual === 'Expedição Contêiner';
+  const isContainer = isOperacaoContainer(operacaoAtual);
   const isRecebimentoOuMercadoInterno =
     operacaoAtual === 'Recebimento Próprio' ||
     operacaoAtual === 'Recebimento Terceiros' ||

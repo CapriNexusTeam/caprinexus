@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Truck, X, Sparkles, ChevronRight } from 'lucide-react';
-import { VeiculoPatio, TipoOperacaoPatio, ForracaoStatus, CadastroMotoristaHistorico } from '../types';
+import { VeiculoPatio, TipoOperacaoPatio, ForracaoStatus, CadastroMotoristaHistorico, isOperacaoContainer } from '../types';
 
 interface CadastrarEntradaModalProps {
   isOpen: boolean;
@@ -84,7 +84,7 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
     const agora = new Date();
     const horaAtual = agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     const dataAtual = agora.toISOString().slice(0, 10);
-    const isContainer = formOperacao === 'Expedição Contêiner';
+    const isContainer = isOperacaoContainer(formOperacao);
 
     const novoVeiculo: VeiculoPatio = {
       id: `patio_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
@@ -102,7 +102,7 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
       forracao: isContainer ? 'Sim' : formForracao,
       embarcadorExigeValidacao: isContainer ? false : formEmbarcador,
       embarcadorAprovado: isContainer ? undefined : (formEmbarcador ? false : undefined),
-      doca: isContainer ? 'Doca 01' : formDoca,
+      doca: isContainer ? undefined : (formDoca || undefined),
       status: isContainer ? 'Armazém' : 'Portaria',
       bloqueado: isContainer ? false : (formForracao === 'Pendente' || formEmbarcador),
       motivoBloqueio: isContainer
@@ -435,11 +435,11 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
                 <option value="Recebimento Próprio">Recebimento Próprio</option>
                 <option value="Recebimento Terceiros">Recebimento Terceiros</option>
                 <option value="Expedição Mercado Interno">Expedição Mercado Interno</option>
-                <option value="Expedição Contêiner">Expedição Contêiner (Porto/Santos)</option>
+                <option value="Expedição Contêiner">Expedição Contêiner / Container (Porto/Santos)</option>
               </select>
             </div>
 
-            {formOperacao !== 'Expedição Contêiner' && (
+            {!isOperacaoContainer(formOperacao) && (
               <>
                 <div>
                   <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
@@ -489,7 +489,7 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
           </div>
 
           {/* Checkbox de Embarcador (Oculto para Expedição Contêiner) */}
-          {formOperacao !== 'Expedição Contêiner' && (
+          {!isOperacaoContainer(formOperacao) && (
             <div className="pt-2">
               <label className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer">
                 <input
@@ -535,7 +535,7 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
               type="submit"
               className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black shadow-xs cursor-pointer transition flex items-center gap-2"
             >
-              {formOperacao === 'Expedição Contêiner'
+              {isOperacaoContainer(formOperacao)
                 ? 'Confirmar Entrada e Encaminhar ao Armazém ➔'
                 : 'Confirmar Entrada e Abrir Checklist ➔'}
             </button>

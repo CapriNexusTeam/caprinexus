@@ -2,7 +2,14 @@ export type TipoOperacaoPatio =
   | 'Recebimento Próprio'
   | 'Recebimento Terceiros'
   | 'Expedição Mercado Interno'
-  | 'Expedição Contêiner';
+  | 'Expedição Contêiner'
+  | 'Expedição Container';
+
+export const isOperacaoContainer = (op?: string): boolean => {
+  if (!op) return false;
+  const s = op.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return s.includes('container') || s.includes('conteiner');
+};
 
 export type StatusEtapaPatio = 
   | 'Portaria'
