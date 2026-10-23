@@ -54,6 +54,13 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
     description: 'Avaliação de competências técnicas, operacionais e feedback de equipes',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
+  {
+    id: 'rdv' as any,
+    label: 'RDV - Despesas de Viagem',
+    category: 'Gestão',
+    description: 'Relatório de despesas de viagem, adiantamentos, prestação de contas e reembolsos',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
 
   // --- OPERAÇÕES ---
   {
@@ -439,7 +446,8 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'controle_lotes',
     'calculadora_paletizacao',
     'welcome',
-    'reports'
+    'reports',
+    'rdv'
   ],
   requester: [
     'dashboard',
@@ -449,7 +457,8 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'nc_ac2',
     'welcome',
     'new_ticket',
-    'my_tickets'
+    'my_tickets',
+    'rdv'
   ],
   portaria: [
     'patio_logistica',

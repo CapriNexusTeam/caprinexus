@@ -1,0 +1,1147 @@
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  X,
+  Upload,
+  Camera,
+  RotateCw,
+  ZoomIn,
+  ZoomOut,
+  AlertTriangle,
+  CheckCircle2,
+  Sparkles,
+  FileText,
+  DollarSign,
+  Calendar,
+  Building,
+  CreditCard,
+  Plus,
+  Trash2,
+  RefreshCw,
+  HelpCircle,
+  Eye,
+  Sliders,
+  Check,
+  ShieldAlert
+} from 'lucide-react';
+import {
+  Expense,
+  ExpenseCategory,
+  PaymentMethod,
+  ExtractedReceiptData,
+  ExpenseItem,
+  RDVReport
+} from '../types/rdv';
+import { PRESET_SAMPLE_RECEIPTS } from '../services/sampleData';
+import { analyzeReceiptImage, rotateImage } from '../services/receiptScanner';
+import { detectDuplicateReceipt, auditExpensePolicies, StorageService } from '../services/storage';
+import { processPdfDocument, PDFProcessResult } from '../services/pdfService';
+import { useToast } from './Toast';
+
+interface ReceiptScannerModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSaveExpense: (expense: Expense) => void;
+  targetRdvId?: string;
+  availableRdvs: RDVReport[];
+  existingExpenses: Expense[];
+}
+
+export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
+  isOpen,
+  onClose,
+  onSaveExpense,
+  targetRdvId,
+  availableRdvs,
+  existingExpenses
+}) => {
+  const { toast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  // States
+  const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [isProcessing, setIsProcessing] = useState<boolean>(false);
+  const [rotationDegrees, setRotationDegrees] = useState<number>(0);
+  const [zoomLevel, setZoomLevel] = useState<number>(1);
+  const [highContrast, setHighContrast] = useState<boolean>(false);
+  const [cameraActive, setCameraActive] = useState<boolean>(false);
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const [mobileReviewTab, setMobileReviewTab] = useState<'documento' | 'dados'>('documento');
+
+  // Form Fields (Extracted & User Editable)
+  const [rdvId, setRdvId] = useState<string>(targetRdvId || (availableRdvs[0]?.id || ''));
+  const [establishment, setEstablishment] = useState<string>('');
+  const [cnpj, setCnpj] = useState<string>('');
+  const [taxId, setTaxId] = useState<string>('');
+  const [currency, setCurrency] = useState<string>('BRL');
+  const [detectedLanguage, setDetectedLanguage] = useState<string>('pt');
+  const [receiptNumber, setReceiptNumber] = useState<string>('');
+  const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [time, setTime] = useState<string>('12:00');
+  const [totalAmount, setTotalAmount] = useState<string>('');
+  const [category, setCategory] = useState<ExpenseCategory>('Alimentação');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Cartão Pessoal');
+  const [isFiscalDocument, setIsFiscalDocument] = useState<boolean>(true);
+  const [fiscalKey, setFiscalKey] = useState<string>('');
+  const [notes, setNotes] = useState<string>('');
+  const [items, setItems] = useState<ExpenseItem[]>([]);
+  const [confidence, setConfidence] = useState<{ overall: number; establishment?: number; date?: number; amount?: number; cnpj?: number }>({ overall: 0 });
+  const [extractedRawNotes, setExtractedRawNotes] = useState<string>('');
+
+
+  // Duplicate warning state
+  const [duplicateWarning, setDuplicateWarning] = useState<string | null>(null);
+  // Policy violation state
+  const [policyViolations, setPolicyViolations] = useState<string[]>([]);
+
+  // Update targetRdvId if passed
+  useEffect(() => {
+    if (targetRdvId) {
+      setRdvId(targetRdvId);
+    } else if (availableRdvs.length > 0 && !rdvId) {
+      setRdvId(availableRdvs[0].id);
+    }
+  }, [targetRdvId, availableRdvs]);
+
+  // Cleanup camera stream when closing
+  useEffect(() => {
+    if (!isOpen) {
+      stopCamera();
+      resetForm();
+    }
+  }, [isOpen]);
+
+  // Real-time check for duplicate and policies whenever amount/cnpj/number/date change
+  useEffect(() => {
+    const numAmount = parseFloat(totalAmount.replace(',', '.')) || 0;
+    if (establishment && numAmount > 0) {
+      const dupCheck = detectDuplicateReceipt(
+        {
+          establishment,
+          cnpj,
+          receiptNumber,
+          date,
+          totalAmount: numAmount
+        },
+        existingExpenses
+      );
+      setDuplicateWarning(dupCheck.isDuplicate ? dupCheck.reason || 'Comprovante duplicado detectado' : null);
+
+      const policy = StorageService.getPolicy();
+      const violations = auditExpensePolicies(
+        {
+          category,
+          totalAmount: numAmount,
+          isFiscalDocument,
+          cnpj
+        },
+        policy
+      );
+      setPolicyViolations(violations);
+    } else {
+      setDuplicateWarning(null);
+      setPolicyViolations([]);
+    }
+  }, [establishment, cnpj, receiptNumber, date, totalAmount, category, isFiscalDocument, existingExpenses]);
+
+  const resetForm = () => {
+    setSelectedImage(null);
+    setIsProcessing(false);
+    setRotationDegrees(0);
+    setZoomLevel(1);
+    setHighContrast(false);
+    setEstablishment('');
+    setCnpj('');
+    setTaxId('');
+    setCurrency('BRL');
+    setDetectedLanguage('pt');
+    setReceiptNumber('');
+    setDate(new Date().toISOString().split('T')[0]);
+    setTime('12:00');
+    setTotalAmount('');
+    setCategory('Alimentação');
+    setPaymentMethod('Cartão Pessoal');
+    setIsFiscalDocument(true);
+    setFiscalKey('');
+    setNotes('');
+    setItems([]);
+    setConfidence({ overall: 0 });
+    setExtractedRawNotes('');
+    setDuplicateWarning(null);
+    setPolicyViolations([]);
+    setMobileReviewTab('documento');
+  };
+
+  const stopCamera = () => {
+    if (cameraStream) {
+      cameraStream.getTracks().forEach(track => track.stop());
+      setCameraStream(null);
+    }
+    setCameraActive(false);
+  };
+
+  const startCamera = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment', width: { ideal: 1280 } }
+      });
+      setCameraStream(stream);
+      setCameraActive(true);
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+    } catch (err) {
+      toast({
+        type: 'warning',
+        title: 'Câmera indisponível',
+        description: 'Não foi possível acessar a câmera. Você pode fazer upload da nota fiscal ou fotografar direto pelo arquivo.'
+      });
+    }
+  };
+
+  const capturePhoto = () => {
+    if (!videoRef.current) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = videoRef.current.videoWidth || 640;
+    canvas.height = videoRef.current.videoHeight || 480;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
+      stopCamera();
+      processReceiptImage(dataUrl);
+    }
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+
+    if (!file.type.startsWith('image/') && !isPdf) {
+      toast({
+        type: 'error',
+        title: 'Formato não suportado',
+        description: 'Por favor, selecione uma imagem (JPG, PNG, WEBP) ou documento PDF da nota fiscal.'
+      });
+      return;
+    }
+
+    if (isPdf) {
+      setIsProcessing(true);
+      try {
+        const arrayBuffer = await file.arrayBuffer();
+        const pdfResult: PDFProcessResult = await processPdfDocument(arrayBuffer);
+        setSelectedImage(pdfResult.previewImageUrl);
+
+        // Pre-fill fields from PDF text parser immediately
+        if (pdfResult.parsedFields.establishment) setEstablishment(pdfResult.parsedFields.establishment);
+        if (pdfResult.parsedFields.cnpj) setCnpj(pdfResult.parsedFields.cnpj);
+        if (pdfResult.parsedFields.taxId) setTaxId(pdfResult.parsedFields.taxId);
+        if (pdfResult.parsedFields.currency) setCurrency(pdfResult.parsedFields.currency);
+        if (pdfResult.parsedFields.detectedLanguage) setDetectedLanguage(pdfResult.parsedFields.detectedLanguage);
+        if (pdfResult.parsedFields.receiptNumber) setReceiptNumber(pdfResult.parsedFields.receiptNumber);
+        if (pdfResult.parsedFields.date) setDate(pdfResult.parsedFields.date);
+        if (pdfResult.parsedFields.totalAmount) setTotalAmount(pdfResult.parsedFields.totalAmount.toFixed(2));
+        if (pdfResult.parsedFields.fiscalKey) setFiscalKey(pdfResult.parsedFields.fiscalKey);
+
+        await processReceiptImage(
+          pdfResult.previewImageUrl,
+          undefined,
+          pdfResult.extractedText,
+          pdfResult.parsedFields
+        );
+      } catch (err: any) {
+        console.error('Erro ao ler PDF:', err);
+        toast({
+          type: 'error',
+          title: 'Erro na leitura do PDF',
+          description: 'Não foi possível processar o PDF. Verifique se o arquivo não está corrompido.'
+        });
+        setIsProcessing(false);
+      }
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64 = reader.result as string;
+      processReceiptImage(base64);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handlePresetSelect = (presetId: string) => {
+    const preset = PRESET_SAMPLE_RECEIPTS.find(p => p.id === presetId);
+    if (!preset) return;
+    processReceiptImage(preset.imageUrl, preset.id);
+  };
+
+  const processReceiptImage = async (
+    imgData: string,
+    presetId?: string,
+    pdfExtractedText?: string,
+    parsedPdfFields?: any
+  ) => {
+    setSelectedImage(imgData);
+    setIsProcessing(true);
+    setRotationDegrees(0);
+    setZoomLevel(1);
+
+    try {
+      const result: ExtractedReceiptData = await analyzeReceiptImage({
+        imageBase64: imgData,
+        presetId,
+        pdfExtractedText,
+        parsedPdfFields
+      });
+
+      // Populate extracted fields
+      setEstablishment(result.establishment || '');
+      setCnpj(result.cnpj || result.taxId || '');
+      setTaxId(result.taxId || result.cnpj || '');
+      if (result.currency) setCurrency(result.currency);
+      if (result.detectedLanguage) setDetectedLanguage(result.detectedLanguage);
+      setReceiptNumber(result.receiptNumber || '');
+      setDate(result.date || new Date().toISOString().split('T')[0]);
+      setTime(result.time || '12:00');
+      setTotalAmount(result.totalAmount ? result.totalAmount.toFixed(2) : '');
+      setCategory(result.category || 'Alimentação');
+      if (result.paymentMethod) setPaymentMethod(result.paymentMethod);
+      setIsFiscalDocument(result.isFiscalDocument);
+      setFiscalKey(result.fiscalKey || '');
+      setItems(result.items || []);
+      setConfidence(result.confidence || { overall: 0.95 });
+      setExtractedRawNotes(result.notes || result.extractedText || '');
+
+      const curSymbol = (result.currency || 'BRL') === 'USD' ? 'US$' : (result.currency || 'BRL') === 'EUR' ? '€' : (result.currency || 'BRL') === 'GBP' ? '£' : 'R$';
+      toast({
+        type: 'success',
+        title: 'Nota fiscal interpretada com sucesso!',
+        description: `${result.establishment} — ${curSymbol} ${result.totalAmount.toFixed(2)} (${Math.round((result.confidence?.overall || 0.95) * 100)}% de precisão)`
+      });
+    } catch (err: any) {
+      toast({
+        type: 'error',
+        title: 'Falha na leitura automática',
+        description: 'Não foi possível ler todos os campos automaticamente. Você pode preenchê-los manualmente na tela.'
+      });
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleRotate = async () => {
+    if (!selectedImage) return;
+    const nextDeg = (rotationDegrees + 90) % 360;
+    setRotationDegrees(nextDeg);
+    try {
+      const rotated = await rotateImage(selectedImage, 90);
+      setSelectedImage(rotated);
+    } catch {
+      // Rotation fallback handled by CSS transform
+    }
+  };
+
+  const handleAddItem = () => {
+    const newItem: ExpenseItem = {
+      id: `item-${Date.now()}`,
+      description: 'Novo item da nota fiscal',
+      quantity: 1,
+      unitPrice: 0,
+      totalPrice: 0
+    };
+    setItems([...items, newItem]);
+  };
+
+  const handleUpdateItem = (index: number, field: keyof ExpenseItem, value: any) => {
+    const updated = [...items];
+    const item = { ...updated[index], [field]: value };
+    if (field === 'quantity' || field === 'unitPrice') {
+      item.totalPrice = Number(item.quantity || 1) * Number(item.unitPrice || 0);
+    }
+    updated[index] = item;
+    setItems(updated);
+  };
+
+  const handleRemoveItem = (index: number) => {
+    setItems(items.filter((_, i) => i !== index));
+  };
+
+  const handleSaveExpense = (closeAfterSave = true) => {
+    const numAmount = parseFloat(totalAmount.replace(',', '.')) || 0;
+    if (!establishment.trim()) {
+      toast({ type: 'warning', title: 'Campo obrigatório', description: 'Informe o nome do estabelecimento emissor da nota fiscal.' });
+      return;
+    }
+    if (numAmount <= 0) {
+      toast({ type: 'warning', title: 'Valor inválido', description: 'O valor da despesa deve ser maior que zero.' });
+      return;
+    }
+
+    const newExpense: Expense = {
+      id: `exp-${Date.now()}`,
+      rdvId: rdvId || undefined,
+      establishment: establishment.trim(),
+      cnpj: cnpj.trim() || undefined,
+      taxId: taxId.trim() || cnpj.trim() || undefined,
+      currency,
+      originalAmount: numAmount,
+      receiptNumber: receiptNumber.trim() || undefined,
+      date,
+      time,
+      totalAmount: numAmount,
+      category,
+      paymentMethod,
+      isFiscalDocument,
+      fiscalKey: fiscalKey.trim() || undefined,
+      items: items.length > 0 ? items : [
+        {
+          id: `item-${Date.now()}`,
+          description: establishment,
+          quantity: 1,
+          unitPrice: numAmount,
+          totalPrice: numAmount
+        }
+      ],
+      receiptImageUrl: selectedImage || undefined,
+      receiptThumbnail: selectedImage || undefined,
+      confidence,
+      policyViolations,
+      notes: notes.trim() || undefined,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      isDuplicateWarning: Boolean(duplicateWarning)
+    };
+
+    onSaveExpense(newExpense);
+    const curSymbol = currency === 'USD' ? 'US$' : currency === 'EUR' ? '€' : currency === 'GBP' ? '£' : 'R$';
+
+    if (closeAfterSave) {
+      toast({
+        type: 'success',
+        title: 'Nota fiscal cadastrada!',
+        description: `Lançada com sucesso em ${category} — ${curSymbol} ${numAmount.toFixed(2)}`
+      });
+      onClose();
+    } else {
+      toast({
+        type: 'success',
+        title: 'Despesa salva com sucesso!',
+        description: `Pronto para escanear a próxima nota. Saldo atualizado.`
+      });
+      resetForm();
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    handleSaveExpense(true);
+  };
+
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-xs overflow-y-auto">
+      <div className="bg-[#180812] rounded-none sm:rounded-2xl w-full max-w-6xl shadow-2xl border border-[#381123] overflow-hidden flex flex-col h-full sm:h-auto max-h-[100dvh] sm:max-h-[94vh] animate-in zoom-in-95">
+        {/* Header */}
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-[#14080e] text-white border-b border-[#381123] flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="w-9 sm:w-10 h-9 sm:h-10 rounded-xl bg-[#821a36]/20 border border-[#a32247]/30 flex items-center justify-center text-[#f4728f]">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-base sm:text-lg font-bold">Scanner de Notas Fiscais & Comprovantes</h2>
+                <span className="hidden sm:inline-block px-2 py-0.5 rounded-full text-xs font-semibold bg-[#821a36]/40 text-[#f4728f] border border-[#a32247]/40">
+                  OCR + PDF + IA
+                </span>
+              </div>
+              <p className="text-[11px] sm:text-xs text-slate-400 line-clamp-1">
+                Leitura de NF-e, NFS-e, NFC-e em imagens e PDFs para prestação de contas de viagens
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="text-slate-400 hover:text-white p-2 rounded-xl transition-colors cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Content Body */}
+        <div className="flex-1 overflow-y-auto p-3.5 sm:p-6 bg-[#14080e] text-slate-100">
+          {!selectedImage && !cameraActive ? (
+            /* Upload / Capture Selection State */
+            <div className="max-w-3xl mx-auto space-y-5">
+              {/* Dropzone */}
+              <div
+                onClick={() => fileInputRef.current?.click()}
+                className="border-2 border-dashed border-[#5a1b37] hover:border-[#a32247] bg-[#200a16] hover:bg-[#280c1d] rounded-2xl p-6 sm:p-12 text-center transition-all cursor-pointer shadow-sm group"
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*,application/pdf,.pdf"
+                  onChange={handleFileUpload}
+                  className="hidden"
+                />
+                <div className="w-14 sm:w-16 h-14 sm:h-16 rounded-2xl bg-[#821a36]/30 border border-[#a32247]/30 text-[#f4728f] mx-auto flex items-center justify-center group-hover:scale-110 transition-transform mb-3 sm:mb-4">
+                  <Upload className="w-7 sm:w-8 h-7 sm:h-8" />
+                </div>
+                <h3 className="text-base sm:text-lg font-bold text-white group-hover:text-[#f4728f] transition-colors">
+                  Clique ou arraste a Nota Fiscal / Comprovante (PDF ou Foto)
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-md mx-auto">
+                  Compatível com <strong>arquivos PDF de notas fiscais</strong> (DANFE, NFS-e), fotos de celular, recibos de viagem, Uber e imagens em PNG, JPG ou WEBP.
+                </p>
+                <div className="mt-3 sm:mt-4 flex flex-wrap items-center justify-center gap-2">
+                  <span className="text-[11px] sm:text-xs font-medium bg-[#280c1d] text-slate-300 border border-[#381123] px-3 py-1 rounded-full">
+                    Extração automática de CNPJ, Razão Social, Data, Valor e Itens
+                  </span>
+                  <span className="text-[11px] sm:text-xs font-semibold bg-[#821a36]/30 text-[#f4728f] border border-[#a32247]/30 px-2.5 py-1 rounded-full">
+                    PDFs nativos suportados
+                  </span>
+                </div>
+              </div>
+
+              {/* Action Buttons: Native Phone Camera / Webcam */}
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
+                <label className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-[#821a36] to-[#a32247] hover:from-[#961e3f] hover:to-[#ba2752] text-white font-medium shadow-md shadow-[#821a36]/30 transition-all cursor-pointer text-xs sm:text-sm">
+                  <Camera className="w-4 sm:w-5 h-4 sm:h-5 text-rose-200" />
+                  <span>Tirar Foto da Nota Fiscal (Celular)</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handleFileUpload}
+                    className="hidden"
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  onClick={startCamera}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#200a16] hover:bg-[#280c1d] border border-[#381123] text-slate-200 font-medium transition-all cursor-pointer text-xs sm:text-sm"
+                >
+                  <Eye className="w-4 sm:w-5 h-4 sm:h-5 text-[#f4728f]" />
+                  <span>Abrir Câmera no Navegador</span>
+                </button>
+              </div>
+
+              {/* Quick Presets for Instant Testing */}
+              <div className="bg-[#200a16] rounded-2xl p-4 sm:p-5 border border-[#381123] shadow-xs">
+                <div className="flex items-center justify-between mb-3">
+                  <div>
+                    <h4 className="text-xs sm:text-sm font-bold text-white flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-amber-400" />
+                      Testar com Notas Fiscais e Comprovantes Modelo
+                    </h4>
+                    <p className="text-[11px] sm:text-xs text-slate-400">
+                      Não tem uma nota fiscal em mãos agora? Clique em um modelo abaixo para testar o leitor instantaneamente:
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
+                  {PRESET_SAMPLE_RECEIPTS.map(preset => {
+                    const cur = preset.mockData.currency || 'BRL';
+                    const curSymbol = cur === 'USD' ? 'US$' : cur === 'EUR' ? '€' : cur === 'GBP' ? '£' : 'R$';
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => handlePresetSelect(preset.id)}
+                        className="p-3 text-left rounded-xl border border-[#381123] bg-[#180812] hover:border-[#a32247] hover:bg-[#280c1d] transition-all cursor-pointer group flex flex-col justify-between"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#280c1d] text-[#f4728f] border border-[#381123]">
+                              {preset.category}
+                            </span>
+                            <span className="text-[10px] font-mono text-slate-400">
+                              {cur}
+                            </span>
+                          </div>
+                          <p className="text-xs sm:text-sm font-semibold text-white mt-1.5 group-hover:text-[#f4728f]">
+                            {preset.name}
+                          </p>
+                          <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-1">
+                            {preset.description}
+                          </p>
+                        </div>
+                        <div className="mt-2.5 pt-2 border-t border-[#381123] flex items-center justify-between text-xs">
+                          <span className="font-bold text-white">{curSymbol} {preset.total.toFixed(2)}</span>
+                          <span className="text-[#f4728f] font-medium group-hover:underline flex items-center gap-1">
+                            Carregar <Check className="w-3.5 h-3.5" />
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          ) : cameraActive ? (
+            /* Live Camera Capture Interface */
+            <div className="max-w-xl mx-auto bg-[#200a16] border border-[#381123] rounded-2xl p-4 text-center">
+              <div className="relative rounded-xl overflow-hidden aspect-3/4 bg-black flex items-center justify-center">
+                <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
+                <div className="absolute inset-8 border-2 border-dashed border-[#f4728f]/60 rounded-xl pointer-events-none flex items-center justify-center">
+                  <span className="text-xs text-white/90 bg-black/60 px-3 py-1 rounded-full border border-white/20">
+                    Enquadre a nota fiscal aqui
+                  </span>
+                </div>
+              </div>
+              <div className="mt-4 flex items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={stopCamera}
+                  className="px-4 py-2.5 rounded-xl bg-[#280c1d] text-slate-300 hover:bg-[#341026] text-xs sm:text-sm font-medium cursor-pointer border border-[#381123]"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={capturePhoto}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 sm:py-3 rounded-full bg-gradient-to-r from-[#821a36] to-[#a32247] hover:from-[#961e3f] hover:to-[#ba2752] text-white font-bold text-xs sm:text-sm shadow-lg shadow-[#821a36]/30 cursor-pointer"
+                >
+                  <Camera className="w-4 sm:w-5 h-4 sm:h-5" />
+                  Capturar Foto
+                </button>
+              </div>
+            </div>
+          ) : (
+            /* Side-by-Side Review Interface: Document on Left, Extracted Fields on Right */
+            <div className="space-y-3">
+              {/* Mobile View Tab Switcher (Visible only on small screens < 1024px) */}
+              <div className="flex lg:hidden items-center bg-[#200a16] border border-[#381123] p-1 rounded-xl text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setMobileReviewTab('documento')}
+                  className={`flex-1 py-2 rounded-lg text-center transition-all cursor-pointer ${
+                    mobileReviewTab === 'documento' ? 'bg-[#821a36] text-white shadow-xs' : 'text-slate-400'
+                  }`}
+                >
+                  1. Visualizar Documento
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileReviewTab('dados')}
+                  className={`flex-1 py-2 rounded-lg text-center transition-all cursor-pointer ${
+                    mobileReviewTab === 'dados' ? 'bg-[#821a36] text-white shadow-xs' : 'text-slate-400'
+                  }`}
+                >
+                  2. Dados Extraídos da Nota
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                {/* LEFT COLUMN: Receipt / PDF Viewer with Image Controls */}
+                <div
+                  className={`lg:col-span-5 bg-[#200a16] rounded-2xl border border-[#381123] p-3.5 sm:p-4 shadow-xs flex-col space-y-3 ${
+                    mobileReviewTab === 'dados' ? 'hidden lg:flex' : 'flex'
+                  }`}
+                >
+                  <div className="flex items-center justify-between pb-2 border-b border-[#381123]">
+                    <div className="flex items-center gap-2">
+                      <FileText className="w-4 h-4 text-[#f4728f]" />
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-200">
+                        Documento Fiscal Original
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={handleRotate}
+                        title="Girar 90 graus"
+                        className="p-1.5 rounded-lg text-slate-400 hover:bg-[#280c1d] hover:text-white transition-colors cursor-pointer"
+                      >
+                        <RotateCw className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setZoomLevel(prev => Math.min(prev + 0.25, 2.5))}
+                        title="Aumentar Zoom"
+                        className="p-1.5 rounded-lg text-slate-400 hover:bg-[#280c1d] hover:text-white transition-colors cursor-pointer"
+                      >
+                        <ZoomIn className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setZoomLevel(prev => Math.max(prev - 0.25, 0.75))}
+                        title="Diminuir Zoom"
+                        className="p-1.5 rounded-lg text-slate-400 hover:bg-[#280c1d] hover:text-white transition-colors cursor-pointer"
+                      >
+                        <ZoomOut className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setHighContrast(!highContrast)}
+                        title="Alto Contraste para documentos claros/apagados"
+                        className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                          highContrast ? 'bg-amber-950/60 text-amber-400 border border-amber-600 font-bold' : 'text-slate-400 hover:bg-[#280c1d] hover:text-white'
+                        }`}
+                      >
+                        <Sliders className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={resetForm}
+                        title="Trocar documento"
+                        className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-950/40 transition-colors cursor-pointer ml-1"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Image/PDF Container with Zoom & Pan */}
+                  <div className="relative w-full h-[280px] sm:h-[460px] bg-[#14080e] rounded-xl overflow-auto border border-[#381123] flex items-center justify-center p-2">
+                    {isProcessing && (
+                      <div className="absolute inset-0 bg-[#14080e]/80 backdrop-blur-xs z-10 flex flex-col items-center justify-center text-white p-4">
+                        <RefreshCw className="w-8 h-8 animate-spin text-[#f4728f] mb-3" />
+                        <p className="text-sm font-semibold">Analisando nota fiscal com OCR & IA...</p>
+                        <p className="text-xs text-slate-400 mt-1">Extraindo CNPJ, Razão Social, Data e Itens</p>
+                      </div>
+                    )}
+                    {selectedImage && (
+                      <img
+                        src={selectedImage}
+                        alt="Nota Fiscal de Despesa"
+                        style={{
+                          transform: `scale(${zoomLevel}) rotate(${rotationDegrees}deg)`,
+                          filter: highContrast ? 'contrast(170%) brightness(95%)' : 'none',
+                          transition: 'transform 0.2s ease, filter 0.2s ease'
+                        }}
+                        className="max-h-full max-w-full object-contain rounded shadow-md origin-center"
+                      />
+                    )}
+                  </div>
+
+                  {/* Confidence & Quality Metrics */}
+                  <div className="bg-[#180812] rounded-xl p-3 border border-[#381123] text-xs space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-300 flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-[#f4728f]" />
+                        Nível de Confiança da Leitura:
+                      </span>
+                      <span
+                        className={`font-bold px-2 py-0.5 rounded-full ${
+                          (confidence.overall || 0) >= 0.9
+                            ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-800/60'
+                            : (confidence.overall || 0) >= 0.75
+                            ? 'bg-amber-950/60 text-amber-300 border border-amber-800/60'
+                            : 'bg-rose-950/60 text-rose-300 border border-rose-800/60'
+                        }`}
+                      >
+                        {Math.round((confidence.overall || 0.95) * 100)}% precisão
+                      </span>
+                    </div>
+                    {extractedRawNotes && (
+                      <p className="text-slate-400 italic text-[11px] leading-tight">
+                        {extractedRawNotes}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Mobile Quick Action to Advance to Form */}
+                  <div className="lg:hidden pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setMobileReviewTab('dados')}
+                      className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#821a36] to-[#a32247] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-[#821a36]/30"
+                    >
+                      <span>Avançar para Revisão dos Dados</span>
+                      <Check className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* RIGHT COLUMN: Extracted Data Review & Edit Form */}
+                <div
+                  className={`lg:col-span-7 bg-[#200a16] rounded-2xl border border-[#381123] p-4 sm:p-5 shadow-xs space-y-4 ${
+                    mobileReviewTab === 'documento' ? 'hidden lg:block' : 'block'
+                  }`}
+                >
+                  <div className="flex items-center justify-between pb-3 border-b border-[#381123]">
+                    <div>
+                      <h3 className="text-sm sm:text-base font-bold text-white">
+                        Revisão dos Dados Extraídos da Nota Fiscal
+                      </h3>
+                      <p className="text-[11px] sm:text-xs text-slate-400">
+                        Confira os campos identificados automaticamente e ajuste conforme necessário antes de salvar.
+                      </p>
+                    </div>
+                    <span className="hidden sm:flex text-xs bg-emerald-950/60 text-emerald-300 border border-emerald-800/60 px-2.5 py-1 rounded-lg font-medium items-center gap-1 shrink-0">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Pronto para Validação
+                    </span>
+                  </div>
+
+                  {/* Duplicate Alert Banner if triggered */}
+                  {duplicateWarning && (
+                    <div className="p-3.5 rounded-xl bg-amber-950/40 border border-amber-800/60 text-amber-200 flex items-start gap-3 animate-in fade-in">
+                      <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                      <div className="text-xs">
+                        <p className="font-bold text-amber-300">Alerta de Nota Fiscal Possivelmente Duplicada!</p>
+                        <p className="text-amber-200/90 mt-0.5 leading-relaxed">{duplicateWarning}</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Policy Violations Banner if triggered */}
+                  {policyViolations.length > 0 && (
+                    <div className="p-3.5 rounded-xl bg-rose-950/40 border border-rose-800/60 text-rose-200 flex items-start gap-3">
+                      <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+                      <div className="text-xs flex-1">
+                        <p className="font-bold text-rose-300">Não Conformidade com a Política Corporativa:</p>
+                        <ul className="list-disc list-inside mt-1 space-y-0.5 text-rose-200/90">
+                          {policyViolations.map((v, i) => (
+                            <li key={i}>{v}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+                  )}
+
+                  <form onSubmit={handleSubmit} className="space-y-4">
+                    {/* RDV Report Assignment */}
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-300 mb-1">
+                        Vincular ao Relatório de Viagem (RDV)
+                      </label>
+                      <select
+                        value={rdvId}
+                        onChange={e => setRdvId(e.target.value)}
+                        className="w-full text-sm px-3 py-2.5 rounded-xl border border-[#381123] focus:outline-none focus:ring-2 focus:ring-[#a32247] bg-[#280c1d] text-slate-100"
+                      >
+                        <option value="" className="bg-[#200a16] text-slate-200">Despesa Avulsa (Sem RDV vinculado)</option>
+                        {availableRdvs.map(r => (
+                          <option key={r.id} value={r.id} className="bg-[#200a16] text-slate-200">
+                            {r.code} — {r.title} ({r.destination})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Establishment & CNPJ */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-xs font-semibold text-slate-300">
+                            Estabelecimento / Razão Social *
+                          </label>
+                          {confidence.establishment && (
+                            <span className="text-[10px] text-emerald-400 font-medium">
+                              {Math.round(confidence.establishment * 100)}% precisão
+                            </span>
+                          )}
+                        </div>
+                        <div className="relative">
+                          <Building className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+                          <input
+                            type="text"
+                            required
+                            value={establishment}
+                            onChange={e => setEstablishment(e.target.value)}
+                            placeholder="Ex: Restaurante Fogo & Brasa Ltda"
+                            className="w-full text-sm pl-9 pr-3 py-2.5 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-xs font-semibold text-slate-300">
+                            CNPJ / Identificador Fiscal (Tax ID, VAT, CIF)
+                          </label>
+                          {taxId || cnpj ? (
+                            <span className="text-[10px] text-[#f4728f] font-medium">Identificado</span>
+                          ) : (
+                            <span className="text-[10px] text-slate-500">Opcional</span>
+                          )}
+                        </div>
+                        <input
+                          type="text"
+                          value={taxId || cnpj}
+                          onChange={e => {
+                            setTaxId(e.target.value);
+                            setCnpj(e.target.value);
+                          }}
+                          placeholder="CNPJ, CPF, EIN ou Tax ID"
+                          className="w-full text-sm px-3 py-2.5 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247] font-mono"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Moeda, Value, Category, Date */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-300 mb-1">
+                          Moeda da Nota
+                        </label>
+                        <select
+                          value={currency}
+                          onChange={e => setCurrency(e.target.value)}
+                          className="w-full text-sm px-3 py-2.5 rounded-xl border border-[#381123] focus:outline-none focus:ring-2 focus:ring-[#a32247] bg-[#280c1d] text-slate-100 font-bold"
+                        >
+                          <option value="BRL" className="bg-[#200a16] text-slate-200">BRL (R$)</option>
+                          <option value="USD" className="bg-[#200a16] text-slate-200">USD (US$)</option>
+                          <option value="EUR" className="bg-[#200a16] text-slate-200">EUR (€)</option>
+                          <option value="GBP" className="bg-[#200a16] text-slate-200">GBP (£)</option>
+                          <option value="JPY" className="bg-[#200a16] text-slate-200">JPY (¥)</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-xs font-semibold text-slate-300">
+                            Valor Total *
+                          </label>
+                          {confidence.amount && (
+                            <span className="text-[10px] text-emerald-400 font-medium">
+                              {Math.round(confidence.amount * 100)}%
+                            </span>
+                          )}
+                        </div>
+                        <div className="relative">
+                          <span className="text-xs font-bold text-slate-500 absolute left-3 top-3">
+                            {currency === 'USD' ? 'US$' : currency === 'EUR' ? '€' : currency === 'GBP' ? '£' : currency === 'JPY' ? '¥' : 'R$'}
+                          </span>
+                          <input
+                            type="text"
+                            required
+                            value={totalAmount}
+                            onChange={e => setTotalAmount(e.target.value)}
+                            placeholder="0,00"
+                            className="w-full text-sm font-bold pl-11 pr-3 py-2.5 rounded-xl border border-[#381123] bg-[#280c1d] focus:outline-none focus:ring-2 focus:ring-[#a32247] text-[#f4728f]"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-300 mb-1">
+                          Categoria
+                        </label>
+                        <select
+                          value={category}
+                          onChange={e => setCategory(e.target.value as ExpenseCategory)}
+                          className="w-full text-sm px-3 py-2.5 rounded-xl border border-[#381123] focus:outline-none focus:ring-2 focus:ring-[#a32247] bg-[#280c1d] text-slate-100"
+                        >
+                          <option value="Alimentação" className="bg-[#200a16] text-slate-200">Alimentação</option>
+                          <option value="Hospedagem" className="bg-[#200a16] text-slate-200">Hospedagem</option>
+                          <option value="Transporte" className="bg-[#200a16] text-slate-200">Transporte / Táxi / Uber</option>
+                          <option value="Combustível" className="bg-[#200a16] text-slate-200">Combustível</option>
+                          <option value="Pedágio" className="bg-[#200a16] text-slate-200">Pedágio</option>
+                          <option value="Estacionamento" className="bg-[#200a16] text-slate-200">Estacionamento</option>
+                          <option value="Outros" className="bg-[#200a16] text-slate-200">Outros</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-300 mb-1">
+                          Data da Despesa *
+                        </label>
+                        <div className="relative">
+                          <Calendar className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+                          <input
+                            type="date"
+                            required
+                            value={date}
+                            onChange={e => setDate(e.target.value)}
+                            className="w-full text-sm pl-9 pr-3 py-2.5 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Payment Method, Receipt Number, Fiscal Flag */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-300 mb-1">
+                          Forma de Pagamento
+                        </label>
+                        <select
+                          value={paymentMethod}
+                          onChange={e => setPaymentMethod(e.target.value as PaymentMethod)}
+                          className="w-full text-sm px-3 py-2.5 rounded-xl border border-[#381123] focus:outline-none focus:ring-2 focus:ring-[#a32247] bg-[#280c1d] text-slate-100"
+                        >
+                          <option value="Cartão Pessoal" className="bg-[#200a16] text-slate-200">Cartão Pessoal (Reembolsável)</option>
+                          <option value="Cartão Corporativo" className="bg-[#200a16] text-slate-200">Cartão Corporativo da Empresa</option>
+                          <option value="PIX" className="bg-[#200a16] text-slate-200">PIX</option>
+                          <option value="Dinheiro" className="bg-[#200a16] text-slate-200">Dinheiro em Espécie</option>
+                          <option value="Faturado pela Empresa" className="bg-[#200a16] text-slate-200">Faturado Direto</option>
+                          <option value="Outro" className="bg-[#200a16] text-slate-200">Outro</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-300 mb-1">
+                          Nº Nota Fiscal / Comprovante
+                        </label>
+                        <input
+                          type="text"
+                          value={receiptNumber}
+                          onChange={e => setReceiptNumber(e.target.value)}
+                          placeholder="Ex: 0048291"
+                          className="w-full text-sm px-3 py-2.5 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247] font-mono"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-300 mb-1">
+                          Tipo de Documento
+                        </label>
+                        <div className="flex items-center h-10 px-3 bg-[#280c1d] border border-[#381123] rounded-xl">
+                          <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-200">
+                            <input
+                              type="checkbox"
+                              checked={isFiscalDocument}
+                              onChange={e => setIsFiscalDocument(e.target.checked)}
+                              className="rounded text-[#a32247] focus:ring-[#a32247] bg-[#180812] border-[#381123] w-4 h-4"
+                            />
+                            Nota Fiscal Oficial (NFC-e / NF-e)
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Chave de Acesso Fiscal (if visible) */}
+                    {isFiscalDocument && (
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-300 mb-1">
+                          Chave de Acesso SEFAZ (44 Dígitos)
+                        </label>
+                        <input
+                          type="text"
+                          value={fiscalKey}
+                          onChange={e => setFiscalKey(e.target.value)}
+                          placeholder="3126 1000 0000 0000 0000 0000 0000 0000 0000 0000 0000"
+                          className="w-full text-xs font-mono px-3 py-2 rounded-xl border border-[#381123] bg-[#280c1d] focus:outline-none focus:ring-2 focus:ring-[#a32247] tracking-wider text-slate-200"
+                        />
+                      </div>
+                    )}
+
+                    {/* Itemized Lines */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-xs font-semibold text-slate-300">
+                          Itens Detalhados da Nota Fiscal ({items.length})
+                        </label>
+                        <button
+                          type="button"
+                          onClick={handleAddItem}
+                          className="text-xs font-semibold text-[#f4728f] hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Adicionar Item
+                        </button>
+                      </div>
+
+                      <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                        {items.map((it, idx) => (
+                          <div
+                            key={it.id || idx}
+                            className="flex items-center gap-2 p-2 rounded-lg bg-[#180812] border border-[#381123] text-xs"
+                          >
+                            <input
+                              type="text"
+                              value={it.description}
+                              onChange={e => handleUpdateItem(idx, 'description', e.target.value)}
+                              placeholder="Descrição do item"
+                              className="flex-1 px-2 py-1 bg-[#280c1d] rounded border border-[#381123] text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                            />
+                            <input
+                              type="number"
+                              min="1"
+                              value={it.quantity}
+                              onChange={e => handleUpdateItem(idx, 'quantity', parseFloat(e.target.value) || 1)}
+                              className="w-14 px-2 py-1 bg-[#280c1d] rounded border border-[#381123] text-slate-100 text-center focus:outline-none"
+                              placeholder="Qtd"
+                            />
+                            <div className="relative w-24">
+                              <span className="absolute left-1.5 top-1 text-[10px] text-slate-500">R$</span>
+                              <input
+                                type="number"
+                                step="0.01"
+                                value={it.unitPrice}
+                                onChange={e => handleUpdateItem(idx, 'unitPrice', parseFloat(e.target.value) || 0)}
+                                className="w-full pl-6 pr-2 py-1 bg-[#280c1d] rounded border border-[#381123] text-slate-100 text-right focus:outline-none"
+                                placeholder="Valor"
+                              />
+                            </div>
+                            <span className="w-20 font-bold text-[#f4728f] text-right">
+                              R$ {(it.totalPrice || 0).toFixed(2)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveItem(idx)}
+                              className="text-slate-500 hover:text-rose-400 p-1 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Notes & Justification */}
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-300 mb-1">
+                        Observações / Justificativa da Despesa
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={notes}
+                        onChange={e => setNotes(e.target.value)}
+                        placeholder="Ex: Almoço executivo durante reunião técnica de projeto."
+                        className="w-full text-xs px-3 py-2 rounded-xl border border-[#381123] bg-[#280c1d] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
+                      />
+                    </div>
+
+                    {/* Form Actions */}
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-3 border-t border-[#381123]">
+                      <button
+                        type="button"
+                        onClick={resetForm}
+                        className="px-4 py-2.5 text-xs font-semibold text-slate-300 hover:bg-[#280c1d] rounded-xl transition-colors cursor-pointer text-center"
+                      >
+                        Escanear Outro Comprovante
+                      </button>
+                      <div className="flex items-center gap-2 sm:gap-3">
+                        <button
+                          type="button"
+                          onClick={onClose}
+                          className="flex-1 sm:flex-none px-4 py-2.5 text-xs font-semibold text-slate-300 bg-[#280c1d] hover:bg-[#341026] border border-[#381123] rounded-xl transition-colors cursor-pointer"
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSaveExpense(false)}
+                          className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#a32247] bg-[#2d0e20] hover:bg-[#3d132c] text-[#fca5a5] text-xs font-bold transition-all cursor-pointer shadow-sm"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          Salvar e Escanear Próxima
+                        </button>
+                        <button
+                          type="submit"
+                          className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#821a36] to-[#a32247] hover:from-[#961e3f] hover:to-[#ba2752] text-white text-xs font-bold shadow-md shadow-[#821a36]/30 transition-all cursor-pointer"
+                        >
+                          <Check className="w-4 h-4" />
+                          Confirmar e Concluir
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
