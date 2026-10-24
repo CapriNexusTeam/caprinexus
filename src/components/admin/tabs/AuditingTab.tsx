@@ -28,7 +28,7 @@ import {
 import { Card, Spinner, Badge, Button } from '../../ui';
 import { AuditLog, UserRole } from '../../../types';
 import { ROLE_DISPLAY_NAMES } from '../../../rbac';
-import { deleteAuditLog, batchDeleteAuditLogs } from '../../../services/firebaseService';
+import { deleteAuditLog, batchDeleteAuditLogs, getAuditLogsTotalCount } from '../../../services/firebaseService';
 import { StandardDetailModal } from '../../common';
 
 export interface AuditingTabProps {
@@ -64,6 +64,19 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
   const [cleanEndDate, setCleanEndDate] = useState<string>('');
   const [isCleaningPeriod, setIsCleaningPeriod] = useState<boolean>(false);
   const [cleanSuccessMsg, setCleanSuccessMsg] = useState<string | null>(null);
+
+  // Contagem global total de eventos no banco de dados
+  const [totalBancoCount, setTotalBancoCount] = useState<number>(0);
+
+  useEffect(() => {
+    let isMounted = true;
+    getAuditLogsTotalCount().then((count) => {
+      if (isMounted && count > 0) {
+        setTotalBancoCount(count);
+      }
+    });
+    return () => { isMounted = false; };
+  }, [logs.length]);
 
   // Resetar página quando filtros mudarem
   useEffect(() => {
@@ -272,12 +285,17 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
     });
   }, [logs, roleFilter, actionCategory, searchQuery]);
 
-  // Paginação Calculada
+  // Paginação Calculada (12 registros por página)
   const totalPages = Math.ceil(filteredLogs.length / pageSize) || 1;
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
   const paginatedLogs = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
+    const start = (safePage - 1) * pageSize;
     return filteredLogs.slice(start, start + pageSize);
-  }, [filteredLogs, currentPage, pageSize]);
+  }, [filteredLogs, safePage, pageSize]);
+
+  const startIndex = filteredLogs.length > 0 ? (safePage - 1) * pageSize + 1 : 0;
+  const endIndex = Math.min(safePage * pageSize, filteredLogs.length);
+  const totalGlobalRegistrado = Math.max(totalBancoCount, logs.length);
 
   // Logs correspondentes para a Limpeza por Período
   const logsToDelete = useMemo(() => {
@@ -360,10 +378,12 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-black text-slate-800 dark:text-slate-100 font-mono mt-1">
-            {stats.loadedCount}
+            {totalGlobalRegistrado}
           </div>
           <p className="text-[11px] text-slate-400 mt-0.5">
-            {filteredLogs.length !== stats.loadedCount ? `${filteredLogs.length} filtrados na visualização` : 'Total geral sincronizado'}
+            {filteredLogs.length !== totalGlobalRegistrado 
+              ? `${filteredLogs.length} filtrados (${stats.loadedCount} na memória)` 
+              : `${stats.loadedCount} eventos sincronizados na sessão`}
           </p>
         </div>
 
@@ -572,38 +592,57 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
         </div>
 
         {/* Rodapé Oficial da Tabela: Paginação Padronizada de 12 Registros por Página */}
-        {filteredLogs.length > 0 && (
-          <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-950/80 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
-            <div>
-              Mostrando <strong>{(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredLogs.length)}</strong> de{' '}
-              <strong>{filteredLogs.length}</strong> registros filtrados (de {logs.length} no banco)
-            </div>
-
-            {totalPages > 1 && (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={currentPage <= 1}
-                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                  className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
-                >
-                  <ChevronLeft size={14} /> Anterior
-                </button>
-                <span className="font-bold text-slate-700 dark:text-slate-300 px-1">
-                  Página {currentPage} de {totalPages}
-                </span>
-                <button
-                  type="button"
-                  disabled={currentPage >= totalPages}
-                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                  className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
-                >
-                  Próxima <ChevronRight size={14} />
-                </button>
-              </div>
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-950/80 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+          <div>
+            Mostrando <strong>{startIndex}–{endIndex}</strong> de{' '}
+            <strong>{filteredLogs.length}</strong> eventos
+            {filteredLogs.length !== totalGlobalRegistrado && totalGlobalRegistrado > 0 && (
+              <span className="text-slate-400 dark:text-slate-500 ml-1">
+                (filtrados de um total de {totalGlobalRegistrado} no sistema)
+              </span>
             )}
           </div>
-        )}
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+              className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+            >
+              <ChevronLeft size={14} /> Anterior
+            </button>
+            <span className="font-bold text-slate-700 dark:text-slate-300 px-1">
+              Página {safePage} de {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={safePage >= totalPages && !hasMore}
+              onClick={() => {
+                if (safePage < totalPages) {
+                  setCurrentPage(p => p + 1);
+                } else if (hasMore && loadMore) {
+                  loadMore();
+                  setCurrentPage(p => p + 1);
+                }
+              }}
+              className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+            >
+              Próxima <ChevronRight size={14} />
+            </button>
+
+            {hasMore && (
+              <button
+                type="button"
+                onClick={() => loadMore && loadMore()}
+                className="ml-2 px-2.5 py-1 rounded-md bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/50 font-bold transition-colors cursor-pointer text-[11px]"
+                title="Carregar mais eventos históricos da nuvem"
+              >
+                + Mais da Nuvem
+              </button>
+            )}
+          </div>
+        </div>
 
         {/* Sentinela de Scroll Infinito Automático */}
         {hasMore && (

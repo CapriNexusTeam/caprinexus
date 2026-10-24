@@ -23,7 +23,8 @@ import {
   Trash2,
   Info,
   Maximize2,
-  ExternalLink
+  ExternalLink,
+  CloudRain
 } from 'lucide-react';
 
 const MODULE_META: Record<string, { icon: React.ElementType, bg: string, text: string, border: string }> = {
@@ -58,10 +59,16 @@ const MODULE_META: Record<string, { icon: React.ElementType, bg: string, text: s
     border: 'border-purple-200 dark:border-purple-800' 
   },
   FOG: { 
-    icon: Bug, 
-    bg: 'bg-rose-50 dark:bg-rose-950/60', 
-    text: 'text-rose-700 dark:text-rose-300', 
-    border: 'border-rose-200 dark:border-rose-800' 
+    icon: CloudRain, 
+    bg: 'bg-cyan-50 dark:bg-cyan-950/60', 
+    text: 'text-cyan-700 dark:text-cyan-300', 
+    border: 'border-cyan-200 dark:border-cyan-800' 
+  },
+  GOTEIRAS: { 
+    icon: CloudRain, 
+    bg: 'bg-cyan-50 dark:bg-cyan-950/60', 
+    text: 'text-cyan-700 dark:text-cyan-300', 
+    border: 'border-cyan-200 dark:border-cyan-800' 
   },
   GLP: { 
     icon: Flame, 

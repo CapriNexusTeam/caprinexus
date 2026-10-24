@@ -59,11 +59,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [capricornioAssets, setCapricornioAssets] = useState<Asset[]>([]);
   
   const [users, setUsers] = useState<AppUser[]>([]);
-  const [userLimit, setUserLimit] = useState(PAGE_SIZE);
-  const [hasMoreUsers, setHasMoreUsers] = useState(true);
+  const [userLimit, setUserLimit] = useState(200);
+  const [hasMoreUsers, setHasMoreUsers] = useState(false);
   
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
-  const [auditLogLimit, setAuditLogLimit] = useState(PAGE_SIZE);
+  const [auditLogLimit, setAuditLogLimit] = useState(100);
   const [hasMoreAuditLogs, setHasMoreAuditLogs] = useState(true);
   
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
@@ -173,8 +173,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const loadMore = (collection: 'tickets' | 'users' | 'auditLogs' | 'inventory' | 'maintenancePlans') => {
     switch (collection) {
       case 'tickets': setTicketLimit(p => p + PAGE_SIZE); break;
-      case 'users': setUserLimit(p => p + PAGE_SIZE); break;
-      case 'auditLogs': setAuditLogLimit(p => p + PAGE_SIZE); break;
+      case 'users': setUserLimit(p => p + 50); break;
+      case 'auditLogs': setAuditLogLimit(p => p + 50); break;
       case 'inventory': setInventoryLimit(p => p + PAGE_SIZE); break;
       case 'maintenancePlans': setMaintenancePlanLimit(p => p + PAGE_SIZE); break;
     }

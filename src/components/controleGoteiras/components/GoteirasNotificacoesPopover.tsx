@@ -10,6 +10,7 @@ import {
   Lightbulb, 
   CheckCircle2, 
   ChevronRight, 
+  ChevronLeft,
   X, 
   CloudRain, 
   Droplets,
@@ -21,7 +22,9 @@ import {
   MoreVertical,
   Settings,
   AlertTriangle,
-  Radio
+  Radio,
+  Eye,
+  ExternalLink
 } from 'lucide-react';
 import { 
   GoteiraSugestao, 
@@ -272,6 +275,29 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
     return allNotifications.filter(n => !readIds.includes(n.id) && !n.lida).length;
   }, [allNotifications, readIds]);
 
+  // Paginação Padronizada (12 registros por página)
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const pageSize = 12;
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [apenasNaoLidas]);
+
+  const totalPages = Math.ceil(displayedNotifications.length / pageSize) || 1;
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+
+  const paginatedNotifications = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return displayedNotifications.slice(start, start + pageSize);
+  }, [displayedNotifications, safePage, pageSize]);
+
+  const startIndex = displayedNotifications.length > 0 ? (safePage - 1) * pageSize + 1 : 0;
+  const endIndex = Math.min(safePage * pageSize, displayedNotifications.length);
+
+  // Estado para Modal de Detalhes da Notificação e controle de permissões
+  const [notificacaoDetalhes, setNotificacaoDetalhes] = useState<GoteiraNotificacaoItem | null>(null);
+  const isAdmin = user?.role === 'admin' || (user as any)?.isAdmin === true;
+
   // Marcar como lida individualmente via bolinha/indicador
   const handleToggleLida = (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -380,7 +406,7 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
           </div>
         </div>
 
-        {/* Barra de Controle: Filtro de Não Lidas + Ações (Marcar todas + Limpar) */}
+        {/* Barra de Controle: Filtro de Não Lidas + Ações de Leitura */}
         <div className="bg-slate-50 dark:bg-slate-850 px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
           {/* Opção: ☑ Mostrar apenas não lidas */}
           <label className="inline-flex items-center gap-2 cursor-pointer select-none">
@@ -395,7 +421,7 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
             </span>
           </label>
 
-          {/* Ações Coletivas */}
+          {/* Ações Coletivas Cotidianas */}
           <div className="flex items-center gap-2">
             {unreadCount > 0 && (
               <button
@@ -409,22 +435,10 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
                 <span className="sm:hidden">Ler todas</span>
               </button>
             )}
-
-            {allNotifications.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowConfirmClearModal(true)}
-                className="text-[11px] font-bold text-rose-500 hover:text-rose-600 hover:underline flex items-center gap-1 cursor-pointer"
-                title="Limpar histórico do banco de dados"
-              >
-                <Trash2 size={12} />
-                <span>Limpar</span>
-              </button>
-            )}
           </div>
         </div>
 
-        {/* Lista com Rolagem Interna */}
+        {/* Lista com Rolagem Interna Paginada (12 por página) */}
         <div className="overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 flex-1 custom-scrollbar">
           {displayedNotifications.length === 0 ? (
             <div className="p-8 text-center text-slate-400">
@@ -441,13 +455,16 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
               </p>
             </div>
           ) : (
-            displayedNotifications.map((item) => {
+            paginatedNotifications.map((item) => {
               const isRead = readIds.includes(item.id) || !!item.lida;
 
               return (
                 <div
                   key={item.id}
-                  onClick={() => handleNotificationClick(item)}
+                  onClick={() => {
+                    handleToggleLida(item.id);
+                    setNotificacaoDetalhes(item);
+                  }}
                   className={`p-3 transition-colors cursor-pointer text-left relative flex items-start gap-2.5 ${
                     !isRead
                       ? 'bg-amber-50/60 dark:bg-amber-950/20 hover:bg-amber-100/60 dark:hover:bg-amber-950/30'
@@ -507,28 +524,70 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
                       </p>
                     )}
 
-                    {/* Rodapé do Item: Ações de Excluir do Banco ou Ver Aba */}
+                    {/* Rodapé do Item: Acesso aos Detalhes da Notificação */}
                     <div className="mt-2 flex items-center justify-between gap-2">
                       <button
                         type="button"
-                        onClick={(e) => handleDeleteItem(item.id, e)}
-                        className="inline-flex items-center gap-1 text-[10px] text-slate-400 hover:text-rose-500 transition cursor-pointer"
-                        title="Excluir notificação do banco de dados"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleLida(item.id);
+                          setNotificacaoDetalhes(item);
+                        }}
+                        className="inline-flex items-center gap-1 text-[10px] text-cyan-600 dark:text-cyan-400 font-bold hover:underline cursor-pointer"
+                        title="Ver detalhes da notificação"
                       >
-                        <Trash2 size={11} />
-                        <span>Excluir</span>
+                        <Eye size={12} />
+                        <span>Ver detalhes</span>
                       </button>
 
-                      <span className="text-[10px] text-cyan-600 dark:text-cyan-400 font-bold hover:underline flex items-center gap-0.5">
-                        <span>Ver detalhes</span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleNotificationClick(item);
+                        }}
+                        className="text-[10px] text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400 font-semibold flex items-center gap-0.5 cursor-pointer"
+                        title="Ir para a aba correspondente no módulo"
+                      >
+                        <span>Acessar aba</span>
                         <ChevronRight size={11} />
-                      </span>
+                      </button>
                     </div>
                   </div>
                 </div>
               );
             })
           )}
+        </div>
+
+        {/* Rodapé Oficial da Central: Paginação Padronizada de até 12 Registros por Página */}
+        <div className="p-2.5 bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 shrink-0">
+          <div>
+            Mostrando <strong>{startIndex}–{endIndex}</strong> de <strong>{displayedNotifications.length}</strong>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+              className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors flex items-center gap-0.5 cursor-pointer disabled:cursor-not-allowed text-[11px]"
+              title="Página Anterior"
+            >
+              <ChevronLeft size={13} /> Anterior
+            </button>
+            <span className="font-bold text-slate-700 dark:text-slate-300 px-1 text-[11px]">
+              {safePage}/{totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+              className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors flex items-center gap-0.5 cursor-pointer disabled:cursor-not-allowed text-[11px]"
+              title="Próxima Página"
+            >
+              Próxima <ChevronRight size={13} />
+            </button>
+          </div>
         </div>
       </>
     );
@@ -726,6 +785,144 @@ export const GoteirasNotificacoesPopover: React.FC<GoteirasNotificacoesPopoverPr
                   className="rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer"
                 />
               </label>
+            </div>
+
+            {/* Opção Administrativa Exclusiva: Limpeza de Histórico do Banco */}
+            {isAdmin && allNotifications.length > 0 && (
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowConfigMenu(false);
+                    setShowConfirmClearModal(true);
+                  }}
+                  className="w-full p-2 rounded-xl text-left flex items-center gap-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer text-xs font-bold"
+                  title="Limpar histórico de notificações do banco de dados (Apenas Administrador)"
+                >
+                  <Trash2 size={13} />
+                  <span>Limpar Histórico do Banco...</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Modal Padronizado de Detalhes da Notificação */}
+      {notificacaoDetalhes && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[10000000] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
+          <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4">
+            {/* Cabeçalho do Modal */}
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                  notificacaoDetalhes.tipo === 'SUGESTAO'
+                    ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                    : notificacaoDetalhes.tipo === 'CHUVA'
+                    ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
+                    : 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400'
+                }`}>
+                  {notificacaoDetalhes.tipo === 'SUGESTAO' && <Lightbulb size={20} />}
+                  {notificacaoDetalhes.tipo === 'CHUVA' && <Droplets size={20} />}
+                  {notificacaoDetalhes.tipo === 'GOTEIRA' && <CloudRain size={20} />}
+                  {notificacaoDetalhes.tipo === 'EVENTO' && <Layers size={20} />}
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-100 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800">
+                      Pluviometria e Goteiras
+                    </span>
+                    <span className="text-xs text-slate-400">
+                      {notificacaoDetalhes.dataHora}
+                    </span>
+                  </div>
+                  <h4 className="text-sm font-black text-slate-900 dark:text-white mt-0.5">
+                    {notificacaoDetalhes.titulo}
+                  </h4>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setNotificacaoDetalhes(null)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                title="Fechar"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Conteúdo de Detalhes */}
+            <div className="space-y-3 py-1">
+              <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-100 dark:border-slate-800">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                  Descrição da Ocorrência
+                </span>
+                <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed font-medium">
+                  {notificacaoDetalhes.detalhes}
+                </p>
+              </div>
+
+              {notificacaoDetalhes.subdetalhes && (
+                <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-100 dark:border-slate-800">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                    Informações Complementares
+                  </span>
+                  <p className="text-xs text-slate-700 dark:text-slate-300">
+                    {notificacaoDetalhes.subdetalhes}
+                  </p>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
+                <span>Destino operacional: <strong>{notificacaoDetalhes.targetTab}</strong></span>
+                <span className="text-[11px] font-mono text-slate-400">ID: {notificacaoDetalhes.id}</span>
+              </div>
+            </div>
+
+            {/* Rodapé de Ações do Modal */}
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <div>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (window.confirm('Deseja excluir permanentemente esta notificação do banco de dados?')) {
+                        await handleDeleteItem(notificacaoDetalhes.id);
+                        setNotificacaoDetalhes(null);
+                      }
+                    }}
+                    className="text-xs font-semibold text-rose-500 hover:text-rose-600 hover:underline flex items-center gap-1 cursor-pointer"
+                    title="Excluir notificação do banco de dados (Ação Administrativa)"
+                  >
+                    <Trash2 size={13} />
+                    <span>Excluir notificação</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                <button
+                  type="button"
+                  onClick={() => setNotificacaoDetalhes(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Fechar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const item = notificacaoDetalhes;
+                    setNotificacaoDetalhes(null);
+                    handleNotificationClick(item);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-black shadow-md flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ExternalLink size={14} />
+                  <span>Acessar no Módulo</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>,

@@ -794,6 +794,15 @@ export const getAuditLogsSubscription = (callback: (logs: AuditLog[]) => void, l
     });
 };
 
+export const getAuditLogsTotalCount = async (): Promise<number> => {
+    try {
+        const snap = await db.collection('auditLogs').get();
+        return snap.size;
+    } catch {
+        return 0;
+    }
+};
+
 export const deleteAuditLog = async (logId: string): Promise<void> => {
     try {
         await db.collection('auditLogs').doc(logId).delete();
@@ -856,13 +865,16 @@ export const saveSystemBackupRecord = async (record: SystemBackupRecord): Promis
 
 
 // --- User Management ---
-export const getUsersSubscription = (callback: (users: AppUser[]) => void, limitCount: number) => {
+export const getUsersSubscription = (callback: (users: AppUser[]) => void, limitCount?: number) => {
     // Fix: Use v8 firestore query syntax
-    const q = db.collection('users').orderBy('email').limit(limitCount);
-     return q.onSnapshot((snapshot) => {
-        const users = snapshot.docs.map(doc => mapDocToData<AppUser>(doc));
+    let q: any = db.collection('users').orderBy('email');
+    if (limitCount && limitCount > 0) {
+        q = q.limit(limitCount);
+    }
+    return q.onSnapshot((snapshot: any) => {
+        const users = snapshot.docs.map((doc: any) => mapDocToData<AppUser>(doc));
         callback(users);
-    }, (error) => {
+    }, (error: any) => {
         console.warn("Users subscription offline:", error?.message || error);
     });
 };
