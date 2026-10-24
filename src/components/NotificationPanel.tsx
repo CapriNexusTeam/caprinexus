@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useUI } from '../context/UIContext';
 import { TalosNotification, View, NotificationPriority } from '../types';
 import { formatTimeAgo } from '../utils';
@@ -24,7 +24,9 @@ import {
   Info,
   Maximize2,
   ExternalLink,
-  CloudRain
+  CloudRain,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 
 const MODULE_META: Record<string, { icon: React.ElementType, bg: string, text: string, border: string }> = {
@@ -295,6 +297,27 @@ export const NotificationPanel: React.FC = () => {
     });
   }, [talosNotifications, mainTab, priorityFilter, selectedModule, searchQuery]);
 
+  // Estados de Paginação Padronizada (12 notificações por página)
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const pageSize = 12;
+
+  // Reinício na primeira página ao alterar busca ou filtros
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [mainTab, priorityFilter, selectedModule, searchQuery]);
+
+  const totalFiltered = filteredNotifications.length;
+  const totalPages = Math.ceil(totalFiltered / pageSize) || 1;
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+
+  const paginatedNotifications = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredNotifications.slice(start, start + pageSize);
+  }, [filteredNotifications, safePage, pageSize]);
+
+  const startIndex = totalFiltered > 0 ? (safePage - 1) * pageSize + 1 : 0;
+  const endIndex = Math.min(safePage * pageSize, totalFiltered);
+
   const handleNavigate = (view: View) => {
     setView(view);
     closeNotificationPanel();
@@ -487,8 +510,8 @@ export const NotificationPanel: React.FC = () => {
 
         {/* Notifications Scrollable List */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
-          {filteredNotifications.length > 0 ? (
-            filteredNotifications.map((notif) => (
+          {paginatedNotifications.length > 0 ? (
+            paginatedNotifications.map((notif) => (
               <NotificationCard
                 key={notif.id}
                 notification={notif}
@@ -513,6 +536,44 @@ export const NotificationPanel: React.FC = () => {
             </div>
           )}
         </div>
+
+        {/* Rodapé Oficial da Central: Paginação Padronizada de até 12 Registros por Página */}
+        {totalFiltered > 0 && (
+          <div className="px-4 py-2.5 bg-slate-100/90 dark:bg-slate-900/90 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 shrink-0 select-none">
+            <div>
+              Mostrando <strong>{startIndex}–{endIndex}</strong> de <strong>{totalFiltered}</strong>
+              {totalFiltered !== totalCount && (
+                <span className="text-slate-400 dark:text-slate-500 ml-1">
+                  (de {totalCount})
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors flex items-center gap-0.5 cursor-pointer disabled:cursor-not-allowed text-[11px] font-semibold text-slate-700 dark:text-slate-300"
+                title="Página Anterior"
+              >
+                <ChevronLeft size={13} /> Anterior
+              </button>
+              <span className="font-bold text-slate-700 dark:text-slate-300 px-1 text-[11px]">
+                {safePage}/{totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors flex items-center gap-0.5 cursor-pointer disabled:cursor-not-allowed text-[11px] font-semibold text-slate-700 dark:text-slate-300"
+                title="Próxima Página"
+              >
+                Próxima <ChevronRight size={13} />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Footer Actions */}
         <div className="p-3 sm:p-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 shrink-0 flex items-center justify-between gap-2">
