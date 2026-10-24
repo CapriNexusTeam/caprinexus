@@ -1,151 +1,222 @@
 rules_version = '2';
 // ===============================================================
-// CAPRI NEXUS - Cloud Firestore Security Rules
+// CAPRI NEXUS - Cloud Firestore Security Rules (Autorização Real RBAC)
 // Projeto: talos-capricornio-app
-// ===============================================================
-//
-// Assumed Data Models:
-//
-// 1. Coleção: users
-//    Campos: id, username, email, role, permissions, password, cargo, specialty, status
-//    Regra de Servidor: Leitura permitida para resolução de autenticação de aplicação.
-//    Bloqueio estrito de escalada de privilégios: proibido alterar 'role' ou 'isMaster'.
-//    Exclusão proibida via cliente.
-//
-// 2. Coleção: notifications
-//    Campos: id, modulo, titulo, mensagem, prioridade, destinatarios, lida, readByUsers, dismissedByUsers
-//    Regra de Servidor: Exclusão proibida. Updates restritos a controle de leitura/descarte.
-//
-// 3. Coleção: controle_goteiras_notificacoes
-//    Campos: id, tipo, titulo, detalhes, timestamp, readByUsers, dismissedByUsers
-//    Regra de Servidor: Exclusão proibida. Updates restritos a controle de leitura/descarte.
-//
-// 4. Coleções: almoxarifado_itens, almoxarifado_movimentacoes
-//    Campos: id, area ('armazem' | 'embalagem' | 'administrativo'), codigo, descricao, etc.
-//    Regra de Servidor: Exclusão proibida sem validação. Validação de formato de área.
-//
-// 5. Coleções Administrativas: auditing, backups, almoxarifado_config
-//    Regra de Servidor: Logs imutáveis (deleção bloqueada no servidor).
-//
 // ===============================================================
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Funções utilitárias globais
-    function isNonEmptyString(val) {
-      return val is string && val.size() > 0;
+    // -------------------------------------------------------------
+    // FUNÇÕES DE IDENTIDADE E AUTORIZAÇÃO BASEADAS EM REQUEST.AUTH
+    // -------------------------------------------------------------
+
+    function isAuthenticated() {
+      return request.auth != null;
     }
 
-    function isValidAlmoxArea(area) {
-      return area == 'armazem' || area == 'embalagem' || area == 'administrativo';
+    function getUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
+    function userDocExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        (userDocExists() && (getUserDoc().role == 'admin' || getUserDoc().isMaster == true)) ||
+        request.auth.token.email in [
+          'wilian@capricorniocoffees.com.br',
+          'sergio@capricorniocoffees.com.br',
+          'pedro.silverio@capricorniocoffees.com.br'
+        ]
+      );
+    }
+
+    function hasPermission(permKey) {
+      return isAdmin() || (
+        isAuthenticated() &&
+        userDocExists() &&
+        permKey in getUserDoc().permissions &&
+        (
+          getUserDoc().permissions[permKey] == true ||
+          (getUserDoc().permissions[permKey] is list && getUserDoc().permissions[permKey].size() > 0)
+        )
+      );
+    }
+
+    function hasAlmoxAreaAccess(area) {
+      return isAdmin() || (
+        hasPermission('almoxarifado') &&
+        (
+          (area == 'armazem' && hasPermission('almoxarifado_armazem')) ||
+          (area == 'embalagem' && hasPermission('almoxarifado_embalagem')) ||
+          (area == 'administrativo' && hasPermission('almoxarifado_administrativo'))
+        )
+      );
+    }
+
+    // -------------------------------------------------------------
     // 1. GESTÃO DE USUÁRIOS E CREDENCIAIS
+    // -------------------------------------------------------------
     match /users/{userId} {
-      allow read: if true;
-      allow create: if request.resource.data.keys().hasAll(['username', 'role']) &&
-                       request.resource.data.role in ['requester', 'manutencao', 'qualidade', 'portaria', 'balanca', 'armazem', 'logistica', 'control'];
-      // Proíbe escalada de privilégios para admin via cliente
-      allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isMaster']) ||
-                       resource.data.role == request.resource.data.role;
-      allow delete: if false; // Deleção física proibida via cliente
+      // Anônimo é bloqueado. Usuário comum só lê o seu próprio documento. Admin lê tudo.
+      allow read: if isAdmin() || (isAuthenticated() && request.auth.uid == userId);
+      // Criação permitida ao Admin ou ao próprio usuário no primeiro login sem se tornar admin
+      allow create: if isAdmin() || (
+        isAuthenticated() && 
+        request.auth.uid == userId && 
+        request.resource.data.role != 'admin' && 
+        (!('isMaster' in request.resource.data) || request.resource.data.isMaster != true)
+      );
+      // Atualização: Admin altera tudo. Usuário comum NUNCA pode alterar role, isMaster, permissions ou status.
+      allow update: if isAdmin() || (
+        isAuthenticated() && 
+        request.auth.uid == userId && 
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isMaster', 'permissions', 'status'])
+      );
+      allow delete: if false; // Deleção física proibida
     }
 
-    // 2. CENTRAL UNIFICADA DE NOTIFICAÇÕES
-    match /notifications/{notifId} {
-      allow read: if true;
-      allow create: if request.resource.data.keys().hasAll(['titulo', 'mensagem', 'modulo']);
-      // Permite atualização estritamente operacional (leitura e descarte)
-      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readByUsers', 'dismissedByUsers', 'lida', 'updatedAt', 'titulo', 'mensagem', 'prioridade', 'priority', 'gravidade', 'prazo', 'diasRestantes']);
-      allow delete: if false;
-    }
-
-    // 3. MÓDULO DE PLUVIOMETRIA E GOTEIRAS - NOTIFICAÇÕES
-    match /controle_goteiras_notificacoes/{notifId} {
-      allow read: if true;
-      allow create: if request.resource.data.keys().hasAll(['titulo', 'detalhes']) || request.resource.data.keys().hasAll(['tipo']);
-      // Apenas marcação de leitura e descarte
-      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readByUsers', 'dismissedByUsers', 'lida', 'updatedAt']);
-      allow delete: if false;
-    }
-
-    // 4. MÓDULO DE PLUVIOMETRIA E GOTEIRAS - OCORRÊNCIAS E REGISTROS
-    match /controle_goteiras_ocorrencias/{docId} {
-      allow read, create, update: if true;
-      allow delete: if false;
-    }
-    match /controle_goteiras_pluviometros/{docId} {
-      allow read, create, update: if true;
-      allow delete: if false;
-    }
-
-    // 5. ALMOXARIFADO INDEPENDENTE (ARMAZÉM, EMBALAGEM E ADMINISTRATIVO)
+    // -------------------------------------------------------------
+    // 2. ALMOXARIFADO INDEPENDENTE (ITENS E ESTOQUE)
+    // -------------------------------------------------------------
     match /almoxarifado_itens/{itemId} {
-      allow read: if true;
-      allow create: if request.resource.data.keys().hasAll(['codigo', 'descricao']) &&
-                       (!('area' in request.resource.data) || isValidAlmoxArea(request.resource.data.area));
-      allow update: if !('area' in request.resource.data) || isValidAlmoxArea(request.resource.data.area);
-      allow delete: if false; // Exclusão física direta bloqueada no servidor
+      // Leitura estritamente autorizada pela área (armazém, embalagem ou administrativo)
+      allow read: if isAuthenticated() && hasAlmoxAreaAccess(resource.data.area);
+      allow create: if isAuthenticated() && hasAlmoxAreaAccess(request.resource.data.area);
+      allow update: if isAuthenticated() && hasAlmoxAreaAccess(resource.data.area);
+      allow delete: if false;
     }
 
+    // -------------------------------------------------------------
+    // 3. MOVIMENTAÇÕES DE ALMOXARIFADO (HISTÓRICO E ESTORNOS)
+    // -------------------------------------------------------------
     match /almoxarifado_movimentacoes/{movId} {
-      allow read: if true;
-      allow create: if request.resource.data.keys().hasAll(['tipo', 'quantidade']) &&
-                       (!('area' in request.resource.data) || isValidAlmoxArea(request.resource.data.area));
-      allow update: if false; // Movimentações históricas são imutáveis no servidor
+      // Leitura estritamente autorizada pela área
+      allow read: if isAuthenticated() && hasAlmoxAreaAccess(resource.data.area);
+      allow create: if isAuthenticated() && hasAlmoxAreaAccess(request.resource.data.area);
+      // Update permitido exclusivamente para campos de estorno legítimo
+      allow update: if isAuthenticated() && hasAlmoxAreaAccess(resource.data.area) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'quantidadeEstornada', 'saldoEstornavel', 'isEstornadoTotal',
+                         'estornosIds', 'statusEstorno', 'motivoEstornoHistorico', 'updatedAt'
+                       ]);
       allow delete: if false;
     }
 
     match /almoxarifado_solicitacoes/{solId} {
-      allow read, create, update: if true;
+      allow read, create, update: if isAuthenticated() && hasPermission('almoxarifado');
       allow delete: if false;
     }
 
     match /almoxarifado_config/{configId} {
-      allow read: if true;
-      allow update: if true;
+      allow read: if isAuthenticated() && hasPermission('almoxarifado');
+      allow update: if isAdmin();
       allow create, delete: if false;
     }
 
-    // 6. ORDENS DE SERVIÇO E REGISTRO PATRIMONIAL
-    match /ordens_servico/{osId} {
-      allow read, create, update: if true;
-      allow delete: if false;
-    }
-    match /tickets/{ticketId} {
-      allow read, create, update: if true;
-      allow delete: if false;
-    }
-    match /patrimonio_ativos/{ativoId} {
-      allow read, create, update: if true;
+    // -------------------------------------------------------------
+    // 4. CENTRAL UNIFICADA DE NOTIFICAÇÕES
+    // -------------------------------------------------------------
+    match /notifications/{notifId} {
+      // Leitura restrita a administradores ou ao módulo que o usuário possui autorização
+      allow read: if isAuthenticated() && (
+        isAdmin() || 
+        (resource.data.modulo == 'almoxarifado' && hasPermission('almoxarifado'))
+      );
+      allow create: if isAuthenticated() && request.resource.data.keys().hasAll(['titulo', 'mensagem', 'modulo']);
+      // Atualização estritamente operacional (leitura e descarte)
+      allow update: if isAuthenticated() && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        'readByUsers', 'dismissedByUsers', 'lida', 'updatedAt'
+      ]);
       allow delete: if false;
     }
 
-    // 7. AUDITORIA E BACKUP (IMUTABILIDADE ESTRITA NO SERVIDOR)
+    // -------------------------------------------------------------
+    // 5. MÓDULO DE PLUVIOMETRIA E GOTEIRAS (ISOLAMENTO COMPLETO)
+    // -------------------------------------------------------------
+    match /controle_goteiras_notificacoes/{notifId} {
+      allow read: if isAuthenticated() && hasPermission('controle_goteiras');
+      allow create: if isAuthenticated() && hasPermission('controle_goteiras');
+      allow update: if isAuthenticated() && hasPermission('controle_goteiras') &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'readByUsers', 'dismissedByUsers', 'lida', 'updatedAt'
+                       ]);
+      allow delete: if false;
+    }
+
+    match /controle_goteiras_ocorrencias/{docId} {
+      allow read, create, update: if isAuthenticated() && hasPermission('controle_goteiras');
+      allow delete: if false;
+    }
+
+    match /controle_goteiras_pluviometros/{docId} {
+      allow read, create, update: if isAuthenticated() && hasPermission('controle_goteiras');
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------
+    // 6. ORDENS DE SERVIÇO E REGISTRO PATRIMONIAL
+    // -------------------------------------------------------------
+    match /ordens_servico/{osId} {
+      allow read, create, update: if isAuthenticated() && (isAdmin() || hasPermission('ordens_servico'));
+      allow delete: if false;
+    }
+
+    match /tickets/{ticketId} {
+      allow read, create, update: if isAuthenticated() && (isAdmin() || hasPermission('ordens_servico'));
+      allow delete: if false;
+    }
+
+    match /patrimonio_ativos/{ativoId} {
+      allow read, create, update: if isAuthenticated() && (isAdmin() || hasPermission('patrimonio'));
+      allow delete: if false;
+    }
+
+    match /assets/{assetId} {
+      allow read, create, update: if isAuthenticated() && (isAdmin() || hasPermission('patrimonio'));
+      allow delete: if false;
+    }
+
+    match /capricornio_assets/{assetId} {
+      allow read, create, update: if isAuthenticated() && (isAdmin() || hasPermission('patrimonio'));
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------
+    // 7. AUDITORIA E BACKUP
+    // -------------------------------------------------------------
     match /auditing/{auditId} {
-      allow read: if true;
-      allow create: if true;
-      allow update, delete: if false; // Logs são imutáveis
+      allow read: if isAdmin();
+      allow create: if isAuthenticated();
+      allow update, delete: if false;
+    }
+
+    match /auditLogs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAuthenticated();
+      allow update, delete: if false;
     }
 
     match /backups/{backupId} {
-      allow read, create: if true;
-      allow update, delete: if false; // Backups protegidos contra sobrescrita ou destruição
+      allow read, write: if isAdmin();
     }
 
-    // 8. DEMAIS COLEÇÕES OPERACIONAIS (PADRÃO SEGURO PARA NÃO QUEBRAR O SISTEMA)
-    // Assegura que coleções protegidas NÃO recebam permissão por herança genérica
-    match /{collection}/{docId} {
-      allow read, write: if !(collection in [
-        'users',
-        'notifications',
-        'controle_goteiras_notificacoes',
-        'almoxarifado_itens',
-        'almoxarifado_movimentacoes',
-        'auditing',
-        'backups'
-      ]);
+    match /system_backups/{backupId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /recycle_bin/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    // -------------------------------------------------------------
+    // 8. PADRÃO FECHADO POR DEFAULT (NENHUM MATCH GENÉRICO PERMISSIVO)
+    // -------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

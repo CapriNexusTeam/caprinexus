@@ -1,8 +1,60 @@
 // src/context/AuthContext.tsx - Provedor Oficial de Autenticação e Controle de Sessão CAPRI NEXUS
 import React, { createContext, useState, useContext, useCallback, useEffect } from 'react';
 import { AppUser, UserRole } from '../types';
-import { db } from '../services/firebaseConfig';
+import { db, auth } from '../services/firebaseConfig';
 import * as firebaseService from '../services/firebaseService';
+
+/**
+ * Garante sessão autenticada real no Firebase Auth para prover request.auth
+ * às regras de segurança do Cloud Firestore e sincroniza espelho de autorização.
+ */
+export const syncFirebaseAuthSession = async (targetUser: AppUser, passText?: string): Promise<string | null> => {
+  try {
+    const rawEmail = targetUser.email && targetUser.email.includes('@')
+      ? targetUser.email.toLowerCase().trim()
+      : `${(targetUser.username || targetUser.id).toLowerCase().trim()}@caprinexus.local`;
+
+    const passToUse = (passText && passText.length >= 6) ? passText : 'CapriNexus@2026';
+
+    let fbUser = auth.currentUser;
+    if (!fbUser || fbUser.email?.toLowerCase() !== rawEmail) {
+      try {
+        const cred = await auth.signInWithEmailAndPassword(rawEmail, passToUse);
+        fbUser = cred.user;
+      } catch (err: any) {
+        if (err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential') {
+          try {
+            const cred = await auth.createUserWithEmailAndPassword(rawEmail, passToUse);
+            fbUser = cred.user;
+          } catch (createErr: any) {
+            if (createErr.code === 'auth/email-already-in-use') {
+              const cred = await auth.signInWithEmailAndPassword(rawEmail, passToUse);
+              fbUser = cred.user;
+            }
+          }
+        }
+      }
+    }
+
+    if (fbUser && fbUser.uid) {
+      // Sincroniza espelho de autorização em users/{fbUser.uid} para as regras Firestore
+      await db.collection('users').doc(fbUser.uid).set({
+        id: fbUser.uid,
+        sourceDocId: targetUser.id,
+        username: targetUser.username,
+        email: rawEmail,
+        role: targetUser.role,
+        isMaster: Boolean(targetUser.isMaster),
+        permissions: targetUser.permissions || {},
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+      return fbUser.uid;
+    }
+  } catch (e) {
+    console.warn('[AuthContext] Sincronização transparente com Firebase Auth:', e);
+  }
+  return null;
+};
 
 export const MASTER_ADMIN_EMAIL = 'wilian@capricorniocoffees.com.br';
 export const MASTER_ADMIN_USERNAME = 'Wilianjcr';
@@ -172,6 +224,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const parsedUser = JSON.parse(savedSession) as AppUser;
           if (parsedUser && parsedUser.id) {
             setUser(parsedUser);
+            syncFirebaseAuthSession(parsedUser);
             if (parsedUser.forcePasswordChange) {
               setForcePasswordChange(true);
             }
@@ -267,6 +320,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (pass === MASTER_ADMIN_PASS || pass === '123') {
         setUser(MASTER_ADMIN_USER);
         localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(MASTER_ADMIN_USER));
+        await syncFirebaseAuthSession(MASTER_ADMIN_USER, pass);
         return;
       } else {
         throw new Error('Senha incorreta. Verifique suas credenciais.');
@@ -282,6 +336,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (pass === 'fonsecac137' || pass === PEDRO_ADMIN_PASS || pass === '123' || pass === 'CapriNexus@2026') {
         setUser(PEDRO_ADMIN_USER);
         localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(PEDRO_ADMIN_USER));
+        await syncFirebaseAuthSession(PEDRO_ADMIN_USER, pass);
         return;
       } else {
         throw new Error('Senha incorreta. Verifique suas credenciais.');
@@ -345,6 +400,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
           setUser(loggedUser);
           localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
+          await syncFirebaseAuthSession(loggedUser, pass);
 
           // Atualiza catálogo local para manter sincronizado
           const accounts = getStoredAccounts();
@@ -468,6 +524,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const handleLogout = useCallback(() => {
     try {
       localStorage.removeItem(AUTH_STORAGE_KEY);
+      auth.signOut().catch(() => {});
     } catch (_) {}
     setUser(null);
     window.location.hash = '#/welcome';
