@@ -1,6 +1,7 @@
 import firebase from 'firebase/compat/app';
 import { db } from './firebaseConfig';
 import { TalosNotification, NotificationPriority, NotificationSeverity, AppUser, View } from '../types';
+import { hasPermission } from '../rbac';
 
 export interface EmitNotificationParams {
   deduplicationKey: string; // Ex: "os:123:created", "he:pending_batch", "almox:critical:DISJ-63A"
@@ -40,6 +41,180 @@ const PRIORITY_ORDER: Record<NotificationPriority, number> = {
   'ATENÇÃO': 2,
   'INFO': 1,
 };
+
+/**
+ * Validação rigorosa de autorização e destinatário para notificações.
+ * Uma notificação só pode ser disponibilizada se:
+ * 1. O usuário autenticado for um dos destinatários elegíveis; E
+ * 2. O usuário possuir permissão RBAC explícita para visualizar o módulo ou área associada.
+ */
+export function canUserAccessNotification(
+  user: AppUser | null | undefined,
+  notif: TalosNotification
+): boolean {
+  if (!user) return false;
+
+  // Administrador possui acesso irrestrito a todas as notificações
+  if (user.role === 'admin') return true;
+
+  // 1. Validação de Destinatário
+  const destinatarios = notif.destinatarios || ['all'];
+  const recipientId = notif.dadosRelacionados?.recipientId;
+  const userRole = user.role || 'requester';
+  const userEmail = (user.email || '').toLowerCase().trim();
+  const userName = (user.username || '').toLowerCase().trim();
+  const userId = (user.id || '').toLowerCase().trim();
+
+  const isEligibleRecipient =
+    destinatarios.includes('all') ||
+    destinatarios.includes(userRole) ||
+    (userEmail && destinatarios.some(d => d.toLowerCase().trim() === userEmail)) ||
+    (userName && destinatarios.some(d => d.toLowerCase().trim() === userName)) ||
+    (userEmail && recipientId && recipientId.toLowerCase().trim() === userEmail) ||
+    (userName && recipientId && recipientId.toLowerCase().trim() === userName) ||
+    (userId && recipientId && recipientId.toLowerCase().trim() === userId) ||
+    recipientId === userRole;
+
+  if (!isEligibleRecipient) {
+    return false;
+  }
+
+  // 2. Validação de Autorização por Módulo / Submódulo
+  const modUpper = (notif.modulo || '').toUpperCase().trim();
+  const targetView = notif.targetView;
+  const entityType = notif.dadosRelacionados?.entityType;
+  const dedupKey = (notif.deduplicationKey || '').toLowerCase();
+  const notifId = (notif.id || '').toUpperCase();
+
+  // Módulo de Goteiras / FOG / Pluviometria
+  if (
+    modUpper === 'FOG' ||
+    targetView === 'controle_goteiras' ||
+    entityType === 'fog' ||
+    dedupKey.startsWith('goteiras:') ||
+    notifId.startsWith('NOTIF-')
+  ) {
+    return hasPermission(user, 'controle_goteiras', 'view');
+  }
+
+  // Módulo de Almoxarifado (Multiárea: Armazém, Embalagem, Administrativo)
+  if (
+    modUpper === 'ALMOXARIFADO' ||
+    modUpper === 'ALMOXARIFADO_ARMAZEM' ||
+    modUpper === 'ALMOXARIFADO_EMBALAGEM' ||
+    modUpper === 'ALMOXARIFADO_ADMINISTRATIVO' ||
+    targetView === 'almoxarifado' ||
+    entityType === 'almoxarifado' ||
+    dedupKey.startsWith('almox:')
+  ) {
+    const area = notif.dadosRelacionados?.area ||
+      (modUpper === 'ALMOXARIFADO_EMBALAGEM' || dedupKey.includes('embalagem') ? 'embalagem' :
+       modUpper === 'ALMOXARIFADO_ADMINISTRATIVO' || dedupKey.includes('administrativo') ? 'administrativo' :
+       modUpper === 'ALMOXARIFADO_ARMAZEM' || dedupKey.includes('armazem') ? 'armazem' : undefined);
+
+    if (area === 'embalagem') {
+      return hasPermission(user, 'almoxarifado_embalagem', 'view');
+    }
+    if (area === 'administrativo') {
+      return hasPermission(user, 'almoxarifado_administrativo', 'view');
+    }
+    if (area === 'armazem') {
+      return hasPermission(user, 'almoxarifado_armazem', 'view') || hasPermission(user, 'almoxarifado', 'view');
+    }
+    return hasPermission(user, 'almoxarifado', 'view');
+  }
+
+  // Ordens de Serviço / Manutenção
+  if (
+    modUpper === 'OS' ||
+    modUpper === 'MANUTENÇÃO' ||
+    modUpper === 'MANUTENCAO' ||
+    targetView === 'ordens_servico' ||
+    entityType === 'os'
+  ) {
+    return hasPermission(user, 'ordens_servico', 'view');
+  }
+
+  // Registro Patrimonial
+  if (
+    modUpper === 'PATRIMÔNIO' ||
+    modUpper === 'PATRIMONIO' ||
+    modUpper === 'INVENTARIO' ||
+    targetView === 'inventario_patrimonial' ||
+    entityType === 'patrimonio'
+  ) {
+    return hasPermission(user, 'inventario_patrimonial', 'view');
+  }
+
+  // Não Conformidades e Ações Corretivas (NC_AC)
+  if (
+    modUpper === 'NC_AC' ||
+    modUpper === 'QUALIDADE' ||
+    targetView === 'nc_ac' ||
+    targetView === 'nc_ac2' ||
+    entityType === 'nc_ac'
+  ) {
+    return hasPermission(user, 'nc_ac', 'view') || hasPermission(user, 'nc_ac2', 'view');
+  }
+
+  // Plano de Ação
+  if (
+    modUpper === 'PLANO_ACAO' ||
+    targetView === 'plano_acao' ||
+    entityType === 'plano_acao'
+  ) {
+    return hasPermission(user, 'plano_acao', 'view');
+  }
+
+  // Horas Extras
+  if (
+    modUpper === 'HORAS_EXTRAS' ||
+    targetView === 'horas_extras' ||
+    entityType === 'he'
+  ) {
+    return hasPermission(user, 'horas_extras', 'view');
+  }
+
+  // Logística / Pátio
+  if (
+    modUpper === 'LOGÍSTICA' ||
+    modUpper === 'LOGISTICA' ||
+    targetView === 'patio_logistica' ||
+    targetView === 'controle_lotes' ||
+    targetView === 'calculadora_paletizacao' ||
+    entityType === 'patio'
+  ) {
+    return (
+      hasPermission(user, 'patio_logistica', 'view') ||
+      hasPermission(user, 'logistica_balanca', 'view') ||
+      hasPermission(user, 'controle_lotes', 'view') ||
+      hasPermission(user, 'calculadora_paletizacao', 'view')
+    );
+  }
+
+  // Consumo GLP
+  if (modUpper === 'GLP' || targetView === 'consumo_glp') {
+    return hasPermission(user, 'consumo_glp', 'view');
+  }
+
+  // Gestão de Usuários
+  if (targetView === 'user_management') {
+    return hasPermission(user, 'user_management', 'view');
+  }
+
+  // Backup do Sistema
+  if (targetView === 'backup') {
+    return hasPermission(user, 'backup', 'view');
+  }
+
+  // Validação genérica via RBAC se houver targetView operacional
+  if (targetView && targetView !== 'welcome' && targetView !== 'notifications') {
+    return hasPermission(user, targetView as any, 'view');
+  }
+
+  // Notificações de escopo universal de sistema
+  return true;
+}
 
 class NotificationEngineService {
   private localCache: Map<string, TalosNotification> = new Map();
@@ -199,18 +374,31 @@ class NotificationEngineService {
       }
     };
 
+    const canAccessGoteiras = hasPermission(user, 'controle_goteiras', 'view');
+
     const consolidateAndEmit = () => {
       const goteirasLocalReadIds = getGoteirasLocalReadIds();
-      const combined = [...globalItems];
+      const combined: TalosNotification[] = [];
 
-      // Integrar notificações de goteiras para usuários autorizados
-      goteirasItems.forEach(item => {
-        const isRead = item.lida || goteirasLocalReadIds.includes(item.id);
-        combined.push({
-          ...item,
-          lida: isRead
-        });
-      });
+      // Inclui notificações globais autorizadas
+      for (const item of globalItems) {
+        if (canUserAccessNotification(user, item)) {
+          combined.push(item);
+        }
+      }
+
+      // Inclui notificações de goteiras se e somente se o usuário tiver autorização para o módulo
+      if (canAccessGoteiras) {
+        for (const item of goteirasItems) {
+          if (canUserAccessNotification(user, item)) {
+            const isRead = item.lida || goteirasLocalReadIds.includes(item.id);
+            combined.push({
+              ...item,
+              lida: isRead,
+            });
+          }
+        }
+      }
 
       // Ordenação determinística: Não lidas primeiro, depois por prioridade, depois data decrescente
       combined.sort((a, b) => {
@@ -250,19 +438,8 @@ class NotificationEngineService {
             // Filtrar descartadas pelo usuário
             if (notif.dismissedByUsers?.includes(userEmail)) return;
 
-            // Filtrar por destinatário / permissões
-            const destinatarios = notif.destinatarios || ['all'];
-            const recipientId = notif.dadosRelacionados?.recipientId;
-
-            const isForUser = 
-              destinatarios.includes('all') ||
-              destinatarios.includes(userRole) ||
-              destinatarios.includes(userEmail) ||
-              recipientId === userEmail ||
-              recipientId === userRole ||
-              userRole === 'admin';
-
-            if (!isForUser) return;
+            // Validação rigorosa de destinatário e autorização por módulo/área
+            if (!canUserAccessNotification(user, notif)) return;
 
             notif.lida = notif.readByUsers?.includes(userEmail) || false;
             rawItems.push(notif);
@@ -277,63 +454,70 @@ class NotificationEngineService {
       );
 
       // 2. Assinatura da coleção de notificações do Módulo de Pluviometria e Goteiras
-      const queryGoteiras = db.collection('controle_goteiras_notificacoes').orderBy('timestamp', 'desc').limit(80);
-      const unsubGoteiras = queryGoteiras.onSnapshot(
-        (snapshot) => {
-          const items: TalosNotification[] = [];
-          const goteirasLocalReadIds = getGoteirasLocalReadIds();
+      // Proteção na fonte: Se o usuário não possuir autorização para Goteiras, o listener sequer é aberto
+      let unsubGoteiras: () => void = () => {};
 
-          snapshot.forEach((doc) => {
-            const data = doc.data() as any;
-            const dismissed = Array.isArray(data.dismissedByUsers) ? data.dismissedByUsers : [];
-            if (dismissed.includes(userEmail)) return;
+      if (canAccessGoteiras) {
+        const queryGoteiras = db.collection('controle_goteiras_notificacoes').orderBy('timestamp', 'desc').limit(80);
+        unsubGoteiras = queryGoteiras.onSnapshot(
+          (snapshot) => {
+            const items: TalosNotification[] = [];
+            const goteirasLocalReadIds = getGoteirasLocalReadIds();
 
-            const readUsers = Array.isArray(data.readByUsers) ? data.readByUsers : [];
-            const isRead = readUsers.includes(userEmail) || goteirasLocalReadIds.includes(doc.id) || !!data.lida;
+            snapshot.forEach((doc) => {
+              const data = doc.data() as any;
+              const dismissed = Array.isArray(data.dismissedByUsers) ? data.dismissedByUsers : [];
+              if (dismissed.includes(userEmail)) return;
 
-            const tipo = (data.tipo || 'GOTEIRA').toUpperCase();
-            const priority: NotificationPriority = 
-              tipo === 'GOTEIRA' ? 'IMPORTANTE' : tipo === 'CHUVA' ? 'ATENÇÃO' : 'INFO';
-            const severity: NotificationSeverity = 
-              tipo === 'GOTEIRA' ? 'alta' : tipo === 'CHUVA' ? 'media' : 'baixa';
+              const readUsers = Array.isArray(data.readByUsers) ? data.readByUsers : [];
+              const isRead = readUsers.includes(userEmail) || goteirasLocalReadIds.includes(doc.id) || !!data.lida;
 
-            const notif: TalosNotification = {
-              id: doc.id,
-              deduplicationKey: `goteiras:${doc.id}`,
-              tipo,
-              modulo: 'FOG',
-              moduloLabel: 'Pluviometria e Goteiras',
-              titulo: data.titulo || 'Ocorrência de Goteira',
-              mensagem: data.detalhes ? `${data.detalhes}${data.subdetalhes ? ` • ${data.subdetalhes}` : ''}` : 'Notificação do módulo',
-              prioridade: priority,
-              priority,
-              gravidade: severity,
-              destinatarios: ['all'],
-              dataCriacao: data.criadoEm || (data.timestamp ? new Date(data.timestamp).toISOString() : new Date().toISOString()),
-              lida: isRead,
-              readByUsers: readUsers,
-              dismissedByUsers: dismissed,
-              targetView: 'controle_goteiras' as View,
-              targetTab: data.targetTab || 'registro_goteiras',
-              dadosRelacionados: {
-                entityType: 'fog',
-                entityId: doc.id,
-                subdetalhes: data.subdetalhes,
-                dataHora: data.dataHora
-              },
-              acoes: [{ label: 'Ver no Módulo', action: 'VIEW' }]
-            };
+              const tipo = (data.tipo || 'GOTEIRA').toUpperCase();
+              const priority: NotificationPriority = 
+                tipo === 'GOTEIRA' ? 'IMPORTANTE' : tipo === 'CHUVA' ? 'ATENÇÃO' : 'INFO';
+              const severity: NotificationSeverity = 
+                tipo === 'GOTEIRA' ? 'alta' : tipo === 'CHUVA' ? 'media' : 'baixa';
 
-            items.push(notif);
-          });
+              const notif: TalosNotification = {
+                id: doc.id,
+                deduplicationKey: `goteiras:${doc.id}`,
+                tipo,
+                modulo: 'FOG',
+                moduloLabel: 'Pluviometria e Goteiras',
+                titulo: data.titulo || 'Ocorrência de Goteira',
+                mensagem: data.detalhes ? `${data.detalhes}${data.subdetalhes ? ` • ${data.subdetalhes}` : ''}` : 'Notificação do módulo',
+                prioridade: priority,
+                priority,
+                gravidade: severity,
+                destinatarios: ['all'],
+                dataCriacao: data.criadoEm || (data.timestamp ? new Date(data.timestamp).toISOString() : new Date().toISOString()),
+                lida: isRead,
+                readByUsers: readUsers,
+                dismissedByUsers: dismissed,
+                targetView: 'controle_goteiras' as View,
+                targetTab: data.targetTab || 'registro_goteiras',
+                dadosRelacionados: {
+                  entityType: 'fog',
+                  entityId: doc.id,
+                  subdetalhes: data.subdetalhes,
+                  dataHora: data.dataHora
+                },
+                acoes: [{ label: 'Ver no Módulo', action: 'VIEW' }]
+              };
 
-          goteirasItems = items;
-          consolidateAndEmit();
-        },
-        (err) => {
-          console.warn('[NotificationEngine] Erro no listener de goteiras:', err);
-        }
-      );
+              if (canUserAccessNotification(user, notif)) {
+                items.push(notif);
+              }
+            });
+
+            goteirasItems = items;
+            consolidateAndEmit();
+          },
+          (err) => {
+            console.warn('[NotificationEngine] Erro no listener de goteiras:', err);
+          }
+        );
+      }
 
       // Ouvinte para reatividade local quando o usuário interage na Central de Goteiras
       const handleLocalUpdated = () => {
@@ -348,7 +532,7 @@ class NotificationEngineService {
       };
     } catch (err) {
       console.warn('[NotificationEngine] Falha ao iniciar subscrição:', err);
-      const cached = Array.from(this.localCache.values());
+      const cached = Array.from(this.localCache.values()).filter(item => canUserAccessNotification(user, item));
       callback(cached);
       return () => {};
     }
@@ -357,11 +541,17 @@ class NotificationEngineService {
   /**
    * Marca uma notificação como lida no banco de dados para o usuário especificado
    */
-  public async markAsRead(notificationId: string, userEmail: string): Promise<void> {
+  public async markAsRead(notificationId: string, userEmail: string, user?: AppUser | null): Promise<void> {
     if (!notificationId || !userEmail) return;
 
+    // Proteção de segurança contra alteração de estado não autorizada
+    const isGoteira = notificationId.startsWith('NOTIF-');
+    if (isGoteira && user && !hasPermission(user, 'controle_goteiras', 'view')) {
+      console.warn('[NotificationEngine] Operação markAsRead bloqueada por RBAC para notificação de goteira:', notificationId);
+      return;
+    }
+
     try {
-      const isGoteira = notificationId.startsWith('NOTIF-');
       const targetCollection = isGoteira ? 'controle_goteiras_notificacoes' : NOTIFICATIONS_COLLECTION;
       const docRef = db.collection(targetCollection).doc(notificationId);
 
@@ -370,16 +560,18 @@ class NotificationEngineService {
         updatedAt: new Date(),
       }).catch(async (e) => {
         if (!isGoteira) {
-          // Tentar na coleção de goteiras caso o ID não tenha o prefixo padrão
-          await db.collection('controle_goteiras_notificacoes').doc(notificationId).update({
-            readByUsers: firebase.firestore.FieldValue.arrayUnion(userEmail),
-            updatedAt: new Date(),
-          });
+          // Tentar na coleção de goteiras apenas se o usuário for autorizado
+          if (!user || hasPermission(user, 'controle_goteiras', 'view')) {
+            await db.collection('controle_goteiras_notificacoes').doc(notificationId).update({
+              readByUsers: firebase.firestore.FieldValue.arrayUnion(userEmail),
+              updatedAt: new Date(),
+            });
+          }
         }
       });
 
       // Se for notificação de goteiras, atualizar também no storage individual para consistência instantânea
-      if (isGoteira) {
+      if (isGoteira && (!user || hasPermission(user, 'controle_goteiras', 'view'))) {
         try {
           const safeUserKey = userEmail.replace(/[^a-zA-Z0-9_]/g, '_');
           const storageKey = `capri_nexus_read_notifs_goteiras_${safeUserKey}`;
@@ -400,12 +592,17 @@ class NotificationEngineService {
   /**
    * Marca todas as notificações como lidas no banco de dados para o usuário especificado
    */
-  public async markAllAsRead(notificationIds: string[], userEmail: string): Promise<void> {
+  public async markAllAsRead(notificationIds: string[], userEmail: string, user?: AppUser | null): Promise<void> {
     if (!notificationIds.length || !userEmail) return;
 
+    // Se o usuário não possui permissão para goteiras, expurga qualquer ID de goteira
+    const allowGoteiras = !user || hasPermission(user, 'controle_goteiras', 'view');
+    const safeNotificationIds = allowGoteiras ? notificationIds : notificationIds.filter(id => !id.startsWith('NOTIF-'));
+    if (!safeNotificationIds.length) return;
+
     try {
-      const goteiraIds = notificationIds.filter(id => id.startsWith('NOTIF-'));
-      const globalIds = notificationIds.filter(id => !id.startsWith('NOTIF-'));
+      const goteiraIds = safeNotificationIds.filter(id => id.startsWith('NOTIF-'));
+      const globalIds = safeNotificationIds.filter(id => !id.startsWith('NOTIF-'));
 
       const processBatch = async (collectionName: string, ids: string[]) => {
         const chunkSize = 400;
@@ -426,7 +623,7 @@ class NotificationEngineService {
       if (globalIds.length > 0) {
         await processBatch(NOTIFICATIONS_COLLECTION, globalIds);
       }
-      if (goteiraIds.length > 0) {
+      if (goteiraIds.length > 0 && allowGoteiras) {
         await processBatch('controle_goteiras_notificacoes', goteiraIds);
 
         // Atualizar storage individual de goteiras
@@ -448,11 +645,16 @@ class NotificationEngineService {
   /**
    * Descarta / Oculta uma notificação para o usuário atual
    */
-  public async dismissNotification(notificationId: string, userEmail: string): Promise<void> {
+  public async dismissNotification(notificationId: string, userEmail: string, user?: AppUser | null): Promise<void> {
     if (!notificationId || !userEmail) return;
 
+    const isGoteira = notificationId.startsWith('NOTIF-');
+    if (isGoteira && user && !hasPermission(user, 'controle_goteiras', 'view')) {
+      console.warn('[NotificationEngine] Operação dismissNotification bloqueada por RBAC para notificação de goteira:', notificationId);
+      return;
+    }
+
     try {
-      const isGoteira = notificationId.startsWith('NOTIF-');
       const targetCollection = isGoteira ? 'controle_goteiras_notificacoes' : NOTIFICATIONS_COLLECTION;
       const docRef = db.collection(targetCollection).doc(notificationId);
 
@@ -461,10 +663,12 @@ class NotificationEngineService {
         updatedAt: new Date(),
       }).catch(async () => {
         if (!isGoteira) {
-          await db.collection('controle_goteiras_notificacoes').doc(notificationId).update({
-            dismissedByUsers: firebase.firestore.FieldValue.arrayUnion(userEmail),
-            updatedAt: new Date(),
-          });
+          if (!user || hasPermission(user, 'controle_goteiras', 'view')) {
+            await db.collection('controle_goteiras_notificacoes').doc(notificationId).update({
+              dismissedByUsers: firebase.firestore.FieldValue.arrayUnion(userEmail),
+              updatedAt: new Date(),
+            });
+          }
         }
       });
     } catch (err) {

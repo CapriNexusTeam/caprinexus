@@ -252,29 +252,40 @@ export const AlmoxarifadoAreaSelectionView: React.FC<AlmoxarifadoAreaSelectionVi
                   )}
                 </div>
 
-                {/* Mini Indicadores em Tempo Real */}
-                <div className="grid grid-cols-3 gap-2 pt-2">
-                  <div className="bg-slate-50 dark:bg-slate-950/60 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-800/60 text-center">
-                    <span className="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">Itens</span>
-                    <span className="text-sm font-black text-slate-800 dark:text-slate-200 font-mono">
-                      {stats.totalItens}
-                    </span>
-                  </div>
+                {/* Mini Indicadores em Tempo Real protegidos por autorização */}
+                {isAllowed ? (
+                  <div className="grid grid-cols-3 gap-2 pt-2">
+                    <div className="bg-slate-50 dark:bg-slate-950/60 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-800/60 text-center">
+                      <span className="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">Itens</span>
+                      <span className="text-sm font-black text-slate-800 dark:text-slate-200 font-mono">
+                        {stats.totalItens}
+                      </span>
+                    </div>
 
-                  <div className="bg-slate-50 dark:bg-slate-950/60 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-800/60 text-center">
-                    <span className="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">Críticos</span>
-                    <span className={`text-sm font-black font-mono ${stats.criticos > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                      {stats.criticos}
-                    </span>
-                  </div>
+                    <div className="bg-slate-50 dark:bg-slate-950/60 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-800/60 text-center">
+                      <span className="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">Críticos</span>
+                      <span className={`text-sm font-black font-mono ${stats.criticos > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                        {stats.criticos}
+                      </span>
+                    </div>
 
-                  <div className="bg-slate-50 dark:bg-slate-950/60 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-800/60 text-center">
-                    <span className="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">Valor</span>
-                    <span className="text-xs font-black text-slate-800 dark:text-slate-200 font-mono block truncate" title={`R$ ${stats.valorTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}>
-                      R$ {stats.valorTotal >= 1000 ? `${(stats.valorTotal / 1000).toFixed(1)}k` : stats.valorTotal.toFixed(0)}
-                    </span>
+                    <div className="bg-slate-50 dark:bg-slate-950/60 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-800/60 text-center">
+                      <span className="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">Valor</span>
+                      <span className="text-xs font-black text-slate-800 dark:text-slate-200 font-mono block truncate" title={`R$ ${stats.valorTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}>
+                        R$ {stats.valorTotal >= 1000 ? `${(stats.valorTotal / 1000).toFixed(1)}k` : stats.valorTotal.toFixed(0)}
+                      </span>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="pt-2">
+                    <div className="bg-slate-100/90 dark:bg-slate-950/60 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800/80 flex items-center justify-center gap-2 text-slate-500 dark:text-slate-400">
+                      <Lock size={13} className="shrink-0 text-slate-400 dark:text-slate-500" />
+                      <span className="text-[11px] font-semibold tracking-wide">
+                        Indicadores restritos por controle de acesso
+                      </span>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Botão Inferior de Entrada */}

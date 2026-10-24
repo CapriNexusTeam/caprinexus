@@ -28,6 +28,8 @@ import { Card, Spinner, Badge } from '../../ui';
 import { TalosNotification, View, NotificationPriority } from '../../../types';
 import { formatTimeAgo } from '../../../utils';
 import { useUI } from '../../../context/UIContext';
+import { useAuth } from '../../../context/AuthContext';
+import { hasPermission } from '../../../rbac';
 import { pushNotificationService } from '../../../services/pushNotificationService';
 import { notificationService } from '../../../services/notificationService';
 
@@ -121,6 +123,7 @@ const PRIORITY_BADGE: Record<NotificationPriority, { border: string; badge: stri
 };
 
 export const NotificationsTab: React.FC<NotificationsTabProps> = ({ userEmail, onNavigate }) => {
+  const { user } = useAuth();
   const {
     talosNotifications,
     markTalosNotificationAsRead,
@@ -173,6 +176,10 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({ userEmail, o
 
   const handleNavigateToModule = (targetView?: View) => {
     if (!targetView) return;
+    if (targetView !== 'welcome' && targetView !== 'notifications' && !hasPermission(user, targetView as any, 'view')) {
+      addNotification('Você não possui autorização para acessar o módulo desta notificação.', 'error');
+      return;
+    }
     if (onNavigate) {
       onNavigate(targetView);
     } else {

@@ -178,7 +178,36 @@ export const AlmoxarifadoModuleView: React.FC = () => {
     });
   }, [notify]);
 
-  // Carregamento de Dados do Firestore
+  // Áreas de almoxarifado estritamente autorizadas para o usuário logado
+  const authorizedAreas = useMemo(() => {
+    const areas = new Set<AlmoxarifadoArea>();
+    if (!user) return areas;
+    if (user.role === 'admin') {
+      areas.add('armazem');
+      areas.add('embalagem');
+      areas.add('administrativo');
+      return areas;
+    }
+    if (hasPermission(user, 'almoxarifado_armazem', 'view') || hasPermission(user, 'almoxarifado', 'view')) {
+      areas.add('armazem');
+    }
+    if (hasPermission(user, 'almoxarifado_embalagem', 'view')) {
+      areas.add('embalagem');
+    }
+    if (hasPermission(user, 'almoxarifado_administrativo', 'view')) {
+      areas.add('administrativo');
+    }
+    return areas;
+  }, [user]);
+
+  // Se a área recuperada do localStorage não for autorizada para o usuário atual, reseta para a seleção
+  useEffect(() => {
+    if (selectedArea && !authorizedAreas.has(selectedArea)) {
+      setSelectedArea(null);
+    }
+  }, [selectedArea, authorizedAreas]);
+
+  // Carregamento de Dados do Firestore protegido por autorização na obtenção
   const carregarDados = useCallback(async () => {
     try {
       const [itensDb, movsDb, solsDb] = await Promise.all([
@@ -186,8 +215,13 @@ export const AlmoxarifadoModuleView: React.FC = () => {
         almoxarifadoService.getMovimentacoes(),
         almoxarifadoService.getSolicitacoes()
       ]);
-      setAllItens(itensDb);
-      setAllMovimentacoes(movsDb);
+
+      // Proteção rigorosa na obtenção: Usuário só obtém itens e movimentações de áreas autorizadas
+      const filteredItens = itensDb.filter(it => authorizedAreas.has((it.area || 'armazem') as AlmoxarifadoArea));
+      const filteredMovs = movsDb.filter(m => authorizedAreas.has((m.area || 'armazem') as AlmoxarifadoArea));
+
+      setAllItens(filteredItens);
+      setAllMovimentacoes(filteredMovs);
       setSolicitacoes(solsDb);
       setConfig(almoxarifadoService.getConfig());
     } catch (err) {
@@ -195,7 +229,7 @@ export const AlmoxarifadoModuleView: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [authorizedAreas]);
 
   // Inicialização e Inscrição em Tempo Real
   useEffect(() => {

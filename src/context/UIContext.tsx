@@ -4,7 +4,7 @@ import { View, NotificationItem, Ticket, TalosNotification } from '../types';
 import { useAuth } from './AuthContext';
 import { useData } from './DataContext';
 import { ThemeMode } from '../theme/types';
-import { notificationEngine } from '../services/notificationEngine';
+import { notificationEngine, canUserAccessNotification } from '../services/notificationEngine';
 import { notificationService } from '../services/notificationService';
 
 const VALID_VIEWS: View[] = [
@@ -238,26 +238,37 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   }, []);
   
   const markTalosNotificationAsRead = useCallback((id: string) => {
+    const target = talosNotifications.find(n => n.id === id);
+    if (target && !canUserAccessNotification(user, target)) {
+      console.warn('[UIContext] Tentativa não autorizada de marcar notificação como lida:', id);
+      return;
+    }
     if (user?.email) {
-      notificationEngine.markAsRead(id, user.email);
+      notificationEngine.markAsRead(id, user.email, user);
     }
     setTalosNotifications(prev => prev.map(n => n.id === id ? { ...n, lida: true } : n));
-  }, [user]);
+  }, [user, talosNotifications]);
 
   const markAllTalosNotificationsAsRead = useCallback(() => {
-    const unreadIds = talosNotifications.filter(n => !n.lida).map(n => n.id);
+    const unreadAuthorized = talosNotifications.filter(n => !n.lida && canUserAccessNotification(user, n));
+    const unreadIds = unreadAuthorized.map(n => n.id);
     if (user?.email && unreadIds.length > 0) {
-      notificationEngine.markAllAsRead(unreadIds, user.email);
+      notificationEngine.markAllAsRead(unreadIds, user.email, user);
     }
     setTalosNotifications(prev => prev.map(n => ({ ...n, lida: true })));
   }, [talosNotifications, user]);
 
   const dismissTalosNotification = useCallback((id: string) => {
+    const target = talosNotifications.find(n => n.id === id);
+    if (target && !canUserAccessNotification(user, target)) {
+      console.warn('[UIContext] Tentativa não autorizada de descartar notificação:', id);
+      return;
+    }
     if (user?.email) {
-      notificationEngine.dismissNotification(id, user.email);
+      notificationEngine.dismissNotification(id, user.email, user);
     }
     setTalosNotifications(prev => prev.filter(n => n.id !== id));
-  }, [user]);
+  }, [user, talosNotifications]);
 
   const setTheme = (newTheme: ThemeMode) => {
       setThemeState(newTheme);

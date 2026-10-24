@@ -1,5 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useUI } from '../context/UIContext';
+import { useAuth } from '../context/AuthContext';
+import { hasPermission } from '../rbac';
 import { TalosNotification, View, NotificationPriority } from '../types';
 import { formatTimeAgo } from '../utils';
 import { 
@@ -252,6 +254,7 @@ const NotificationCard: React.FC<NotificationCardProps> = ({ notification, onRea
 };
 
 export const NotificationPanel: React.FC = () => {
+  const { user } = useAuth();
   const { 
     talosNotifications, 
     markTalosNotificationAsRead, 
@@ -259,7 +262,8 @@ export const NotificationPanel: React.FC = () => {
     dismissTalosNotification,
     refreshTalosNotifications,
     closeNotificationPanel,
-    setView
+    setView,
+    addNotification
   } = useUI();
 
   const [mainTab, setMainTab] = useState<'unread' | 'all'>('unread');
@@ -328,6 +332,10 @@ export const NotificationPanel: React.FC = () => {
   };
 
   const handleNavigate = (view: View) => {
+    if (view !== 'notifications' && view !== 'welcome' && !hasPermission(user, view as any, 'view')) {
+      addNotification('Você não possui autorização para acessar o módulo desta notificação.', 'error');
+      return;
+    }
     setView(view);
     closeNotificationPanel();
   };
