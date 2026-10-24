@@ -732,9 +732,13 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
 
                         {/* 10. Custo Total */}
                         <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                          {Number(order.custo || 0) > 0 
-                            ? `R$ ${Number(order.custo).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` 
-                            : '—'}
+                          {isCancelled ? (
+                            <span className="text-slate-400 dark:text-slate-500 font-medium">R$ 0,00</span>
+                          ) : Number(order.custo || 0) > 0 ? (
+                            `R$ ${Number(order.custo).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                          ) : (
+                            '—'
+                          )}
                         </td>
 
                         {/* 11. Data Fechamento */}

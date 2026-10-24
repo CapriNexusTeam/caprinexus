@@ -117,6 +117,9 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
   const { notify } = useNotify();
 
   const isAdmin = String(user?.role || '').toLowerCase() === 'admin' || (user as any)?.isAdmin === true;
+  const isAlreadyClosed = order?.status === 'CONCLUIDA' || order?.status === 'Concluído';
+  const isAlreadyCancelled = order?.status === 'CANCELADA' || order?.status === 'Cancelado';
+  const isReadOnly = isAlreadyClosed || isAlreadyCancelled;
 
   // Estados do Formulário Técnico
   const [status, setStatus] = useState<OsStatus>('EM_EXECUCAO');
@@ -376,15 +379,24 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
   };
 
   // Cálculo de Custos (Peças + Outros Custos Formatados)
-  const custoPecasTotal = useMemo(() => {
+  const custoPecasHistorico = useMemo(() => {
     if (!precisaPecasAlmox) return 0;
     return pecasUtilizadas.reduce((acc, p) => acc + (p.valorTotal || (p.quantidade * p.custoUnitario) || 0), 0);
   }, [pecasUtilizadas, precisaPecasAlmox]);
 
+  const custoPecasTotal = useMemo(() => {
+    // Para O.S cancelada, o custo líquido de peças consumidas é SEMPRE zero (integralmente estornadas)
+    if (isAlreadyCancelled || status === 'CANCELADA') return 0;
+    if (!precisaPecasAlmox) return 0;
+    return pecasUtilizadas.reduce((acc, p) => acc + (p.valorTotal || (p.quantidade * p.custoUnitario) || 0), 0);
+  }, [pecasUtilizadas, precisaPecasAlmox, isAlreadyCancelled, status]);
+
   const custoGeralTotal = useMemo(() => {
+    // Para O.S cancelada, o custo consolidado é zero
+    if (isAlreadyCancelled || status === 'CANCELADA') return 0;
     const pecas = precisaPecasAlmox ? Number(custoPecasTotal || 0) : 0;
     return pecas + Number(custoOutros || 0);
-  }, [precisaPecasAlmox, custoPecasTotal, custoOutros]);
+  }, [precisaPecasAlmox, custoPecasTotal, custoOutros, isAlreadyCancelled, status]);
 
   // Histórico de O.S para sugestões
   const { data: allOrders } = useFirestoreCollection<OrdemServico>('ordens_servico');
@@ -663,8 +675,6 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
 
   if (!isOpen || !order) return null;
 
-  const isAlreadyClosed = order.status === 'CONCLUIDA' || order.status === 'Concluído';
-  const isAlreadyCancelled = order.status === 'CANCELADA' || order.status === 'Cancelado';
   const isAberta = order.status === 'ABERTA' || order.status === 'Em Aberto';
   const teveParadaMaquina = Boolean(order.maquinaParada || (order.tempoParadaHoras && order.tempoParadaHoras > 0));
 
@@ -792,7 +802,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
                     <button
                       key={s.value}
                       type="button"
-                      disabled={isAlreadyClosed || isAlreadyCancelled}
+                      disabled={isReadOnly}
                       onClick={() => {
                         if (s.value === 'CANCELADA' && !isAdmin) {
                           notify.warning('Apenas administradores possuem permissão para cancelar Ordens de Serviço.', 'Acesso Restrito');
@@ -812,7 +822,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
                             ? 'bg-emerald-600 text-white border-emerald-600 shadow-md ring-2 ring-emerald-500/25'
                             : 'bg-rose-700 text-white border-rose-700 shadow-md ring-2 ring-rose-700/25'
                           : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-blue-400 hover:bg-slate-100 dark:hover:bg-slate-750'
-                      } ${(isAlreadyClosed || isAlreadyCancelled) ? 'opacity-60 cursor-not-allowed' : ''}`}
+                      } ${isReadOnly ? 'opacity-60 cursor-not-allowed' : ''}`}
                     >
                       <span>{s.label}</span>
                     </button>
@@ -847,7 +857,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
                   min="0"
                   value={tempoParadaHoras}
                   onChange={e => setTempoParadaHoras(Number(e.target.value))}
-                  disabled={isAlreadyClosed}
+                  disabled={isReadOnly}
                   className="w-full text-sm px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none dark:text-white disabled:opacity-60 font-bold"
                 />
               </div>
@@ -871,7 +881,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
                 if (e.target.value.trim()) setErroAcoes(false);
               }}
               rows={4}
-              disabled={isAlreadyClosed}
+              disabled={isReadOnly}
               placeholder="Descreva o serviço executado, testes efetuados e soluções aplicadas (preenchido ao finalizar a O.S)..."
               className={`w-full text-sm p-3 bg-slate-50 dark:bg-slate-800 border rounded-xl focus:outline-none focus:ring-2 leading-relaxed resize-y ${
                 erroAcoes
@@ -890,7 +900,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
           <OsChecklistExecution
             items={checklistExecucao}
             onChange={setChecklistExecucao}
-            readOnly={isAlreadyClosed}
+            readOnly={isReadOnly}
           />
 
           {/* Seção 3: Peças do Almoxarifado (Flag Simplificada Conforme Áudio) */}
@@ -899,7 +909,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
               <label className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-200 cursor-pointer select-none">
                 <input
                   type="checkbox"
-                  disabled={isAlreadyClosed}
+                  disabled={isReadOnly}
                   checked={precisaPecasAlmox}
                   onChange={e => {
                     const checked = e.target.checked;
@@ -914,7 +924,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
                 <span>Peças do Almoxarifado</span>
               </label>
 
-              {precisaPecasAlmox && !isAlreadyClosed && (
+              {precisaPecasAlmox && !isReadOnly && (
                 <button
                   type="button"
                   onClick={() => {
@@ -932,8 +942,21 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
 
             {precisaPecasAlmox && (
               <div className="space-y-3 pt-1">
+                {/* Banner de O.S Cancelada: Peças Estornadas com Efeito Líquido Zero */}
+                {isAlreadyCancelled && pecasUtilizadas.length > 0 && (
+                  <div className="p-3 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-xs flex items-center justify-between flex-wrap gap-2">
+                    <span className="flex items-center gap-1.5 font-semibold text-rose-800 dark:text-rose-300">
+                      <RotateCcw size={14} className="text-rose-600 shrink-0" />
+                      Peças estornadas ao Almoxarifado • Consumo líquido: 0 UN (R$ 0,00)
+                    </span>
+                    <span className="text-[11px] text-rose-700 dark:text-rose-400 font-mono">
+                      Valores e quantidades preservados para fins de auditoria
+                    </span>
+                  </div>
+                )}
+
                 {/* Sugestões Rápidas do Histórico do Ativo */}
-                {!isAlreadyClosed && pecasSugeridas.length > 0 && (
+                {!isReadOnly && pecasSugeridas.length > 0 && (
                   <div className="flex items-center gap-1.5 flex-wrap text-xs">
                     <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1">
                       <Sparkles size={12} className="text-amber-500" /> Usado neste Ativo:
@@ -974,7 +997,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
                           <th className="p-2.5 text-right">Unitário</th>
                           <th className="p-2.5 text-right">Subtotal</th>
                           <th className="p-2.5 text-center">Baixa</th>
-                          {!isAlreadyClosed && <th className="p-2.5 text-center">Ação</th>}
+                          {!isReadOnly && <th className="p-2.5 text-center">Ação</th>}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -983,7 +1006,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
                             <td className="p-2.5 font-mono font-medium text-blue-600 dark:text-blue-400">{p.codigo}</td>
                             <td className="p-2.5">{p.descricao}</td>
                             <td className="p-2.5 text-center">
-                              {!isAlreadyClosed ? (
+                              {!isReadOnly ? (
                                 <div className="flex items-center justify-center gap-1">
                                   <input
                                     type="number"
@@ -996,21 +1019,41 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
                                   <span className="text-[10px] text-slate-400">{p.unidade}</span>
                                 </div>
                               ) : (
-                                <span>{p.quantidade} {p.unidade}</span>
+                                <span>
+                                  {p.quantidade} {p.unidade}
+                                  {isAlreadyCancelled && (
+                                    <span className="text-[10px] text-slate-400 block font-normal">(Histórico)</span>
+                                  )}
+                                </span>
                               )}
                             </td>
                             <td className="p-2.5 text-right">R$ {Number(p.custoUnitario || 0).toFixed(2)}</td>
-                            <td className="p-2.5 text-right font-semibold">R$ {Number(p.valorTotal || 0).toFixed(2)}</td>
+                            <td className="p-2.5 text-right font-semibold">
+                              {isAlreadyCancelled ? (
+                                <div>
+                                  <span className="text-emerald-600 dark:text-emerald-400 font-bold block">R$ 0,00</span>
+                                  <span className="text-[10px] text-slate-400 font-normal line-through">
+                                    Histórico: R$ {Number(p.valorTotal || (p.quantidade * (p.custoUnitario || 0))).toFixed(2)}
+                                  </span>
+                                </div>
+                              ) : (
+                                <span>R$ {Number(p.valorTotal || 0).toFixed(2)}</span>
+                              )}
+                            </td>
                             <td className="p-2.5 text-center">
-                              {p.baixadaNoAlmoxarifado ? (
-                                <span className="inline-flex items-center gap-1 text-[10px] text-emerald-600 font-semibold">
+                              {isAlreadyCancelled ? (
+                                <span className="inline-flex items-center gap-1 text-[10px] text-rose-600 dark:text-rose-400 font-semibold bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded-md border border-rose-200 dark:border-rose-900/50">
+                                  <RotateCcw size={11} /> Estornada
+                                </span>
+                              ) : p.baixadaNoAlmoxarifado ? (
+                                <span className="inline-flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
                                   <Check size={12} /> Baixada
                                 </span>
                               ) : (
-                                <span className="text-[10px] text-amber-600 font-medium">Pendente</span>
+                                <span className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">Pendente</span>
                               )}
                             </td>
-                            {!isAlreadyClosed && (
+                            {!isReadOnly && (
                               <td className="p-2.5 text-center">
                                 <button
                                   type="button"
@@ -1041,9 +1084,13 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
             <div>
               <span className="text-[10px] uppercase font-semibold text-slate-400 block">Peças / Almoxarifado</span>
               <span className="text-base font-bold text-blue-400">
-                R$ {(precisaPecasAlmox ? custoPecasTotal : 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                R$ {custoPecasTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
-              {!precisaPecasAlmox && (
+              {isAlreadyCancelled ? (
+                <span className="text-[10px] text-slate-400 block pt-0.5">
+                  Líquido zerado (Histórico estornado: R$ {custoPecasHistorico.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                </span>
+              ) : !precisaPecasAlmox && (
                 <span className="text-[9px] text-slate-500 block">(Sem peças requisitadas)</span>
               )}
             </div>
@@ -1058,11 +1105,11 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
                 </span>
                 <input
                   type="text"
-                  value={custoOutrosTexto}
+                  value={isAlreadyCancelled ? '0,00' : custoOutrosTexto}
                   onChange={handleCustoOutrosChange}
                   placeholder="0,00"
-                  disabled={isAlreadyClosed}
-                  className="w-full text-xs pl-8 pr-2.5 py-2 bg-slate-800 border border-slate-700 rounded-lg text-white font-bold focus:ring-1 focus:ring-blue-400 focus:outline-none"
+                  disabled={isReadOnly}
+                  className="w-full text-xs pl-8 pr-2.5 py-2 bg-slate-800 border border-slate-700 rounded-lg text-white font-bold focus:ring-1 focus:ring-blue-400 focus:outline-none disabled:opacity-60"
                 />
               </div>
             </div>
@@ -1072,6 +1119,11 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
               <span className="text-lg font-black text-emerald-400">
                 R$ {custoGeralTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
+              {isAlreadyCancelled && (
+                <span className="text-[10px] text-slate-400 block pt-0.5">
+                  Ordem cancelada — custos estornados
+                </span>
+              )}
             </div>
           </div>
 
@@ -1090,7 +1142,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
                 assinaturaBase64: sig
               })}
               onClearSavedSignature={() => setAssinaturaTecnico(undefined)}
-              readOnly={isAlreadyClosed}
+              readOnly={isReadOnly}
             />
 
             <OsDigitalSignaturePad
@@ -1106,7 +1158,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
                 assinaturaBase64: sig
               })}
               onClearSavedSignature={() => setAssinaturaSupervisor(undefined)}
-              readOnly={isAlreadyClosed}
+              readOnly={isReadOnly}
             />
           </div>
 
@@ -1123,7 +1175,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
           </button>
 
           <div className="flex items-center gap-3">
-            {!isAlreadyClosed && !isAlreadyCancelled && (
+            {!isReadOnly && (
               <>
                 {/* Se o operador selecionou CANCELADA, oferece ação direta de confirmação de cancelamento */}
                 {status === 'CANCELADA' ? (
