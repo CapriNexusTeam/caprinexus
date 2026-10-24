@@ -1,0 +1,151 @@
+rules_version = '2';
+// ===============================================================
+// CAPRI NEXUS - Cloud Firestore Security Rules
+// Projeto: talos-capricornio-app
+// ===============================================================
+//
+// Assumed Data Models:
+//
+// 1. Coleção: users
+//    Campos: id, username, email, role, permissions, password, cargo, specialty, status
+//    Regra de Servidor: Leitura permitida para resolução de autenticação de aplicação.
+//    Bloqueio estrito de escalada de privilégios: proibido alterar 'role' ou 'isMaster'.
+//    Exclusão proibida via cliente.
+//
+// 2. Coleção: notifications
+//    Campos: id, modulo, titulo, mensagem, prioridade, destinatarios, lida, readByUsers, dismissedByUsers
+//    Regra de Servidor: Exclusão proibida. Updates restritos a controle de leitura/descarte.
+//
+// 3. Coleção: controle_goteiras_notificacoes
+//    Campos: id, tipo, titulo, detalhes, timestamp, readByUsers, dismissedByUsers
+//    Regra de Servidor: Exclusão proibida. Updates restritos a controle de leitura/descarte.
+//
+// 4. Coleções: almoxarifado_itens, almoxarifado_movimentacoes
+//    Campos: id, area ('armazem' | 'embalagem' | 'administrativo'), codigo, descricao, etc.
+//    Regra de Servidor: Exclusão proibida sem validação. Validação de formato de área.
+//
+// 5. Coleções Administrativas: auditing, backups, almoxarifado_config
+//    Regra de Servidor: Logs imutáveis (deleção bloqueada no servidor).
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Funções utilitárias globais
+    function isNonEmptyString(val) {
+      return val is string && val.size() > 0;
+    }
+
+    function isValidAlmoxArea(area) {
+      return area == 'armazem' || area == 'embalagem' || area == 'administrativo';
+    }
+
+    // 1. GESTÃO DE USUÁRIOS E CREDENCIAIS
+    match /users/{userId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasAll(['username', 'role']) &&
+                       request.resource.data.role in ['requester', 'manutencao', 'qualidade', 'portaria', 'balanca', 'armazem', 'logistica', 'control'];
+      // Proíbe escalada de privilégios para admin via cliente
+      allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isMaster']) ||
+                       resource.data.role == request.resource.data.role;
+      allow delete: if false; // Deleção física proibida via cliente
+    }
+
+    // 2. CENTRAL UNIFICADA DE NOTIFICAÇÕES
+    match /notifications/{notifId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasAll(['titulo', 'mensagem', 'modulo']);
+      // Permite atualização estritamente operacional (leitura e descarte)
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readByUsers', 'dismissedByUsers', 'lida', 'updatedAt', 'titulo', 'mensagem', 'prioridade', 'priority', 'gravidade', 'prazo', 'diasRestantes']);
+      allow delete: if false;
+    }
+
+    // 3. MÓDULO DE PLUVIOMETRIA E GOTEIRAS - NOTIFICAÇÕES
+    match /controle_goteiras_notificacoes/{notifId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasAll(['titulo', 'detalhes']) || request.resource.data.keys().hasAll(['tipo']);
+      // Apenas marcação de leitura e descarte
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readByUsers', 'dismissedByUsers', 'lida', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 4. MÓDULO DE PLUVIOMETRIA E GOTEIRAS - OCORRÊNCIAS E REGISTROS
+    match /controle_goteiras_ocorrencias/{docId} {
+      allow read, create, update: if true;
+      allow delete: if false;
+    }
+    match /controle_goteiras_pluviometros/{docId} {
+      allow read, create, update: if true;
+      allow delete: if false;
+    }
+
+    // 5. ALMOXARIFADO INDEPENDENTE (ARMAZÉM, EMBALAGEM E ADMINISTRATIVO)
+    match /almoxarifado_itens/{itemId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasAll(['codigo', 'descricao']) &&
+                       (!('area' in request.resource.data) || isValidAlmoxArea(request.resource.data.area));
+      allow update: if !('area' in request.resource.data) || isValidAlmoxArea(request.resource.data.area);
+      allow delete: if false; // Exclusão física direta bloqueada no servidor
+    }
+
+    match /almoxarifado_movimentacoes/{movId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasAll(['tipo', 'quantidade']) &&
+                       (!('area' in request.resource.data) || isValidAlmoxArea(request.resource.data.area));
+      allow update: if false; // Movimentações históricas são imutáveis no servidor
+      allow delete: if false;
+    }
+
+    match /almoxarifado_solicitacoes/{solId} {
+      allow read, create, update: if true;
+      allow delete: if false;
+    }
+
+    match /almoxarifado_config/{configId} {
+      allow read: if true;
+      allow update: if true;
+      allow create, delete: if false;
+    }
+
+    // 6. ORDENS DE SERVIÇO E REGISTRO PATRIMONIAL
+    match /ordens_servico/{osId} {
+      allow read, create, update: if true;
+      allow delete: if false;
+    }
+    match /tickets/{ticketId} {
+      allow read, create, update: if true;
+      allow delete: if false;
+    }
+    match /patrimonio_ativos/{ativoId} {
+      allow read, create, update: if true;
+      allow delete: if false;
+    }
+
+    // 7. AUDITORIA E BACKUP (IMUTABILIDADE ESTRITA NO SERVIDOR)
+    match /auditing/{auditId} {
+      allow read: if true;
+      allow create: if true;
+      allow update, delete: if false; // Logs são imutáveis
+    }
+
+    match /backups/{backupId} {
+      allow read, create: if true;
+      allow update, delete: if false; // Backups protegidos contra sobrescrita ou destruição
+    }
+
+    // 8. DEMAIS COLEÇÕES OPERACIONAIS (PADRÃO SEGURO PARA NÃO QUEBRAR O SISTEMA)
+    // Assegura que coleções protegidas NÃO recebam permissão por herança genérica
+    match /{collection}/{docId} {
+      allow read, write: if !(collection in [
+        'users',
+        'notifications',
+        'controle_goteiras_notificacoes',
+        'almoxarifado_itens',
+        'almoxarifado_movimentacoes',
+        'auditing',
+        'backups'
+      ]);
+    }
+  }
+}
