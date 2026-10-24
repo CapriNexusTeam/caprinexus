@@ -318,6 +318,15 @@ export const NotificationPanel: React.FC = () => {
   const startIndex = totalFiltered > 0 ? (safePage - 1) * pageSize + 1 : 0;
   const endIndex = Math.min(safePage * pageSize, totalFiltered);
 
+  // Verificação de filtros ativos e ação de limpeza
+  const hasActiveFilters = searchQuery.trim().length > 0 || priorityFilter !== 'ALL' || selectedModule !== 'ALL';
+
+  const handleClearFilters = () => {
+    setSearchQuery('');
+    setPriorityFilter('ALL');
+    setSelectedModule('ALL');
+  };
+
   const handleNavigate = (view: View) => {
     setView(view);
     closeNotificationPanel();
@@ -520,18 +529,60 @@ export const NotificationPanel: React.FC = () => {
                 onNavigate={handleNavigate}
               />
             ))
-          ) : (
+          ) : hasActiveFilters ? (
+            <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
+              <div className="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-3 shadow-xs">
+                <Search size={28} />
+              </div>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                Nenhuma notificação encontrada
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs leading-relaxed">
+                Nenhuma notificação encontrada para os filtros selecionados.
+              </p>
+              <button
+                type="button"
+                onClick={handleClearFilters}
+                className="mt-4 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 transition-colors inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+              >
+                <RotateCw size={13} />
+                <span>Limpar filtros</span>
+              </button>
+            </div>
+          ) : totalCount === 0 ? (
+            <div className="flex flex-col items-center justify-center py-20 px-4 text-center">
+              <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 flex items-center justify-center mb-3 shadow-xs">
+                <Bell size={32} />
+              </div>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                Nenhuma notificação registrada
+              </h3>
+              <p className="text-xs text-slate-400 mt-1 max-w-xs leading-relaxed">
+                Você ainda não possui notificações ou alertas registrados no sistema.
+              </p>
+            </div>
+          ) : mainTab === 'unread' && unreadCount === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 px-4 text-center">
               <div className="w-16 h-16 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-3 shadow-xs">
                 <CheckCheck size={32} />
               </div>
               <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
-                {mainTab === 'unread' ? 'Tudo em dia' : 'Nenhuma notificação encontrada'}
+                Tudo em dia
               </h3>
               <p className="text-xs text-slate-400 mt-1 max-w-xs leading-relaxed">
-                {mainTab === 'unread' 
-                  ? 'Não há notificações não lidas pendentes para a sua conta no momento.' 
-                  : 'Nenhum registro corresponde aos filtros selecionados.'}
+                Não há notificações não lidas pendentes para a sua conta no momento.
+              </p>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center py-20 px-4 text-center">
+              <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 flex items-center justify-center mb-3 shadow-xs">
+                <Bell size={32} />
+              </div>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                Nenhuma notificação encontrada
+              </h3>
+              <p className="text-xs text-slate-400 mt-1 max-w-xs leading-relaxed">
+                Nenhum registro corresponde aos critérios selecionados.
               </p>
             </div>
           )}
