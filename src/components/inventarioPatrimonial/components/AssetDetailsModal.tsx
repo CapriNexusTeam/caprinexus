@@ -174,8 +174,9 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
 
           const estornosQtd = movsItem
             .filter(x => x.tipo === 'ENTRADA' && (
-              (x.motivo || '').toLowerCase().includes('estorno') || 
-              (x.observacoes || '').toLowerCase().includes('estorno')
+              x.subtipo === 'DEVOLUCAO_PARCIAL' ||
+              Boolean(x.movimentoOrigemId) ||
+              /\b(estorno|estornad[oa]|devolu[cç][aã]o|devolvid[oa])\b/i.test(`${x.motivo || ''} ${x.observacoes || ''} ${x.observacao || ''}`)
             ))
             .reduce((acc, x) => acc + (x.quantidade || 0), 0);
 

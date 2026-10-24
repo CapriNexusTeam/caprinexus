@@ -395,7 +395,7 @@ export const AlmoxarifadoMovimentoModal: React.FC<AlmoxarifadoMovimentoModalProp
             custoPecas: novoCustoPecas,
             custo: novoCustoPecas + outrosCustos,
             historicoLogs: [novoLog, ...(selectedOs.historicoLogs || [])]
-          }, userEmail);
+          }, userEmail, { skipAlmoxarifadoSync: true });
 
         } catch (osErr: any) {
           console.warn('[AlmoxarifadoMovimentoModal] Erro ao sincronizar peça com O.S:', osErr);

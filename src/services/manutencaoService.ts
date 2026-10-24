@@ -625,7 +625,12 @@ class ManutencaoService {
     }
   }
 
-  public async atualizarOrdem(numeroOsOrId: number | string, updates: Partial<OrdemServico>, usuarioResponsavel = 'Sistema'): Promise<void> {
+  public async atualizarOrdem(
+    numeroOsOrId: number | string, 
+    updates: Partial<OrdemServico>, 
+    usuarioResponsavel = 'Sistema',
+    options?: { skipAlmoxarifadoSync?: boolean }
+  ): Promise<void> {
     const id = String(numeroOsOrId);
     let ord = this.ordens.find(o => o.id === id || String(o.numeroOs) === id);
     let docId = ord ? ord.id : id;
@@ -694,8 +699,8 @@ class ManutencaoService {
           await this.reverterIndicadoresAtivoPatrimonial(ord);
         }
       } 
-      // 2. REGRA DE AJUSTE / REMOÇÃO DE PEÇAS JÁ BAIXADAS (quando O.S não está sendo cancelada)
-      else if (updates.pecasUtilizadas && ord.pecasUtilizadas && ord.pecasUtilizadas.length > 0) {
+      // 2. REGRA DE AJUSTE / REMOÇÃO DE PEÇAS JÁ BAIXADAS (quando O.S não está sendo cancelada e não foi suprimido o sync do Almoxarifado)
+      else if (!options?.skipAlmoxarifadoSync && updates.pecasUtilizadas && ord.pecasUtilizadas && ord.pecasUtilizadas.length > 0) {
         const oldPecas = ord.pecasUtilizadas;
         const newPecas = [...updates.pecasUtilizadas];
 
@@ -1115,7 +1120,7 @@ class ManutencaoService {
       custoPecas: novoCustoPecas,
       custo: novoCustoTotal,
       historicoLogs: historicoAtual,
-    }, params.usuario);
+    }, params.usuario, { skipAlmoxarifadoSync: true });
 
     // Se a O.S. já estava concluída e vinculada ao Patrimônio, ajusta o custo acumulado no Ativo
     if (ord.status === 'CONCLUIDA' && (ord.ativoId || ord.ativoTag)) {

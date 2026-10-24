@@ -511,6 +511,13 @@ export function calcularSaldoEstornavelSaida(
       // Existe apenas UMA saída daquela peça na O.S.
       // Todos os estornos daquela peça e O.S. pertencem a essa saída!
       for (const el of estornosLegadosDaOs) {
+        // Se já existe estorno direto oficial (movimentoOrigemId === saida.id) e o estorno legado
+        // decorre de redução de quantidade na O.S, ignora a duplicidade reflexa
+        const isReducaoOs = /\b(redu[cç][aã]o\s+de\s+quantidade)\b/i.test(`${el.motivo || ''} ${el.observacao || ''}`);
+        if (isReducaoOs && estornosDiretos.length > 0) {
+          continue;
+        }
+
         if (!estornosVinculados.some(ev => ev.id === el.id)) {
           estornosVinculados.push(el);
           totalEstornado += Math.abs(Number(el.quantidade || 0));
@@ -573,6 +580,7 @@ class AlmoxarifadoService {
   private solicitacoes: AlmoxarifadoSolicitacao[] = [];
   private config: AlmoxarifadoConfig = DEFAULT_ALMOXARIFADO_CONFIG;
   private listeners: Set<() => void> = new Set();
+  private estornoLocks: Set<string> = new Set();
   private isInitialized = false;
 
   constructor() {
@@ -1116,14 +1124,20 @@ class AlmoxarifadoService {
     motivo: string;
     usuario: string;
   }): Promise<{ movimentacaoDevolucao: AlmoxarifadoMovimentacao; movimentacaoOriginalAtualizada: AlmoxarifadoMovimentacao }> {
-    const movOriginal = this.movimentacoes.find(m => m.id === params.movimentacaoId);
-    if (!movOriginal) {
-      throw new Error(`Movimentação de saída com ID ${params.movimentacaoId} não foi localizada.`);
+    if (this.estornoLocks.has(params.movimentacaoId)) {
+      throw new Error('Já existe uma operação de estorno em processamento para esta movimentação. Aguarde.');
     }
+    this.estornoLocks.add(params.movimentacaoId);
 
-    if (movOriginal.tipo !== 'SAIDA') {
-      throw new Error('Apenas movimentações do tipo SAÍDA podem receber estorno ou devolução.');
-    }
+    try {
+      const movOriginal = this.movimentacoes.find(m => m.id === params.movimentacaoId);
+      if (!movOriginal) {
+        throw new Error(`Movimentação de saída com ID ${params.movimentacaoId} não foi localizada.`);
+      }
+
+      if (movOriginal.tipo !== 'SAIDA') {
+        throw new Error('Apenas movimentações do tipo SAÍDA podem receber estorno ou devolução.');
+      }
 
     // Reconciliação autoritativa com estornos novos e históricos (inclusive por cancelamento e remoção de O.S.)
     const infoSaldo = this.calcularSaldoEstornavelSaida(movOriginal);
@@ -1252,10 +1266,13 @@ class AlmoxarifadoService {
       }
     }
 
-    return {
-      movimentacaoDevolucao: novaDevolucao,
-      movimentacaoOriginalAtualizada: movOriginal
-    };
+      return {
+        movimentacaoDevolucao: novaDevolucao,
+        movimentacaoOriginalAtualizada: movOriginal
+      };
+    } finally {
+      this.estornoLocks.delete(params.movimentacaoId);
+    }
   }
 
   public async deleteMultipleMovimentacoes(ids: string[], reverterSaldo: boolean = true): Promise<number> {
