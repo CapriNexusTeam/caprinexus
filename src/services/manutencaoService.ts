@@ -698,6 +698,21 @@ class ManutencaoService {
         if (ord.status === 'CONCLUIDA' || ord.status === 'Concluído') {
           await this.reverterIndicadoresAtivoPatrimonial(ord);
         }
+
+        // Registra o evento de cancelamento no histórico da O.S
+        const historicoAtual = ord.historicoLogs ? [...ord.historicoLogs] : [];
+        const temLogCancelamento = historicoAtual.some(l => l.tipo === 'cancelamento' || l.acao?.toLowerCase().includes('cancelamento'));
+        if (!temLogCancelamento) {
+          historicoAtual.push({
+            id: `log-${Date.now()}-cancelamento`,
+            dataHora: new Date().toISOString(),
+            usuario: usuarioResponsavel,
+            acao: 'Cancelamento da O.S',
+            detalhes: `Ordem de serviço cancelada por ${usuarioResponsavel} com estorno de estoque no Almoxarifado.`,
+            tipo: 'cancelamento'
+          });
+          updates.historicoLogs = historicoAtual;
+        }
       } 
       // 2. REGRA DE AJUSTE / REMOÇÃO DE PEÇAS JÁ BAIXADAS (quando O.S não está sendo cancelada e não foi suprimido o sync do Almoxarifado)
       else if (!options?.skipAlmoxarifadoSync && updates.pecasUtilizadas && ord.pecasUtilizadas && ord.pecasUtilizadas.length > 0) {

@@ -566,23 +566,20 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
   const handleSalvarAndamento = async () => {
     if (!order) return;
 
-    if (status === 'CANCELADA' && order.status !== 'CANCELADA') {
+    if (status === 'CANCELADA' && order.status !== 'CANCELADA' && order.status !== 'Cancelado') {
       if (!isAdmin) {
         notify.warning('Apenas administradores possuem permissão para cancelar Ordens de Serviço.', 'Acesso Restrito');
         return;
       }
-      const pecasBaixadas = pecasUtilizadas.filter(p => p.baixadaNoAlmoxarifado);
-      if (pecasBaixadas.length > 0) {
-        setIsConfirmCancelamentoOpen(true);
-        return;
-      }
+      setIsConfirmCancelamentoOpen(true);
+      return;
     }
 
     await executarSalvarAndamento();
   };
 
   const executarSalvarAndamento = async () => {
-    if (!order) return;
+    if (!order || isSubmitting) return;
     setIsConfirmCancelamentoOpen(false);
     setIsSubmitting(true);
 
@@ -605,7 +602,11 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
         assinaturaSupervisor
       }, loggedUserName);
 
-      notify.success(`Os dados da O.S #${order.numeroOs} foram salvos com sucesso.`, 'O.S Atualizada');
+      if (status === 'CANCELADA') {
+        notify.success(`A O.S #${order.numeroOs} foi cancelada com sucesso e as peças devolvidas ao estoque.`, 'O.S Cancelada');
+      } else {
+        notify.success(`Os dados da O.S #${order.numeroOs} foram salvos com sucesso.`, 'O.S Atualizada');
+      }
 
       if (onSuccess) onSuccess();
       onClose();
@@ -663,6 +664,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
   if (!isOpen || !order) return null;
 
   const isAlreadyClosed = order.status === 'CONCLUIDA' || order.status === 'Concluído';
+  const isAlreadyCancelled = order.status === 'CANCELADA' || order.status === 'Cancelado';
   const isAberta = order.status === 'ABERTA' || order.status === 'Em Aberto';
   const teveParadaMaquina = Boolean(order.maquinaParada || (order.tempoParadaHoras && order.tempoParadaHoras > 0));
 
@@ -790,7 +792,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
                     <button
                       key={s.value}
                       type="button"
-                      disabled={isAlreadyClosed}
+                      disabled={isAlreadyClosed || isAlreadyCancelled}
                       onClick={() => {
                         if (s.value === 'CANCELADA' && !isAdmin) {
                           notify.warning('Apenas administradores possuem permissão para cancelar Ordens de Serviço.', 'Acesso Restrito');
@@ -810,7 +812,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
                             ? 'bg-emerald-600 text-white border-emerald-600 shadow-md ring-2 ring-emerald-500/25'
                             : 'bg-rose-700 text-white border-rose-700 shadow-md ring-2 ring-rose-700/25'
                           : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-blue-400 hover:bg-slate-100 dark:hover:bg-slate-750'
-                      } ${isAlreadyClosed ? 'opacity-60 cursor-not-allowed' : ''}`}
+                      } ${(isAlreadyClosed || isAlreadyCancelled) ? 'opacity-60 cursor-not-allowed' : ''}`}
                     >
                       <span>{s.label}</span>
                     </button>
@@ -1121,15 +1123,39 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
           </button>
 
           <div className="flex items-center gap-3">
-            {!isAlreadyClosed && (
+            {!isAlreadyClosed && !isAlreadyCancelled && (
               <>
-                {/* Se a O.S está em Aberto, o botão principal é INICIAR O.S */}
-                {isAberta ? (
+                {/* Se o operador selecionou CANCELADA, oferece ação direta de confirmação de cancelamento */}
+                {status === 'CANCELADA' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!isAdmin) {
+                        notify.warning('Apenas administradores possuem permissão para cancelar Ordens de Serviço.', 'Acesso Restrito');
+                        return;
+                      }
+                      setIsConfirmCancelamentoOpen(true);
+                    }}
+                    disabled={isSubmitting}
+                    className="px-6 py-2.5 text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-lg shadow-rose-600/25 transition flex items-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
+                  >
+                    <AlertTriangle size={16} /> Confirmar Cancelamento
+                  </button>
+                ) : status === 'CONCLUIDA' ? (
+                  <button
+                    type="button"
+                    onClick={handleConcluirOrdem}
+                    disabled={isSubmitting}
+                    className="px-6 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-lg shadow-emerald-600/20 transition flex items-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
+                  >
+                    <ShieldCheck size={16} /> Concluir O.S Oficialmente
+                  </button>
+                ) : isAberta && status === 'ABERTA' ? (
                   <button
                     type="button"
                     onClick={handleIniciarOrdem}
                     disabled={isSubmitting}
-                    className="px-6 py-2.5 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-lg shadow-blue-600/25 transition flex items-center gap-2 cursor-pointer active:scale-95"
+                    className="px-6 py-2.5 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-lg shadow-blue-600/25 transition flex items-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
                   >
                     <Play size={16} className="fill-white" /> Iniciar O.S
                   </button>
@@ -1139,7 +1165,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
                       type="button"
                       onClick={handleSalvarAndamento}
                       disabled={isSubmitting}
-                      className="px-5 py-2.5 text-sm font-semibold text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl shadow-xs transition cursor-pointer"
+                      className="px-5 py-2.5 text-sm font-semibold text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50"
                     >
                       Salvar Andamento
                     </button>
@@ -1148,7 +1174,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
                       type="button"
                       onClick={handleConcluirOrdem}
                       disabled={isSubmitting}
-                      className="px-6 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-lg shadow-emerald-600/20 transition flex items-center gap-2 cursor-pointer active:scale-95"
+                      className="px-6 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-lg shadow-emerald-600/20 transition flex items-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
                     >
                       <ShieldCheck size={16} /> Concluir O.S Oficialmente
                     </button>
@@ -1161,6 +1187,13 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
               <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1.5">
                 <CheckCircle2 size={16} />
                 Esta Ordem de Serviço já foi concluída e arquivada no Kardex.
+              </span>
+            )}
+
+            {isAlreadyCancelled && (
+              <span className="text-xs text-rose-600 dark:text-rose-400 font-bold flex items-center gap-1.5">
+                <AlertTriangle size={16} />
+                Esta Ordem de Serviço foi cancelada e arquivada.
               </span>
             )}
           </div>
@@ -1766,7 +1799,7 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
       {/* MODAL HOMOLOGADO: CANCELAMENTO DE O.S COM ESTORNO GERAL DE PEÇAS */}
       {isConfirmCancelamentoOpen && order && (
         <div 
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in"
+          className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm animate-fade-in"
           onClick={() => setIsConfirmCancelamentoOpen(false)}
         >
           <div 
@@ -1787,16 +1820,38 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 space-y-1.5 text-xs">
-              <span className="font-bold text-rose-800 dark:text-rose-300 block">
-                Itens a serem devolvidos ao estoque:
-              </span>
-              <ul className="list-disc list-inside text-[11px] text-rose-700 dark:text-rose-300 space-y-0.5">
-                {pecasUtilizadas.filter(p => p.baixadaNoAlmoxarifado).map((p, idx) => (
-                  <li key={idx}>+{p.quantidade} {p.unidade} - {p.descricao}</li>
-                ))}
-              </ul>
+            <div className="text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700/60">
+              <span className="font-semibold text-slate-700 dark:text-slate-300">Equipamento: </span>
+              {limparNomeEquipamento(order.equipamento)}
             </div>
+
+            {(() => {
+              const pecasBaixadas = pecasUtilizadas.filter(p => p.baixadaNoAlmoxarifado && (Number(p.quantidade) || 0) > 0);
+              return pecasBaixadas.length > 0 ? (
+                <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 space-y-1.5 text-xs">
+                  <span className="font-bold text-rose-800 dark:text-rose-300 block">
+                    Peças restantes a serem devolvidas ao estoque:
+                  </span>
+                  <ul className="list-disc list-inside text-[11px] text-rose-700 dark:text-rose-300 space-y-0.5">
+                    {pecasBaixadas.map((p, idx) => (
+                      <li key={idx}>+{p.quantidade} {p.unidade || 'UN'} - {p.descricao}</li>
+                    ))}
+                  </ul>
+                  <p className="text-[11px] text-rose-600 dark:text-rose-400 pt-1">
+                    Impacto no estoque: o saldo físico será incrementado e o custo de peças atribuído à O.S será zerado.
+                  </p>
+                </div>
+              ) : (
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/60 space-y-1 text-xs text-slate-600 dark:text-slate-300">
+                  <span className="font-semibold text-slate-700 dark:text-slate-200 block">
+                    Sem consumo ativo de peças:
+                  </span>
+                  <p className="text-[11px]">
+                    Nenhuma peça sobressalente pendente de devolução. A O.S será cancelada sem movimentação de estoque.
+                  </p>
+                </div>
+              );
+            })()}
 
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
               O cancelamento da Ordem de Serviço devolverá todas as peças baixadas de volta ao estoque do Almoxarifado com registro no histórico de movimentações.

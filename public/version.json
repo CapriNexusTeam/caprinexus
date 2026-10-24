@@ -1,6 +1,6 @@
 {
   "version": "2026.09.28",
-  "buildId": "BUILD-1792841960000",
-  "buildTime": "2026-10-24T11:40:00.000Z",
-  "description": "Correção definitiva da duplicidade de estorno na integração Almoxarifado → O.S. → Patrimônio."
+  "buildId": "BUILD-1792843410620",
+  "buildTime": "2026-10-24T12:03:30.620Z",
+  "description": "Nova versão oficial do sistema CAPRI NEXUS publicada no servidor."
 }
