@@ -85,7 +85,7 @@ export function useFirestoreCollection<T extends { id?: any }>(
       (snapshot) => {
         const items = snapshot.docs.map((doc) => {
           const docData = doc.data();
-          const rawId = docData.id !== undefined ? docData.id : doc.id;
+          const rawId = doc.id || (docData.id !== undefined ? docData.id : doc.id);
           return {
             ...docData,
             id: rawId,

@@ -155,17 +155,14 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     setSearchParams(newParams, { replace: false });
   };
 
-  // 1. Conexão Firestore: Guias
+  // 1. Conexão Firestore: Guias (consulta integral sem descartar documentos sem ordem)
   const {
     data: firestoreGuias,
     addDoc: firestoreAddDoc,
     updateDoc: firestoreUpdateDoc,
     deleteDoc: firestoreDeleteDoc,
     batchAdd: firestoreBatchAdd,
-  } = useFirestoreCollection<GuiaRebeneficio>('rebeneficio_guias', {
-    orderByField: 'ordem',
-    orderDirection: 'asc'
-  });
+  } = useFirestoreCollection<GuiaRebeneficio>('rebeneficio_guias');
 
   // 2. Conexão Firestore: Apontamentos de Produção
   const {
@@ -612,7 +609,11 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       criadoEm: new Date().toISOString()
     };
 
-    setLocalGuias(prev => [...prev.filter(g => !isMockGuia(g)), newGuia]);
+    setLocalGuias(prev => {
+      const novaLista = [...prev.filter(g => !isMockGuia(g)), newGuia];
+      saveStoredGuias(novaLista);
+      return novaLista;
+    });
     try {
       await firestoreAddDoc(newGuia, id);
     } catch (_) {}
@@ -763,7 +764,11 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       finalGuia.dataTermino = undefined;
     }
 
-    setLocalGuias(prev => prev.map(g => g.id === finalGuia.id ? finalGuia : g));
+    setLocalGuias(prev => {
+      const novaLista = prev.map(g => g.id === finalGuia.id ? finalGuia : g);
+      saveStoredGuias(novaLista);
+      return novaLista;
+    });
     try {
       await firestoreUpdateDoc(finalGuia.id, finalGuia);
     } catch (_) {}
@@ -793,7 +798,11 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
   // Handler Deletar Guia (com confirmação segura prévia)
   const handleDeleteGuia = async (id: string) => {
     const guiaAlvo = guias.find(g => g.id === id);
-    setLocalGuias(prev => prev.filter(g => g.id !== id));
+    setLocalGuias(prev => {
+      const novaLista = prev.filter(g => g.id !== id);
+      saveStoredGuias(novaLista);
+      return novaLista;
+    });
     try {
       await firestoreDeleteDoc(id);
     } catch (_) {}
@@ -870,7 +879,11 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       atualizadoEm: new Date().toISOString()
     };
 
-    setLocalGuias(prev => prev.map(g => g.id === id ? updated : g));
+    setLocalGuias(prev => {
+      const novaLista = prev.map(g => g.id === id ? updated : g);
+      saveStoredGuias(novaLista);
+      return novaLista;
+    });
     try {
       await firestoreUpdateDoc(id, { 
         status: newStatus, 

@@ -99,6 +99,14 @@ async function runSuite() {
     assert(err.code === 'permission-denied', '1.5 Bloqueio de escrita em ordens_servico para anônimo', err.code);
   }
 
+  // Teste 1.6: Ler rebeneficio_guias sem autenticação (deve bloquear anônimo)
+  try {
+    await db.collection('rebeneficio_guias').limit(1).get();
+    assert(false, '1.6 Leitura em rebeneficio_guias como anônimo');
+  } catch (err) {
+    assert(err.code === 'permission-denied', '1.6 Bloqueio de leitura em rebeneficio_guias para anônimo', err.code);
+  }
+
   // -------------------------------------------------------------
   // CENÁRIO 2: USUÁRIO RESTRITO (TESTE_AUDITORIA_RBAC_20261024)
   // Perfil: apenas almoxarifado_armazem liberado
@@ -189,6 +197,27 @@ async function runSuite() {
     assert(err.code === 'permission-denied', '2.8 Bloqueio de leitura de notificações de Goteiras no servidor', err.code);
   }
 
+  // Teste 2.9: Leitura em rebeneficio_guias com usuário autenticado
+  try {
+    const guiaSnap = await db.collection('rebeneficio_guias').limit(1).get();
+    assert(true, '2.9 Leitura em rebeneficio_guias com usuário autenticado', `Docs encontrados: ${guiaSnap.size}`);
+  } catch (err) {
+    assert(false, '2.9 Leitura em rebeneficio_guias com usuário autenticado', err.message);
+  }
+
+  // Teste 2.10: Gravação e alteração de status em rebeneficio_guias como usuário autenticado
+  try {
+    await db.collection('rebeneficio_guias').doc('guia_teste_status_rbac').set({
+      numeroGuia: 'TESTE-RBAC-01',
+      status: 'Concluído',
+      depositante: 'TESTE OPERACIONAL',
+      atualizadoEm: new Date().toISOString()
+    }, { merge: true });
+    assert(true, '2.10 Alteração e gravação de status em rebeneficio_guias como usuário autenticado');
+  } catch (err) {
+    assert(false, '2.10 Alteração e gravação de status em rebeneficio_guias como usuário autenticado', err.message);
+  }
+
   // -------------------------------------------------------------
   // CENÁRIO 3: SOBREPOSIÇÃO DE MATCHES E COLEÇÕES PROTEGIDAS
   // -------------------------------------------------------------
@@ -257,6 +286,14 @@ async function runSuite() {
     assert(true, '5.2 Administrador lendo auditing');
   } catch (err) {
     assert(false, '5.2 Administrador lendo auditing', err.message);
+  }
+
+  // Teste 5.3: Limpeza da guia de teste pelo Administrador
+  try {
+    await db.collection('rebeneficio_guias').doc('guia_teste_status_rbac').delete();
+    assert(true, '5.3 Administrador excluindo guia de teste em rebeneficio_guias');
+  } catch (err) {
+    assert(false, '5.3 Administrador excluindo guia de teste em rebeneficio_guias', err.message);
   }
 
   console.log('\n===============================================================');

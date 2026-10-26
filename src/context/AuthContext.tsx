@@ -44,7 +44,7 @@ export const syncFirebaseAuthSession = async (targetUser: AppUser, passText?: st
         username: targetUser.username,
         email: rawEmail,
         role: targetUser.role,
-        isMaster: Boolean(targetUser.isMaster),
+        isMaster: Boolean((targetUser as any).isMaster),
         permissions: targetUser.permissions || {},
         updatedAt: new Date().toISOString()
       }, { merge: true });

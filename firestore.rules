@@ -213,7 +213,109 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------
-    // 8. PADRÃO FECHADO POR DEFAULT (NENHUM MATCH GENÉRICO PERMISSIVO)
+    // 8. FILA DE REBENEFÍCIO, MAQUINAÇÃO E PCP
+    // -------------------------------------------------------------
+    match /rebeneficio_guias/{docId} {
+      allow read, create, update: if isAuthenticated();
+      allow delete: if isAdmin() || hasPermission('classificacao_rebeneficio');
+    }
+
+    match /rebeneficio_producao/{docId} {
+      allow read, create, update: if isAuthenticated();
+      allow delete: if isAdmin() || hasPermission('classificacao_rebeneficio');
+    }
+
+    match /rebeneficio_logs/{docId} {
+      allow read, create: if isAuthenticated();
+      allow update: if false; // Logs imutáveis
+      allow delete: if isAdmin();
+    }
+
+    match /rebeneficio_sugestoes/{docId} {
+      allow read, create, update, delete: if isAuthenticated();
+    }
+
+    match /rebeneficio_notificacoes/{docId} {
+      allow read, create, update, delete: if isAuthenticated();
+    }
+
+    match /rebeneficio_registros_operacionais/{docId} {
+      allow read, create, update: if isAuthenticated();
+      allow delete: if isAdmin() || hasPermission('classificacao_rebeneficio');
+    }
+
+    // -------------------------------------------------------------
+    // 9. OPERAÇÕES DE CLASSIFICAÇÃO (QUALILAB), RECEBIMENTO E EXPEDIÇÃO
+    // -------------------------------------------------------------
+    match /qualilab_apontamentos/{docId} {
+      allow read, create, update: if isAuthenticated();
+      allow delete: if isAdmin() || hasPermission('classificacao_rebeneficio');
+    }
+    match /qualilab_sugestoes/{docId} {
+      allow read, create, update, delete: if isAuthenticated();
+    }
+    match /qualilab_logs/{docId} {
+      allow read, create: if isAuthenticated();
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+    match /qualilab_notificacoes/{docId} {
+      allow read, create, update, delete: if isAuthenticated();
+    }
+
+    match /recebimento_guias/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /recebimento_producao/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /recebimento_logs/{docId} { allow read, create: if isAuthenticated(); allow update: if false; allow delete: if isAdmin(); }
+    match /recebimento_sugestoes/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /recebimento_notificacoes/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+
+    match /expedicao_mi_guias/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /expedicao_mi_producao/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /expedicao_mi_logs/{docId} { allow read, create: if isAuthenticated(); allow update: if false; allow delete: if isAdmin(); }
+    match /expedicao_mi_sugestoes/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /expedicao_mi_notificacoes/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /expedicao_mi_processos/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+
+    match /expedicao_exp_guias/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /expedicao_exp_producao/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /expedicao_exp_logs/{docId} { allow read, create: if isAuthenticated(); allow update: if false; allow delete: if isAdmin(); }
+    match /expedicao_exp_sugestoes/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /expedicao_exp_notificacoes/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+
+    match /expedicao_guias/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /expedicao_producao/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /expedicao_logs/{docId} { allow read, create: if isAuthenticated(); allow update: if false; allow delete: if isAdmin(); }
+    match /expedicao_sugestoes/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /expedicao_notificacoes/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+
+    // -------------------------------------------------------------
+    // 10. GESTÃO PATRIMONIAL E DEMAIS MÓDULOS OPERACIONAIS
+    // -------------------------------------------------------------
+    match /inventario_patrimonial/{docId} { allow read, create, update: if isAuthenticated(); allow delete: if isAdmin(); }
+    match /setores_patrimoniais/{docId} { allow read, create, update: if isAuthenticated(); allow delete: if isAdmin(); }
+    match /maintenance_plans/{docId} { allow read, create, update: if isAuthenticated(); allow delete: if isAdmin(); }
+
+    match /consumo_glp/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /movimentacao_carga/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /movimentacao_carga_tickets/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /plano_acao/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /nuvem_ideias/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /nuvem_ideias_sugestoes/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /nuvem_ideias_logs/{docId} { allow read, create: if isAuthenticated(); allow update: if false; allow delete: if isAdmin(); }
+    match /patio_logistica_sugestoes/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /patio_logistica_logs/{docId} { allow read, create: if isAuthenticated(); allow update: if false; allow delete: if isAdmin(); }
+    match /controle_lotes_balanca/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /controle_lotes_sugestoes/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /controle_lotes_logs/{docId} { allow read, create: if isAuthenticated(); allow update: if false; allow delete: if isAdmin(); }
+    match /paletizacao_sugestoes/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /paletizacao_logs/{docId} { allow read, create: if isAuthenticated(); allow update: if false; allow delete: if isAdmin(); }
+    match /horas_extras/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /horas_extras_colaboradores/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /horas_extras_sugestoes/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /horas_extras_logs/{docId} { allow read, create: if isAuthenticated(); allow update: if false; allow delete: if isAdmin(); }
+
+    // -------------------------------------------------------------
+    // 11. PADRÃO FECHADO POR DEFAULT (NENHUM MATCH GENÉRICO PERMISSIVO)
     // -------------------------------------------------------------
     match /{document=**} {
       allow read, write: if false;
