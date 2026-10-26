@@ -784,15 +784,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100 dark:border-slate-800">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-md bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300">
-                Acesso Exclusivo · {configAtual.titulo}
-              </span>
-              <span className="text-[10px] font-bold text-slate-400">
-                Padrão Oficial CapriFlow
-              </span>
-            </div>
-            <h2 className="text-xl font-black text-slate-900 dark:text-white mt-1">
+            <h2 className="text-xl font-black text-slate-900 dark:text-white">
               {configAtual.subtitulo}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">

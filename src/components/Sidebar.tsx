@@ -368,7 +368,6 @@ export const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
   { view: 'controle_lotes', label: 'Controle de Lotes', icon: <Scale size={18} />, group: 'operacoes_balanca' },
   { view: 'calculadora_paletizacao', label: 'Calculadora de Paletização', icon: <Box size={18} />, group: 'operacoes_balanca' },
   { view: 'patio_logistica', label: 'Pátio e Logística', icon: <Truck size={18} />, group: 'operacoes_balanca' },
-  { view: 'patio_checklist_portaria', label: 'Checklist Portaria', icon: <ClipboardCheck size={18} />, group: 'operacoes_balanca' },
 
   // Manutenção e Qualidade (ordem homologada)
   { view: 'almoxarifado', label: 'Almoxarifado', icon: <Boxes size={18} />, group: 'manutencao' },

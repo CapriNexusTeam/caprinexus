@@ -600,6 +600,19 @@ html.theme-solid main.is-welcome-main {
 .dark .capri-table-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.8) !important;
 }
+/* Animação de pulso luminoso contínuo para o CTA guia da Portaria (#00D2A0) */
+@keyframes pulse-glow {
+  0% {
+    box-shadow: 0 0 0 0 rgba(0, 210, 160, 0.7);
+  }
+  70% {
+    box-shadow: 0 0 0 14px rgba(0, 210, 160, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(0, 210, 160, 0);
+  }
+}
 
-
-
+.animate-pulse-glow {
+  animation: pulse-glow 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}

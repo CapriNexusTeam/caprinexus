@@ -461,6 +461,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'rdv'
   ],
   portaria: [
+    'patio_logistica',
     'patio_checklist_portaria',
     'welcome'
   ],
@@ -511,8 +512,8 @@ export const hasPermission = (
 
   const currentRole = typeof userOrRole === 'object' ? userOrRole?.role : userOrRole;
 
-  // Perfil Portaria tem acesso estrito e exclusivo ao Checklist da Portaria (sem permissão ao Pátio)
-  if (currentRole === 'portaria' && (viewOrModule === 'patio_logistica' || viewOrModule === 'patio_gestao')) {
+  // Perfil Portaria opera sob o fluxo sequencial unificado de Pátio e Logística
+  if (currentRole === 'portaria' && viewOrModule === 'patio_gestao') {
     return false;
   }
 

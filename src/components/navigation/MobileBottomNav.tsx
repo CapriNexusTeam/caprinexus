@@ -75,33 +75,19 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           </div>
         )}
 
-        {/* 3. Pátio e Logística ou Checklist Portaria */}
-        {canPatio && (
+        {/* 3. Pátio e Logística */}
+        {(canPatio || canPortariaChecklist) && (
           <button
             type="button"
             onClick={() => onNavigate('patio_logistica')}
             className={`flex flex-col items-center justify-center flex-1 h-full min-h-[44px] transition-colors cursor-pointer ${
-              currentView === 'patio_logistica'
+              currentView === 'patio_logistica' || currentView === 'patio_checklist_portaria'
                 ? 'text-teal-600 dark:text-teal-400 font-bold'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             <Truck size={20} className={currentView === 'patio_logistica' ? 'stroke-[2.5]' : 'stroke-2'} />
             <span className="text-[10px] mt-1 tracking-tight">Pátio</span>
-          </button>
-        )}
-        {!canPatio && canPortariaChecklist && (
-          <button
-            type="button"
-            onClick={() => onNavigate('patio_checklist_portaria')}
-            className={`flex flex-col items-center justify-center flex-1 h-full min-h-[44px] transition-colors cursor-pointer ${
-              currentView === 'patio_checklist_portaria'
-                ? 'text-teal-600 dark:text-teal-400 font-bold'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            <ClipboardCheck size={20} className={currentView === 'patio_checklist_portaria' ? 'stroke-[2.5]' : 'stroke-2'} />
-            <span className="text-[10px] mt-1 tracking-tight">Checklist</span>
           </button>
         )}
 
