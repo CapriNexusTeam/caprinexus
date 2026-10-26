@@ -314,6 +314,16 @@ service cloud.firestore {
     match /horas_extras_sugestoes/{docId} { allow read, create, update, delete: if isAuthenticated(); }
     match /horas_extras_logs/{docId} { allow read, create: if isAuthenticated(); allow update: if false; allow delete: if isAdmin(); }
 
+    match /rebeneficio_cadastros/{docId} {
+      allow read, create, update: if isAuthenticated();
+      allow delete: if isAdmin() || hasPermission('classificacao_rebeneficio');
+    }
+
+    match /system_config/{docId} {
+      allow read, create, update: if isAuthenticated();
+      allow delete: if isAdmin();
+    }
+
     // -------------------------------------------------------------
     // 11. PADRÃO FECHADO POR DEFAULT (NENHUM MATCH GENÉRICO PERMISSIVO)
     // -------------------------------------------------------------

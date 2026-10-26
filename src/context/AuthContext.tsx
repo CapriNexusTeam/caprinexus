@@ -3,6 +3,7 @@ import React, { createContext, useState, useContext, useCallback, useEffect } fr
 import { AppUser, UserRole } from '../types';
 import { db, auth } from '../services/firebaseConfig';
 import * as firebaseService from '../services/firebaseService';
+import { systemSyncService } from '../services/systemSyncService';
 
 /**
  * Garante sessão autenticada real no Firebase Auth para prover request.auth
@@ -268,42 +269,94 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     initAuth();
   }, [getStoredAccounts, saveStoredAccounts, syncMasterAdminToFirestore]);
 
-  // Sincroniza alterações do usuário logado (ex: novos módulos liberados pelo admin)
+  // Sincroniza alterações do usuário logado em tempo real (ex: permissões, módulos, status) sem logout
   useEffect(() => {
     if (!user || !user.id) return;
+    const currentUserId = user.id;
 
+    const applyUserData = (data: any, docId: string) => {
+      setUser(prev => {
+        if (!prev) return null;
+        // Se localmente já foi concluída a troca de senha, não permite que o snapshot remoto reative forcePasswordChange
+        const resolvedForceChange = prev.forcePasswordChange === false 
+          ? false 
+          : (data.forcePasswordChange !== undefined ? Boolean(data.forcePasswordChange) : prev.forcePasswordChange);
+
+        const updated: AppUser = {
+          ...prev,
+          ...data,
+          id: prev.id, // Preserva ID original de sessão
+          forcePasswordChange: resolvedForceChange,
+          role: (data.role as UserRole) || prev.role,
+          permissions: data.permissions || prev.permissions,
+          status: data.status || prev.status,
+          useCustomPermissions: data.useCustomPermissions !== undefined ? Boolean(data.useCustomPermissions) : prev.useCustomPermissions,
+          cargo: data.cargo !== undefined ? data.cargo : prev.cargo,
+          specialty: data.specialty !== undefined ? data.specialty : prev.specialty,
+          rdvAccess: data.rdvAccess !== undefined ? data.rdvAccess : prev.rdvAccess
+        };
+        try {
+          localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updated));
+        } catch (_) {}
+        return updated;
+      });
+
+      if (data.forcePasswordChange === false) {
+        setForcePasswordChange(false);
+      }
+    };
+
+    const unsubs: (() => void)[] = [];
+
+    // 1. Listener Firestore no documento principal do usuário
     try {
-      const unsub = db.collection('users').doc(user.id).onSnapshot(snap => {
+      const unsubMain = db.collection('users').doc(currentUserId).onSnapshot(snap => {
         if (snap.exists) {
           const data = snap.data();
           if (data) {
-            setUser(prev => {
-              if (!prev) return null;
-              // Se localmente já foi concluída a troca de senha, não permite que o snapshot remoto reative forcePasswordChange
-              const resolvedForceChange = prev.forcePasswordChange === false 
-                ? false 
-                : (data.forcePasswordChange !== undefined ? Boolean(data.forcePasswordChange) : prev.forcePasswordChange);
-
-              const updated: AppUser = {
-                ...prev,
-                ...data,
-                forcePasswordChange: resolvedForceChange,
-                id: snap.id,
-              };
-              localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updated));
-              return updated;
-            });
-
-            if (data.forcePasswordChange === false) {
-              setForcePasswordChange(false);
-            }
+            applyUserData(data, snap.id);
           }
         }
       }, err => {
         console.warn('[AuthContext] Snapshot listener offline ou sem conectividade:', err);
       });
-      return () => unsub();
+      unsubs.push(unsubMain);
     } catch (_) {}
+
+    // 2. Listener Firestore no documento espelho de autenticação (se diferente de user.id)
+    const fbUid = auth.currentUser?.uid;
+    if (fbUid && fbUid !== currentUserId) {
+      try {
+        const unsubMirror = db.collection('users').doc(fbUid).onSnapshot(snap => {
+          if (snap.exists) {
+            const data = snap.data();
+            if (data) {
+              applyUserData(data, snap.id);
+            }
+          }
+        }, () => {});
+        unsubs.push(unsubMirror);
+      } catch (_) {}
+    }
+
+    // 3. Ouvinte global do systemSyncService (detecta atualizações originadas de outros operadores ou abas)
+    const unsubSync = systemSyncService.subscribe((msg) => {
+      if (msg.type === 'PERMISSIONS' || msg.type === 'CONFIG' || msg.type === 'REVISION') {
+        db.collection('users').doc(currentUserId).get().then(snap => {
+          if (snap.exists) {
+            const data = snap.data();
+            if (data) {
+              applyUserData(data, snap.id);
+            }
+          }
+        }).catch(() => {});
+      }
+    });
+    unsubs.push(unsubSync);
+
+    return () => {
+      unsubs.forEach(u => u());
+    };
   }, [user?.id]);
 
   // Função Principal de Login

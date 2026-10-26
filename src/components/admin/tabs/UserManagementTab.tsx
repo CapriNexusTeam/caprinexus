@@ -34,6 +34,7 @@ import { AppUser, UserRole } from '../../../types';
 import { ROLE_DISPLAY_NAMES } from '../../../rbac';
 import * as firebaseService from '../../../services/firebaseService';
 import { auth, db } from '../../../services/firebaseConfig';
+import { systemSyncService } from '../../../services/systemSyncService';
 import { UserEditModal } from '../components/UserEditModal';
 import { StandardDetailModal } from '../../common';
 import { 
@@ -434,7 +435,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         } catch (_) {}
 
         logAction?.('update_user', { username: selectedUser.username || selectedUser.email, role: data.role });
-        addNotification?.(`Colaborador ${selectedUser.username || selectedUser.email} atualizado com sucesso!`, 'success');
+        addNotification?.('Atualização aplicada com sucesso.', 'success');
       } else {
         // Criação de novo usuário
         const newUserData: any = {
@@ -479,12 +480,15 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           localStorage.setItem('talos_registered_accounts_v2', JSON.stringify(accounts));
         } catch (_) {}
 
+        // Notifica revisão global
+        systemSyncService.publishSystemUpdate('PERMISSIONS', 'users', { userId: createdUser.id }).catch(() => {});
+
         logAction?.('add_user', { username: data.username, role: data.role });
-        addNotification?.(`Colaborador ${data.username} cadastrado com sucesso!`, 'success');
+        addNotification?.('Atualização aplicada com sucesso.', 'success');
       }
     } catch (err: any) {
       console.error(err);
-      addNotification?.(`Erro ao salvar: ${err.message || 'Falha na operação'}`, 'error');
+      addNotification?.('Não foi possível aplicar a atualização.', 'error');
       throw err;
     }
   };

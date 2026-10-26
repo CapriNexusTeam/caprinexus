@@ -12,6 +12,7 @@ import {
     deleteProductionEntryFromTurso,
     batchDeleteProductionEntriesFromTurso
 } from './tursoService';
+import { systemSyncService } from './systemSyncService';
 
 // Fix: Define FirebaseUser type for v8 compatibility.
 type FirebaseUser = firebase.User;
@@ -901,13 +902,37 @@ export const addUser = async (userData: Omit<AppUser, 'id'>): Promise<AppUser> =
 };
 
 export const updateUser = async (userId: string, updates: Partial<AppUser>) => {
-    // Fix: Use v8 firestore update syntax
+    const cleanUpdates = JSON.parse(JSON.stringify(updates, (_, v) => (v === undefined ? null : v)));
+    cleanUpdates.updatedAt = new Date().toISOString();
+
     const userRef = db.collection('users').doc(userId);
-    const updatePromise = userRef.update(updates);
-    await Promise.race([
-        updatePromise,
-        new Promise(resolve => setTimeout(resolve, 600))
-    ]);
+    await userRef.set(cleanUpdates, { merge: true });
+
+    // Sincroniza também qualquer documento espelho vinculado por sourceDocId
+    try {
+        const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();
+        if (!mirrorSnaps.empty) {
+            const batch = db.batch();
+            mirrorSnaps.forEach(mDoc => {
+                const mirrorPayload: any = {
+                    updatedAt: cleanUpdates.updatedAt
+                };
+                if (cleanUpdates.role !== undefined) mirrorPayload.role = cleanUpdates.role;
+                if (cleanUpdates.permissions !== undefined) mirrorPayload.permissions = cleanUpdates.permissions;
+                if (cleanUpdates.status !== undefined) mirrorPayload.status = cleanUpdates.status;
+                if (cleanUpdates.useCustomPermissions !== undefined) mirrorPayload.useCustomPermissions = cleanUpdates.useCustomPermissions;
+                if (cleanUpdates.cargo !== undefined) mirrorPayload.cargo = cleanUpdates.cargo;
+                if (cleanUpdates.specialty !== undefined) mirrorPayload.specialty = cleanUpdates.specialty;
+                batch.set(mDoc.ref, mirrorPayload, { merge: true });
+            });
+            await batch.commit();
+        }
+    } catch (e) {
+        console.warn('[firebaseService] Aviso ao sincronizar espelhos de permissão:', e);
+    }
+
+    // Publica revisão global para que sessões ativas atualizem imediatamente
+    systemSyncService.publishSystemUpdate('PERMISSIONS', 'users', { userId }).catch(() => {});
 };
 
 export const deleteUser = async (userId: string) => {

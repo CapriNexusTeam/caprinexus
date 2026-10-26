@@ -31,7 +31,8 @@ import {
   loadStoredDepositantes, 
   saveStoredDepositantes, 
   loadStoredAspectos, 
-  saveStoredAspectos 
+  saveStoredAspectos,
+  subscribeCadastros
 } from './cadastrosData';
 
 const STORAGE_KEY_PRODUCAO = 'talos_rebeneficio_producao_v2';
@@ -227,9 +228,22 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
   // Base local de notificações exclusivas da Fila
   const [localNotificacoes, setLocalNotificacoes] = useState<FilaNotificacaoItem[]>(() => loadStoredNotificacoes());
 
-  // Cadastros Centralizados: Depositantes e Aspectos
+  // Cadastros Centralizados: Depositantes e Aspectos com sincronização em tempo real
   const [depositantes, setDepositantes] = useState<ItemCadastroFila[]>(() => loadStoredDepositantes());
   const [aspectos, setAspectos] = useState<ItemCadastroFila[]>(() => loadStoredAspectos());
+
+  useEffect(() => {
+    const unsubDep = subscribeCadastros('depositantes', (items) => {
+      setDepositantes(items);
+    });
+    const unsubAsp = subscribeCadastros('aspectos', (items) => {
+      setAspectos(items);
+    });
+    return () => {
+      unsubDep();
+      unsubAsp();
+    };
+  }, []);
 
   // Handlers Depositantes
   const handleAddDepositante = (nome: string) => {

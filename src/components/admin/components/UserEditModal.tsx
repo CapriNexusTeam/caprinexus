@@ -1067,12 +1067,12 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
               {isSaving ? (
                 <>
                   <Spinner className="w-3.5 h-3.5 text-slate-950" />
-                  <span>Salvando Usuário...</span>
+                  <span>Aplicando atualização...</span>
                 </>
               ) : (
                 <>
                   <Save size={15} />
-                  <span>Salvar Dados e Permissões</span>
+                  <span>Confirmar Atualização</span>
                 </>
               )}
             </button>
