@@ -39,12 +39,12 @@ export const LockedStatePlaceholder: React.FC<LockedStatePlaceholderProps> = ({
           O checklist de liberação requer um caminhão vinculado. Clique no botão de entrada abaixo para registrar um veículo ou selecione um caminhão aguardando na fila.
         </p>
 
-        {/* CTA Guia: Nova Entrada no Pátio (Padrão Oficial CapriNexus) */}
+        {/* CTA Guia: Nova Entrada no Pátio (Padrão Oficial CapriNexus com animação pulsante) */}
         <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
           <button
             type="button"
             onClick={onOpenNewEntry}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/25 ring-2 ring-teal-400/40 hover:ring-teal-400 transition-all duration-150 cursor-pointer select-none active:scale-95 border border-teal-500/30"
+            className="animate-portaria-pulse inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/30 ring-2 ring-teal-400/60 hover:ring-teal-400 transition-all duration-150 cursor-pointer select-none active:scale-95 border border-teal-500/30"
             aria-label="Iniciar Nova Entrada no Pátio"
           >
             <Plus size={18} className="shrink-0" />

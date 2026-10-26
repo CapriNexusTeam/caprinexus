@@ -803,11 +803,11 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
               <BookOpen size={15} className="text-teal-500" />
               Manual da Portaria
             </button>
-            {/* Botão Primário: Nova Entrada no Pátio (Padrão Oficial CapriNexus) */}
+            {/* Botão Primário: Nova Entrada no Pátio (Padrão Oficial CapriNexus com animação pulsante) */}
             <button
               type="button"
               onClick={() => setModalEntradaAberto(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-sm shadow-teal-600/20 transition-all duration-150 cursor-pointer select-none active:scale-95 border border-teal-500/30"
+              className="animate-portaria-pulse inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/30 ring-2 ring-teal-400/60 hover:ring-teal-400 transition-all duration-150 cursor-pointer select-none active:scale-95 border border-teal-500/30"
               title="Registrar Nova Entrada no Pátio"
               aria-label="Registrar Nova Entrada no Pátio"
             >
@@ -850,12 +850,12 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
                 Nenhum veículo em conferência. Clique em <strong>"Nova Entrada no Pátio"</strong> ou selecione um caminhão da fila para iniciar o checklist.
               </p>
 
-              {/* Botão Primário no Centro do Card (Padrão Oficial CapriNexus) */}
+              {/* Botão Primário no Centro do Card (Padrão Oficial CapriNexus com animação pulsante) */}
               <div className="pt-2 pb-1 flex justify-center">
                 <button
                   type="button"
                   onClick={() => setModalEntradaAberto(true)}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/25 ring-2 ring-teal-400/40 hover:ring-teal-400 transition-all duration-150 cursor-pointer select-none active:scale-95 border border-teal-500/30"
+                  className="animate-portaria-pulse inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/30 ring-2 ring-teal-400/60 hover:ring-teal-400 transition-all duration-150 cursor-pointer select-none active:scale-95 border border-teal-500/30"
                   aria-label="Registrar Nova Entrada no Pátio"
                 >
                   <Plus size={18} className="shrink-0" />

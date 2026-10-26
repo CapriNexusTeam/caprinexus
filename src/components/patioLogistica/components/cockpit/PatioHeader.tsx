@@ -96,8 +96,8 @@ export const PatioHeader: React.FC<PatioHeaderProps> = ({
             type="button"
             onClick={onOpenNewEntry}
             className={cn(
-              'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-sm shadow-teal-600/20 transition-all duration-150 cursor-pointer select-none active:scale-95 border border-teal-500/30',
-              isPulsing && 'ring-2 ring-teal-400/50 shadow-teal-500/25'
+              'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/30 ring-2 ring-teal-400/60 hover:ring-teal-400 transition-all duration-150 cursor-pointer select-none active:scale-95 border border-teal-500/30',
+              isPulsing && 'animate-portaria-pulse'
             )}
             title="Registrar Nova Entrada de Veículo no Pátio"
             aria-label="Registrar Nova Entrada no Pátio"
