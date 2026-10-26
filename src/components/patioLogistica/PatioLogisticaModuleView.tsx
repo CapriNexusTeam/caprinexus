@@ -34,6 +34,7 @@ import {
 } from './constants';
 import { PatioGestaoTab } from './tabs/PatioGestaoTab';
 import { ChecklistsAcessoTab } from './tabs/ChecklistsAcessoTab';
+import { PatioCockpitOperacional } from './components/PatioCockpitOperacional';
 import { DocumentacaoEmbarqueTab } from './tabs/DocumentacaoEmbarqueTab';
 import { RegrasFluxoTab } from './tabs/RegrasFluxoTab';
 import {
@@ -712,7 +713,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
     if (canPatio) {
       tabs.push({
         id: 'patio',
-        label: isPortariaRole ? 'Controle de Pátio' : (isBalancaRole || isQualidadeRole ? 'Fila do Pátio' : 'Gerenciamento do Pátio'),
+        label: 'Cockpit Operacional',
         icon: Truck
       });
     }
@@ -788,14 +789,23 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
 
       <div className="mt-4">
         {activeTab === 'patio' && (
-          <PatioGestaoTab
+          <PatioCockpitOperacional
             veiculos={veiculos}
             motoristasHistorico={motoristas}
+            checklistsSalvos={checklists}
+            usuarioAtualNome={currentUserName}
+            perfilPadrao={
+              isPortariaRole ? 'portaria' :
+              isBalancaRole ? 'balanca' :
+              isArmazemRole ? 'armazem' :
+              isQualidadeRole ? 'qualidade' :
+              isLogisticaRole ? 'logistica' :
+              'portaria'
+            }
             onAdicionarVeiculo={handleAdicionarVeiculo}
             onAtualizarVeiculo={handleAtualizarVeiculo}
-            onRemoverVeiculo={handleRemoverVeiculo}
+            onSalvarChecklist={handleSalvarChecklist}
             onRegistrarMotorista={handleRegistrarMotorista}
-            onNavegarParaChecklist={handleNavegarParaChecklist}
           />
         )}
 
@@ -868,26 +878,29 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
       </div>
 
       <ModuleContainer className="relative z-10">
-        {/* Module Banner Oficial */}
-        <ModuleBanner
-          title="Pátio e Logística (CapriFlow)"
-          subtitle="Gerenciamento individual de pátio, fila ao vivo de caminhões, checklists por setor e documentação de embarque."
-          badgeText="CapriFlow Integrado"
-          icon={<Truck size={24} />}
-          themeColor="teal"
-          backgroundImage="/movimentacao_carga_bg.jpg?v=1"
-        />
+        {/* Renderiza ModuleBanner padrão apenas em abas secundárias, evitando duplicar títulos e botões no Cockpit */}
+        {activeTab !== 'patio' && (
+          <>
+            <ModuleBanner
+              title="Pátio e Logística (CapriFlow)"
+              subtitle="Gerenciamento individual de pátio, fila ao vivo de caminhões, checklists por setor e documentação de embarque."
+              badgeText="CapriFlow Integrado"
+              icon={<Truck size={24} />}
+              themeColor="teal"
+              backgroundImage="/movimentacao_carga_bg.jpg?v=1"
+            />
 
-        {/* Breadcrumb Contextual */}
-        <div className="flex items-center gap-2 text-xs text-slate-400 my-2 font-medium">
-          <span>Módulo</span>
-          <span>/</span>
-          <span className="text-teal-400 font-semibold">Pátio e Logística</span>
-          <span>/</span>
-          <span className="text-slate-200 capitalize">
-            {tabsConfig.find(t => t.id === activeTab)?.label || activeTab}
-          </span>
-        </div>
+            <div className="flex items-center gap-2 text-xs text-slate-400 my-2 font-medium">
+              <span>Módulo</span>
+              <span>/</span>
+              <span className="text-teal-400 font-semibold">Pátio e Logística</span>
+              <span>/</span>
+              <span className="text-slate-200 capitalize">
+                {tabsConfig.find(t => t.id === activeTab)?.label || activeTab}
+              </span>
+            </div>
+          </>
+        )}
 
         {renderContent()}
       </ModuleContainer>
