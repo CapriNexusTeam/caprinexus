@@ -1079,6 +1079,18 @@ export function calcularCronogramaFilaCompleta(
 }
 
 /**
+ * Item de Guia que esteve ativa / intersectou o período da Semana Anterior
+ */
+export interface GuiaSemanaAnteriorItem {
+  guia: GuiaRebeneficio;
+  sacasNoPeriodo: number;
+  dataInicioRealOuCalculada: string;
+  dataTerminoReal?: string; // undefined/null se ainda em execução ou aberta
+  status: string;
+  apontamentosNoPeriodo: ProducaoApontamento[];
+}
+
+/**
  * Interface do Resumo Operacional Semanal por Cliente
  */
 export interface ResumoClienteSemanalResultado {
@@ -1087,6 +1099,7 @@ export interface ResumoClienteSemanalResultado {
   intervaloSemanaAnterior: IntervaloSemanalInfo;
   sacasSemanaAnterior: number;
   guiasSemanaAnteriorCount: number;
+  guiasSemanaAnterior: GuiaSemanaAnteriorItem[];
   guiasConcluidasSemanaAnterior: GuiaRebeneficio[];
   apontamentosSemanaAnterior: ProducaoApontamento[];
   // Semana Seguinte (Previsão / Toda Sexta-feira)
@@ -1097,6 +1110,94 @@ export interface ResumoClienteSemanalResultado {
   dataEstimadaInicioCliente?: string;
   dataEstimadaTerminoCliente?: string;
   totalSacasAtivasCliente: number;
+}
+
+/**
+ * Helper oficial para verificar se a execução de uma guia intersecta um intervalo de período (inclusivo).
+ * 
+ * Regra obrigatória:
+ * guide_start <= period_end AND (guide_end IS NULL OR guide_end >= period_start)
+ * 
+ * Limites inclusivos:
+ * - Se guide_start === period_end -> retorna true
+ * - Se guide_end === period_start -> retorna true
+ * - Se guide_end for nulo, indefinido ou vazio (guia aberta / em execução) -> retorna true se guide_start <= period_end
+ */
+export function overlapsPeriod(
+  startDate?: string | null,
+  endDate?: string | null,
+  periodStart?: string | null,
+  periodEnd?: string | null
+): boolean {
+  if (!startDate || !startDate.trim() || !periodStart || !periodEnd) return false;
+
+  // Normalização pura de data YYYY-MM-DD para evitar qualquer distorção de UTC
+  const sDate = startDate.trim().slice(0, 10);
+  const pStart = periodStart.trim().slice(0, 10);
+  const pEnd = periodEnd.trim().slice(0, 10);
+
+  // 1. Se a guia iniciou estritamente após o fim do período, não há interseção
+  if (sDate > pEnd) {
+    return false;
+  }
+
+  // 2. Se a guia não possui término finalizado (NULL / em aberto / em execução),
+  // e iniciou em ou antes de periodEnd, ela permaneceu ativa no período
+  if (!endDate || !endDate.trim()) {
+    return true;
+  }
+
+  // 3. Se a guia possui data de término, ela deve ter terminado em ou após o início do período
+  const eDate = endDate.trim().slice(0, 10);
+  return eDate >= pStart;
+}
+
+/**
+ * Extrai a data de início real da guia para fins de cálculo de período.
+ * Prioridades:
+ * 1. dataInicioProcessamento
+ * 2. Data do primeiro apontamento registrado para a guia
+ * 3. dataEnvio (se a guia já está em execução ou concluída e não possui dataInicioProcessamento explícita)
+ */
+export function obterDataInicioGuia(guia: GuiaRebeneficio, apontamentosGuia?: ProducaoApontamento[]): string | undefined {
+  if (guia.dataInicioProcessamento && guia.dataInicioProcessamento.trim()) {
+    return normalizarDataParaIso(guia.dataInicioProcessamento, guia.numeroGuia) || guia.dataInicioProcessamento.slice(0, 10);
+  }
+
+  if (apontamentosGuia && apontamentosGuia.length > 0) {
+    const datasAp = apontamentosGuia.map(a => a.data ? a.data.slice(0, 10) : '').filter(Boolean).sort();
+    if (datasAp.length > 0) {
+      return datasAp[0];
+    }
+  }
+
+  if (guia.status === 'Em execução' || guia.status === 'Concluído') {
+    if (guia.dataEnvio && guia.dataEnvio.trim()) {
+      return normalizarDataParaIso(guia.dataEnvio, guia.numeroGuia) || guia.dataEnvio.slice(0, 10);
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * Extrai a data de término real da guia para fins de cálculo de período.
+ * Se a guia NÃO estiver concluída, retorna undefined (representando NULL / intervalo aberto).
+ */
+export function obterDataTerminoGuia(guia: GuiaRebeneficio): string | undefined {
+  if (guia.status !== 'Concluído') {
+    return undefined; // Aberta / Em execução -> NULL
+  }
+
+  if (guia.dataTermino && guia.dataTermino.trim()) {
+    return normalizarDataParaIso(guia.dataTermino, guia.numeroGuia) || guia.dataTermino.slice(0, 10);
+  }
+
+  if (guia.concluidaEm && guia.concluidaEm.trim()) {
+    return guia.concluidaEm.slice(0, 10);
+  }
+
+  return undefined;
 }
 
 /**
@@ -1204,8 +1305,7 @@ export function calcularResumoSemanalCliente(
     );
   };
 
-  // 1. SEMANA ANTERIOR (Segunda a Sexta passada)
-  // Filtrar apontamentos de produção na semana anterior
+  // 1. SEMANA ANTERIOR (Segunda a Sexta passada ou período customizado)
   const { inicio: inicioAnt, fim: fimAnt } = intervalos.semanaAnterior;
   
   // Mapear guias por número para recuperar cliente se o apontamento não tiver cliente explícito
@@ -1214,6 +1314,18 @@ export function calcularResumoSemanalCliente(
     if (g.numeroGuia) mapaGuias.set(g.numeroGuia.trim().toUpperCase(), g);
   });
 
+  // Mapear apontamentos por número de guia
+  const mapaApontamentosPorGuia = new Map<string, ProducaoApontamento[]>();
+  apontamentos.forEach(ap => {
+    if (ap.guiaRef) {
+      const chave = ap.guiaRef.trim().toUpperCase();
+      const lista = mapaApontamentosPorGuia.get(chave) || [];
+      lista.push(ap);
+      mapaApontamentosPorGuia.set(chave, lista);
+    }
+  });
+
+  // Filtrar apontamentos que ocorreram no período filtrado
   const apontamentosSemanaAnterior = apontamentos.filter(ap => {
     const dataAp = ap.data ? ap.data.slice(0, 10) : '';
     if (!dataAp || dataAp < inicioAnt || dataAp > fimAnt) return false;
@@ -1232,28 +1344,59 @@ export function calcularResumoSemanalCliente(
     return false;
   });
 
+  // Produção real total no período (soma estrita dos apontamentos dentro do período)
   const sacasSemanaAnterior = apontamentosSemanaAnterior.reduce(
     (acc, ap) => acc + (Number(ap.sacasProduzidas) || 0), 
     0
   );
 
-  // Guias concluídas na semana anterior:
-  // REGRA DO USUÁRIO: Se o volume é 0, então não teve guias atendidas/concluídas!
-  const guiasConcluidasSemanaAnterior = sacasSemanaAnterior > 0 
-    ? guias.filter(g => {
-        if (g.status !== 'Concluído') return false;
-        const dataTerm = g.dataTermino || (g.concluidaEm ? g.concluidaEm.slice(0, 10) : '');
-        if (!dataTerm || dataTerm < inicioAnt || dataTerm > fimAnt) return false;
-        return matchCliente(undefined, g.depositante);
-      })
-    : [];
+  // Guias do cliente que intersectam a Semana Anterior
+  // Regra mandatória de interseção:
+  // guide_start <= period_end AND (guide_end IS NULL OR guide_end >= period_start)
+  const guiasSemanaAnterior: GuiaSemanaAnteriorItem[] = [];
+  const guiasConcluidasSemanaAnterior: GuiaRebeneficio[] = [];
 
-  const guiasSemanaAnteriorCount = sacasSemanaAnterior > 0
-    ? new Set([
-        ...apontamentosSemanaAnterior.map(a => a.guiaRef).filter(Boolean),
-        ...guiasConcluidasSemanaAnterior.map(g => g.numeroGuia)
-      ]).size
-    : 0;
+  guias.forEach(g => {
+    // 1. Filtrar pelo cliente selecionado
+    if (!matchCliente(undefined, g.depositante)) return;
+
+    const numGuia = (g.numeroGuia || '').trim().toUpperCase();
+    const todosApsDaGuia = mapaApontamentosPorGuia.get(numGuia) || [];
+    const apontamentosNoPeriodo = apontamentosSemanaAnterior.filter(ap =>
+      ap.guiaRef && ap.guiaRef.trim().toUpperCase() === numGuia
+    );
+
+    const dataIni = obterDataInicioGuia(g, todosApsDaGuia);
+    const dataTerm = obterDataTerminoGuia(g);
+
+    // Se possui apontamento no período, esteve ativa com certeza
+    const temApontamentoNoPeriodo = apontamentosNoPeriodo.length > 0;
+    
+    // Regra mandatória de interseção por período
+    const intersecta = temApontamentoNoPeriodo || (dataIni ? overlapsPeriod(dataIni, dataTerm, inicioAnt, fimAnt) : false);
+
+    if (intersecta) {
+      const sacasNoPeriodo = apontamentosNoPeriodo.reduce(
+        (sum, ap) => sum + (Number(ap.sacasProduzidas) || 0),
+        0
+      );
+
+      guiasSemanaAnterior.push({
+        guia: g,
+        sacasNoPeriodo,
+        dataInicioRealOuCalculada: dataIni || g.dataInicioProcessamento || g.dataEnvio || '-',
+        dataTerminoReal: dataTerm,
+        status: g.status,
+        apontamentosNoPeriodo
+      });
+
+      if (g.status === 'Concluído' && dataTerm && dataTerm >= inicioAnt && dataTerm <= fimAnt) {
+        guiasConcluidasSemanaAnterior.push(g);
+      }
+    }
+  });
+
+  const guiasSemanaAnteriorCount = guiasSemanaAnterior.length;
 
   // 2. SEMANA SEGUINTE (Próxima Segunda a Sexta)
   const { inicio: inicioSeg, fim: fimSeg, diasUteis: diasUteisSeg } = intervalos.semanaSeguinte;
@@ -1268,10 +1411,9 @@ export function calcularResumoSemanalCliente(
     0
   );
 
-  // Guias que estarão rodando na semana seguinte (o intervalo [dataInicio, dataTermino] cruza a semana seguinte)
+  // Guias que estarão rodando na semana seguinte (interseção com o período da próxima semana)
   const guiasProgramadasSemanaSeguinte = todasGuiasAtivasCliente.filter(item => {
-    // Cruza o período se dataInicio <= fimSeg e dataTermino >= inicioSeg
-    return item.dataInicio <= fimSeg && item.dataTermino >= inicioSeg;
+    return overlapsPeriod(item.dataInicio, item.dataTermino, inicioSeg, fimSeg);
   });
 
   // Estimar volume que será processado na semana seguinte para o cliente
@@ -1314,6 +1456,7 @@ export function calcularResumoSemanalCliente(
     intervaloSemanaAnterior: intervalos.semanaAnterior,
     sacasSemanaAnterior,
     guiasSemanaAnteriorCount,
+    guiasSemanaAnterior,
     guiasConcluidasSemanaAnterior,
     apontamentosSemanaAnterior,
     intervaloSemanaSeguinte: intervalos.semanaSeguinte,

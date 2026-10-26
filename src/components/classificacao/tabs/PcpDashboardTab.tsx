@@ -243,6 +243,7 @@ Equipe PCP / Armazém CAPRI NEXUS`;
   // ============================================================
   const [clienteSelecionado, setClienteSelecionado] = useState<string>('TODOS');
   const [abaResumoCliente, setAbaResumoCliente] = useState<'GERAL' | 'ANTERIOR' | 'SEGUINTE'>('GERAL');
+  const [subAbaSemanaAnterior, setSubAbaSemanaAnterior] = useState<'GUIAS' | 'APONTAMENTOS'>('GUIAS');
   const [copiadoResumoCliente, setCopiadoResumoCliente] = useState(false);
 
   // Intervalos padrão automáticos da semana
@@ -329,6 +330,7 @@ Equipe PCP / Armazém CAPRI NEXUS`;
       intervaloSemanaSeguinte, 
       sacasSemanaAnterior, 
       guiasSemanaAnteriorCount, 
+      guiasSemanaAnterior,
       sacasPrevistasSemanaSeguinte, 
       guiasProgramadasSemanaSeguinte, 
       dataEstimadaInicioCliente, 
@@ -347,7 +349,7 @@ Segue o resumo operacional da sua programação no armazém:
 
 • REALIZADO NA SEMANA ANTERIOR (${intervaloSemanaAnterior.label}):
   - ${isExpedicao ? 'Volume Expedido' : isRecebimento ? 'Volume Recebido' : 'Volume Maquinado'}: ${sacasSemanaAnterior.toLocaleString('pt-BR')} sacas
-  - Guias Atendidas/Concluídas: ${txtGuiasAtendidas}
+  - Guias no Período: ${txtGuiasAtendidas} (${guiasSemanaAnterior.map(g => '#' + (g.guia.ordem || 1) + ' [' + g.guia.numeroGuia + ']' + (g.sacasNoPeriodo > 0 ? ' (' + g.sacasNoPeriodo.toLocaleString('pt-BR') + ' sc)' : ' (em andamento)')).join(', ') || 'Nenhuma guia no período'})
 
 • PREVISÃO PARA A PRÓXIMA SEMANA (${intervaloSemanaSeguinte.label}):
   - ${isExpedicao ? 'Volume Previsto para Embarque' : isRecebimento ? 'Volume Previsto para Descarga' : 'Volume Previsto para Maquinação'}: ${sacasPrevistasSemanaSeguinte.toLocaleString('pt-BR')} sacas
@@ -1299,7 +1301,7 @@ Equipe PCP / Armazém`;
                         </div>
                       </div>
                       <span className="block font-medium text-slate-700 dark:text-slate-300">
-                        {resumoCliente.guiasSemanaAnteriorCount} {resumoCliente.guiasSemanaAnteriorCount === 1 ? 'guia atendida' : 'guias atendidas'}
+                        {resumoCliente.guiasSemanaAnteriorCount} {resumoCliente.guiasSemanaAnteriorCount === 1 ? 'guia no período' : 'guias no período'}
                       </span>
                     </div>
                   </div>
@@ -1429,39 +1431,110 @@ Equipe PCP / Armazém`;
                 </div>
 
                 <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 flex-1 min-h-0 flex flex-col justify-between">
-                  <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider block mb-1">
-                    Apontamentos Registrados ({resumoCliente.apontamentosSemanaAnterior.length} registros)
-                  </span>
-                  {resumoCliente.apontamentosSemanaAnterior.length === 0 ? (
-                    <div className="my-auto py-4 text-center text-xs text-slate-400">
-                      {labelSemApontamentoCliente}
+                  {/* Alternador / Cabeçalho da listagem */}
+                  <div className="flex items-center justify-between mb-1 pb-1 border-b border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setSubAbaSemanaAnterior('GUIAS')}
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
+                          subAbaSemanaAnterior === 'GUIAS'
+                            ? 'bg-indigo-600 text-white shadow-xs'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+                        }`}
+                      >
+                        Guias no Período ({resumoCliente.guiasSemanaAnterior.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSubAbaSemanaAnterior('APONTAMENTOS')}
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
+                          subAbaSemanaAnterior === 'APONTAMENTOS'
+                            ? 'bg-indigo-600 text-white shadow-xs'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+                        }`}
+                      >
+                        Apontamentos ({resumoCliente.apontamentosSemanaAnterior.length})
+                      </button>
                     </div>
-                  ) : (
-                    <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
-                      {resumoCliente.apontamentosSemanaAnterior.map(ap => (
-                        <div
-                          key={ap.id}
-                          className="flex items-center justify-between p-1.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg text-xs border border-slate-200/60 dark:border-slate-700/50"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-mono text-slate-600 dark:text-slate-400 text-[11px]">
-                              {formatarDataBr(ap.data)}
-                            </span>
-                            {ap.guiaRef && (
-                              <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-[11px]">
-                                [{ap.guiaRef}]
+                  </div>
+
+                  {subAbaSemanaAnterior === 'GUIAS' ? (
+                    resumoCliente.guiasSemanaAnterior.length === 0 ? (
+                      <div className="my-auto py-4 text-center text-xs text-slate-400">
+                        Nenhuma guia em execução ou finalizada intersectando o período selecionado.
+                      </div>
+                    ) : (
+                      <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
+                        {resumoCliente.guiasSemanaAnterior.map(item => (
+                          <div
+                            key={item.guia.id}
+                            className="flex items-center justify-between p-1.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg text-xs border border-slate-200/60 dark:border-slate-700/50"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="w-5 h-5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-mono font-bold flex items-center justify-center text-[10px] shrink-0">
+                                #{item.guia.ordem || 1}
                               </span>
-                            )}
-                            <span className="truncate text-slate-800 dark:text-slate-200 text-[11px]">
-                              {ap.cliente || ap.depositante || 'Produção Geral'}
+                              <span className="font-mono font-bold text-slate-800 dark:text-slate-200 text-[11px] truncate">
+                                {item.guia.numeroGuia}
+                              </span>
+                              <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${
+                                item.status === 'CONCLUIDO'
+                                  ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                                  : item.status === 'EM_EXECUCAO'
+                                  ? 'bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 animate-pulse'
+                                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                              }`}>
+                                {item.status === 'CONCLUIDO' ? 'Concluída' : item.status === 'EM_EXECUCAO' ? 'Em execução' : item.status}
+                              </span>
+                              <span className="truncate text-slate-500 text-[10px] hidden sm:inline">
+                                {item.guia.depositante}
+                              </span>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <div className="font-mono font-black text-slate-900 dark:text-slate-100 text-[11px]">
+                                {item.sacasNoPeriodo > 0 ? `${item.sacasNoPeriodo.toLocaleString('pt-BR')} sc no período` : 'Sem apontamentos no período'}
+                              </div>
+                              <div className="font-mono text-[9px] text-slate-400">
+                                {formatarDataBr(item.dataInicioRealOuCalculada)} → {item.dataTerminoReal ? formatarDataBr(item.dataTerminoReal) : 'Em andamento'}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )
+                  ) : (
+                    resumoCliente.apontamentosSemanaAnterior.length === 0 ? (
+                      <div className="my-auto py-4 text-center text-xs text-slate-400">
+                        {labelSemApontamentoCliente}
+                      </div>
+                    ) : (
+                      <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
+                        {resumoCliente.apontamentosSemanaAnterior.map(ap => (
+                          <div
+                            key={ap.id}
+                            className="flex items-center justify-between p-1.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg text-xs border border-slate-200/60 dark:border-slate-700/50"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="font-mono text-slate-600 dark:text-slate-400 text-[11px]">
+                                {formatarDataBr(ap.data)}
+                              </span>
+                              {ap.guiaRef && (
+                                <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-[11px]">
+                                  [{ap.guiaRef}]
+                                </span>
+                              )}
+                              <span className="truncate text-slate-800 dark:text-slate-200 text-[11px]">
+                                {ap.cliente || ap.depositante || 'Produção Geral'}
+                              </span>
+                            </div>
+                            <span className="font-mono font-black text-slate-900 dark:text-slate-100">
+                              {Number(ap.sacasProduzidas).toLocaleString('pt-BR')} sc
                             </span>
                           </div>
-                          <span className="font-mono font-black text-slate-900 dark:text-slate-100">
-                            {Number(ap.sacasProduzidas).toLocaleString('pt-BR')} sc
-                          </span>
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    )
                   )}
                 </div>
               </div>
