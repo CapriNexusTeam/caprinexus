@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import firebase from 'firebase/compat/app';
-import { db } from '../services/firebaseConfig';
+import { db, auth } from '../services/firebaseConfig';
 import { getSafeDate } from '../utils';
 
 export interface UseFirestoreCollectionOptions {
@@ -72,59 +72,96 @@ export function useFirestoreCollection<T extends { id?: any }>(
   const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
-    let q: firebase.firestore.Query = db.collection(collectionName);
+    let unsubscribeSnapshot: (() => void) | null = null;
+    let isSubscribed = true;
+    let retryTimer: NodeJS.Timeout | null = null;
 
-    if (options?.orderByField) {
-      q = q.orderBy(options.orderByField, options.orderDirection || 'asc');
-    }
-    if (options?.limitCount) {
-      q = q.limit(options.limitCount);
-    }
-
-    const unsubscribe = q.onSnapshot(
-      (snapshot) => {
-        const items = snapshot.docs.map((doc) => {
-          const docData = doc.data();
-          const rawId = doc.id || (docData.id !== undefined ? docData.id : doc.id);
-          return {
-            ...docData,
-            id: rawId,
-            createdAt: docData.createdAt
-              ? getSafeDate(docData.createdAt.toDate ? docData.createdAt.toDate() : docData.createdAt).toISOString()
-              : undefined,
-            updatedAt: docData.updatedAt
-              ? getSafeDate(docData.updatedAt.toDate ? docData.updatedAt.toDate() : docData.updatedAt).toISOString()
-              : undefined,
-          };
-        }) as unknown as T[];
-
-        // Se Firestore responder com dados, atualiza estado e caches
-        if (items.length > 0) {
-          setData(items);
-          globalMemoryCache.set(collectionName, items);
-          try {
-            localStorage.setItem(`talos_cache_${collectionName}`, JSON.stringify(items));
-            localStorage.removeItem(`talos_cleared_${collectionName}`);
-          } catch {}
-        } else {
-          // A coleção está vazia no Firestore: reflete a realidade do banco de dados (0 registros)
-          setData([]);
-          globalMemoryCache.set(collectionName, []);
-          try {
-            localStorage.setItem(`talos_cache_${collectionName}`, JSON.stringify([]));
-          } catch {}
-        }
-
-        setLoading(false);
-      },
-      (err) => {
-        console.warn(`[useFirestoreCollection] Offline/error na coleção '${collectionName}':`, err);
-        setError(err);
-        setLoading(false);
+    const setupListener = () => {
+      if (!isSubscribed) return;
+      if (unsubscribeSnapshot) {
+        unsubscribeSnapshot();
+        unsubscribeSnapshot = null;
       }
-    );
 
-    return () => unsubscribe();
+      let q: firebase.firestore.Query = db.collection(collectionName);
+      if (options?.orderByField) {
+        q = q.orderBy(options.orderByField, options.orderDirection || 'asc');
+      }
+      if (options?.limitCount) {
+        q = q.limit(options.limitCount);
+      }
+
+      unsubscribeSnapshot = q.onSnapshot(
+        (snapshot) => {
+          if (!isSubscribed) return;
+          const items = snapshot.docs.map((doc) => {
+            const docData = doc.data();
+            const rawId = doc.id || (docData.id !== undefined ? docData.id : doc.id);
+            return {
+              ...docData,
+              id: rawId,
+              createdAt: docData.createdAt
+                ? getSafeDate(docData.createdAt.toDate ? docData.createdAt.toDate() : docData.createdAt).toISOString()
+                : undefined,
+              updatedAt: docData.updatedAt
+                ? getSafeDate(docData.updatedAt.toDate ? docData.updatedAt.toDate() : docData.updatedAt).toISOString()
+                : undefined,
+            };
+          }) as unknown as T[];
+
+          // Se Firestore responder com dados, atualiza estado e caches
+          if (items.length > 0) {
+            setData(items);
+            globalMemoryCache.set(collectionName, items);
+            try {
+              localStorage.setItem(`talos_cache_${collectionName}`, JSON.stringify(items));
+              localStorage.removeItem(`talos_cleared_${collectionName}`);
+            } catch {}
+          } else {
+            // A coleção está vazia no Firestore: reflete a realidade do banco de dados (0 registros)
+            setData([]);
+            globalMemoryCache.set(collectionName, []);
+            try {
+              localStorage.setItem(`talos_cache_${collectionName}`, JSON.stringify([]));
+            } catch {}
+          }
+
+          setLoading(false);
+          setError(null);
+        },
+        (err) => {
+          console.warn(`[useFirestoreCollection] Offline/error na coleção '${collectionName}':`, err);
+          setError(err);
+          setLoading(false);
+          // Reconexão automática em caso de permissão negada durante transição de auth ou indisponibilidade
+          if (isSubscribed && (err.code === 'permission-denied' || err.code === 'unavailable')) {
+            if (retryTimer) clearTimeout(retryTimer);
+            retryTimer = setTimeout(() => {
+              if (isSubscribed) {
+                setupListener();
+              }
+            }, 2000);
+          }
+        }
+      );
+    };
+
+    // Escuta transições de autenticação para reatar listener assim que o usuário estiver autenticado
+    const unsubscribeAuth = auth.onAuthStateChanged((user) => {
+      if (user && isSubscribed) {
+        setupListener();
+      }
+    });
+
+    // Inicia o listener de imediato
+    setupListener();
+
+    return () => {
+      isSubscribed = false;
+      if (retryTimer) clearTimeout(retryTimer);
+      if (unsubscribeSnapshot) unsubscribeSnapshot();
+      unsubscribeAuth();
+    };
   }, [collectionName, options?.orderByField, options?.orderDirection, options?.limitCount]);
 
   const addDoc = useCallback(

@@ -986,10 +986,10 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
             const chunk = docsModificados.slice(i, i + chunkSize);
             const batch = db.batch();
             for (const g of chunk) {
-              batch.update(colRef.doc(String(g.id)), { 
+              batch.set(colRef.doc(String(g.id)), { 
                 ordem: g.ordem,
                 atualizadoEm: new Date().toISOString()
-              });
+              }, { merge: true });
             }
             await batch.commit();
           }

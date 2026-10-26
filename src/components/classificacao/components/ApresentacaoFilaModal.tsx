@@ -325,7 +325,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
         const ordA = typeof a.ordem === 'number' && !isNaN(a.ordem) ? a.ordem : 999999;
         const ordB = typeof b.ordem === 'number' && !isNaN(b.ordem) ? b.ordem : 999999;
         if (ordA !== ordB) return ordA - ordB;
-        return a.numeroGuia.localeCompare(b.numeroGuia);
+        return (a.criadoEm || '').localeCompare(b.criadoEm || '');
       });
   }, [guias]);
 
