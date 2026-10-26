@@ -10,6 +10,7 @@ import {
   Filter,
   ArrowRight,
   User,
+  Lock,
   ShieldAlert,
   ClipboardCheck,
   Scale,
@@ -158,18 +159,15 @@ export const PatioCockpitOperacional: React.FC<PatioCockpitOperacionalProps> = (
     return veiculos.find(v => v.id === veiculoSelecionadoId) || null;
   }, [veiculos, veiculoSelecionadoId]);
 
-  // Auto-seleciona primeiro veículo da etapa se nenhum estiver selecionado
+  // UX Operacional Sequencial: O formulário inicia em estado vazio/bloqueado.
+  // A seleção ocorre exclusivamente quando o operador clica em "+ Nova Entrada no Pátio"
+  // ou seleciona ativamente um caminhão na fila ao vivo à esquerda.
   useEffect(() => {
-    if (!veiculoSelecionadoId && veiculos.length > 0) {
-      const daEtapa = veiculos.find(v => v.status === configEtapa.statusAlvo && !v.bloqueado);
-      if (daEtapa) {
-        setVeiculoSelecionadoId(daEtapa.id);
-      } else {
-        const primeiroAtivo = veiculos.find(v => v.status !== 'Finalizado');
-        if (primeiroAtivo) setVeiculoSelecionadoId(primeiroAtivo.id);
-      }
+    // Se o veículo selecionado foi removido da lista, limpa a seleção
+    if (veiculoSelecionadoId && !veiculos.some(v => v.id === veiculoSelecionadoId)) {
+      setVeiculoSelecionadoId(null);
     }
-  }, [veiculos, configEtapa.statusAlvo, veiculoSelecionadoId]);
+  }, [veiculos, veiculoSelecionadoId]);
 
   // Carregar respostas existentes quando selecionar outro veículo ou etapa
   useEffect(() => {
@@ -285,6 +283,21 @@ export const PatioCockpitOperacional: React.FC<PatioCockpitOperacionalProps> = (
     }));
   };
 
+  // Verificação em tempo real de conformidade dos itens do checklist
+  const temBloqueanteReprovado = useMemo(() => {
+    return configItensChecklist.itens.some(item => {
+      const resp = respostasChecklist[item.id];
+      return item.bloqueante && resp && resp.aprovado === false;
+    });
+  }, [configItensChecklist, respostasChecklist]);
+
+  const temItemNaoConforme = useMemo(() => {
+    return configItensChecklist.itens.some(item => {
+      const resp = respostasChecklist[item.id];
+      return resp && resp.aprovado === false;
+    });
+  }, [configItensChecklist, respostasChecklist]);
+
   // Salvar checklist e avançar para próxima etapa
   const handleAprovarEAvancar = (e: React.FormEvent) => {
     e.preventDefault();
@@ -373,13 +386,8 @@ export const PatioCockpitOperacional: React.FC<PatioCockpitOperacionalProps> = (
       `Checklist de ${configEtapa.label} concluído com sucesso!\n\nVeículo ${veiculoSelecionado.placa} avançou para: ${configEtapa.proximaEtapaLabel}.`
     );
 
-    // Seleciona próximo da fila
-    const proximos = veiculos.filter(
-      v => v.id !== veiculoSelecionado.id && v.status === configEtapa.statusAlvo && !v.bloqueado
-    );
-    if (proximos.length > 0) {
-      setVeiculoSelecionadoId(proximos[0].id);
-    }
+    // Ao concluir, o checklist volta ao estado de prontidão (aguardando próxima entrada ou seleção)
+    setVeiculoSelecionadoId(null);
   };
 
   // Bloquear veículo / registrar não conformidade
@@ -413,6 +421,8 @@ export const PatioCockpitOperacional: React.FC<PatioCockpitOperacionalProps> = (
     onAtualizarVeiculo(veiculoAtualizado);
     setModalBloqueioAberto(false);
     setMotivoBloqueioInput('');
+    // Ao concluir o bloqueio, retorna o checklist ao estado de prontidão
+    setVeiculoSelecionadoId(null);
     alert(`O veículo ${veiculoSelecionado.placa} foi bloqueado com sucesso.`);
   };
 
@@ -754,25 +764,80 @@ export const PatioCockpitOperacional: React.FC<PatioCockpitOperacionalProps> = (
         {/* COLUNA DIREITA: PAINEL DE AÇÃO E CHECKLIST OPERACIONAL (65% -> lg:col-span-7) */}
         <div className="lg:col-span-7 space-y-4">
           {!veiculoSelecionado ? (
-            /* Estado Vazio de Seleção */
-            <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-8 sm:p-12 text-center shadow-xl">
-              <div className="w-16 h-16 rounded-2xl bg-slate-800/60 border border-slate-700/60 text-slate-400 flex items-center justify-center mx-auto mb-4">
-                <ClipboardCheck size={32} />
+            /* Estado Inicial Vazio / Bloqueado */
+            <div className="relative rounded-3xl overflow-hidden border border-slate-800 bg-slate-900/70 p-6 sm:p-8 shadow-2xl">
+              {/* Empty State Informativo Central */}
+              <div className="text-center py-8 sm:py-12 px-4 max-w-lg mx-auto">
+                <div className="w-16 h-16 rounded-2xl bg-slate-800/80 border border-slate-700/80 text-amber-400 flex items-center justify-center mx-auto mb-4 shadow-inner">
+                  <Lock size={30} className="stroke-[2.5]" />
+                </div>
+
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800/90 border border-slate-700 text-slate-300 text-[11px] font-black uppercase tracking-wider mb-4">
+                  <Lock size={12} className="text-amber-400" />
+                  <span>Etapa Bloqueada</span>
+                </div>
+
+                <h3 className="text-lg sm:text-xl font-black text-white">
+                  Nenhum veículo em conferência
+                </h3>
+
+                <p className="text-xs sm:text-sm text-slate-400 mt-2 leading-relaxed">
+                  Nenhum veículo em conferência. Clique em <strong className="text-teal-400 font-bold">'+ Nova Entrada no Pátio'</strong> ou selecione um caminhão da fila para iniciar o checklist.
+                </p>
+
+                {/* Botão Primário Hero em Destaque */}
+                <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setModalEntradaAberto(true)}
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs uppercase tracking-wider shadow-lg shadow-teal-900/40 border border-emerald-400/40 transition-all cursor-pointer hover:scale-[1.02] active:scale-[0.98]"
+                  >
+                    <Plus size={16} className="stroke-[3]" />
+                    <span>+ Nova Entrada no Pátio</span>
+                  </button>
+
+                  {filaFiltrada.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setVeiculoSelecionadoId(filaFiltrada[0].id)}
+                      className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition cursor-pointer"
+                    >
+                      <span>Selecionar da Fila ({filaFiltrada[0].placa})</span>
+                      <ArrowRight size={14} />
+                    </button>
+                  )}
+                </div>
               </div>
-              <h3 className="text-lg font-black text-white">Nenhum Veículo Selecionado</h3>
-              <p className="text-xs text-slate-400 max-w-md mx-auto mt-1.5">
-                Selecione um caminhão na fila ao vivo à esquerda para visualizar seus dados, preencher o checklist da etapa ativa e liberar o avanço operacional.
-              </p>
-              {filaFiltrada.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setVeiculoSelecionadoId(filaFiltrada[0].id)}
-                  className="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs transition cursor-pointer"
-                >
-                  <span>Atender Primeiro da Fila ({filaFiltrada[0].placa})</span>
-                  <ArrowRight size={14} />
-                </button>
-              )}
+
+              {/* Seção desativada com opacidade ~40% (Identificação, condições externas e liberação de entrada) */}
+              <div className="mt-4 border-t border-slate-800/80 pt-6 pointer-events-none opacity-40 select-none">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-800/60 mb-4">
+                  <div>
+                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 block">
+                      Formulário Operacional
+                    </span>
+                    <h4 className="text-sm font-bold text-slate-400">
+                      Identificação, condições externas e liberação de entrada
+                    </h4>
+                  </div>
+                  <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-slate-800 text-slate-500 border border-slate-700">
+                    Aguardando Início
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4">
+                  <div className="h-10 rounded-xl bg-slate-800/40 border border-slate-800" />
+                  <div className="h-10 rounded-xl bg-slate-800/40 border border-slate-800" />
+                  <div className="h-10 rounded-xl bg-slate-800/40 border border-slate-800" />
+                  <div className="h-10 rounded-xl bg-slate-800/40 border border-slate-800" />
+                </div>
+
+                <div className="space-y-2.5">
+                  <div className="h-12 rounded-2xl bg-slate-800/30 border border-slate-800/60" />
+                  <div className="h-12 rounded-2xl bg-slate-800/30 border border-slate-800/60" />
+                  <div className="h-12 rounded-2xl bg-slate-800/30 border border-slate-800/60" />
+                </div>
+              </div>
             </div>
           ) : (
             /* Formulário Operacional Completo */
@@ -867,7 +932,7 @@ export const PatioCockpitOperacional: React.FC<PatioCockpitOperacionalProps> = (
                       </span>
                     </div>
                     <h3 className="text-base font-black text-white mt-1">
-                      Conferência Operacional da Etapa
+                      Identificação, condições externas e liberação de entrada
                     </h3>
                   </div>
 
@@ -1012,25 +1077,47 @@ export const PatioCockpitOperacional: React.FC<PatioCockpitOperacionalProps> = (
                   />
                 </div>
 
-                {/* Barra de Ações de Conclusão ao Fundo */}
+                {/* Barra de Ações de Conclusão ao Fundo (Sequencial) */}
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-3 border-t border-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => setModalBloqueioAberto(true)}
-                    className="px-4 py-2.5 rounded-xl border border-rose-800/80 hover:bg-rose-950/40 text-rose-400 font-bold text-xs uppercase tracking-wider transition cursor-pointer flex items-center justify-center gap-2"
-                  >
-                    <AlertTriangle size={15} />
-                    <span>Bloquear Entrada</span>
-                  </button>
+                  {temBloqueanteReprovado || temItemNaoConforme ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMotivoBloqueioInput(
+                          'Não conformidade identificada no checklist de entrada: item reprovado.'
+                        );
+                        setModalBloqueioAberto(true);
+                      }}
+                      className="w-full px-6 py-3 rounded-xl bg-gradient-to-r from-rose-700 to-red-600 hover:from-rose-600 hover:to-red-500 text-white font-black text-xs uppercase tracking-wider shadow-lg shadow-rose-950/50 border border-rose-400/40 transition cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      <AlertTriangle size={16} className="shrink-0" />
+                      <span>Bloquear Entrada / Enviar para Pátio Externo</span>
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setModalBloqueioAberto(true)}
+                        className="px-4 py-2.5 rounded-xl border border-rose-800/80 hover:bg-rose-950/40 text-rose-400 font-bold text-xs uppercase tracking-wider transition cursor-pointer flex items-center justify-center gap-2"
+                      >
+                        <AlertTriangle size={15} />
+                        <span>Bloquear Entrada</span>
+                      </button>
 
-                  <button
-                    type="submit"
-                    className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs uppercase tracking-wider shadow-lg shadow-teal-900/40 border border-emerald-400/40 transition cursor-pointer flex items-center justify-center gap-2"
-                  >
-                    <CheckCircle2 size={16} className="stroke-[2.5]" />
-                    <span>Aprovar e Avançar para {configEtapa.proximaEtapaLabel}</span>
-                    <ArrowRight size={15} />
-                  </button>
+                      <button
+                        type="submit"
+                        className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs uppercase tracking-wider shadow-lg shadow-emerald-900/40 border border-emerald-400/40 transition cursor-pointer flex items-center justify-center gap-2"
+                      >
+                        <CheckCircle2 size={16} className="stroke-[2.5]" />
+                        <span>
+                          {etapaAtiva === 'portaria'
+                            ? 'Liberar Entrada e Encaminhar para Balança'
+                            : `Aprovar e Avançar para ${configEtapa.proximaEtapaLabel}`}
+                        </span>
+                        <ArrowRight size={15} />
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             </form>

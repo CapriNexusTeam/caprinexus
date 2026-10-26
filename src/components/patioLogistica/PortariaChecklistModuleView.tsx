@@ -241,6 +241,7 @@ export const PortariaChecklistModuleView: React.FC = () => {
     }
 
     alert(isEdicao ? 'Checklist atualizado com sucesso!' : 'Checklist salvo e sincronizado com sucesso!');
+    setVeiculoPreSelecionado(null);
   };
 
   return (

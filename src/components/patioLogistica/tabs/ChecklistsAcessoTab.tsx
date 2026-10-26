@@ -19,6 +19,7 @@ import {
   AlertCircle,
   Plus,
   Check,
+  Lock,
   BookOpen,
   Edit3,
   RotateCcw,
@@ -682,6 +683,11 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
     setObservacaoGeral('');
     setFotosLocais([]);
     setErroValidacao('');
+    if (acessoEfetivo === 'portaria') {
+      setVeiculoId('');
+      setPlacaManual('');
+      setMotoristaManual('');
+    }
   };
 
   // Histórico filtrado para o acesso selecionado
@@ -804,7 +810,8 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
               <BookOpen size={15} className="text-teal-500" />
               Manual da Portaria
             </button>
-            {onAdicionarVeiculo && (
+            {/* Botão de Nova Entrada mantido exclusivamente no topo/hero da página da Portaria para não concorrer com o fluxo */}
+            {onAdicionarVeiculo && acessoEfetivo !== 'portaria' && (
               <button
                 type="button"
                 onClick={() => setModalEntradaAberto(true)}
@@ -829,8 +836,63 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
           </div>
         </div>
 
-        {/* Formulário de Preenchimento */}
-        <form onSubmit={handleSalvar} className="mt-6 space-y-6">
+        {/* ESTADO INICIAL BLOQUEADO / DESATIVADO DA PORTARIA */}
+        {acessoEfetivo === 'portaria' && !checklistEmEdicaoId && !veiculoId && !veiculoPreSelecionado && !placaManual.trim() ? (
+          <div className="mt-6 p-8 sm:p-12 rounded-3xl border-2 border-dashed border-slate-300 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 text-center relative overflow-hidden">
+            <div className="max-w-md mx-auto space-y-3.5">
+              <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center mx-auto border border-amber-500/20 shadow-inner">
+                <Lock size={26} />
+              </div>
+
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-300 dark:border-slate-700">
+                <Lock size={11} />
+                <span>Etapa Bloqueada · Aguardando Entrada</span>
+              </div>
+
+              <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+                Nenhum veículo em conferência
+              </h3>
+
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                Nenhum veículo em conferência. Clique em <strong>"+ Nova Entrada no Pátio"</strong> ou selecione um caminhão da fila para iniciar o checklist.
+              </p>
+
+              {/* Fila rápida de caminhões aguardando na portaria */}
+              {veiculos.filter(v => v.status === 'Portaria' && !v.bloqueado).length > 0 && (
+                <div className="pt-4 border-t border-slate-200 dark:border-slate-800 text-left">
+                  <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-2 text-center">
+                    Ou selecione um caminhão aguardando na Portaria:
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {veiculos
+                      .filter(v => v.status === 'Portaria' && !v.bloqueado)
+                      .slice(0, 4)
+                      .map(v => (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => handleSelecionarVeiculo(v.id)}
+                          className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-teal-500 bg-white dark:bg-slate-800/80 text-left transition cursor-pointer flex items-center justify-between group shadow-xs"
+                        >
+                          <div>
+                            <span className="font-mono font-black text-xs text-slate-900 dark:text-white group-hover:text-teal-400">
+                              {v.placa}
+                            </span>
+                            <span className="text-[11px] text-slate-400 block truncate">
+                              {v.motorista} ({v.operacao})
+                            </span>
+                          </div>
+                          <ChevronRight size={16} className="text-slate-400 group-hover:text-teal-400 transition-transform group-hover:translate-x-0.5" />
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          /* Formulário de Preenchimento Desbloqueado */
+          <form onSubmit={handleSalvar} className="mt-6 space-y-6">
           {/* Alerta de Modo de Atualização */}
           {checklistEmEdicaoId && (
             <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs font-bold flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
@@ -1416,22 +1478,36 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
               )}
             </span>
 
-            <button
-              type="submit"
-              disabled={!placaManual.trim() || !responsavel.trim() || itensComFotoPendente.length > 0}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-black shadow-sm transition cursor-pointer"
-            >
-              <CheckCircle2 size={16} />
-              {checklistEmEdicaoId
-                ? 'Atualizar Checklist'
-                : acessoEfetivo === 'portaria'
-                ? isContainer
-                  ? 'Salvar e Encaminhar para o Armazém ➔'
-                  : 'Salvar e Liberar para Balança ➔'
-                : 'Salvar e Concluir Checklist ➔'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+              {bloqueanteReprovado ? (
+                <button
+                  type="submit"
+                  disabled={!placaManual.trim() || !responsavel.trim() || itensComFotoPendente.length > 0}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-black shadow-sm transition cursor-pointer"
+                >
+                  <AlertTriangle size={16} />
+                  Bloquear Entrada / Enviar para Pátio Externo
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!placaManual.trim() || !responsavel.trim() || itensComFotoPendente.length > 0}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-black shadow-sm transition cursor-pointer"
+                >
+                  <CheckCircle2 size={16} />
+                  {checklistEmEdicaoId
+                    ? 'Atualizar Checklist'
+                    : acessoEfetivo === 'portaria'
+                    ? isContainer
+                      ? 'Liberar Entrada e Encaminhar para o Armazém ➔'
+                      : 'Liberar Entrada e Encaminhar para Balança ➔'
+                    : 'Salvar e Concluir Checklist ➔'}
+                </button>
+              )}
+            </div>
           </div>
         </form>
+        )}
       </div>
 
       {/* Histórico de Checklists Salvos deste Acesso */}
