@@ -774,18 +774,20 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
 
   const renderContent = () => (
     <>
-      <ModuleTabs
-        tabs={tabsConfig}
-        activeTab={activeTab}
-        onChange={tabId => {
-          if (tabId === 'checklists' && (isPortariaRole || (allowedChecklists.length === 1 && allowedChecklists[0] === 'portaria')) && !veiculoPreSelecionado) {
-            return;
-          }
-          setActiveTab(tabId as any);
-          setVeiculoPreSelecionado(null);
-        }}
-        themeColor="teal"
-      />
+      {tabsConfig.length > 1 && !isPortariaRole && (
+        <ModuleTabs
+          tabs={tabsConfig}
+          activeTab={activeTab}
+          onChange={tabId => {
+            if (tabId === 'checklists' && (isPortariaRole || (allowedChecklists.length === 1 && allowedChecklists[0] === 'portaria')) && !veiculoPreSelecionado) {
+              return;
+            }
+            setActiveTab(tabId as any);
+            setVeiculoPreSelecionado(null);
+          }}
+          themeColor="teal"
+        />
+      )}
 
       <div className="mt-4">
         {activeTab === 'patio' && (

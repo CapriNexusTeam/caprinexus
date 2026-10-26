@@ -40,6 +40,7 @@ import {
 import { CHECKLIST_CONFIGS_BY_ROLE } from '../constants';
 import { CadastrarEntradaModal } from '../components/CadastrarEntradaModal';
 import { ManualPortariaModal } from '../components/ManualPortariaModal';
+import { cn } from '../../../utils/cn';
 
 interface ChecklistsAcessoTabProps {
   veiculos: VeiculoPatio[];
@@ -802,17 +803,23 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
               <BookOpen size={15} className="text-teal-500" />
               Manual da Portaria
             </button>
-            {/* Botão de Nova Entrada mantido exclusivamente no topo/hero da página da Portaria para não concorrer com o fluxo */}
-            {onAdicionarVeiculo && acessoEfetivo !== 'portaria' && (
-              <button
-                type="button"
-                onClick={() => setModalEntradaAberto(true)}
-                className="animate-portaria-pulse inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-black shadow-md border border-emerald-400/50 transition cursor-pointer"
-              >
-                <Plus size={15} className="stroke-[3]" />
-                Nova Entrada no Pátio
-              </button>
-            )}
+            {/* Botão Primário de Nova Entrada com Animação Pulsante (#00D2A0) */}
+            <button
+              type="button"
+              onClick={() => setModalEntradaAberto(true)}
+              className={cn(
+                'inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl font-black text-xs uppercase tracking-wider transition-all cursor-pointer',
+                'bg-gradient-to-r from-emerald-500 to-[#00D2A0] hover:from-emerald-400 hover:to-[#00D2A0] text-[#090D16] shadow-lg shadow-[#00D2A0]/25',
+                'focus:outline-none focus:ring-2 focus:ring-[#00D2A0]/60 active:scale-[0.98]',
+                acessoEfetivo === 'portaria' && !checklistEmEdicaoId && !veiculoId && !veiculoPreSelecionado && !placaManual.trim()
+                  ? 'btn-pulse-active'
+                  : 'opacity-90 hover:opacity-100'
+              )}
+              aria-label="Registrar Nova Entrada no Pátio"
+            >
+              <Plus size={16} className="stroke-[3]" />
+              <span>+ Nova Entrada no Pátio</span>
+            </button>
             {bloqueanteReprovado && (
               <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs font-bold animate-pulse">
                 <AlertTriangle size={15} />
@@ -831,7 +838,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
         {/* ESTADO INICIAL BLOQUEADO / DESATIVADO DA PORTARIA */}
         {acessoEfetivo === 'portaria' && !checklistEmEdicaoId && !veiculoId && !veiculoPreSelecionado && !placaManual.trim() ? (
           <div className="mt-6 p-8 sm:p-12 rounded-3xl border-2 border-dashed border-slate-300 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 text-center relative overflow-hidden">
-            <div className="max-w-md mx-auto space-y-3.5">
+            <div className="max-w-md mx-auto space-y-4">
               <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center mx-auto border border-amber-500/20 shadow-inner">
                 <Lock size={26} />
               </div>
@@ -848,6 +855,19 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                 Nenhum veículo em conferência. Clique em <strong>"+ Nova Entrada no Pátio"</strong> ou selecione um caminhão da fila para iniciar o checklist.
               </p>
+
+              {/* Botão Primário no Centro do Card com Efeito Pulse Glow (#00D2A0) */}
+              <div className="pt-2 pb-1 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setModalEntradaAberto(true)}
+                  className="btn-pulse-active inline-flex items-center justify-center gap-2 px-6 py-3 min-h-[46px] rounded-xl font-black text-xs uppercase tracking-wider transition-all cursor-pointer bg-gradient-to-r from-emerald-500 to-[#00D2A0] hover:from-emerald-400 hover:to-[#00D2A0] text-[#090D16] shadow-xl shadow-[#00D2A0]/35 focus:outline-none focus:ring-2 focus:ring-[#00D2A0]/60 active:scale-[0.98]"
+                  aria-label="Registrar Nova Entrada no Pátio"
+                >
+                  <Plus size={18} className="stroke-[3]" />
+                  <span>+ Nova Entrada no Pátio</span>
+                </button>
+              </div>
 
               {/* Fila rápida de caminhões aguardando na portaria */}
               {veiculos.filter(v => v.status === 'Portaria' && !v.bloqueado).length > 0 && (
