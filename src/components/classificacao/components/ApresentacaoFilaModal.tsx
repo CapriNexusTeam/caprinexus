@@ -695,7 +695,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
             <div 
               className={`rounded-2xl p-3 sm:p-4 lg:p-5 shadow-2xl relative overflow-hidden transition-all duration-500 ${
                 isLimparLinhaExecucao
-                  ? 'bg-gradient-to-r from-slate-900 via-rose-950/40 to-slate-900 border-4 border-rose-500 ring-4 ring-rose-500/40 shadow-[0_0_35px_rgba(244,63,94,0.45)]'
+                  ? 'bg-gradient-to-r from-slate-900 via-rose-950/40 to-slate-900 border-2 border-rose-500 ring-2 ring-rose-500/50 shadow-[0_0_35px_rgba(244,63,94,0.45)]'
                   : 'bg-gradient-to-r from-slate-900 via-emerald-950/25 to-slate-900 border-2 border-emerald-500/80 ring-2 ring-emerald-500/30'
               }`}
             >
@@ -952,22 +952,25 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                         >
                           {g.numeroGuia}
                         </span>
+                      </div>
 
+                      {/* Lado Direito: Aspecto posicionado ACIMA da Quantidade de Sacas e Status */}
+                      <div className="flex flex-col items-end justify-center shrink-0 max-w-[45%]">
                         {g.aspecto && (
-                          <span className={`px-1.5 py-0.2 rounded font-mono font-bold text-[9px] sm:text-[10px] uppercase border shrink-0 ${
-                            obterAspectoBadgeStyle(g.aspecto)?.bg || 'bg-slate-800'
-                          } ${
-                            obterAspectoBadgeStyle(g.aspecto)?.text || 'text-slate-200'
-                          } ${
-                            obterAspectoBadgeStyle(g.aspecto)?.border || 'border-slate-700'
-                          }`}>
+                          <span 
+                            className={`px-1.5 py-0.5 rounded font-mono font-bold text-[9px] sm:text-[10px] uppercase border truncate max-w-full mb-1 leading-none ${
+                              obterAspectoBadgeStyle(g.aspecto)?.bg || 'bg-slate-800'
+                            } ${
+                              obterAspectoBadgeStyle(g.aspecto)?.text || 'text-slate-200'
+                            } ${
+                              obterAspectoBadgeStyle(g.aspecto)?.border || 'border-slate-700'
+                            }`}
+                            title={`Aspecto: ${g.aspecto}`}
+                          >
                             {g.aspecto}
                           </span>
                         )}
-                      </div>
 
-                      {/* Lado Direito: Volume de Sacas no topo e Status logo abaixo alinhados à direita */}
-                      <div className="flex flex-col items-end justify-center shrink-0">
                         <span
                           className={`font-mono font-black leading-none whitespace-nowrap ${
                             isExec

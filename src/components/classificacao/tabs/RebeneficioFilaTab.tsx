@@ -948,21 +948,18 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       {/* Tabela Principal da Fila de Maquinação */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse min-w-[1400px] table-fixed">
+          <table className="w-full text-left text-xs border-collapse min-w-[1100px] table-fixed">
             <colgroup>
-              <col className="w-[100px]" />  {/* Fila */}
-              <col className="w-[200px]" />  {/* Depositante */}
-              <col className="w-[105px]" />  {/* Nº Guia */}
-              <col className="w-[100px]" />  {/* Certificado */}
-              <col className="w-[125px]" />  {/* Aspecto */}
-              <col className="w-[110px]" />  {/* Qtd Sacas */}
-              <col className="w-[105px]" />  {/* Data Envio */}
-              <col className="w-[105px]" />  {/* Data Início */}
-              <col className="w-[110px]" />  {/* Prev. Término */}
-              <col className="w-[130px]" />  {/* Data Término */}
-              <col className="w-[140px]" />  {/* Status */}
-              <col className="w-[180px]" />  {/* Observações */}
-              <col className="w-[100px]" />  {/* Ações */}
+              <col className="w-[90px]" />   {/* Fila */}
+              <col className="w-[220px]" />  {/* Depositante */}
+              <col className="w-[115px]" />  {/* Nº Guia */}
+              <col className="w-[110px]" />  {/* Certificado */}
+              <col className="w-[130px]" />  {/* Aspecto */}
+              <col className="w-[120px]" />  {/* Qtd Sacas */}
+              <col className="w-[120px]" />  {/* Prev. Término */}
+              <col className="w-[145px]" />  {/* Status */}
+              <col className="w-[220px]" />  {/* Observações */}
+              <col className="w-[80px]" />   {/* Ações */}
             </colgroup>
             <thead>
               <tr className="bg-slate-900 dark:bg-slate-950 border-b border-slate-800 text-white font-bold uppercase text-[10px] tracking-wider select-none whitespace-nowrap">
@@ -972,19 +969,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                 <th className="py-3 px-2 text-center border-r border-slate-800">Certificado</th>
                 <th className="py-3 px-2 text-center border-r border-slate-800">Aspecto</th>
                 <th className="py-3 px-3 text-right border-r border-slate-800">Qtd Sacas</th>
-                <th 
-                  onClick={() => setSortDataEnvio(prev => prev === 'none' ? 'asc' : prev === 'asc' ? 'desc' : 'none')}
-                  className="py-3 px-2 text-center border-r border-slate-800 cursor-pointer hover:bg-slate-800 transition-colors select-none"
-                  title={`Ordenar por Data de Envio (${sortDataEnvio === 'none' ? 'Clique para ordenar mais antigas primeiro' : sortDataEnvio === 'asc' ? 'Mais antigas primeiro (clique para mais recentes)' : 'Mais recentes primeiro (clique para voltar à ordem da fila)'})`}
-                >
-                  <div className="flex items-center justify-center gap-1">
-                    <span>Data Envio</span>
-                    <ArrowUpDown size={11} className={sortDataEnvio !== 'none' ? 'text-amber-400' : 'opacity-60'} />
-                  </div>
-                </th>
-                <th className="py-3 px-2 text-center border-r border-slate-800">Data Início</th>
                 <th className="py-3 px-2 text-center border-r border-slate-800">Prev. Término</th>
-                <th className="py-3 px-2 text-center border-r border-slate-800">Data Término</th>
                 <th className="py-3 px-2 text-center border-r border-slate-800">Status</th>
                 <th className="py-3 px-3.5 border-r border-slate-800 truncate">Observações</th>
                 <th className="py-3 px-2 text-center">Ações</th>
@@ -993,7 +978,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {filteredGuias.length === 0 ? (
                 <tr>
-                  <td colSpan={13} className="py-12 text-center text-slate-400">
+                  <td colSpan={10} className="py-12 text-center text-slate-400">
                     <Layers size={36} className="mx-auto mb-2 text-slate-400 dark:text-slate-600" />
                     <p className="font-semibold text-xs text-slate-600 dark:text-slate-400">
                       Nenhuma guia de {labelGuiaTipo} encontrada.
@@ -1245,17 +1230,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                         {Number(guia.quantidadeSacas).toLocaleString('pt-BR')}
                       </td>
 
-                      {/* 6. Data Envio */}
-                      <td className="py-3 px-3 text-center whitespace-nowrap font-mono text-slate-600 dark:text-slate-400 border-r border-slate-100 dark:border-slate-800/60">
-                        {formatarDataBr(guia.dataEnvio, guia.numeroGuia)}
-                      </td>
-
-                      {/* 7. Data Início */}
-                      <td className="py-3 px-3 text-center whitespace-nowrap font-mono text-slate-600 dark:text-slate-400 border-r border-slate-100 dark:border-slate-800/60">
-                        {formatarDataBr(guia.dataInicioProcessamento, guia.numeroGuia)}
-                      </td>
-
-                      {/* 8. Previsão Término (Automática e Espelhada na Fila Real) */}
+                      {/* 7. Previsão Término (Automática e Espelhada na Fila Real) */}
                       <td className="py-3 px-3 text-center whitespace-nowrap font-mono text-slate-600 dark:text-slate-400 border-r border-slate-100 dark:border-slate-800/60">
                         {(() => {
                           if (isConcluido) {
@@ -1273,36 +1248,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                         })()}
                       </td>
 
-                      {/* 9. Data Real de Término */}
-                      <td className="py-2.5 px-2 text-center whitespace-nowrap font-mono border-r border-slate-100 dark:border-slate-800/60">
-                        {(() => {
-                          const terminoTxt = formatarTerminoGuia(guia);
-                          if (!terminoTxt || terminoTxt === '-') {
-                            return <span className="text-slate-400 dark:text-slate-600 font-medium">-</span>;
-                          }
-                          const parts = terminoTxt.split(' — ');
-                          const dataPart = parts[0];
-                          const horaPart = parts[1];
-                          return (
-                            <div 
-                              className="inline-flex flex-col items-center justify-center text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-200/60 dark:border-emerald-800/40 leading-tight" 
-                              title={`Concluída em: ${terminoTxt}`}
-                            >
-                              <div className="flex items-center gap-1 font-mono text-[11px]">
-                                <CheckCircle2 size={11} className="shrink-0 text-emerald-500" />
-                                <span>{dataPart}</span>
-                              </div>
-                              {horaPart && (
-                                <span className="text-[10px] text-emerald-600/80 dark:text-emerald-400/80 font-mono tracking-tight mt-0.5">
-                                  {horaPart}
-                                </span>
-                              )}
-                            </div>
-                          );
-                        })()}
-                      </td>
-
-                      {/* 10. Status com Dropdown Rápido (ou Badge Fixo se Concluído) */}
+                      {/* 8. Status com Dropdown Rápido (ou Badge Fixo se Concluído) */}
                       <td className="py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
                         {isConcluido ? (
                           <span 
@@ -1337,7 +1283,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                         )}
                       </td>
 
-                      {/* 11. Observações com Alerta Visual em Vermelho Pulsante para Limpeza de Linha */}
+                      {/* 9. Observações com Alerta Visual em Vermelho Pulsante para Limpeza de Linha */}
                       <td className="py-3 px-4 max-w-[280px] border-r border-slate-100 dark:border-slate-800/60">
                         <div className="flex items-center gap-2 min-w-0">
                           {guia.necessarioLimparLinha && (
@@ -1364,43 +1310,17 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                         </div>
                       </td>
 
-                      {/* 12. Ações (Detalhes, Editar e Exclusão Segura) */}
+                      {/* 10. Ações: Somente o botão de exclamação (central de detalhes e ações) */}
                       <td className="py-2.5 px-2 text-center whitespace-nowrap">
-                        <div className="flex items-center justify-center gap-1">
+                        <div className="flex items-center justify-center">
                           <button
                             type="button"
                             onClick={() => setGuiaDetalhesTempo(guia)}
-                            className="p-1.5 text-amber-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50 rounded-lg transition-colors cursor-pointer"
-                            title="Ver detalhes de tempo, histórico e observações da guia"
+                            className="p-2 text-amber-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50 rounded-xl transition-all cursor-pointer flex items-center justify-center shadow-xs active:scale-95"
+                            title="Ver detalhes da guia, datas do processo, editar ou excluir"
+                            aria-label={`Ver detalhes da guia ${guia.numeroGuia}`}
                           >
-                            <AlertCircle size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setGuiaToEditPrompt(guia);
-                              setEditConfirmText('');
-                            }}
-                            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                              isConcluido
-                                ? 'text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
-                                : 'text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50'
-                            }`}
-                            title={isConcluido ? "Editar Guia Concluída (com confirmação de segurança)" : "Editar Guia (com confirmação de segurança)"}
-                          >
-                            <Edit3 size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setGuiaToDelete(guia);
-                              setDeleteConfirmText('');
-                              setDeleteStep(1);
-                            }}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors cursor-pointer"
-                            title="Excluir Guia da Fila (com confirmação)"
-                          >
-                            <Trash2 size={14} />
+                            <AlertCircle size={17} />
                           </button>
                         </div>
                       </td>
@@ -1991,6 +1911,17 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         posicaoFila={guiaDetalhesTempo ? (guiasAtivas.findIndex(g => g.id === guiaDetalhesTempo.id) + 1 || undefined) : undefined}
         previsaoTerminoCalculada={guiaDetalhesTempo ? (mapaPrevisoesFila.get(guiaDetalhesTempo.id) || guiaDetalhesTempo.previsaoTermino) : undefined}
         themeColor={themeColor}
+        onEdit={(g) => {
+          setGuiaDetalhesTempo(null);
+          setGuiaToEditPrompt(g);
+          setEditConfirmText('');
+        }}
+        onDelete={(g) => {
+          setGuiaDetalhesTempo(null);
+          setGuiaToDelete(g);
+          setDeleteConfirmText('');
+          setDeleteStep(1);
+        }}
       />
     </div>
   );

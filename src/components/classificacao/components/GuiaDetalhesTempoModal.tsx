@@ -13,7 +13,11 @@ import {
   Layers, 
   User, 
   Activity,
-  History
+  History,
+  Edit3,
+  Trash2,
+  CalendarCheck2,
+  Send
 } from 'lucide-react';
 
 interface GuiaDetalhesTempoModalProps {
@@ -24,6 +28,8 @@ interface GuiaDetalhesTempoModalProps {
   posicaoFila?: number;
   previsaoTerminoCalculada?: string;
   themeColor?: 'amber' | 'cyan' | 'emerald';
+  onEdit?: (guia: GuiaRebeneficio) => void;
+  onDelete?: (guia: GuiaRebeneficio) => void;
 }
 
 export const GuiaDetalhesTempoModal: React.FC<GuiaDetalhesTempoModalProps> = ({
@@ -33,7 +39,9 @@ export const GuiaDetalhesTempoModal: React.FC<GuiaDetalhesTempoModalProps> = ({
   logs = [],
   posicaoFila,
   previsaoTerminoCalculada,
-  themeColor = 'amber'
+  themeColor = 'amber',
+  onEdit,
+  onDelete
 }) => {
   if (!isOpen || !guia) return null;
 
@@ -252,7 +260,81 @@ export const GuiaDetalhesTempoModal: React.FC<GuiaDetalhesTempoModalProps> = ({
         {/* Corpo com Scroll */}
         <div className="p-4 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto custom-scrollbar">
           
-          {/* 1. Três Cards de Tempo e Processo (Início, Término e Duração) */}
+          {/* 1. SEÇÃO DE DATAS E CRONOGRAMA OPERACIONAL */}
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 space-y-3">
+            <span className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+              <Calendar size={14} className="text-amber-500" />
+              Informações de Data do Processo
+            </span>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* Data de Envio */}
+              <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 flex flex-col justify-between">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block mb-1 flex items-center gap-1">
+                    <Send size={11} className="text-slate-400" />
+                    Data de Envio
+                  </span>
+                  <div className="font-mono font-black text-sm text-slate-900 dark:text-slate-100">
+                    {guia.dataEnvio ? formatarDataBr(guia.dataEnvio, guia.numeroGuia) : (
+                      <span className="text-slate-400 font-normal italic">Não informado</span>
+                    )}
+                  </div>
+                </div>
+                <span className="text-[10px] text-slate-400 mt-1 font-mono">Registro oficial do lote</span>
+              </div>
+
+              {/* Data de Início */}
+              <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 flex flex-col justify-between">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block mb-1 flex items-center gap-1">
+                    <PlayCircle size={11} className="text-emerald-500" />
+                    Data de Início
+                  </span>
+                  <div className="font-mono font-black text-sm text-slate-900 dark:text-slate-100">
+                    {dataInicioTexto && dataInicioTexto !== '-' ? dataInicioTexto : (
+                      <span className="text-slate-400 font-normal italic">Não informado</span>
+                    )}
+                  </div>
+                </div>
+                <div className="text-[10px] text-slate-400 mt-1 font-mono">
+                  {horaInicioTexto ? (
+                    <span>Horário: <strong className="text-slate-700 dark:text-slate-300">{horaInicioTexto}</strong></span>
+                  ) : (
+                    <span>Horário não registrado</span>
+                  )}
+                </div>
+              </div>
+
+              {/* Data de Término */}
+              <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 flex flex-col justify-between">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block mb-1 flex items-center gap-1">
+                    <CheckCircle2 size={11} className="text-blue-500" />
+                    Data de Término
+                  </span>
+                  <div className="font-mono font-black text-sm text-slate-900 dark:text-slate-100">
+                    {isConcluido ? (
+                      dataTerminoTexto && dataTerminoTexto !== '-' ? dataTerminoTexto : (
+                        <span className="text-slate-400 font-normal italic">Não informado</span>
+                      )
+                    ) : (
+                      <span className="text-amber-600 dark:text-amber-400 font-bold">Em aberto (na fila)</span>
+                    )}
+                  </div>
+                </div>
+                <div className="text-[10px] text-slate-400 mt-1 font-mono">
+                  {isConcluido && horaTerminoTexto ? (
+                    <span>Horário: <strong className="text-slate-700 dark:text-slate-300">{horaTerminoTexto}</strong></span>
+                  ) : (
+                    <span>Previsão: {formatarDataBr(previsaoTerminoCalculada || guia.previsaoTermino || '') || 'Não informado'}</span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 2. Três Cards de Tempo e Processo (Início, Término e Duração) */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             
             {/* Card Início */}
@@ -317,7 +399,7 @@ export const GuiaDetalhesTempoModal: React.FC<GuiaDetalhesTempoModalProps> = ({
 
           </div>
 
-          {/* 2. Observações Operacionais e Limpeza de Linha */}
+          {/* 3. Observações Operacionais e Limpeza de Linha */}
           <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
@@ -341,12 +423,12 @@ export const GuiaDetalhesTempoModal: React.FC<GuiaDetalhesTempoModalProps> = ({
             </div>
           </div>
 
-          {/* 3. Metadados Gerais da Guia */}
+          {/* 4. Metadados Gerais da Guia */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs">
             <div className="p-2.5 rounded-xl bg-slate-100/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/50">
               <span className="text-[10px] text-slate-400 block font-medium">Data Envio</span>
               <strong className="font-mono text-slate-800 dark:text-slate-200">
-                {formatarDataBr(guia.dataEnvio, guia.numeroGuia)}
+                {guia.dataEnvio ? formatarDataBr(guia.dataEnvio, guia.numeroGuia) : 'Não informado'}
               </strong>
             </div>
 
@@ -387,7 +469,7 @@ export const GuiaDetalhesTempoModal: React.FC<GuiaDetalhesTempoModalProps> = ({
             </div>
           </div>
 
-          {/* 4. Histórico de Eventos / Logs da Guia */}
+          {/* 5. Histórico de Eventos / Logs da Guia */}
           {guiaLogs.length > 0 && (
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 space-y-2">
               <span className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
@@ -427,12 +509,44 @@ export const GuiaDetalhesTempoModal: React.FC<GuiaDetalhesTempoModalProps> = ({
 
         </div>
 
-        {/* Rodapé com Botão Fechar */}
-        <div className="p-3 sm:p-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end bg-slate-50/50 dark:bg-slate-900/50">
+        {/* Rodapé com Ações (Editar, Excluir e Fechar) */}
+        <div className="p-3 sm:p-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-900/70">
+          <div className="flex items-center gap-2 flex-wrap">
+            {onEdit && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onEdit(guia);
+                }}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 border border-amber-300 dark:border-amber-700/80 transition-all cursor-pointer flex items-center gap-1.5 shadow-xs active:scale-95"
+                title="Editar dados da guia"
+              >
+                <Edit3 size={14} className="text-amber-600 dark:text-amber-400" />
+                <span>Editar Guia</span>
+              </button>
+            )}
+
+            {onDelete && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onDelete(guia);
+                }}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 border border-rose-300 dark:border-rose-800 transition-all cursor-pointer flex items-center gap-1.5 shadow-xs active:scale-95"
+                title="Excluir guia da fila"
+              >
+                <Trash2 size={14} className="text-rose-600 dark:text-rose-400" />
+                <span>Excluir Guia</span>
+              </button>
+            )}
+          </div>
+
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2 rounded-xl text-xs font-bold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 transition-all cursor-pointer shadow-xs active:scale-95"
+            className="px-5 py-2 rounded-xl text-xs font-bold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 transition-all cursor-pointer shadow-xs active:scale-95 ml-auto"
           >
             Fechar Detalhes
           </button>
