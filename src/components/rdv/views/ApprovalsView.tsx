@@ -579,14 +579,14 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenAuditCockpit(rdv)}
-                      className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer ${
+                      className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer select-none active:scale-95 border ${
                         isApproved
-                          ? 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-emerald-700 dark:text-emerald-400 border border-slate-200 dark:border-slate-700'
-                          : 'bg-rose-600 hover:bg-rose-500 text-white shadow-rose-600/20 active:scale-95'
+                          ? 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-emerald-700 dark:text-emerald-400 border-slate-200 dark:border-slate-700 shadow-2xs'
+                          : 'animate-portaria-pulse bg-rose-600 hover:bg-rose-500 text-white shadow-md shadow-rose-600/30 ring-2 ring-rose-400/60 hover:ring-rose-400 border-rose-400/40'
                       }`}
                     >
                       <ShieldCheck className="w-4 h-4 text-amber-200" />
-                      <span>{isApproved ? 'Revisar Conferência' : 'Conferir e Auditar (Lado a Lado)'}</span>
+                      <span>{isApproved ? 'Revisar Conferência' : 'Conferir e Auditar'}</span>
                     </button>
                   </div>
                 </div>

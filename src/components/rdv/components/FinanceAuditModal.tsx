@@ -653,7 +653,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                       rows={4}
                       value={returnInstructions}
                       onChange={e => setReturnInstructions(e.target.value)}
-                      placeholder="Ex: Por favor, anexe uma foto mais nítida do cupom fiscal do Hotel Ibis, pois o CNPJ e o valor total ficaram cortados na foto atual."
+                      placeholder="Ex: Por favor, anexe uma foto mais nítida da nota fiscal do Hotel Ibis, pois o CNPJ e o valor total ficaram cortados na foto atual."
                       className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-700 bg-[#1a0813] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
                     />
                   </div>
@@ -1201,7 +1201,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                         required
                         value={editFinanceNotes}
                         onChange={e => setEditFinanceNotes(e.target.value)}
-                        placeholder="Ex: Valor total ajustado conforme demonstrado no cupom fiscal digitalizado."
+                        placeholder="Ex: Valor total ajustado conforme demonstrado na nota fiscal digitalizada."
                         className="w-full text-xs px-3 py-2 rounded-xl border border-slate-700 bg-[#160610] text-white"
                       />
                     </div>

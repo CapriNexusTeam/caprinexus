@@ -142,13 +142,13 @@ export const SAMPLE_RDVS: RDVReport[] = [
   {
     id: 'rdv-002',
     code: 'RDV-2026-002',
-    title: 'Feira Internacional de Tecnologia & Inovação',
+    title: 'Feira Internacional de Tecnologia e Inovação',
     destination: 'São Paulo / SP',
     purpose: 'Participação no congresso e estande institucional no Expo Center Norte.',
     employeeName: 'Mariana Duarte Silva',
     employeeEmail: 'mariana.silva@empresa.com.br',
-    department: 'Marketing & Eventos',
-    costCenter: '5050 - Marketing & Eventos',
+    department: 'Marketing e Eventos',
+    costCenter: '5050 - Marketing e Eventos',
     project: 'Feira Tech Latam 2026',
     departureDate: '2026-10-10',
     returnDate: '2026-10-14',
@@ -197,8 +197,8 @@ export const SAMPLE_RDVS: RDVReport[] = [
     purpose: 'Migração de infraestrutura de rede e treinamento da equipe local.',
     employeeName: 'Rodrigo Antunes',
     employeeEmail: 'rodrigo.antunes@empresa.com.br',
-    department: 'Operações & TI',
-    costCenter: '2020 - Engenharia & Suporte Técnico',
+    department: 'Operações e TI',
+    costCenter: '2020 - Engenharia e Suporte Técnico',
     project: 'Upgrade Infra TI',
     departureDate: '2026-10-22',
     returnDate: '2026-10-25',
@@ -223,7 +223,7 @@ export const SAMPLE_EXPENSES: Expense[] = [
   {
     id: 'exp-001',
     rdvId: 'rdv-001',
-    establishment: 'Restaurante Fogo & Brasa Savassi',
+    establishment: 'Restaurante Fogo e Brasa Savassi',
     cnpj: '18.492.102/0001-44',
     receiptNumber: '0048291',
     date: '2026-10-19',
@@ -238,7 +238,7 @@ export const SAMPLE_EXPENSES: Expense[] = [
       { id: 'it-2', description: 'Suco Natural Laranja 400ml', quantity: 1, unitPrice: 12.0, totalPrice: 12.0 },
       { id: 'it-3', description: 'Café Expresso', quantity: 1, unitPrice: 4.5, totalPrice: 4.5 }
     ],
-    receiptImageUrl: generateReceiptSvgUrl('Fogo & Brasa Savassi Ltda', '18.492.102/0001-44', '19/10/2026', [
+    receiptImageUrl: generateReceiptSvgUrl('Fogo e Brasa Savassi Ltda', '18.492.102/0001-44', '19/10/2026', [
       { desc: 'Buffet Executivo Kg', val: 68.0 },
       { desc: 'Suco Natural Laranja', val: 12.0 },
       { desc: 'Cafe Expresso', val: 4.5 }
@@ -380,7 +380,7 @@ export const SAMPLE_MILEAGE: MileageRecord[] = [
     rdvId: 'rdv-001',
     date: '2026-10-20',
     origin: 'Hotel Savassi (BH)',
-    destination: 'Distrito Industrial Betim & Nova Lima',
+    destination: 'Distrito Industrial Betim e Nova Lima',
     purpose: 'Visita às fábricas e unidades industriais clientes',
     startKm: 42150,
     endKm: 42245,
@@ -594,7 +594,7 @@ export const PRESET_SAMPLE_RECEIPTS: PresetSampleReceipt[] = [
       fiscalKey: '',
       items: [
         { id: '1', description: 'Menú Ejecutivo Asador Tradicional', quantity: 1, unitPrice: 58.0, totalPrice: 58.0 },
-        { id: '2', description: 'Agua Mineral & Café', quantity: 1, unitPrice: 9.0, totalPrice: 9.0 },
+        { id: '2', description: 'Agua Mineral e Café', quantity: 1, unitPrice: 9.0, totalPrice: 9.0 },
         { id: '3', description: 'IVA Discriminado (10%)', quantity: 1, unitPrice: 7.5, totalPrice: 7.5 }
       ],
       confidence: { overall: 0.98, establishment: 0.99, date: 0.99, amount: 0.99, cnpj: 0.96 },

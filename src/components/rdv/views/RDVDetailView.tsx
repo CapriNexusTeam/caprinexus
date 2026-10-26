@@ -285,10 +285,10 @@ export const RDVDetailView: React.FC<RDVDetailViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenApprovalModal(rdv)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95"
+                  className="animate-portaria-pulse inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-md shadow-rose-600/30 ring-2 ring-rose-400/60 hover:ring-rose-400 transition-all cursor-pointer select-none active:scale-95 border border-rose-400/40"
                 >
                   <ShieldCheck className="w-4 h-4 text-amber-200" />
-                  <span>Conferência Lado a Lado (Financeiro)</span>
+                  <span>Conferir e Auditar</span>
                 </button>
               )}
 
@@ -429,7 +429,7 @@ export const RDVDetailView: React.FC<RDVDetailViewProps> = ({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-xs cursor-pointer active:scale-95"
               >
                 <Sparkles className="w-3.5 h-3.5 text-amber-200 animate-pulse" />
-                <span>Escanear Nota (OCR)</span>
+                <span>Escanear Nota</span>
               </button>
               <button
                 type="button"
@@ -437,7 +437,7 @@ export const RDVDetailView: React.FC<RDVDetailViewProps> = ({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer shadow-xs active:scale-95"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Lançamento Manual</span>
+                <span>Nova Despesa</span>
               </button>
             </div>
           )}

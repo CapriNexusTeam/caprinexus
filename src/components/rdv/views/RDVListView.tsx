@@ -129,7 +129,7 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
-              Relatórios de Viagem (RDV)
+              Prestações de Contas e Viagens (RDV)
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Gerencie seus relatórios de despesas, adiantamentos e pedidos de reembolso
@@ -144,7 +144,7 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95"
               >
                 <Plus className="w-4 h-4" />
-                <span>Novo RDV</span>
+                <span>Nova Viagem</span>
               </button>
             </div>
           )}

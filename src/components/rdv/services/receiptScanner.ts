@@ -248,7 +248,7 @@ function fallbackClientReceiptAnalysis(
       let docType = true;
 
       if (imageBase64.includes('Restaurante') || imageBase64.includes('Fogo') || imageBase64.includes('Buffet')) {
-        establishment = 'Restaurante Executivo & Grill';
+        establishment = 'Restaurante Executivo e Grill';
         category = 'Alimentação';
         total = 78.9;
       } else if (imageBase64.includes('Posto') || imageBase64.includes('Gasolina')) {

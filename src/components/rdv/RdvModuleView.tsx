@@ -338,10 +338,10 @@ const RdvModuleInner: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleOpenScanner(selectedRdvId || undefined)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black transition cursor-pointer shadow-md"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition cursor-pointer shadow-md"
               >
                 <Sparkles size={15} className="text-amber-300 animate-pulse" />
-                <span>Escanear Cupom</span>
+                <span>Escanear Nota</span>
               </button>
             )}
 

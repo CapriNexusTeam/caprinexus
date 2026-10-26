@@ -181,7 +181,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95"
             >
               <Sparkles className="w-4 h-4 text-amber-200 animate-pulse" />
-              <span>Escanear Cupom</span>
+              <span>Escanear Nota</span>
             </button>
           )}
         </div>
@@ -267,7 +267,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <span className="text-xs font-bold text-slate-900 dark:text-white">Fotografe as Notas</span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                Aponte a câmera para os cupons fiscais. A IA do Capri Go preenche valor, CNPJ e data na hora.
+                Aponte a câmera para as notas fiscais e comprovantes. O sistema extrai valor, CNPJ e data automaticamente.
               </p>
             </div>
 
