@@ -43,6 +43,7 @@ const LogisticaBalancaModuleView = lazyRetry(() => import('./components/logistic
 const ControleLotesModuleView = lazyRetry(() => import('./components/logisticaBalanca/ControleLotesModuleView').then(m => ({ default: m.ControleLotesModuleView })), 'ControleLotesModuleView');
 const CalculadoraPaletizacaoModuleView = lazyRetry(() => import('./components/logisticaBalanca/CalculadoraPaletizacaoModuleView').then(m => ({ default: m.CalculadoraPaletizacaoModuleView })), 'CalculadoraPaletizacaoModuleView');
 const PatioLogisticaModuleView = lazyRetry(() => import('./components/patioLogistica/PatioLogisticaModuleView').then(m => ({ default: m.PatioLogisticaModuleView })), 'PatioLogisticaModuleView');
+const PortariaChecklistModuleView = lazyRetry(() => import('./components/patioLogistica/PortariaChecklistModuleView').then(m => ({ default: m.PortariaChecklistModuleView })), 'PortariaChecklistModuleView');
 const NuvemIdeiasModuleView = lazyRetry(() => import('./components/nuvemIdeias/NuvemIdeiasModuleView').then(m => ({ default: m.NuvemIdeiasModuleView })), 'NuvemIdeiasModuleView');
 const ControleGoteirasModuleView = lazyRetry(() => import('./components/controleGoteiras/ControleGoteirasModuleView').then(m => ({ default: m.ControleGoteirasModuleView })), 'ControleGoteirasModuleView');
 const AvaliacaoDesempenhoModuleView = lazyRetry(() => import('./components/avaliacaoDesempenho/AvaliacaoDesempenhoModuleView').then(m => ({ default: m.AvaliacaoDesempenhoModuleView })), 'AvaliacaoDesempenhoModuleView');
@@ -339,6 +340,9 @@ const App: React.FC = () => {
         <Route path="/absenteismo" element={<ProtectedRoute requiredView="absenteismo"><AbsenteismoModuleView /></ProtectedRoute>} />
         <Route path="/logistica_armazem" element={<ProtectedRoute requiredView="logistica_armazem"><LogisticaArmazemModuleView /></ProtectedRoute>} />
         <Route path="/patio_logistica" element={<ProtectedRoute requiredView="patio_logistica"><PatioLogisticaModuleView /></ProtectedRoute>} />
+        <Route path="/patio_checklist_portaria" element={<ProtectedRoute requiredView="patio_checklist_portaria"><PortariaChecklistModuleView /></ProtectedRoute>} />
+        <Route path="/checklist_portaria" element={<Navigate to="/patio_checklist_portaria" replace />} />
+        <Route path="/checklist-portaria" element={<Navigate to="/patio_checklist_portaria" replace />} />
         <Route path="/controle_lotes" element={<ProtectedRoute requiredView="controle_lotes"><ControleLotesModuleView /></ProtectedRoute>} />
         <Route path="/calculadora_paletizacao" element={<ProtectedRoute requiredView="calculadora_paletizacao"><CalculadoraPaletizacaoModuleView /></ProtectedRoute>} />
         <Route path="/logistica_balanca" element={<Navigate to="/controle_lotes" replace />} />

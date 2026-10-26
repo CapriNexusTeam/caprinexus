@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { LayoutDashboard, Users, UserCheck, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Smartphone, Monitor, Receipt } from 'lucide-react';
+import { LayoutDashboard, Users, UserCheck, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Smartphone, Monitor, Receipt, ClipboardCheck } from 'lucide-react';
 import { UserRole, View, AppUser } from '../types';
 import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
 import { useUI, isWilianUser } from '../context/UIContext';
@@ -368,6 +368,7 @@ export const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
   { view: 'controle_lotes', label: 'Controle de Lotes', icon: <Scale size={18} />, group: 'operacoes_balanca' },
   { view: 'calculadora_paletizacao', label: 'Calculadora de Paletização', icon: <Box size={18} />, group: 'operacoes_balanca' },
   { view: 'patio_logistica', label: 'Pátio e Logística', icon: <Truck size={18} />, group: 'operacoes_balanca' },
+  { view: 'patio_checklist_portaria', label: 'Checklist Portaria', icon: <ClipboardCheck size={18} />, group: 'operacoes_balanca' },
 
   // Manutenção e Qualidade (ordem homologada)
   { view: 'almoxarifado', label: 'Almoxarifado', icon: <Boxes size={18} />, group: 'manutencao' },

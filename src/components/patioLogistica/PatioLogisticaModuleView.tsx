@@ -80,7 +80,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
   const hasMacro = isAdmin || isLogisticaRole;
 
   // Permissões granulares de abas
-  const canPatio = isAdmin || isLogisticaRole || isPortariaRole || hasPermission(user, 'patio_gestao') || hasPermission(user, 'patio_logistica');
+  const canPatio = !isPortariaRole && (isAdmin || isLogisticaRole || hasPermission(user, 'patio_gestao') || hasPermission(user, 'patio_logistica'));
   const canDoc = isAdmin || isLogisticaRole || isBalancaRole || hasPermission(user, 'patio_documentacao');
 
   const roleChecklistMap: Partial<Record<string, PerfilAcessoChecklist>> = {

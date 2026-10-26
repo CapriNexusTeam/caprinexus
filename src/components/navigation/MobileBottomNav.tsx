@@ -1,8 +1,8 @@
-// src/components/navigation/MobileBottomNav.tsx - Barra de navegação inferior touch para celulares e tablets
-
 import React from 'react';
-import { LayoutDashboard, PlusCircle, Menu, Truck } from 'lucide-react';
+import { LayoutDashboard, PlusCircle, Menu, Truck, ClipboardCheck } from 'lucide-react';
 import { View } from '../../types';
+import { useAuth } from '../../context/AuthContext';
+import { hasPermission } from '../../rbac';
 
 interface MobileBottomNavProps {
   currentView: View;
@@ -29,6 +29,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   unreadCount = 0,
   canCreateOs = true
 }) => {
+  const { user } = useAuth();
+  const canPatio = hasPermission(user, 'patio_logistica');
+  const canPortariaChecklist = hasPermission(user, 'patio_checklist_portaria');
   const isDashboardActive = currentView === 'dashboard' || currentView === 'welcome';
   const handleOpenOs = onOpenNewOs || onOpenQuickOs;
   const handleToggleSidebar = onToggleSidebar || onOpenMenu;
@@ -72,21 +75,35 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           </div>
         )}
 
-
-
-        {/* 3. Pátio e Logística (Acesso Rápido para Portaria e Operação) */}
-        <button
-          type="button"
-          onClick={() => onNavigate('patio_logistica')}
-          className={`flex flex-col items-center justify-center flex-1 h-full min-h-[44px] transition-colors cursor-pointer ${
-            currentView === 'patio_logistica'
-              ? 'text-teal-600 dark:text-teal-400 font-bold'
-              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-          }`}
-        >
-          <Truck size={20} className={currentView === 'patio_logistica' ? 'stroke-[2.5]' : 'stroke-2'} />
-          <span className="text-[10px] mt-1 tracking-tight">Pátio</span>
-        </button>
+        {/* 3. Pátio e Logística ou Checklist Portaria */}
+        {canPatio && (
+          <button
+            type="button"
+            onClick={() => onNavigate('patio_logistica')}
+            className={`flex flex-col items-center justify-center flex-1 h-full min-h-[44px] transition-colors cursor-pointer ${
+              currentView === 'patio_logistica'
+                ? 'text-teal-600 dark:text-teal-400 font-bold'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            <Truck size={20} className={currentView === 'patio_logistica' ? 'stroke-[2.5]' : 'stroke-2'} />
+            <span className="text-[10px] mt-1 tracking-tight">Pátio</span>
+          </button>
+        )}
+        {!canPatio && canPortariaChecklist && (
+          <button
+            type="button"
+            onClick={() => onNavigate('patio_checklist_portaria')}
+            className={`flex flex-col items-center justify-center flex-1 h-full min-h-[44px] transition-colors cursor-pointer ${
+              currentView === 'patio_checklist_portaria'
+                ? 'text-teal-600 dark:text-teal-400 font-bold'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            <ClipboardCheck size={20} className={currentView === 'patio_checklist_portaria' ? 'stroke-[2.5]' : 'stroke-2'} />
+            <span className="text-[10px] mt-1 tracking-tight">Checklist</span>
+          </button>
+        )}
 
         {/* 4. Menu Completo (Abre Sidebar) */}
         <button

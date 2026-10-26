@@ -461,8 +461,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'rdv'
   ],
   portaria: [
-    'patio_logistica',
-    'patio_gestao',
     'patio_checklist_portaria',
     'welcome'
   ],
@@ -510,6 +508,13 @@ export const hasPermission = (
   action?: PermissionAction
 ): boolean => {
   if (!userOrRole) return false;
+
+  const currentRole = typeof userOrRole === 'object' ? userOrRole?.role : userOrRole;
+
+  // Perfil Portaria tem acesso estrito e exclusivo ao Checklist da Portaria (sem permissão ao Pátio)
+  if (currentRole === 'portaria' && (viewOrModule === 'patio_logistica' || viewOrModule === 'patio_gestao')) {
+    return false;
+  }
 
   // Notificações e Tela de Boas-Vindas são universalmente acessíveis a qualquer usuário autenticado
   if (viewOrModule === 'notifications' || viewOrModule === 'welcome') return true;

@@ -37,6 +37,7 @@ export type View =
   | 'absenteismo'
   | 'logistica_armazem'
   | 'patio_logistica'
+  | 'patio_checklist_portaria'
   | 'produtividade_operacional'
   | 'logistica_balanca'
   | 'controle_lotes'
@@ -455,6 +456,7 @@ export interface AppUser {
     departamento?: string;
     status?: 'Ativo' | 'Inativo';
     forcePasswordChange?: boolean; // New flag for first login
+    isMaster?: boolean;
     
     // Permission System
     useCustomPermissions?: boolean;
