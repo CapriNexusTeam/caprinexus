@@ -33,7 +33,8 @@ import {
   ChevronDown,
   ChevronUp,
   Sparkles,
-  Search
+  Search,
+  CheckSquare
 } from 'lucide-react';
 import {
   RDVReport,
@@ -122,12 +123,32 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
   // Mode: 'conferencia' | 'devolver' | 'historico'
   const [viewMode, setViewMode] = useState<'conferencia' | 'devolver' | 'historico'>('conferencia');
 
-  // Devolução form state
-  const [returnReason, setReturnReason] = useState<string>('Nota fiscal ilegível ou cortada');
+  // Devolução form state com motivos padronizados
+  const [returnReason, setReturnReason] = useState<string>('Comprovante ilegível');
   const [returnInstructions, setReturnInstructions] = useState<string>('');
   const [returnTargetExpenseId, setReturnTargetExpenseId] = useState<string>(
     selectedExpense?.id || ''
   );
+
+  // Checklist Guiado de Auditoria (7 Itens Oficiais de Conformidade)
+  const [auditChecklist, setAuditChecklist] = useState<{
+    dadosObrigatorios: boolean;
+    comprovanteLegivel: boolean;
+    dataCoerente: boolean;
+    valorCorrespondente: boolean;
+    semDuplicidade: boolean;
+    pendenciasResolvidas: boolean;
+    prestacaoRevisada: boolean;
+  }>({
+    dadosObrigatorios: true,
+    comprovanteLegivel: true,
+    dataCoerente: true,
+    valorCorrespondente: true,
+    semDuplicidade: true,
+    pendenciasResolvidas: true,
+    prestacaoRevisada: true
+  });
+  const [isChecklistOpen, setIsChecklistOpen] = useState<boolean>(false);
 
   // Confirmation modals
   const [showConfirmApproval, setShowConfirmApproval] = useState<boolean>(false);
@@ -155,6 +176,23 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
       setMobileConferenceTab('lancamento');
     }
   }, [selectedExpenseId, selectedExpense]);
+
+  // Validações Automáticas de Auditoria e Prevenção de Divergências
+  const isOutOfTripPeriod = Boolean(
+    selectedExpense?.date &&
+    rdv.departureDate &&
+    rdv.returnDate &&
+    (selectedExpense.date < rdv.departureDate || selectedExpense.date > rdv.returnDate)
+  );
+
+  const possibleDuplicateExpense = selectedExpense
+    ? rdvExpenses.find(
+        e =>
+          e.id !== selectedExpense.id &&
+          Math.abs(e.totalAmount - selectedExpense.totalAmount) < 0.01 &&
+          e.date === selectedExpense.date
+      )
+    : null;
 
   if (!isOpen) return null;
 
@@ -276,6 +314,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
 
   // 3. Finance executes final approval
   const handleExecuteApproval = () => {
+    const verifiedChecklistCount = Object.values(auditChecklist).filter(Boolean).length;
     const historyItem: AuditHistoryItem = {
       id: `hist-${Date.now()}`,
       date: new Date().toISOString(),
@@ -284,7 +323,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
       action: 'Aprovação de Despesas',
       previousStatus: rdv.status,
       newStatus: 'Aprovado',
-      comment: 'Todas as notas fiscais e comprovantes conferidos e validados pela controladoria.'
+      comment: `Todas as notas fiscais e comprovantes conferidos e validados pela controladoria (${verifiedChecklistCount}/7 itens do checklist guiado de auditoria atendidos).`
     };
 
     const updated: RDVReport = {
@@ -636,13 +675,19 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                       onChange={e => setReturnReason(e.target.value)}
                       className="w-full text-xs px-3 py-2 rounded-xl border border-slate-700 bg-[#1a0813] text-white focus:outline-none"
                     >
-                      <option value="Nota fiscal ilegível ou cortada">Nota fiscal ilegível ou cortada</option>
-                      <option value="Divergência entre valor lançado e nota fiscal">Divergência entre valor lançado e nota fiscal</option>
-                      <option value="Comprovante de pagamento não anexado">Comprovante de pagamento não anexado</option>
-                      <option value="Despesa fora das políticas da empresa">Despesa fora das políticas da empresa</option>
-                      <option value="Falta discriminação de itens consumidos">Falta discriminação de itens consumidos</option>
+                      <option value="Comprovante ausente">Comprovante ausente</option>
+                      <option value="Comprovante ilegível">Comprovante ilegível</option>
+                      <option value="Valor divergente">Valor divergente</option>
+                      <option value="Data ou descrição incorreta">Data ou descrição incorreta</option>
+                      <option value="Lançamento possivelmente duplicado">Lançamento possivelmente duplicado</option>
+                      <option value="Informação obrigatória incompleta">Informação obrigatória incompleta</option>
                       <option value="Outro motivo">Outro motivo</option>
                     </select>
+                    {returnReason === 'Outro motivo' && (
+                      <p className="text-[11px] text-amber-400 mt-1 font-semibold">
+                        * Ao selecionar "Outro motivo", a justificativa textual nas instruções abaixo é obrigatória.
+                      </p>
+                    )}
                   </div>
 
                   <div>
@@ -708,6 +753,67 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                 </button>
               </div>
 
+              {/* Checklist Guiado de Auditoria (7 Itens Oficiais) */}
+              <div className="bg-slate-900/90 rounded-2xl border border-slate-800 overflow-hidden shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => setIsChecklistOpen(!isChecklistOpen)}
+                  className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-850/60 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-7 h-7 rounded-lg bg-rose-950/80 border border-rose-800 text-rose-400 flex items-center justify-center">
+                      <CheckSquare className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <span className="text-xs font-bold text-white flex items-center gap-2">
+                        Checklist Guiado de Auditoria Financeira
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800">
+                          {Object.values(auditChecklist).filter(Boolean).length}/7 Verificados
+                        </span>
+                      </span>
+                      <p className="text-[11px] text-slate-400">
+                        Roteiro padronizado de conferência para validação fiscal e integridade de comprovantes
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-slate-400 text-xs font-semibold">
+                    <span>{isChecklistOpen ? 'Recolher' : 'Exibir Checklist'}</span>
+                    {isChecklistOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                  </div>
+                </button>
+
+                {isChecklistOpen && (
+                  <div className="p-4 border-t border-slate-800 bg-slate-950/70 grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs animate-in fade-in">
+                    {[
+                      { key: 'dadosObrigatorios', label: '1. Dados obrigatórios da despesa preenchidos' },
+                      { key: 'comprovanteLegivel', label: '2. Comprovante anexado e legível' },
+                      { key: 'dataCoerente', label: '3. Data e descrição coerentes com a viagem' },
+                      { key: 'valorCorrespondente', label: '4. Valor declarado corresponde ao comprovante' },
+                      { key: 'semDuplicidade', label: '5. Sem duplicidades ou divergências fiscais' },
+                      { key: 'pendenciasResolvidas', label: '6. Pendências resolvidas ou justificadas' },
+                      { key: 'prestacaoRevisada', label: '7. Prestação de contas revisada pelo responsável' }
+                    ].map(item => (
+                      <label
+                        key={item.key}
+                        className="flex items-center gap-2.5 p-2 rounded-xl bg-slate-900/60 border border-slate-800/80 hover:bg-slate-800/40 cursor-pointer select-none transition-colors"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={auditChecklist[item.key as keyof typeof auditChecklist]}
+                          onChange={e =>
+                            setAuditChecklist(prev => ({ ...prev, [item.key]: e.target.checked }))
+                          }
+                          className="rounded border-slate-700 text-rose-600 focus:ring-rose-500 w-4 h-4 cursor-pointer"
+                        />
+                        <span className={`text-xs ${auditChecklist[item.key as keyof typeof auditChecklist] ? 'text-slate-200 font-semibold' : 'text-slate-400'}`}>
+                          {item.label}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {/* As Duas Colunas Alinhadas Horizontalmente */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
                 
@@ -728,6 +834,27 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                       Despesa #{currentIndex + 1}
                     </span>
                   </div>
+
+                  {/* Alertas Automáticos de Divergência e Auditoria */}
+                  {isOutOfTripPeriod && (
+                    <div className="p-3 bg-amber-950/60 border border-amber-800/80 rounded-xl flex items-start gap-2 text-xs text-amber-200">
+                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                      <div>
+                        <strong className="block font-bold">Data fora do período da viagem</strong>
+                        <span>A data informada ({selectedExpense?.date}) difere do período registrado na viagem ({rdv.departureDate} a {rdv.returnDate}).</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {possibleDuplicateExpense && (
+                    <div className="p-3 bg-rose-950/60 border border-rose-800/80 rounded-xl flex items-start gap-2 text-xs text-rose-200">
+                      <AlertOctagon className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                      <div>
+                        <strong className="block font-bold">Possível lançamento duplicado</strong>
+                        <span>Existe outra despesa com o mesmo valor (R$ {possibleDuplicateExpense.totalAmount.toFixed(2)}) e data nesta viagem ({possibleDuplicateExpense.establishment}).</span>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Campos do Lançamento do Viajante */}
                   <div className="space-y-3">
