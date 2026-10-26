@@ -292,7 +292,7 @@ export const ChecklistForm: React.FC<ChecklistFormProps> = ({
               className="w-full px-6 py-3 min-h-[48px] rounded-xl bg-gradient-to-r from-rose-700 to-red-600 hover:from-rose-600 hover:to-red-500 text-white font-black text-xs uppercase tracking-wider shadow-lg shadow-rose-950/50 border border-rose-400/40 transition cursor-pointer flex items-center justify-center gap-2"
             >
               <AlertTriangle size={18} className="shrink-0" />
-              <span>Bloquear Acesso ao Pátio</span>
+              <span>Bloquear Entrada / Enviar para Pátio Externo</span>
             </button>
           ) : (
             <>

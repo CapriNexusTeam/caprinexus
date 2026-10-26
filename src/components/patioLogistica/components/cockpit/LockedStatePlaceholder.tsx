@@ -46,8 +46,8 @@ export const LockedStatePlaceholder: React.FC<LockedStatePlaceholderProps> = ({
             onClick={onOpenNewEntry}
             className={cn(
               'inline-flex items-center justify-center gap-2 px-6 py-3 min-h-[46px] rounded-xl font-black text-xs uppercase tracking-wider transition-all cursor-pointer',
-              'bg-[#00D2A0] hover:bg-[#00B88C] text-[#090D16] shadow-xl shadow-[#00D2A0]/30',
-              'animate-pulse-glow ring-2 ring-[#00D2A0]/60 active:scale-[0.98]'
+              'bg-gradient-to-r from-emerald-500 to-[#00D2A0] hover:from-emerald-400 hover:to-[#00D2A0] text-[#090D16] shadow-xl shadow-[#00D2A0]/35',
+              'btn-pulse-active focus:outline-none focus:ring-2 focus:ring-[#00D2A0]/60 active:scale-[0.98]'
             )}
             aria-label="Iniciar Nova Entrada no Pátio"
           >
