@@ -33,10 +33,7 @@ export const CHECKLIST_CONFIGS_BY_ROLE: Record<
     temaCor: 'amber',
     itens: [
       { id: 'vazamento_oleo', texto: 'Há vazamento de óleo ou combustível no veículo?', bloqueante: true, obrigatorio: true, exigeFoto: false, tipoResposta: 'boolean', orientacao: 'Selecione Conforme (Sem vazamento) ou Não Conforme (Há vazamento ativo).' },
-      { id: 'precisa_limpeza', texto: 'O veículo precisa de limpeza ou varrição na carroceria?', bloqueante: false, obrigatorio: true, exigeFoto: false, tipoResposta: 'boolean', orientacao: 'Selecione Conforme (Carroceria limpa) ou Não Conforme (Necessita de limpeza).' },
-      { id: 'forracao_portaria', texto: 'O caminhão está com forração?', bloqueante: false, obrigatorio: true, exigeFoto: false, tipoResposta: 'select', opcoes: ['Sim', 'Não'], orientacao: 'Indique se o caminhão já possui forração na portaria.' },
-      { id: 'embarcador_portaria', texto: 'Há acompanhamento de embarcador na operação?', bloqueante: false, obrigatorio: true, exigeFoto: false, tipoResposta: 'select', opcoes: ['Não', 'Sim'], orientacao: 'Indique se o cliente/embarcador acompanhará a vistoria.' },
-      { id: 'validacao_amostra_portaria', texto: 'O embarcador exige validação do café pela Classificação?', bloqueante: false, obrigatorio: true, exigeFoto: false, tipoResposta: 'select', opcoes: ['Não', 'Sim'], orientacao: 'Determina direcionamento obrigatório para laboratório da Qualidade.' }
+      { id: 'precisa_limpeza', texto: 'O veículo precisa de limpeza ou varrição na carroceria?', bloqueante: false, obrigatorio: true, exigeFoto: false, tipoResposta: 'boolean', orientacao: 'Selecione Conforme (Carroceria limpa) ou Não Conforme (Necessita de limpeza).' }
     ]
   },
   balanca: {

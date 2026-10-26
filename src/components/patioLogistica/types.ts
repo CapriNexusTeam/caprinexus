@@ -51,6 +51,8 @@ export interface VeiculoPatio {
   destino?: string;
   operacao: TipoOperacaoPatio;
   tipoCafe?: string;
+  tipoProdutoCarga?: 'Café' | 'Sacaria' | 'Outros' | string;
+  descricaoProdutoCarga?: string;
   forracao: ForracaoStatus;
   embarcadorExigeValidacao: boolean;
   embarcadorAprovado?: boolean;

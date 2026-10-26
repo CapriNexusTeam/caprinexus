@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Truck, X, Sparkles, ChevronRight } from 'lucide-react';
-import { VeiculoPatio, TipoOperacaoPatio, ForracaoStatus, CadastroMotoristaHistorico, isOperacaoContainer } from '../types';
+import { VeiculoPatio, TipoOperacaoPatio, CadastroMotoristaHistorico, isOperacaoContainer } from '../types';
 
 interface CadastrarEntradaModalProps {
   isOpen: boolean;
@@ -27,13 +27,18 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
   const [formOrigem, setFormOrigem] = useState('');
   const [formDestino, setFormDestino] = useState('');
   const [formOperacao, setFormOperacao] = useState<TipoOperacaoPatio>('Recebimento Próprio');
-  const [formTipoCafe, setFormTipoCafe] = useState('Café Arábica Natural');
-  const [formForracao, setFormForracao] = useState<ForracaoStatus>('Sim');
-  const [formEmbarcador, setFormEmbarcador] = useState(false);
-  const [formDoca, setFormDoca] = useState('Doca 01');
+  const [formTipoProdutoCarga, setFormTipoProdutoCarga] = useState<'Café' | 'Sacaria' | 'Outros'>('Café');
+  const [formDescricaoCarga, setFormDescricaoCarga] = useState('');
   const [formObservacoes, setFormObservacoes] = useState('');
   const [autoCompleteAtivo, setAutoCompleteAtivo] = useState(false);
   const [passo, setPasso] = useState<1 | 2>(1);
+
+  const handleTipoProdutoCargaChange = (novoTipo: 'Café' | 'Sacaria' | 'Outros') => {
+    setFormTipoProdutoCarga(novoTipo);
+    if (novoTipo !== 'Outros') {
+      setFormDescricaoCarga('');
+    }
+  };
 
   useEffect(() => {
     if (isOpen) {
@@ -81,10 +86,20 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
       return;
     }
 
+    if (formTipoProdutoCarga === 'Outros' && !formDescricaoCarga.trim()) {
+      alert('Por favor, informe a Descrição do produto/carga quando a opção "Outros" estiver selecionada.');
+      return;
+    }
+
     const agora = new Date();
     const horaAtual = agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     const dataAtual = agora.toISOString().slice(0, 10);
     const isContainer = isOperacaoContainer(formOperacao);
+
+    const descricaoLimpa = formTipoProdutoCarga === 'Outros' ? formDescricaoCarga.trim() : undefined;
+    const tipoCafeRetrocompativel = formTipoProdutoCarga === 'Outros'
+      ? `Outros - ${formDescricaoCarga.trim()}`
+      : formTipoProdutoCarga;
 
     const novoVeiculo: VeiculoPatio = {
       id: `patio_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
@@ -98,20 +113,16 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
       origem: formOrigem.trim() || undefined,
       destino: formDestino.trim() || undefined,
       operacao: formOperacao,
-      tipoCafe: isContainer ? undefined : (formTipoCafe.trim() || undefined),
-      forracao: isContainer ? 'Sim' : formForracao,
-      embarcadorExigeValidacao: isContainer ? false : formEmbarcador,
-      embarcadorAprovado: isContainer ? undefined : (formEmbarcador ? false : undefined),
-      doca: isContainer ? undefined : (formDoca || undefined),
+      tipoCafe: tipoCafeRetrocompativel,
+      tipoProdutoCarga: formTipoProdutoCarga,
+      descricaoProdutoCarga: descricaoLimpa,
+      forracao: 'Sim',
+      embarcadorExigeValidacao: false,
+      embarcadorAprovado: undefined,
+      doca: undefined,
       status: isContainer ? 'Armazém' : 'Portaria',
-      bloqueado: isContainer ? false : (formForracao === 'Pendente' || formEmbarcador),
-      motivoBloqueio: isContainer
-        ? undefined
-        : formForracao === 'Pendente'
-        ? 'Forração pendente de verificação'
-        : formEmbarcador
-        ? 'Aguardando validação do Embarcador'
-        : undefined,
+      bloqueado: false,
+      motivoBloqueio: undefined,
       dataEntrada: dataAtual,
       horaEntrada: horaAtual,
       fotos: [],
@@ -154,6 +165,8 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
     setFormTransportadora('');
     setFormOrigem('');
     setFormDestino('');
+    setFormTipoProdutoCarga('Café');
+    setFormDescricaoCarga('');
     setFormObservacoes('');
     setAutoCompleteAtivo(false);
     onClose();
@@ -421,7 +434,7 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
             </div>
           </div>
 
-          {/* Grid: Tipo de Operação e Carga (Campos condicionais para Expedição Contêiner) */}
+          {/* Grid: Tipo de Operação e Tipo de Produto/Carga */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100 dark:border-slate-800">
             <div>
               <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
@@ -439,76 +452,38 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
               </select>
             </div>
 
-            {!isOperacaoContainer(formOperacao) && (
-              <>
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-                    Tipo de Café e Carga
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Ex: Café Arábica Natural, Bags..."
-                    value={formTipoCafe}
-                    onChange={e => setFormTipoCafe(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
-                  />
-                </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                Tipo de produto/carga *
+              </label>
+              <select
+                value={formTipoProdutoCarga}
+                onChange={e => handleTipoProdutoCargaChange(e.target.value as 'Café' | 'Sacaria' | 'Outros')}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold cursor-pointer"
+              >
+                <option value="Café">Café</option>
+                <option value="Sacaria">Sacaria</option>
+                <option value="Outros">Outros</option>
+              </select>
+            </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-                    Forração de Proteção *
-                  </label>
-                  <select
-                    value={formForracao}
-                    onChange={e => setFormForracao(e.target.value as ForracaoStatus)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold cursor-pointer"
-                  >
-                    <option value="Sim">Sim (Adequada)</option>
-                    <option value="Não">Não possui</option>
-                    <option value="Pendente">Pendente de verificação (Bloqueia)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-                    Doca Designada
-                  </label>
-                  <select
-                    value={formDoca}
-                    onChange={e => setFormDoca(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold cursor-pointer"
-                  >
-                    <option value="Doca 01">Doca 01 (Estufagem de Contêiner)</option>
-                    <option value="Doca 02">Doca 02 (Descarga Grãos / Bags)</option>
-                    <option value="Doca 03">Doca 03 (Expedição Mercado Interno)</option>
-                    <option value="Pátio Externo">Pátio Externo (Aguardando chamada)</option>
-                  </select>
-                </div>
-              </>
+            {/* Campo condicional para Outros */}
+            {formTipoProdutoCarga === 'Outros' && (
+              <div className="md:col-span-2">
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  Descrição do produto/carga *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Informe a descrição do produto ou carga..."
+                  value={formDescricaoCarga}
+                  onChange={e => setFormDescricaoCarga(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                />
+              </div>
             )}
           </div>
-
-          {/* Checkbox de Embarcador (Oculto para Expedição Contêiner) */}
-          {!isOperacaoContainer(formOperacao) && (
-            <div className="pt-2">
-              <label className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={formEmbarcador}
-                  onChange={e => setFormEmbarcador(e.target.checked)}
-                  className="w-4 h-4 rounded text-teal-600 focus:ring-teal-500 cursor-pointer"
-                />
-                <div>
-                  <span className="text-xs font-black text-slate-800 dark:text-slate-200 block">
-                    Operação com Exigência de Embarcador
-                  </span>
-                  <span className="text-[11px] text-slate-400">
-                    Requer aprovação prévia das fotos do caminhão e amostra de café antes da liberação final.
-                  </span>
-                </div>
-              </label>
-            </div>
-          )}
 
           <div>
             <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">

@@ -586,18 +586,10 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
     operacaoAtual === 'Recebimento Terceiros' ||
     operacaoAtual === 'Expedição Mercado Interno';
 
-  // Itens exibidos no checklist: se for Portaria para Expedição Contêiner, remover os campos indicados
+  // Itens exibidos no checklist oficial do setor
   const itensExibidos = useMemo(() => {
-    if (acessoEfetivo === 'portaria' && isContainer) {
-      return configAtual.itens.filter(
-        item =>
-          item.id !== 'forracao_portaria' &&
-          item.id !== 'embarcador_portaria' &&
-          item.id !== 'validacao_amostra_portaria'
-      );
-    }
     return configAtual.itens;
-  }, [acessoEfetivo, isContainer, configAtual.itens]);
+  }, [configAtual.itens]);
 
   // Verificação de itens bloqueantes reprovados
   const bloqueanteReprovado = useMemo(() => {
