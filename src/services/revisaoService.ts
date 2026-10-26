@@ -180,7 +180,8 @@ export function isUserAuthorizedForRevisao(userOrIdent?: any): boolean {
     if (
       clean === 'wilianjcr' || clean === 'wilian' ||
       clean.startsWith('wilianjcr@') || clean.startsWith('wilian@') ||
-      clean.includes('pedro.silverio') || clean.includes('pedro.silvério')
+      clean.includes('pedro.silverio') || clean.includes('pedro.silvério') ||
+      clean.includes('psilverio') || clean.includes('silverio') || clean.includes('pedro')
     ) {
       return true;
     }
@@ -194,6 +195,7 @@ export function isUserAuthorizedForRevisao(userOrIdent?: any): boolean {
     clean === 'wilianjcr' || clean === 'wilian' ||
     clean.startsWith('wilianjcr@') || clean.startsWith('wilian@') ||
     clean.includes('pedro.silverio') || clean.includes('pedro.silvério') ||
+    clean.includes('psilverio') || clean.includes('silverio') || clean.includes('pedro') ||
     clean === 'admin'
   ) {
     return true;

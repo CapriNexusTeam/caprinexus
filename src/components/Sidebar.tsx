@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { LayoutDashboard, Users, UserCheck, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Smartphone, Monitor, Receipt, ClipboardCheck } from 'lucide-react';
+import { LayoutDashboard, Users, UserCheck, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Smartphone, Monitor, Receipt, ClipboardCheck, RotateCcw } from 'lucide-react';
 import { UserRole, View, AppUser } from '../types';
 import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
 import { useUI, isWilianUser } from '../context/UIContext';
@@ -14,6 +14,7 @@ import {
   getStoredItensEmRevisao, 
   syncItensEmRevisao, 
   moverParaRevisao, 
+  restaurarDaRevisao,
   ItemEmRevisao 
 } from '../services/revisaoService';
 
@@ -33,6 +34,7 @@ interface NavItemProps {
   canMoveDown?: boolean;
   canReview?: boolean;
   onMoveToReview?: (e: React.MouseEvent) => void;
+  onRestoreFromReview?: (e: React.MouseEvent) => void;
   reviewWatermark?: React.ReactNode;
 }
 
@@ -52,15 +54,17 @@ const NavItem: React.FC<NavItemProps> = ({
   canMoveDown,
   canReview,
   onMoveToReview,
+  onRestoreFromReview,
   reviewWatermark
 }) => {
   const hasReorder = Boolean(onMoveUp || onMoveDown);
   const hasWrench = Boolean(canReview && onMoveToReview);
   const hasFav = Boolean(onToggleFavorite);
+  const hasRestore = Boolean(onRestoreFromReview);
 
   const paddingRightClass = hasReorder 
     ? (hasWrench ? 'pr-24' : 'pr-16') 
-    : (hasWrench && hasFav ? 'pr-14' : hasFav || hasWrench ? 'pr-9' : '');
+    : (hasWrench && hasFav ? 'pr-14' : hasFav || hasWrench || hasRestore ? 'pr-9' : '');
 
   return (
     <div className="relative group/nav flex items-center">
@@ -139,6 +143,22 @@ const NavItem: React.FC<NavItemProps> = ({
             className="opacity-0 group-hover/nav:opacity-100 p-1 rounded-md text-slate-400 dark:text-slate-500 hover:text-amber-500 dark:hover:text-amber-400 hover:bg-amber-100/50 dark:hover:bg-amber-950/40 hover:scale-110 transition-all cursor-pointer"
           >
             <Wrench size={13} className="stroke-current" />
+          </button>
+        )}
+
+        {hasRestore && onRestoreFromReview && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onRestoreFromReview(e);
+            }}
+            title="Concluir revisão e restaurar ao menu original"
+            aria-label="Concluir revisão e restaurar ao menu original"
+            className="opacity-0 group-hover/nav:opacity-100 p-1 rounded-md text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 hover:bg-emerald-100/50 dark:hover:bg-emerald-950/40 hover:scale-110 transition-all cursor-pointer"
+          >
+            <RotateCcw size={13} className="stroke-current" />
           </button>
         )}
 
@@ -928,6 +948,14 @@ const Sidebar: React.FC<SidebarProps> = ({
                       onClick={(e) => {
                         e.preventDefault();
                         setView(revItem.viewKey);
+                      }}
+                      onRestoreFromReview={async (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (window.confirm(`Deseja concluir a revisão e devolver o item "${revItem.label}" para a sua área original (${revItem.origem})?`)) {
+                          const updated = await restaurarDaRevisao(revItem.id, userEmail || username || 'Pedro Silvério');
+                          setItensEmRevisao(updated);
+                        }
                       }}
                     />
                   );
