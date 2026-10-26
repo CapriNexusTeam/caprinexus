@@ -803,22 +803,16 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
               <BookOpen size={15} className="text-teal-500" />
               Manual da Portaria
             </button>
-            {/* Botão Primário de Nova Entrada com Animação Pulsante (#00D2A0) */}
+            {/* Botão Primário: Nova Entrada no Pátio (Padrão Oficial CapriNexus) */}
             <button
               type="button"
               onClick={() => setModalEntradaAberto(true)}
-              className={cn(
-                'inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl font-black text-xs uppercase tracking-wider transition-all cursor-pointer',
-                'bg-gradient-to-r from-emerald-500 to-[#00D2A0] hover:from-emerald-400 hover:to-[#00D2A0] text-[#090D16] shadow-lg shadow-[#00D2A0]/25',
-                'focus:outline-none focus:ring-2 focus:ring-[#00D2A0]/60 active:scale-[0.98]',
-                acessoEfetivo === 'portaria' && !checklistEmEdicaoId && !veiculoId && !veiculoPreSelecionado && !placaManual.trim()
-                  ? 'btn-pulse-active'
-                  : 'opacity-90 hover:opacity-100'
-              )}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-sm shadow-teal-600/20 transition-all duration-150 cursor-pointer select-none active:scale-95 border border-teal-500/30"
+              title="Registrar Nova Entrada no Pátio"
               aria-label="Registrar Nova Entrada no Pátio"
             >
-              <Plus size={16} className="stroke-[3]" />
-              <span>+ Nova Entrada no Pátio</span>
+              <Plus size={16} className="shrink-0" />
+              <span>Nova Entrada no Pátio</span>
             </button>
             {bloqueanteReprovado && (
               <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs font-bold animate-pulse">
@@ -853,19 +847,19 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
               </h3>
 
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                Nenhum veículo em conferência. Clique em <strong>"+ Nova Entrada no Pátio"</strong> ou selecione um caminhão da fila para iniciar o checklist.
+                Nenhum veículo em conferência. Clique em <strong>"Nova Entrada no Pátio"</strong> ou selecione um caminhão da fila para iniciar o checklist.
               </p>
 
-              {/* Botão Primário no Centro do Card com Efeito Pulse Glow (#00D2A0) */}
+              {/* Botão Primário no Centro do Card (Padrão Oficial CapriNexus) */}
               <div className="pt-2 pb-1 flex justify-center">
                 <button
                   type="button"
                   onClick={() => setModalEntradaAberto(true)}
-                  className="btn-pulse-active inline-flex items-center justify-center gap-2 px-6 py-3 min-h-[46px] rounded-xl font-black text-xs uppercase tracking-wider transition-all cursor-pointer bg-gradient-to-r from-emerald-500 to-[#00D2A0] hover:from-emerald-400 hover:to-[#00D2A0] text-[#090D16] shadow-xl shadow-[#00D2A0]/35 focus:outline-none focus:ring-2 focus:ring-[#00D2A0]/60 active:scale-[0.98]"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/25 ring-2 ring-teal-400/40 hover:ring-teal-400 transition-all duration-150 cursor-pointer select-none active:scale-95 border border-teal-500/30"
                   aria-label="Registrar Nova Entrada no Pátio"
                 >
-                  <Plus size={18} className="stroke-[3]" />
-                  <span>+ Nova Entrada no Pátio</span>
+                  <Plus size={18} className="shrink-0" />
+                  <span>Nova Entrada no Pátio</span>
                 </button>
               </div>
 

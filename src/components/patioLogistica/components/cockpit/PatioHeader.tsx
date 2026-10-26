@@ -91,21 +91,19 @@ export const PatioHeader: React.FC<PatioHeaderProps> = ({
             </div>
           </div>
 
-          {/* CTA Guia com Efeito Visual (Pulse Glow / Efeito Piscar Elegante) */}
+          {/* Botão Primário: Nova Entrada no Pátio (Padrão Oficial CapriNexus) */}
           <button
             type="button"
             onClick={onOpenNewEntry}
             className={cn(
-              'inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl font-black text-xs uppercase tracking-wider transition-all cursor-pointer',
-              'bg-gradient-to-r from-emerald-500 to-[#00D2A0] hover:from-emerald-400 hover:to-[#00D2A0] text-[#090D16] shadow-lg shadow-[#00D2A0]/25',
-              'focus:outline-none focus:ring-2 focus:ring-[#00D2A0]/60 active:scale-[0.98]',
-              isPulsing ? 'btn-pulse-active' : 'opacity-90 hover:opacity-100'
+              'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-sm shadow-teal-600/20 transition-all duration-150 cursor-pointer select-none active:scale-95 border border-teal-500/30',
+              isPulsing && 'ring-2 ring-teal-400/50 shadow-teal-500/25'
             )}
             title="Registrar Nova Entrada de Veículo no Pátio"
             aria-label="Registrar Nova Entrada no Pátio"
           >
-            <Plus size={18} className="stroke-[3]" />
-            <span>+ Nova Entrada no Pátio</span>
+            <Plus size={16} className="shrink-0" />
+            <span>Nova Entrada no Pátio</span>
           </button>
         </div>
       </div>

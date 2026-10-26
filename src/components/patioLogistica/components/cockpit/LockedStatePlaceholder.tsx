@@ -39,20 +39,16 @@ export const LockedStatePlaceholder: React.FC<LockedStatePlaceholderProps> = ({
           O checklist de liberação requer um caminhão vinculado. Clique no botão de entrada abaixo para registrar um veículo ou selecione um caminhão aguardando na fila.
         </p>
 
-        {/* CTA Guia com Efeito Visual (Glow/Pulse) */}
+        {/* CTA Guia: Nova Entrada no Pátio (Padrão Oficial CapriNexus) */}
         <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
           <button
             type="button"
             onClick={onOpenNewEntry}
-            className={cn(
-              'inline-flex items-center justify-center gap-2 px-6 py-3 min-h-[46px] rounded-xl font-black text-xs uppercase tracking-wider transition-all cursor-pointer',
-              'bg-gradient-to-r from-emerald-500 to-[#00D2A0] hover:from-emerald-400 hover:to-[#00D2A0] text-[#090D16] shadow-xl shadow-[#00D2A0]/35',
-              'btn-pulse-active focus:outline-none focus:ring-2 focus:ring-[#00D2A0]/60 active:scale-[0.98]'
-            )}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/25 ring-2 ring-teal-400/40 hover:ring-teal-400 transition-all duration-150 cursor-pointer select-none active:scale-95 border border-teal-500/30"
             aria-label="Iniciar Nova Entrada no Pátio"
           >
-            <Plus size={18} className="stroke-[3]" />
-            <span>+ Nova Entrada no Pátio</span>
+            <Plus size={18} className="shrink-0" />
+            <span>Nova Entrada no Pátio</span>
           </button>
         </div>
 
