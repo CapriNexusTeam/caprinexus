@@ -354,6 +354,13 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
     return guiasAtivas.length > 0 ? guiasAtivas[0] : null;
   }, [guiasEmExecucao, guiasAtivas, activeExecIndex]);
 
+  // Posição sequencial relativa na fila ativa (1 a N), espelhando o painel principal
+  const posicaoPrincipal = useMemo(() => {
+    if (!guiaPrincipalExecucao) return 1;
+    const foundIndex = guiasAtivas.findIndex(g => g.id === guiaPrincipalExecucao.id);
+    return foundIndex !== -1 ? foundIndex + 1 : 1;
+  }, [guiaPrincipalExecucao, guiasAtivas]);
+
   const isRealmenteEmExecucao = guiasEmExecucao.length > 0;
   const isLimparLinhaExecucao = Boolean(guiaPrincipalExecucao?.necessarioLimparLinha);
 
@@ -710,7 +717,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
 
                   {/* 1. POSIÇÃO */}
                   <div className="px-2.5 py-0.5 rounded-md bg-amber-500/20 text-amber-400 border border-amber-500/40 text-[11px] sm:text-xs font-black tracking-wider uppercase font-mono shadow-xs">
-                    POSIÇÃO #{guiaPrincipalExecucao.ordem || 1}
+                    POSIÇÃO #{posicaoPrincipal}
                   </div>
 
                   <span className="text-slate-600 font-bold">|</span>
@@ -903,7 +910,7 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
               guiasAtivas.map((g, idx) => {
                 const isExec = g.status === 'Em execução';
                 const isPausado = g.status === 'Pausado';
-                const posicao = g.ordem || idx + 1;
+                const posicao = idx + 1;
                 const isLimparLinha = Boolean(g.necessarioLimparLinha);
 
                 return (
