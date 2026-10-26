@@ -21,7 +21,8 @@ import {
   FileText,
   DollarSign,
   ShieldCheck,
-  ShieldAlert
+  ShieldAlert,
+  XCircle
 } from 'lucide-react';
 import { RDVReport, Expense, MileageRecord, RDVStatus, AuditHistoryItem } from '../types/rdv';
 import { calculateRDVFinancials, StorageService, ActiveUser } from '../services/storage';
@@ -329,37 +330,52 @@ export const RDVDetailView: React.FC<RDVDetailViewProps> = ({
 
         {/* Return Instructions Banner if status is Devolvido para Correção */}
         {rdv.correctionRequest && rdv.status === 'Devolvido para Correção' && (
-          <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 text-amber-900 dark:text-amber-200 space-y-2 animate-in fade-in">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-amber-800 dark:text-amber-300 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                Relatório Devolvido pelo Financeiro para Correção
-              </span>
-              <span className="text-[11px] text-amber-700 dark:text-amber-400">
-                Solicitado por {rdv.correctionRequest.requestedBy}
+          <div className="p-4 sm:p-5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-400 dark:border-amber-600/70 text-amber-900 dark:text-amber-200 space-y-3 ring-2 ring-amber-400/40 shadow-sm animate-in fade-in">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-200 dark:border-amber-800/60 pb-2.5">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-4 h-4" />
+                </div>
+                <div>
+                  <span className="text-xs font-black text-amber-800 dark:text-amber-300 uppercase tracking-wider block">
+                    Prestação de Contas Devolvida para Ajuste
+                  </span>
+                  <span className="text-[11px] text-amber-700 dark:text-amber-400">
+                    Solicitante da auditoria: <strong>{rdv.correctionRequest.requestedBy}</strong>
+                  </span>
+                </div>
+              </div>
+              <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-200 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 self-start sm:self-center">
+                Ação do Viajante Pendente
               </span>
             </div>
-            <p className="text-xs text-amber-900 dark:text-amber-200">
-              <strong>Motivo apontado:</strong> {rdv.correctionRequest.reason}
-              {rdv.correctionRequest.relatedExpenseName && ` — [${rdv.correctionRequest.relatedExpenseName}]`}
-            </p>
-            <div className="p-3 bg-white/70 dark:bg-amber-900/30 rounded-lg border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-100">
-              <span className="font-bold text-[11px] text-amber-800 dark:text-amber-300 uppercase block mb-0.5">
+
+            <div className="space-y-1.5 text-xs text-amber-950 dark:text-amber-100">
+              <p>
+                <strong>Motivo apontado:</strong> <span className="font-semibold underline decoration-amber-400">{rdv.correctionRequest.reason}</span>
+                {rdv.correctionRequest.relatedExpenseName && ` — Comprovante: [${rdv.correctionRequest.relatedExpenseName}]`}
+              </p>
+            </div>
+
+            <div className="p-3 bg-white/80 dark:bg-slate-900/80 rounded-xl border border-amber-200 dark:border-amber-800/70 text-xs text-slate-800 dark:text-slate-200">
+              <span className="font-bold text-[11px] text-amber-800 dark:text-amber-300 uppercase block mb-1 flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5 text-amber-600" />
                 Orientações do Financeiro:
               </span>
-              <p className="leading-relaxed">{rdv.correctionRequest.instructions}</p>
+              <p className="leading-relaxed pl-5 font-medium">{rdv.correctionRequest.instructions}</p>
             </div>
-            <div className="flex items-center justify-between pt-1">
-              <p className="text-[11px] text-amber-800 dark:text-amber-300 italic">
-                Edite as informações ou substitua as notas fiscais sinalizadas na tabela abaixo e clique em <strong>"Reenviar para o Financeiro"</strong>.
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+              <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                Ajuste os valores ou substitua as notas fiscais sinalizadas na tabela abaixo e clique em <strong>"Reenviar Agora"</strong>.
               </p>
               <button
                 type="button"
                 onClick={handleResubmitForApproval}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-amber-950 font-bold text-xs shadow-xs transition-all cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-amber-950 font-bold text-xs shadow-xs transition-all cursor-pointer shrink-0 active:scale-95"
               >
                 <Send className="w-3.5 h-3.5" />
-                Reenviar Agora
+                Reenviar Agora ao Financeiro
               </button>
             </div>
           </div>
@@ -678,28 +694,89 @@ export const RDVDetailView: React.FC<RDVDetailViewProps> = ({
       </div>
 
       {/* Audit History Timeline */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-xs">
-        <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4">
-          Histórico de Auditoria e Aprovação
-        </h3>
-        <div className="space-y-3">
-          {rdv.history.map((hist, idx) => (
-            <div key={hist.id || idx} className="flex items-start gap-3 text-xs">
-              <div className="w-2 h-2 rounded-full bg-rose-600 dark:bg-rose-400 mt-1.5 shrink-0" />
-              <div className="flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-slate-900 dark:text-white">{hist.action}</span>
-                  <span className="text-[11px] text-slate-400">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        <div className="flex items-center justify-between mb-5 border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              Histórico de Auditoria e Rastreabilidade Completa
+            </h3>
+          </div>
+          <span className="text-[11px] text-slate-400 font-mono">
+            {rdv.history.length} {rdv.history.length === 1 ? 'evento registrado' : 'eventos registrados'}
+          </span>
+        </div>
+
+        <div className="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-800">
+          {rdv.history.map((hist, idx) => {
+            const isApproved = hist.action.toLowerCase().includes('aprov') || hist.action.toLowerCase().includes('reembols');
+            const isReturned = hist.action.toLowerCase().includes('devolv') || hist.action.toLowerCase().includes('corre');
+            const isRejected = hist.action.toLowerCase().includes('rejeit');
+            const isResubmit = hist.action.toLowerCase().includes('reenv') || hist.action.toLowerCase().includes('submet');
+            const isEdit = hist.action.toLowerCase().includes('edição') || hist.action.toLowerCase().includes('ajuste');
+
+            const badgeBg = isApproved
+              ? 'bg-emerald-500 text-white'
+              : isReturned
+              ? 'bg-amber-500 text-white'
+              : isRejected
+              ? 'bg-rose-500 text-white'
+              : isEdit
+              ? 'bg-purple-500 text-white'
+              : isResubmit
+              ? 'bg-blue-500 text-white'
+              : 'bg-slate-500 text-white';
+
+            return (
+              <div key={hist.id || idx} className="relative flex flex-col gap-1 text-xs">
+                {/* Node marker */}
+                <div className={`absolute -left-6 top-0.5 w-5 h-5 rounded-full ${badgeBg} flex items-center justify-center ring-4 ring-white dark:ring-slate-900 shadow-xs`}>
+                  {isApproved ? (
+                    <CheckCircle2 className="w-3 h-3" />
+                  ) : isReturned ? (
+                    <AlertTriangle className="w-3 h-3" />
+                  ) : isRejected ? (
+                    <XCircle className="w-3 h-3" />
+                  ) : isEdit ? (
+                    <Edit3 className="w-2.5 h-2.5" />
+                  ) : (
+                    <Send className="w-2.5 h-2.5" />
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={`px-2 py-0.5 rounded-md font-bold text-[10px] ${
+                    isApproved
+                      ? 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                      : isReturned
+                      ? 'bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                      : isRejected
+                      ? 'bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                      : isEdit
+                      ? 'bg-purple-50 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                  }`}>
+                    {hist.action}
+                  </span>
+                  <span className="text-[11px] font-mono text-slate-400">
                     {new Date(hist.date).toLocaleString('pt-BR')}
                   </span>
                 </div>
-                <p className="text-slate-600 dark:text-slate-300 mt-0.5">
-                  Por <strong>{hist.user}</strong> ({hist.role})
-                  {hist.comment && ` — "${hist.comment}"`}
-                </p>
+
+                <div className="bg-slate-50 dark:bg-slate-950/60 p-2.5 rounded-xl border border-slate-200/70 dark:border-slate-800 mt-1">
+                  <p className="text-slate-700 dark:text-slate-300 text-xs">
+                    Responsável: <strong className="text-slate-900 dark:text-white">{hist.user}</strong>{' '}
+                    <span className="text-slate-500 dark:text-slate-400">({hist.role})</span>
+                  </p>
+                  {hist.comment && (
+                    <p className="text-slate-600 dark:text-slate-300 text-[11px] mt-1 pl-2 border-l-2 border-rose-500/40 italic">
+                      "{hist.comment}"
+                    </p>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 

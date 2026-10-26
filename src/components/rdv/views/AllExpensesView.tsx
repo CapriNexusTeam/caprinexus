@@ -10,7 +10,8 @@ import {
   AlertTriangle,
   CheckCircle2,
   Eye,
-  Edit3
+  Edit3,
+  ShieldCheck
 } from 'lucide-react';
 import { Expense, ExpenseCategory, RDVReport } from '../types/rdv';
 import { useToast } from '../components/Toast';
@@ -44,6 +45,7 @@ export const AllExpensesView: React.FC<AllExpensesViewProps> = ({
 
   const [categoryFilter, setCategoryFilter] = useState<string>('todos');
   const [fiscalFilter, setFiscalFilter] = useState<string>('todos');
+  const [auditFilter, setAuditFilter] = useState<string>('todos');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showConfirmDelete, setShowConfirmDelete] = useState<boolean>(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
@@ -69,9 +71,22 @@ export const AllExpensesView: React.FC<AllExpensesViewProps> = ({
       if (fiscalFilter === 'fiscal' && !exp.isFiscalDocument) return false;
       if (fiscalFilter === 'recibo' && exp.isFiscalDocument) return false;
 
+      if (auditFilter === 'pendencias') {
+        const hasIssue = exp.isFlaggedForCorrection ||
+          exp.verificationStatus === 'Com divergência' ||
+          exp.verificationStatus === 'Documento ausente' ||
+          exp.verificationStatus === 'Documento ilegível' ||
+          (exp.policyViolations && exp.policyViolations.length > 0);
+        if (!hasIssue) return false;
+      } else if (auditFilter === 'conferido') {
+        if (exp.verificationStatus !== 'Conferido') return false;
+      } else if (auditFilter === 'correcao') {
+        if (!exp.isFlaggedForCorrection) return false;
+      }
+
       return true;
     });
-  }, [visibleExpenses, searchTerm, categoryFilter, fiscalFilter]);
+  }, [visibleExpenses, searchTerm, categoryFilter, fiscalFilter, auditFilter]);
 
   const toggleSelect = (id: string) => {
     setSelectedIds(prev =>
@@ -163,6 +178,20 @@ export const AllExpensesView: React.FC<AllExpensesViewProps> = ({
               <option value="todos">Todos os Tipos</option>
               <option value="fiscal">Apenas Notas Fiscais (NFC-e)</option>
               <option value="recibo">Apenas Recibos Comuns</option>
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Auditoria:</span>
+            <select
+              value={auditFilter}
+              onChange={e => setAuditFilter(e.target.value)}
+              className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-rose-500 cursor-pointer"
+            >
+              <option value="todos">Todos os Status</option>
+              <option value="pendencias">Com Pendências / Divergências</option>
+              <option value="correcao">Requer Correção</option>
+              <option value="conferido">Apenas Conferidos</option>
             </select>
           </div>
 
@@ -260,6 +289,24 @@ export const AllExpensesView: React.FC<AllExpensesViewProps> = ({
                       <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
                         {exp.cnpj || (exp.receiptNumber ? `Nº ${exp.receiptNumber}` : '-')}
                       </div>
+                      {exp.isFlaggedForCorrection && (
+                        <div className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded font-bold mt-1 bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                          <AlertTriangle className="w-2.5 h-2.5 text-amber-500" />
+                          <span>Requer Correção</span>
+                        </div>
+                      )}
+                      {exp.verificationStatus && (
+                        <div
+                          className={`inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded font-bold mt-1 border ml-1 ${
+                            exp.verificationStatus === 'Conferido'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                              : 'bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                          }`}
+                        >
+                          <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
+                          <span>{exp.verificationStatus}</span>
+                        </div>
+                      )}
                       {exp.policyViolations && exp.policyViolations.length > 0 && (
                         <div className="text-[10px] text-rose-600 dark:text-rose-400 font-semibold flex items-center gap-1 mt-0.5">
                           <AlertTriangle className="w-3 h-3 shrink-0" />
