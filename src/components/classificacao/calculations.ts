@@ -1132,9 +1132,18 @@ export function overlapsPeriod(
   if (!startDate || !startDate.trim() || !periodStart || !periodEnd) return false;
 
   // Normalização pura de data YYYY-MM-DD para evitar qualquer distorção de UTC
-  const sDate = startDate.trim().slice(0, 10);
   const pStart = periodStart.trim().slice(0, 10);
   const pEnd = periodEnd.trim().slice(0, 10);
+
+  let sDate = startDate.trim().slice(0, 10);
+  let eDate = endDate && endDate.trim() ? endDate.trim().slice(0, 10) : undefined;
+
+  // Se datas estiverem invertidas em registros legados, ajusta limites
+  if (eDate && sDate > eDate) {
+    const tmp = sDate;
+    sDate = eDate;
+    eDate = tmp;
+  }
 
   // 1. Se a guia iniciou estritamente após o fim do período, não há interseção
   if (sDate > pEnd) {
@@ -1143,12 +1152,11 @@ export function overlapsPeriod(
 
   // 2. Se a guia não possui término finalizado (NULL / em aberto / em execução),
   // e iniciou em ou antes de periodEnd, ela permaneceu ativa no período
-  if (!endDate || !endDate.trim()) {
+  if (!eDate) {
     return true;
   }
 
   // 3. Se a guia possui data de término, ela deve ter terminado em ou após o início do período
-  const eDate = endDate.trim().slice(0, 10);
   return eDate >= pStart;
 }
 
@@ -1158,22 +1166,33 @@ export function overlapsPeriod(
  * 1. dataInicioProcessamento
  * 2. Data do primeiro apontamento registrado para a guia
  * 3. dataEnvio (se a guia já está em execução ou concluída e não possui dataInicioProcessamento explícita)
+ * 4. criadoEm
  */
 export function obterDataInicioGuia(guia: GuiaRebeneficio, apontamentosGuia?: ProducaoApontamento[]): string | undefined {
   if (guia.dataInicioProcessamento && guia.dataInicioProcessamento.trim()) {
-    return normalizarDataParaIso(guia.dataInicioProcessamento, guia.numeroGuia) || guia.dataInicioProcessamento.slice(0, 10);
+    const dIso = normalizarDataParaIso(guia.dataInicioProcessamento, guia.numeroGuia);
+    if (dIso) return dIso;
   }
 
   if (apontamentosGuia && apontamentosGuia.length > 0) {
-    const datasAp = apontamentosGuia.map(a => a.data ? a.data.slice(0, 10) : '').filter(Boolean).sort();
+    const datasAp = apontamentosGuia
+      .map(a => a.data ? normalizarDataParaIso(a.data, guia.numeroGuia) || a.data.slice(0, 10) : '')
+      .filter(Boolean)
+      .sort();
     if (datasAp.length > 0) {
       return datasAp[0];
     }
   }
 
-  if (guia.status === 'Em execução' || guia.status === 'Concluído') {
+  const st = (guia.status || '').trim().toLowerCase();
+  if (st.includes('exec') || st.includes('conclu') || st.includes('finaliz')) {
     if (guia.dataEnvio && guia.dataEnvio.trim()) {
-      return normalizarDataParaIso(guia.dataEnvio, guia.numeroGuia) || guia.dataEnvio.slice(0, 10);
+      const dIso = normalizarDataParaIso(guia.dataEnvio, guia.numeroGuia);
+      if (dIso) return dIso;
+    }
+    if (guia.criadoEm && guia.criadoEm.trim()) {
+      const dIso = normalizarDataParaIso(guia.criadoEm, guia.numeroGuia);
+      if (dIso) return dIso;
     }
   }
 
@@ -1182,19 +1201,73 @@ export function obterDataInicioGuia(guia: GuiaRebeneficio, apontamentosGuia?: Pr
 
 /**
  * Extrai a data de término real da guia para fins de cálculo de período.
- * Se a guia NÃO estiver concluída, retorna undefined (representando NULL / intervalo aberto).
+ * Se a guia NÃO estiver concluída, retorna undefined (representando NULL / intervalo aberto / em execução).
+ * Se a guia ESTIVER concluída, busca a data de término em:
+ * 1. dataTermino
+ * 2. concluidaEm
+ * 3. dataProducao (usada em planilhas/importações do Excel com a data de conclusão)
+ * 4. Data do último apontamento registrado
+ * 5. atualizadoEm
+ * 6. criadoEm
+ * 7. Início como fallback para garantir que guia concluída nunca seja tratada como em aberto
  */
-export function obterDataTerminoGuia(guia: GuiaRebeneficio): string | undefined {
-  if (guia.status !== 'Concluído') {
-    return undefined; // Aberta / Em execução -> NULL
+export function obterDataTerminoGuia(guia: GuiaRebeneficio, apontamentosGuia?: ProducaoApontamento[]): string | undefined {
+  const st = (guia.status || '').trim().toLowerCase();
+  const isConcluida = st.includes('conclu') || st.includes('finaliz');
+
+  if (!isConcluida) {
+    return undefined; // Aberta / Em execução / Pendente -> NULL (intervalo aberto)
   }
 
+  // 1. dataTermino explícita
   if (guia.dataTermino && guia.dataTermino.trim()) {
-    return normalizarDataParaIso(guia.dataTermino, guia.numeroGuia) || guia.dataTermino.slice(0, 10);
+    const dIso = normalizarDataParaIso(guia.dataTermino, guia.numeroGuia);
+    if (dIso) return dIso;
   }
 
+  // 2. concluidaEm carimbada
   if (guia.concluidaEm && guia.concluidaEm.trim()) {
-    return guia.concluidaEm.slice(0, 10);
+    const dIso = normalizarDataParaIso(guia.concluidaEm, guia.numeroGuia);
+    if (dIso) return dIso;
+    const parts = guia.concluidaEm.split('T')[0].trim();
+    if (parts.length >= 10) return parts.slice(0, 10);
+  }
+
+  // 3. dataProducao (muitas vezes armazena a data em planilhas importadas, inclusive serial numérico do Excel)
+  if (guia.dataProducao && String(guia.dataProducao).trim()) {
+    const dIso = normalizarDataParaIso(guia.dataProducao, guia.numeroGuia);
+    if (dIso) return dIso;
+  }
+
+  // 4. Último apontamento de produção da guia
+  if (apontamentosGuia && apontamentosGuia.length > 0) {
+    const datasAp = apontamentosGuia
+      .map(a => a.data ? normalizarDataParaIso(a.data, guia.numeroGuia) || a.data.slice(0, 10) : '')
+      .filter(Boolean)
+      .sort();
+    if (datasAp.length > 0) {
+      return datasAp[datasAp.length - 1];
+    }
+  }
+
+  // 5. Data de atualização ou criação no banco
+  if (guia.atualizadoEm && guia.atualizadoEm.trim()) {
+    const dIso = normalizarDataParaIso(guia.atualizadoEm, guia.numeroGuia);
+    if (dIso) return dIso;
+  }
+
+  if (guia.criadoEm && guia.criadoEm.trim()) {
+    const dIso = normalizarDataParaIso(guia.criadoEm, guia.numeroGuia);
+    if (dIso) return dIso;
+  }
+
+  // 6. Início como fallback se concluída (garante que guia concluída nunca seja tratada como em aberto)
+  if (guia.dataInicioProcessamento && guia.dataInicioProcessamento.trim()) {
+    return normalizarDataParaIso(guia.dataInicioProcessamento, guia.numeroGuia) || guia.dataInicioProcessamento.slice(0, 10);
+  }
+
+  if (guia.dataEnvio && guia.dataEnvio.trim()) {
+    return normalizarDataParaIso(guia.dataEnvio, guia.numeroGuia) || guia.dataEnvio.slice(0, 10);
   }
 
   return undefined;
@@ -1367,7 +1440,7 @@ export function calcularResumoSemanalCliente(
     );
 
     const dataIni = obterDataInicioGuia(g, todosApsDaGuia);
-    const dataTerm = obterDataTerminoGuia(g);
+    const dataTerm = obterDataTerminoGuia(g, todosApsDaGuia);
 
     // Se possui apontamento no período, esteve ativa com certeza
     const temApontamentoNoPeriodo = apontamentosNoPeriodo.length > 0;
@@ -1390,10 +1463,22 @@ export function calcularResumoSemanalCliente(
         apontamentosNoPeriodo
       });
 
-      if (g.status === 'Concluído' && dataTerm && dataTerm >= inicioAnt && dataTerm <= fimAnt) {
+      const stLower = (g.status || '').toLowerCase();
+      if ((stLower.includes('conclu') || stLower.includes('finaliz')) && dataTerm && dataTerm >= inicioAnt && dataTerm <= fimAnt) {
         guiasConcluidasSemanaAnterior.push(g);
       }
     }
+  });
+
+  // Ordenar as guias por critério operacional: data de início ascendente, depois número/ordem
+  guiasSemanaAnterior.sort((a, b) => {
+    const dA = a.dataInicioRealOuCalculada || '';
+    const dB = b.dataInicioRealOuCalculada || '';
+    if (dA !== dB) return dA.localeCompare(dB);
+    const ordA = typeof a.guia.ordem === 'number' ? a.guia.ordem : 999999;
+    const ordB = typeof b.guia.ordem === 'number' ? b.guia.ordem : 999999;
+    if (ordA !== ordB) return ordA - ordB;
+    return (a.guia.numeroGuia || '').localeCompare(b.guia.numeroGuia || '');
   });
 
   const guiasSemanaAnteriorCount = guiasSemanaAnterior.length;

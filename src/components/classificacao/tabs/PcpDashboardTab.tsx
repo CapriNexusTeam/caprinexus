@@ -1466,41 +1466,53 @@ Equipe PCP / Armazém`;
                       </div>
                     ) : (
                       <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
-                        {resumoCliente.guiasSemanaAnterior.map(item => (
-                          <div
-                            key={item.guia.id}
-                            className="flex items-center justify-between p-1.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg text-xs border border-slate-200/60 dark:border-slate-700/50"
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className="w-5 h-5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-mono font-bold flex items-center justify-center text-[10px] shrink-0">
-                                #{item.guia.ordem || 1}
-                              </span>
-                              <span className="font-mono font-bold text-slate-800 dark:text-slate-200 text-[11px] truncate">
-                                {item.guia.numeroGuia}
-                              </span>
-                              <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${
-                                item.status === 'CONCLUIDO'
-                                  ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
-                                  : item.status === 'EM_EXECUCAO'
-                                  ? 'bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 animate-pulse'
-                                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                              }`}>
-                                {item.status === 'CONCLUIDO' ? 'Concluída' : item.status === 'EM_EXECUCAO' ? 'Em execução' : item.status}
-                              </span>
-                              <span className="truncate text-slate-500 text-[10px] hidden sm:inline">
-                                {item.guia.depositante}
-                              </span>
-                            </div>
-                            <div className="text-right shrink-0">
-                              <div className="font-mono font-black text-slate-900 dark:text-slate-100 text-[11px]">
-                                {item.sacasNoPeriodo > 0 ? `${item.sacasNoPeriodo.toLocaleString('pt-BR')} sc no período` : 'Sem apontamentos no período'}
+                        {resumoCliente.guiasSemanaAnterior.map(item => {
+                          const stLower = (item.status || '').toLowerCase();
+                          const isItemConcluido = stLower.includes('conclu') || stLower.includes('finaliz');
+                          const isItemExecucao = stLower.includes('exec');
+
+                          return (
+                            <div
+                              key={item.guia.id}
+                              className="flex items-center justify-between p-1.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg text-xs border border-slate-200/60 dark:border-slate-700/50"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="w-5 h-5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-mono font-bold flex items-center justify-center text-[10px] shrink-0">
+                                  #{item.guia.ordem || 1}
+                                </span>
+                                <span className="font-mono font-bold text-slate-800 dark:text-slate-200 text-[11px] truncate">
+                                  {item.guia.numeroGuia}
+                                </span>
+                                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${
+                                  isItemConcluido
+                                    ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                                    : isItemExecucao
+                                    ? 'bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 animate-pulse'
+                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                }`}>
+                                  {isItemConcluido ? 'Concluída' : isItemExecucao ? 'Em execução' : item.status}
+                                </span>
+                                <span className="truncate text-slate-500 text-[10px] hidden sm:inline">
+                                  {item.guia.depositante}
+                                </span>
                               </div>
-                              <div className="font-mono text-[9px] text-slate-400">
-                                {formatarDataBr(item.dataInicioRealOuCalculada)} → {item.dataTerminoReal ? formatarDataBr(item.dataTerminoReal) : 'Em andamento'}
+                              <div className="text-right shrink-0">
+                                <div className="font-mono font-black text-slate-900 dark:text-slate-100 text-[11px]">
+                                  {item.sacasNoPeriodo > 0 ? `${item.sacasNoPeriodo.toLocaleString('pt-BR')} sc no período` : 'Sem apontamentos no período'}
+                                </div>
+                                <div className="font-mono text-[9px] text-slate-400">
+                                  Início: {formatarDataBr(item.dataInicioRealOuCalculada)} • {
+                                    item.dataTerminoReal
+                                      ? `Término: ${formatarDataBr(item.dataTerminoReal)}`
+                                      : isItemConcluido
+                                      ? 'Concluída'
+                                      : 'Em andamento'
+                                  }
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )
                   ) : (
