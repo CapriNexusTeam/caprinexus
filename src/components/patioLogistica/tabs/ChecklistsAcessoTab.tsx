@@ -816,7 +816,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
               <button
                 type="button"
                 onClick={() => setModalEntradaAberto(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black shadow-xs transition cursor-pointer"
+                className="animate-portaria-pulse inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-black shadow-md border border-emerald-400/50 transition cursor-pointer"
               >
                 <Plus size={15} className="stroke-[3]" />
                 Nova Entrada no Pátio
@@ -1447,7 +1447,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
         <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
           <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
             <ClipboardCheck size={18} className="text-teal-600" />
-            Histórico Local de Checklists ({configAtual.titulo})
+            Registros Recentes de Checklists ({configAtual.titulo})
           </h3>
 
           <select

@@ -99,6 +99,31 @@ input[type="number"] {
   animation: revealDown 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* Animação suave e profissional de pulsação e brilho para o botão Nova Entrada no Pátio */
+@keyframes portariaPulseGlow {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5), 0 10px 25px -5px rgba(13, 148, 136, 0.4);
+    filter: brightness(1);
+  }
+  50% {
+    transform: scale(1.02);
+    box-shadow: 0 0 0 10px rgba(16, 185, 129, 0), 0 16px 36px -4px rgba(13, 148, 136, 0.6);
+    filter: brightness(1.06);
+  }
+}
+
+.animate-portaria-pulse {
+  animation: portariaPulseGlow 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-portaria-pulse {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
 /* Animação Marquee Suave para Textos Longos em Cards e Telas de TV */
 @keyframes marqueeGlide {
   0%, 25% {
