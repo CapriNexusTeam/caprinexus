@@ -10,6 +10,7 @@ import {
   MapPin,
   Building,
   User,
+  Users,
   DollarSign,
   FileText,
   Filter,
@@ -555,6 +556,13 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
                           {editedByFinanceCount} ajustada(s) pelo Financeiro
                         </span>
                       )}
+
+                      {rdv.participants && rdv.participants.length > 1 && (
+                        <span className="text-[10px] bg-purple-50 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 px-2 py-0.5 rounded-full font-semibold flex items-center gap-1">
+                          <Users className="w-3 h-3 text-purple-600 dark:text-purple-400" />
+                          {rdv.participants.length} participantes
+                        </span>
+                      )}
                     </div>
 
                     <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white mt-1">
@@ -601,6 +609,11 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
                     <p className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                       <User className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400" />
                       <span className="truncate">{rdv.employeeName}</span>
+                      {rdv.participants && rdv.participants.length > 1 && (
+                        <span className="text-[10px] text-purple-600 dark:text-purple-400 font-normal shrink-0">
+                          +{rdv.participants.length - 1}
+                        </span>
+                      )}
                     </p>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
                       {rdv.department || rdv.costCenter}

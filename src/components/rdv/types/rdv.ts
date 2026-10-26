@@ -81,6 +81,9 @@ export interface Expense {
   verificationNote?: string;
   verifiedBy?: string;
   verifiedAt?: string;
+  userId?: string;
+  userEmail?: string;
+  userName?: string;
 }
 
 export interface MileageRecord {
@@ -96,6 +99,9 @@ export interface MileageRecord {
   ratePerKm: number;
   totalAmount: number;
   notes?: string;
+  userId?: string;
+  userEmail?: string;
+  userName?: string;
 }
 
 export interface AuditHistoryItem {
@@ -118,6 +124,16 @@ export interface CorrectionRequest {
   instructions: string;
   relatedExpenseId?: string;
   relatedExpenseName?: string;
+}
+
+export interface RDVParticipant {
+  id?: string;
+  name: string;
+  email: string;
+  department?: string;
+  role?: string;
+  joinedAt?: string;
+  isCreator?: boolean;
 }
 
 export interface RDVReport {
@@ -144,6 +160,7 @@ export interface RDVReport {
   history: AuditHistoryItem[];
   notes?: string;
   correctionRequest?: CorrectionRequest;
+  participants?: RDVParticipant[];
   // Computed values
   totalExpenses?: number;
   totalMileage?: number;

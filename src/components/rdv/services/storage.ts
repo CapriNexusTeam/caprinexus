@@ -1,4 +1,4 @@
-import { CompanyPolicy, Expense, MileageRecord, RDVReport } from '../types/rdv';
+import { CompanyPolicy, Expense, MileageRecord, RDVReport, RDVParticipant } from '../types/rdv';
 import { DEFAULT_POLICY, SAMPLE_EXPENSES, SAMPLE_MILEAGE, SAMPLE_RDVS } from './sampleData';
 
 const STORAGE_KEYS = {
@@ -581,6 +581,35 @@ export const StorageService = {
     const rdvEmail = (rdv.employeeEmail || '').trim().toLowerCase();
     if (userEmail && rdvEmail && userEmail === rdvEmail) return true;
     if (user.name && rdv.employeeName && rdv.employeeName.toLowerCase().trim() === user.name.toLowerCase().trim()) return true;
+    if (Array.isArray(rdv.participants) && rdv.participants.some(p => p.email && p.email.trim().toLowerCase() === userEmail)) {
+      return true;
+    }
+    return false;
+  },
+
+  getRDVParticipants(rdv: RDVReport): RDVParticipant[] {
+    if (Array.isArray(rdv.participants) && rdv.participants.length > 0) {
+      return rdv.participants;
+    }
+    return [{
+      name: rdv.employeeName,
+      email: rdv.employeeEmail,
+      department: rdv.department,
+      isCreator: true
+    }];
+  },
+
+  canEditExpense(user?: ActiveUser | null, expense?: Expense, rdv?: RDVReport): boolean {
+    if (!user || !expense) return false;
+    if (this.isAdminUser(user) || this.isFinanceUser(user)) return true;
+    const userEmail = user.email.trim().toLowerCase();
+    if (expense.userEmail) {
+      return expense.userEmail.trim().toLowerCase() === userEmail;
+    }
+    if (rdv) {
+      const rdvEmail = (rdv.employeeEmail || '').trim().toLowerCase();
+      return rdvEmail === userEmail;
+    }
     return false;
   },
 
@@ -593,8 +622,19 @@ export const StorageService = {
   filterExpensesForUser(user?: ActiveUser | null, expenses: Expense[] = [], rdvs: RDVReport[] = []): Expense[] {
     if (!user) return [];
     if (this.isAdminUser(user) || this.isFinanceUser(user)) return expenses;
-    const allowedRdvIds = new Set(this.filterRDVsForUser(user, rdvs).map(r => r.id));
-    return expenses.filter(e => e.rdvId && allowedRdvIds.has(e.rdvId));
+    const userEmail = user.email.trim().toLowerCase();
+    const allowedRdvMap = new Map<string, RDVReport>(this.filterRDVsForUser(user, rdvs).map(r => [r.id, r]));
+
+    return expenses.filter(e => {
+      if (!e.rdvId) return false;
+      const rdv = allowedRdvMap.get(e.rdvId);
+      if (!rdv) return false;
+      // Retorna as despesas lançadas pelo usuário logado ou despesas legadas do próprio RDV dele
+      if (e.userEmail) {
+        return e.userEmail.trim().toLowerCase() === userEmail;
+      }
+      return (rdv.employeeEmail || '').trim().toLowerCase() === userEmail;
+    });
   },
 
   resetAllData(): void {

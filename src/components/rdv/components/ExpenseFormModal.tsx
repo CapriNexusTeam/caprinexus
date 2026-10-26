@@ -93,6 +93,8 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       return;
     }
 
+    const activeUser = StorageService.getActiveUser();
+
     const expense: Expense = {
       id: editingExpense ? editingExpense.id : `exp-${Date.now()}`,
       rdvId: rdvId || undefined,
@@ -119,6 +121,9 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       receiptThumbnail: editingExpense?.receiptThumbnail,
       confidence: editingExpense?.confidence,
       notes: notes.trim() || undefined,
+      userId: editingExpense?.userId || activeUser.id,
+      userEmail: editingExpense?.userEmail || activeUser.email,
+      userName: editingExpense?.userName || activeUser.name,
       createdAt: editingExpense ? editingExpense.createdAt : new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };

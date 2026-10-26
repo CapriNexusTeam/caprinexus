@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { X, Plane, Calendar, MapPin, DollarSign, Building2, User } from 'lucide-react';
-import { RDVReport, RDVStatus } from '../types/rdv';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { X, Plane, Calendar, MapPin, DollarSign, Building2, User, Users, Search, Plus, Check } from 'lucide-react';
+import { RDVReport, RDVStatus, RDVParticipant } from '../types/rdv';
 import { StorageService } from '../services/storage';
 import { useToast } from './Toast';
+import { useData } from '../../../context/DataContext';
 
 interface RDVFormModalProps {
   isOpen: boolean;
@@ -21,8 +22,16 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
   const policy = StorageService.getPolicy();
   const activeUser = StorageService.getActiveUser();
 
+  // Usuários do sistema CapriNexus
+  let systemUsers: any[] = [];
+  try {
+    const dataContext = useData();
+    systemUsers = dataContext?.users || [];
+  } catch (_) {}
+
   const departureInputRef = useRef<HTMLInputElement>(null);
   const returnInputRef = useRef<HTMLInputElement>(null);
+  const participantSearchRef = useRef<HTMLDivElement>(null);
 
   const [title, setTitle] = useState('');
   const [destination, setDestination] = useState('');
@@ -35,6 +44,64 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
   const [returnDate, setReturnDate] = useState(new Date().toISOString().split('T')[0]);
   const [advanceAmount, setAdvanceAmount] = useState('0');
   const [notes, setNotes] = useState('');
+
+  // Participantes da viagem
+  const [participants, setParticipants] = useState<RDVParticipant[]>([]);
+  const [participantSearch, setParticipantSearch] = useState('');
+  const [isSearchingParticipants, setIsSearchingParticipants] = useState(false);
+
+  // Lista unificada e desduplicada de usuários disponíveis para seleção
+  const availableUsers = useMemo(() => {
+    const list: Array<{ name: string; email: string; department?: string; role?: string }> = [];
+    const seen = new Set<string>();
+
+    systemUsers.forEach(u => {
+      if (u.email && !seen.has(u.email.toLowerCase().trim())) {
+        seen.add(u.email.toLowerCase().trim());
+        list.push({
+          name: u.name || u.email.split('@')[0],
+          email: u.email.toLowerCase().trim(),
+          department: u.department || 'Geral',
+          role: u.role
+        });
+      }
+    });
+
+    const rdvUsers = StorageService.getUsers();
+    rdvUsers.forEach(u => {
+      if (u.email && !seen.has(u.email.toLowerCase().trim())) {
+        seen.add(u.email.toLowerCase().trim());
+        list.push({
+          name: u.name || u.email.split('@')[0],
+          email: u.email.toLowerCase().trim(),
+          department: u.department || 'Geral',
+          role: u.role
+        });
+      }
+    });
+
+    return list.sort((a, b) => a.name.localeCompare(b.name));
+  }, [systemUsers]);
+
+  // Filtro de busca de participantes
+  const filteredAvailableUsers = useMemo(() => {
+    if (!participantSearch.trim()) return [];
+    const term = participantSearch.toLowerCase().trim();
+    return availableUsers.filter(u =>
+      u.name.toLowerCase().includes(term) || u.email.toLowerCase().includes(term)
+    ).slice(0, 8);
+  }, [availableUsers, participantSearch]);
+
+  // Fechar dropdown ao clicar fora
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (participantSearchRef.current && !participantSearchRef.current.contains(e.target as Node)) {
+        setIsSearchingParticipants(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   useEffect(() => {
     if (editingRdv) {
@@ -49,6 +116,7 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
       setReturnDate(editingRdv.returnDate);
       setAdvanceAmount(editingRdv.advanceAmount.toString());
       setNotes(editingRdv.notes || '');
+      setParticipants(StorageService.getRDVParticipants(editingRdv));
     } else {
       setTitle('');
       setDestination('');
@@ -61,8 +129,59 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
       setReturnDate(new Date().toISOString().split('T')[0]);
       setAdvanceAmount('0');
       setNotes('');
+      // Criador é inserido automaticamente como responsável e participante inicial
+      setParticipants([
+        {
+          name: activeUser.name,
+          email: activeUser.email,
+          department: activeUser.department,
+          role: activeUser.role,
+          isCreator: true,
+          joinedAt: new Date().toISOString()
+        }
+      ]);
     }
-  }, [editingRdv, isOpen]);
+  }, [editingRdv, isOpen, activeUser]);
+
+  const handleAddParticipant = (userToAdd: { name: string; email: string; department?: string; role?: string }) => {
+    const cleanEmail = userToAdd.email.toLowerCase().trim();
+    if (participants.some(p => p.email.toLowerCase().trim() === cleanEmail)) {
+      toast({
+        type: 'warning',
+        title: 'Participante já incluso',
+        description: `${userToAdd.name} já faz parte desta viagem.`
+      });
+      return;
+    }
+
+    setParticipants(prev => [
+      ...prev,
+      {
+        name: userToAdd.name,
+        email: cleanEmail,
+        department: userToAdd.department,
+        role: userToAdd.role,
+        isCreator: false,
+        joinedAt: new Date().toISOString()
+      }
+    ]);
+    setParticipantSearch('');
+    setIsSearchingParticipants(false);
+  };
+
+  const handleRemoveParticipant = (emailToRemove: string) => {
+    const cleanEmail = emailToRemove.toLowerCase().trim();
+    const target = participants.find(p => p.email.toLowerCase().trim() === cleanEmail);
+    if (target?.isCreator) {
+      toast({
+        type: 'warning',
+        title: 'Ação não permitida',
+        description: 'O criador da viagem não pode ser removido da lista de participantes.'
+      });
+      return;
+    }
+    setParticipants(prev => prev.filter(p => p.email.toLowerCase().trim() !== cleanEmail));
+  };
 
   if (!isOpen) return null;
 
@@ -103,6 +222,7 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
           returnDate,
           advanceAmount: numAdvance,
           notes: notes.trim() || undefined,
+          participants,
           updatedAt: new Date().toISOString()
         }
       : {
@@ -125,6 +245,7 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
           netBalance: -numAdvance,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
+          participants,
           history: [
             {
               id: `hist-${Date.now()}`,
@@ -132,7 +253,8 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
               user: activeUser.name,
               role: activeUser.role,
               action: 'Criação do Relatório',
-              newStatus: 'Rascunho'
+              newStatus: 'Rascunho',
+              comment: `Relatório de viagem criado com ${participants.length} participante(s).`
             }
           ]
         };
@@ -303,6 +425,111 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
               <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">
                 Valor prévio depositado pela empresa para custear a viagem
               </span>
+            </div>
+          </div>
+
+          {/* Participantes da Viagem */}
+          <div ref={participantSearchRef} className="space-y-2.5 p-3.5 sm:p-4 rounded-xl bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                <Users className="w-4 h-4 text-rose-500" />
+                Participantes da viagem ({participants.length})
+              </label>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Acesso compartilhado e despesas individuais
+              </span>
+            </div>
+
+            {/* Input de busca e seleção de participantes */}
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={participantSearch}
+                onChange={e => {
+                  setParticipantSearch(e.target.value);
+                  setIsSearchingParticipants(true);
+                }}
+                onFocus={() => setIsSearchingParticipants(true)}
+                placeholder="Pesquisar colaborador por nome ou email para adicionar à viagem..."
+                className="w-full text-xs pl-8 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
+              />
+
+              {/* Dropdown com resultados da busca */}
+              {isSearchingParticipants && participantSearch.trim().length > 0 && (
+                <div className="absolute left-0 right-0 top-full mt-1 z-30 max-h-48 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl divide-y divide-slate-100 dark:divide-slate-800">
+                  {filteredAvailableUsers.length === 0 ? (
+                    <div className="p-3 text-xs text-slate-400 text-center">
+                      Nenhum colaborador encontrado para "{participantSearch}"
+                    </div>
+                  ) : (
+                    filteredAvailableUsers.map(user => {
+                      const isAlreadyAdded = participants.some(p => p.email.toLowerCase() === user.email.toLowerCase());
+                      return (
+                        <button
+                          key={user.email}
+                          type="button"
+                          disabled={isAlreadyAdded}
+                          onClick={() => handleAddParticipant(user)}
+                          className="w-full px-3 py-2 text-left flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/60 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                        >
+                          <div>
+                            <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
+                              {user.name}
+                            </span>
+                            <span className="text-[10px] text-slate-400 font-mono">
+                              {user.email} {user.department && `· ${user.department}`}
+                            </span>
+                          </div>
+                          {isAlreadyAdded ? (
+                            <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-md">
+                              Já adicionado
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 px-2 py-0.5 rounded-md flex items-center gap-1">
+                              <Plus className="w-3 h-3" /> Adicionar
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Lista dos participantes adicionados (chips visuais) */}
+            <div className="flex flex-wrap gap-2 pt-1">
+              {participants.map(p => (
+                <div
+                  key={p.email}
+                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs shadow-2xs ${
+                    p.isCreator
+                      ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900 text-rose-900 dark:text-rose-200'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200'
+                  }`}
+                >
+                  <div className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-800 flex items-center justify-center font-bold text-[10px] text-slate-700 dark:text-slate-300">
+                    {p.name.charAt(0).toUpperCase()}
+                  </div>
+                  <div>
+                    <span className="font-semibold block leading-tight">{p.name}</span>
+                    <span className="text-[9px] text-slate-400 block leading-tight">
+                      {p.isCreator ? 'Responsável da Viagem' : p.department || 'Participante'}
+                    </span>
+                  </div>
+                  {!p.isCreator && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveParticipant(p.email)}
+                      className="ml-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
+                      title="Remover participante"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              ))}
             </div>
           </div>
 

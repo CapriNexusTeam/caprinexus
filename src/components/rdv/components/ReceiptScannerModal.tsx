@@ -380,6 +380,8 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       return;
     }
 
+    const activeUser = StorageService.getActiveUser();
+
     const newExpense: Expense = {
       id: `exp-${Date.now()}`,
       rdvId: rdvId || undefined,
@@ -410,6 +412,9 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       confidence,
       policyViolations,
       notes: notes.trim() || undefined,
+      userId: activeUser.id,
+      userEmail: activeUser.email,
+      userName: activeUser.name,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       isDuplicateWarning: Boolean(duplicateWarning)

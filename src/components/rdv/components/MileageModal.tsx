@@ -95,6 +95,8 @@ export const MileageModal: React.FC<MileageModalProps> = ({
 
     const rate = parseFloat(ratePerKm) || policy.ratePerKm;
 
+    const activeUser = StorageService.getActiveUser();
+
     const record: MileageRecord = {
       id: editingRecord ? editingRecord.id : `km-${Date.now()}`,
       rdvId,
@@ -107,7 +109,10 @@ export const MileageModal: React.FC<MileageModalProps> = ({
       distanceKm: dist,
       ratePerKm: rate,
       totalAmount: dist * rate,
-      notes: notes.trim() || undefined
+      notes: notes.trim() || undefined,
+      userId: editingRecord?.userId || activeUser.id,
+      userEmail: editingRecord?.userEmail || activeUser.email,
+      userName: editingRecord?.userName || activeUser.name
     };
 
     onSave(record);

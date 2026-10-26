@@ -14,6 +14,8 @@ import {
   CreditCard,
   DollarSign,
   User,
+  Users,
+  Filter,
   MapPin,
   Check,
   ShieldCheck,
@@ -69,28 +71,39 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
   const { toast } = useToast();
   const activeUser = StorageService.getActiveUser();
 
+  const participants = StorageService.getRDVParticipants(rdv);
+  const [auditParticipantFilter, setAuditParticipantFilter] = useState<string>('all');
+
   const rdvExpenses = expenses.filter(e => e.rdvId === rdv.id);
+  const filteredAuditExpenses = rdvExpenses.filter(e => {
+    if (auditParticipantFilter === 'all') return true;
+    return e.userEmail
+      ? e.userEmail.toLowerCase() === auditParticipantFilter.toLowerCase()
+      : rdv.employeeEmail.toLowerCase() === auditParticipantFilter.toLowerCase();
+  });
+
   const [selectedExpenseId, setSelectedExpenseId] = useState<string>(
     rdvExpenses[0]?.id || ''
   );
 
   const selectedExpense =
-    rdvExpenses.find(e => e.id === selectedExpenseId) || rdvExpenses[0];
+    rdvExpenses.find(e => e.id === selectedExpenseId) || filteredAuditExpenses[0] || rdvExpenses[0];
 
-  // Current expense index and navigation
-  const currentIndex = rdvExpenses.findIndex(e => e.id === selectedExpense?.id);
+  // Current expense index and navigation based on active filter
+  const currentList = filteredAuditExpenses.length > 0 ? filteredAuditExpenses : rdvExpenses;
+  const currentIndex = currentList.findIndex(e => e.id === selectedExpense?.id);
   const hasPrev = currentIndex > 0;
-  const hasNext = currentIndex < rdvExpenses.length - 1;
+  const hasNext = currentIndex < currentList.length - 1;
 
   const handlePrevExpense = () => {
     if (hasPrev) {
-      setSelectedExpenseId(rdvExpenses[currentIndex - 1].id);
+      setSelectedExpenseId(currentList[currentIndex - 1].id);
     }
   };
 
   const handleNextExpense = () => {
     if (hasNext) {
-      setSelectedExpenseId(rdvExpenses[currentIndex + 1].id);
+      setSelectedExpenseId(currentList[currentIndex + 1].id);
     }
   };
 
@@ -522,11 +535,46 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
         {/* --- Expense Selector Ribbon com Atalhos Anterior / Próxima --- */}
         {viewMode === 'conferencia' && (
           <div className="px-4 sm:px-6 py-2 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
-            <div className="flex items-center gap-1.5 overflow-x-auto py-0.5 max-w-3xl">
+            <div className="flex items-center gap-2 overflow-x-auto py-0.5 max-w-4xl">
+              {participants.length > 1 && (
+                <div className="flex items-center gap-1.5 bg-[#1a0813] border border-[#3b1228] rounded-xl px-2.5 py-1 text-xs shrink-0">
+                  <Users className="w-3.5 h-3.5 text-rose-400" />
+                  <select
+                    value={auditParticipantFilter}
+                    onChange={e => {
+                      const newFilter = e.target.value;
+                      setAuditParticipantFilter(newFilter);
+                      const filtered = rdvExpenses.filter(exp => {
+                        if (newFilter === 'all') return true;
+                        return exp.userEmail
+                          ? exp.userEmail.toLowerCase() === newFilter.toLowerCase()
+                          : rdv.employeeEmail.toLowerCase() === newFilter.toLowerCase();
+                      });
+                      if (filtered.length > 0) {
+                        setSelectedExpenseId(filtered[0].id);
+                      }
+                    }}
+                    className="bg-transparent text-slate-200 text-xs font-semibold focus:outline-none cursor-pointer pr-1"
+                  >
+                    <option value="all" className="bg-slate-900">Todos os Participantes ({rdvExpenses.length})</option>
+                    {participants.map(p => {
+                      const count = rdvExpenses.filter(e =>
+                        e.userEmail ? e.userEmail.toLowerCase() === p.email.toLowerCase() : (p.isCreator || p.email.toLowerCase() === rdv.employeeEmail.toLowerCase())
+                      ).length;
+                      return (
+                        <option key={p.email} value={p.email} className="bg-slate-900">
+                          {p.name} ({count})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              )}
+
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0 mr-1">
-                Despesas ({rdvExpenses.length}):
+                Despesas ({currentList.length}):
               </span>
-              {rdvExpenses.map((exp, idx) => {
+              {currentList.map((exp, idx) => {
                 const active = exp.id === selectedExpense?.id;
                 const isVerified = exp.verificationStatus === 'Conferido';
                 const hasProblem =
@@ -550,6 +598,11 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                     }`}
                   >
                     <span>#{idx + 1} {exp.establishment.slice(0, 14)}</span>
+                    {participants.length > 1 && (
+                      <span className="text-[10px] px-1 rounded bg-black/40 text-slate-300 opacity-80">
+                        {exp.userName ? exp.userName.split(' ')[0] : 'Viajante'}
+                      </span>
+                    )}
                     <span className="text-[11px] font-mono opacity-90">
                       R$ {exp.totalAmount.toFixed(2)}
                     </span>
@@ -660,7 +713,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                       <option value="">Todo o Relatório de Viagem</option>
                       {rdvExpenses.map((exp, idx) => (
                         <option key={exp.id} value={exp.id}>
-                          #{idx + 1} - {exp.establishment} (R$ {exp.totalAmount.toFixed(2)})
+                          #{idx + 1} - {exp.establishment} (R$ {exp.totalAmount.toFixed(2)}) — {exp.userName || exp.userEmail || rdv.employeeName}
                         </option>
                       ))}
                     </select>
@@ -858,6 +911,24 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
 
                   {/* Campos do Lançamento do Viajante */}
                   <div className="space-y-3">
+                    {/* Linha Participante */}
+                    <div className="p-3 bg-[#150610] rounded-xl border border-[#2d1020] flex items-center justify-between">
+                      <div>
+                        <span className="text-[10px] uppercase font-bold text-slate-400 block">
+                          Participante da Viagem (Autor da Despesa)
+                        </span>
+                        <p className="text-xs font-bold text-white mt-0.5 flex items-center gap-1.5">
+                          <User className="w-3.5 h-3.5 text-rose-400" />
+                          {selectedExpense?.userName || selectedExpense?.userEmail || rdv.employeeName}
+                        </p>
+                      </div>
+                      {selectedExpense?.userEmail && (
+                        <span className="text-[10px] font-mono text-slate-400 bg-slate-900 px-2 py-0.5 rounded border border-slate-800">
+                          {selectedExpense.userEmail}
+                        </span>
+                      )}
+                    </div>
+
                     {/* Linha 1: Estabelecimento */}
                     <div className="p-3 bg-[#150610] rounded-xl border border-[#2d1020]">
                       <span className="text-[10px] uppercase font-bold text-slate-400 block">
