@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, Plane, Calendar, MapPin, DollarSign, Building2, User } from 'lucide-react';
 import { RDVReport, RDVStatus } from '../types/rdv';
 import { StorageService } from '../services/storage';
@@ -20,6 +20,9 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
   const { toast } = useToast();
   const policy = StorageService.getPolicy();
   const activeUser = StorageService.getActiveUser();
+
+  const departureInputRef = useRef<HTMLInputElement>(null);
+  const returnInputRef = useRef<HTMLInputElement>(null);
 
   const [title, setTitle] = useState('');
   const [destination, setDestination] = useState('');
@@ -202,25 +205,65 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Data de Partida *
               </label>
-              <input
-                type="date"
-                required
-                value={departureDate}
-                onChange={e => setDepartureDate(e.target.value)}
-                className="w-full text-xs sm:text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-              />
+              <div
+                className="relative cursor-pointer"
+                onClick={() => {
+                  try {
+                    departureInputRef.current?.showPicker();
+                  } catch (_) {
+                    departureInputRef.current?.focus();
+                  }
+                }}
+              >
+                <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+                <input
+                  ref={departureInputRef}
+                  type="date"
+                  required
+                  value={departureDate}
+                  onChange={e => setDepartureDate(e.target.value)}
+                  onClick={e => {
+                    try {
+                      if ('showPicker' in e.currentTarget && typeof e.currentTarget.showPicker === 'function') {
+                        e.currentTarget.showPicker();
+                      }
+                    } catch (_) {}
+                  }}
+                  className="w-full text-xs sm:text-sm pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 cursor-pointer"
+                />
+              </div>
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Data de Retorno *
               </label>
-              <input
-                type="date"
-                required
-                value={returnDate}
-                onChange={e => setReturnDate(e.target.value)}
-                className="w-full text-xs sm:text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-              />
+              <div
+                className="relative cursor-pointer"
+                onClick={() => {
+                  try {
+                    returnInputRef.current?.showPicker();
+                  } catch (_) {
+                    returnInputRef.current?.focus();
+                  }
+                }}
+              >
+                <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+                <input
+                  ref={returnInputRef}
+                  type="date"
+                  required
+                  value={returnDate}
+                  onChange={e => setReturnDate(e.target.value)}
+                  onClick={e => {
+                    try {
+                      if ('showPicker' in e.currentTarget && typeof e.currentTarget.showPicker === 'function') {
+                        e.currentTarget.showPicker();
+                      }
+                    } catch (_) {}
+                  }}
+                  className="w-full text-xs sm:text-sm pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 cursor-pointer"
+                />
+              </div>
             </div>
           </div>
 
