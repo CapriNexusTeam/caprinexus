@@ -343,30 +343,101 @@ Equipe PCP / Armazém CAPRI NEXUS`;
     const txtGuiasProgramadas = guiasProgramadasSemanaSeguinte.length === 1 ? '1 guia' : `${guiasProgramadasSemanaSeguinte.length} guias`;
     const txtGuiasAtivas = todasGuiasAtivasCliente.length === 1 ? '1 guia' : `${todasGuiasAtivasCliente.length} guias`;
 
-    let texto = `Olá, equipe ${nomeCliente},
+    const formatarGuiaItemEmail = (item: typeof guiasSemanaAnterior[0]): string => {
+      const stLower = (item.status || '').toLowerCase();
+      const isConcluido = stLower.includes('conclu') || stLower.includes('finaliz');
+      const isExecucao = stLower.includes('exec');
+      const statusLabel = isConcluido ? 'Concluída' : isExecucao ? 'Em execução' : (item.status || 'Pendente');
+
+      const volumeLabel = item.sacasNoPeriodo > 0 
+        ? `${item.sacasNoPeriodo.toLocaleString('pt-BR')} sc no período`
+        : 'Sem apontamentos no período';
+
+      const dataTerminoTexto = item.dataTerminoReal 
+        ? `Término: ${formatarDataBr(item.dataTerminoReal)}`
+        : isConcluido 
+        ? 'Concluída' 
+        : 'Em andamento';
+
+      const dataLabel = `Início: ${formatarDataBr(item.dataInicioRealOuCalculada)} • ${dataTerminoTexto}`;
+
+      return `    • #${item.guia.ordem || 1} [${item.guia.numeroGuia}] — ${statusLabel} | ${volumeLabel} (${dataLabel})`;
+    };
+
+    let texto = '';
+
+    if (abaResumoCliente === 'ANTERIOR') {
+      texto = `Olá, equipe ${nomeCliente},
+
+Segue o resumo operacional do período realizado no armazém:
+
+• REALIZADO NO PERÍODO (${intervaloSemanaAnterior.label}):
+  - ${isExpedicao ? 'Volume Expedido' : isRecebimento ? 'Volume Recebido' : 'Volume Maquinado'}: ${sacasSemanaAnterior.toLocaleString('pt-BR')} sacas
+  - Apontamentos Registrados no Período: ${resumoCliente.apontamentosSemanaAnterior.length === 0 ? 'Nenhum apontamento registrado no período' : `${resumoCliente.apontamentosSemanaAnterior.length} registro(s)`}
+  - Guias no Período (${guiasSemanaAnteriorCount}):
+${guiasSemanaAnterior.length > 0 ? guiasSemanaAnterior.map(formatarGuiaItemEmail).join('\n') : '    • Nenhuma guia no período'}`;
+
+      if (todasGuiasAtivasCliente.length > 0) {
+        texto += `\n\n• POSIÇÃO GERAL DA CONTA NA FILA ATIVA:
+  - Total em Fila: ${totalSacasAtivasCliente.toLocaleString('pt-BR')} sacas (${txtGuiasAtivas})
+  - Estimativa de Início: ${dataEstimadaInicioCliente ? formatarDataBr(dataEstimadaInicioCliente) : '-'}
+  - Previsão de Conclusão: ${dataEstimadaTerminoCliente ? formatarDataBr(dataEstimadaTerminoCliente) : '-'}`;
+      }
+
+      texto += `\n\nProdução média diária considerada: ${producaoMediaOficial.toLocaleString('pt-BR')} sc/dia útil (dias úteis de operação, considerando feriados).
+
+Qualquer dúvida, estamos à inteira disposição.
+Atenciosamente,
+Equipe PCP / Armazém Caprinexus`;
+    } else if (abaResumoCliente === 'SEGUINTE') {
+      texto = `Olá, equipe ${nomeCliente},
+
+Segue a previsão operacional da sua programação no armazém:
+
+• PREVISÃO PARA A PRÓXIMA SEMANA (${intervaloSemanaSeguinte.label}):
+  - ${isExpedicao ? 'Volume Previsto para Embarque' : isRecebimento ? 'Volume Previsto para Descarga' : 'Volume Previsto para Maquinação'}: ${sacasPrevistasSemanaSeguinte.toLocaleString('pt-BR')} sacas
+  - Guias Programadas no Período (${guiasProgramadasSemanaSeguinte.length}):
+${guiasProgramadasSemanaSeguinte.length > 0 ? guiasProgramadasSemanaSeguinte.map(g => `    • #${g.posicao} [${g.guia.numeroGuia}] — ${g.sacas.toLocaleString('pt-BR')} sc (${formatarDataBr(g.dataInicio)} → ${formatarDataBr(g.dataTermino)})`).join('\n') : '    • Nenhuma guia na esteira imediata da semana'}
+
+• POSIÇÃO GERAL DA CONTA NA FILA ATIVA:
+  - Total em Fila: ${totalSacasAtivasCliente.toLocaleString('pt-BR')} sacas (${txtGuiasAtivas})
+  - Estimativa de Início: ${dataEstimadaInicioCliente ? formatarDataBr(dataEstimadaInicioCliente) : '-'}
+  - Previsão de Conclusão: ${dataEstimadaTerminoCliente ? formatarDataBr(dataEstimadaTerminoCliente) : '-'}
+
+Produção média diária considerada: ${producaoMediaOficial.toLocaleString('pt-BR')} sc/dia útil (dias úteis de operação, considerando feriados).
+
+Qualquer dúvida, estamos à inteira disposição.
+Atenciosamente,
+Equipe PCP / Armazém Caprinexus`;
+    } else {
+      texto = `Olá, equipe ${nomeCliente},
 
 Segue o resumo operacional da sua programação no armazém:
 
 • REALIZADO NA SEMANA ANTERIOR (${intervaloSemanaAnterior.label}):
   - ${isExpedicao ? 'Volume Expedido' : isRecebimento ? 'Volume Recebido' : 'Volume Maquinado'}: ${sacasSemanaAnterior.toLocaleString('pt-BR')} sacas
-  - Guias no Período: ${txtGuiasAtendidas} (${guiasSemanaAnterior.map(g => '#' + (g.guia.ordem || 1) + ' [' + g.guia.numeroGuia + ']' + (g.sacasNoPeriodo > 0 ? ' (' + g.sacasNoPeriodo.toLocaleString('pt-BR') + ' sc)' : ' (em andamento)')).join(', ') || 'Nenhuma guia no período'})
+  - Apontamentos Registrados no Período: ${resumoCliente.apontamentosSemanaAnterior.length === 0 ? 'Nenhum apontamento registrado no período' : `${resumoCliente.apontamentosSemanaAnterior.length} registro(s)`}
+  - Guias no Período (${guiasSemanaAnteriorCount}):
+${guiasSemanaAnterior.length > 0 ? guiasSemanaAnterior.map(formatarGuiaItemEmail).join('\n') : '    • Nenhuma guia no período'}
 
 • PREVISÃO PARA A PRÓXIMA SEMANA (${intervaloSemanaSeguinte.label}):
   - ${isExpedicao ? 'Volume Previsto para Embarque' : isRecebimento ? 'Volume Previsto para Descarga' : 'Volume Previsto para Maquinação'}: ${sacasPrevistasSemanaSeguinte.toLocaleString('pt-BR')} sacas
-  - Guias Programadas no Período: ${txtGuiasProgramadas} (${guiasProgramadasSemanaSeguinte.map(g => '#' + g.posicao + ' [' + g.guia.numeroGuia + ']').join(', ') || 'Nenhuma guia na esteira imediata da semana'})`;
+  - Guias Programadas no Período (${guiasProgramadasSemanaSeguinte.length}):
+${guiasProgramadasSemanaSeguinte.length > 0 ? guiasProgramadasSemanaSeguinte.map(g => `    • #${g.posicao} [${g.guia.numeroGuia}] — ${g.sacas.toLocaleString('pt-BR')} sc (${formatarDataBr(g.dataInicio)} → ${formatarDataBr(g.dataTermino)})`).join('\n') : '    • Nenhuma guia na esteira imediata da semana'}`;
 
-    if (todasGuiasAtivasCliente.length > 0) {
-      texto += `\n\n• POSIÇÃO GERAL DA CONTA NA FILA ATIVA:
+      if (todasGuiasAtivasCliente.length > 0) {
+        texto += `\n\n• POSIÇÃO GERAL DA CONTA NA FILA ATIVA:
   - Total em Fila: ${totalSacasAtivasCliente.toLocaleString('pt-BR')} sacas (${txtGuiasAtivas})
   - Estimativa de Início: ${dataEstimadaInicioCliente ? formatarDataBr(dataEstimadaInicioCliente) : '-'}
   - Previsão de Conclusão: ${dataEstimadaTerminoCliente ? formatarDataBr(dataEstimadaTerminoCliente) : '-'}`;
-    }
+      }
 
-    texto += `\n\nProdução média diária considerada: ${producaoMediaOficial.toLocaleString('pt-BR')} sc/dia útil (dias úteis de operação, considerando feriados).
+      texto += `\n\nProdução média diária considerada: ${producaoMediaOficial.toLocaleString('pt-BR')} sc/dia útil (dias úteis de operação, considerando feriados).
 
 Qualquer dúvida, estamos à inteira disposição.
 Atenciosamente,
-Equipe PCP / Armazém`;
+Equipe PCP / Armazém Caprinexus`;
+    }
 
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(texto).then(() => {
@@ -1169,7 +1240,13 @@ Equipe PCP / Armazém`;
                 type="button"
                 onClick={handleCopiarEmailCliente}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 transition-all cursor-pointer shadow-xs active:scale-95 shrink-0"
-                title="Copiar resumo semanal formal pronto para resposta de e-mail ao cliente"
+                title={
+                  abaResumoCliente === 'ANTERIOR'
+                    ? `Copiar resumo do período realizado (${resumoCliente.intervaloSemanaAnterior.label})`
+                    : abaResumoCliente === 'SEGUINTE'
+                    ? `Copiar previsão da próxima semana (${resumoCliente.intervaloSemanaSeguinte.label})`
+                    : 'Copiar resumo semanal consolidado (Realizado e Previsão)'
+                }
               >
                 {copiadoResumoCliente ? <Check size={12} className="text-emerald-500 stroke-[3]" /> : <Copy size={12} />}
                 <span>{copiadoResumoCliente ? 'Copiado p/ E-mail!' : 'Copiar p/ E-mail'}</span>
