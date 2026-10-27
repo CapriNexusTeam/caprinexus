@@ -21,6 +21,7 @@ import {
   AlertCircle,
   Eye,
   Layers,
+  ArrowLeft,
   ArrowRight,
   ArrowUp,
   ArrowDown,
@@ -2055,107 +2056,128 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
             </div>
           </div>
 
-          {/* Fotografias Anexadas: Exibição Vertical em Coluna Única Estável */}
+          {/* Fotografias Anexadas: Exibição em Grade de Miniaturas Compactas (Thumbnails) */}
           {fotos.length > 0 && (
             <div className="space-y-4 pt-2">
-              <div className="flex flex-col space-y-4 w-full">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-400">
+                  {fotos.length} {fotos.length === 1 ? 'miniatura anexada' : 'miniaturas anexadas'} · Clique para ampliar
+                </span>
+                <span className="text-[11px] text-slate-400 hidden sm:inline">
+                  Organize as fotos usando as setas para reordenar a sequência
+                </span>
+              </div>
+
+              {/* Grade Responsiva de Miniaturas (80px - 120px em Desktop, Adaptável em Mobile) */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-3 w-full">
                 {fotos.map((f, i) => (
                   <div
                     key={f.id}
-                    className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4"
+                    className="group relative bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-2 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between"
                   >
-                    {/* Topo do Card da Foto com Identificador e Reordenação */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="shrink-0 inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-pink-100 text-pink-800 dark:bg-pink-950/80 dark:text-pink-300 text-xs font-black tracking-wide border border-pink-200 dark:border-pink-900/60">
-                          Foto {String(i + 1).padStart(2, '0')} de {String(fotos.length).padStart(2, '0')}
-                        </span>
-                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate max-w-[200px] sm:max-w-xs">
-                          {f.descricao || `Evidência Fotográfica ${i + 1}`}
+                    {/* Contêiner da Imagem (Thumbnail Compacto com Clique para Ampliar) */}
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setFotoAmpliadaModal({ foto: f, index: i })}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setFotoAmpliadaModal({ foto: f, index: i });
+                        }
+                      }}
+                      className="relative w-full aspect-square rounded-xl bg-slate-950 overflow-hidden cursor-pointer border border-slate-200/60 dark:border-slate-800 select-none group/img"
+                      title={`Clique para ampliar a foto ${i + 1}`}
+                      aria-label={`Ampliar foto ${i + 1}: ${f.descricao || 'Evidência Fotográfica'}`}
+                    >
+                      <img
+                        src={f.url}
+                        alt={f.descricao || `Foto ${i + 1}`}
+                        className="w-full h-full object-cover rounded-xl transition-transform duration-200 group-hover/img:scale-105"
+                        loading="lazy"
+                      />
+
+                      {/* Badge da Posição da Foto */}
+                      <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-slate-900/80 backdrop-blur-xs text-white text-[10px] font-black tracking-wide border border-white/20 shadow-xs pointer-events-none">
+                        #{String(i + 1).padStart(2, '0')}
+                      </span>
+
+                      {/* Overlay com Ícone de Ampliar no Hover */}
+                      <div className="absolute inset-0 bg-black/35 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center">
+                        <span className="p-1.5 rounded-lg bg-slate-900/80 backdrop-blur-xs text-white border border-white/20 shadow-sm">
+                          <Eye size={16} />
                         </span>
                       </div>
+                    </div>
 
-                      {/* Controles para Mover: Subir e Descer */}
-                      <div className="flex items-center gap-1.5 shrink-0">
+                    {/* Identificação / Legenda Compacta */}
+                    <div className="mt-1.5 px-0.5">
+                      <p
+                        className="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate"
+                        title={f.descricao || `Foto ${i + 1}`}
+                      >
+                        {f.descricao || `Foto ${String(i + 1).padStart(2, '0')}`}
+                      </p>
+                    </div>
+
+                    {/* Barra de Ações Compacta: Reordenar, Baixar e Excluir */}
+                    <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-1">
+                      {/* Controles de Reordenação */}
+                      <div className="flex items-center gap-0.5">
                         <button
                           type="button"
                           disabled={i === 0}
                           onClick={() => handleMoverFotoCima(i)}
-                          className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-2xs disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                          title={i === 0 ? 'Já é a primeira foto' : 'Mover uma posição para cima'}
-                          aria-label="Mover foto para cima"
+                          className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer transition"
+                          title={i === 0 ? 'Primeira foto' : 'Mover uma posição para a esquerda'}
+                          aria-label="Mover foto para a esquerda"
                         >
-                          <ArrowUp size={15} />
-                          <span className="hidden sm:inline">Subir</span>
+                          <ArrowLeft size={13} />
                         </button>
-
                         <button
                           type="button"
                           disabled={i === fotos.length - 1}
                           onClick={() => handleMoverFotoBaixo(i)}
-                          className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-2xs disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                          title={i === fotos.length - 1 ? 'Já é a última foto' : 'Mover uma posição para baixo'}
-                          aria-label="Mover foto para baixo"
+                          className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer transition"
+                          title={i === fotos.length - 1 ? 'Última foto' : 'Mover uma posição para a direita'}
+                          aria-label="Mover foto para a direita"
                         >
-                          <ArrowDown size={15} />
-                          <span className="hidden sm:inline">Descer</span>
+                          <ArrowRight size={13} />
                         </button>
                       </div>
-                    </div>
 
-                    {/* Área da Imagem com Aspect Ratio 4/3 e Dimensão Reservada para Estabilidade Total no Celular */}
-                    <div className="relative w-full aspect-[4/3] rounded-xl bg-slate-950 overflow-hidden flex items-center justify-center border border-slate-200 dark:border-slate-800">
-                      <img
-                        src={f.url}
-                        alt={f.descricao || `Foto ${i + 1}`}
-                        className="w-full h-full object-contain rounded-xl select-none"
-                        loading="lazy"
-                      />
-
-                      {/* Botão de Ampliar Foto no Canto Inferior */}
-                      <button
-                        type="button"
-                        onClick={() => setFotoAmpliadaModal({ foto: f, index: i })}
-                        className="absolute bottom-2.5 right-2.5 p-2 rounded-xl bg-slate-900/80 hover:bg-slate-900 text-white backdrop-blur-xs border border-white/20 shadow-md cursor-pointer flex items-center gap-1.5 text-xs font-bold"
-                        title="Ampliar fotografia em tela cheia"
-                      >
-                        <Eye size={15} />
-                        <span className="hidden sm:inline">Ampliar</span>
-                      </button>
-                    </div>
-
-                    {/* Barra de Ações: Salvar/Baixar no Celular e Apagar Foto */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => handleSalvarFotoNoDispositivo(f, i)}
-                        className="flex-1 sm:flex-initial min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-750 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold shadow-2xs cursor-pointer"
-                        title="Salvar ou baixar esta fotografia no celular ou computador"
-                      >
-                        <Download size={15} className="text-pink-600 dark:text-pink-400" />
-                        <span>Salvar no Celular / Baixar</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setFotoParaExcluir({ index: i, foto: f })}
-                        className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-bold cursor-pointer"
-                        title="Excluir esta fotografia da documentação"
-                      >
-                        <Trash2 size={15} className="text-rose-600 dark:text-rose-400" />
-                        <span>Apagar Foto</span>
-                      </button>
+                      {/* Download e Exclusão */}
+                      <div className="flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => handleSalvarFotoNoDispositivo(f, i)}
+                          className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 cursor-pointer transition"
+                          title="Salvar ou baixar esta fotografia"
+                          aria-label="Baixar foto"
+                        >
+                          <Download size={13} className="text-pink-600 dark:text-pink-400" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFotoParaExcluir({ index: i, foto: f })}
+                          className="p-1 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 cursor-pointer transition"
+                          title="Excluir fotografia"
+                          aria-label="Excluir foto"
+                        >
+                          <Trash2 size={13} className="text-rose-600 dark:text-rose-400" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}
               </div>
 
-              {/* Botão de Salvar Rápido Abaixo da Lista Vertical */}
+              {/* Botão de Salvar Rápido Abaixo da Grade */}
               <div className="flex justify-end pt-2">
                 <button
                   type="button"
                   onClick={() => handleSalvarComStatus('rascunho')}
-                  className="min-h-[42px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-black shadow-sm cursor-pointer"
+                  className="min-h-[42px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-black shadow-sm cursor-pointer transition active:scale-95"
                 >
                   <Save size={15} />
                   <span>Salvar Fotos no Rascunho</span>
@@ -3343,7 +3365,12 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
 
       {/* MODAL VISUALIZADOR AMPLIADO DE FOTO (ZOOM / TELA CHEIA) */}
       {fotoAmpliadaModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/90 backdrop-blur-md animate-in fade-in">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/90 backdrop-blur-md animate-in fade-in"
+          onClick={e => {
+            if (e.target === e.currentTarget) setFotoAmpliadaModal(null);
+          }}
+        >
           <div className="relative max-w-5xl w-full max-h-[94vh] bg-slate-950 rounded-3xl border border-slate-800 shadow-2xl overflow-hidden flex flex-col">
             {/* Topo do Visualizador */}
             <div className="px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between text-white shrink-0">
@@ -3352,7 +3379,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
                   Foto {fotoAmpliadaModal.index + 1} de {fotos.length}
                 </span>
                 <span className="text-xs text-slate-300 truncate">
-                  {fotoAmpliadaModal.foto.descricao}
+                  {fotoAmpliadaModal.foto.descricao || `Evidência Fotográfica ${fotoAmpliadaModal.index + 1}`}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -3370,6 +3397,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
                   onClick={() => setFotoAmpliadaModal(null)}
                   className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
                   title="Fechar visualizador"
+                  aria-label="Fechar visualizador"
                 >
                   <X size={20} />
                 </button>
@@ -3377,12 +3405,52 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
             </div>
 
             {/* Imagem Ampliada com Rolagem e Zoom Natural */}
-            <div className="flex-1 overflow-auto p-2 sm:p-4 flex items-center justify-center min-h-[300px] bg-black/60">
+            <div className="flex-1 overflow-auto p-2 sm:p-4 flex items-center justify-center min-h-[300px] bg-black/60 relative select-none">
+              {/* Botão Foto Anterior */}
+              {fotos.length > 1 && (
+                <button
+                  type="button"
+                  disabled={fotoAmpliadaModal.index === 0}
+                  onClick={e => {
+                    e.stopPropagation();
+                    const prevIdx = fotoAmpliadaModal.index - 1;
+                    if (prevIdx >= 0) {
+                      setFotoAmpliadaModal({ foto: fotos[prevIdx], index: prevIdx });
+                    }
+                  }}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-slate-900/80 hover:bg-slate-900 text-white border border-white/20 shadow-lg disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer transition z-10"
+                  title="Foto anterior"
+                  aria-label="Foto anterior"
+                >
+                  <ChevronLeft size={20} />
+                </button>
+              )}
+
               <img
                 src={fotoAmpliadaModal.foto.url}
-                alt={fotoAmpliadaModal.foto.descricao}
+                alt={fotoAmpliadaModal.foto.descricao || `Foto ${fotoAmpliadaModal.index + 1}`}
                 className="max-w-full max-h-[82vh] object-contain rounded-2xl select-none"
               />
+
+              {/* Botão Foto Próxima */}
+              {fotos.length > 1 && (
+                <button
+                  type="button"
+                  disabled={fotoAmpliadaModal.index === fotos.length - 1}
+                  onClick={e => {
+                    e.stopPropagation();
+                    const nextIdx = fotoAmpliadaModal.index + 1;
+                    if (nextIdx < fotos.length) {
+                      setFotoAmpliadaModal({ foto: fotos[nextIdx], index: nextIdx });
+                    }
+                  }}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-slate-900/80 hover:bg-slate-900 text-white border border-white/20 shadow-lg disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer transition z-10"
+                  title="Próxima foto"
+                  aria-label="Próxima foto"
+                >
+                  <ChevronRight size={20} />
+                </button>
+              )}
             </div>
           </div>
         </div>

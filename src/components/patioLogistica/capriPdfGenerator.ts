@@ -69,6 +69,60 @@ export const sanitizeFileName = (val: string): string => {
 };
 
 /**
+ * Formata as respostas do checklist para exibição bilíngue no padrão "Sim / Yes" e "Não / No"
+ * Suporta formatos 'Sim', 'Não', 'Yes', 'No', true, false, maiúsculas ou minúsculas.
+ */
+export function formatChecklistResponse(rawVal: any): { text: string; isSim: boolean; isNao: boolean } {
+  if (rawVal === undefined || rawVal === null || rawVal === '') {
+    return { text: '-', isSim: false, isNao: false };
+  }
+
+  if (rawVal === true) {
+    return { text: 'Sim / Yes', isSim: true, isNao: false };
+  }
+  if (rawVal === false) {
+    return { text: 'Não / No', isSim: false, isNao: true };
+  }
+
+  const str = String(rawVal).trim().toLowerCase();
+
+  // Caso já esteja formatado como bilíngue (evita duplicidades como "Sim / Sim / Yes")
+  if (str === 'sim / yes' || str === 'sim/yes' || str === 'yes / sim' || str === 'yes/sim') {
+    return { text: 'Sim / Yes', isSim: true, isNao: false };
+  }
+  if (
+    str === 'não / no' ||
+    str === 'nao / no' ||
+    str === 'não/no' ||
+    str === 'nao/no' ||
+    str === 'no / não' ||
+    str === 'no / nao' ||
+    str === 'no/não' ||
+    str === 'no/nao'
+  ) {
+    return { text: 'Não / No', isSim: false, isNao: true };
+  }
+
+  // Respostas positivas
+  if (str === 'sim' || str === 'yes' || str === 's' || str === 'y' || str === 'true' || str === '1') {
+    return { text: 'Sim / Yes', isSim: true, isNao: false };
+  }
+
+  // Respostas negativas
+  if (str === 'não' || str === 'nao' || str === 'no' || str === 'n' || str === 'false' || str === '0') {
+    return { text: 'Não / No', isSim: false, isNao: true };
+  }
+
+  // Casos de campos não respondidos ou traço
+  if (str === '-' || str === 'n/a' || str === 'na') {
+    return { text: '-', isSim: false, isNao: false };
+  }
+
+  // Preserva valor original sem alteração de pergunta ou duplicidade
+  return { text: String(rawVal).trim(), isSim: false, isNao: false };
+}
+
+/**
  * Quebra texto em múltiplas linhas respeitando a largura máxima em pontos
  */
 function wrapPdfText(
@@ -455,245 +509,8 @@ export async function generateCapricornioChecklistPdf(
   }
 
   // --------------------------------------------------------------------------
-  // PÁGINA 2: CONTAINER CHECKLIST FOR LOADING (Caso preenchido no formulário)
-  // --------------------------------------------------------------------------
-  const temChecklist = doc.containerChecklist && Object.keys(doc.containerChecklist).length > 0;
-  const temObservacoesOuAssinaturas = !!(doc.comments || doc.checkerName || doc.driverSignName);
-
-  if (temChecklist || temObservacoesOuAssinaturas) {
-    const page2 = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
-    applyLetterheadToPage(page2, embeddedBackground, boldFont, regularFont);
-
-    const title2 = "CONTAINER CHECKLIST FOR LOADING / CHECKLIST DE CONTAINER PARA CARREGAMENTO";
-    const title2Width = boldFont.widthOfTextAtSize(title2, 9.8);
-    page2.drawText(title2, {
-      x: (PAGE_WIDTH - title2Width) / 2,
-      y: 728,
-      size: 9.8,
-      font: boldFont,
-      color: BURGUNDY
-    });
-
-    const meta2 = [
-      doc.location || 'Ourinhos - SP',
-      doc.container ? `Container: ${doc.container}` : '',
-      doc.reference ? `Ref: ${doc.reference}` : ''
-    ].filter(Boolean).join('  |  ');
-    const meta2Width = regularFont.widthOfTextAtSize(meta2, 7.8);
-    page2.drawText(meta2, {
-      x: (PAGE_WIDTH - meta2Width) / 2,
-      y: 710,
-      size: 7.8,
-      font: regularFont,
-      color: GRAY_TEXT
-    });
-
-    let topInspect = 680;
-
-    // Header da tabela de verificação
-    page2.drawRectangle({
-      x: tableX,
-      y: topInspect,
-      width: tableWidth,
-      height: 18,
-      color: BURGUNDY
-    });
-
-    const hTitle = "CONTAINER INSPECTION / VERIFICAÇÃO DO CONTÊINER";
-    const hTitleW = boldFont.widthOfTextAtSize(hTitle, 8);
-    page2.drawText(hTitle, {
-      x: (PAGE_WIDTH - hTitleW) / 2,
-      y: topInspect + 5,
-      size: 8,
-      font: boldFont,
-      color: WHITE
-    });
-
-    // Grupos
-    const grupos = ['Limpeza', 'Estrutura', 'Considerações finais'] as const;
-
-    for (const g of grupos) {
-      const itens = CHECKLIST_ITEMS_CONTAINER.filter(i => i.grupo === g);
-      if (!itens.length) continue;
-
-      const grupoEn = itens[0].grupoEn.toUpperCase();
-      const grupoPt = g.toUpperCase();
-
-      // Linha de Cabeçalho do Grupo
-      topInspect -= 16;
-      page2.drawRectangle({
-        x: tableX,
-        y: topInspect,
-        width: tableWidth,
-        height: 16,
-        color: LIGHT_BURGUNDY,
-        borderColor: BORDER_COLOR,
-        borderWidth: 0.4
-      });
-
-      page2.drawText(`${grupoPt} / ${grupoEn}`, {
-        x: tableX + 6,
-        y: topInspect + 4.5,
-        size: 7.2,
-        font: boldFont,
-        color: BURGUNDY
-      });
-
-      // Linhas das perguntas
-      for (const item of itens) {
-        topInspect -= 21;
-        const resp = doc.containerChecklist?.[item.id] || '-';
-        const isSim = resp === 'SIM';
-        const isNao = resp === 'NÃO';
-
-        // Coluna Pergunta (410pt)
-        page2.drawRectangle({
-          x: tableX,
-          y: topInspect,
-          width: 410,
-          height: 21,
-          borderColor: BORDER_COLOR,
-          borderWidth: 0.4
-        });
-
-        // Coluna Resposta (79pt)
-        page2.drawRectangle({
-          x: tableX + 410,
-          y: topInspect,
-          width: 79,
-          height: 21,
-          color: isSim ? rgb(0.95, 1, 0.95) : isNao ? rgb(1, 0.95, 0.95) : WHITE,
-          borderColor: BORDER_COLOR,
-          borderWidth: 0.4
-        });
-
-        // Texto da Pergunta
-        page2.drawText(item.pt, {
-          x: tableX + 6,
-          y: topInspect + 11,
-          size: 6.8,
-          font: boldFont,
-          color: DARK_TEXT
-        });
-        page2.drawText(`(${item.en})`, {
-          x: tableX + 6,
-          y: topInspect + 3.5,
-          size: 5.8,
-          font: regularFont,
-          color: GRAY_TEXT
-        });
-
-        // Valor da Resposta
-        const respText = resp;
-        const respW = boldFont.widthOfTextAtSize(respText, 7.5);
-        page2.drawText(respText, {
-          x: tableX + 410 + (79 - respW) / 2,
-          y: topInspect + 6.5,
-          size: 7.5,
-          font: boldFont,
-          color: isSim ? GREEN_OK : isNao ? RED_ALERT : GRAY_TEXT
-        });
-      }
-    }
-
-    // Seção de Observações / Comments
-    topInspect -= 46;
-    page2.drawRectangle({
-      x: tableX,
-      y: topInspect,
-      width: tableWidth,
-      height: 40,
-      borderColor: BORDER_COLOR,
-      borderWidth: 0.4
-    });
-    page2.drawText('COMMENTS / OBSERVAÇÕES:', {
-      x: tableX + 6,
-      y: topInspect + 28,
-      size: 6.8,
-      font: boldFont,
-      color: BURGUNDY
-    });
-
-    const commentLines = wrapPdfText(doc.comments || 'Nenhuma irregularidade observada na inspeção do contêiner.', regularFont, 6.8, 475);
-    commentLines.slice(0, 2).forEach((cl, cIdx) => {
-      page2.drawText(cl, {
-        x: tableX + 6,
-        y: topInspect + 17 - cIdx * 9,
-        size: 6.8,
-        font: regularFont,
-        color: DARK_TEXT
-      });
-    });
-
-    // Seção de Assinaturas: Conferente e Motorista
-    topInspect -= 54;
-    const boxW = (tableWidth - 10) / 2;
-
-    // Box Conferente
-    page2.drawRectangle({
-      x: tableX,
-      y: topInspect,
-      width: boxW,
-      height: 48,
-      borderColor: BORDER_COLOR,
-      borderWidth: 0.4
-    });
-    page2.drawText('CHECKER / CONFERENTE:', {
-      x: tableX + 6,
-      y: topInspect + 36,
-      size: 6.8,
-      font: boldFont,
-      color: BURGUNDY
-    });
-    page2.drawText(`Nome: ${doc.checkerName || '__________________________________'}`, {
-      x: tableX + 6,
-      y: topInspect + 22,
-      size: 6.8,
-      font: regularFont,
-      color: DARK_TEXT
-    });
-    page2.drawText('Assinatura: _____________________________', {
-      x: tableX + 6,
-      y: topInspect + 8,
-      size: 6.5,
-      font: regularFont,
-      color: GRAY_TEXT
-    });
-
-    // Box Motorista
-    page2.drawRectangle({
-      x: tableX + boxW + 10,
-      y: topInspect,
-      width: boxW,
-      height: 48,
-      borderColor: BORDER_COLOR,
-      borderWidth: 0.4
-    });
-    page2.drawText('DRIVER / MOTORISTA:', {
-      x: tableX + boxW + 16,
-      y: topInspect + 36,
-      size: 6.8,
-      font: boldFont,
-      color: BURGUNDY
-    });
-    page2.drawText(`Nome: ${doc.driverSignName || doc.driver || '__________________________________'}`, {
-      x: tableX + boxW + 16,
-      y: topInspect + 22,
-      size: 6.8,
-      font: regularFont,
-      color: DARK_TEXT
-    });
-    page2.drawText('Assinatura: _____________________________', {
-      x: tableX + boxW + 16,
-      y: topInspect + 8,
-      size: 6.5,
-      font: regularFont,
-      color: GRAY_TEXT
-    });
-  }
-
-  // --------------------------------------------------------------------------
   // PÁGINAS SEGUINTES: PHOTO RECORD / REGISTRO FOTOGRÁFICO (1 Foto por página)
+  // Exibição direta das fotos sem a legenda "Evidências"
   // --------------------------------------------------------------------------
   const listaFotos = (fotosCustom && fotosCustom.length > 0) ? fotosCustom : (doc.photos || []);
 
@@ -735,21 +552,272 @@ export async function generateCapricornioChecklistPdf(
         height: h
       });
 
-      // Legenda opcional da foto
+      // Legenda opcional da foto (garantindo remoção total da legenda "Evidências" / "Evidência")
       if (foto.descricao) {
-        const caption = clean(foto.descricao).slice(0, 100);
-        photoPage.drawText(caption, {
-          x: 55,
-          y: 145,
-          size: 8,
-          font: boldFont,
-          color: GRAY_TEXT,
-          maxWidth: 485
-        });
+        let caption = clean(foto.descricao).slice(0, 100);
+        // Remove qualquer menção à palavra "Evidências" / "Evidência" e separadores decorativos
+        caption = caption
+          .replace(/^evid[eê]ncias?\s*([·\-\:\/]\s*)?/i, '')
+          .replace(/\s*([·\-\:\/]\s*)?evid[eê]ncias?$/i, '')
+          .replace(/evid[eê]ncias?/gi, '')
+          .replace(/^[·\-\:\/]\s*/, '')
+          .replace(/\s*[·\-\:\/]$/, '')
+          .trim();
+
+        // Se após remover "Evidências" sobrar apenas vazio ou termo genérico, não desenha texto
+        if (caption && !/^foto$/i.test(caption)) {
+          photoPage.drawText(caption, {
+            x: 55,
+            y: 145,
+            size: 8,
+            font: boldFont,
+            color: GRAY_TEXT,
+            maxWidth: 485
+          });
+        }
       }
     } catch (photoErr) {
       console.warn(`Erro ao processar foto ${i + 1}:`, photoErr);
     }
+  }
+
+  // --------------------------------------------------------------------------
+  // ÚLTIMA SEÇÃO: CONTAINER CHECKLIST FOR LOADING (SEMPRE NO FINAL DO PDF)
+  // Iniciado em nova página após todas as fotos e dados de embarque
+  // --------------------------------------------------------------------------
+  const temChecklist = doc.containerChecklist && Object.keys(doc.containerChecklist).length > 0;
+  const temObservacoesOuAssinaturas = !!(doc.comments || doc.checkerName || doc.driverSignName);
+
+  if (temChecklist || temObservacoesOuAssinaturas || true) {
+    const checklistPage = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+    applyLetterheadToPage(checklistPage, embeddedBackground, boldFont, regularFont);
+
+    const title2 = "CONTAINER CHECKLIST FOR LOADING / CHECKLIST DE CONTAINER PARA CARREGAMENTO";
+    const title2Width = boldFont.widthOfTextAtSize(title2, 9.8);
+    checklistPage.drawText(title2, {
+      x: (PAGE_WIDTH - title2Width) / 2,
+      y: 728,
+      size: 9.8,
+      font: boldFont,
+      color: BURGUNDY
+    });
+
+    const meta2 = [
+      doc.location || 'Ourinhos - SP',
+      doc.container ? `Container: ${doc.container}` : '',
+      doc.reference ? `Ref: ${doc.reference}` : ''
+    ].filter(Boolean).join('  |  ');
+    const meta2Width = regularFont.widthOfTextAtSize(meta2, 7.8);
+    checklistPage.drawText(meta2, {
+      x: (PAGE_WIDTH - meta2Width) / 2,
+      y: 710,
+      size: 7.8,
+      font: regularFont,
+      color: GRAY_TEXT
+    });
+
+    let topInspect = 680;
+
+    // Header da tabela de verificação
+    checklistPage.drawRectangle({
+      x: tableX,
+      y: topInspect,
+      width: tableWidth,
+      height: 18,
+      color: BURGUNDY
+    });
+
+    const hTitle = "CONTAINER INSPECTION / VERIFICAÇÃO DO CONTÊINER";
+    const hTitleW = boldFont.widthOfTextAtSize(hTitle, 8);
+    checklistPage.drawText(hTitle, {
+      x: (PAGE_WIDTH - hTitleW) / 2,
+      y: topInspect + 5,
+      size: 8,
+      font: boldFont,
+      color: WHITE
+    });
+
+    // Grupos
+    const grupos = ['Limpeza', 'Estrutura', 'Considerações finais'] as const;
+
+    for (const g of grupos) {
+      const itens = CHECKLIST_ITEMS_CONTAINER.filter(i => i.grupo === g);
+      if (!itens.length) continue;
+
+      const grupoEn = itens[0].grupoEn.toUpperCase();
+      const grupoPt = g.toUpperCase();
+
+      // Linha de Cabeçalho do Grupo
+      topInspect -= 16;
+      checklistPage.drawRectangle({
+        x: tableX,
+        y: topInspect,
+        width: tableWidth,
+        height: 16,
+        color: LIGHT_BURGUNDY,
+        borderColor: BORDER_COLOR,
+        borderWidth: 0.4
+      });
+
+      checklistPage.drawText(`${grupoPt} / ${grupoEn}`, {
+        x: tableX + 6,
+        y: topInspect + 4.5,
+        size: 7.2,
+        font: boldFont,
+        color: BURGUNDY
+      });
+
+      // Linhas das perguntas
+      for (const item of itens) {
+        topInspect -= 21;
+        const formattedResp = formatChecklistResponse(doc.containerChecklist?.[item.id]);
+        const isSim = formattedResp.isSim;
+        const isNao = formattedResp.isNao;
+
+        // Coluna Pergunta (400pt)
+        checklistPage.drawRectangle({
+          x: tableX,
+          y: topInspect,
+          width: 400,
+          height: 21,
+          borderColor: BORDER_COLOR,
+          borderWidth: 0.4
+        });
+
+        // Coluna Resposta (89pt - espaço perfeito para "Sim / Yes" e "Não / No")
+        checklistPage.drawRectangle({
+          x: tableX + 400,
+          y: topInspect,
+          width: 89,
+          height: 21,
+          color: isSim ? rgb(0.95, 1, 0.95) : isNao ? rgb(1, 0.95, 0.95) : WHITE,
+          borderColor: BORDER_COLOR,
+          borderWidth: 0.4
+        });
+
+        // Texto da Pergunta
+        checklistPage.drawText(item.pt, {
+          x: tableX + 6,
+          y: topInspect + 11,
+          size: 6.8,
+          font: boldFont,
+          color: DARK_TEXT
+        });
+        checklistPage.drawText(`(${item.en})`, {
+          x: tableX + 6,
+          y: topInspect + 3.5,
+          size: 5.8,
+          font: regularFont,
+          color: GRAY_TEXT
+        });
+
+        // Valor da Resposta Formatado ("Sim / Yes", "Não / No" ou "-")
+        const respText = formattedResp.text;
+        const respW = boldFont.widthOfTextAtSize(respText, 7.2);
+        checklistPage.drawText(respText, {
+          x: tableX + 400 + (89 - respW) / 2,
+          y: topInspect + 6.5,
+          size: 7.2,
+          font: boldFont,
+          color: isSim ? GREEN_OK : isNao ? RED_ALERT : GRAY_TEXT
+        });
+      }
+    }
+
+    // Seção de Observações / Comments
+    topInspect -= 46;
+    checklistPage.drawRectangle({
+      x: tableX,
+      y: topInspect,
+      width: tableWidth,
+      height: 40,
+      borderColor: BORDER_COLOR,
+      borderWidth: 0.4
+    });
+    checklistPage.drawText('COMMENTS / OBSERVAÇÕES:', {
+      x: tableX + 6,
+      y: topInspect + 28,
+      size: 6.8,
+      font: boldFont,
+      color: BURGUNDY
+    });
+
+    const commentLines = wrapPdfText(doc.comments || 'Nenhuma irregularidade observada na inspeção do contêiner.', regularFont, 6.8, 475);
+    commentLines.slice(0, 2).forEach((cl, cIdx) => {
+      checklistPage.drawText(cl, {
+        x: tableX + 6,
+        y: topInspect + 17 - cIdx * 9,
+        size: 6.8,
+        font: regularFont,
+        color: DARK_TEXT
+      });
+    });
+
+    // Seção de Assinaturas: Conferente e Motorista
+    topInspect -= 54;
+    const boxW = (tableWidth - 10) / 2;
+
+    // Box Conferente
+    checklistPage.drawRectangle({
+      x: tableX,
+      y: topInspect,
+      width: boxW,
+      height: 48,
+      borderColor: BORDER_COLOR,
+      borderWidth: 0.4
+    });
+    checklistPage.drawText('CHECKER / CONFERENTE:', {
+      x: tableX + 6,
+      y: topInspect + 36,
+      size: 6.8,
+      font: boldFont,
+      color: BURGUNDY
+    });
+    checklistPage.drawText(`Nome: ${doc.checkerName || '__________________________________'}`, {
+      x: tableX + 6,
+      y: topInspect + 22,
+      size: 6.8,
+      font: regularFont,
+      color: DARK_TEXT
+    });
+    checklistPage.drawText('Assinatura: _____________________________', {
+      x: tableX + 6,
+      y: topInspect + 8,
+      size: 6.5,
+      font: regularFont,
+      color: GRAY_TEXT
+    });
+
+    // Box Motorista
+    checklistPage.drawRectangle({
+      x: tableX + boxW + 10,
+      y: topInspect,
+      width: boxW,
+      height: 48,
+      borderColor: BORDER_COLOR,
+      borderWidth: 0.4
+    });
+    checklistPage.drawText('DRIVER / MOTORISTA:', {
+      x: tableX + boxW + 16,
+      y: topInspect + 36,
+      size: 6.8,
+      font: boldFont,
+      color: BURGUNDY
+    });
+    checklistPage.drawText(`Nome: ${doc.driverSignName || doc.driver || '__________________________________'}`, {
+      x: tableX + boxW + 16,
+      y: topInspect + 22,
+      size: 6.8,
+      font: regularFont,
+      color: DARK_TEXT
+    });
+    checklistPage.drawText('Assinatura: _____________________________', {
+      x: tableX + boxW + 16,
+      y: topInspect + 8,
+      size: 6.5,
+      font: regularFont,
+      color: GRAY_TEXT
+    });
   }
 
   // Gera os bytes finais do PDF com streams comprimidos
