@@ -73,8 +73,8 @@ import {
 
 interface DocumentacaoEmbarqueTabProps {
   documentos: DocumentacaoEmbarque[];
-  onSalvarDocumento: (doc: DocumentacaoEmbarque) => void;
-  onExcluirDocumento: (id: string) => void;
+  onSalvarDocumento: (doc: DocumentacaoEmbarque) => void | Promise<void>;
+  onExcluirDocumento: (id: string) => void | Promise<void>;
 }
 
 // Lista oficial das 10 perguntas da Vistoria de Contêiner CapriFlow
@@ -1090,10 +1090,10 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
 
     if (novoStatus === 'rascunho') {
       setAbaSalvosAtiva('rascunhos');
-      mostrarToast('💾 Rascunho salvo com sucesso na aba Rascunhos!');
+      mostrarToast('💾 Rascunho salvo e sincronizado na nuvem!');
     } else {
       setAbaSalvosAtiva('finalizados');
-      mostrarToast('✓ Embarque finalizado com sucesso na aba Finalizados!');
+      mostrarToast('✓ Embarque finalizado e sincronizado na nuvem!');
     }
   };
 

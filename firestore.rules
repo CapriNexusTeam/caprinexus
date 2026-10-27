@@ -304,6 +304,10 @@ service cloud.firestore {
     match /nuvem_ideias_logs/{docId} { allow read, create: if isAuthenticated(); allow update: if false; allow delete: if isAdmin(); }
     match /patio_logistica_sugestoes/{docId} { allow read, create, update, delete: if isAuthenticated(); }
     match /patio_logistica_logs/{docId} { allow read, create: if isAuthenticated(); allow update: if false; allow delete: if isAdmin(); }
+    match /patio_documentacao/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /patio_veiculos/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /patio_checklists/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /patio_motoristas/{docId} { allow read, create, update, delete: if isAuthenticated(); }
     match /controle_lotes_balanca/{docId} { allow read, create, update, delete: if isAuthenticated(); }
     match /controle_lotes_sugestoes/{docId} { allow read, create, update, delete: if isAuthenticated(); }
     match /controle_lotes_logs/{docId} { allow read, create: if isAuthenticated(); allow update: if false; allow delete: if isAdmin(); }

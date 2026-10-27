@@ -58,14 +58,57 @@ export function subscribePatioDocumentos(
         ...doc.data()
       })) as DocumentacaoEmbarque[];
 
-      if (remoteDocs.length > 0) {
-        onData(remoteDocs);
+      // Lê documentos locais do LocalStorage para preservar dados criados offline ou pendentes
+      let localDocs: DocumentacaoEmbarque[] = [];
+      try {
+        const raw = localStorage.getItem(STORAGE_PATIO_KEYS.DOCUMENTACAO);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) localDocs = parsed;
+        }
+      } catch (_) {}
+
+      // Mapeamento e união inteligente dos documentos (Remote + Local)
+      const mapDocs = new Map<string, DocumentacaoEmbarque>();
+      for (const r of remoteDocs) {
+        if (r && r.id) mapDocs.set(r.id, r);
+      }
+
+      const pendentesUpload: DocumentacaoEmbarque[] = [];
+      for (const l of localDocs) {
+        if (!l || !l.id) continue;
+        const r = mapDocs.get(l.id);
+        if (!r) {
+          // Documento que existe apenas localmente: preserva e agenda sincronização para o Firestore
+          mapDocs.set(l.id, l);
+          pendentesUpload.push(l);
+        } else {
+          // Ambos existem: compara timestamp de atualização
+          const tLocal = l.atualizadoEm ? new Date(l.atualizadoEm).getTime() : (l.criadoEm ? new Date(l.criadoEm).getTime() : 0);
+          const tRemote = r.atualizadoEm ? new Date(r.atualizadoEm).getTime() : (r.criadoEm ? new Date(r.criadoEm).getTime() : 0);
+          if (tLocal > tRemote) {
+            mapDocs.set(l.id, l);
+            pendentesUpload.push(l);
+          }
+        }
+      }
+
+      const combinedDocs = Array.from(mapDocs.values());
+
+      if (combinedDocs.length > 0) {
+        onData(combinedDocs);
         try {
-          localStorage.setItem(STORAGE_PATIO_KEYS.DOCUMENTACAO, JSON.stringify(remoteDocs));
+          localStorage.setItem(STORAGE_PATIO_KEYS.DOCUMENTACAO, JSON.stringify(combinedDocs));
         } catch (_) {}
       } else {
-        // Se a coleção estiver vazia no Firestore, tenta migrar o que estiver salvo localmente
         migrarDocumentosLocaisSeNecessario(onData);
+      }
+
+      // Sincroniza pendências locais com o Firestore automaticamente
+      if (pendentesUpload.length > 0) {
+        sincronizarPendenciasLocaisParaNuvem(pendentesUpload).catch(err => {
+          console.warn('[PatioService] Erro ao sincronizar pendências com a nuvem:', err);
+        });
       }
     },
     err => {
@@ -272,8 +315,18 @@ export async function sincronizarPendenciasLocaisParaNuvem(documentosLocais: Doc
 
     for (const doc of documentosLocais) {
       if (doc && doc.id) {
+        let clean = sanitizeFirestoreDoc(doc);
+        try {
+          const jsonStr = JSON.stringify(clean);
+          if (jsonStr.length > 920_000 && clean.photos && Array.isArray(clean.photos) && clean.photos.length > 0) {
+            clean = sanitizeFirestoreDoc({
+              ...doc,
+              photos: clean.photos.slice(-10)
+            });
+          }
+        } catch (_) {}
         const ref = db.collection(PATIO_COLLECTIONS.DOCUMENTOS).doc(doc.id);
-        batch.set(ref, sanitizeFirestoreDoc(doc), { merge: true });
+        batch.set(ref, clean, { merge: true });
         count++;
       }
     }
@@ -283,7 +336,16 @@ export async function sincronizarPendenciasLocaisParaNuvem(documentosLocais: Doc
       console.log(`[PatioService] ${count} documentos sincronizados com sucesso para a nuvem.`);
     }
   } catch (err) {
-    console.warn('[PatioService] Aviso ao subir documentos locais para a nuvem:', err);
+    console.warn('[PatioService] Aviso ao subir documentos locais em lote para a nuvem, tentando individualmente:', err);
+    for (const doc of documentosLocais) {
+      try {
+        if (doc && doc.id) {
+          await salvarDocumentoFirestore(doc);
+        }
+      } catch (indErr) {
+        console.warn(`[PatioService] Falha ao sincronizar documento individual ${doc.id}:`, indErr);
+      }
+    }
   }
 }
 

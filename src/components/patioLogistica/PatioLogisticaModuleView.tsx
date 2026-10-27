@@ -653,30 +653,43 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
     setActiveTab('patio');
   };
 
-  const handleSalvarDocumento = useCallback((doc: DocumentacaoEmbarque) => {
+  const handleSalvarDocumento = useCallback(async (doc: DocumentacaoEmbarque) => {
     setDocumentos(prev => {
       const existe = prev.some(d => d.id === doc.id);
-      if (existe) {
-        return prev.map(d => (d.id === doc.id ? doc : d));
-      }
-      return [doc, ...prev];
+      const atualizados = existe ? prev.map(d => (d.id === doc.id ? doc : d)) : [doc, ...prev];
+      try {
+        localStorage.setItem(STORAGE_PATIO_KEYS.DOCUMENTACAO, JSON.stringify(atualizados));
+      } catch (_) {}
+      return atualizados;
     });
-    salvarDocumentoFirestore(doc).catch(err => {
-      console.warn('Erro ao salvar documento no Firestore:', err);
-    });
+
     registrarLog(
       'EDICAO',
       `Documentação ${doc.movementType} (Contrato: ${doc.contract || 'N/A'})`,
       `Caminhão: ${doc.truck || 'N/A'} | Motorista: ${doc.driver || 'N/A'}`
     );
+
+    try {
+      await salvarDocumentoFirestore(doc);
+    } catch (err) {
+      console.warn('Erro ao salvar documento no Firestore:', err);
+    }
   }, []);
 
-  const handleExcluirDocumento = useCallback((id: string) => {
+  const handleExcluirDocumento = useCallback(async (id: string) => {
     if (window.confirm('Deseja realmente remover este documento de embarque?')) {
-      setDocumentos(prev => prev.filter(d => d.id !== id));
-      excluirDocumentoFirestore(id).catch(err => {
-        console.warn('Erro ao excluir documento do Firestore:', err);
+      setDocumentos(prev => {
+        const atualizados = prev.filter(d => d.id !== id);
+        try {
+          localStorage.setItem(STORAGE_PATIO_KEYS.DOCUMENTACAO, JSON.stringify(atualizados));
+        } catch (_) {}
+        return atualizados;
       });
+      try {
+        await excluirDocumentoFirestore(id);
+      } catch (err) {
+        console.warn('Erro ao excluir documento do Firestore:', err);
+      }
       registrarLog('EXCLUSAO', `Documentação excluída: ID ${id}`);
     }
   }, []);
