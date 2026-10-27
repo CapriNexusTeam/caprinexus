@@ -183,12 +183,24 @@ export const StorageService = {
           department
         };
       });
+      // Deduplicação estrita de perfis no RDV para impedir listagem repetida
+      const deduplicated: ActiveUser[] = [];
+      const seenEmails = new Set<string>();
+      for (const u of normalized) {
+        const e = (u.email || '').toLowerCase().trim();
+        if (e && seenEmails.has(e)) continue;
+        if (e) seenEmails.add(e);
+        deduplicated.push(u);
+      }
+      if (deduplicated.length !== normalized.length) {
+        changed = true;
+      }
       if (changed) {
         try {
-          localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(normalized));
+          localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(deduplicated));
         } catch {}
       }
-      return normalized;
+      return deduplicated;
     } catch (e) {
       console.error('Error loading users:', e);
       return [];

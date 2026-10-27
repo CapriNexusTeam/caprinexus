@@ -436,12 +436,26 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
       return;
     }
 
+    const cleanUsername = username.trim();
+    const targetEmail = user?.email || (cleanUsername.toLowerCase().replace(/\s+/g, '.') + '@caprinexus.local');
+
+    if (!user) {
+      const isDuplicate = allUsers.some(u => 
+        (u.username && u.username.toLowerCase().trim() === cleanUsername.toLowerCase()) ||
+        (u.email && u.email.toLowerCase().trim() === targetEmail.toLowerCase().trim())
+      );
+      if (isDuplicate) {
+        alert(`O colaborador "${cleanUsername}" já está cadastrado no sistema.`);
+        return;
+      }
+    }
+
     setIsSaving(true);
     try {
       const isTemp = password === '0000' || isForceReset;
       await onSave({
-        username: username.trim(),
-        email: user?.email || (username.toLowerCase().trim().replace(/\s+/g, '.') + '@caprinexus.local'),
+        username: cleanUsername,
+        email: targetEmail,
         role,
         status: status || 'Ativo',
         password: password || undefined,

@@ -873,8 +873,78 @@ export const getUsersSubscription = (callback: (users: AppUser[]) => void, limit
         q = q.limit(limitCount);
     }
     return q.onSnapshot((snapshot: any) => {
-        const users = snapshot.docs.map((doc: any) => mapDocToData<AppUser>(doc));
-        callback(users);
+        const rawUsers = snapshot.docs.map((doc: any) => mapDocToData<AppUser>(doc));
+
+        // Separa documentos primários de espelhos de autenticação (sourceDocId)
+        const primaryUsers: AppUser[] = [];
+        const mirrorUsers: (AppUser & { sourceDocId?: string })[] = [];
+
+        rawUsers.forEach((u: any) => {
+            if (u.sourceDocId) {
+                mirrorUsers.push(u);
+            } else {
+                primaryUsers.push(u);
+            }
+        });
+
+        const usersByEmail = new Map<string, AppUser>();
+        const usersByUsername = new Map<string, AppUser>();
+        const usersById = new Map<string, AppUser>();
+
+        primaryUsers.forEach(u => {
+            if (u.id) usersById.set(u.id, u);
+            const e = (u.email || '').toLowerCase().trim();
+            if (e) usersByEmail.set(e, u);
+            const un = (u.username || '').toLowerCase().trim();
+            if (un) usersByUsername.set(un, u);
+        });
+
+        // Mescla espelhos de autenticação com seus registros primários sem duplicar na interface
+        mirrorUsers.forEach(m => {
+            const e = (m.email || '').toLowerCase().trim();
+            const un = (m.username || '').toLowerCase().trim();
+            const primary = (m.sourceDocId && usersById.get(m.sourceDocId)) || 
+                            (e && usersByEmail.get(e)) || 
+                            (un && usersByUsername.get(un));
+
+            if (primary) {
+                const mUpdated = (m as any).updatedAt;
+                const pUpdated = (primary as any).updatedAt;
+                if (mUpdated && (!pUpdated || mUpdated > pUpdated)) {
+                    if (m.permissions && Object.keys(m.permissions).length > 0) {
+                        primary.permissions = { ...primary.permissions, ...m.permissions };
+                    }
+                    if (m.role) primary.role = m.role;
+                    if (m.status) primary.status = m.status;
+                }
+            } else {
+                // Caso não exista documento primário correspondente, inclui o espelho como perfil oficial
+                primaryUsers.push(m);
+                if (m.id) usersById.set(m.id, m);
+                if (e) usersByEmail.set(e, m);
+                if (un) usersByUsername.set(un, m);
+            }
+        });
+
+        // Deduplicação final por e-mail e username para garantir unicidade estrita
+        const finalUsers: AppUser[] = [];
+        const seenKeys = new Set<string>();
+
+        primaryUsers.forEach(u => {
+            const e = (u.email || '').toLowerCase().trim();
+            const un = (u.username || '').toLowerCase().trim();
+            const key = e || un || u.id;
+            if (!key || seenKeys.has(key)) return;
+            if (e && seenKeys.has(e)) return;
+            if (un && seenKeys.has(un)) return;
+
+            if (e) seenKeys.add(e);
+            if (un) seenKeys.add(un);
+            seenKeys.add(key);
+            finalUsers.push(u);
+        });
+
+        callback(finalUsers);
     }, (error: any) => {
         console.warn("Users subscription offline:", error?.message || error);
     });

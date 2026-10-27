@@ -178,7 +178,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
       return;
     }
 
-    const existingInRdv = users.find(u => u.email.toLowerCase() === cleanEmail);
+    const existingInRdv = users.find(u => 
+      (editingUser && u.id && u.id === editingUser.id) ||
+      (editingUser && u.email.toLowerCase() === editingUser.email.toLowerCase()) ||
+      u.email.toLowerCase() === cleanEmail ||
+      u.name.toLowerCase().trim() === cleanName.toLowerCase()
+    );
 
     if (editingUser || existingInRdv) {
       // Atualização de usuário existente

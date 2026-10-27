@@ -156,13 +156,20 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       try {
         const usersSnap = await db.collection('users').get();
         if (!isMounted) return;
-        let total = usersSnap.size;
+        const seenKeys = new Set<string>();
         let admins = 0;
         let manutencao = 0;
         let activeCount = 0;
+        let total = 0;
 
         usersSnap.forEach(doc => {
-          const u = doc.data() as AppUser;
+          const u = doc.data() as any;
+          const key = (u.email || u.username || doc.id).toLowerCase().trim();
+          if (u.sourceDocId && seenKeys.has(key)) return;
+          if (seenKeys.has(key)) return;
+          seenKeys.add(key);
+
+          total++;
           if (u.role === 'admin') admins++;
           if (u.role === 'manutencao') manutencao++;
           if (u.status !== 'Inativo') activeCount++;
@@ -437,10 +444,23 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         logAction?.('update_user', { username: selectedUser.username || selectedUser.email, role: data.role });
         addNotification?.('Atualização aplicada com sucesso.', 'success');
       } else {
-        // Criação de novo usuário
+        // Criação de novo usuário com validação de duplicidade
+        const cleanUsername = (data.username || '').trim();
+        const cleanEmail = (data.email || '').trim().toLowerCase();
+
+        const alreadyExists = users.some(u => 
+          (u.username && u.username.toLowerCase().trim() === cleanUsername.toLowerCase()) ||
+          (u.email && u.email.toLowerCase().trim() === cleanEmail)
+        );
+
+        if (alreadyExists) {
+          addNotification?.(`Já existe um colaborador cadastrado com o usuário "${cleanUsername}" ou e-mail "${cleanEmail}".`, 'error');
+          return;
+        }
+
         const newUserData: any = {
-          username: data.username,
-          email: data.email,
+          username: cleanUsername,
+          email: cleanEmail,
           role: data.role,
           status: data.status || 'Ativo',
           permissions: data.permissions || {},
