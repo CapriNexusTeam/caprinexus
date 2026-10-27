@@ -211,6 +211,34 @@ export async function fetchNcAc2FromFirestore(): Promise<NcAc2Record[]> {
   return res.data || [];
 }
 
+/**
+ * Sanitiza recursivamente um objeto ou array para persistência no Cloud Firestore,
+ * removendo com segurança qualquer propriedade com valor `undefined`, que causa rejeição
+ * imediata pelo SDK do Firestore ("Unsupported field value: undefined").
+ * Preserva instâncias nativas como Date e não introduz dados fictícios.
+ */
+export function sanitizeForFirestore<T>(data: T): T {
+  if (data === null || data === undefined) {
+    return null as any;
+  }
+  if (Array.isArray(data)) {
+    return data
+      .filter(item => item !== undefined)
+      .map(item => sanitizeForFirestore(item)) as any;
+  }
+  if (typeof data === 'object') {
+    if (data instanceof Date) return data;
+    const clean: Record<string, any> = {};
+    for (const [key, value] of Object.entries(data)) {
+      if (value !== undefined) {
+        clean[key] = sanitizeForFirestore(value);
+      }
+    }
+    return clean as any;
+  }
+  return data;
+}
+
 export async function syncNcAc2ToFirestore(record: NcAc2Record): Promise<{ success: boolean; error?: string }> {
   // Se o registro é um tombstone (excluído), não ressuscitar
   if (isNcAc2Tombstone(record.id)) {
@@ -220,7 +248,9 @@ export async function syncNcAc2ToFirestore(record: NcAc2Record): Promise<{ succe
 
   try {
     const docRef = doc(db, FIRESTORE_COLLECTION, record.id);
-    await setDoc(docRef, record, { merge: true });
+    // Sanitização profunda obrigatória: remove undefined sem alterar valores válidos
+    const cleanRecord = sanitizeForFirestore(record);
+    await setDoc(docRef, cleanRecord, { merge: true });
     removePendingSyncRecordId(record.id);
     return { success: true };
   } catch (err: any) {
@@ -796,9 +826,25 @@ export function validarEncerramentoNc(nc: NcAc2Record): NcAc2ValidacaoEncerramen
     bloqueios.push(`A eficácia requer nova avaliação formal: ${nc.eficacia.motivoReavaliacao || 'Houve alteração material no tratamento após o parecer anterior'}.`);
   }
 
-  if (exigencias.requerEficaciaFormal) {
+  // Política Explícita de Dispensa de Eficácia (exige registro formal com justificativa)
+  const temDispensaRegistrada = Boolean(
+    nc.dispensaEficacia && 
+    nc.justificativaDispensaEficacia && 
+    nc.justificativaDispensaEficacia.trim().length >= 15
+  );
+
+  if (nc.gravidade === 'Crítica') {
+    // NC Crítica JAMAIS pode ter eficácia dispensada
     if (!nc.eficacia || nc.eficacia.status !== 'Eficaz') {
-      bloqueios.push(`Verificação de eficácia pendente ou não aprovada (Status atual: "${nc.eficacia?.status || 'Pendente'}"). O encerramento exige parecer "Eficaz".`);
+      bloqueios.push(`NC Crítica exige parecer "Eficaz" comprovado (Status atual: "${nc.eficacia?.status || 'Pendente'}"). Não é permitida dispensa.`);
+    } else if (!nc.eficacia.parecer?.trim()) {
+      bloqueios.push('Parecer técnico conclusivo de eficácia não preenchido.');
+    }
+  } else if (temDispensaRegistrada) {
+    alertas.push(`Eficácia formal dispensada mediante justificativa registrada: "${nc.justificativaDispensaEficacia}".`);
+  } else if (exigencias.requerEficaciaFormal) {
+    if (!nc.eficacia || nc.eficacia.status !== 'Eficaz') {
+      bloqueios.push(`Verificação de eficácia pendente ou não aprovada (Status atual: "${nc.eficacia?.status || 'Pendente'}"). O encerramento exige parecer "Eficaz" ou dispensa formal com justificativa registrada.`);
     } else if (!nc.eficacia.parecer?.trim()) {
       bloqueios.push('Parecer técnico conclusivo de eficácia não preenchido.');
     }
@@ -858,15 +904,31 @@ export interface NcAc2EficaciaEAprovacaoStatus {
  */
 export function getEficaciaEAprovacaoStatus(nc: NcAc2Record): NcAc2EficaciaEAprovacaoStatus {
   const exigencias = getExigenciasCriticidade(nc.gravidade || 'Média');
-  const isDispensada = (!exigencias.requerEficaciaFormal && !nc.eficacia?.status) || Boolean((nc as any).dispensaEficacia);
+  const temDispensaRegistrada = Boolean(
+    nc.dispensaEficacia && 
+    nc.justificativaDispensaEficacia && 
+    nc.justificativaDispensaEficacia.trim().length >= 15
+  );
   
-  if (isDispensada) {
+  if (temDispensaRegistrada && nc.gravidade !== 'Crítica') {
     return {
       statusEficacia: 'Dispensada',
-      labelEficacia: 'Dispensada (Fluxo Simplificado)',
+      labelEficacia: 'Dispensada Formalmente (Decisão Registrada)',
       isPendenteParecer: false,
       isPendenteAprovacaoLideranca: false,
       badgeLabel: 'Dispensada',
+      badgeVariant: 'neutral'
+    };
+  }
+
+  // Ocorrência de gravidade Baixa sem parecer preenchido
+  if (!exigencias.requerEficaciaFormal && !nc.eficacia?.status) {
+    return {
+      statusEficacia: 'NaoAvaliada',
+      labelEficacia: 'Não Exigida (Gravidade Baixa)',
+      isPendenteParecer: false,
+      isPendenteAprovacaoLideranca: false,
+      badgeLabel: 'Não Exigida',
       badgeVariant: 'neutral'
     };
   }

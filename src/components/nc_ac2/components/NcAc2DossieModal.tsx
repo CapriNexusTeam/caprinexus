@@ -102,8 +102,15 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
           {/* Cabeçalho Oficial do Relatório */}
           <div className="border-b-2 border-slate-300 dark:border-slate-700 pb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <div className="text-xs font-black tracking-widest text-emerald-600 dark:text-emerald-400 uppercase">
-                CAPRICORNIO COFFEES • SISTEMA DE GESTÃO DA QUALIDADE
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-black tracking-widest text-emerald-600 dark:text-emerald-400 uppercase">
+                  Caprinexus • SISTEMA DE GESTÃO DA QUALIDADE
+                </span>
+                {(record.isTestRecord || record.isSimulacao) && (
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-400">
+                    TESTE AUDITORIA
+                  </span>
+                )}
               </div>
               <h1 className="text-xl sm:text-2xl font-black text-slate-950 dark:text-white mt-1">
                 {record.titulo || `Ocorrência ${record.numRegistro}`}
@@ -555,24 +562,39 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                 <div className="flex items-center space-x-2">
                   <span className="font-semibold text-slate-500">Resultado da Eficácia:</span>
                   <span className={`px-2.5 py-1 rounded-full font-bold text-xs uppercase ${
+                    record.dispensaEficacia ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300' :
                     record.eficacia?.status === 'Eficaz' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' :
                     record.eficacia?.status === 'Ineficaz' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300' :
-                    'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                    'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300'
                   }`}>
-                    {record.eficacia?.status || 'Pendente'}
+                    {record.dispensaEficacia ? 'Dispensado formalmente' : (record.eficacia?.status || 'Não informado')}
                   </span>
                 </div>
-                {record.eficacia?.responsavel && (
+                {(record.dispensadoPor || record.eficacia?.responsavel) && (
                   <div className="text-slate-400 text-[11px]">
-                    Validado por: <strong>{record.eficacia.responsavel}</strong>
+                    {record.dispensaEficacia ? 'Dispensado por:' : 'Validado por:'} <strong>{record.dispensadoPor || record.eficacia?.responsavel}</strong>
                   </div>
                 )}
               </div>
 
-              {record.eficacia?.parecer ? (
+              {record.dispensaEficacia ? (
+                <div className="p-3 bg-amber-50 dark:bg-amber-950/30 rounded-xl border border-amber-200 dark:border-amber-900/60">
+                  <span className="font-bold text-amber-900 dark:text-amber-200 block mb-1">
+                    Justificativa da Dispensa Formal de Eficácia:
+                  </span>
+                  <p className="text-amber-800 dark:text-amber-300 leading-relaxed whitespace-pre-wrap">
+                    {record.justificativaDispensaEficacia || 'Justificativa não informada.'}
+                  </p>
+                  {record.dispensadoEm && (
+                    <span className="text-[10px] text-amber-700 dark:text-amber-400 mt-1 block">
+                      Homologado em: {formatLocalDateBr(record.dispensadoEm)}
+                    </span>
+                  )}
+                </div>
+              ) : record.eficacia?.parecer ? (
                 <div>
                   <span className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                    Parecer Técnico da Qualidade:
+                    Parecer Técnico da Verificação:
                   </span>
                   <p className="text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-wrap">
                     {record.eficacia.parecer}
@@ -666,22 +688,26 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
           <div className="pt-8 border-t border-slate-200 dark:border-slate-800 grid grid-cols-2 sm:grid-cols-3 gap-6 text-center text-xs">
             <div className="space-y-1">
               <div className="border-b border-slate-400 dark:border-slate-600 pb-8"></div>
-              <span className="font-bold block text-slate-800 dark:text-slate-200">{record.emitente}</span>
-              <span className="text-[10px] text-slate-400">Emissor / Responsável Inicial</span>
+              <span className="font-bold block text-slate-800 dark:text-slate-200">{record.emitente || 'Não informado'}</span>
+              <span className="text-[10px] text-slate-400">Emitente da Ocorrência</span>
             </div>
             <div className="space-y-1">
               <div className="border-b border-slate-400 dark:border-slate-600 pb-8"></div>
               <span className="font-bold block text-slate-800 dark:text-slate-200">
-                {record.disposicaoResponsavel || record.responsavelInicial || 'Gestor do Setor'}
+                {record.responsavelEtapaAtual || record.responsavelInicial || record.disposicaoResponsavel || 'Não atribuído'}
               </span>
-              <span className="text-[10px] text-slate-400">Gestor do Setor Responsável</span>
+              <span className="text-[10px] text-slate-400">Responsável pela Condução</span>
             </div>
             <div className="space-y-1 col-span-2 sm:col-span-1">
               <div className="border-b border-slate-400 dark:border-slate-600 pb-8"></div>
               <span className="font-bold block text-slate-800 dark:text-slate-200">
-                {record.eficacia?.responsavel || 'Garantia da Qualidade'}
+                {record.dispensaEficacia 
+                  ? (record.dispensadoPor || 'Dispensado formalmente') 
+                  : (record.eficacia?.responsavel || 'Não atribuído')}
               </span>
-              <span className="text-[10px] text-slate-400">Garantia da Qualidade / SGQ</span>
+              <span className="text-[10px] text-slate-400">
+                {record.dispensaEficacia ? 'Dispensa Homologada' : 'Avaliador de Eficácia'}
+              </span>
             </div>
           </div>
 

@@ -64,7 +64,7 @@ interface NcAc2NovaOcorrenciaModalProps {
   };
   records?: NcAc2Record[];
   totalExistingRecords?: number;
-  onNavigateAfterSave?: (tab: 'lista_mestre' | 'analises' | 'plano_5w2h', recordId: string) => void;
+  onNavigateAfterSave?: (tab: 'lista_mestre' | 'analises' | 'plano_5w2h' | 'tratamento', recordId: string) => void;
 }
 
 export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> = ({
@@ -93,28 +93,37 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     return loadPatrimonioEquipamentos();
   }, []);
 
-  // --- ESTADOS DO FORMULÁRIO ---
+  // --- ESTADOS DO FORMULÁRIO (CHÃO DE FÁBRICA) ---
   const [titulo, setTitulo] = useState('');
   const [descricaoDesvio, setDescricaoDesvio] = useState('');
+  const [dataOcorrido, setDataOcorrido] = useState(hojeStr);
+  const [setorEmitente, setSetorEmitente] = useState<string>(() => setoresDisponiveis[0]?.nome || 'Produção');
+  const [setorDestino, setSetorDestino] = useState<string>(() => setoresDisponiveis[0]?.nome || 'Produção');
   const [departamento, setDepartamento] = useState<string>(() => setoresDisponiveis[0]?.nome || 'Produção');
   const [localEspecifico, setLocalEspecifico] = useState<string>('');
+  const [localOcorrido, setLocalOcorrido] = useState<string>('');
+  const [atividade, setAtividade] = useState<string>('');
   const [gravidade, setGravidade] = useState<NcAc2Severity>('Média');
   const [tipo, setTipo] = useState<NcAc2Type>('NC');
   const [responsavelInicial, setResponsavelInicial] = useState(currentUserName);
   const [prazoInicial, setPrazoInicial] = useState('');
   const [isSimulacao, setIsSimulacao] = useState(false);
 
+  // Ação imediata livre ("O que você fez imediatamente?")
+  const [acaoImediataTexto, setAcaoImediataTexto] = useState('');
+
   // 1.2 Lote e Quantidade separados
   const [lote, setLote] = useState('');
   const [quantidade, setQuantidade] = useState('');
 
-  // 1.3 Ação imediata / Disposição de Contenção com seleção predefinida
+  // 1.3 Disposição do Lote / Produto com seleção predefinida
   const [disposicao, setDisposicao] = useState<NcAc2Disposicao>('Retrabalho');
   const [disposicaoDescricaoOutro, setDisposicaoDescricaoOutro] = useState('');
 
-  // 1.4 Origem do Desvio consolidada
+  // 1.4 Origem do Desvio consolidada e condicionais
   const [origem, setOrigem] = useState<NcAc2Origin>('Interno');
   const [origemEmpresa, setOrigemEmpresa] = useState('');
+  const [origemContexto, setOrigemContexto] = useState('');
 
   // 1.5 Evidências e Fotos
   const [evidenciasAnexo, setEvidenciasAnexo] = useState('');
@@ -127,7 +136,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   const [gerarOsSimultanea, setGerarOsSimultanea] = useState(false);
 
   // Acordeão de campos complementares
-  const [showAvancado, setShowAvancado] = useState(true);
+  const [showAvancado, setShowAvancado] = useState(false);
 
   // Estados de controle e feedback
   const [erro, setErro] = useState<string | null>(null);
@@ -175,24 +184,32 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   const resetFormState = () => {
     setTitulo('');
     setDescricaoDesvio('');
+    setDataOcorrido(hojeStr);
+    setSetorEmitente(setoresDisponiveis[0]?.nome || 'Produção');
+    setSetorDestino(setoresDisponiveis[0]?.nome || 'Produção');
     setDepartamento(setoresDisponiveis[0]?.nome || 'Produção');
     setLocalEspecifico('');
+    setLocalOcorrido('');
+    setAtividade('');
     setGravidade('Média');
     setTipo('NC');
     setResponsavelInicial(currentUserName);
     setPrazoInicial('');
+    setAcaoImediataTexto('');
     setLote('');
     setQuantidade('');
     setDisposicao('Retrabalho');
     setDisposicaoDescricaoOutro('');
     setOrigem('Interno');
     setOrigemEmpresa('');
+    setOrigemContexto('');
     setEvidenciasAnexo('');
     setEnvolveMaquina(false);
     setSelectedEquipamentoTag('');
     setDescricaoFalhaMaquina('');
     setGerarOsSimultanea(false);
     setIsSimulacao(false);
+    setShowAvancado(false);
     setErro(null);
     setIsSubmitting(false);
     setRegistroSucesso(null);
@@ -232,13 +249,13 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   const ocorrenciasSemelhantes = useMemo(() => {
     if (!isOpen) return [];
     return encontrarOcorrenciasSemelhantes(
-      titulo,
-      departamento,
+      titulo || descricaoDesvio,
+      setorDestino || departamento,
       maquinaSelecionada?.id,
       undefined,
       records || []
     );
-  }, [isOpen, titulo, departamento, maquinaSelecionada, records]);
+  }, [isOpen, titulo, descricaoDesvio, setorDestino, departamento, maquinaSelecionada, records]);
 
   if (!isOpen) return null;
 
@@ -247,12 +264,12 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     setErro(null);
 
     if (!titulo.trim() && !descricaoDesvio.trim()) {
-      setErro('Por favor, informe ao menos o título resumido ou a descrição do desvio.');
+      setErro('Por favor, informe "O que você encontrou de errado?" ou o título resumido da ocorrência.');
       return;
     }
 
     if (disposicao === 'Outro' && !disposicaoDescricaoOutro.trim()) {
-      setErro('Por favor, descreva a medida adotada para a opção "Outro" na Ação Imediata/Disposição.');
+      setErro('Por favor, descreva a medida adotada para a opção "Outro" na Disposição.');
       return;
     }
 
@@ -270,10 +287,10 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
       const id = `ncac2-${Date.now()}`;
       const nowIso = new Date().toISOString();
 
-      // Monta identificação da disposição
-      const acaoImediataTexto = disposicao === 'Outro' 
-        ? disposicaoDescricaoOutro.trim() 
-        : disposicao;
+      // Monta ação imediata e disposição
+      const acaoImediataTextoFinal = acaoImediataTexto.trim() || (
+        disposicao === 'Outro' ? disposicaoDescricaoOutro.trim() : disposicao
+      );
 
       // Monta string combinada para lote/quantidade preservando compatibilidade
       const loteQtdStr = [
@@ -281,97 +298,106 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         quantidade.trim() ? `Qtd: ${quantidade.trim()}` : null
       ].filter(Boolean).join(' | ');
 
-        // A abertura cria estritamente o registro mestre, sua contenção e contexto.
-        // O Diagrama de Ishikawa 6M deve iniciar completamente limpo, sem hipóteses sintéticas nem contenção como causa.
-        const causasIniciaisMetodo: string[] = [];
-        const causasIniciaisMaquina: string[] = [];
-        const causasIniciaisMaoDeObra: string[] = [];
-        const causasIniciaisMaterial: string[] = [];
-        const causasIniciaisMedicao: string[] = [];
-        const causasIniciaisMeioAmbiente: string[] = [];
+      const causasIniciaisMetodo: string[] = [];
+      const causasIniciaisMaquina: string[] = [];
+      const causasIniciaisMaoDeObra: string[] = [];
+      const causasIniciaisMaterial: string[] = [];
+      const causasIniciaisMedicao: string[] = [];
+      const causasIniciaisMeioAmbiente: string[] = [];
+      const fmeaInicial: NcAc2FmeaItem[] = [];
 
-        // FMEA deve ser opcional e não criado automaticamente na abertura
-        const fmeaInicial: NcAc2FmeaItem[] = [];
+      const deptoFinal = setorDestino || departamento || setorAtual?.nome || 'Produção';
+      const localFinal = localOcorrido.trim() || localEspecifico.trim() || (maquinaSelecionada ? `${maquinaSelecionada.tag} - ${maquinaSelecionada.description}` : undefined);
 
-        const newRecord: NcAc2Record = {
-          id,
-          numRegistro,
-          titulo: titulo.trim() || `Não Conformidade ${numRegistro}`,
-          tipo,
-          dataAbertura: hojeStr,
-          emitente: currentUserName,
-          departamento: departamento || setorAtual?.nome || 'Produção',
-          origem,
-          origemEmpresa: origemEmpresa.trim() || undefined,
-          empresaOrigem: origemEmpresa.trim() || undefined,
-          gravidade,
-          descricaoDesvio: (descricaoDesvio.trim() || titulo.trim()),
-          onde: localEspecifico.trim() || (maquinaSelecionada ? `${maquinaSelecionada.tag} - ${maquinaSelecionada.description}` : undefined),
-          localEspecifico: localEspecifico.trim() || undefined,
-          quando: `${hojeStr} às ${agoraStr}`,
-          quantidadeLoteAfetado: loteQtdStr || undefined,
-          lote: lote.trim() || undefined,
-          quantidade: quantidade.trim() || undefined,
-          acaoImediataContencao: acaoImediataTexto,
-          responsavelInicial: responsavelInicial.trim() || currentUserName,
-          evidenciasAnexo: evidenciasAnexo.trim() || undefined,
-          prazoInicial: prazoInicial || undefined,
-          nivel: recomendarNivelNc(gravidade, ocorrenciasSemelhantes.length > 0, envolveMaquina),
-          disposicao,
-          disposicaoOutros: disposicao === 'Outro' ? disposicaoDescricaoOutro.trim() : undefined,
-          disposicaoDescricaoOutro: disposicao === 'Outro' ? disposicaoDescricaoOutro.trim() : undefined,
-          disposicaoResponsavel: responsavelInicial.trim() || currentUserName,
-          disposicaoData: hojeStr,
-          
-          // Vínculo Patrimonial de Máquina
-          envolveMaquina,
-          equipamentoId: maquinaSelecionada?.id,
-          equipamentoTag: maquinaSelecionada?.tag,
-          equipamentoNome: maquinaSelecionada?.description,
-          tipoFalhaMaquina: envolveMaquina ? tipoFalhaMaquina : undefined,
-          descricaoFalhaMaquina: envolveMaquina ? (descricaoFalhaMaquina.trim() || descricaoDesvio.trim()) : undefined,
+      const newRecord: NcAc2Record = {
+        id,
+        numRegistro,
+        titulo: titulo.trim() || (descricaoDesvio.trim() ? `${descricaoDesvio.trim().slice(0, 50)}...` : `Não Conformidade ${numRegistro}`),
+        tipo,
+        dataAbertura: hojeStr,
+        dataOcorrido: dataOcorrido || hojeStr,
+        emitente: currentUserName,
+        setorEmitente: setorEmitente.trim() || undefined,
+        setorDestino: deptoFinal,
+        departamento: deptoFinal,
+        localOcorrido: localFinal,
+        localEspecifico: localFinal,
+        atividade: atividade.trim() || undefined,
+        origem,
+        origemEmpresa: (origem === 'Cliente' || origem === 'Fornecedor' || origem === 'Empresa/Parceiro') ? (origemEmpresa.trim() || undefined) : undefined,
+        empresaOrigem: (origem === 'Cliente' || origem === 'Fornecedor' || origem === 'Empresa/Parceiro') ? (origemEmpresa.trim() || undefined) : undefined,
+        origemContexto: origem === 'Auditoria' ? (origemContexto.trim() || undefined) : undefined,
+        gravidade,
+        descricaoDesvio: (descricaoDesvio.trim() || titulo.trim()),
+        onde: localFinal,
+        localEspecifico: localFinal,
+        quando: `${dataOcorrido || hojeStr} às ${agoraStr}`,
+        quantidadeLoteAfetado: loteQtdStr || undefined,
+        lote: lote.trim() || undefined,
+        quantidade: quantidade.trim() || undefined,
+        acaoImediataContencao: acaoImediataTextoFinal,
+        responsavelInicial: responsavelInicial.trim() || currentUserName,
+        responsavelEtapaAtual: responsavelInicial.trim() || currentUserName,
+        prazoEtapaAtual: prazoInicial || undefined,
+        proximaEntrega: 'Atribuição da condução e investigação',
+        evidenciasAnexo: evidenciasAnexo.trim() || undefined,
+        prazoInicial: prazoInicial || undefined,
+        nivel: recomendarNivelNc(gravidade, ocorrenciasSemelhantes.length > 0, envolveMaquina),
+        disposicao,
+        disposicaoOutros: disposicao === 'Outro' ? disposicaoDescricaoOutro.trim() : undefined,
+        disposicaoDescricaoOutro: disposicao === 'Outro' ? disposicaoDescricaoOutro.trim() : undefined,
+        disposicaoResponsavel: responsavelInicial.trim() || currentUserName,
+        disposicaoData: hojeStr,
+        
+        // Vínculo Patrimonial de Máquina
+        envolveMaquina,
+        equipamentoId: maquinaSelecionada?.id,
+        equipamentoTag: maquinaSelecionada?.tag,
+        equipamentoNome: maquinaSelecionada?.description,
+        tipoFalhaMaquina: envolveMaquina ? tipoFalhaMaquina : undefined,
+        descricaoFalhaMaquina: envolveMaquina ? (descricaoFalhaMaquina.trim() || descricaoDesvio.trim()) : undefined,
 
-          equipeEnvolvida: [
-            {
-              id: '1',
-              nome: currentUserName,
-              funcao: 'Emissor / Responsável Inicial',
-              departamento: departamento || 'Produção'
-            }
-          ],
-          ishikawa: {
-            metodo: causasIniciaisMetodo,
-            maquina: causasIniciaisMaquina,
-            maoDeObra: causasIniciaisMaoDeObra,
-            material: causasIniciaisMaterial,
-            medicao: causasIniciaisMedicao,
-            meioAmbiente: causasIniciaisMeioAmbiente,
-            causaRaizConclusiva: '',
-            categoriaPrincipal: causasIniciaisMaquina.length > 0 ? 'Máquina' : causasIniciaisMaterial.length > 0 ? 'Material' : causasIniciaisMetodo.length > 0 ? 'Método' : causasIniciaisMedicao.length > 0 ? 'Medição' : undefined,
-            cincoPorques: {
-              p1: '', r1: '',
-              p2: '', r2: '',
-              p3: '', r3: '',
-              p4: '', r4: '',
-              p5: '', r5: '',
-              causaRaizFinal: ''
-            }
-          },
-          fmea: fmeaInicial,
-          planos5W2H: [],
-          eficacia: {
-            status: 'Pendente',
-            parecer: undefined
-          },
-          status: 'ABERTA',
-          workflowStage: 'aberto',
-          statusGeral: 'Aberto',
-          isTestRecord: isSimulacao,
-          isSimulacao: isSimulacao,
-          criadoEm: nowIso,
-          atualizadoEm: nowIso,
-          criadoPor: currentUserName
-        };
+        equipeEnvolvida: [
+          {
+            id: '1',
+            nome: currentUserName,
+            funcao: 'Emissor / Responsável Inicial',
+            departamento: setorEmitente || deptoFinal
+          }
+        ],
+        ishikawa: {
+          metodo: causasIniciaisMetodo,
+          maquina: causasIniciaisMaquina,
+          maoDeObra: causasIniciaisMaoDeObra,
+          material: causasIniciaisMaterial,
+          medicao: causasIniciaisMedicao,
+          meioAmbiente: causasIniciaisMeioAmbiente,
+          causaRaizConclusiva: '',
+          categoriaPrincipal: causasIniciaisMaquina.length > 0 ? 'Máquina' : causasIniciaisMaterial.length > 0 ? 'Material' : causasIniciaisMetodo.length > 0 ? 'Método' : causasIniciaisMedicao.length > 0 ? 'Medição' : undefined,
+          cincoPorques: {
+            p1: '', r1: '',
+            p2: '', r2: '',
+            p3: '', r3: '',
+            p4: '', r4: '',
+            p5: '', r5: '',
+            causaRaizFinal: ''
+          }
+        },
+        fmea: fmeaInicial,
+        planos5W2H: [],
+        eficacia: {
+          status: 'Pendente',
+          parecer: undefined
+        },
+        status: 'ABERTA',
+        workflowStage: 'aberto',
+        statusGeral: 'Aberto',
+        isTestRecord: isSimulacao,
+        isSimulacao: isSimulacao,
+        criadoEm: nowIso,
+        atualizadoEm: nowIso,
+        criadoPor: currentUserName
+      };
 
       // Se marcou para gerar O.S. simultânea de manutenção
       let numeroOsGerada: string | undefined = undefined;
@@ -560,12 +586,12 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 onClick={() => {
                   handleCloseModal();
                   if (onNavigateAfterSave) {
-                    onNavigateAfterSave(gravidade === 'Baixa' ? 'lista_mestre' : 'analises', registroSucesso.id);
+                    onNavigateAfterSave('tratamento', registroSucesso.id);
                   }
                 }}
                 className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-emerald-600/20 transition cursor-pointer"
               >
-                <span>{gravidade === 'Baixa' ? 'Ir para Tratamento Direto' : 'Iniciar Análise 6M'}</span>
+                <span>Ir para Tratamento Direto</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -606,6 +632,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
             </div>
 
             {/* Formulário */}
+            {/* Formulário */}
             <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto text-xs">
               
               {erro && (
@@ -615,18 +642,48 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 </div>
               )}
 
-              {/* 1. Título Resumido do Desvio */}
+              {/* Card de Identificação Automática do Emitente (Chão de Fábrica) */}
+              <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300">
+                  <User size={15} className="text-emerald-600" />
+                  <span className="font-semibold">Emitente:</span>
+                  <strong className="font-bold">{currentUserName}</strong>
+                  <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full font-bold border border-emerald-500/30">
+                    Preenchido automaticamente
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 text-slate-500 text-[11px]">
+                  <Clock size={13} />
+                  <span>Data de Registro: {new Date().toLocaleDateString('pt-BR')} às {agoraStr}</span>
+                </div>
+              </div>
+
+              {/* 1. Pergunta Operacional Direta: O que você encontrou de errado? */}
+              <div>
+                <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
+                  O que você encontrou de errado? *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  placeholder="Ex: Durante o recebimento, encontrei três sacos rasgados no palete."
+                  value={descricaoDesvio}
+                  onChange={(e) => setDescricaoDesvio(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs text-slate-900 dark:text-white placeholder:text-slate-400 resize-y"
+                />
+              </div>
+
+              {/* Título Resumido da Ocorrência */}
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Título Resumido da Ocorrência *
+                  Título Resumido da Ocorrência (Opcional - gerado automaticamente se vazio)
                 </label>
                 <input
                   type="text"
-                  required
-                  placeholder="Ex: Café contaminado por pó residual na moega"
+                  placeholder="Ex: Sacos rasgados identificados no recebimento"
                   value={titulo}
                   onChange={(e) => setTitulo(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400"
                 />
                 {ocorrenciasSemelhantes.length > 0 && (
                   <div className="mt-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-[11px] space-y-2 animate-fade-in">
@@ -644,7 +701,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                       {ocorrenciasSemelhantes.slice(0, 3).map((sem, idx) => (
                         <div key={idx} className="text-[10px]">
                           <strong className="font-mono text-emerald-700 dark:text-emerald-400">{sem.numRegistro}</strong>: {sem.titulo || sem.descricaoDesvio}
-                          <span className="text-slate-500 block">Critério: Mesmo setor ({sem.departamento}){sem.equipamentoTag ? ` • Equipamento: ${sem.equipamentoTag}` : ''}</span>
+                          <span className="text-slate-500 block">Critério: Setor ({sem.departamento}){sem.equipamentoTag ? ` • Equipamento: ${sem.equipamentoTag}` : ''}</span>
                         </div>
                       ))}
                     </div>
@@ -652,60 +709,263 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 )}
               </div>
 
-              {/* 1.1 Setor / Departamento & Local Específico do Sistema */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
-                    <Building2 size={13} className="text-emerald-600" />
-                    <span>Setor / Departamento (Cadastros) *</span>
-                  </label>
-                  <select
-                    value={departamento}
-                    onChange={(e) => setDepartamento(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-emerald-700 dark:text-emerald-300"
-                  >
-                    {setoresDisponiveis.map(setor => (
-                      <option key={setor.id} value={setor.nome}>
-                        {setor.nome}
-                      </option>
-                    ))}
-                  </select>
+              {/* 2. Pergunta Operacional Direta: O que você fez imediatamente? */}
+              <div>
+                <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
+                  O que você fez imediatamente? (Ação imediata de contenção)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ex: Separei o palete e avisei o responsável."
+                  value={acaoImediataTexto}
+                  onChange={(e) => setAcaoImediataTexto(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs text-slate-900 dark:text-white placeholder:text-slate-400"
+                />
+              </div>
+
+              {/* 3. Datas, Setores e Localização */}
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
+                      <Calendar size={13} className="text-emerald-600" />
+                      <span>Data do Ocorrido *</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={dataOcorrido}
+                      onChange={(e) => setDataOcorrido(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
+                      <Building2 size={13} className="text-emerald-600" />
+                      <span>Setor Emitente</span>
+                    </label>
+                    <select
+                      value={setorEmitente}
+                      onChange={(e) => setSetorEmitente(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-medium"
+                    >
+                      {setoresDisponiveis.map(setor => (
+                        <option key={setor.id} value={setor.nome}>{setor.nome}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
+                      <Building2 size={13} className="text-emerald-600" />
+                      <span>Setor Destino (Tratamento) *</span>
+                    </label>
+                    <select
+                      value={setorDestino}
+                      onChange={(e) => {
+                        setSetorDestino(e.target.value);
+                        setDepartamento(e.target.value);
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-emerald-700 dark:text-emerald-300"
+                    >
+                      {setoresDisponiveis.map(setor => (
+                        <option key={setor.id} value={setor.nome}>{setor.nome}</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
-                    <MapPin size={13} className="text-emerald-600" />
-                    <span>Local Específico (Cadastrado)</span>
-                  </label>
-                  {locaisDoSetor.length > 0 ? (
-                    <div className="relative">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
+                      <MapPin size={13} className="text-emerald-600" />
+                      <span>Local do Ocorrido</span>
+                    </label>
+                    {locaisDoSetor.length > 0 ? (
+                      <div className="relative">
+                        <input
+                          type="text"
+                          list="locais-setor-list-modal"
+                          placeholder="Selecione ou digite o local..."
+                          value={localOcorrido || localEspecifico}
+                          onChange={(e) => {
+                            setLocalOcorrido(e.target.value);
+                            setLocalEspecifico(e.target.value);
+                          }}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
+                        />
+                        <datalist id="locais-setor-list-modal">
+                          {locaisDoSetor.map((loc, idx) => (
+                            <option key={idx} value={loc} />
+                          ))}
+                        </datalist>
+                      </div>
+                    ) : (
                       <input
                         type="text"
-                        list="locais-setor-list"
-                        placeholder="Selecione ou digite o local..."
-                        value={localEspecifico}
-                        onChange={(e) => setLocalEspecifico(e.target.value)}
+                        placeholder="Ex: Pátio de Descarga, Tulha 04, Moega 02..."
+                        value={localOcorrido || localEspecifico}
+                        onChange={(e) => {
+                          setLocalOcorrido(e.target.value);
+                          setLocalEspecifico(e.target.value);
+                        }}
                         className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
                       />
-                      <datalist id="locais-setor-list">
-                        {locaisDoSetor.map((loc, idx) => (
-                          <option key={idx} value={loc} />
-                        ))}
-                      </datalist>
-                    </div>
-                  ) : (
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Atividade / Operação em Andamento
+                    </label>
                     <input
                       type="text"
-                      placeholder="Ex: Pátio de Descarga, Tulha 04..."
-                      value={localEspecifico}
-                      onChange={(e) => setLocalEspecifico(e.target.value)}
+                      placeholder="Ex: Descarregamento de sacaria, Rebenefício, Empilhamento..."
+                      value={atividade}
+                      onChange={(e) => setAtividade(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
                     />
-                  )}
+                  </div>
                 </div>
               </div>
 
-              {/* Grid de Gravidade, Tipo de NC e Responsável */}
+              {/* 4. Origem do Desvio com Campos Condicionais Reais */}
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Origem do Desvio *
+                    </label>
+                    <select
+                      value={origem}
+                      onChange={(e) => setOrigem(e.target.value as NcAc2Origin)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-slate-800 dark:text-slate-200"
+                    >
+                      <option value="Interno">Interno (Processos / Operações da Fábrica)</option>
+                      <option value="Cliente">Cliente (Reclamação / Devolução)</option>
+                      <option value="Fornecedor">Fornecedor (Matéria-prima / Insumo)</option>
+                      <option value="Auditoria">Auditoria (Interna / Externa / Certificação)</option>
+                      <option value="Processo de produção">Processo de produção</option>
+                      <option value="Reclamação">Reclamação</option>
+                      <option value="Devolução">Devolução</option>
+                      <option value="Matéria-prima">Matéria-prima</option>
+                      <option value="Insumo">Insumo</option>
+                      <option value="Empresa/Parceiro">Empresa / Parceiro</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    {origem === 'Cliente' ? (
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          Cliente (Nome da Empresa / Solicitante) *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Ex: Cooperativa Sul, Cafés do Brasil..."
+                          value={origemEmpresa}
+                          onChange={(e) => setOrigemEmpresa(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 outline-none"
+                        />
+                      </div>
+                    ) : origem === 'Fornecedor' || origem === 'Matéria-prima' || origem === 'Insumo' || origem === 'Empresa/Parceiro' ? (
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          Fornecedor / Parceiro (Nome da Empresa) *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Ex: Embalagens São José, Transportadora..."
+                          value={origemEmpresa}
+                          onChange={(e) => setOrigemEmpresa(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 outline-none"
+                        />
+                      </div>
+                    ) : origem === 'Auditoria' ? (
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          Identificação / Contexto da Auditoria *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Ex: Auditoria Interna SGQ 2026, Auditoria Rainforest..."
+                          value={origemContexto}
+                          onChange={(e) => setOrigemContexto(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 outline-none"
+                        />
+                      </div>
+                    ) : (
+                      <div>
+                        <label className="block font-bold text-slate-500 mb-1">
+                          Contexto da Origem Interna
+                        </label>
+                        <p className="text-[11px] text-slate-500 pt-2">
+                          Desvio originado em rotina operacional interna. Setor de destino assume a condução direta.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* 5. Disposição do Lote / Produto */}
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Disposição do Produto / Lote Afetado *
+                    </label>
+                    <select
+                      value={disposicao}
+                      onChange={(e) => setDisposicao(e.target.value as NcAc2Disposicao)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-slate-800 dark:text-slate-200"
+                    >
+                      <option value="Retrabalho">Retrabalho</option>
+                      <option value="Segregação/Bloqueio">Segregação / Bloqueio</option>
+                      <option value="Utilizar como está">Utilizar como está</option>
+                      <option value="Rejeitar">Rejeitar / Descarte</option>
+                      <option value="Retornar ao fornecedor">Retornar ao fornecedor</option>
+                      <option value="Reclassificação">Reclassificação</option>
+                      <option value="Não aplicável">Não aplicável</option>
+                      <option value="Outro">Outro (especificar)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Prazo Inicial de Conclusão (Opcional)
+                    </label>
+                    <input
+                      type="date"
+                      value={prazoInicial}
+                      onChange={(e) => setPrazoInicial(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-mono"
+                    />
+                  </div>
+                </div>
+
+                {disposicao === 'Outro' && (
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-700 animate-fadeIn">
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Descreva a Medida Adotada na Disposição *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Especifique a medida tomada para o produto/lote..."
+                      value={disposicaoDescricaoOutro}
+                      onChange={(e) => setDisposicaoDescricaoOutro(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Grid de Gravidade, Tipo de NC e Responsável pela Condução */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {/* Gravidade */}
                 <div>
@@ -745,7 +1005,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                   </select>
                 </div>
 
-                {/* Responsável pela Condução */}
+                {/* Responsável pela Condução Inicial */}
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
                     <User size={13} className="text-emerald-600" />
@@ -776,71 +1036,6 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     Ocorrências marcadas como simulação são excluídas dos indicadores operacionais por padrão (com filtro para consulta quando desejado), evitando distorções nos totais do SGQ.
                   </span>
                 </label>
-              </div>
-
-              {/* Descrição Detalhada do Desvio */}
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Descrição do Desvio Observado
-                </label>
-                <textarea
-                  rows={3}
-                  placeholder="Descreva detalhadamente a não conformidade, sintomas constatados e impacto inicial..."
-                  value={descricaoDesvio}
-                  onChange={(e) => setDescricaoDesvio(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none resize-y"
-                />
-              </div>
-
-              {/* 1.3 Ação Imediata / Disposição de Contenção (Lista Seletiva + Outro) */}
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Ação Imediata / Disposição da Contenção *
-                    </label>
-                    <select
-                      value={disposicao}
-                      onChange={(e) => setDisposicao(e.target.value as NcAc2Disposicao)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-slate-800 dark:text-slate-200"
-                    >
-                      <option value="Utilizar como está">Utilizar como está</option>
-                      <option value="Retrabalho">Retrabalho</option>
-                      <option value="Rejeitar">Rejeitar</option>
-                      <option value="Retornar ao fornecedor">Retornar ao fornecedor</option>
-                      <option value="Não aplicável">Não aplicável</option>
-                      <option value="Outro">Outro (especificar)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Prazo Inicial de Conclusão (Opcional)
-                    </label>
-                    <input
-                      type="date"
-                      value={prazoInicial}
-                      onChange={(e) => setPrazoInicial(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-mono"
-                    />
-                  </div>
-                </div>
-
-                {disposicao === 'Outro' && (
-                  <div className="pt-2 border-t border-slate-200 dark:border-slate-700 animate-fadeIn">
-                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Descreva a Medida de Contenção Adotada *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Especifique a medida de contenção..."
-                      value={disposicaoDescricaoOutro}
-                      onChange={(e) => setDisposicaoDescricaoOutro(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
-                    />
-                  </div>
-                )}
               </div>
 
               {/* 2. OCORRÊNCIAS ENVOLVENDO MÁQUINAS (INTEGRAÇÃO COM REGISTRO PATRIMONIAL & O.S.) */}
@@ -944,7 +1139,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 )}
               </div>
 
-              {/* 1.2 e 1.4 CAMPOS COMPLEMENTARES (LOTE, QUANTIDADE, ORIGEM, EVIDÊNCIAS) */}
+              {/* CAMPOS COMPLEMENTARES (LOTE, QUANTIDADE, EVIDÊNCIAS) */}
               <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
                 <button
                   type="button"
@@ -953,7 +1148,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 >
                   <span className="flex items-center gap-1.5 text-xs">
                     <Sparkles size={14} className="text-emerald-600" />
-                    <span>Lote, Quantidade, Origem e Evidências</span>
+                    <span>Lote, Quantidade e Evidências (Opcional)</span>
                   </span>
                   {showAvancado ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                 </button>
@@ -961,7 +1156,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 {showAvancado && (
                   <div className="p-4 space-y-3 bg-white dark:bg-slate-900/60 border-t border-slate-200 dark:border-slate-800 animate-fadeIn">
                     
-                    {/* 1.2 Lote e Quantidade */}
+                    {/* Lote e Quantidade */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">
@@ -990,45 +1185,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                       </div>
                     </div>
 
-                    {/* 1.4 Origem do Desvio Industrial */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">
-                          Origem do Desvio
-                        </label>
-                        <select
-                          value={origem}
-                          onChange={(e) => setOrigem(e.target.value as NcAc2Origin)}
-                          className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none font-semibold text-slate-800 dark:text-slate-200"
-                        >
-                          <option value="Interno">Interno</option>
-                          <option value="Cliente">Cliente</option>
-                          <option value="Fornecedor">Fornecedor</option>
-                          <option value="Auditoria">Auditoria</option>
-                          <option value="Processo de produção">Processo de produção</option>
-                          <option value="Reclamação">Reclamação</option>
-                          <option value="Devolução">Devolução</option>
-                          <option value="Matéria-prima">Matéria-prima</option>
-                          <option value="Insumo">Insumo</option>
-                          <option value="Empresa/Parceiro">Empresa/Parceiro</option>
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">
-                          Empresa / Fornecedor / Parceiro Envolvido
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: Cooperativa Sul, Transportadora..."
-                          value={origemEmpresa}
-                          onChange={(e) => setOrigemEmpresa(e.target.value)}
-                          className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    {/* 1.5 Evidências e Fotos */}
+                    {/* Evidências e Fotos */}
                     <div>
                       <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1 flex items-center space-x-1.5">
                         <Paperclip size={13} className="text-emerald-600" />

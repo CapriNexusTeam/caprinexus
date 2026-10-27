@@ -436,6 +436,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   // Selecionar NC e navegar para aba alvo
   const handleSelectRecord = (recordId: string, targetTab?: NcAc2SubTab) => {
     setActiveRecordId(recordId);
+    setTratamentoRecordId(recordId);
     try {
       sessionStorage.setItem('capri_ncac2_active_record_id', recordId);
     } catch (_) {}
@@ -772,8 +773,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
           isOpen={isNovaOcorrenciaModalOpen}
           onClose={() => setIsNovaOcorrenciaModalOpen(false)}
           setores={setores}
-          onSave={(novaNC) => {
-            handleSaveRecord(novaNC);
+          onSave={async (novaNC) => {
+            const res = await handleSaveRecord(novaNC);
             addNcAc2Log(
               'Abertura de NC',
               `Ocorrência ${novaNC.numRegistro} registrada com sucesso`,
@@ -781,9 +782,16 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
               currentUserName,
               novaNC.id
             );
+            return res;
           }}
           onNavigateAfterSave={(tab, recordId) => {
-            handleSelectRecord(recordId, tab);
+            if (tab === 'lista_mestre') {
+              setActiveRecordId(recordId);
+              setTratamentoRecordId(null);
+              setActiveTab('registros');
+            } else {
+              handleSelectRecord(recordId, 'registros');
+            }
           }}
           currentUser={currentUser}
           records={records}

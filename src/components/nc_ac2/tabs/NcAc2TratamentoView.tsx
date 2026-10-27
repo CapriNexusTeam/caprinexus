@@ -43,7 +43,11 @@ import {
   FileText,
   AlertCircle,
   Eye,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Share2,
+  UserCheck,
+  History,
+  Send
 } from 'lucide-react';
 import { 
   addNcAc2Log, 
@@ -122,53 +126,67 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   const causaRaizPrincipal = ishikawa.causaRaizConclusiva || cincoPorques.causaRaizFinal || '';
 
-  // Determinar Etapa Ativa e Próximo Passo
+  // Determinar Etapa Ativa e Próximo Passo (6 Etapas Oficiais da NCAC Integrada)
   const determinacaoEtapa = useMemo(() => {
     if (statusAtual === 'ENCERRADA') {
-      return { etapa: 5, passo: 'NC Concluída e Encerrada', labelEtapa: 'Encerramento' };
+      return { etapa: 6, passo: 'NC Concluída e Encerrada', labelEtapa: 'Encerramento' };
     }
     
     // F04: Ineficácia comprovada prevalece e conduz à revisão/re-investigação do tratamento
     if (record.eficacia?.status === 'Ineficaz') {
-      return { etapa: 2, passo: 'Revisar Investigação e Definir Novas Ações (Tratamento Ineficaz)', labelEtapa: 'Revisão da Investigação' };
+      return { etapa: 3, passo: 'Revisar Investigação e Definir Novas Ações (Tratamento Ineficaz)', labelEtapa: 'Revisão da Investigação' };
     }
 
     // F02: Se houver pendência de reavaliação por alteração posterior no tratamento
     if (record.eficacia?.reavaliacaoNecessaria) {
-      return { etapa: 4, passo: 'Reavaliar Eficácia (Tratamento foi alterado)', labelEtapa: 'Reavaliação de Eficácia' };
+      return { etapa: 5, passo: 'Reavaliar Eficácia (Tratamento foi alterado)', labelEtapa: 'Reavaliação de Eficácia' };
     }
 
-    if (record.eficacia?.status === 'Eficaz') {
-      return { etapa: 5, passo: 'Concluir e Encerrar a NC', labelEtapa: 'Encerramento' };
+    if (record.eficacia?.status === 'Eficaz' || record.dispensaEficacia) {
+      return { etapa: 6, passo: 'Concluir e Homologar Encerramento', labelEtapa: 'Encerramento' };
     }
 
     const totalAcoes = record.planos5W2H?.length || 0;
     const acoesConcluidas = record.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
 
     if (totalAcoes > 0 && acoesConcluidas === totalAcoes) {
-      return { etapa: 4, passo: 'Verificar Eficácia das Ações Concluídas', labelEtapa: 'Verificação de Eficácia' };
+      return { etapa: 5, passo: 'Verificar Eficácia das Ações Concluídas', labelEtapa: 'Verificação de Eficácia' };
     }
     if (totalAcoes > 0) {
       const temAtrasada = record.planos5W2H?.some(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < hojeStr);
       if (temAtrasada) {
-        return { etapa: 3, passo: 'Executar / Atualizar Ação 5W2H Atrasada', labelEtapa: 'Plano de Ação' };
+        return { etapa: 4, passo: 'Executar / Atualizar Ação 5W2H Atrasada', labelEtapa: 'Plano de Ação' };
       }
-      return { etapa: 3, passo: 'Executar e Concluir Ações do Plano 5W2H', labelEtapa: 'Plano de Ação' };
+      return { etapa: 4, passo: 'Executar e Concluir Ações do Plano 5W2H', labelEtapa: 'Plano de Ação' };
     }
     if (causaRaizPrincipal) {
-      return { etapa: 3, passo: 'Criar Plano de Ação 5W2H para a Causa Raiz', labelEtapa: 'Plano de Ação' };
+      return { etapa: 4, passo: 'Criar Plano de Ação 5W2H para a Causa Raiz', labelEtapa: 'Plano de Ação' };
     }
     if (nivelAtual === 'SIMPLES') {
       if (!record.acaoImediataContencao) {
-        return { etapa: 1, passo: 'Registrar Ação Imediata / Contenção', labelEtapa: 'Ocorrência e Contenção' };
+        return { etapa: 1, passo: 'Registrar Ação Imediata / Contenção', labelEtapa: 'Abertura e Contenção' };
       }
-      return { etapa: 5, passo: 'Encerrar NC Simples (Contenção Executada)', labelEtapa: 'Encerramento' };
+      return { etapa: 6, passo: 'Encerrar NC Simples (Contenção Executada)', labelEtapa: 'Encerramento' };
     }
-    return { etapa: 2, passo: 'Investigar Possíveis Causas e Definir Causa Raiz', labelEtapa: 'Investigação' };
+    if (record.responsavelInicial || record.responsavelEtapaAtual) {
+      return { etapa: 3, passo: 'Investigar Possíveis Causas e Definir Causa Raiz', labelEtapa: 'Investigação' };
+    }
+    return { etapa: 2, passo: 'Definir Área Responsável e Liderança da Condução', labelEtapa: 'Tratamento e Atribuição' };
   }, [statusAtual, record, causaRaizPrincipal, nivelAtual, hojeStr]);
 
   // Aba / Etapa aberta para visualização/edição interna
   const [etapaVisualizacao, setEtapaVisualizacao] = useState<number>(determinacaoEtapa.etapa);
+
+  // Estados locais para Etapa 2: Tratamento e Atribuição
+  const [setorDestinoTemp, setSetorDestinoTemp] = useState(record.setorDestino || record.departamento || '');
+  const [responsavelConducaoTemp, setResponsavelConducaoTemp] = useState(record.responsavelEtapaAtual || record.responsavelInicial || '');
+  const [prazoEtapaTemp, setPrazoEtapaTemp] = useState(record.prazoEtapaAtual || record.prazoInicial || '');
+  const [proximaEntregaTemp, setProximaEntregaTemp] = useState(record.proximaEntrega || '');
+  const [motivoTransferenciaTemp, setMotivoTransferenciaTemp] = useState('');
+
+  // Estados locais para Dispensa Formal de Eficácia (Etapa 5)
+  const [dispensaEficaciaAtiva, setDispensaEficaciaAtiva] = useState(record.dispensaEficacia || false);
+  const [justificativaDispensaEficaciaTemp, setJustificativaDispensaEficaciaTemp] = useState(record.justificativaDispensaEficacia || '');
 
   // Estados locais para edição rápida de Investigação
   const [profundidadePorques, setProfundidadePorques] = useState<3 | 5>(() => {
@@ -273,13 +291,122 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   };
 
   // ---------------------------------------------------------------------------
+  // ETAPA 2 — TRATAMENTO E ATRIBUIÇÃO (LIDERANÇA DE CHÃO DE FÁBRICA)
+  // ---------------------------------------------------------------------------
+  const handleAssumirConducao = () => {
+    const novaPassagem = {
+      dataHora: new Date().toISOString(),
+      de: record.responsavelEtapaAtual || record.responsavelInicial || 'Não atribuído',
+      para: currentUserName,
+      area: setorDestinoTemp || record.departamento,
+      motivo: 'Liderança assumiu a condução direta do tratamento.'
+    };
+    const historico = [...(record.historicoPassagens || []), novaPassagem];
+    const updated: NcAc2Record = {
+      ...record,
+      responsavelInicial: record.responsavelInicial || currentUserName,
+      responsavelEtapaAtual: currentUserName,
+      setorDestino: setorDestinoTemp || record.departamento,
+      historicoPassagens: historico,
+      workflowStage: 'tratamento_atribuicao',
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+    onSaveRecord(updated);
+    setResponsavelConducaoTemp(currentUserName);
+    addNcAc2Log(
+      'Condução Assumida',
+      `Usuário ${currentUserName} assumiu a condução da NC ${record.numRegistro}`,
+      `Área de condução: ${updated.setorDestino}.`,
+      currentUserName,
+      record.id
+    );
+    showMsg(`Você assumiu a condução da ocorrência ${record.numRegistro}!`);
+  };
+
+  const handleSalvarAtribuicao = () => {
+    const lider = responsavelConducaoTemp.trim() || currentUserName;
+    const transferiu = (record.responsavelEtapaAtual && record.responsavelEtapaAtual !== lider) || 
+                       (record.setorDestino && record.setorDestino !== setorDestinoTemp);
+
+    let historico = record.historicoPassagens || [];
+    if (transferiu) {
+      historico = [...historico, {
+        dataHora: new Date().toISOString(),
+        de: record.responsavelEtapaAtual || record.responsavelInicial || 'Não atribuído',
+        para: lider,
+        area: setorDestinoTemp || record.departamento,
+        motivo: motivoTransferenciaTemp.trim() || 'Atribuição ou distribuição formal da ocorrência.'
+      }];
+    }
+
+    const updated: NcAc2Record = {
+      ...record,
+      setorDestino: setorDestinoTemp || record.departamento,
+      responsavelInicial: record.responsavelInicial || lider,
+      responsavelEtapaAtual: lider,
+      prazoEtapaAtual: prazoEtapaTemp || record.prazoInicial,
+      proximaEntrega: proximaEntregaTemp || 'Análise e investigação de causas',
+      historicoPassagens: historico,
+      workflowStage: 'investigacao',
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+    onSaveRecord(updated);
+    addNcAc2Log(
+      'Atribuição Salva',
+      `Atribuição da NC ${record.numRegistro} atualizada`,
+      `Área: ${updated.setorDestino}. Responsável: ${lider}. Prazo: ${updated.prazoEtapaAtual || 'Padrão'}.`,
+      currentUserName,
+      record.id
+    );
+    showMsg('Tratamento e atribuição salvos com sucesso.');
+    setEtapaVisualizacao(3);
+  };
+
+  // ---------------------------------------------------------------------------
+  // DISPENSA FORMAL FUNDAMENTADA DE EFICÁCIA (ETAPA 5)
+  // ---------------------------------------------------------------------------
+  const handleHomologarDispensaEficacia = () => {
+    if (record.gravidade === 'Crítica') {
+      showMsg('Bloqueio estrito (SGQ): Ocorrências de Gravidade Crítica não admitem dispensa de eficácia.', 'erro');
+      return;
+    }
+    if (!justificativaDispensaEficaciaTemp.trim() || justificativaDispensaEficaciaTemp.trim().length < 15) {
+      showMsg('Informe uma justificativa técnica formal detalhada (mínimo de 15 caracteres) para a dispensa.', 'erro');
+      return;
+    }
+
+    const updated: NcAc2Record = {
+      ...record,
+      dispensaEficacia: true,
+      justificativaDispensaEficacia: justificativaDispensaEficaciaTemp.trim(),
+      dispensadoPor: currentUserName,
+      dispensadoEm: hojeStr,
+      status: 'AGUARDANDO EFICÁCIA',
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+    onSaveRecord(updated);
+    addNcAc2Log(
+      'Dispensa de Eficácia Homologada',
+      `Dispensa formal de eficácia homologada para a NC ${record.numRegistro}`,
+      `Dispensado por ${currentUserName}. Justificativa: "${updated.justificativaDispensaEficacia}".`,
+      currentUserName,
+      record.id
+    );
+    showMsg('Dispensa formal de eficácia homologada com sucesso.');
+    setEtapaVisualizacao(6);
+  };
+
+  // ---------------------------------------------------------------------------
   // INVESTIGAR UMA CAUSA (DO 6M PARA OS PORQUÊS)
   // ---------------------------------------------------------------------------
   const handleInvestigarCausaDo6M = (causa: string, categoria: string) => {
     setCausaInvestigadaTemp(causa);
     setCategoriaInvestigadaTemp(categoria);
     setP1(`Por que "${causa}" aconteceu nesta ocorrência?`);
-    setEtapaVisualizacao(2);
+    setEtapaVisualizacao(3);
     showMsg(`Causa "${causa}" transferida diretamente para a análise de Porquês.`);
   };
 
@@ -323,6 +450,49 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       atualizadoPor: currentUserName
     };
     onSaveRecord(updated);
+  };
+
+  // ---------------------------------------------------------------------------
+  // CONFIRMAR CAUSA 6M COM EVIDÊNCIA COMPROBATÓRIA (HIPÓTESE VS CONFIRMADA)
+  // ---------------------------------------------------------------------------
+  const handleConfirmarCausa6M = (causaTexto: string, categoriaNome: string) => {
+    const evidencia = window.prompt(`Informe a evidência comprobatória / justificativa que comprova "${causaTexto}" como causa real:`);
+    if (!evidencia || !evidencia.trim()) {
+      showMsg('É necessário informar a evidência comprobatória para confirmar a causa.', 'erro');
+      return;
+    }
+
+    const novaConfirmada = {
+      id: `cc-${Date.now()}`,
+      categoria: categoriaNome,
+      descricaoCausa: causaTexto,
+      evidenciaComprobatoria: evidencia.trim(),
+      confirmadaPor: currentUserName,
+      confirmadaEm: hojeStr
+    };
+
+    const confirmadasAtuais = ishikawa.causasConfirmadas || [];
+    const updatedIshikawa = {
+      ...ishikawa,
+      causasConfirmadas: [...confirmadasAtuais, novaConfirmada]
+    };
+
+    const updated: NcAc2Record = {
+      ...record,
+      ishikawa: updatedIshikawa,
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+
+    onSaveRecord(updated);
+    addNcAc2Log(
+      'Causa Confirmada',
+      `Causa confirmada com evidência na NC ${record.numRegistro}`,
+      `Causa: "${causaTexto}". Categoria: ${categoriaNome}. Evidência: "${evidencia.trim()}".`,
+      currentUserName,
+      record.id
+    );
+    showMsg(`Causa "${causaTexto}" confirmada com sucesso!`);
   };
 
   // ---------------------------------------------------------------------------
@@ -726,12 +896,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
     if (statusEficacia === 'Eficaz') {
       showMsg('Ações avaliadas como EFICAZES! A ocorrência está liberada para encerramento.');
-      setEtapaVisualizacao(5);
+      setEtapaVisualizacao(6);
     } else if (statusEficacia === 'Parcialmente Eficaz') {
       showMsg('Eficácia Parcial registrada. Recomenda-se criar ação complementar.', 'ok');
     } else {
       showMsg('Ações avaliadas como INEFICAZES. Ocorrência retornada para re-investigação de causa.', 'erro');
-      setEtapaVisualizacao(2);
+      setEtapaVisualizacao(3);
     }
   };
 
@@ -875,6 +1045,11 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-md bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                   {record.numRegistro}
                 </span>
+                {(record.isTestRecord || record.isSimulacao) && (
+                  <span className="text-xs font-bold px-2.5 py-1 rounded-md bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-400">
+                    TESTE AUDITORIA
+                  </span>
+                )}
                 <span className={`text-xs font-semibold px-2.5 py-1 rounded-md ${
                   statusAtual === 'ENCERRADA' ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-300' :
                   statusAtual === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 dark:bg-teal-950/80 text-teal-700 dark:text-teal-300 border border-teal-300' :
@@ -947,19 +1122,19 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
           <div className="flex items-center space-x-2">
             <Building2 className="w-4 h-4 text-slate-400" />
-            <span>Setor: <strong className="text-slate-800 dark:text-slate-200">{record.departamento}</strong></span>
+            <span>Emitente: <strong className="text-slate-800 dark:text-slate-200">{record.setorEmitente || record.departamento}</strong></span>
+          </div>
+          <div className="flex items-center space-x-2">
+            <Share2 className="w-4 h-4 text-slate-400" />
+            <span>Destino: <strong className="text-slate-800 dark:text-slate-200">{record.setorDestino || record.departamento}</strong></span>
           </div>
           <div className="flex items-center space-x-2">
             <User className="w-4 h-4 text-slate-400" />
-            <span>Responsável: <strong className="text-slate-800 dark:text-slate-200">{record.responsavelInicial || record.emitente}</strong></span>
-          </div>
-          <div className="flex items-center space-x-2">
-            <Calendar className="w-4 h-4 text-slate-400" />
-            <span>Abertura: <strong className="text-slate-800 dark:text-slate-200">{formatLocalDateBr(record.dataAbertura)}</strong></span>
+            <span>Responsável Atual: <strong className="text-slate-800 dark:text-slate-200">{record.responsavelEtapaAtual || record.responsavelInicial || record.emitente}</strong></span>
           </div>
           <div className="flex items-center space-x-2">
             <Clock className="w-4 h-4 text-slate-400" />
-            <span>Prazo: <strong className="text-slate-800 dark:text-slate-200">{record.prazoInicial ? formatLocalDateBr(record.prazoInicial) : 'Não definido'}</strong></span>
+            <span>Prazo da Etapa: <strong className="text-slate-800 dark:text-slate-200">{record.prazoEtapaAtual ? formatLocalDateBr(record.prazoEtapaAtual) : record.prazoInicial ? formatLocalDateBr(record.prazoInicial) : 'Não definido'}</strong></span>
           </div>
         </div>
 
@@ -975,40 +1150,57 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         )}
       </div>
 
-      {/* CARD: PRÓXIMO PASSO GUIADO */}
-      <div className="bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-transparent border border-emerald-500/30 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+      {/* CARD: PRÓXIMO PASSO GUIADO E STATUS DA ETAPA ATUAL */}
+      <div className="bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-transparent border border-emerald-500/30 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+        <div className="flex items-start sm:items-center space-x-3">
+          <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm mt-0.5 sm:mt-0">
             <Sparkles className="w-5 h-5" />
           </div>
-          <div>
-            <div className="text-xs uppercase tracking-wider font-bold text-emerald-800 dark:text-emerald-300">
-              Próximo Passo Recomendado ({determinacaoEtapa.labelEtapa})
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs uppercase tracking-wider font-bold text-emerald-800 dark:text-emerald-300">
+                Próximo Passo Recomendado ({determinacaoEtapa.labelEtapa})
+              </span>
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                Etapa {determinacaoEtapa.etapa} de 6
+              </span>
             </div>
             <div className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
               {determinacaoEtapa.passo}
+            </div>
+            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-400 pt-0.5">
+              <span>Responsável: <strong>{record.responsavelEtapaAtual || record.responsavelInicial || record.emitente}</strong></span>
+              <span>•</span>
+              <span>Prazo: <strong>{record.prazoEtapaAtual ? formatLocalDateBr(record.prazoEtapaAtual) : record.prazoInicial ? formatLocalDateBr(record.prazoInicial) : 'A definir'}</strong></span>
+              {record.proximaEntrega && (
+                <>
+                  <span>•</span>
+                  <span>Próxima Entrega: <strong>{record.proximaEntrega}</strong></span>
+                </>
+              )}
             </div>
           </div>
         </div>
         {statusAtual !== 'ENCERRADA' && (
           <button
             onClick={handleContinuarTratamento}
-            className="self-start sm:self-auto px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-all"
+            className="self-start md:self-auto px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-all shrink-0"
           >
             Executar Agora
           </button>
         )}
       </div>
 
-      {/* RÉGUA VISUAL DAS 5 ETAPAS */}
+      {/* RÉGUA VISUAL DAS 6 ETAPAS OFICIAIS */}
       <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
         <div className="flex items-center justify-between overflow-x-auto pb-2 gap-2 text-xs sm:text-sm">
           {[
-            { num: 1, label: '1. Ocorrência e Contenção', statusEtapa: record.acaoImediataContencao ? 'concluida' : 'pendente' },
-            { num: 2, label: '2. Investigação (Causa)', statusEtapa: causaRaizPrincipal ? 'concluida' : 'pendente' },
-            { num: 3, label: '3. Plano de Ação', statusEtapa: (record.planos5W2H?.length || 0) > 0 ? (record.planos5W2H?.every(p => p.status === 'Concluído') ? 'concluida' : 'em_andamento') : 'pendente' },
-            { num: 4, label: '4. Verificação de Eficácia', statusEtapa: record.eficacia?.status === 'Eficaz' ? 'concluida' : record.eficacia?.status ? 'em_andamento' : 'pendente' },
-            { num: 5, label: '5. Encerramento', statusEtapa: statusAtual === 'ENCERRADA' ? 'concluida' : 'pendente' }
+            { num: 1, label: '1. Abertura', statusEtapa: record.acaoImediataContencao ? 'concluida' : 'pendente' },
+            { num: 2, label: '2. Tratamento e atribuição', statusEtapa: (record.responsavelInicial || record.responsavelEtapaAtual) ? 'concluida' : 'pendente' },
+            { num: 3, label: '3. Investigação', statusEtapa: causaRaizPrincipal ? 'concluida' : 'pendente' },
+            { num: 4, label: '4. Plano e execução', statusEtapa: (record.planos5W2H?.length || 0) > 0 ? (record.planos5W2H?.every(p => p.status === 'Concluído') ? 'concluida' : 'em_andamento') : 'pendente' },
+            { num: 5, label: '5. Eficácia', statusEtapa: (record.eficacia?.status === 'Eficaz' || record.dispensaEficacia) ? 'concluida' : record.eficacia?.status ? 'em_andamento' : 'pendente' },
+            { num: 6, label: '6. Encerramento', statusEtapa: statusAtual === 'ENCERRADA' ? 'concluida' : 'pendente' }
           ].map((et) => {
             const isAtiva = etapaVisualizacao === et.num;
             return (
@@ -1127,6 +1319,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   const cont = (document.getElementById('contencao_input') as HTMLTextAreaElement)?.value || '';
                   const niv = (document.getElementById('nivel_input') as HTMLSelectElement)?.value as NcAc2Nivel;
                   handleSalvarContencao(cont, niv);
+                  setEtapaVisualizacao(2);
                 }}
                 className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center space-x-1.5"
               >
@@ -1139,15 +1332,177 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       )}
 
       {/* =========================================================================
-          ETAPA 2 — INVESTIGAÇÃO (6M + PORQUÊS + CAUSA RAIZ UNIFICADOS)
+          ETAPA 2 — TRATAMENTO E ATRIBUIÇÃO (DIRECIONAMENTO DIRETO SEM BUROCRACIA)
          ========================================================================= */}
       {etapaVisualizacao === 2 && (
+        <div className="bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
+            <div>
+              <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Share2 className="w-5 h-5 text-emerald-600" />
+                ETAPA 2 — TRATAMENTO E ATRIBUIÇÃO
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-500">
+                Direcione o tratamento para a área correta. A liderança do setor pode assumir ou distribuir a condução.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleAssumirConducao}
+              className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center space-x-1.5 self-start sm:self-auto cursor-pointer"
+            >
+              <UserCheck className="w-4 h-4" />
+              <span>Assumir Condução</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+            {/* Setor Emitente */}
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-500">Setor Emitente</label>
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-medium text-slate-800 dark:text-slate-200 flex items-center justify-between">
+                <span>{record.setorEmitente || record.departamento}</span>
+                <span className="text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded font-bold">Origem</span>
+              </div>
+            </div>
+
+            {/* Setor Destinatário / Área Responsável */}
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Setor Destinatário / Área Responsável *
+              </label>
+              <select
+                value={setorDestinoTemp}
+                onChange={(e) => setSetorDestinoTemp(e.target.value)}
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm"
+              >
+                <option value="Rebenefício">Rebenefício</option>
+                <option value="Armazém">Armazém</option>
+                <option value="Almoxarifado">Almoxarifado</option>
+                <option value="Manutenção">Manutenção</option>
+                <option value="Classificação e Degustação">Classificação e Degustação</option>
+                <option value="Qualidade e SGQ">Qualidade e SGQ</option>
+                <option value="Segurança do Trabalho">Segurança do Trabalho</option>
+                <option value="Logística e Expedição">Logística e Expedição</option>
+                <option value="Recepção e Balança">Recepção e Balança</option>
+                <option value="Administrativo e TI">Administrativo e TI</option>
+              </select>
+            </div>
+
+            {/* Responsável pela Condução */}
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Responsável pela Condução do Tratamento *
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={responsavelConducaoTemp}
+                  onChange={(e) => setResponsavelConducaoTemp(e.target.value)}
+                  placeholder="Nome do condutor da ocorrência..."
+                  className="flex-1 p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setResponsavelConducaoTemp(currentUserName)}
+                  className="px-3 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0"
+                  title="Definir meu usuário como condutor"
+                >
+                  Eu
+                </button>
+              </div>
+            </div>
+
+            {/* Prazo da Etapa Atual */}
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Prazo desta Etapa
+              </label>
+              <input
+                type="date"
+                value={prazoEtapaTemp}
+                onChange={(e) => setPrazoEtapaTemp(e.target.value)}
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm"
+              />
+            </div>
+
+            {/* Próxima Entrega Esperada */}
+            <div className="space-y-1 md:col-span-2">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Próxima Entrega Esperada
+              </label>
+              <input
+                type="text"
+                value={proximaEntregaTemp}
+                onChange={(e) => setProximaEntregaTemp(e.target.value)}
+                placeholder="Ex: Análise de causas com operadores do turno e definição do 5W2H..."
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm"
+              />
+            </div>
+
+            {/* Justificativa caso haja transferência */}
+            <div className="space-y-1 md:col-span-2">
+              <label className="text-xs font-semibold text-slate-500">
+                Motivo / Justificativa da Atribuição ou Transferência (quando aplicável)
+              </label>
+              <input
+                type="text"
+                value={motivoTransferenciaTemp}
+                onChange={(e) => setMotivoTransferenciaTemp(e.target.value)}
+                placeholder="Ex: Ocorrência direcionada para investigação de causas no chão de fábrica..."
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm"
+              />
+            </div>
+          </div>
+
+          {/* Histórico de Passagens */}
+          {record.historicoPassagens && record.historicoPassagens.length > 0 && (
+            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+              <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
+                <History className="w-4 h-4 text-slate-400" />
+                Histórico de Passagens e Distribuição
+              </h4>
+              <div className="space-y-2">
+                {record.historicoPassagens.map((p, idx) => (
+                  <div key={idx} className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                        {p.de} → <strong className="text-emerald-700 dark:text-emerald-300">{p.para}</strong> ({p.area})
+                      </span>
+                      {p.motivo && <p className="text-slate-500 italic mt-0.5">{p.motivo}</p>}
+                    </div>
+                    <span className="text-[10px] text-slate-400 font-mono shrink-0">
+                      {formatLocalDateBr(p.dataHora)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex justify-end">
+            <button
+              type="button"
+              onClick={handleSalvarAtribuicao}
+              className="w-full sm:w-auto px-6 py-3 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-md flex items-center justify-center space-x-2"
+            >
+              <Save className="w-4 h-4" />
+              <span>Salvar Atribuição e Avançar para Investigação</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          ETAPA 3 — INVESTIGAÇÃO (6M + PORQUÊS + CAUSA RAIZ UNIFICADOS)
+         ========================================================================= */}
+      {etapaVisualizacao === 3 && (
         <div className="bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-6">
           <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
             <div>
               <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <GitFork className="w-5 h-5 text-emerald-600" />
-                ETAPA 2 — INVESTIGAÇÃO DA CAUSA
+                ETAPA 3 — INVESTIGAÇÃO DA CAUSA
               </h3>
               <p className="text-xs sm:text-sm text-slate-500">
                 Por que aconteceu? Registre possíveis causas no 6M (somente as que fizerem sentido) e aprofunde nos Porquês.
@@ -1168,7 +1523,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 </p>
               </div>
               <button
-                onClick={() => setEtapaVisualizacao(3)}
+                onClick={() => setEtapaVisualizacao(4)}
                 className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center space-x-1.5"
               >
                 <span>Ir para o Plano de Ação</span>
@@ -1210,26 +1565,61 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                     </div>
 
                     {/* Lista de causas desta categoria */}
-                    {causas.map((c, idx) => (
-                      <div key={idx} className="p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs flex flex-col gap-1.5">
-                        <div className="flex items-center justify-between">
-                          <span className="text-slate-800 dark:text-slate-200 font-medium">{c}</span>
+                    {causas.map((c, idx) => {
+                      const confirmada = (ishikawa.causasConfirmadas || []).find(
+                        cc => cc.descricaoCausa.toLowerCase() === c.toLowerCase() && cc.categoria === cat.label
+                      );
+
+                      return (
+                        <div key={idx} className="p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs flex flex-col gap-1.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-slate-800 dark:text-slate-200 font-medium">{c}</span>
+                            <button
+                              onClick={() => handleRemoveCausa6M(k, idx)}
+                              className="text-slate-400 hover:text-rose-500 p-0.5"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {confirmada ? (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-bold border border-emerald-300">
+                                ✓ Causa Confirmada
+                              </span>
+                            ) : (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300 font-medium">
+                                Hipótese
+                              </span>
+                            )}
+
+                            {!confirmada && (
+                              <button
+                                type="button"
+                                onClick={() => handleConfirmarCausa6M(c, cat.label)}
+                                className="text-[11px] text-teal-600 dark:text-teal-400 hover:underline font-bold"
+                              >
+                                + Confirmar Causa
+                              </button>
+                            )}
+                          </div>
+
+                          {confirmada && confirmada.evidenciaComprobatoria && (
+                            <p className="text-[10px] text-slate-600 dark:text-slate-300 italic bg-slate-50 dark:bg-slate-900/60 p-1.5 rounded border border-slate-200 dark:border-slate-800">
+                              Evidência: "{confirmada.evidenciaComprobatoria}"
+                            </p>
+                          )}
+
                           <button
-                            onClick={() => handleRemoveCausa6M(k, idx)}
-                            className="text-slate-400 hover:text-rose-500 p-0.5"
+                            onClick={() => handleInvestigarCausaDo6M(c, cat.label)}
+                            className="self-start text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1"
                           >
-                            <X className="w-3.5 h-3.5" />
+                            <Target className="w-3 h-3" />
+                            Investigar nos Porquês
                           </button>
                         </div>
-                        <button
-                          onClick={() => handleInvestigarCausaDo6M(c, cat.label)}
-                          className="self-start text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1"
-                        >
-                          <Target className="w-3 h-3" />
-                          Investigar esta causa nos Porquês
-                        </button>
-                      </div>
-                    ))}
+                      );
+                    })}
 
                     {/* Adicionar nova causa rápida */}
                     <div className="flex items-center space-x-1.5 pt-1">
@@ -1545,15 +1935,15 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       )}
 
       {/* =========================================================================
-          ETAPA 3 — PLANO DE AÇÃO (5W2H INTEGRADO)
+          ETAPA 4 — PLANO DE AÇÃO E EXECUÇÃO (5W2H INTEGRADO)
          ========================================================================= */}
-      {etapaVisualizacao === 3 && (
+      {etapaVisualizacao === 4 && (
         <div className="bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
             <div>
               <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Target className="w-5 h-5 text-emerald-600" />
-                ETAPA 3 — PLANO DE AÇÃO (5W2H)
+                ETAPA 4 — PLANO DE AÇÃO E EXECUÇÃO (5W2H)
               </h3>
               <p className="text-xs sm:text-sm text-slate-500">
                 O que será feito para que o problema nunca mais volte a ocorrer?
@@ -1746,7 +2136,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 </p>
               </div>
               <button
-                onClick={() => setEtapaVisualizacao(4)}
+                onClick={() => setEtapaVisualizacao(5)}
                 className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-teal-600 hover:bg-teal-700 text-white"
               >
                 Verificar Eficácia Agora
@@ -1757,14 +2147,14 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       )}
 
       {/* =========================================================================
-          ETAPA 4 — VERIFICAÇÃO DE EFICÁCIA
+          ETAPA 5 — VERIFICAÇÃO DE EFICÁCIA
          ========================================================================= */}
-      {etapaVisualizacao === 4 && (
+      {etapaVisualizacao === 5 && (
         <div className="bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-6">
           <div className="border-b border-slate-200 dark:border-slate-800 pb-4">
             <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <ShieldCheck className="w-5 h-5 text-emerald-600" />
-              ETAPA 4 — VERIFICAÇÃO DE EFICÁCIA
+              ETAPA 5 — VERIFICAÇÃO DE EFICÁCIA
             </h3>
             <p className="text-xs sm:text-sm text-slate-500">
               Funcionou? As ações tomadas realmente eliminaram a causa e impediram o reaparecimento do problema?
@@ -1853,19 +2243,67 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               <Save className="w-4 h-4" />
               <span>Gravar Avaliação de Eficácia</span>
             </button>
+
+            {/* DISPENSA FORMAL FUNDAMENTADA DE EFICÁCIA */}
+            <div className="pt-6 border-t border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <ShieldAlert className="w-4 h-4 text-amber-600" />
+                  <span>Dispensa Formal Fundamentada de Eficácia</span>
+                </h4>
+                {record.dispensaEficacia && (
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300">
+                    Dispensada Formalmente
+                  </span>
+                )}
+              </div>
+
+              {record.gravidade === 'Crítica' ? (
+                <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-700/60 rounded-xl text-xs text-rose-800 dark:text-rose-300 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
+                  <div>
+                    <span className="font-bold block">Bloqueio Estrito de Dispensa (SGQ):</span>
+                    <span>Esta ocorrência possui Gravidade Crítica. Por diretriz institucional do SGQ, ocorrências críticas não admitem dispensa de eficácia e exigem validação comprobatória completa antes do encerramento.</span>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-4 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                    Caso a verificação prática seja tecnicamente dispensável (ex.: desvios simples ou contenções definitivas já comprovadas), informe a justificativa formal detalhada (mínimo de 15 caracteres) para homologar a dispensa.
+                  </p>
+                  <textarea
+                    value={justificativaDispensaEficaciaTemp}
+                    onChange={(e) => setJustificativaDispensaEficaciaTemp(e.target.value)}
+                    rows={2}
+                    placeholder="Justificativa formal fundamentada para a dispensa da verificação de eficácia (mínimo de 15 caracteres)..."
+                    className="w-full p-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs"
+                  />
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleHomologarDispensaEficacia}
+                      className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-sm flex items-center space-x-1.5 cursor-pointer"
+                    >
+                      <Check className="w-4 h-4" />
+                      <span>Homologar Dispensa Formal de Eficácia</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
 
       {/* =========================================================================
-          ETAPA 5 — ENCERRAMENTO
+          ETAPA 6 — ENCERRAMENTO
          ========================================================================= */}
-      {etapaVisualizacao === 5 && (
+      {etapaVisualizacao === 6 && (
         <div className="bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-6">
           <div className="border-b border-slate-200 dark:border-slate-800 pb-4">
             <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-              ETAPA 5 — ENCERRAMENTO DA NÃO CONFORMIDADE
+              ETAPA 6 — ENCERRAMENTO DA NÃO CONFORMIDADE
             </h3>
             <p className="text-xs sm:text-sm text-slate-500">
               Podemos concluir a NC? Revise o resumo de todo o tratamento realizado e oficialize o encerramento.
@@ -1902,9 +2340,15 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             <div className="p-4 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1 md:col-span-2">
               <span className="font-bold text-slate-500 uppercase text-[10px]">5. Resultado da Eficácia</span>
               <p className="font-semibold text-slate-900 dark:text-white">
-                Status: <strong className={record.eficacia?.status === 'Eficaz' ? 'text-emerald-600' : 'text-slate-600'}>{record.eficacia?.status || 'Pendente'}</strong>
+                Status: <strong className={record.dispensaEficacia ? 'text-amber-600' : record.eficacia?.status === 'Eficaz' ? 'text-emerald-600' : 'text-slate-600'}>
+                  {record.dispensaEficacia ? 'Dispensado formalmente (SGQ)' : (record.eficacia?.status || 'Pendente')}
+                </strong>
               </p>
-              {record.eficacia?.parecer && <p className="text-xs text-slate-500">{record.eficacia.parecer}</p>}
+              {record.dispensaEficacia ? (
+                <p className="text-xs text-amber-700 dark:text-amber-400 italic">Justificativa da dispensa: "{record.justificativaDispensaEficacia}"</p>
+              ) : record.eficacia?.parecer ? (
+                <p className="text-xs text-slate-500">{record.eficacia.parecer}</p>
+              ) : null}
             </div>
           </div>
 

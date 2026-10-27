@@ -40,6 +40,7 @@ export type NcAc2Disposicao =
 
 export type NcAc2WorkflowStage = 
   | 'aberto'
+  | 'tratamento_atribuicao'
   | 'analise_causa'
   | 'plano_5w2h'
   | 'execucao'
@@ -69,6 +70,16 @@ export interface NcAc2CincoPorques {
   justificativaEncerramentoPrecoce?: string;
 }
 
+export interface NcAc2CausaConfirmadaItem {
+  id: string;
+  categoria: 'Método' | 'Máquina' | 'Mão de Obra' | 'Material' | 'Medição' | 'Meio Ambiente';
+  hipotese: string;
+  confirmada: boolean;
+  evidenciaOuJustificativa?: string;
+  confirmadaPor?: string;
+  confirmadaEm?: string;
+}
+
 export interface NcAc2IshikawaData {
   metodo: string[];
   maquina: string[];
@@ -79,6 +90,7 @@ export interface NcAc2IshikawaData {
   causaRaizConclusiva: string;
   categoriaPrincipal?: 'Método' | 'Máquina' | 'Mão de Obra' | 'Material' | 'Medição' | 'Meio Ambiente';
   cincoPorques?: NcAc2CincoPorques;
+  causasConfirmadas?: NcAc2CausaConfirmadaItem[];
 }
 
 // 2. FMEA
@@ -277,6 +289,28 @@ export interface NcAc2Record {
   // Proteção e Auditoria Pós-Encerramento
   dataEncerramento?: string;
   retificacoesPosEncerramento?: NcAc2RetificacaoItem[];
+
+  // Novos campos de abertura operacional e encaminhamento
+  dataOcorrido?: string;
+  setorEmitente?: string;
+  setorDestino?: string;
+  localOcorrido?: string;
+  atividade?: string;
+  origemContexto?: string;
+  responsavelEtapaAtual?: string;
+  prazoEtapaAtual?: string;
+  proximaEntrega?: string;
+
+  // Política Explícita de Dispensa de Eficácia
+  dispensaEficacia?: boolean;
+  justificativaDispensaEficacia?: string;
+  dispensadoPor?: string;
+  dispensadoEm?: string;
+
+  // Abrangência (onde mais o problema pode ocorrer)
+  abrangenciaAvaliada?: boolean;
+  abrangenciaOndeMais?: string;
+  abrangenciaAcoesAdicionais?: string;
 
   // Segregação Segura de Dados de Teste / Auditoria Simulada
   isTestRecord?: boolean;
