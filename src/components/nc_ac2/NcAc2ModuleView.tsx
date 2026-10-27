@@ -15,8 +15,15 @@ import {
   loadStoredNcAc2Records, 
   saveStoredNcAc2Records, 
   fetchNcAc2FromFirestore, 
+  fetchNcAc2FromFirestoreDetailed,
   syncNcAc2ToFirestore, 
   deleteNcAc2FromFirestore,
+  getPendingSyncRecordIds,
+  addPendingSyncRecordId,
+  flushPendingSyncQueue,
+  STORAGE_KEY_NCAC2_FILTRO_TIPO,
+  NcAc2FiltroTipoDado,
+  filterNcAc2ByTipoDado,
   loadStoredNcAc2Sugestoes,
   saveStoredNcAc2Sugestoes,
   loadStoredNcAc2Logs,
@@ -49,7 +56,12 @@ import {
   Lightbulb, 
   FileText, 
   ShieldCheck, 
-  Building2
+  Building2,
+  Cloud,
+  CloudOff,
+  RotateCw,
+  CheckCircle2,
+  AlertTriangle
 } from 'lucide-react';
 
 interface NcAc2ModuleViewProps {
@@ -115,16 +127,49 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   // Registro atualmente em foco
   const activeRecord = records.find(r => r.id === activeRecordId) || records[0] || null;
 
-  // Sincronização inicial com Firestore
+  // Estado de sincronização e fila com a nuvem
+  const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'saved_cloud' | 'error_cloud'>('idle');
+  const [syncErrorMessage, setSyncErrorMessage] = useState<string | null>(null);
+  const [pendingSyncCount, setPendingSyncCount] = useState<number>(() => getPendingSyncRecordIds().length);
+
+  // Seletor unificado de exibição: TODOS (inicial de homologação) | OPERACIONAIS | TESTES
+  const [filtroTipoDado, setFiltroTipoDado] = useState<NcAc2FiltroTipoDado>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_NCAC2_FILTRO_TIPO);
+      if (saved && ['TODOS', 'OPERACIONAIS', 'TESTES'].includes(saved)) {
+        return saved as NcAc2FiltroTipoDado;
+      }
+    } catch (_) {}
+    return 'TODOS';
+  });
+
+  const handleSetFiltroTipoDado = (novo: NcAc2FiltroTipoDado) => {
+    setFiltroTipoDado(novo);
+    try {
+      localStorage.setItem(STORAGE_KEY_NCAC2_FILTRO_TIPO, novo);
+    } catch (_) {}
+  };
+
+  // Reconciliação e sincronização inicial com Firestore (sem sobrescrita destrutiva)
   useEffect(() => {
     async function carregarDadosCloud() {
+      setSyncState('syncing');
+      setSyncErrorMessage(null);
       try {
-        const cloudDocs = await fetchNcAc2FromFirestore();
-        if (cloudDocs && cloudDocs.length > 0) {
+        const res = await fetchNcAc2FromFirestoreDetailed();
+        if (res.success && res.data) {
+          const cloudDocs = res.data;
           setRecords(prev => {
             const map = new Map<string, NcAc2Record>();
-            prev.forEach(r => map.set(r.id, r));
+            // 1. Registros que já estão no Firestore
             cloudDocs.forEach(r => map.set(r.id, r));
+            // 2. Preservar registros locais pré-existentes (ex: registros de auditoria criados offline)
+            prev.forEach(r => {
+              if (!map.has(r.id)) {
+                map.set(r.id, r);
+                addPendingSyncRecordId(r.id);
+              }
+            });
             const merged = Array.from(map.values());
             const { repairedRecords, correctionsCount } = repairAndDeduplicateNcAc2Records(merged, currentUserName);
             saveStoredNcAc2Records(repairedRecords);
@@ -133,13 +178,49 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             }
             return repairedRecords;
           });
+
+          // Tentar descarregar fila pendente após reconexão bem-sucedida
+          const pendingIds = getPendingSyncRecordIds();
+          if (pendingIds.length > 0) {
+            const flushRes = await flushPendingSyncQueue(loadStoredNcAc2Records());
+            const remaining = getPendingSyncRecordIds().length;
+            setPendingSyncCount(remaining);
+            if (remaining === 0) {
+              setSyncState('saved_cloud');
+            } else {
+              setSyncState('error_cloud');
+              setSyncErrorMessage(flushRes.errors[0] || `${remaining} registro(s) pendente(s) de envio`);
+            }
+          } else {
+            setPendingSyncCount(0);
+            setSyncState('saved_cloud');
+          }
+        } else {
+          setSyncState('error_cloud');
+          setSyncErrorMessage(res.error || 'Falha ao consultar Firestore');
         }
-      } catch (err) {
-        console.warn('Falha na sincronização de nuvem da NCAC 2:', err);
+      } catch (err: any) {
+        setSyncState('error_cloud');
+        setSyncErrorMessage(err?.message || 'Erro na conexão remota');
       }
     }
     carregarDadosCloud();
   }, [currentUserName]);
+
+  // Reenvio manual da fila de sincronização
+  const handleRetrySync = async () => {
+    setSyncState('syncing');
+    setSyncErrorMessage(null);
+    const flushRes = await flushPendingSyncQueue(records);
+    const remaining = getPendingSyncRecordIds().length;
+    setPendingSyncCount(remaining);
+    if (remaining === 0) {
+      setSyncState('saved_cloud');
+    } else {
+      setSyncState('error_cloud');
+      setSyncErrorMessage(flushRes.errors[0] || `${remaining} registro(s) ainda pendente(s)`);
+    }
+  };
 
   // Recarregar logs quando alterados
   const refreshLogs = () => {
@@ -158,7 +239,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   };
 
   // Salvar/Atualizar Registro na base central
-  const handleSaveRecord = (savedRecord: NcAc2Record, isAuthorizedOverride?: boolean) => {
+  const handleSaveRecord = async (savedRecord: NcAc2Record, isAuthorizedOverride?: boolean) => {
     let finalRecord = savedRecord;
 
     setRecords(prev => {
@@ -230,12 +311,29 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     try {
       sessionStorage.setItem('capri_ncac2_active_record_id', finalRecord.id);
     } catch (_) {}
-    syncNcAc2ToFirestore(finalRecord);
+
+    // Persistência Remota real com feedback e tratamento de erros
+    setSyncState('syncing');
+    setSyncErrorMessage(null);
+    try {
+      const syncRes = await syncNcAc2ToFirestore(finalRecord);
+      setPendingSyncCount(getPendingSyncRecordIds().length);
+      if (syncRes.success) {
+        setSyncState('saved_cloud');
+      } else {
+        setSyncState('error_cloud');
+        setSyncErrorMessage(syncRes.error || 'Erro ao sincronizar com nuvem');
+      }
+    } catch (e: any) {
+      setSyncState('error_cloud');
+      setSyncErrorMessage(e?.message || 'Falha de rede na sincronização');
+    }
+
     refreshLogs();
   };
 
-  // Excluir Registro definitivamente
-  const handleDeleteRecord = (id: string) => {
+  // Excluir Registro definitivamente com sincronização remota
+  const handleDeleteRecord = async (id: string) => {
     setRecords(prev => {
       const updated = prev.filter(r => r.id !== id);
       saveStoredNcAc2Records(updated);
@@ -249,7 +347,22 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       }
       return updated;
     });
-    deleteNcAc2FromFirestore(id);
+
+    setSyncState('syncing');
+    try {
+      const delRes = await deleteNcAc2FromFirestore(id);
+      setPendingSyncCount(getPendingSyncRecordIds().length);
+      if (delRes.success) {
+        setSyncState('saved_cloud');
+      } else {
+        setSyncState('error_cloud');
+        setSyncErrorMessage(delRes.error || 'Erro ao excluir da nuvem');
+      }
+    } catch (e: any) {
+      setSyncState('error_cloud');
+      setSyncErrorMessage(e?.message || 'Falha de conexão ao excluir');
+    }
+
     refreshLogs();
   };
 
@@ -386,7 +499,42 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
           icon={<ShieldCheck className="w-8 h-8 text-white" />}
           backgroundImage="/nc_ac_bg.jpg?v=1"
           actions={
-            <div className="flex items-center space-x-3">
+            <div className="flex items-center space-x-2.5 sm:space-x-3">
+              {/* Indicador de Status da Nuvem / Fila Remota */}
+              {syncState === 'syncing' && (
+                <div 
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-sky-500/20 text-sky-200 border border-sky-400/30 animate-pulse backdrop-blur-md"
+                  title="Sincronizando registros com o Cloud Firestore..."
+                >
+                  <RotateCw className="w-3.5 h-3.5 animate-spin text-sky-400" />
+                  <span className="hidden sm:inline">Sincronizando...</span>
+                </div>
+              )}
+
+              {syncState === 'saved_cloud' && pendingSyncCount === 0 && (
+                <div 
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 backdrop-blur-md"
+                  title="Todos os dados estão salvos e sincronizados com a nuvem do CAPRI_NEXUS"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                  <span className="hidden sm:inline">Salvo na Nuvem</span>
+                </div>
+              )}
+
+              {(syncState === 'error_cloud' || pendingSyncCount > 0) && (
+                <button
+                  type="button"
+                  onClick={handleRetrySync}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-amber-500/25 hover:bg-amber-500/35 text-amber-200 border border-amber-400/40 backdrop-blur-md cursor-pointer transition-colors shadow-xs"
+                  title={syncErrorMessage || 'Clique para reenviar registros pendentes para o Firestore'}
+                >
+                  <CloudOff className="w-3.5 h-3.5 text-amber-300" />
+                  <span>
+                    {pendingSyncCount > 0 ? `${pendingSyncCount} Pendente(s) • Sincronizar` : 'Falha Nuvem • Reconectar'}
+                  </span>
+                </button>
+              )}
+
               {/* Popover de Notificações Específicas da NCAC 2 */}
               <NcAc2NotificacoesPopover
                 records={records}
@@ -433,6 +581,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                 }
               }}
               onSaveRecord={handleSaveRecord}
+              filtroTipoDado={filtroTipoDado}
+              onSetFiltroTipoDado={handleSetFiltroTipoDado}
               currentUser={currentUser}
             />
           )}
@@ -487,6 +637,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                   initialFilterStatus={filtroListaMestre}
                   initialFilterOrigem={filtroOrigemListaMestre}
                   initialFilterDepto={filtroDeptoListaMestre}
+                  filtroTipoDado={filtroTipoDado}
+                  onSetFiltroTipoDado={handleSetFiltroTipoDado}
                   currentUser={currentUser}
                 />
               )}

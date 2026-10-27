@@ -69,6 +69,10 @@ service cloud.firestore {
       return isAdmin() || hasPermission('inventario_patrimonial') || hasPermission('patrimonio');
     }
 
+    function hasNcAc2Access() {
+      return isAdmin() || hasPermission('nc_ac2') || hasPermission('nc_ac');
+    }
+
     function isValidInitialUserProfile(userId) {
       return isAuthenticated() &&
         request.auth.uid == userId &&
@@ -105,6 +109,7 @@ service cloud.firestore {
         (mod in ['os', 'ordens_servico', 'manutencao'] && (isAdmin() || hasPermission('ordens_servico'))) ||
         (mod in ['patrimonio', 'inventario_patrimonial'] && hasPatrimonioAccess()) ||
         (mod in ['fog', 'controle_goteiras'] && (isAdmin() || hasPermission('controle_goteiras'))) ||
+        (mod in ['nc_ac', 'nc_ac2', 'sgq'] && hasNcAc2Access()) ||
         (mod in ['sistema', 'geral', 'global'])
       );
     }
@@ -424,7 +429,36 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------
-    // 11. PADRÃO FECHADO POR DEFAULT (NENHUM MATCH GENÉRICO PERMISSIVO)
+    // 11. MÓDULO SGQ — NC/AC 2 INTEGRADA (REGISTROS, SUGESTÕES, LOGS E CADASTROS)
+    // -------------------------------------------------------------
+    match /nc_ac2_records/{docId} {
+      allow read, create, update: if isAuthenticated() && hasNcAc2Access();
+      allow delete: if isAdmin();
+    }
+
+    match /nc_ac_records/{docId} {
+      allow read, create, update: if isAuthenticated() && hasNcAc2Access();
+      allow delete: if isAdmin();
+    }
+
+    match /nc_ac2_sugestoes/{docId} {
+      allow read, create, update: if isAuthenticated() && hasNcAc2Access();
+      allow delete: if isAdmin();
+    }
+
+    match /nc_ac2_logs/{docId} {
+      allow read, create: if isAuthenticated() && hasNcAc2Access();
+      allow update: if false; // Logs são imutáveis
+      allow delete: if isAdmin();
+    }
+
+    match /nc_ac2_setores/{docId} {
+      allow read: if isAuthenticated() && hasNcAc2Access();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // -------------------------------------------------------------
+    // 12. PADRÃO FECHADO POR DEFAULT (NENHUM MATCH GENÉRICO PERMISSIVO)
     // -------------------------------------------------------------
     match /{document=**} {
       allow read, write: if false;

@@ -39,7 +39,15 @@ import {
   Lock
 } from 'lucide-react';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
-import { getLocalDateStr, addNcAc2Log } from '../../../services/ncAc2Data';
+import { 
+  getLocalDateStr, 
+  addNcAc2Log, 
+  NcAc2FiltroTipoDado, 
+  isNcAc2TestRecord, 
+  filterNcAc2ByTipoDado, 
+  getEficaciaEAprovacaoStatus,
+  STORAGE_KEY_NCAC2_FILTRO_TIPO
+} from '../../../services/ncAc2Data';
 
 interface NcAc2VisaoGeralTabProps {
   records: NcAc2Record[];
@@ -47,6 +55,8 @@ interface NcAc2VisaoGeralTabProps {
   onFilterNavigate: (filterKey: string, filterValue: string) => void;
   onSelectRecord: (recordId: string, targetTab?: string) => void;
   onSaveRecord?: (record: NcAc2Record) => void;
+  filtroTipoDado?: NcAc2FiltroTipoDado;
+  onSetFiltroTipoDado?: (tipo: NcAc2FiltroTipoDado) => void;
   currentUser?: {
     name?: string;
     email?: string;
@@ -60,21 +70,38 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
   onFilterNavigate,
   onSelectRecord,
   onSaveRecord,
+  filtroTipoDado: propsFiltroTipoDado,
+  onSetFiltroTipoDado,
   currentUser
 }) => {
-  // Controle de segregação de dados de teste / auditoria simulada (Item 5 e Item Criar)
-  const [incluirSimulacoes, setIncluirSimulacoes] = useState(false);
+  // Controle de segregação unificado: TODOS (inicial homologação) | OPERACIONAIS | TESTES
+  const [filtroTipoDadoLocal, setFiltroTipoDadoLocal] = useState<NcAc2FiltroTipoDado>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_NCAC2_FILTRO_TIPO);
+      if (saved && ['TODOS', 'OPERACIONAIS', 'TESTES'].includes(saved)) {
+        return saved as NcAc2FiltroTipoDado;
+      }
+    } catch (_) {}
+    return 'TODOS';
+  });
 
-  // Base operacional segregada por padrão
+  const filtroTipoDado = propsFiltroTipoDado || filtroTipoDadoLocal;
+  const handleSelectTipoDado = (novo: NcAc2FiltroTipoDado) => {
+    if (onSetFiltroTipoDado) onSetFiltroTipoDado(novo);
+    setFiltroTipoDadoLocal(novo);
+    try {
+      localStorage.setItem(STORAGE_KEY_NCAC2_FILTRO_TIPO, novo);
+    } catch (_) {}
+  };
+
+  // Base calculada e segregada conforme seleção do usuário
   const registrosOperacionais = useMemo(() => {
-    if (incluirSimulacoes) return records;
-    return records.filter(r => !r.isTestRecord && !r.isSimulacao);
-  }, [records, incluirSimulacoes]);
+    return filterNcAc2ByTipoDado(records, filtroTipoDado);
+  }, [records, filtroTipoDado]);
 
-  // Contagem de registros marcados como teste ou sugestão de teste
-  const registrosTesteCont = useMemo(() => {
-    return records.filter(r => r.isTestRecord || r.isSimulacao).length;
-  }, [records]);
+  // Contagens específicas de auditoria e operacionais
+  const contagemTestes = useMemo(() => records.filter(isNcAc2TestRecord).length, [records]);
+  const contagemOperacionais = useMemo(() => records.filter(r => !isNcAc2TestRecord(r)).length, [records]);
 
   // Registros que contêm "TESTE" ou "SIMULACAO" no título mas ainda não foram sinalizados explicitamente
   const registrosSuspeitosNaoMarcados = useMemo(() => {
@@ -380,28 +407,95 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          {/* Toggle de Segregação de Dados de Teste / Simulação */}
-          <button
-            type="button"
-            onClick={() => setIncluirSimulacoes(prev => !prev)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
-              incluirSimulacoes
-                ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300 border-purple-300 dark:border-purple-700'
-                : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300'
-            }`}
-            title="Alternar inclusão de registros de teste/simulação nos indicadores operacionais"
-          >
-            <Filter size={13} className={incluirSimulacoes ? 'text-purple-600' : 'text-slate-400'} />
-            <span>{incluirSimulacoes ? 'Simulações: Incluídas nos KPIs' : `Simulações: Ocultas (${registrosTesteCont})`}</span>
-          </button>
-
-          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 font-medium">
-            <ShieldCheck size={16} className="text-emerald-500" />
-            <span>Base Operacional SGQ</span>
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Seletor Oficial Triplo: Todos | Operacionais | Testes de Auditoria */}
+          <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 text-xs shadow-xs">
+            <button
+              type="button"
+              onClick={() => handleSelectTipoDado('TODOS')}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+                filtroTipoDado === 'TODOS'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+              title="Exibir todos os registros incluindo testes (Modo Homologação)"
+            >
+              Todos ({records.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectTipoDado('OPERACIONAIS')}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+                filtroTipoDado === 'OPERACIONAIS'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+              title="Exibir estritamente ocorrências operacionais reais"
+            >
+              Operacionais ({contagemOperacionais})
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectTipoDado('TESTES')}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+                filtroTipoDado === 'TESTES'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+              title="Exibir exclusivamente registros de teste de auditoria"
+            >
+              Testes ({contagemTestes})
+            </button>
           </div>
         </div>
       </div>
+
+      {/* Banner Informativo e Explicativo do Filtro de Dados */}
+      {filtroTipoDado === 'TODOS' && (
+        <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              <strong>Modo Homologação Ativo:</strong> Indicadores e painéis exibem todas as ocorrências ({contagemTestes} teste(s) de auditoria identificados e {contagemOperacionais} operacionais).
+            </span>
+          </div>
+          <div className="flex items-center gap-3 font-mono font-bold text-[11px] shrink-0 text-slate-700 dark:text-slate-300">
+            <span>Base: {totalRecords}</span>
+            <span>•</span>
+            <span className="text-amber-700 dark:text-amber-400">Ativas: {ncAtivas}</span>
+            <span>•</span>
+            <span className="text-emerald-700 dark:text-emerald-400">Encerradas: {encerradas}</span>
+          </div>
+        </div>
+      )}
+
+      {filtroTipoDado === 'OPERACIONAIS' && (
+        <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between text-xs text-emerald-900 dark:text-emerald-200">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>
+              <strong>Base Operacional SGQ:</strong> Exibindo estritamente as ocorrências reais da empresa ({contagemOperacionais} registros). Registros fictícios de auditoria estão segregados.
+            </span>
+          </div>
+          <div className="font-mono font-bold text-[11px] text-emerald-700 dark:text-emerald-300">
+            {ncAtivas} Ativa(s) • {encerradas} Encerrada(s)
+          </div>
+        </div>
+      )}
+
+      {filtroTipoDado === 'TESTES' && (
+        <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-between text-xs text-purple-900 dark:text-purple-200">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-purple-600 shrink-0" />
+            <span>
+              <strong>Testes de Auditoria:</strong> Exibindo exclusivamente os registros fictícios criados para validação ({contagemTestes} registros).
+            </span>
+          </div>
+          <div className="font-mono font-bold text-[11px] text-purple-700 dark:text-purple-300">
+            {ncAtivas} Ativo(s) • {encerradas} Encerrado(s)
+          </div>
+        </div>
+      )}
 
       {/* Banner de Sugestão de Revisão para Registros Suspeitos (Não-Destrutivo) */}
       {registrosSuspeitosNaoMarcados.length > 0 && (
@@ -747,32 +841,42 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
             </div>
             {aguardandoEficaciaList.length > 0 ? (
               <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                {aguardandoEficaciaList.slice(0, 4).map(nc => (
-                  <div
-                    key={nc.id}
-                    onClick={() => onSelectRecord(nc.id, 'plano_5w2h')}
-                    className="p-2.5 rounded-xl bg-teal-50/50 dark:bg-teal-950/20 border border-teal-200/60 dark:border-teal-900/40 hover:bg-teal-100/60 transition cursor-pointer text-xs"
-                  >
-                    <div className="flex items-center justify-between font-mono font-bold text-slate-900 dark:text-white">
-                      <span>{nc.numRegistro}</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-teal-500/20 text-teal-600 font-extrabold">
-                        Validar
-                      </span>
+                {aguardandoEficaciaList.slice(0, 4).map(nc => {
+                  const efSt = getEficaciaEAprovacaoStatus(nc);
+                  return (
+                    <div
+                      key={nc.id}
+                      onClick={() => onSelectRecord(nc.id, 'plano_5w2h')}
+                      className="p-2.5 rounded-xl bg-teal-50/50 dark:bg-teal-950/20 border border-teal-200/60 dark:border-teal-900/40 hover:bg-teal-100/60 transition cursor-pointer text-xs"
+                    >
+                      <div className="flex items-center justify-between font-mono font-bold text-slate-900 dark:text-white">
+                        <span>{nc.numRegistro}</span>
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-extrabold ${
+                          efSt.isPendenteAprovacaoLideranca
+                            ? 'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border border-amber-300/40'
+                            : 'bg-teal-500/20 text-teal-600'
+                        }`}>
+                          {efSt.isPendenteAprovacaoLideranca ? 'Aprovação Pendente' : 'Validar'}
+                        </span>
+                      </div>
+                      <p className="text-slate-700 dark:text-slate-300 text-[11px] line-clamp-2 mt-1">
+                        {nc.descricaoDesvio}
+                      </p>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
+                        {(() => {
+                          const total = nc.planos5W2H?.length || 0;
+                          const concluidos = nc.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
+                          if (efSt.isPendenteAprovacaoLideranca) {
+                            return `${total} ação(ões) concluída(s) • Eficaz (Aguardando Aprovação Formal da Liderança)`;
+                          }
+                          if (total === 0) return 'Aguardando elaboração do plano de ação';
+                          if (concluidos === total) return `${total} ação(ões) concluída(s) • ${efSt.labelEficacia}`;
+                          return `${concluidos}/${total} ações concluídas • Em execução`;
+                        })()}
+                      </div>
                     </div>
-                    <p className="text-slate-700 dark:text-slate-300 text-[11px] line-clamp-2 mt-1">
-                      {nc.descricaoDesvio}
-                    </p>
-                    <div className="text-[10px] text-slate-400 mt-1">
-                      {(() => {
-                        const total = nc.planos5W2H?.length || 0;
-                        const concluidos = nc.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
-                        if (total === 0) return 'Aguardando elaboração do plano de ação';
-                        if (concluidos === total) return `${total} ação(ões) concluída(s) • Pendente parecer de eficácia`;
-                        return `${concluidos}/${total} ações concluídas • Em execução`;
-                      })()}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <p className="text-xs text-slate-400 italic text-center py-6">

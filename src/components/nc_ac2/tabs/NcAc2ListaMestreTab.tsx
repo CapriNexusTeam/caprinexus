@@ -39,7 +39,18 @@ import {
   Sparkles
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { addNcAc2Log, isValidEvidenceUrl, formatEvidenceUrl, validarEncerramentoNc, getExigenciasCriticidade } from '../../../services/ncAc2Data';
+import { 
+  addNcAc2Log, 
+  isValidEvidenceUrl, 
+  formatEvidenceUrl, 
+  validarEncerramentoNc, 
+  getExigenciasCriticidade,
+  NcAc2FiltroTipoDado,
+  isNcAc2TestRecord,
+  filterNcAc2ByTipoDado,
+  getEficaciaEAprovacaoStatus,
+  STORAGE_KEY_NCAC2_FILTRO_TIPO
+} from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 
 interface NcAc2ListaMestreTabProps {
@@ -56,6 +67,8 @@ interface NcAc2ListaMestreTabProps {
   initialFilterStatus?: string;
   initialFilterOrigem?: string;
   initialFilterDepto?: string;
+  filtroTipoDado?: NcAc2FiltroTipoDado;
+  onSetFiltroTipoDado?: (tipo: NcAc2FiltroTipoDado) => void;
   currentUser?: {
     name?: string;
     email?: string;
@@ -140,8 +153,29 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   initialFilterStatus = 'TODOS',
   initialFilterOrigem = 'TODAS',
   initialFilterDepto = 'TODOS',
+  filtroTipoDado: propsFiltroTipoDado,
+  onSetFiltroTipoDado,
   currentUser
 }) => {
+  // Controle de segregação unificado: TODOS (inicial homologação) | OPERACIONAIS | TESTES
+  const [filtroTipoDadoLocal, setFiltroTipoDadoLocal] = useState<NcAc2FiltroTipoDado>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_NCAC2_FILTRO_TIPO);
+      if (saved && ['TODOS', 'OPERACIONAIS', 'TESTES'].includes(saved)) {
+        return saved as NcAc2FiltroTipoDado;
+      }
+    } catch (_) {}
+    return 'TODOS';
+  });
+
+  const filtroTipoDado = propsFiltroTipoDado || filtroTipoDadoLocal;
+  const handleSelectTipoDado = (novo: NcAc2FiltroTipoDado) => {
+    if (onSetFiltroTipoDado) onSetFiltroTipoDado(novo);
+    setFiltroTipoDadoLocal(novo);
+    try {
+      localStorage.setItem(STORAGE_KEY_NCAC2_FILTRO_TIPO, novo);
+    } catch (_) {}
+  };
   const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
 
   // Alternador de Visualização: 'LISTA' | 'KANBAN'
@@ -210,11 +244,16 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     return 'ENCERRADA';
   };
 
+  // Base de registros conforme segregação ativa
+  const recordsDaVisao = useMemo(() => {
+    return filterNcAc2ByTipoDado(records, filtroTipoDado);
+  }, [records, filtroTipoDado]);
+
   // Registros Filtrados
   const filteredRecords = useMemo(() => {
     const hoje = new Date();
 
-    return records.filter(r => {
+    return recordsDaVisao.filter(r => {
       // Busca por texto (Ampla: Registro, Título, Desvio, Emitente, Origem, Parceiro, Lote, Causa Raiz 5 Porquês)
       const term = searchTerm.toLowerCase();
       const matchSearch = !term || 
@@ -253,7 +292,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 
       return matchSearch && matchStatus && matchOrigem && matchDepto && matchGravidade && matchPeriodo;
     });
-  }, [records, searchTerm, statusFilter, origemFilter, deptoFilter, gravidadeFilter, periodoFilter]);
+  }, [recordsDaVisao, searchTerm, statusFilter, origemFilter, deptoFilter, gravidadeFilter, periodoFilter]);
 
   // Exportar para Excel
   const handleExportExcel = () => {
@@ -262,9 +301,11 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       const concluidos5W2H = r.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
       const maxRpn = r.fmea?.length ? Math.max(...r.fmea.map(f => f.rpn)) : 0;
       const causaRaizFinal = r.cincoPorques?.causaRaizFinal || r.ishikawa?.cincoPorques?.causaRaizFinal || r.ishikawa?.causaRaizConclusiva || 'Não concluída';
+      const efSt = getEficaciaEAprovacaoStatus(r);
 
       return {
         'Número': r.numRegistro,
+        'Tipo Dado': isNcAc2TestRecord(r) ? 'TESTE AUDITORIA' : 'OPERACIONAL',
         'Título': r.titulo || '-',
         'Tipo': r.tipo,
         'Data Abertura': r.dataAbertura,
@@ -283,8 +324,9 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         'Maior NPR': maxRpn,
         'Ações 5W2H (Total)': total5W2H,
         'Ações Concluídas': concluidos5W2H,
-        'Status Eficácia': r.eficacia?.status || 'Pendente',
-        'Parecer Eficácia': r.eficacia?.parecer || '-'
+        'Status Eficácia': efSt.labelEficacia,
+        'Parecer Eficácia': r.eficacia?.parecer || '-',
+        'Aprovação Liderança': r.aprovacao?.status || 'Não requerida'
       };
     });
 
@@ -585,6 +627,18 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 
         {/* Dropdowns de Filtro */}
         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
+          {/* Seletor Triplo de Segregação de Dados */}
+          <select
+            value={filtroTipoDado}
+            onChange={(e) => handleSelectTipoDado(e.target.value as NcAc2FiltroTipoDado)}
+            className="px-2.5 py-1.5 rounded-lg border border-purple-300 dark:border-purple-700 bg-purple-50 dark:bg-purple-950/40 text-purple-900 dark:text-purple-200 text-xs font-bold outline-none"
+            title="Segregação de Registros de Teste e Homologação"
+          >
+            <option value="TODOS">Todos os Registros (com Testes) ({records.length})</option>
+            <option value="OPERACIONAIS">Apenas Operacionais Reais ({records.filter(r => !isNcAc2TestRecord(r)).length})</option>
+            <option value="TESTES">Apenas Testes de Auditoria ({records.filter(isNcAc2TestRecord).length})</option>
+          </select>
+
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
@@ -878,11 +932,9 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 
                         <td className="py-3 px-4 text-center">
                           {(() => {
-                            const exig = getExigenciasCriticidade(rec.gravidade || 'Média');
-                            const isDispensada = !exig.requerEficaciaFormal && !rec.eficacia?.status;
-                            const isReavaliacao = rec.eficacia?.reavaliacaoNecessaria;
+                            const efSt = getEficaciaEAprovacaoStatus(rec);
 
-                            if (isDispensada) {
+                            if (efSt.statusEficacia === 'Dispensada') {
                               return (
                                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-300 dark:border-slate-700" title="Eficácia formal dispensada pelo SGQ para esta criticidade">
                                   Dispensada
@@ -890,23 +942,23 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                               );
                             }
 
-                            if (isReavaliacao) {
+                            if (efSt.isPendenteAprovacaoLideranca) {
                               return (
-                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 animate-pulse" title={rec.eficacia?.motivoReavaliacao || 'Reavaliação necessária'}>
-                                  Reavaliar
+                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 animate-pulse" title="Parecer de eficácia aprovado como eficaz • Pendente de homologação e aprovação formal da liderança">
+                                  Eficaz (Aprovação Pendente)
                                 </span>
                               );
                             }
 
                             return (
                               <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                rec.eficacia?.status === 'Eficaz' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300' :
-                                rec.eficacia?.status === 'Ineficaz' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300' :
-                                rec.eficacia?.status === 'Parcialmente Eficaz' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
-                                rec.eficacia?.status === 'Em Análise' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
+                                efSt.badgeVariant === 'success' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300' :
+                                efSt.badgeVariant === 'danger' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300' :
+                                efSt.badgeVariant === 'warning' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300/50' :
+                                efSt.badgeVariant === 'info' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
                                 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-                              }`}>
-                                {rec.eficacia?.status || 'Pendente'}
+                              }`} title={efSt.labelEficacia}>
+                                {efSt.badgeLabel}
                               </span>
                             );
                           })()}

@@ -89,38 +89,137 @@ export function saveStoredNcAc2Records(records: NcAc2Record[]): void {
   } catch (_) {}
 }
 
-export async function fetchNcAc2FromFirestore(): Promise<NcAc2Record[]> {
+export const STORAGE_KEY_NCAC2_PENDING_SYNC = 'talos_ncac2_pending_sync_v2';
+export const STORAGE_KEY_NCAC2_FILTRO_TIPO = 'capri_ncac2_filtro_tipo_dado';
+
+export type NcAc2FiltroTipoDado = 'TODOS' | 'OPERACIONAIS' | 'TESTES';
+
+export interface NcAc2SyncResult<T = NcAc2Record[]> {
+  success: boolean;
+  data?: T;
+  error?: string;
+  source: 'cloud' | 'local';
+}
+
+export function isNcAc2TestRecord(r: NcAc2Record): boolean {
+  if (r.isTestRecord === true || r.isSimulacao === true) return true;
+  const num = (r.numRegistro || '').toUpperCase();
+  const tit = (r.titulo || '').toUpperCase();
+  const des = (r.descricaoDesvio || '').toUpperCase();
+  return num.includes('TESTE') || tit.includes('TESTE') || tit.includes('SIMULAÇÃO') || tit.includes('SIMULACAO') || des.includes('AUDITORIA NCAC');
+}
+
+export function filterNcAc2ByTipoDado(records: NcAc2Record[], tipo: NcAc2FiltroTipoDado): NcAc2Record[] {
+  if (tipo === 'TODOS') return records;
+  if (tipo === 'TESTES') return records.filter(isNcAc2TestRecord);
+  return records.filter(r => !isNcAc2TestRecord(r));
+}
+
+export function getPendingSyncRecordIds(): string[] {
   try {
-    const colRef = collection(db, FIRESTORE_COLLECTION);
-    const snap = await getDocs(colRef);
-    if (!snap.empty) {
-      const docs: NcAc2Record[] = [];
-      snap.forEach(docSnap => {
-        docs.push({ id: docSnap.id, ...docSnap.data() } as NcAc2Record);
-      });
-      return docs;
+    const raw = localStorage.getItem(STORAGE_KEY_NCAC2_PENDING_SYNC);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
     }
-  } catch (err) {
-    console.warn('Erro ao buscar registros da NCAC 2 no Firestore:', err);
-  }
+  } catch (_) {}
   return [];
 }
 
-export async function syncNcAc2ToFirestore(record: NcAc2Record): Promise<void> {
+export function addPendingSyncRecordId(id: string): void {
   try {
-    const docRef = doc(db, FIRESTORE_COLLECTION, record.id);
-    await setDoc(docRef, record, { merge: true });
-  } catch (err) {
-    console.warn('Erro ao sincronizar registro com Firestore:', err);
+    const pending = new Set(getPendingSyncRecordIds());
+    pending.add(id);
+    localStorage.setItem(STORAGE_KEY_NCAC2_PENDING_SYNC, JSON.stringify(Array.from(pending)));
+  } catch (_) {}
+}
+
+export function removePendingSyncRecordId(id: string): void {
+  try {
+    const pending = new Set(getPendingSyncRecordIds());
+    pending.delete(id);
+    localStorage.setItem(STORAGE_KEY_NCAC2_PENDING_SYNC, JSON.stringify(Array.from(pending)));
+  } catch (_) {}
+}
+
+export async function fetchNcAc2FromFirestoreDetailed(): Promise<NcAc2SyncResult<NcAc2Record[]>> {
+  try {
+    const colRef = collection(db, FIRESTORE_COLLECTION);
+    const snap = await getDocs(colRef);
+    const docs: NcAc2Record[] = [];
+    snap.forEach(docSnap => {
+      docs.push({ id: docSnap.id, ...docSnap.data() } as NcAc2Record);
+    });
+    return {
+      success: true,
+      data: docs,
+      source: 'cloud'
+    };
+  } catch (err: any) {
+    const errorMsg = err?.message || 'Falha ao conectar com o Cloud Firestore';
+    console.warn('Erro ao buscar registros da NCAC 2 no Firestore:', errorMsg);
+    return {
+      success: false,
+      data: [],
+      error: errorMsg,
+      source: 'local'
+    };
   }
 }
 
-export async function deleteNcAc2FromFirestore(recordId: string): Promise<void> {
+export async function fetchNcAc2FromFirestore(): Promise<NcAc2Record[]> {
+  const res = await fetchNcAc2FromFirestoreDetailed();
+  return res.data || [];
+}
+
+export async function syncNcAc2ToFirestore(record: NcAc2Record): Promise<{ success: boolean; error?: string }> {
+  try {
+    const docRef = doc(db, FIRESTORE_COLLECTION, record.id);
+    await setDoc(docRef, record, { merge: true });
+    removePendingSyncRecordId(record.id);
+    return { success: true };
+  } catch (err: any) {
+    const errorMsg = err?.message || 'Erro ao sincronizar com Firestore';
+    console.warn(`[NCAC 2] Erro ao sincronizar registro ${record.numRegistro || record.id}:`, errorMsg);
+    addPendingSyncRecordId(record.id);
+    return { success: false, error: errorMsg };
+  }
+}
+
+export async function flushPendingSyncQueue(records: NcAc2Record[]): Promise<{ syncedCount: number; errors: string[] }> {
+  const pendingIds = getPendingSyncRecordIds();
+  if (pendingIds.length === 0) return { syncedCount: 0, errors: [] };
+
+  let syncedCount = 0;
+  const errors: string[] = [];
+
+  for (const id of pendingIds) {
+    const rec = records.find(r => r.id === id);
+    if (rec) {
+      const res = await syncNcAc2ToFirestore(rec);
+      if (res.success) {
+        syncedCount++;
+      } else if (res.error) {
+        errors.push(`${rec.numRegistro || rec.id}: ${res.error}`);
+      }
+    } else {
+      removePendingSyncRecordId(id);
+    }
+  }
+
+  return { syncedCount, errors };
+}
+
+export async function deleteNcAc2FromFirestore(recordId: string): Promise<{ success: boolean; error?: string }> {
   try {
     const docRef = doc(db, FIRESTORE_COLLECTION, recordId);
     await deleteDoc(docRef);
-  } catch (err) {
-    console.warn('Erro ao excluir registro no Firestore:', err);
+    removePendingSyncRecordId(recordId);
+    return { success: true };
+  } catch (err: any) {
+    const errorMsg = err?.message || 'Erro ao excluir no Firestore';
+    console.warn('Erro ao excluir registro no Firestore:', errorMsg);
+    return { success: false, error: errorMsg };
   }
 }
 
@@ -678,6 +777,125 @@ export function validarEncerramentoNc(nc: NcAc2Record): NcAc2ValidacaoEncerramen
     bloqueios,
     alertas,
     proximaAcao
+  };
+}
+
+export interface NcAc2EficaciaEAprovacaoStatus {
+  statusEficacia: 'NaoAvaliada' | 'EmAnalise' | 'Eficaz' | 'ParcialmenteEficaz' | 'Ineficaz' | 'Dispensada';
+  labelEficacia: string;
+  isPendenteParecer: boolean;
+  isPendenteAprovacaoLideranca: boolean;
+  bloqueioEncerramentoMsg?: string;
+  badgeLabel: string;
+  badgeVariant: 'warning' | 'success' | 'danger' | 'info' | 'neutral';
+}
+
+/**
+ * Retorna o estado semântico exato da verificação de eficácia e aprovação formal,
+ * diferenciando de forma unificada ocorrências eficazes que aguardam aprovação da liderança.
+ */
+export function getEficaciaEAprovacaoStatus(nc: NcAc2Record): NcAc2EficaciaEAprovacaoStatus {
+  const exigencias = getExigenciasCriticidade(nc.gravidade || 'Média');
+  const isDispensada = (!exigencias.requerEficaciaFormal && !nc.eficacia?.status) || Boolean((nc as any).dispensaEficacia);
+  
+  if (isDispensada) {
+    return {
+      statusEficacia: 'Dispensada',
+      labelEficacia: 'Dispensada (Fluxo Simplificado)',
+      isPendenteParecer: false,
+      isPendenteAprovacaoLideranca: false,
+      badgeLabel: 'Dispensada',
+      badgeVariant: 'neutral'
+    };
+  }
+
+  const statusEficacia = nc.eficacia?.status || 'Pendente';
+  const isEficaz = statusEficacia === 'Eficaz';
+  const isIneficaz = statusEficacia === 'Ineficaz';
+  const isParcial = statusEficacia === 'Parcialmente Eficaz';
+  const isEmAnalise = statusEficacia === 'Em Análise';
+  const isReavaliacao = Boolean(nc.eficacia?.reavaliacaoNecessaria);
+
+  // Exigência de aprovação formal para ocorrências críticas ou que possuem a flag
+  const requerAprovacao = exigencias.requerAprovacaoFormal || nc.gravidade === 'Crítica';
+  const aprovacaoPendente = requerAprovacao && (!nc.aprovacao || nc.aprovacao.status !== 'Aprovado');
+
+  if (isReavaliacao) {
+    return {
+      statusEficacia: 'EmAnalise',
+      labelEficacia: 'Reavaliação de Eficácia Necessária',
+      isPendenteParecer: true,
+      isPendenteAprovacaoLideranca: false,
+      bloqueioEncerramentoMsg: nc.eficacia?.motivoReavaliacao || 'Reavaliação necessária',
+      badgeLabel: 'Reavaliar Eficácia',
+      badgeVariant: 'warning'
+    };
+  }
+
+  if (isEficaz) {
+    if (aprovacaoPendente) {
+      return {
+        statusEficacia: 'Eficaz',
+        labelEficacia: 'Eficaz (Aguardando Aprovação Formal da Liderança)',
+        isPendenteParecer: false,
+        isPendenteAprovacaoLideranca: true,
+        bloqueioEncerramentoMsg: 'Aprovação formal da liderança pendente',
+        badgeLabel: 'Eficaz (Aguardando Aprovação)',
+        badgeVariant: 'warning'
+      };
+    }
+    return {
+      statusEficacia: 'Eficaz',
+      labelEficacia: 'Eficaz',
+      isPendenteParecer: false,
+      isPendenteAprovacaoLideranca: false,
+      badgeLabel: 'Eficaz',
+      badgeVariant: 'success'
+    };
+  }
+
+  if (isIneficaz) {
+    return {
+      statusEficacia: 'Ineficaz',
+      labelEficacia: 'Eficácia Reprovada (Ineficaz)',
+      isPendenteParecer: false,
+      isPendenteAprovacaoLideranca: false,
+      bloqueioEncerramentoMsg: 'Eficácia reprovada',
+      badgeLabel: 'Ineficaz',
+      badgeVariant: 'danger'
+    };
+  }
+
+  if (isParcial) {
+    return {
+      statusEficacia: 'ParcialmenteEficaz',
+      labelEficacia: 'Parcialmente Eficaz',
+      isPendenteParecer: true,
+      isPendenteAprovacaoLideranca: false,
+      badgeLabel: 'Parcialmente Eficaz',
+      badgeVariant: 'warning'
+    };
+  }
+
+  if (isEmAnalise) {
+    return {
+      statusEficacia: 'EmAnalise',
+      labelEficacia: 'Em Análise de Eficácia',
+      isPendenteParecer: true,
+      isPendenteAprovacaoLideranca: false,
+      badgeLabel: 'Em Análise',
+      badgeVariant: 'info'
+    };
+  }
+
+  return {
+    statusEficacia: 'NaoAvaliada',
+    labelEficacia: 'Pendente de Parecer Técnico de Eficácia',
+    isPendenteParecer: true,
+    isPendenteAprovacaoLideranca: false,
+    bloqueioEncerramentoMsg: 'Parecer técnico de eficácia pendente',
+    badgeLabel: 'Pendente de Eficácia',
+    badgeVariant: 'warning'
   };
 }
 
