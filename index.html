@@ -52,9 +52,48 @@
     </script>
     <style>
       @import url('https://rsms.me/inter/inter.css');
-      html {
-        zoom: 0.9;
+      /* Desktop: escala confortável de 90% */
+      @media (min-width: 1025px) {
+        html {
+          zoom: 0.9;
+        }
+        .w-screen {
+          width: calc(100vw / 0.9) !important;
+        }
+        .h-screen {
+          height: calc(100vh / 0.9) !important;
+        }
+        .min-h-screen {
+          min-height: calc(100vh / 0.9) !important;
+        }
+        .max-h-screen {
+          max-height: calc(100vh / 0.9) !important;
+        }
       }
+
+      /* Mobile & Tablets: escala nativa de 100%, suporte a touch e 100dvh */
+      @media (max-width: 1024px) {
+        html {
+          zoom: 1;
+          -webkit-text-size-adjust: 100%;
+        }
+        .w-screen {
+          width: 100vw !important;
+        }
+        .h-screen {
+          height: 100vh !important;
+          height: 100dvh !important;
+        }
+        .min-h-screen {
+          min-height: 100vh !important;
+          min-height: 100dvh !important;
+        }
+        .max-h-screen {
+          max-height: 100vh !important;
+          max-height: 100dvh !important;
+        }
+      }
+
       html, body, #root { 
         font-family: 'Inter', sans-serif; 
         scroll-behavior: smooth;
@@ -63,18 +102,6 @@
         width: 100%;
         height: 100%;
         overflow: hidden;
-      }
-      .w-screen {
-        width: calc(100vw / 0.9) !important;
-      }
-      .h-screen {
-        height: calc(100vh / 0.9) !important;
-      }
-      .min-h-screen {
-        min-height: calc(100vh / 0.9) !important;
-      }
-      .max-h-screen {
-        max-height: calc(100vh / 0.9) !important;
       }
       *, *::before, *::after {
         -webkit-user-select: none;

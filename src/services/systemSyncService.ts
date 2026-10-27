@@ -26,6 +26,7 @@ class SystemSyncService {
   private currentRevision: number = 0;
   private isListeningFirestore: boolean = false;
   private unsubscribeFirestore: (() => void) | null = null;
+  private inFlightOperations: Map<string, Promise<any>> = new Map();
 
   constructor() {
     this.init();
@@ -207,6 +208,43 @@ class SystemSyncService {
 
   public getCurrentRevision(): number {
     return this.currentRevision;
+  }
+
+  /**
+   * Registra e rastreia uma operação assíncrona de persistência em andamento
+   */
+  public trackInFlightOperation<T>(operationId: string, promise: Promise<T>): Promise<T> {
+    this.inFlightOperations.set(operationId, promise);
+    const cleanup = () => {
+      this.inFlightOperations.delete(operationId);
+    };
+    promise.then(cleanup, cleanup);
+    return promise;
+  }
+
+  /**
+   * Verifica se há alguma gravação no servidor em andamento no momento
+   */
+  public hasInFlightOperations(): boolean {
+    return this.inFlightOperations.size > 0;
+  }
+
+  /**
+   * Quantidade de operações pendentes
+   */
+  public getInFlightOperationsCount(): number {
+    return this.inFlightOperations.size;
+  }
+
+  /**
+   * Aguarda conclusão das operações pendentes com limite de timeout
+   */
+  public async waitForInFlightOperations(timeoutMs: number = 3000): Promise<boolean> {
+    if (this.inFlightOperations.size === 0) return true;
+    const promises = Array.from(this.inFlightOperations.values());
+    const timeoutPromise = new Promise<void>((resolve) => setTimeout(resolve, timeoutMs));
+    await Promise.race([Promise.allSettled(promises), timeoutPromise]);
+    return this.inFlightOperations.size === 0;
   }
 
   /**

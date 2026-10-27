@@ -116,7 +116,7 @@ class UpdateCheckerService {
       version: 'Nova Versão Publicada',
       buildId: 'CHUNK-UPDATE',
       buildTime: new Date().toISOString(),
-      description: 'Uma nova versão do TALOS está disponível no servidor. Atualize quando desejar para carregar os novos módulos.'
+      description: 'Uma nova versão do Caprinexus está disponível no servidor. Atualize quando desejar para carregar os novos módulos.'
     });
   }
 

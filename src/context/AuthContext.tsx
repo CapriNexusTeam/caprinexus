@@ -4,6 +4,7 @@ import { AppUser, UserRole } from '../types';
 import { db, auth } from '../services/firebaseConfig';
 import * as firebaseService from '../services/firebaseService';
 import { systemSyncService } from '../services/systemSyncService';
+import { sessionRestoreService } from '../services/sessionRestoreService';
 
 /**
  * Garante sessão autenticada real no Firebase Auth para prover request.auth
@@ -362,6 +363,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Função Principal de Login
   const handleLogin = useCallback(async (identifier: string, pass: string): Promise<void> => {
     setLoginError(null);
+    try {
+      sessionStorage.clear();
+      sessionRestoreService.clearUnsavedDraft();
+    } catch (_) {}
     const cleanId = identifier.trim().toLowerCase();
 
     // 1. Validação Especial do Administrador Mestre (Wilian / Wilianjcr)
@@ -573,13 +578,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [getStoredAccounts, saveStoredAccounts]);
 
-  // Logout Oficial
+  // Logout Oficial Seguro
   const handleLogout = useCallback(() => {
+    // 1. Se houver operações de gravação ativas no servidor, alerta o operador
+    if (systemSyncService.hasInFlightOperations()) {
+      const proceed = window.confirm(
+        'Existem operações de gravação sendo processadas no servidor no momento. Deseja sair agora mesmo?'
+      );
+      if (!proceed) return;
+    }
+
+    // 2. Limpeza profunda de tokens de sessão, rascunhos voláteis e credenciais privadas
     try {
       localStorage.removeItem(AUTH_STORAGE_KEY);
+      sessionRestoreService.clearUnsavedDraft();
+      sessionStorage.clear();
       auth.signOut().catch(() => {});
     } catch (_) {}
+
+    // 3. Reset do estado em memória
     setUser(null);
+    setForcePasswordChange(false);
+    setLoginError(null);
+
+    // 4. Notifica subsistemas sobre o logout
+    try {
+      window.dispatchEvent(new CustomEvent('capri_nexus_logout'));
+    } catch (_) {}
+
+    // 5. Redireciona para tela inicial de boas-vindas
     window.location.hash = '#/welcome';
   }, []);
 

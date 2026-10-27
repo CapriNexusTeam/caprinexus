@@ -1,7 +1,7 @@
-// public/sw.js - Service Worker oficial do TALOS PWA
+// public/sw.js - Service Worker oficial do CAPRI NEXUS PWA
 
-const CACHE_VERSION = '2026.10.21-01';
-const CACHE_NAME = `talos-pwa-v${CACHE_VERSION}`;
+const CACHE_VERSION = '2026.10.27-02';
+const CACHE_NAME = `caprinexus-pwa-v${CACHE_VERSION}`;
 
 const STATIC_ASSETS = [
   '/',
@@ -53,7 +53,7 @@ self.addEventListener('message', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // 1. Não interceptar chamadas de desenvolvimento, rede local, checagem de versão, Firebase ou APIs externas
+  // 1. Não interceptar chamadas de desenvolvimento, rede local, checagem de versão, Firebase, Turso Cloud DB ou APIs externas
   if (
     url.hostname === 'localhost' ||
     url.hostname === '127.0.0.1' ||
@@ -66,6 +66,8 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/@fs') ||
     url.pathname.startsWith('/@id') ||
     url.pathname.startsWith('/src/') ||
+    url.hostname.includes('turso.io') ||
+    url.origin.includes('turso.io') ||
     url.origin.includes('firestore.googleapis.com') ||
     url.origin.includes('identitytoolkit.googleapis.com') ||
     url.origin.includes('firebaseinstallations.googleapis.com') ||
@@ -142,7 +144,7 @@ self.addEventListener('fetch', (event) => {
 // --- RECEBIMENTO DE NOTIFICAÇÕES WEB PUSH ---
 self.addEventListener('push', (event) => {
   let notificationData = {
-    title: 'Talos • Notificação',
+    title: 'Caprinexus • Notificação',
     body: 'Você recebeu uma nova atualização no sistema.',
     icon: '/talos-favicon.jpg',
     badge: '/talos-favicon.jpg',
@@ -172,7 +174,7 @@ self.addEventListener('push', (event) => {
     vibrate: [100, 50, 100],
     data: notificationData.data,
     actions: [
-      { action: 'open', title: 'Abrir no Talos' }
+      { action: 'open', title: 'Abrir no Caprinexus' }
     ]
   };
 
