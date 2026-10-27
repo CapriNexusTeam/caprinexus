@@ -850,7 +850,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
             id: `doc_foto_${Date.now()}_${index}_${Math.random().toString(36).substring(2, 6)}`,
             tipo: 'carga',
             url: compressedUrl,
-            descricao: `Evidência · ${file.name || 'Foto'}`,
+            descricao: file.name || `Foto ${index + 1}`,
             data: new Date().toLocaleDateString('pt-BR')
           });
         }

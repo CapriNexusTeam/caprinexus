@@ -552,30 +552,7 @@ export async function generateCapricornioChecklistPdf(
         height: h
       });
 
-      // Legenda opcional da foto (garantindo remoção total da legenda "Evidências" / "Evidência")
-      if (foto.descricao) {
-        let caption = clean(foto.descricao).slice(0, 100);
-        // Remove qualquer menção à palavra "Evidências" / "Evidência" e separadores decorativos
-        caption = caption
-          .replace(/^evid[eê]ncias?\s*([·\-\:\/]\s*)?/i, '')
-          .replace(/\s*([·\-\:\/]\s*)?evid[eê]ncias?$/i, '')
-          .replace(/evid[eê]ncias?/gi, '')
-          .replace(/^[·\-\:\/]\s*/, '')
-          .replace(/\s*[·\-\:\/]$/, '')
-          .trim();
 
-        // Se após remover "Evidências" sobrar apenas vazio ou termo genérico, não desenha texto
-        if (caption && !/^foto$/i.test(caption)) {
-          photoPage.drawText(caption, {
-            x: 55,
-            y: 145,
-            size: 8,
-            font: boldFont,
-            color: GRAY_TEXT,
-            maxWidth: 485
-          });
-        }
-      }
     } catch (photoErr) {
       console.warn(`Erro ao processar foto ${i + 1}:`, photoErr);
     }
