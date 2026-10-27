@@ -53,15 +53,20 @@ async function runSuite() {
     }
   }
 
-  // IDs e Contas de Teste
-  const adminEmail = 'wilian@capricorniocoffees.com.br';
-  const adminPass = '3Amcfrenadacg';
+  // IDs e Contas de Teste (carregadas exclusivamente via variáveis de ambiente)
+  const adminEmail = process.env.TEST_ADMIN_EMAIL || '';
+  const adminPass = process.env.TEST_ADMIN_PASS || '';
 
-  const auditEmail = 'teste_auditoria_rbac_20261024@caprinexus.local';
-  const auditPass = '123456';
+  if (!adminEmail || !adminPass) {
+    console.warn('[Aviso] TEST_ADMIN_EMAIL ou TEST_ADMIN_PASS não configurados. Execução bloqueada por segurança.');
+    return;
+  }
 
-  const patriEmail = 'usuario_patrimonio_teste@caprinexus.local';
-  const patriPass = '123456';
+  const auditEmail = process.env.TEST_AUDIT_EMAIL || 'teste_auditoria_rbac_20261024@caprinexus.local';
+  const auditPass = process.env.TEST_AUDIT_PASS || '123456';
+
+  const patriEmail = process.env.TEST_PATRI_EMAIL || 'usuario_patrimonio_teste@caprinexus.local';
+  const patriPass = process.env.TEST_PATRI_PASS || '123456';
 
   const itemArmazemTeste = 'item_teste_transferencia_armazem';
   const idItemEmbalagem = 'item_teste_validacao_embalagem';

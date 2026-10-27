@@ -55,17 +55,21 @@ async function runValidation() {
     }
   }
 
-  // Contas utilizadas
-  const adminEmail = 'wilian@capricorniocoffees.com.br';
-  const adminPass = '3Amcfrenadacg';
+  // Contas utilizadas (definidas via variáveis de ambiente para segurança)
+  const adminEmail = process.env.TEST_ADMIN_EMAIL || '';
+  const adminPass = process.env.TEST_ADMIN_PASS || '';
 
-  const noPermEmail = 'usuario_sem_ncac_teste@caprinexus.local';
-  const noPermPass = '123456';
+  const noPermEmail = process.env.TEST_NO_PERM_EMAIL || 'usuario_sem_ncac_teste@caprinexus.local';
+  const noPermPass = process.env.TEST_NO_PERM_PASS || '123456';
 
-  const userNcAcEmail = 'auditor_ncac2_homologacao@caprinexus.local';
-  const userNcAcPass = '123456';
+  const userNcAcEmail = process.env.TEST_NCAC_EMAIL || 'auditor_ncac2_homologacao@caprinexus.local';
+  const userNcAcPass = process.env.TEST_NCAC_PASS || '123456';
 
   // Configuração inicial de usuários
+  if (!adminEmail || !adminPass) {
+    console.warn('[Aviso] TEST_ADMIN_EMAIL ou TEST_ADMIN_PASS não configurados no ambiente. Execução do teste em produção bloqueada por segurança.');
+    return;
+  }
   console.log('[Setup] Autenticando Administrador...');
   await signInOrCreate(adminEmail, adminPass);
 

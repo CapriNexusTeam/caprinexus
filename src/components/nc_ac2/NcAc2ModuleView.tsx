@@ -21,6 +21,9 @@ import {
   getPendingSyncRecordIds,
   addPendingSyncRecordId,
   flushPendingSyncQueue,
+  getNcAc2Tombstones,
+  addNcAc2Tombstone,
+  isNcAc2Tombstone,
   STORAGE_KEY_NCAC2_FILTRO_TIPO,
   NcAc2FiltroTipoDado,
   filterNcAc2ByTipoDado,
@@ -150,7 +153,10 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     } catch (_) {}
   };
 
-  // Reconciliação e sincronização inicial com Firestore (sem sobrescrita destrutiva)
+  // Registros legados locais detectados que não existem no Firestore e não foram apagados
+  const [orphanLegacyRecords, setOrphanLegacyRecords] = useState<NcAc2Record[]>([]);
+
+  // Reconciliação e sincronização inicial com Firestore (sem sobrescrita destrutiva e sem ressuscitar exclusões)
   useEffect(() => {
     async function carregarDadosCloud() {
       setSyncState('syncing');
@@ -159,17 +165,54 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
         const res = await fetchNcAc2FromFirestoreDetailed();
         if (res.success && res.data) {
           const cloudDocs = res.data;
+          const tombstones = new Set(getNcAc2Tombstones());
+          const pendingIds = new Set(getPendingSyncRecordIds());
+
           setRecords(prev => {
             const map = new Map<string, NcAc2Record>();
-            // 1. Registros que já estão no Firestore
-            cloudDocs.forEach(r => map.set(r.id, r));
-            // 2. Preservar registros locais pré-existentes (ex: registros de auditoria criados offline)
-            prev.forEach(r => {
-              if (!map.has(r.id)) {
+            // 1. Registros que já estão no Firestore (ignorando tombstones de registros excluídos)
+            cloudDocs.forEach(r => {
+              if (!tombstones.has(r.id)) {
                 map.set(r.id, r);
-                addPendingSyncRecordId(r.id);
               }
             });
+
+            // 2. Tratar registros locais de forma explícita
+            const orphans: NcAc2Record[] = [];
+            prev.forEach(r => {
+              // Se foi excluído (tombstone), descartar da cópia local
+              if (tombstones.has(r.id)) {
+                return;
+              }
+
+              // Se tem criação/edição offline pendente de envio, preservar local para publicação
+              if (pendingIds.has(r.id)) {
+                map.set(r.id, r);
+                return;
+              }
+
+              // Se o registro não está no Firestore e não tem pendência ativa, é um legado local não publicado
+              if (!map.has(r.id)) {
+                orphans.push(r);
+                return;
+              }
+
+              // Se o registro já existe no Firestore e no local (sem pendência), comparar timestamps para evitar sobrescrita cega
+              const cloudRec = map.get(r.id)!;
+              const cloudTime = new Date(cloudRec.atualizadoEm || cloudRec.criadoEm || 0).getTime();
+              const localTime = new Date(r.atualizadoEm || r.criadoEm || 0).getTime();
+              if (localTime > cloudTime && r.updatedBy === currentUserName) {
+                // Modificação local recente não enviada
+                map.set(r.id, r);
+              }
+            });
+
+            if (orphans.length > 0) {
+              setOrphanLegacyRecords(orphans);
+            } else {
+              setOrphanLegacyRecords([]);
+            }
+
             const merged = Array.from(map.values());
             const { repairedRecords, correctionsCount } = repairAndDeduplicateNcAc2Records(merged, currentUserName);
             saveStoredNcAc2Records(repairedRecords);
@@ -179,9 +222,9 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             return repairedRecords;
           });
 
-          // Tentar descarregar fila pendente após reconexão bem-sucedida
-          const pendingIds = getPendingSyncRecordIds();
-          if (pendingIds.length > 0) {
+          // Tentar descarregar fila pendente legítima após reconexão bem-sucedida
+          const pendingIdsAtivos = getPendingSyncRecordIds();
+          if (pendingIdsAtivos.length > 0) {
             const flushRes = await flushPendingSyncQueue(loadStoredNcAc2Records());
             const remaining = getPendingSyncRecordIds().length;
             setPendingSyncCount(remaining);
@@ -206,6 +249,23 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     }
     carregarDadosCloud();
   }, [currentUserName]);
+
+  // Ações de resolução explícita para registros legados locais
+  const handleImportOrphansToCloud = async () => {
+    orphanLegacyRecords.forEach(r => addPendingSyncRecordId(r.id));
+    setRecords(prev => {
+      const updated = [...prev, ...orphanLegacyRecords];
+      saveStoredNcAc2Records(updated);
+      return updated;
+    });
+    setOrphanLegacyRecords([]);
+    await handleRetrySync();
+  };
+
+  const handleDiscardOrphans = () => {
+    orphanLegacyRecords.forEach(r => addNcAc2Tombstone(r.id));
+    setOrphanLegacyRecords([]);
+  };
 
   // Reenvio manual da fila de sincronização
   const handleRetrySync = async () => {
@@ -315,21 +375,28 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     // Persistência Remota real com feedback e tratamento de erros
     setSyncState('syncing');
     setSyncErrorMessage(null);
+    let isRemoteConfirmed = false;
+    let syncError: string | undefined;
+
     try {
       const syncRes = await syncNcAc2ToFirestore(finalRecord);
       setPendingSyncCount(getPendingSyncRecordIds().length);
       if (syncRes.success) {
         setSyncState('saved_cloud');
+        isRemoteConfirmed = true;
       } else {
         setSyncState('error_cloud');
         setSyncErrorMessage(syncRes.error || 'Erro ao sincronizar com nuvem');
+        syncError = syncRes.error;
       }
     } catch (e: any) {
       setSyncState('error_cloud');
       setSyncErrorMessage(e?.message || 'Falha de rede na sincronização');
+      syncError = e?.message;
     }
 
     refreshLogs();
+    return { success: true, isRemoteConfirmed, error: syncError };
   };
 
   // Excluir Registro definitivamente com sincronização remota
@@ -553,6 +620,34 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             </div>
           }
         />
+
+        {/* Banner de Inventário de Registros Legados Locais (Item 2) */}
+        {orphanLegacyRecords.length > 0 && (
+          <div className="mb-4 bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-amber-800 dark:text-amber-200">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
+              <span>
+                Identificado(s) <strong>{orphanLegacyRecords.length}</strong> registro(s) legado(s) salvos apenas neste navegador. Deseja publicá-los no Cloud Firestore ou descartar da cópia local?
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleImportOrphansToCloud}
+                className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition cursor-pointer"
+              >
+                Importar para a Nuvem
+              </button>
+              <button
+                type="button"
+                onClick={handleDiscardOrphans}
+                className="px-3 py-1.5 rounded-xl border border-amber-500/30 hover:bg-amber-500/20 font-bold text-[11px] transition cursor-pointer"
+              >
+                Descartar Cópia Local
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Navegação Entre as 5 Abas Oficiais */}
         <ModuleTabNav

@@ -13,12 +13,16 @@ import {
   collection, 
   doc, 
   getDocs, 
+  getDocsFromServer,
   setDoc, 
   deleteDoc 
 } from 'firebase/firestore';
 
 export const STORAGE_KEY_NCAC2 = 'talos_ncac2_records_v2';
+export const STORAGE_KEY_NCAC2_TOMBSTONES = 'talos_ncac2_tombstones_v1';
 const FIRESTORE_COLLECTION = 'nc_ac2_records';
+const FIRESTORE_COLLECTION_LOGS = 'nc_ac2_logs';
+const FIRESTORE_COLLECTION_SUGESTOES = 'nc_ac2_sugestoes';
 
 /**
  * Retorna a data no fuso horário operacional oficial (America/Sao_Paulo) no formato YYYY-MM-DD.
@@ -142,13 +146,48 @@ export function removePendingSyncRecordId(id: string): void {
   } catch (_) {}
 }
 
+export function getNcAc2Tombstones(): string[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_NCAC2_TOMBSTONES);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (_) {}
+  return [];
+}
+
+export function addNcAc2Tombstone(id: string): void {
+  try {
+    const set = new Set(getNcAc2Tombstones());
+    set.add(id);
+    localStorage.setItem(STORAGE_KEY_NCAC2_TOMBSTONES, JSON.stringify(Array.from(set)));
+  } catch (_) {}
+}
+
+export function isNcAc2Tombstone(id: string): boolean {
+  return getNcAc2Tombstones().includes(id);
+}
+
 export async function fetchNcAc2FromFirestoreDetailed(): Promise<NcAc2SyncResult<NcAc2Record[]>> {
   try {
     const colRef = collection(db, FIRESTORE_COLLECTION);
-    const snap = await getDocs(colRef);
+    let snap;
+    try {
+      // Priorizar leitura forçada diretamente do servidor (bypassa cache local do SDK)
+      snap = await getDocsFromServer(colRef);
+    } catch (_) {
+      // Fallback defensivo caso esteja offline
+      snap = await getDocs(colRef);
+    }
+
+    const tombstones = new Set(getNcAc2Tombstones());
     const docs: NcAc2Record[] = [];
     snap.forEach(docSnap => {
-      docs.push({ id: docSnap.id, ...docSnap.data() } as NcAc2Record);
+      // Não carregar registros que foram expressamente excluídos neste cliente
+      if (!tombstones.has(docSnap.id)) {
+        docs.push({ id: docSnap.id, ...docSnap.data() } as NcAc2Record);
+      }
     });
     return {
       success: true,
@@ -173,6 +212,12 @@ export async function fetchNcAc2FromFirestore(): Promise<NcAc2Record[]> {
 }
 
 export async function syncNcAc2ToFirestore(record: NcAc2Record): Promise<{ success: boolean; error?: string }> {
+  // Se o registro é um tombstone (excluído), não ressuscitar
+  if (isNcAc2Tombstone(record.id)) {
+    removePendingSyncRecordId(record.id);
+    return { success: false, error: 'Registro marcado como excluído (tombstone)' };
+  }
+
   try {
     const docRef = doc(db, FIRESTORE_COLLECTION, record.id);
     await setDoc(docRef, record, { merge: true });
@@ -194,6 +239,12 @@ export async function flushPendingSyncQueue(records: NcAc2Record[]): Promise<{ s
   const errors: string[] = [];
 
   for (const id of pendingIds) {
+    // Se o registro for um tombstone, remover da fila sem enviar
+    if (isNcAc2Tombstone(id)) {
+      removePendingSyncRecordId(id);
+      continue;
+    }
+
     const rec = records.find(r => r.id === id);
     if (rec) {
       const res = await syncNcAc2ToFirestore(rec);
@@ -211,10 +262,13 @@ export async function flushPendingSyncQueue(records: NcAc2Record[]): Promise<{ s
 }
 
 export async function deleteNcAc2FromFirestore(recordId: string): Promise<{ success: boolean; error?: string }> {
+  // 1. Gravar imediatamente nos tombstones locais para nunca ressuscitar
+  addNcAc2Tombstone(recordId);
+  removePendingSyncRecordId(recordId);
+
   try {
     const docRef = doc(db, FIRESTORE_COLLECTION, recordId);
     await deleteDoc(docRef);
-    removePendingSyncRecordId(recordId);
     return { success: true };
   } catch (err: any) {
     const errorMsg = err?.message || 'Erro ao excluir no Firestore';
@@ -435,6 +489,12 @@ export function saveStoredNcAc2Sugestoes(sugestoes: NcAc2Sugestao[]): void {
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('capri_nexus_notificacoes_updated'));
     }
+    // Sincronizar sugestões ativas com Firestore de forma resiliente
+    sugestoes.forEach(sug => {
+      if (sug?.id) {
+        setDoc(doc(db, FIRESTORE_COLLECTION_SUGESTOES, sug.id), sug, { merge: true }).catch(() => {});
+      }
+    });
   } catch (_) {}
 }
 
@@ -483,6 +543,8 @@ export function addNcAc2Log(acao: string, evento: string, detalhes: string, usua
       registroId
     };
     saveStoredNcAc2Logs([newEntry, ...current]);
+    // Sincronizar log imutável no Firestore
+    setDoc(doc(db, FIRESTORE_COLLECTION_LOGS, newEntry.id), newEntry).catch(() => {});
   } catch (_) {}
 }
 

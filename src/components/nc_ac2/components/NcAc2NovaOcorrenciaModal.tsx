@@ -55,7 +55,7 @@ import {
 interface NcAc2NovaOcorrenciaModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (record: NcAc2Record) => void;
+  onSave: (record: NcAc2Record) => Promise<{ success: boolean; isRemoteConfirmed: boolean; error?: string } | void> | void;
   setores?: NcAc2Setor[];
   currentUser?: {
     name?: string;
@@ -136,6 +136,8 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     numRegistro: string;
     id: string;
     osNumero?: string;
+    statusEnvio: 'CONFIRMADO_NUVEM' | 'LOCAL_PENDENTE' | 'ERRO_NUVEM';
+    erroEnvio?: string;
   } | null>(null);
 
   // Setor atual selecionado e seus locais correspondentes
@@ -394,8 +396,19 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         }
       }
 
-      // 3. Persistência prévia garantida
-      onSave(newRecord);
+      // 3. Persistência prévia garantida e obtenção honesta do status de gravação
+      let isRemoteConfirmed = false;
+      let erroEnvioRemoto: string | undefined;
+
+      try {
+        const saveRes = await onSave(newRecord);
+        if (saveRes && typeof saveRes === 'object') {
+          isRemoteConfirmed = !!saveRes.isRemoteConfirmed;
+          erroEnvioRemoto = saveRes.error;
+        }
+      } catch (errOnSave: any) {
+        erroEnvioRemoto = errOnSave?.message || 'Falha na transmissão remota';
+      }
 
       // Notificação oficial no padrão da NCAC 2
       const notif: NcAc2NotificacaoItem = {
@@ -420,11 +433,13 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         newRecord.id
       );
 
-      // Exibe a tela de confirmação de registro
+      // Exibe a tela de confirmação de registro com feedback honesto
       setRegistroSucesso({
         numRegistro,
         id: newRecord.id,
-        osNumero: numeroOsGerada
+        osNumero: numeroOsGerada,
+        statusEnvio: isRemoteConfirmed ? 'CONFIRMADO_NUVEM' : (erroEnvioRemoto ? 'ERRO_NUVEM' : 'LOCAL_PENDENTE'),
+        erroEnvio: erroEnvioRemoto
       });
       setIsSubmitting(false);
 
@@ -455,19 +470,39 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
               <X className="w-5 h-5" />
             </button>
 
-            <div className="w-16 h-16 rounded-3xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 mx-auto flex items-center justify-center shadow-inner">
+            <div className={`w-16 h-16 rounded-3xl mx-auto flex items-center justify-center shadow-inner ${
+              registroSucesso.statusEnvio === 'CONFIRMADO_NUVEM'
+                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                : registroSucesso.statusEnvio === 'LOCAL_PENDENTE'
+                ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+            }`}>
               <CheckCircle2 className="w-10 h-10" />
             </div>
 
             <div className="space-y-2">
-              <span className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-3 py-1 rounded-full border border-emerald-500/20">
-                Registro Mestre Concluído
+              <span className={`text-[11px] font-black uppercase tracking-wider px-3 py-1 rounded-full border ${
+                registroSucesso.statusEnvio === 'CONFIRMADO_NUVEM'
+                  ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500/20'
+                  : registroSucesso.statusEnvio === 'LOCAL_PENDENTE'
+                  ? 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 border-amber-500/20'
+                  : 'text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/60 border-rose-500/20'
+              }`}>
+                {registroSucesso.statusEnvio === 'CONFIRMADO_NUVEM'
+                  ? 'Salvo e Confirmado na Nuvem'
+                  : registroSucesso.statusEnvio === 'LOCAL_PENDENTE'
+                  ? 'Salvo Localmente • Envio Pendente'
+                  : 'Salvo Localmente • Erro no Envio Remoto'}
               </span>
               <h3 className="text-xl font-black text-slate-900 dark:text-white">
                 Não Conformidade registrada com sucesso.
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-300 max-w-md mx-auto">
-                A ocorrência foi persistida no sistema e já está disponível em todas as ferramentas da NCAC 2 Integrada.
+                {registroSucesso.statusEnvio === 'CONFIRMADO_NUVEM'
+                  ? 'A ocorrência foi persistida e confirmada no Cloud Firestore, estando disponível em todas as sessões e relatórios autorizados.'
+                  : registroSucesso.statusEnvio === 'LOCAL_PENDENTE'
+                  ? 'A ocorrência foi armazenada neste dispositivo com segurança. O envio para a nuvem ocorrerá automaticamente assim que a conexão for concluída.'
+                  : `A ocorrência foi salva localmente para evitar qualquer perda, mas o envio à nuvem reportou falha (${registroSucesso.erroEnvio || 'rede instável'}). Utilize o botão de sincronização no topo para reenviar.`}
               </p>
             </div>
 
