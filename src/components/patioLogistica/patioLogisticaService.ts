@@ -3,6 +3,19 @@
 
 import { db } from '../../services/firebaseConfig';
 import {
+  fetchPatioDocumentosFromTurso,
+  savePatioDocumentoToTurso,
+  deletePatioDocumentoFromTurso,
+  batchSavePatioDocumentosToTurso,
+  fetchPatioVeiculosFromTurso,
+  savePatioVeiculoToTurso,
+  deletePatioVeiculoFromTurso,
+  fetchPatioChecklistsFromTurso,
+  savePatioChecklistToTurso,
+  fetchPatioMotoristasFromTurso,
+  savePatioMotoristaToTurso
+} from '../../services/tursoService';
+import {
   DocumentacaoEmbarque,
   VeiculoPatio,
   RegistroChecklistAcesso,
@@ -45,20 +58,21 @@ export function sanitizeFirestoreDoc<T extends Record<string, any>>(obj: T): T {
 // -------------------------------------------------------------
 
 /**
- * Listener em tempo real para Documentação de Embarque
+ * Listener em tempo real para Documentação de Embarque (Turso DB + Firestore Dual Cloud)
  */
 export function subscribePatioDocumentos(
   onData: (docs: DocumentacaoEmbarque[]) => void,
   onError?: (err: any) => void
 ): () => void {
-  return db.collection(PATIO_COLLECTIONS.DOCUMENTOS).onSnapshot(
-    snapshot => {
-      const remoteDocs: DocumentacaoEmbarque[] = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as DocumentacaoEmbarque[];
+  let isUnmounted = false;
 
-      // Lê documentos locais do LocalStorage para preservar dados criados offline ou pendentes
+  const syncDocumentos = async () => {
+    if (isUnmounted) return;
+    try {
+      // 1. Busca documentos atualizados no Turso Cloud DB (sem limite de 1MB e compartilhado entre PC e celular)
+      const tursoDocs = await fetchPatioDocumentosFromTurso();
+
+      // 2. Lê documentos salvos localmente no navegador (ex: registros pendentes do Luís)
       let localDocs: DocumentacaoEmbarque[] = [];
       try {
         const raw = localStorage.getItem(STORAGE_PATIO_KEYS.DOCUMENTACAO);
@@ -68,72 +82,128 @@ export function subscribePatioDocumentos(
         }
       } catch (_) {}
 
-      // Mapeamento e união inteligente dos documentos (Remote + Local)
+      // 3. Mapeamento e união inteligente
       const mapDocs = new Map<string, DocumentacaoEmbarque>();
-      for (const r of remoteDocs) {
-        if (r && r.id) mapDocs.set(r.id, r);
+      for (const t of tursoDocs) {
+        if (t && t.id) mapDocs.set(t.id, t);
       }
 
-      const pendentesUpload: DocumentacaoEmbarque[] = [];
+      const pendentesUploadTurso: DocumentacaoEmbarque[] = [];
       for (const l of localDocs) {
         if (!l || !l.id) continue;
-        const r = mapDocs.get(l.id);
-        if (!r) {
-          // Documento que existe apenas localmente: preserva e agenda sincronização para o Firestore
+        const t = mapDocs.get(l.id);
+        if (!t) {
+          // Documento que existe apenas localmente: preserva e sobe para Turso
           mapDocs.set(l.id, l);
-          pendentesUpload.push(l);
+          pendentesUploadTurso.push(l);
         } else {
-          // Ambos existem: compara timestamp de atualização
-          const tLocal = l.atualizadoEm ? new Date(l.atualizadoEm).getTime() : (l.criadoEm ? new Date(l.criadoEm).getTime() : 0);
-          const tRemote = r.atualizadoEm ? new Date(r.atualizadoEm).getTime() : (r.criadoEm ? new Date(r.criadoEm).getTime() : 0);
-          if (tLocal > tRemote) {
+          const tLocal = l.atualizadoEm ? new Date(l.atualizadoEm).getTime() : 0;
+          const tTurso = t.atualizadoEm ? new Date(t.atualizadoEm).getTime() : 0;
+          if (tLocal > tTurso) {
             mapDocs.set(l.id, l);
-            pendentesUpload.push(l);
+            pendentesUploadTurso.push(l);
           }
         }
       }
 
-      const combinedDocs = Array.from(mapDocs.values());
-
-      if (combinedDocs.length > 0) {
-        onData(combinedDocs);
+      const combined = Array.from(mapDocs.values());
+      if (combined.length > 0 && !isUnmounted) {
+        onData(combined);
         try {
-          localStorage.setItem(STORAGE_PATIO_KEYS.DOCUMENTACAO, JSON.stringify(combinedDocs));
+          localStorage.setItem(STORAGE_PATIO_KEYS.DOCUMENTACAO, JSON.stringify(combined));
         } catch (_) {}
-      } else {
+      } else if (!isUnmounted && localDocs.length === 0) {
         migrarDocumentosLocaisSeNecessario(onData);
       }
 
-      // Sincroniza pendências locais com o Firestore automaticamente
-      if (pendentesUpload.length > 0) {
-        sincronizarPendenciasLocaisParaNuvem(pendentesUpload).catch(err => {
-          console.warn('[PatioService] Erro ao sincronizar pendências com a nuvem:', err);
-        });
+      // Sobe documentos locais pendentes para a nuvem Turso
+      if (pendentesUploadTurso.length > 0) {
+        console.log(`[PatioService] Enviando ${pendentesUploadTurso.length} documento(s) locais para a nuvem Turso...`);
+        await batchSavePatioDocumentosToTurso(pendentesUploadTurso);
       }
-    },
-    err => {
-      console.warn('[PatioService] Erro ao sincronizar documentos do Firestore:', err);
-      if (onError) onError(err);
+    } catch (e) {
+      console.warn('[PatioService] Aviso no sync de documentos com Turso:', e);
+      if (onError) onError(e);
     }
-  );
+  };
+
+  // Executa imediatamente
+  syncDocumentos();
+
+  // Polling rápido a cada 3.5 segundos para sincronização contínua entre celular e computador
+  const intervalId = setInterval(syncDocumentos, 3500);
+
+  // Revalidação instantânea ao focar na aba
+  const handleFocus = () => { syncDocumentos(); };
+  window.addEventListener('focus', handleFocus);
+  document.addEventListener('visibilitychange', handleFocus);
+
+  // Mantém Firestore onSnapshot em paralelo
+  let unsubFirestore = () => {};
+  try {
+    unsubFirestore = db.collection(PATIO_COLLECTIONS.DOCUMENTOS).onSnapshot(
+      snapshot => {
+        const remoteDocs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as DocumentacaoEmbarque[];
+        if (remoteDocs.length > 0 && !isUnmounted) {
+          onData(remoteDocs);
+          try {
+            localStorage.setItem(STORAGE_PATIO_KEYS.DOCUMENTACAO, JSON.stringify(remoteDocs));
+          } catch (_) {}
+        }
+      },
+      () => {
+        // Silencia erro de regras do Firestore já que o Turso garante a persistência completa
+      }
+    );
+  } catch (_) {}
+
+  return () => {
+    isUnmounted = true;
+    clearInterval(intervalId);
+    window.removeEventListener('focus', handleFocus);
+    document.removeEventListener('visibilitychange', handleFocus);
+    unsubFirestore();
+  };
 }
 
 /**
- * Listener em tempo real para Fila de Veículos no Pátio
+ * Listener em tempo real para Fila de Veículos no Pátio (Turso DB + Firestore Dual Cloud)
  */
 export function subscribePatioVeiculos(
   onData: (veiculos: VeiculoPatio[]) => void,
   onError?: (err: any) => void
 ): () => void {
-  return db.collection(PATIO_COLLECTIONS.VEICULOS).onSnapshot(
-    snapshot => {
-      const remoteVeiculos: VeiculoPatio[] = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as VeiculoPatio[];
+  let isUnmounted = false;
 
-      // Ordena os veículos: mais recente sempre no topo
-      remoteVeiculos.sort((a, b) => {
+  const syncVeiculos = async () => {
+    if (isUnmounted) return;
+    try {
+      const tursoVeiculos = await fetchPatioVeiculosFromTurso();
+      
+      let localVeiculos: VeiculoPatio[] = [];
+      try {
+        const raw = localStorage.getItem(STORAGE_PATIO_KEYS.VEICULOS);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) localVeiculos = parsed;
+        }
+      } catch (_) {}
+
+      const mapVeiculos = new Map<string, VeiculoPatio>();
+      for (const t of tursoVeiculos) {
+        if (t && t.id) mapVeiculos.set(t.id, t);
+      }
+
+      for (const l of localVeiculos) {
+        if (!l || !l.id) continue;
+        if (!mapVeiculos.has(l.id)) {
+          mapVeiculos.set(l.id, l);
+          savePatioVeiculoToTurso(l).catch(() => {});
+        }
+      }
+
+      const combined = Array.from(mapVeiculos.values());
+      combined.sort((a, b) => {
         const getTs = (v: VeiculoPatio) => {
           if (v.criadoEm) {
             const t = new Date(v.criadoEm).getTime();
@@ -148,81 +218,212 @@ export function subscribePatioVeiculos(
         return getTs(b) - getTs(a);
       });
 
-      if (remoteVeiculos.length > 0) {
-        onData(remoteVeiculos);
+      if (combined.length > 0 && !isUnmounted) {
+        onData(combined);
         try {
-          localStorage.setItem(STORAGE_PATIO_KEYS.VEICULOS, JSON.stringify(remoteVeiculos));
+          localStorage.setItem(STORAGE_PATIO_KEYS.VEICULOS, JSON.stringify(combined));
         } catch (_) {}
-      } else {
+      } else if (!isUnmounted && localVeiculos.length === 0) {
         migrarVeiculosLocaisSeNecessario(onData);
       }
-    },
-    err => {
-      console.warn('[PatioService] Erro ao sincronizar veículos do Firestore:', err);
-      if (onError) onError(err);
+    } catch (e) {
+      console.warn('[PatioService] Aviso no sync de veículos com Turso:', e);
     }
-  );
+  };
+
+  syncVeiculos();
+  const intervalId = setInterval(syncVeiculos, 3500);
+  const handleFocus = () => { syncVeiculos(); };
+  window.addEventListener('focus', handleFocus);
+  document.addEventListener('visibilitychange', handleFocus);
+
+  let unsubFirestore = () => {};
+  try {
+    unsubFirestore = db.collection(PATIO_COLLECTIONS.VEICULOS).onSnapshot(
+      snapshot => {
+        const remoteVeiculos = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as VeiculoPatio[];
+        if (remoteVeiculos.length > 0 && !isUnmounted) {
+          onData(remoteVeiculos);
+          try {
+            localStorage.setItem(STORAGE_PATIO_KEYS.VEICULOS, JSON.stringify(remoteVeiculos));
+          } catch (_) {}
+        }
+      },
+      () => {}
+    );
+  } catch (_) {}
+
+  return () => {
+    isUnmounted = true;
+    clearInterval(intervalId);
+    window.removeEventListener('focus', handleFocus);
+    document.removeEventListener('visibilitychange', handleFocus);
+    unsubFirestore();
+  };
 }
 
 /**
- * Listener em tempo real para Checklists de Acesso
+ * Listener em tempo real para Checklists de Acesso (Turso DB + Firestore Dual Cloud)
  */
 export function subscribePatioChecklists(
   onData: (checklists: RegistroChecklistAcesso[]) => void,
   onError?: (err: any) => void
 ): () => void {
-  return db.collection(PATIO_COLLECTIONS.CHECKLISTS).onSnapshot(
-    snapshot => {
-      const remoteChecklists: RegistroChecklistAcesso[] = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as RegistroChecklistAcesso[];
+  let isUnmounted = false;
 
-      if (remoteChecklists.length > 0) {
-        onData(remoteChecklists);
+  const syncChecklists = async () => {
+    if (isUnmounted) return;
+    try {
+      const tursoChecklists = await fetchPatioChecklistsFromTurso();
+      let localChecklists: RegistroChecklistAcesso[] = [];
+      try {
+        const raw = localStorage.getItem(STORAGE_PATIO_KEYS.CHECKLISTS);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) localChecklists = parsed;
+        }
+      } catch (_) {}
+
+      const mapChecklists = new Map<string, RegistroChecklistAcesso>();
+      for (const t of tursoChecklists) {
+        if (t && t.id) mapChecklists.set(t.id, t);
+      }
+
+      for (const l of localChecklists) {
+        if (!l || !l.id) continue;
+        if (!mapChecklists.has(l.id)) {
+          mapChecklists.set(l.id, l);
+          savePatioChecklistToTurso(l).catch(() => {});
+        }
+      }
+
+      const combined = Array.from(mapChecklists.values());
+      if (combined.length > 0 && !isUnmounted) {
+        onData(combined);
         try {
-          localStorage.setItem(STORAGE_PATIO_KEYS.CHECKLISTS, JSON.stringify(remoteChecklists));
+          localStorage.setItem(STORAGE_PATIO_KEYS.CHECKLISTS, JSON.stringify(combined));
         } catch (_) {}
       }
-    },
-    err => {
-      console.warn('[PatioService] Erro ao sincronizar checklists do Firestore:', err);
-      if (onError) onError(err);
+    } catch (e) {
+      console.warn('[PatioService] Aviso no sync de checklists com Turso:', e);
     }
-  );
+  };
+
+  syncChecklists();
+  const intervalId = setInterval(syncChecklists, 3500);
+  const handleFocus = () => { syncChecklists(); };
+  window.addEventListener('focus', handleFocus);
+  document.addEventListener('visibilitychange', handleFocus);
+
+  let unsubFirestore = () => {};
+  try {
+    unsubFirestore = db.collection(PATIO_COLLECTIONS.CHECKLISTS).onSnapshot(
+      snapshot => {
+        const remoteChecklists = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as RegistroChecklistAcesso[];
+        if (remoteChecklists.length > 0 && !isUnmounted) {
+          onData(remoteChecklists);
+          try {
+            localStorage.setItem(STORAGE_PATIO_KEYS.CHECKLISTS, JSON.stringify(remoteChecklists));
+          } catch (_) {}
+        }
+      },
+      () => {}
+    );
+  } catch (_) {}
+
+  return () => {
+    isUnmounted = true;
+    clearInterval(intervalId);
+    window.removeEventListener('focus', handleFocus);
+    document.removeEventListener('visibilitychange', handleFocus);
+    unsubFirestore();
+  };
 }
 
 /**
- * Listener em tempo real para Histórico de Motoristas
+ * Listener em tempo real para Histórico de Motoristas (Turso DB + Firestore Dual Cloud)
  */
 export function subscribePatioMotoristas(
   onData: (motoristas: CadastroMotoristaHistorico[]) => void,
   onError?: (err: any) => void
 ): () => void {
-  return db.collection(PATIO_COLLECTIONS.MOTORISTAS).onSnapshot(
-    snapshot => {
-      const remoteMotoristas: CadastroMotoristaHistorico[] = snapshot.docs.map(doc => ({
-        ...doc.data()
-      })) as CadastroMotoristaHistorico[];
+  let isUnmounted = false;
 
-      if (remoteMotoristas.length > 0) {
-        onData(remoteMotoristas);
+  const syncMotoristas = async () => {
+    if (isUnmounted) return;
+    try {
+      const tursoMotoristas = await fetchPatioMotoristasFromTurso();
+      let localMotoristas: CadastroMotoristaHistorico[] = [];
+      try {
+        const raw = localStorage.getItem(STORAGE_PATIO_KEYS.MOTORISTAS);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) localMotoristas = parsed;
+        }
+      } catch (_) {}
+
+      const mapMotoristas = new Map<string, CadastroMotoristaHistorico>();
+      for (const t of tursoMotoristas) {
+        const k = (t.placa || '').toUpperCase().trim();
+        if (k) mapMotoristas.set(k, t);
+      }
+
+      for (const l of localMotoristas) {
+        const k = (l.placa || '').toUpperCase().trim();
+        if (!k) continue;
+        if (!mapMotoristas.has(k)) {
+          mapMotoristas.set(k, l);
+          savePatioMotoristaToTurso(l).catch(() => {});
+        }
+      }
+
+      const combined = Array.from(mapMotoristas.values());
+      if (combined.length > 0 && !isUnmounted) {
+        onData(combined);
         try {
-          localStorage.setItem(STORAGE_PATIO_KEYS.MOTORISTAS, JSON.stringify(remoteMotoristas));
+          localStorage.setItem(STORAGE_PATIO_KEYS.MOTORISTAS, JSON.stringify(combined));
         } catch (_) {}
-      } else {
+      } else if (!isUnmounted && localMotoristas.length === 0) {
         migrarMotoristasLocaisSeNecessario(onData);
       }
-    },
-    err => {
-      console.warn('[PatioService] Erro ao sincronizar motoristas do Firestore:', err);
-      if (onError) onError(err);
+    } catch (e) {
+      console.warn('[PatioService] Aviso no sync de motoristas com Turso:', e);
     }
-  );
+  };
+
+  syncMotoristas();
+  const intervalId = setInterval(syncMotoristas, 5000);
+  const handleFocus = () => { syncMotoristas(); };
+  window.addEventListener('focus', handleFocus);
+  document.addEventListener('visibilitychange', handleFocus);
+
+  let unsubFirestore = () => {};
+  try {
+    unsubFirestore = db.collection(PATIO_COLLECTIONS.MOTORISTAS).onSnapshot(
+      snapshot => {
+        const remoteMotoristas = snapshot.docs.map(doc => ({ ...doc.data() })) as CadastroMotoristaHistorico[];
+        if (remoteMotoristas.length > 0 && !isUnmounted) {
+          onData(remoteMotoristas);
+          try {
+            localStorage.setItem(STORAGE_PATIO_KEYS.MOTORISTAS, JSON.stringify(remoteMotoristas));
+          } catch (_) {}
+        }
+      },
+      () => {}
+    );
+  } catch (_) {}
+
+  return () => {
+    isUnmounted = true;
+    clearInterval(intervalId);
+    window.removeEventListener('focus', handleFocus);
+    document.removeEventListener('visibilitychange', handleFocus);
+    unsubFirestore();
+  };
 }
 
 // -------------------------------------------------------------
-// Gravação e Exclusão no Firestore (Cloud Sync)
+// Gravação e Exclusão (Turso Cloud DB + Firestore Redundancy)
 // -------------------------------------------------------------
 
 export async function salvarDocumentoFirestore(doc: DocumentacaoEmbarque): Promise<void> {
@@ -231,37 +432,95 @@ export async function salvarDocumentoFirestore(doc: DocumentacaoEmbarque): Promi
     atualizadoEm: new Date().toISOString()
   };
 
-  let clean = sanitizeFirestoreDoc(docParaSalvar);
-  // Verificação de segurança: Firestore rejeita documentos > 1MB (1.048.576 bytes)
+  // 1. Gravação garantida no Turso Cloud DB (persistência completa com fotos)
   try {
+    await savePatioDocumentoToTurso(docParaSalvar);
+    console.log(`[PatioService] Documentação ${doc.id} salva e sincronizada na nuvem Turso!`);
+  } catch (tursoErr) {
+    console.warn('[PatioService] Erro ao salvar documento no Turso:', tursoErr);
+  }
+
+  // 2. Atualiza cache local
+  try {
+    const raw = localStorage.getItem(STORAGE_PATIO_KEYS.DOCUMENTACAO);
+    let list: DocumentacaoEmbarque[] = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(list)) list = [];
+    const idx = list.findIndex(d => d.id === doc.id);
+    if (idx >= 0) {
+      list[idx] = docParaSalvar;
+    } else {
+      list.unshift(docParaSalvar);
+    }
+    localStorage.setItem(STORAGE_PATIO_KEYS.DOCUMENTACAO, JSON.stringify(list));
+  } catch (_) {}
+
+  // 3. Tenta salvar no Firestore em paralelo
+  try {
+    let clean = sanitizeFirestoreDoc(docParaSalvar);
     const jsonStr = JSON.stringify(clean);
     if (jsonStr.length > 920_000 && clean.photos && Array.isArray(clean.photos) && clean.photos.length > 0) {
-      console.warn('[PatioService] Payload próximo ao limite do Firestore (>920KB). Ajustando fotos para segurança de sincronização.');
       const fotosSeguras = clean.photos.slice(-10);
       clean = sanitizeFirestoreDoc({
         ...docParaSalvar,
         photos: fotosSeguras
       });
     }
+    await db.collection(PATIO_COLLECTIONS.DOCUMENTOS).doc(doc.id).set(clean, { merge: true });
   } catch (_) {}
-
-  await db.collection(PATIO_COLLECTIONS.DOCUMENTOS).doc(doc.id).set(clean, { merge: true });
 }
 
 export async function excluirDocumentoFirestore(id: string): Promise<void> {
-  await db.collection(PATIO_COLLECTIONS.DOCUMENTOS).doc(id).delete();
+  // 1. Deleta do Turso
+  try {
+    await deletePatioDocumentoFromTurso(id);
+  } catch (_) {}
+
+  // 2. Deleta do LocalStorage
+  try {
+    const raw = localStorage.getItem(STORAGE_PATIO_KEYS.DOCUMENTACAO);
+    if (raw) {
+      const list: DocumentacaoEmbarque[] = JSON.parse(raw);
+      if (Array.isArray(list)) {
+        const filtered = list.filter(d => d.id !== id);
+        localStorage.setItem(STORAGE_PATIO_KEYS.DOCUMENTACAO, JSON.stringify(filtered));
+      }
+    }
+  } catch (_) {}
+
+  // 3. Deleta do Firestore
+  try {
+    await db.collection(PATIO_COLLECTIONS.DOCUMENTOS).doc(id).delete();
+  } catch (_) {}
 }
 
 export async function salvarVeiculoFirestore(veiculo: VeiculoPatio): Promise<void> {
-  const clean = sanitizeFirestoreDoc({
+  const veiculoParaSalvar = {
     ...veiculo,
     atualizadoEm: new Date().toISOString()
-  });
-  await db.collection(PATIO_COLLECTIONS.VEICULOS).doc(veiculo.id).set(clean, { merge: true });
+  };
+
+  // 1. Grava no Turso
+  try {
+    await savePatioVeiculoToTurso(veiculoParaSalvar);
+  } catch (_) {}
+
+  // 2. Grava no Firestore
+  try {
+    const clean = sanitizeFirestoreDoc(veiculoParaSalvar);
+    await db.collection(PATIO_COLLECTIONS.VEICULOS).doc(veiculo.id).set(clean, { merge: true });
+  } catch (_) {}
 }
 
 export async function excluirVeiculoFirestore(id: string): Promise<void> {
-  await db.collection(PATIO_COLLECTIONS.VEICULOS).doc(id).delete();
+  // 1. Deleta do Turso
+  try {
+    await deletePatioVeiculoFromTurso(id);
+  } catch (_) {}
+
+  // 2. Deleta do Firestore
+  try {
+    await db.collection(PATIO_COLLECTIONS.VEICULOS).doc(id).delete();
+  } catch (_) {}
 }
 
 export async function salvarChecklistFirestore(checklist: RegistroChecklistAcesso): Promise<void> {
@@ -270,32 +529,43 @@ export async function salvarChecklistFirestore(checklist: RegistroChecklistAcess
     atualizadoEm: new Date().toISOString()
   };
 
-  let clean = sanitizeFirestoreDoc(checklistParaSalvar);
-
-  // Proteção de segurança: Firestore rejeita documentos > 1MB (1.048.576 bytes)
+  // 1. Grava no Turso
   try {
+    await savePatioChecklistToTurso(checklistParaSalvar);
+  } catch (_) {}
+
+  // 2. Grava no Firestore
+  try {
+    let clean = sanitizeFirestoreDoc(checklistParaSalvar);
     const jsonStr = JSON.stringify(clean);
     if (jsonStr.length > 880_000 && clean.fotos && Array.isArray(clean.fotos) && clean.fotos.length > 0) {
-      console.warn('[PatioService] Payload do checklist próximo ao limite do Firestore (>880KB). Mantendo fotos mais recentes.');
       const fotosSeguras = clean.fotos.slice(-8);
       clean = sanitizeFirestoreDoc({
         ...checklistParaSalvar,
         fotos: fotosSeguras
       });
     }
+    await db.collection(PATIO_COLLECTIONS.CHECKLISTS).doc(checklist.id).set(clean, { merge: true });
   } catch (_) {}
-
-  await db.collection(PATIO_COLLECTIONS.CHECKLISTS).doc(checklist.id).set(clean, { merge: true });
 }
 
 export async function salvarMotoristaFirestore(motorista: CadastroMotoristaHistorico): Promise<void> {
-  // Gera ID seguro baseado na placa
   const docId = (motorista.placa || `mot_${Date.now()}`).toUpperCase().replace(/[^A-Z0-9]/g, '_');
-  const clean = sanitizeFirestoreDoc({
+  const motoristaParaSalvar = {
     ...motorista,
     atualizadoEm: new Date().toISOString()
-  });
-  await db.collection(PATIO_COLLECTIONS.MOTORISTAS).doc(docId).set(clean, { merge: true });
+  };
+
+  // 1. Grava no Turso
+  try {
+    await savePatioMotoristaToTurso(motoristaParaSalvar);
+  } catch (_) {}
+
+  // 2. Grava no Firestore
+  try {
+    const clean = sanitizeFirestoreDoc(motoristaParaSalvar);
+    await db.collection(PATIO_COLLECTIONS.MOTORISTAS).doc(docId).set(clean, { merge: true });
+  } catch (_) {}
 }
 
 // -------------------------------------------------------------

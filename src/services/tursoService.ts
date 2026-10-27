@@ -1,5 +1,11 @@
 import { createClient } from '@libsql/client/web';
 import { ProductionEntry } from '../types';
+import {
+  DocumentacaoEmbarque,
+  VeiculoPatio,
+  RegistroChecklistAcesso,
+  CadastroMotoristaHistorico
+} from '../components/patioLogistica/types';
 
 const metaEnv = (import.meta as any).env || {};
 const RAW_TURSO_URL = metaEnv.VITE_TURSO_DATABASE_URL || 'https://capri-nexus-db-wilianjcr.aws-us-east-1.turso.io';
@@ -549,6 +555,323 @@ export async function deleteItemEmRevisaoFromTurso(id: string, userIdentifier?: 
   await client.execute({
     sql: 'DELETE FROM itens_em_revisao WHERE id = ? OR view_key = ?',
     args: [id, id]
+  });
+}
+
+// ============================================================================
+// PÁTIO E LOGÍSTICA (PERSISTÊNCIA TURSO DB - SYNC ENTRE CELULAR E COMPUTADOR)
+// ============================================================================
+
+export async function initTursoPatioTables(): Promise<void> {
+  const client = getTursoClient();
+  if (!client) return;
+  try {
+    await client.execute(`
+      CREATE TABLE IF NOT EXISTS patio_documentacao (
+        id TEXT PRIMARY KEY,
+        contract TEXT,
+        reference TEXT,
+        booking TEXT,
+        vessel TEXT,
+        destination TEXT,
+        oic TEXT,
+        container TEXT,
+        truck TEXT,
+        driver TEXT,
+        status TEXT,
+        date TEXT,
+        criado_em TEXT,
+        atualizado_em TEXT,
+        photos_count INTEGER DEFAULT 0,
+        raw_data TEXT
+      );
+    `);
+    await client.execute(`
+      CREATE TABLE IF NOT EXISTS patio_veiculos (
+        id TEXT PRIMARY KEY,
+        placa TEXT,
+        motorista TEXT,
+        status TEXT,
+        criado_em TEXT,
+        atualizado_em TEXT,
+        raw_data TEXT
+      );
+    `);
+    await client.execute(`
+      CREATE TABLE IF NOT EXISTS patio_checklists (
+        id TEXT PRIMARY KEY,
+        veiculo_id TEXT,
+        acesso TEXT,
+        status TEXT,
+        criado_em TEXT,
+        atualizado_em TEXT,
+        raw_data TEXT
+      );
+    `);
+    await client.execute(`
+      CREATE TABLE IF NOT EXISTS patio_motoristas (
+        id TEXT PRIMARY KEY,
+        placa TEXT,
+        motorista TEXT,
+        atualizado_em TEXT,
+        raw_data TEXT
+      );
+    `);
+  } catch (err) {
+    console.warn('[Turso] Erro ao inicializar tabelas do pátio:', err);
+  }
+}
+
+export async function fetchPatioDocumentosFromTurso(): Promise<DocumentacaoEmbarque[]> {
+  const client = getTursoClient();
+  if (!client) return [];
+  await initTursoPatioTables();
+  try {
+    const rs = await client.execute('SELECT raw_data FROM patio_documentacao ORDER BY atualizado_em DESC, id ASC');
+    const docs: DocumentacaoEmbarque[] = [];
+    for (const row of rs.rows) {
+      if (row.raw_data) {
+        try {
+          const parsed = JSON.parse(String(row.raw_data));
+          if (parsed && parsed.id) docs.push(parsed);
+        } catch (_) {}
+      }
+    }
+    return docs;
+  } catch (err) {
+    console.warn('[Turso] Erro ao buscar documentos de embarque:', err);
+    return [];
+  }
+}
+
+export async function savePatioDocumentoToTurso(doc: DocumentacaoEmbarque): Promise<void> {
+  const client = getTursoClient();
+  if (!client || !doc || !doc.id) return;
+  await initTursoPatioTables();
+  const updatedAt = doc.atualizadoEm || new Date().toISOString();
+  const photosCount = Array.isArray(doc.photos) ? doc.photos.length : 0;
+  await client.execute({
+    sql: `
+      INSERT OR REPLACE INTO patio_documentacao (
+        id, contract, reference, booking, vessel, destination, oic,
+        container, truck, driver, status, date, criado_em, atualizado_em,
+        photos_count, raw_data
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `,
+    args: [
+      doc.id,
+      doc.contract || '',
+      doc.reference || '',
+      doc.booking || '',
+      doc.vessel || '',
+      doc.destination || '',
+      doc.oic || '',
+      doc.container || '',
+      doc.truck || '',
+      doc.driver || '',
+      doc.status || 'finalizado',
+      doc.date || '',
+      doc.criadoEm || updatedAt,
+      updatedAt,
+      photosCount,
+      JSON.stringify(doc)
+    ]
+  });
+}
+
+export async function deletePatioDocumentoFromTurso(id: string): Promise<void> {
+  const client = getTursoClient();
+  if (!client || !id) return;
+  await initTursoPatioTables();
+  await client.execute({
+    sql: 'DELETE FROM patio_documentacao WHERE id = ?',
+    args: [id]
+  });
+}
+
+export async function batchSavePatioDocumentosToTurso(docs: DocumentacaoEmbarque[]): Promise<void> {
+  const client = getTursoClient();
+  if (!client || !docs || docs.length === 0) return;
+  await initTursoPatioTables();
+  const statements = docs
+    .filter(doc => doc && doc.id)
+    .map(doc => {
+      const updatedAt = doc.atualizadoEm || new Date().toISOString();
+      const photosCount = Array.isArray(doc.photos) ? doc.photos.length : 0;
+      return {
+        sql: `
+          INSERT OR REPLACE INTO patio_documentacao (
+            id, contract, reference, booking, vessel, destination, oic,
+            container, truck, driver, status, date, criado_em, atualizado_em,
+            photos_count, raw_data
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `,
+        args: [
+          doc.id,
+          doc.contract || '',
+          doc.reference || '',
+          doc.booking || '',
+          doc.vessel || '',
+          doc.destination || '',
+          doc.oic || '',
+          doc.container || '',
+          doc.truck || '',
+          doc.driver || '',
+          doc.status || 'finalizado',
+          doc.date || '',
+          doc.criadoEm || updatedAt,
+          updatedAt,
+          photosCount,
+          JSON.stringify(doc)
+        ]
+      };
+    });
+  if (statements.length > 0) {
+    await client.batch(statements);
+  }
+}
+
+export async function fetchPatioVeiculosFromTurso(): Promise<VeiculoPatio[]> {
+  const client = getTursoClient();
+  if (!client) return [];
+  await initTursoPatioTables();
+  try {
+    const rs = await client.execute('SELECT raw_data FROM patio_veiculos ORDER BY atualizado_em DESC, id ASC');
+    const list: VeiculoPatio[] = [];
+    for (const row of rs.rows) {
+      if (row.raw_data) {
+        try {
+          const parsed = JSON.parse(String(row.raw_data));
+          if (parsed && parsed.id) list.push(parsed);
+        } catch (_) {}
+      }
+    }
+    return list;
+  } catch (err) {
+    console.warn('[Turso] Erro ao buscar veículos do pátio:', err);
+    return [];
+  }
+}
+
+export async function savePatioVeiculoToTurso(veiculo: VeiculoPatio): Promise<void> {
+  const client = getTursoClient();
+  if (!client || !veiculo || !veiculo.id) return;
+  await initTursoPatioTables();
+  const updatedAt = (veiculo as any).atualizadoEm || veiculo.criadoEm || new Date().toISOString();
+  await client.execute({
+    sql: `
+      INSERT OR REPLACE INTO patio_veiculos (
+        id, placa, motorista, status, criado_em, atualizado_em, raw_data
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)
+    `,
+    args: [
+      veiculo.id,
+      veiculo.placa || '',
+      veiculo.motorista || '',
+      veiculo.status || '',
+      veiculo.criadoEm || updatedAt,
+      updatedAt,
+      JSON.stringify(veiculo)
+    ]
+  });
+}
+
+export async function deletePatioVeiculoFromTurso(id: string): Promise<void> {
+  const client = getTursoClient();
+  if (!client || !id) return;
+  await initTursoPatioTables();
+  await client.execute({
+    sql: 'DELETE FROM patio_veiculos WHERE id = ?',
+    args: [id]
+  });
+}
+
+export async function fetchPatioChecklistsFromTurso(): Promise<RegistroChecklistAcesso[]> {
+  const client = getTursoClient();
+  if (!client) return [];
+  await initTursoPatioTables();
+  try {
+    const rs = await client.execute('SELECT raw_data FROM patio_checklists ORDER BY atualizado_em DESC, id ASC');
+    const list: RegistroChecklistAcesso[] = [];
+    for (const row of rs.rows) {
+      if (row.raw_data) {
+        try {
+          const parsed = JSON.parse(String(row.raw_data));
+          if (parsed && parsed.id) list.push(parsed);
+        } catch (_) {}
+      }
+    }
+    return list;
+  } catch (err) {
+    console.warn('[Turso] Erro ao buscar checklists do pátio:', err);
+    return [];
+  }
+}
+
+export async function savePatioChecklistToTurso(checklist: RegistroChecklistAcesso): Promise<void> {
+  const client = getTursoClient();
+  if (!client || !checklist || !checklist.id) return;
+  await initTursoPatioTables();
+  const updatedAt = (checklist as any).atualizadoEm || checklist.criadoEm || new Date().toISOString();
+  await client.execute({
+    sql: `
+      INSERT OR REPLACE INTO patio_checklists (
+        id, veiculo_id, acesso, status, criado_em, atualizado_em, raw_data
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)
+    `,
+    args: [
+      checklist.id,
+      checklist.veiculoId || '',
+      checklist.acesso || '',
+      checklist.bloqueanteReprovado ? 'REPROVADO' : 'APROVADO',
+      (checklist as any).dataHora || checklist.data || updatedAt,
+      updatedAt,
+      JSON.stringify(checklist)
+    ]
+  });
+}
+
+export async function fetchPatioMotoristasFromTurso(): Promise<CadastroMotoristaHistorico[]> {
+  const client = getTursoClient();
+  if (!client) return [];
+  await initTursoPatioTables();
+  try {
+    const rs = await client.execute('SELECT raw_data FROM patio_motoristas ORDER BY atualizado_em DESC, id ASC');
+    const list: CadastroMotoristaHistorico[] = [];
+    for (const row of rs.rows) {
+      if (row.raw_data) {
+        try {
+          const parsed = JSON.parse(String(row.raw_data));
+          if (parsed) list.push(parsed);
+        } catch (_) {}
+      }
+    }
+    return list;
+  } catch (err) {
+    console.warn('[Turso] Erro ao buscar histórico de motoristas:', err);
+    return [];
+  }
+}
+
+export async function savePatioMotoristaToTurso(motorista: CadastroMotoristaHistorico): Promise<void> {
+  const client = getTursoClient();
+  if (!client || !motorista) return;
+  await initTursoPatioTables();
+  const docId = (motorista.placa || `mot_${Date.now()}`).toUpperCase().replace(/[^A-Z0-9]/g, '_');
+  const updatedAt = (motorista as any).atualizadoEm || motorista.ultimaVisita || new Date().toISOString();
+  await client.execute({
+    sql: `
+      INSERT OR REPLACE INTO patio_motoristas (
+        id, placa, motorista, atualizado_em, raw_data
+      ) VALUES (?, ?, ?, ?, ?)
+    `,
+    args: [
+      docId,
+      motorista.placa || '',
+      motorista.motorista || '',
+      updatedAt,
+      JSON.stringify(motorista)
+    ]
   });
 }
 
