@@ -184,6 +184,11 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
   const [docEmEdicaoId, setDocEmEdicaoId] = useState<string | null>(null);
   const [statusEmEdicao, setStatusEmEdicao] = useState<'rascunho' | 'finalizado'>('rascunho');
   const [processandoFotos, setProcessandoFotos] = useState(false);
+  const [salvandoDocumento, setSalvandoDocumento] = useState(false);
+
+  // Identificação do usuário conectado para auditoria e compartilhamento
+  const { user } = useAuth();
+  const currentUserName = user?.username || user?.email?.split('@')[0] || 'Luis Henrique dos Santos';
 
   // Detecção de dispositivo móvel
   const isMobileDevice = () => {
@@ -237,7 +242,6 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
   const [checkerName, setCheckerName] = useState('Pedro Fonseca');
   const [driverSignName, setDriverSignName] = useState('Conforme motorista do embarque');
 
-  const { user } = useAuth();
   const { users } = useData();
 
   // Lista agregada de e-mails do sistema (Departamentos Oficiais, Usuários do Sistema, Clientes e Histórico)
@@ -978,6 +982,23 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     return dataIso;
   };
 
+  // Formatar data e hora com precisão amigável no padrão brasileiro
+  const formatarDataHoraBr = (dataIso?: string) => {
+    if (!dataIso) return '';
+    try {
+      const d = new Date(dataIso);
+      if (isNaN(d.getTime())) return dataIso;
+      const dia = String(d.getDate()).padStart(2, '0');
+      const mes = String(d.getMonth() + 1).padStart(2, '0');
+      const ano = d.getFullYear();
+      const hora = String(d.getHours()).padStart(2, '0');
+      const min = String(d.getMinutes()).padStart(2, '0');
+      return `${dia}/${mes}/${ano} às ${hora}:${min}`;
+    } catch {
+      return dataIso;
+    }
+  };
+
   // Carregar documento salvo no formulário (Open / Abrir)
   const handleAbrirDocumento = (doc: DocumentacaoEmbarque) => {
     setDocEmEdicaoId(doc.id);
@@ -1046,57 +1067,68 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
   };
 
   // Salvar Documentação de Embarque (como Rascunho ou Finalizado)
-  const handleSalvarComStatus = (novoStatus: 'rascunho' | 'finalizado') => {
+  const handleSalvarComStatus = async (novoStatus: 'rascunho' | 'finalizado') => {
     const identificador = container.trim() || contract.trim() || reference.trim() || booking.trim();
     if (!identificador) {
       alert('Por favor, informe ao menos o Contêiner, Contrato, Referência ou Reserva antes de salvar.');
       return;
     }
 
-    const docId = docEmEdicaoId || `doc_${Date.now()}`;
-    const docExistente = (documentos || []).find(d => d.id === docId);
-    const novoDoc: DocumentacaoEmbarque = {
-      id: docId,
-      status: novoStatus,
-      movementType,
-      contract: contract.trim(),
-      reference: reference.trim(),
-      booking: booking.trim(),
-      vessel: vessel.trim(),
-      destination: destination.trim(),
-      oic: oic.trim(),
-      container: container.trim().toUpperCase(),
-      temporarySeal: temporarySeal.trim(),
-      finalSeal: finalSeal.trim(),
-      truck: truck.trim().toUpperCase(),
-      trailer: trailer.trim().toUpperCase(),
-      quantity: quantity || 0,
-      unit,
-      netWeight: netWeight || 0,
-      carrier: carrier.trim(),
-      driver: driver.trim(),
-      location: location.trim(),
-      date,
-      customerEmail: customerEmail.trim(),
-      containerChecklist: respostasContainer,
-      comments: comments.trim() || undefined,
-      checkerName: checkerName.trim() || undefined,
-      driverSignName: driverSignName.trim() || undefined,
-      photos: fotos,
-      criadoEm: docExistente?.criadoEm || new Date().toISOString(),
-      atualizadoEm: new Date().toISOString()
-    };
+    if (salvandoDocumento) return;
+    setSalvandoDocumento(true);
 
-    onSalvarDocumento(novoDoc);
-    setDocEmEdicaoId(docId);
-    setStatusEmEdicao(novoStatus);
+    try {
+      const docId = docEmEdicaoId || `doc_${Date.now()}`;
+      const docExistente = (documentos || []).find(d => d.id === docId);
+      const novoDoc: DocumentacaoEmbarque = {
+        id: docId,
+        status: novoStatus,
+        movementType,
+        contract: contract.trim(),
+        reference: reference.trim(),
+        booking: booking.trim(),
+        vessel: vessel.trim(),
+        destination: destination.trim(),
+        oic: oic.trim(),
+        container: container.trim().toUpperCase(),
+        temporarySeal: temporarySeal.trim(),
+        finalSeal: finalSeal.trim(),
+        truck: truck.trim().toUpperCase(),
+        trailer: trailer.trim().toUpperCase(),
+        quantity: quantity || 0,
+        unit,
+        netWeight: netWeight || 0,
+        carrier: carrier.trim(),
+        driver: driver.trim(),
+        location: location.trim(),
+        date,
+        customerEmail: customerEmail.trim(),
+        containerChecklist: respostasContainer,
+        comments: comments.trim() || undefined,
+        checkerName: checkerName.trim() || undefined,
+        driverSignName: driverSignName.trim() || undefined,
+        photos: fotos,
+        criadoEm: docExistente?.criadoEm || new Date().toISOString(),
+        atualizadoEm: new Date().toISOString(),
+        salvoPor: (docExistente as any)?.salvoPor || currentUserName
+      };
 
-    if (novoStatus === 'rascunho') {
-      setAbaSalvosAtiva('rascunhos');
-      mostrarToast('💾 Rascunho salvo e sincronizado na nuvem!');
-    } else {
-      setAbaSalvosAtiva('finalizados');
-      mostrarToast('✓ Embarque finalizado e sincronizado na nuvem!');
+      await onSalvarDocumento(novoDoc);
+      setDocEmEdicaoId(docId);
+      setStatusEmEdicao(novoStatus);
+
+      if (novoStatus === 'rascunho') {
+        setAbaSalvosAtiva('rascunhos');
+        mostrarToast('💾 Rascunho salvo e sincronizado na nuvem!');
+      } else {
+        setAbaSalvosAtiva('finalizados');
+        mostrarToast('✓ Embarque finalizado e sincronizado na nuvem!');
+      }
+    } catch (err: any) {
+      console.error('Erro ao salvar documentação:', err);
+      alert(`Falha ao salvar na nuvem: ${err?.message || err}. Verifique sua conexão e tente novamente.`);
+    } finally {
+      setSalvandoDocumento(false);
     }
   };
 
@@ -1143,18 +1175,24 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     return isNaN(time) ? 0 : time;
   };
 
-  // Ordena documentos da data mais recente para a mais antiga. Em caso de empate na data, usa o horário de atualização/criação.
+  // Timestamp consolidado considerando quando o registro foi alterado, criado ou sua data de operação
+  const extrairTimestampMaisRecente = (d: DocumentacaoEmbarque): number => {
+    const tAtualizado = extrairTimestampData(d.atualizadoEm);
+    const tCriado = extrairTimestampData(d.criadoEm);
+    const tDocId = d.id && d.id.startsWith('doc_') ? Number(d.id.replace('doc_', '')) : 0;
+    const tDate = extrairTimestampData(d.date);
+    // Prioriza o momento em que foi salvo/atualizado pelo usuário (ex: hoje 27/10/2026)
+    return Math.max(tAtualizado, tCriado, tDocId, tDate);
+  };
+
+  // Ordena documentos da atividade mais recente para a mais antiga (registros de hoje sempre no topo)
   const ordenarPorDataMaisRecente = (a: DocumentacaoEmbarque, b: DocumentacaoEmbarque): number => {
-    const tDataA = extrairTimestampData(a.date);
-    const tDataB = extrairTimestampData(b.date);
-
-    if (tDataA !== tDataB) {
-      return tDataB - tDataA; // Decrescente: mais recentes primeiro
+    const tRecenteA = extrairTimestampMaisRecente(a);
+    const tRecenteB = extrairTimestampMaisRecente(b);
+    if (tRecenteA !== tRecenteB) {
+      return tRecenteB - tRecenteA;
     }
-
-    const tExtraA = extrairTimestampData(a.atualizadoEm) || extrairTimestampData(a.criadoEm) || 0;
-    const tExtraB = extrairTimestampData(b.atualizadoEm) || extrairTimestampData(b.criadoEm) || 0;
-    return tExtraB - tExtraA;
+    return extrairTimestampData(b.date) - extrairTimestampData(a.date);
   };
 
   // Classificação resiliente e insensível a maiúsculas de Documentos Finalizados
@@ -1211,7 +1249,11 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
       const matchVessel = (doc.vessel || '').toLowerCase().includes(q);
       const matchDest = (doc.destination || '').toLowerCase().includes(q);
       const matchLacre = (doc.finalSeal || '').toLowerCase().includes(q);
-      return matchContrato || matchRef || matchBooking || matchContainer || matchDriver || matchTruck || matchChecker || matchSign || matchAuthor || matchVessel || matchDest || matchLacre;
+      const matchDataComercial = (doc.date || '').toLowerCase().includes(q) || formatarDataBr(doc.date).toLowerCase().includes(q);
+      const matchDataAtualizado = (doc.atualizadoEm || '').toLowerCase().includes(q) || formatarDataHoraBr(doc.atualizadoEm).toLowerCase().includes(q);
+      const matchDataCriado = (doc.criadoEm || '').toLowerCase().includes(q) || formatarDataHoraBr(doc.criadoEm).toLowerCase().includes(q);
+
+      return matchContrato || matchRef || matchBooking || matchContainer || matchDriver || matchTruck || matchChecker || matchSign || matchAuthor || matchVessel || matchDest || matchLacre || matchDataComercial || matchDataAtualizado || matchDataCriado;
     });
   }, [docsAtuais, filtroBuscaSalvos]);
 
@@ -2013,12 +2055,13 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
             {fotos.length > 0 && (
               <button
                 type="button"
-                onClick={() => handleSalvarComStatus('rascunho')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 text-white text-xs font-black shadow-sm transition active:scale-95 cursor-pointer"
-                title="Salvar fotos no rascunho imediatamente sem precisar rolar a tela"
+                disabled={salvandoDocumento}
+                onClick={() => handleSalvarComStatus(statusEmEdicao || 'finalizado')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 text-white text-xs font-black shadow-sm transition active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                title="Salvar fotos imediatamente sem precisar rolar a tela"
               >
-                <Save size={14} />
-                <span>Salvar Fotos ({fotos.length})</span>
+                <Save size={14} className={salvandoDocumento ? 'animate-spin' : ''} />
+                <span>{salvandoDocumento ? 'Salvando Nuvem...' : `Salvar Fotos (${fotos.length})`}</span>
               </button>
             )}
           </div>
@@ -2082,11 +2125,12 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
                 </div>
                 <button
                   type="button"
-                  onClick={() => handleSalvarComStatus('rascunho')}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-black shadow-md shadow-pink-600/25 transition cursor-pointer active:scale-95 shrink-0"
+                  disabled={salvandoDocumento}
+                  onClick={() => handleSalvarComStatus(statusEmEdicao || 'finalizado')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-black shadow-md shadow-pink-600/25 transition cursor-pointer active:scale-95 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <Save size={14} />
-                  <span>Salvar Fotos Agora</span>
+                  <Save size={14} className={salvandoDocumento ? 'animate-spin' : ''} />
+                  <span>{salvandoDocumento ? 'Salvando Nuvem...' : 'Salvar Fotos Agora'}</span>
                 </button>
               </div>
             )}
@@ -2223,11 +2267,12 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
               <div className="flex justify-end pt-2">
                 <button
                   type="button"
-                  onClick={() => handleSalvarComStatus('rascunho')}
-                  className="min-h-[42px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-black shadow-sm cursor-pointer transition active:scale-95"
+                  disabled={salvandoDocumento}
+                  onClick={() => handleSalvarComStatus(statusEmEdicao || 'finalizado')}
+                  className="min-h-[42px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-black shadow-sm cursor-pointer transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <Save size={15} />
-                  <span>Salvar Fotos no Rascunho</span>
+                  <Save size={15} className={salvandoDocumento ? 'animate-spin' : ''} />
+                  <span>{salvandoDocumento ? 'Salvando Nuvem...' : `Salvar Fotos (${fotos.length})`}</span>
                 </button>
               </div>
             </div>
@@ -2517,22 +2562,24 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
 
             <button
               type="button"
+              disabled={salvandoDocumento}
               onClick={() => handleSalvarComStatus('rascunho')}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-[#342436] hover:bg-[#453047] text-pink-200 border border-pink-900/40 text-xs font-bold shadow-xs transition cursor-pointer active:scale-95"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-[#342436] hover:bg-[#453047] text-pink-200 border border-pink-900/40 text-xs font-bold shadow-xs transition cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
               title="Salvar alterações como Rascunho na aba Rascunhos"
             >
               <FileText size={15} className="text-pink-400" />
-              <span>Salvar Rascunho</span>
+              <span>{salvandoDocumento ? 'Salvando...' : 'Salvar Rascunho'}</span>
             </button>
 
             <button
               type="button"
+              disabled={salvandoDocumento}
               onClick={() => handleSalvarComStatus('finalizado')}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-md transition cursor-pointer active:scale-95 sm:col-span-2 lg:col-span-1"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-md transition cursor-pointer active:scale-95 sm:col-span-2 lg:col-span-1 disabled:opacity-50 disabled:cursor-not-allowed"
               title="Finalizar este embarque e mover para a aba Finalizados"
             >
-              <CheckCircle2 size={16} />
-              <span>Finalizar Embarque</span>
+              <CheckCircle2 size={16} className={salvandoDocumento ? 'animate-spin' : ''} />
+              <span>{salvandoDocumento ? 'Sincronizando Nuvem...' : 'Finalizar Embarque'}</span>
             </button>
 
             <button
@@ -3195,6 +3242,12 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
 
                         <p className="text-xs text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1 font-normal">
                           <span>Data {formatarDataBr(doc.date)}</span>
+                          {doc.atualizadoEm && (
+                            <>
+                              <span>·</span>
+                              <span className="text-emerald-400 font-medium">Finalizado/Salvo em {formatarDataHoraBr(doc.atualizadoEm)}</span>
+                            </>
+                          )}
                           <span>·</span>
                           <span>{doc.movementType || 'Exit / Saída'}</span>
                           {doc.reference && (

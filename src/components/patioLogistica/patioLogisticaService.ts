@@ -97,6 +97,16 @@ export function subscribePatioDocumentos(
           mapDocs.set(l.id, l);
           pendentesUploadTurso.push(l);
         } else {
+          // Se a nuvem tem fotos e o local não, preserva as fotos da nuvem
+          const fotosRemotas = t.photos?.length || 0;
+          const fotosLocais = l.photos?.length || 0;
+          if (fotosRemotas > fotosLocais && (!l.photos || l.photos.length === 0)) {
+            l.photos = t.photos;
+          }
+          // Se a nuvem tem o documento como finalizado, preserva o status finalizado
+          if ((t.status || '').toLowerCase() === 'finalizado' && (l.status || '').toLowerCase() === 'rascunho') {
+            l.status = 'finalizado';
+          }
           const tLocal = l.atualizadoEm ? new Date(l.atualizadoEm).getTime() : 0;
           const tTurso = t.atualizadoEm ? new Date(t.atualizadoEm).getTime() : 0;
           if (tLocal > tTurso) {

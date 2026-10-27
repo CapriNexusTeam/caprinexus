@@ -149,6 +149,7 @@ export interface DocumentacaoEmbarque {
   photos: FotoEvidencia[];
   criadoEm: string;
   atualizadoEm?: string;
+  salvoPor?: string;
 }
 
 export interface CadastroMotoristaHistorico {

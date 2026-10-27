@@ -562,7 +562,10 @@ export async function deleteItemEmRevisaoFromTurso(id: string, userIdentifier?: 
 // PÁTIO E LOGÍSTICA (PERSISTÊNCIA TURSO DB - SYNC ENTRE CELULAR E COMPUTADOR)
 // ============================================================================
 
+let patioTablesInitialized = false;
+
 export async function initTursoPatioTables(): Promise<void> {
+  if (patioTablesInitialized) return;
   const client = getTursoClient();
   if (!client) return;
   try {
@@ -617,6 +620,7 @@ export async function initTursoPatioTables(): Promise<void> {
         raw_data TEXT
       );
     `);
+    patioTablesInitialized = true;
   } catch (err) {
     console.warn('[Turso] Erro ao inicializar tabelas do pátio:', err);
   }
