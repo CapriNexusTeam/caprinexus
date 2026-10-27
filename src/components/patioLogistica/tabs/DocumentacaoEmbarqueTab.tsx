@@ -39,7 +39,8 @@ import {
   Smartphone,
   Loader2,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  RotateCcw
 } from 'lucide-react';
 import { ConfirmDeleteModal } from '../../common';
 import { useAuth } from '../../../context/AuthContext';
@@ -1053,6 +1054,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     }
 
     const docId = docEmEdicaoId || `doc_${Date.now()}`;
+    const docExistente = (documentos || []).find(d => d.id === docId);
     const novoDoc: DocumentacaoEmbarque = {
       id: docId,
       status: novoStatus,
@@ -1081,7 +1083,8 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
       checkerName: checkerName.trim() || undefined,
       driverSignName: driverSignName.trim() || undefined,
       photos: fotos,
-      criadoEm: new Date().toISOString()
+      criadoEm: docExistente?.criadoEm || new Date().toISOString(),
+      atualizadoEm: new Date().toISOString()
     };
 
     onSalvarDocumento(novoDoc);
@@ -1094,6 +1097,21 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     } else {
       setAbaSalvosAtiva('finalizados');
       mostrarToast('✓ Embarque finalizado e sincronizado na nuvem!');
+    }
+  };
+
+  // Alternar status rápido diretamente dos cards salvos (ex: finalizar rascunho ou reabrir)
+  const handleAlternarStatusRapido = async (doc: DocumentacaoEmbarque, novoStatus: 'rascunho' | 'finalizado') => {
+    const docAtualizado: DocumentacaoEmbarque = {
+      ...doc,
+      status: novoStatus,
+      atualizadoEm: new Date().toISOString()
+    };
+    await onSalvarDocumento(docAtualizado);
+    if (novoStatus === 'finalizado') {
+      mostrarToast('✓ Documento marcado como Finalizado!');
+    } else {
+      mostrarToast('Documento reaberto como Rascunho.');
     }
   };
 
@@ -1139,16 +1157,39 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     return tExtraB - tExtraA;
   };
 
+  // Classificação resiliente e insensível a maiúsculas de Documentos Finalizados
+  const isDocumentoFinalizado = (d: DocumentacaoEmbarque): boolean => {
+    if (!d) return false;
+    const s = (d.status || '').toLowerCase().trim();
+    if (
+      s === 'finalizado' ||
+      s === 'finalizada' ||
+      s === 'concluido' ||
+      s === 'concluído' ||
+      s === 'concluida' ||
+      s === 'concluída' ||
+      s === 'aprovado' ||
+      s === 'aprovada'
+    ) {
+      return true;
+    }
+    // Caso o campo status não esteja presente (registros legados), detecta por evidências completas
+    if (!s && Boolean(d.finalSeal && (d.netWeight || d.quantity) && (d.checkerName || d.driverSignName))) {
+      return true;
+    }
+    return false;
+  };
+
   // Listas filtradas e organizadas de Documentos Salvos (mais recentes primeiro)
   const docsRascunhos = React.useMemo(() => {
     return (documentos || [])
-      .filter(d => (d.status || 'rascunho') === 'rascunho')
+      .filter(d => !isDocumentoFinalizado(d))
       .sort(ordenarPorDataMaisRecente);
   }, [documentos]);
 
   const docsFinalizados = React.useMemo(() => {
     return (documentos || [])
-      .filter(d => d.status === 'finalizado')
+      .filter(d => isDocumentoFinalizado(d))
       .sort(ordenarPorDataMaisRecente);
   }, [documentos]);
 
@@ -1164,7 +1205,13 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
       const matchContainer = (doc.container || '').toLowerCase().includes(q);
       const matchDriver = (doc.driver || '').toLowerCase().includes(q);
       const matchTruck = (doc.truck || '').toLowerCase().includes(q);
-      return matchContrato || matchRef || matchBooking || matchContainer || matchDriver || matchTruck;
+      const matchChecker = (doc.checkerName || '').toLowerCase().includes(q);
+      const matchSign = (doc.driverSignName || '').toLowerCase().includes(q);
+      const matchAuthor = ((doc as any).salvoPor || '').toLowerCase().includes(q);
+      const matchVessel = (doc.vessel || '').toLowerCase().includes(q);
+      const matchDest = (doc.destination || '').toLowerCase().includes(q);
+      const matchLacre = (doc.finalSeal || '').toLowerCase().includes(q);
+      return matchContrato || matchRef || matchBooking || matchContainer || matchDriver || matchTruck || matchChecker || matchSign || matchAuthor || matchVessel || matchDest || matchLacre;
     });
   }, [docsAtuais, filtroBuscaSalvos]);
 
@@ -2490,12 +2537,28 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
 
             <button
               type="button"
-              onClick={() => setModalSalvosAberto(true)}
+              onClick={() => {
+                setAbaSalvosAtiva('finalizados');
+                setModalSalvosAberto(true);
+              }}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-emerald-950/40 hover:bg-emerald-900/50 text-emerald-200 border border-emerald-800/40 text-xs font-bold shadow-xs transition cursor-pointer active:scale-95"
+              title="Ver documentações finalizadas salvas"
+            >
+              <CheckCircle2 size={15} className="text-emerald-400" />
+              <span>Ver Finalizados ({docsFinalizados.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setAbaSalvosAtiva('rascunhos');
+                setModalSalvosAberto(true);
+              }}
               className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-purple-950/40 hover:bg-purple-900/50 text-purple-200 border border-purple-800/40 text-xs font-bold shadow-xs transition cursor-pointer active:scale-95 sm:col-span-2 lg:col-span-1"
-              title="Ver e gerenciar rascunhos e finalizados salvos"
+              title="Ver rascunhos em andamento salvos"
             >
               <FolderArchive size={15} className="text-purple-400" />
-              <span>Ver Salvos ({documentos.length})</span>
+              <span>Ver Rascunhos ({docsRascunhos.length})</span>
             </button>
           </div>
         </div>
@@ -3096,7 +3159,9 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
               ) : (
                 paginatedDocsSalvos.map(doc => {
                   const tituloCard = doc.contract || doc.reference || doc.container || 'Sem Identificação';
-                  const isRascunho = (doc.status || 'rascunho') === 'rascunho';
+                  const isFinalizado = isDocumentoFinalizado(doc);
+                  const isRascunho = !isFinalizado;
+                  const autorDisplay = (doc as any).salvoPor || doc.checkerName || 'Equipe CapriNexus';
 
                   return (
                     <div
@@ -3114,12 +3179,12 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
                           </h4>
                           <span
                             className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                              isRascunho
-                                ? 'bg-[#3d192c] text-[#f472b6] border border-[#501e38]'
-                                : 'bg-[#143224] text-[#4ade80] border border-[#1b4d35]'
+                              isFinalizado
+                                ? 'bg-[#143224] text-[#4ade80] border border-[#1b4d35]'
+                                : 'bg-[#3d192c] text-[#f472b6] border border-[#501e38]'
                             }`}
                           >
-                            {isRascunho ? 'Rascunho' : 'Finalizado'}
+                            {isFinalizado ? 'Finalizado' : 'Rascunho'}
                           </span>
                           {docEmEdicaoId === doc.id && (
                             <span className="text-[10px] font-bold text-amber-300 bg-amber-500/20 px-2 py-0.5 rounded-full border border-amber-500/30">
@@ -3135,7 +3200,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
                           {doc.reference && (
                             <>
                               <span>·</span>
-                              <span>Referência {doc.reference}</span>
+                              <span>Ref. {doc.reference}</span>
                             </>
                           )}
                           {doc.booking && (
@@ -3147,7 +3212,31 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
                           {doc.container && (
                             <>
                               <span>·</span>
-                              <span>Contêiner {doc.container}</span>
+                              <span className="text-cyan-300 font-mono">Contêiner {doc.container}</span>
+                            </>
+                          )}
+                          {doc.truck && (
+                            <>
+                              <span>·</span>
+                              <span>Placa <strong className="text-slate-200">{doc.truck}</strong></span>
+                            </>
+                          )}
+                          {doc.driver && (
+                            <>
+                              <span>·</span>
+                              <span>Motorista <strong className="text-slate-200">{doc.driver}</strong></span>
+                            </>
+                          )}
+                          {doc.finalSeal && (
+                            <>
+                              <span>·</span>
+                              <span>Lacre <strong className="text-emerald-400 font-mono">{doc.finalSeal}</strong></span>
+                            </>
+                          )}
+                          {autorDisplay && (
+                            <>
+                              <span>·</span>
+                              <span className="text-purple-300">Por {autorDisplay}</span>
                             </>
                           )}
                           {doc.photos && doc.photos.length > 0 && (
@@ -3160,6 +3249,28 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0 self-stretch sm:self-end md:self-center justify-end">
+                        {isRascunho ? (
+                          <button
+                            type="button"
+                            onClick={() => handleAlternarStatusRapido(doc, 'finalizado')}
+                            className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 shadow-xs"
+                            title="Marcar este rascunho diretamente como Finalizado"
+                          >
+                            <CheckCircle2 size={14} />
+                            <span>Finalizar</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleAlternarStatusRapido(doc, 'rascunho')}
+                            className="flex-1 sm:flex-none px-3 py-2 rounded-xl bg-[#2e1d32] hover:bg-[#3d2743] text-pink-200 border border-pink-900/40 font-bold text-xs transition cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 shadow-xs"
+                            title="Reabrir este documento como rascunho em edição"
+                          >
+                            <RotateCcw size={13} className="text-pink-400" />
+                            <span>Reabrir</span>
+                          </button>
+                        )}
+
                         <button
                           type="button"
                           onClick={() => {

@@ -138,16 +138,39 @@ export function subscribePatioDocumentos(
   window.addEventListener('focus', handleFocus);
   document.addEventListener('visibilitychange', handleFocus);
 
-  // Mantém Firestore onSnapshot em paralelo
+  // Mantém Firestore onSnapshot em paralelo com mesclagem inteligente
   let unsubFirestore = () => {};
   try {
     unsubFirestore = db.collection(PATIO_COLLECTIONS.DOCUMENTOS).onSnapshot(
       snapshot => {
         const remoteDocs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as DocumentacaoEmbarque[];
         if (remoteDocs.length > 0 && !isUnmounted) {
-          onData(remoteDocs);
+          const raw = localStorage.getItem(STORAGE_PATIO_KEYS.DOCUMENTACAO);
+          let currentList: DocumentacaoEmbarque[] = raw ? JSON.parse(raw) : [];
+          if (!Array.isArray(currentList)) currentList = [];
+
+          const map = new Map<string, DocumentacaoEmbarque>();
+          for (const c of currentList) {
+            if (c && c.id) map.set(c.id, c);
+          }
+          for (const r of remoteDocs) {
+            if (r && r.id) {
+              const existing = map.get(r.id);
+              if (!existing) {
+                map.set(r.id, r);
+              } else {
+                const tRemote = r.atualizadoEm ? new Date(r.atualizadoEm).getTime() : 0;
+                const tExisting = existing.atualizadoEm ? new Date(existing.atualizadoEm).getTime() : 0;
+                if (tRemote >= tExisting || ((r.photos?.length || 0) > (existing.photos?.length || 0))) {
+                  map.set(r.id, r);
+                }
+              }
+            }
+          }
+          const merged = Array.from(map.values());
+          onData(merged);
           try {
-            localStorage.setItem(STORAGE_PATIO_KEYS.DOCUMENTACAO, JSON.stringify(remoteDocs));
+            localStorage.setItem(STORAGE_PATIO_KEYS.DOCUMENTACAO, JSON.stringify(merged));
           } catch (_) {}
         }
       },
