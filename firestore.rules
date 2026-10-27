@@ -25,12 +25,20 @@ service cloud.firestore {
 
     function isAdmin() {
       return isAuthenticated() && (
+        request.auth.token.admin == true ||
+        request.auth.token.role == 'admin' ||
+        request.auth.uid in [
+          '8wi9KyJznjQpXFOIrKAC5wCyq0e2'
+        ] ||
         (userDocExists() && (getUserDoc().role == 'admin' || getUserDoc().isMaster == true)) ||
-        request.auth.token.email in [
-          'wilian@capricorniocoffees.com.br',
-          'sergio@capricorniocoffees.com.br',
-          'pedro.silverio@capricorniocoffees.com.br'
-        ]
+        (
+          request.auth.token.email_verified == true &&
+          request.auth.token.email in [
+            'wilian@capricorniocoffees.com.br',
+            'sergio@capricorniocoffees.com.br',
+            'pedro.silverio@capricorniocoffees.com.br'
+          ]
+        )
       );
     }
 
@@ -57,19 +65,81 @@ service cloud.firestore {
       );
     }
 
+    function hasPatrimonioAccess() {
+      return isAdmin() || hasPermission('inventario_patrimonial') || hasPermission('patrimonio');
+    }
+
+    function isValidInitialUserProfile(userId) {
+      return isAuthenticated() &&
+        request.auth.uid == userId &&
+        request.resource.data.role != 'admin' &&
+        request.resource.data.role in ['requester', 'user', 'operador'] &&
+        (!('isMaster' in request.resource.data) || request.resource.data.isMaster == false) &&
+        (!('permissions' in request.resource.data) || request.resource.data.permissions == {} || request.resource.data.permissions.keys().size() == 0) &&
+        (!('status' in request.resource.data) || request.resource.data.status in ['active', 'pending', 'ativo']);
+    }
+
+    function isNotificationRecipient(data) {
+      let dests = ('destinatarios' in data) ? data.destinatarios : [];
+      let targetUser = ('dadosRelacionados' in data && 'recipientId' in data.dadosRelacionados) ? data.dadosRelacionados.recipientId : '';
+      return dests.size() == 0 ||
+        'all' in dests ||
+        (request.auth.token.email != null && request.auth.token.email in dests) ||
+        request.auth.uid in dests ||
+        (userDocExists() && getUserDoc().role in dests) ||
+        (request.auth.token.email != null && targetUser == request.auth.token.email) ||
+        targetUser == request.auth.uid;
+    }
+
+    function canAccessNotificationModule(data) {
+      let mod = ('modulo' in data) ? data.modulo : '';
+      let area = ('area' in data) ? data.area : (('dadosRelacionados' in data && 'area' in data.dadosRelacionados) ? data.dadosRelacionados.area : '');
+      return (
+        (
+          mod == 'almoxarifado' &&
+          (
+            (area != '' && hasAlmoxAreaAccess(area)) ||
+            (area == '' && hasPermission('almoxarifado'))
+          )
+        ) ||
+        (mod in ['os', 'ordens_servico', 'manutencao'] && (isAdmin() || hasPermission('ordens_servico'))) ||
+        (mod in ['patrimonio', 'inventario_patrimonial'] && hasPatrimonioAccess()) ||
+        (mod in ['fog', 'controle_goteiras'] && (isAdmin() || hasPermission('controle_goteiras'))) ||
+        (mod in ['sistema', 'geral', 'global'])
+      );
+    }
+
+    function canReadNotification(data) {
+      return isAdmin() || (
+        isAuthenticated() &&
+        isNotificationRecipient(data) &&
+        canAccessNotificationModule(data)
+      );
+    }
+
+    function isValidSelfListAddition(fieldName) {
+      let email = request.auth.token.email != null ? request.auth.token.email : '';
+      let oldSet = (fieldName in resource.data) ? resource.data[fieldName].toSet() : [].toSet();
+      let newSet = (fieldName in request.resource.data) ? request.resource.data[fieldName].toSet() : [].toSet();
+      let diffSet = newSet.difference(oldSet);
+      return diffSet.size() <= 1 && (diffSet.hasOnly([email]) || diffSet.hasOnly([request.auth.uid]));
+    }
+
+    function isValidNotificationSelfUpdate() {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      return affected.hasOnly(['readByUsers', 'dismissedByUsers', 'lida', 'updatedAt']) &&
+        (!affected.hasAny(['readByUsers']) || isValidSelfListAddition('readByUsers')) &&
+        (!affected.hasAny(['dismissedByUsers']) || isValidSelfListAddition('dismissedByUsers'));
+    }
+
     // -------------------------------------------------------------
     // 1. GESTÃO DE USUÁRIOS E CREDENCIAIS
     // -------------------------------------------------------------
     match /users/{userId} {
       // Anônimo é bloqueado. Usuário comum só lê o seu próprio documento. Admin lê tudo.
       allow read: if isAdmin() || (isAuthenticated() && request.auth.uid == userId);
-      // Criação permitida ao Admin ou ao próprio usuário no primeiro login sem se tornar admin
-      allow create: if isAdmin() || (
-        isAuthenticated() && 
-        request.auth.uid == userId && 
-        request.resource.data.role != 'admin' && 
-        (!('isMaster' in request.resource.data) || request.resource.data.isMaster != true)
-      );
+      // Criação permitida ao Admin ou ao próprio usuário no primeiro login com perfil seguro sem permissões escolhidas pelo cliente
+      allow create: if isAdmin() || isValidInitialUserProfile(userId);
       // Atualização: Admin altera tudo. Usuário comum NUNCA pode alterar role, isMaster, permissions ou status.
       allow update: if isAdmin() || (
         isAuthenticated() && 
@@ -86,7 +156,24 @@ service cloud.firestore {
       // Leitura estritamente autorizada pela área (armazém, embalagem ou administrativo)
       allow read: if isAuthenticated() && hasAlmoxAreaAccess(resource.data.area);
       allow create: if isAuthenticated() && hasAlmoxAreaAccess(request.resource.data.area);
-      allow update: if isAuthenticated() && hasAlmoxAreaAccess(resource.data.area);
+      // Atualização: exige permissão para a área atual, permissão para área de destino se houver transferência, e campos de catálogo legítimos
+      allow update: if isAuthenticated() && (
+        isAdmin() || (
+          hasAlmoxAreaAccess(resource.data.area) &&
+          (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['area']) ||
+            hasAlmoxAreaAccess(request.resource.data.area)
+          ) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'id', 'area', 'codigo', 'descricao', 'categoria', 'subcategoria', 'unidade',
+            'estoqueAtual', 'estoqueMinimo', 'estoqueMaximo', 'localizacao',
+            'fornecedorPadrao', 'custoUnitario', 'custoMedio', 'status',
+            'caNumero', 'caValidade', 'lote', 'dataValidade',
+            'equipamentosCompativeis', 'observacoes', 'atualizadoEm', 'atualizadoPor',
+            'quantidade', 'precoMedio', 'precoUnitario', 'updatedAt', 'criadoEm'
+          ])
+        )
+      );
       allow delete: if false;
     }
 
@@ -121,16 +208,15 @@ service cloud.firestore {
     // 4. CENTRAL UNIFICADA DE NOTIFICAÇÕES
     // -------------------------------------------------------------
     match /notifications/{notifId} {
-      // Leitura restrita a administradores ou ao módulo que o usuário possui autorização
-      allow read: if isAuthenticated() && (
-        isAdmin() || 
-        (resource.data.modulo == 'almoxarifado' && hasPermission('almoxarifado'))
-      );
+      // Leitura com validação rigorosa de destinatário, módulo e área
+      allow read: if canReadNotification(resource.data);
       allow create: if isAuthenticated() && request.resource.data.keys().hasAll(['titulo', 'mensagem', 'modulo']);
-      // Atualização estritamente operacional (leitura e descarte)
-      allow update: if isAuthenticated() && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-        'readByUsers', 'dismissedByUsers', 'lida', 'updatedAt'
-      ]);
+      // Atualização estritamente operacional pelo próprio destinatário (impede alteração em nome de terceiros)
+      allow update: if isAdmin() || (
+        isAuthenticated() &&
+        canReadNotification(resource.data) &&
+        isValidNotificationSelfUpdate()
+      );
       allow delete: if false;
     }
 
@@ -171,18 +257,18 @@ service cloud.firestore {
     }
 
     match /patrimonio_ativos/{ativoId} {
-      allow read, create, update: if isAuthenticated() && (isAdmin() || hasPermission('patrimonio'));
-      allow delete: if false;
+      allow read, create, update: if isAuthenticated() && hasPatrimonioAccess();
+      allow delete: if isAdmin();
     }
 
     match /assets/{assetId} {
-      allow read, create, update: if isAuthenticated() && (isAdmin() || hasPermission('patrimonio'));
-      allow delete: if false;
+      allow read, create, update: if isAuthenticated() && hasPatrimonioAccess();
+      allow delete: if isAdmin();
     }
 
     match /capricornio_assets/{assetId} {
-      allow read, create, update: if isAuthenticated() && (isAdmin() || hasPermission('patrimonio'));
-      allow delete: if false;
+      allow read, create, update: if isAuthenticated() && hasPatrimonioAccess();
+      allow delete: if isAdmin();
     }
 
     // -------------------------------------------------------------
@@ -291,9 +377,18 @@ service cloud.firestore {
     // -------------------------------------------------------------
     // 10. GESTÃO PATRIMONIAL E DEMAIS MÓDULOS OPERACIONAIS
     // -------------------------------------------------------------
-    match /inventario_patrimonial/{docId} { allow read, create, update: if isAuthenticated(); allow delete: if isAdmin(); }
-    match /setores_patrimoniais/{docId} { allow read, create, update: if isAuthenticated(); allow delete: if isAdmin(); }
-    match /maintenance_plans/{docId} { allow read, create, update: if isAuthenticated(); allow delete: if isAdmin(); }
+    match /inventario_patrimonial/{docId} { 
+      allow read, create, update: if isAuthenticated() && hasPatrimonioAccess(); 
+      allow delete: if isAdmin(); 
+    }
+    match /setores_patrimoniais/{docId} { 
+      allow read, create, update: if isAuthenticated() && hasPatrimonioAccess(); 
+      allow delete: if isAdmin(); 
+    }
+    match /maintenance_plans/{docId} { 
+      allow read, create, update: if isAuthenticated() && (hasPatrimonioAccess() || hasPermission('ordens_servico')); 
+      allow delete: if isAdmin(); 
+    }
 
     match /consumo_glp/{docId} { allow read, create, update, delete: if isAuthenticated(); }
     match /movimentacao_carga/{docId} { allow read, create, update, delete: if isAuthenticated(); }
