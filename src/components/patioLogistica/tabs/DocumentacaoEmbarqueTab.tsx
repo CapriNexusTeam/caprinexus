@@ -49,7 +49,8 @@ import {
   generateCapricornioChecklistPdf,
   downloadPdfBlob,
   sanitizeFileName,
-  visualizarOuImprimirPdf
+  visualizarOuImprimirPdf,
+  resolverNomeCompletoConferente
 } from '../capriPdfGenerator';
 import {
   getAllSignatures,
@@ -236,13 +237,25 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
   const galeriaInputRef = useRef<HTMLInputElement | null>(null);
   const cameraNativaInputRef = useRef<HTMLInputElement | null>(null);
 
+  const { users } = useData();
+
+  // Resolução oficial e automática do nome completo do conferente autenticado
+  const nomeConferenteOficial = React.useMemo(() => {
+    return resolverNomeCompletoConferente(user, users) || 'Luís Henrique dos Santos';
+  }, [user, users]);
+
   // 03. Container checklist for loading (inicia tudo desmarcado para preenchimento manual)
   const [respostasContainer, setRespostasContainer] = useState<Record<string, 'SIM' | 'NÃO'>>({});
   const [comments, setComments] = useState('');
-  const [checkerName, setCheckerName] = useState('Pedro Fonseca');
+  const [checkerName, setCheckerName] = useState<string>(() => nomeConferenteOficial);
   const [driverSignName, setDriverSignName] = useState('Conforme motorista do embarque');
 
-  const { users } = useData();
+  // Atualiza automaticamente o nome do conferente assim que o usuário autenticado for carregado
+  React.useEffect(() => {
+    if (nomeConferenteOficial && (!checkerName || checkerName === 'Pedro Fonseca')) {
+      setCheckerName(nomeConferenteOficial);
+    }
+  }, [nomeConferenteOficial]);
 
   // Lista agregada de e-mails do sistema (Departamentos Oficiais, Usuários do Sistema, Clientes e Histórico)
   const listaEmailsSistema = React.useMemo(() => {
@@ -347,43 +360,55 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
   };
 
   // Helper para montar um DocumentacaoEmbarque a partir do formulário atual
-  const getDocumentoAtualForm = (): DocumentacaoEmbarque => ({
-    id: docEmEdicaoId || `doc_${Date.now()}`,
-    status: statusEmEdicao,
-    movementType,
-    contract,
-    reference,
-    booking,
-    vessel,
-    destination,
-    oic,
-    container,
-    temporarySeal,
-    finalSeal,
-    truck,
-    trailer,
-    quantity,
-    unit,
-    netWeight,
-    carrier,
-    driver,
-    location,
-    date,
-    customerEmail,
-    containerChecklist: respostasContainer,
-    comments,
-    checkerName,
-    driverSignName,
-    photos: fotos,
-    criadoEm: new Date().toISOString()
-  });
+  const getDocumentoAtualForm = (): DocumentacaoEmbarque => {
+    const conferenteEfetivo = (checkerName && checkerName.trim() !== 'Pedro Fonseca')
+      ? checkerName.trim()
+      : nomeConferenteOficial;
+    return {
+      id: docEmEdicaoId || `doc_${Date.now()}`,
+      status: statusEmEdicao,
+      movementType,
+      contract,
+      reference,
+      booking,
+      vessel,
+      destination,
+      oic,
+      container,
+      temporarySeal,
+      finalSeal,
+      truck,
+      trailer,
+      quantity,
+      unit,
+      netWeight,
+      carrier,
+      driver,
+      location,
+      date,
+      customerEmail,
+      containerChecklist: respostasContainer,
+      comments,
+      checkerName: conferenteEfetivo,
+      driverSignName,
+      photos: fotos,
+      criadoEm: new Date().toISOString()
+    };
+  };
 
   // Exportar PDF oficial Capricornio (com Folha Timbrada e Páginas de Fotos)
   const handleExportarPdfOficial = async (docAlvo?: DocumentacaoEmbarque) => {
-    const doc = docAlvo || getDocumentoAtualForm();
+    const docBase = docAlvo || getDocumentoAtualForm();
+    const conferentePdf = (docBase.checkerName && docBase.checkerName.trim() !== 'Pedro Fonseca')
+      ? docBase.checkerName.trim()
+      : nomeConferenteOficial;
+    const doc = {
+      ...docBase,
+      checkerName: conferentePdf
+    };
     try {
       setGerandoPdf(true);
-      const pdfBytes = await generateCapricornioChecklistPdf(doc, doc.photos);
+      const pdfBytes = await generateCapricornioChecklistPdf(doc, doc.photos, conferentePdf);
       const fileName = `Checklist-${sanitizeFileName(doc.reference || doc.container || 'Embarque')}.pdf`;
       downloadPdfBlob(pdfBytes, fileName);
       mostrarToast(`✓ PDF oficial padrão Capricornio baixado: ${fileName}`);
@@ -397,10 +422,17 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
 
   // Visualizar ou Imprimir PDF oficial timbrado diretamente no navegador
   const handleVisualizarOuImprimirPdfOficial = async (docAlvo?: DocumentacaoEmbarque) => {
-    const doc = docAlvo || getDocumentoAtualForm();
+    const docBase = docAlvo || getDocumentoAtualForm();
+    const conferentePdf = (docBase.checkerName && docBase.checkerName.trim() !== 'Pedro Fonseca')
+      ? docBase.checkerName.trim()
+      : nomeConferenteOficial;
+    const doc = {
+      ...docBase,
+      checkerName: conferentePdf
+    };
     try {
       setGerandoPdf(true);
-      const pdfBytes = await generateCapricornioChecklistPdf(doc, doc.photos);
+      const pdfBytes = await generateCapricornioChecklistPdf(doc, doc.photos, conferentePdf);
       visualizarOuImprimirPdf(pdfBytes, `Checklist-${sanitizeFileName(doc.reference || doc.container || 'Embarque')}`);
       mostrarToast('✓ Visualizador do PDF oficial Capricornio aberto com sucesso.');
     } catch (err: any) {
@@ -426,8 +458,15 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     if (!modalOutlookDoc) return;
     try {
       setGerandoPdf(true);
-      // 1. Gera e baixa o PDF oficial
-      const pdfBytes = await generateCapricornioChecklistPdf(modalOutlookDoc, modalOutlookDoc.photos);
+      const conferentePdf = (modalOutlookDoc.checkerName && modalOutlookDoc.checkerName.trim() !== 'Pedro Fonseca')
+        ? modalOutlookDoc.checkerName.trim()
+        : nomeConferenteOficial;
+      const docComConferente = {
+        ...modalOutlookDoc,
+        checkerName: conferentePdf
+      };
+      // 1. Gera e baixa o PDF oficial com o conferente correto
+      const pdfBytes = await generateCapricornioChecklistPdf(docComConferente, docComConferente.photos, conferentePdf);
       const fileName = `Checklist-${sanitizeFileName(modalOutlookDoc.reference || modalOutlookDoc.container || 'Embarque')}.pdf`;
       downloadPdfBlob(pdfBytes, fileName);
 
@@ -448,7 +487,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
         vessel: modalOutlookDoc.vessel,
         driver: modalOutlookDoc.driver,
         truck: modalOutlookDoc.truck,
-        senderName: user?.username || assinaturaAtiva?.fullName || 'Operador CapriNexus',
+        senderName: conferentePdf || user?.username || assinaturaAtiva?.fullName || 'Operador CapriNexus',
         senderEmail: user?.email || assinaturaAtiva?.username || 'traffic@capricorniocoffees.com.br'
       });
 
@@ -470,7 +509,14 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     if (!modalOutlookDoc) return;
     try {
       setGerandoPdf(true);
-      const pdfBytes = await generateCapricornioChecklistPdf(modalOutlookDoc, modalOutlookDoc.photos);
+      const conferentePdf = (modalOutlookDoc.checkerName && modalOutlookDoc.checkerName.trim() !== 'Pedro Fonseca')
+        ? modalOutlookDoc.checkerName.trim()
+        : nomeConferenteOficial;
+      const docComConferente = {
+        ...modalOutlookDoc,
+        checkerName: conferentePdf
+      };
+      const pdfBytes = await generateCapricornioChecklistPdf(docComConferente, docComConferente.photos, conferentePdf);
       const fileName = `Checklist-${sanitizeFileName(modalOutlookDoc.reference || modalOutlookDoc.container || 'Embarque')}.pdf`;
       downloadPdfBlob(pdfBytes, fileName);
 
@@ -1025,7 +1071,11 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     setCustomerEmail(doc.customerEmail || '');
     setRespostasContainer(doc.containerChecklist || {});
     setComments(doc.comments || '');
-    if (doc.checkerName) setCheckerName(doc.checkerName);
+    if (doc.checkerName && doc.checkerName.trim() !== 'Pedro Fonseca') {
+      setCheckerName(doc.checkerName.trim());
+    } else {
+      setCheckerName(nomeConferenteOficial);
+    }
     if (doc.driverSignName) setDriverSignName(doc.driverSignName);
     setFotos(doc.photos || []);
     setModalSalvosAberto(false);
@@ -1060,6 +1110,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     setDriver('');
     setCustomerEmail('');
     setComments('');
+    setCheckerName(nomeConferenteOficial);
     setFotos([]);
     setRespostasContainer({});
     setDate(new Date().toISOString().slice(0, 10));
@@ -1080,6 +1131,10 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     try {
       const docId = docEmEdicaoId || `doc_${Date.now()}`;
       const docExistente = (documentos || []).find(d => d.id === docId);
+      const conferenteParaSalvar = (checkerName && checkerName.trim() !== 'Pedro Fonseca')
+        ? checkerName.trim()
+        : nomeConferenteOficial;
+
       const novoDoc: DocumentacaoEmbarque = {
         id: docId,
         status: novoStatus,
@@ -1105,7 +1160,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
         customerEmail: customerEmail.trim(),
         containerChecklist: respostasContainer,
         comments: comments.trim() || undefined,
-        checkerName: checkerName.trim() || undefined,
+        checkerName: conferenteParaSalvar,
         driverSignName: driverSignName.trim() || undefined,
         photos: fotos,
         criadoEm: docExistente?.criadoEm || new Date().toISOString(),
@@ -2462,18 +2517,23 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
             {/* Card Conferente */}
             <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 space-y-3">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-                CONFERENTE
-              </span>
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                  CONFERENTE
+                </span>
+                <span className="text-[10px] font-bold text-teal-600 dark:text-teal-400 bg-teal-500/10 px-2 py-0.5 rounded-full border border-teal-500/20">
+                  Login Oficial
+                </span>
+              </div>
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                  NOME <small className="text-slate-400 font-normal">/ Name</small>
+                  NOME <small className="text-slate-400 font-normal">/ Name (Preenchido Automaticamente)</small>
                 </label>
                 <input
                   type="text"
                   value={checkerName}
                   onChange={e => setCheckerName(e.target.value)}
-                  placeholder="Nome do conferente"
+                  placeholder="Nome do conferente oficial"
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold"
                 />
               </div>

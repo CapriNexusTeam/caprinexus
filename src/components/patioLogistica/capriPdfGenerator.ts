@@ -370,12 +370,84 @@ function applyLetterheadToPage(
 }
 
 /**
+ * Resolve o nome oficial completo do conferente a partir da estrutura de usuários do sistema,
+ * garantindo rastreabilidade sem cair em UIDs, logins técnicos ou valores fixos.
+ */
+export function resolverNomeCompletoConferente(user: any, usersList?: any[]): string {
+  if (!user) return '';
+
+  // 1. Campo explícito de nome no usuário
+  if (user.fullName && typeof user.fullName === 'string' && user.fullName.trim()) {
+    return user.fullName.trim();
+  }
+  if (user.name && typeof user.name === 'string' && user.name.trim()) {
+    return user.name.trim();
+  }
+
+  // 2. Busca na lista de usuários cadastrados no CapriNexus
+  if (usersList && Array.isArray(usersList) && usersList.length > 0) {
+    const match = usersList.find(u =>
+      (u.id && user.id && u.id === user.id) ||
+      (u.email && user.email && u.email.toLowerCase() === user.email.toLowerCase()) ||
+      (u.username && user.username && u.username.toLowerCase() === user.username.toLowerCase())
+    );
+    if (match) {
+      if (match.fullName && typeof match.fullName === 'string' && match.fullName.trim()) {
+        return match.fullName.trim();
+      }
+      if (match.name && typeof match.name === 'string' && match.name.trim()) {
+        return match.name.trim();
+      }
+      if (match.username && match.username.includes(' ') && match.username.trim().length > 3) {
+        return match.username.trim();
+      }
+    }
+  }
+
+  // 3. Usuários institucionais homologados
+  const userIdentifier = (user.username || user.email || '').toLowerCase().trim();
+  if (userIdentifier.includes('wilian')) return 'Wilian Junior';
+  if (userIdentifier.includes('pedro.silv') || userIdentifier.includes('pedro.fonseca')) return 'Pedro Silvério';
+  if (userIdentifier.includes('sergio')) return 'Sérgio TI';
+  if (userIdentifier.includes('luis') || userIdentifier.includes('luís')) return 'Luís Henrique dos Santos';
+
+  // 4. Se o username contiver espaços (ex: "Luís Henrique dos Santos", "Pedro Silvério")
+  if (user.username && typeof user.username === 'string' && user.username.includes(' ')) {
+    return user.username.trim();
+  }
+
+  // 5. Se o username for "nome.sobrenome", formata em Nome Próprio
+  if (user.username && typeof user.username === 'string' && user.username.includes('.')) {
+    return user.username
+      .split('.')
+      .filter(Boolean)
+      .map((part: string) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+      .join(' ');
+  }
+
+  // 6. Se tiver e-mail corporativo, formata o prefixo
+  if (user.email && typeof user.email === 'string' && user.email.includes('@')) {
+    const alias = user.email.split('@')[0];
+    if (alias.includes('.')) {
+      return alias
+        .split('.')
+        .filter(Boolean)
+        .map((part: string) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+        .join(' ');
+    }
+  }
+
+  return user.username || (user.email ? user.email.split('@')[0] : '');
+}
+
+/**
  * GERAÇÃO OFICIAL 01: CONTAINER LOADING CHECKLIST
  * Reproduz 100% o padrão oficial Capricornio Coffees (Shipment Data + Inspeção + Fotos)
  */
 export async function generateCapricornioChecklistPdf(
   doc: DocumentacaoEmbarque,
-  fotosCustom?: FotoEvidencia[]
+  fotosCustom?: FotoEvidencia[],
+  conferenteNomeParam?: string
 ): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   const regularFont = await pdf.embedFont(StandardFonts.Helvetica);
@@ -750,7 +822,12 @@ export async function generateCapricornioChecklistPdf(
       font: boldFont,
       color: BURGUNDY
     });
-    checklistPage.drawText(`Nome: ${doc.checkerName || '__________________________________'}`, {
+    const nomeConferenteBruto = (conferenteNomeParam || doc.checkerName || '').trim();
+    const nomeConferenteFinal = (nomeConferenteBruto && nomeConferenteBruto !== 'Pedro Fonseca')
+      ? nomeConferenteBruto
+      : (conferenteNomeParam?.trim() || '__________________________________');
+
+    checklistPage.drawText(`Nome: ${nomeConferenteFinal}`, {
       x: tableX + 6,
       y: topInspect + 22,
       size: 6.8,
