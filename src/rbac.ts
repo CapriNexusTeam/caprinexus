@@ -55,6 +55,13 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
+    id: 'despesas_viagem' as any,
+    label: 'Despesas de Viagem',
+    category: 'Gestão',
+    description: 'Gestão corporativa de despesas de viagem, adiantamentos, prestação de contas e reembolsos',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
     id: 'rdv' as any,
     label: 'RDV — Relatório de Viagem',
     category: 'Operações Manutenção',
@@ -373,6 +380,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'nc_ac',
     'nc_ac2',
     'plano_acao',
+    'despesas_viagem',
     'rdv',
     'auditing',
     'backup',
@@ -449,6 +457,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'calculadora_paletizacao',
     'welcome',
     'reports',
+    'despesas_viagem',
     'rdv'
   ],
   requester: [
@@ -460,7 +469,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'welcome',
     'new_ticket',
     'my_tickets',
-    'rdv'
+    'despesas_viagem'
   ],
   portaria: [
     'patio_logistica',

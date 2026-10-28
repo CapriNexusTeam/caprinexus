@@ -135,3 +135,7 @@ export interface MileageRecord {
   id: string;
   distanceKm?: number;
 }
+
+export const STORAGE_KEY_RDV_RECORDS = 'talos_rdv_records_v1';
+export const STORAGE_KEY_RDV_LOGS = 'talos_rdv_logs_v1';
+export const STORAGE_KEY_RDV_SUGESTOES = 'talos_rdv_sugestoes_v1';

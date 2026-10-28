@@ -35,7 +35,7 @@ import {
   Plane
 } from 'lucide-react';
 import { Collaborator, OvertimeRecord } from '../horasExtras/types';
-import { StorageService } from '../rdv/services/storage';
+import { StorageService } from '../despesasViagem/services/storage';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useData } from '../../context/DataContext';
 import { useNotify } from '../../context/NotificationContext';

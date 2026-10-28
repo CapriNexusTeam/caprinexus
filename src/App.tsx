@@ -54,6 +54,7 @@ const AssetsOperationView = lazyRetry(() => import('./components/AssetsOperation
 const FichaDigitalAtivoPublicView = lazyRetry(() => import('./components/inventarioPatrimonial/pages/FichaDigitalAtivoPublicView').then(m => ({ default: m.FichaDigitalAtivoPublicView })), 'FichaDigitalAtivoPublicView');
 const FogPublicCalendarView = lazyRetry(() => import('./components/fog/pages/FogPublicCalendarView').then(m => ({ default: m.FogPublicCalendarView })), 'FogPublicCalendarView');
 const EmRevisaoModuleView = lazyRetry(() => import('./components/emRevisao/EmRevisaoModuleView').then(m => ({ default: m.EmRevisaoModuleView })), 'EmRevisaoModuleView');
+const DespesasViagemModuleView = lazyRetry(() => import('./components/despesasViagem/DespesasViagemModuleView').then(m => ({ default: m.DespesasViagemModuleView })), 'DespesasViagemModuleView');
 const RdvModuleView = lazyRetry(() => import('./components/rdv/RdvModuleView'), 'RdvModuleView');
 
 const ProtectedRoute: React.FC<{ requiredView: string; children: React.ReactNode }> = ({ requiredView, children }) => {
@@ -353,9 +354,12 @@ const App: React.FC = () => {
         <Route path="/classificacao_registro" element={<ProtectedRoute requiredView="classificacao_registro"><ClassificacaoRegistroModuleView /></ProtectedRoute>} />
         <Route path="/classificacao_fila" element={<ProtectedRoute requiredView="classificacao_fila"><FilaMaquinacaoModuleView /></ProtectedRoute>} />
         <Route path="/produtividade_operacional" element={<ProtectedRoute requiredView="produtividade_operacional"><ProdutividadeOperacionalModuleView /></ProtectedRoute>} />
+        <Route path="/despesas-viagem" element={<ProtectedRoute requiredView="despesas_viagem"><DespesasViagemModuleView /></ProtectedRoute>} />
+        <Route path="/despesas_viagem" element={<Navigate to="/despesas-viagem" replace />} />
+        <Route path="/despesas" element={<Navigate to="/despesas-viagem" replace />} />
+        <Route path="/viagens" element={<Navigate to="/despesas-viagem" replace />} />
         <Route path="/rdv" element={<ProtectedRoute requiredView="rdv"><RdvModuleView /></ProtectedRoute>} />
-        <Route path="/despesas" element={<Navigate to="/rdv" replace />} />
-        <Route path="/viagens" element={<Navigate to="/rdv" replace />} />
+        <Route path="/operacoes-manutencao/rdv" element={<Navigate to="/rdv" replace />} />
         <Route path="/em_revisao" element={<ProtectedRoute requiredView="em_revisao"><EmRevisaoModuleView /></ProtectedRoute>} />
         <Route path="/revisao" element={<Navigate to="/em_revisao" replace />} />
         <Route path="/produtividade" element={<Navigate to="/produtividade_operacional" replace />} />

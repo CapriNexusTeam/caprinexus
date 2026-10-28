@@ -51,7 +51,9 @@ const VALID_VIEWS: View[] = [
   'ativos',
   'assets_list',
   'assets_create',
-  'notifications'
+  'notifications',
+  'despesas_viagem',
+  'rdv'
 ];
 
 export type TestViewMode = 'auto' | 'desktop' | 'mobile';

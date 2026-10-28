@@ -47,7 +47,7 @@ import {
   DEFAULT_OFFICIAL_SIGNATURE
 } from '../../patioLogistica/signatureService';
 import { useAuth } from '../../../context/AuthContext';
-import { StorageService } from '../../rdv/services/storage';
+import { StorageService } from '../../despesasViagem/services/storage';
 
 export interface UserManagementTabProps {
   users: AppUser[];

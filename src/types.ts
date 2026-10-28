@@ -54,6 +54,7 @@ export type View =
   | 'assets_create'
   | 'notifications'
   | 'em_revisao'
+  | 'despesas_viagem'
   | 'rdv';
 
 // --- NEW TICKET TYPES FOR REDESIGN ---
