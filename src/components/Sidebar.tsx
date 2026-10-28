@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { LayoutDashboard, Users, UserCheck, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Smartphone, Monitor, Receipt, ClipboardCheck, RotateCcw } from 'lucide-react';
+import { LayoutDashboard, Users, UserCheck, Car, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Smartphone, Monitor, Receipt, ClipboardCheck, RotateCcw } from 'lucide-react';
 import { UserRole, View, AppUser } from '../types';
 import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
 import { useUI, isWilianUser } from '../context/UIContext';
@@ -398,6 +398,7 @@ export const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
   { view: 'nc_ac2', label: 'NC/AC 2 (Integrado)', icon: <ShieldCheck size={18} />, group: 'manutencao' },
   { view: 'plano_acao', label: 'Plano de Ação (5W2H)', icon: <Target size={18} />, group: 'manutencao' },
   { view: 'controle_goteiras', label: 'Pluviometria e Goteiras', icon: <CloudRain size={18} />, group: 'manutencao' },
+  { view: 'rdv', label: 'RDV — Relatório de Viagem', icon: <Car size={18} />, group: 'manutencao' },
 
   // Administração
   { view: 'user_management', label: 'Usuários e Permissões', icon: <Users size={18} />, group: 'admin' },
@@ -1069,7 +1070,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           </AccordionGroup>
 
           <AccordionGroup 
-            title="Manutenção e Qualidade" 
+            title="Operações Manutenção" 
             accentColor="teal"
             icon={<Wrench size={15} />}
             isOpen={isGroupOpen('manutencao')}
@@ -1087,7 +1088,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isFavorite={favorites.includes(item.view)}
                 onToggleFavorite={(e) => toggleFavorite(item.view, e)}
                 canReview={isWilian}
-                onMoveToReview={(e) => handleMoveToReview(item, 'Manutenção e Qualidade', e)}
+                onMoveToReview={(e) => handleMoveToReview(item, 'Operações Manutenção', e)}
                 onClick={(e) => { e.preventDefault(); setView(item.view); }}
               />
             ))}

@@ -18,6 +18,8 @@ export interface Collaborator {
     viajante?: boolean;
     financeiro?: boolean;
   };
+  pixType?: 'CPF' | 'CNPJ' | 'E-mail' | 'Telefone' | 'Chave Aleatória' | string;
+  pixKey?: string;
 }
 
 export interface OvertimeRecord {

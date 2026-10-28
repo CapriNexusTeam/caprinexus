@@ -169,7 +169,7 @@ export const RetroStartMenu: React.FC<RetroStartMenuProps> = ({
                 >
                   <div className="flex items-center gap-2">
                     <RetroFolderIcon size={16} />
-                    <span>Manutenção & Qualidade</span>
+                    <span>Operações Manutenção</span>
                   </div>
                   <span className="text-[9px]">({manutencaoItems.length})</span>
                 </div>

@@ -1,201 +1,137 @@
-export type ExpenseCategory =
-  | 'Alimentação'
-  | 'Hospedagem'
-  | 'Transporte'
-  | 'Combustível'
-  | 'Pedágio'
-  | 'Estacionamento'
-  | 'Outros';
+// src/components/rdv/types/rdv.ts
+// Tipos oficiais do Módulo RDV (Relatório de Viagem) do CAPRI NEXUS
 
-export type PaymentMethod =
-  | 'Cartão Corporativo'
-  | 'Cartão Pessoal'
-  | 'PIX'
-  | 'Dinheiro'
-  | 'Faturado pela Empresa'
+export type RdvPaymentStatus = 'PENDING_PAYMENT' | 'PAID';
+
+export const RDV_PAYMENT_STATUS_LABELS: Record<RdvPaymentStatus, string> = {
+  PENDING_PAYMENT: 'Pendente para pagamento',
+  PAID: 'Pago'
+};
+
+export type RdvPixType = 'CPF' | 'CNPJ' | 'E-mail' | 'Telefone' | 'Chave Aleatória' | string;
+
+export const RDV_PIX_TYPES: readonly RdvPixType[] = [
+  'CPF',
+  'CNPJ',
+  'E-mail',
+  'Telefone',
+  'Chave Aleatória'
+];
+
+export type RdvReason = 
+  | 'Visita técnica'
+  | 'Entrega de documento'
+  | 'Compra de material'
+  | 'Atendimento externo'
+  | 'Manutenção'
   | 'Outro';
 
-export type RDVStatus =
-  | 'Rascunho'
-  | 'Em Análise'
-  | 'Devolvido para Correção'
-  | 'Aprovado'
-  | 'Rejeitado'
-  | 'Reembolsado';
+export const RDV_REASONS: readonly RdvReason[] = [
+  'Visita técnica',
+  'Entrega de documento',
+  'Compra de material',
+  'Atendimento externo',
+  'Manutenção',
+  'Outro'
+];
 
-export interface ExpenseItem {
+
+export const DEFAULT_FLEET_VEHICLES: readonly string[] = [
+  'Fiat Strada',
+  'VW Gol',
+  'Chevrolet Onix',
+  'Toyota Hilux',
+  'Fiat Toro',
+  'Renault Duster',
+  'Veículo Particular / Próprio'
+];
+
+export interface RdvRecord {
   id: string;
-  description: string;
-  quantity: number;
-  unitPrice: number;
-  totalPrice: number;
-}
-
-export interface FieldConfidence {
-  overall: number; // 0 to 1
-  establishment?: number;
-  cnpj?: number;
-  date?: number;
-  amount?: number;
-}
-
-export type VerificationStatus =
-  | 'Pendente'
-  | 'Conferido'
-  | 'Com divergência'
-  | 'Documento ausente'
-  | 'Documento ilegível'
-  | 'Necessita de esclarecimento';
-
-export interface Expense {
-  id: string;
-  rdvId?: string; // Optional if expense is unassigned / avulsa
-  establishment: string;
-  cnpj?: string;
-  receiptNumber?: string;
+  numRdv: string; // Ex: RDV-2026-001
   date: string; // YYYY-MM-DD
-  time?: string; // HH:MM
-  totalAmount: number;
-  category: ExpenseCategory;
-  paymentMethod: PaymentMethod;
-  isFiscalDocument: boolean; // NFC-e, SAT, NF-e vs simple receipt
-  fiscalKey?: string; // 44 digit Brazilian fiscal access key
-  items: ExpenseItem[];
-  receiptImageUrl?: string;
-  receiptThumbnail?: string;
-  confidence?: FieldConfidence;
-  policyViolations?: string[];
-  notes?: string;
-  createdAt: string;
-  updatedAt: string;
-  isDuplicateWarning?: boolean;
-  manuallyEditedByFinance?: boolean;
-  financeEditedAt?: string;
-  financeEditedBy?: string;
-  financeEditNote?: string;
-  isFlaggedForCorrection?: boolean;
-  currency?: string; // BRL, USD, EUR, GBP, JPY, etc.
-  taxId?: string; // CNPJ, CPF, VAT, RFC, EIN, TIN
-  originalAmount?: number;
-  verificationStatus?: VerificationStatus;
-  verificationNote?: string;
-  verifiedBy?: string;
-  verifiedAt?: string;
-  userId?: string;
-  userEmail?: string;
-  userName?: string;
-}
-
-export interface MileageRecord {
-  id: string;
-  rdvId: string;
-  date: string;
-  origin: string;
+  collaboratorId: string;
+  collaboratorName: string;
+  collaboratorRole?: string;
+  collaboratorDepartment?: string;
   destination: string;
-  purpose: string;
-  startKm?: number;
-  endKm?: number;
-  distanceKm: number;
-  ratePerKm: number;
-  totalAmount: number;
+  distanceKm: number; // Numérico (km total ida e volta)
+  vehicle: string;
+  vehicleId?: string;
+  reason: RdvReason | string;
+  reasonDetails?: string;
   notes?: string;
-  userId?: string;
-  userEmail?: string;
-  userName?: string;
+  pixType?: RdvPixType;
+  pixKey?: string;
+  paymentStatus: RdvPaymentStatus;
+  createdAt: string; // ISO
+  createdBy: string;
+  updatedAt?: string;
+  updatedBy?: string;
+  paidAt?: string;
+  paidBy?: string;
+  returnToPendingAt?: string;
+  returnToPendingBy?: string;
+  returnToPendingReason?: string;
 }
 
-export interface AuditHistoryItem {
+export type RdvPeriodFilter = 'today' | 'week' | 'month' | 'custom' | 'all';
+
+export interface RdvFilterState {
+  period: RdvPeriodFilter;
+  startDate?: string;
+  endDate?: string;
+  collaboratorId?: string;
+  vehicle?: string;
+  paymentStatus?: 'ALL' | RdvPaymentStatus;
+  searchTerm?: string;
+}
+
+export interface RdvLogItem {
   id: string;
-  date: string;
+  timestamp: string;
   user: string;
-  role: string;
-  action: string;
-  comment?: string;
-  relatedExpenseId?: string;
-  relatedExpenseEstablishment?: string;
-  previousStatus?: RDVStatus;
-  newStatus?: RDVStatus;
+  action: 'Criação' | 'Edição' | 'Exclusão' | 'Pagamento' | 'Estorno' | 'PIX Atualizado' | string;
+  description: string;
+  rdvId?: string;
+  numRdv?: string;
 }
 
-export interface CorrectionRequest {
-  requestedAt: string;
-  requestedBy: string;
-  reason: string;
-  instructions: string;
-  relatedExpenseId?: string;
-  relatedExpenseName?: string;
+export interface RdvSugestaoItem {
+  id: string;
+  createdAt: string;
+  author: string;
+  title: string;
+  description: string;
+  status: 'Pendente' | 'Em Análise' | 'Implementada' | 'Arquivada';
 }
 
-export interface RDVParticipant {
-  id?: string;
-  name: string;
-  email: string;
-  department?: string;
-  role?: string;
-  joinedAt?: string;
-  isCreator?: boolean;
+export interface RdvDashboardMetrics {
+  totalTrips: number;
+  totalDistanceKm: number;
+  pendingCount: number;
+  pendingDistanceKm: number;
+  paidCount: number;
+  paidDistanceKm: number;
+  distinctCollaborators: number;
+  distinctVehicles: number;
+  byCollaborator: Array<{ collaboratorId: string; collaboratorName: string; tripsCount: number; totalKm: number }>;
+  byVehicle: Array<{ vehicle: string; tripsCount: number; totalKm: number }>;
+  byReason: Array<{ reason: string; tripsCount: number; totalKm: number }>;
 }
 
+// Compatibilidade retroativa para tipos antigos caso ainda haja referências legadas
+export type RDVStatus = 'Rascunho' | 'Em Análise' | 'Devolvido para Correção' | 'Aprovado' | 'Rejeitado' | 'Reembolsado';
 export interface RDVReport {
   id: string;
-  code: string; // e.g., RDV-2026-004
-  title: string;
-  destination: string;
-  purpose: string;
-  employeeName: string;
-  employeeEmail: string;
-  department: string;
-  costCenter?: string;
-  project?: string;
-  departureDate: string; // YYYY-MM-DD
-  returnDate: string; // YYYY-MM-DD
-  status: RDVStatus;
-  advanceAmount: number; // Adiantamento recebido em R$
-  createdAt: string;
-  updatedAt: string;
-  submittedAt?: string;
-  approvedAt?: string;
-  approvedBy?: string;
-  reviewerName?: string;
-  history: AuditHistoryItem[];
-  notes?: string;
-  correctionRequest?: CorrectionRequest;
-  participants?: RDVParticipant[];
-  // Computed values
-  totalExpenses?: number;
-  totalMileage?: number;
-  netBalance?: number; // (totalExpenses + totalMileage) - advanceAmount (>0 to reimburse, <0 to refund)
+  title?: string;
+  status?: string;
 }
-
-export interface CompanyPolicy {
-  maxDailyMeal: number; // e.g. R$ 90.00
-  maxHotelDaily: number; // e.g. R$ 380.00
-  ratePerKm: number; // e.g. R$ 1.25
-  requireFiscalDocAbove: number; // e.g. R$ 50.00
-  allowAlcohol: boolean;
-  costCenters: string[];
-  departments: string[];
+export interface Expense {
+  id: string;
+  establishment?: string;
 }
-
-export interface ExtractedReceiptData {
-  establishment: string;
-  cnpj?: string;
-  taxId?: string;
-  receiptNumber?: string;
-  date: string;
-  time?: string;
-  totalAmount: number;
-  currency?: string;
-  originalAmount?: number;
-  category: ExpenseCategory;
-  paymentMethod?: PaymentMethod;
-  isFiscalDocument: boolean;
-  fiscalKey?: string;
-  items: ExpenseItem[];
-  confidence: FieldConfidence;
-  extractedText?: string;
-  notes?: string;
-  rawJson?: any;
-  detectedLanguage?: string;
+export interface MileageRecord {
+  id: string;
+  distanceKm?: number;
 }
-

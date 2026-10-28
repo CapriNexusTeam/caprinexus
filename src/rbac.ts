@@ -1,6 +1,6 @@
 import { UserRole, View, AppModule, AppUser, PermissionAction } from './types';
 
-export type ModuleCategory = 'Gestão' | 'Operações' | 'Manutenção e Qualidade' | 'Administração e Relatórios' | 'Manutenção & Qualidade' | 'Administração & Relatórios';
+export type ModuleCategory = 'Gestão' | 'Operações' | 'Manutenção e Qualidade' | 'Administração e Relatórios' | 'Manutenção & Qualidade' | 'Administração & Relatórios' | 'Operações Manutenção';
 
 export interface SystemModuleConfig {
   id: AppModule;
@@ -56,9 +56,9 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
   },
   {
     id: 'rdv' as any,
-    label: 'RDV - Despesas de Viagem',
-    category: 'Gestão',
-    description: 'Relatório de despesas de viagem, adiantamentos, prestação de contas e reembolsos',
+    label: 'RDV — Relatório de Viagem',
+    category: 'Operações Manutenção',
+    description: 'Relatório de Viagem: controle operacional de deslocamentos e pagamentos',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
 
@@ -373,6 +373,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'nc_ac',
     'nc_ac2',
     'plano_acao',
+    'rdv',
     'auditing',
     'backup',
     'user_management',
@@ -403,6 +404,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'plano_acao',
     'nc_ac2',
     'controle_goteiras',
+    'rdv',
     'consumo_glp',
     'welcome',
     'list',

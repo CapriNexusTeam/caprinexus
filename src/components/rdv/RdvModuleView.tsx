@@ -1,592 +1,742 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { ToastProvider } from './components/Toast';
-import { DashboardView } from './views/DashboardView';
-import { RDVListView } from './views/RDVListView';
-import { RDVDetailView } from './views/RDVDetailView';
-import { AllExpensesView } from './views/AllExpensesView';
-import { ApprovalsView } from './views/ApprovalsView';
-import { SettingsView } from './views/SettingsView';
-import { AdminView } from './views/AdminView';
-
-import { ReceiptScannerModal } from './components/ReceiptScannerModal';
-import { RDVFormModal } from './components/RDVFormModal';
-import { ExpenseFormModal } from './components/ExpenseFormModal';
-import { MileageModal } from './components/MileageModal';
-import { RDVPrintView } from './components/RDVPrintView';
-import { ApprovalActionModal } from './components/ApprovalActionModal';
-import { FinanceAuditModal } from './components/FinanceAuditModal';
-
-import { RDVReport, Expense, MileageRecord } from './types/rdv';
-import { StorageService, ActiveUser, DEFAULT_USER } from './services/storage';
-import { useAuth } from '../../context/AuthContext';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { 
+  Car, 
+  LayoutDashboard, 
+  TableProperties, 
+  Lightbulb, 
+  History, 
+  Plus, 
+  AlertCircle,
+  CheckCircle2,
+  X
+} from 'lucide-react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import { ModuleTabs, TabItem } from '../ModuleTabs';
-import {
-  Sparkles,
-  Search,
-  Plus,
-  ArrowLeft,
-  ChevronRight,
-  ShieldCheck,
-  LayoutDashboard,
-  Plane,
-  Receipt,
-  CheckSquare,
-  Sliders,
-  Users
-} from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { useNotify } from '../../context/NotificationContext';
+import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
+import { Collaborator } from '../horasExtras/types';
 
-export type RdvTab = 'dashboard' | 'rdvs' | 'expenses' | 'approvals' | 'settings' | 'admin';
+import { 
+  RdvRecord, 
+  RdvFilterState, 
+  RdvLogItem, 
+  RdvSugestaoItem,
+  DEFAULT_FLEET_VEHICLES 
+} from './types/rdv';
+import { 
+  loadLocalRdvRecords, 
+  saveLocalRdvRecords, 
+  loadLocalRdvLogs, 
+  saveLocalRdvLogs, 
+  loadLocalRdvSugestoes, 
+  saveLocalRdvSugestoes, 
+  generateNextNumRdv, 
+  isUserAuthorizedForPayment, 
+  filterRdvRecords, 
+  calculateRdvMetrics,
+  appendRdvLog,
+  syncRdvRecordToFirestore,
+  deleteRdvRecordFromFirestore,
+  syncRdvSugestaoToFirestore,
+  deleteRdvSugestaoFromFirestore,
+  updateCollaboratorPixInFirestore
+} from './services/rdvService';
 
-const RdvModuleInner: React.FC = () => {
-  const { user: capriUser } = useAuth();
+import { RdvDashboardTab } from './tabs/RdvDashboardTab';
+import { RdvRegistrosTab } from './tabs/RdvRegistrosTab';
+import { RdvSugestoesTab } from './tabs/RdvSugestoesTab';
+import { RdvLogTab } from './tabs/RdvLogTab';
 
-  // Active User State - sincronizado com o usuário do CapriNexus ou memória local
-  const [activeUser, setActiveUser] = useState<ActiveUser>(() => {
-    if (capriUser) {
-      const roleStr = (capriUser.role || '').toLowerCase().trim();
-      const isAdmin = roleStr === 'admin' || roleStr === 'administrador' || roleStr === 'adm';
-      const hasRdvAccess = capriUser.rdvAccess;
-      const isFin = hasRdvAccess?.financeiro !== undefined
-        ? Boolean(hasRdvAccess.financeiro)
-        : (isAdmin || roleStr === 'control' || roleStr === 'qualidade');
-      const isTrav = hasRdvAccess?.viajante !== undefined
-        ? Boolean(hasRdvAccess.viajante)
-        : (isAdmin || (!isFin));
-
-      const initialRole: ActiveUser['role'] = isAdmin
-        ? 'Administrador'
-        : isFin && !isTrav
-        ? 'Financeiro'
-        : 'Viajante';
-
-      const initial: ActiveUser = {
-        id: capriUser.id || 'usr-capri',
-        name: capriUser.username || capriUser.email || 'Colaborador Capri',
-        email: capriUser.email || 'usuario@capricornio.com.br',
-        role: initialRole,
-        department: capriUser.departamento || 'Operações e Logística',
-        status: 'Ativo',
-        rdvAccess: {
-          viajante: isTrav,
-          financeiro: isFin
-        }
-      };
-      StorageService.saveActiveUser(initial);
-      return initial;
-    }
-
-    const saved = StorageService.getCurrentUser();
-    if (saved && !saved.email?.endsWith('@empresa.com.br')) return saved;
-
-    return DEFAULT_USER;
-  });
-
-  // Global domain state
-  const [rdvs, setRdvs] = useState<RDVReport[]>(() => StorageService.getRDVs());
-  const [expenses, setExpenses] = useState<Expense[]>(() => StorageService.getExpenses());
-  const [mileage, setMileage] = useState<MileageRecord[]>(() => StorageService.getMileage());
-
-  // Navigation State
-  const [currentTab, setCurrentTab] = useState<RdvTab>(() => {
-    if (activeUser.role === 'Administrador') return 'dashboard';
-    if (StorageService.isFinanceUser(activeUser)) return 'approvals';
-    return 'dashboard';
-  });
-
-  const [selectedRdvId, setSelectedRdvId] = useState<string | null>(null);
-  const [searchTerm, setSearchTerm] = useState<string>('');
-
-  // Modals state
-  const [isScannerOpen, setIsScannerOpen] = useState<boolean>(false);
-  const [scannerTargetRdvId, setScannerTargetRdvId] = useState<string | undefined>(undefined);
-
-  const [isRdvModalOpen, setIsRdvModalOpen] = useState<boolean>(false);
-  const [editingRdv, setEditingRdv] = useState<RDVReport | null>(null);
-
-  const [isExpenseModalOpen, setIsExpenseModalOpen] = useState<boolean>(false);
-  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
-  const [expenseTargetRdvId, setExpenseTargetRdvId] = useState<string | undefined>(undefined);
-
-  const [isMileageModalOpen, setIsMileageModalOpen] = useState<boolean>(false);
-  const [editingMileage, setEditingMileage] = useState<MileageRecord | null>(null);
-  const [mileageTargetRdvId, setMileageTargetRdvId] = useState<string>('');
-
-  const [isPrintViewOpen, setIsPrintViewOpen] = useState<boolean>(false);
-  const [printingRdv, setPrintingRdv] = useState<RDVReport | null>(null);
-
-  const [isApprovalModalOpen, setIsApprovalModalOpen] = useState<boolean>(false);
-  const [approvingRdv, setApprovingRdv] = useState<RDVReport | null>(null);
-
-  const [isAuditModalOpen, setIsAuditModalOpen] = useState<boolean>(false);
-  const [auditingRdv, setAuditingRdv] = useState<RDVReport | null>(null);
-
-  // Guard RBAC para abas restritas
-  useEffect(() => {
-    const isFinOrAdmin = StorageService.canAuditRDV(activeUser);
-    const isAdm = StorageService.isAdminUser(activeUser);
-
-    if (!isFinOrAdmin && (currentTab === 'approvals' || currentTab === 'admin')) {
-      setCurrentTab('dashboard');
-    }
-    if (isFinOrAdmin && !isAdm && currentTab === 'admin') {
-      setCurrentTab('approvals');
-    }
-  }, [activeUser.role, activeUser.rdvAccess, currentTab]);
-
-  // Sincroniza dinamicamente o usuário do RDV com as credenciais reais do CapriNexus
-  useEffect(() => {
-    if (!capriUser) return;
-    const roleStr = (capriUser.role || '').toLowerCase().trim();
-    const isAdmin = roleStr === 'admin' || roleStr === 'administrador' || roleStr === 'adm';
-    const hasRdvAccess = capriUser.rdvAccess;
-    const isFin = hasRdvAccess?.financeiro !== undefined
-      ? Boolean(hasRdvAccess.financeiro)
-      : (isAdmin || roleStr === 'control' || roleStr === 'qualidade');
-    const isTrav = hasRdvAccess?.viajante !== undefined
-      ? Boolean(hasRdvAccess.viajante)
-      : (isAdmin || (!isFin));
-
-    const initialRole: ActiveUser['role'] = isAdmin
-      ? 'Administrador'
-      : isFin && !isTrav
-      ? 'Financeiro'
-      : 'Viajante';
-
-    const synced: ActiveUser = {
-      id: capriUser.id || 'usr-capri',
-      name: capriUser.username || capriUser.email || 'Colaborador Capri',
-      email: capriUser.email || 'usuario@capricornio.com.br',
-      role: initialRole,
-      department: capriUser.departamento || 'Operações e Logística',
-      status: 'Ativo',
-      rdvAccess: {
-        viajante: isTrav,
-        financeiro: isFin
-      }
-    };
-    setActiveUser(synced);
-    StorageService.saveActiveUser(synced);
-  }, [capriUser]);
-
-  const refreshFromStorage = () => {
-    setRdvs(StorageService.getRDVs());
-    setExpenses(StorageService.getExpenses());
-    setMileage(StorageService.getMileage());
-    setActiveUser(StorageService.getActiveUser());
-  };
-
-  const handleOpenNewRDV = () => {
-    if (!StorageService.canCreateRDV(activeUser)) {
-      alert('Acesso Proibido: O perfil Financeiro ou Administrador não pode cadastrar novas viagens.');
-      return;
-    }
-    setEditingRdv(null);
-    setIsRdvModalOpen(true);
-  };
-
-  const handleOpenScanner = (targetRdvId?: string) => {
-    if (!StorageService.canManageExpenses(activeUser)) {
-      alert('Acesso Restrito: O escaneamento e lançamento de notas é restrito aos Viajantes.');
-      return;
-    }
-    setScannerTargetRdvId(targetRdvId);
-    setIsScannerOpen(true);
-  };
-
-  const handleSaveRDV = (savedRdv: RDVReport) => {
-    const exists = rdvs.some(r => r.id === savedRdv.id);
-    if (!exists && !StorageService.canCreateRDV(activeUser)) {
-      alert('Acesso Proibido: O perfil Financeiro ou Administrador não pode cadastrar novas viagens.');
-      return;
-    }
-    const updated = exists
-      ? rdvs.map(r => (r.id === savedRdv.id ? savedRdv : r))
-      : [savedRdv, ...rdvs];
-
-    setRdvs(updated);
-    StorageService.saveRDVs(updated);
-  };
-
-  const handleDeleteRDVs = (idsToDelete: string[]) => {
-    const updatedRdvs = rdvs.filter(r => !idsToDelete.includes(r.id));
-    const updatedExpenses = expenses.map(e =>
-      e.rdvId && idsToDelete.includes(e.rdvId) ? { ...e, rdvId: undefined } : e
-    );
-    const updatedMileage = mileage.filter(m => !idsToDelete.includes(m.rdvId));
-
-    setRdvs(updatedRdvs);
-    setExpenses(updatedExpenses);
-    setMileage(updatedMileage);
-
-    StorageService.saveRDVs(updatedRdvs);
-    StorageService.saveExpenses(updatedExpenses);
-    StorageService.saveMileage(updatedMileage);
-
-    if (selectedRdvId && idsToDelete.includes(selectedRdvId)) {
-      setSelectedRdvId(null);
-    }
-  };
-
-  const handleSaveExpense = (savedExpense: Expense) => {
-    const exists = expenses.some(e => e.id === savedExpense.id);
-    const updated = exists
-      ? expenses.map(e => (e.id === savedExpense.id ? savedExpense : e))
-      : [savedExpense, ...expenses];
-
-    setExpenses(updated);
-    StorageService.saveExpenses(updated);
-  };
-
-  const handleDeleteExpense = (idToDelete: string) => {
-    const updated = expenses.filter(e => e.id !== idToDelete);
-    setExpenses(updated);
-    StorageService.saveExpenses(updated);
-  };
-
-  const handleDeleteExpensesBulk = (ids: string[]) => {
-    const updated = expenses.filter(e => !ids.includes(e.id));
-    setExpenses(updated);
-    StorageService.saveExpenses(updated);
-  };
-
-  const handleSaveMileage = (savedRecord: MileageRecord) => {
-    const exists = mileage.some(m => m.id === savedRecord.id);
-    const updated = exists
-      ? mileage.map(m => (m.id === savedRecord.id ? savedRecord : m))
-      : [savedRecord, ...mileage];
-
-    setMileage(updated);
-    StorageService.saveMileage(updated);
-  };
-
-  const handleDeleteMileage = (idToDelete: string) => {
-    const updated = mileage.filter(m => m.id !== idToDelete);
-    setMileage(updated);
-    StorageService.saveMileage(updated);
-  };
-
-  // Pending approvals counter for badge
-  const pendingApprovalsCount = rdvs.filter(r => r.status === 'Em Análise').length;
-  const currentSelectedRdv = selectedRdvId ? rdvs.find(r => r.id === selectedRdvId) : null;
-
-    // Define standard CapriNexus tabs with badges
-  const moduleTabs: TabItem[] = useMemo(() => {
-    const list: TabItem[] = [
-      { id: 'dashboard', label: 'Painel Geral', icon: LayoutDashboard },
-      { id: 'rdvs', label: 'Viagens e Relatórios', icon: Plane, badge: rdvs.length },
-      { id: 'expenses', label: 'Notas e Comprovantes', icon: Receipt, badge: expenses.length },
-    ];
-    if (StorageService.isFinanceUser(activeUser) || StorageService.isAdminUser(activeUser)) {
-      list.push({
-        id: 'approvals',
-        label: 'Fila de Auditoria',
-        icon: CheckSquare,
-        badge: pendingApprovalsCount > 0 ? pendingApprovalsCount : undefined,
-      });
-    }
-    if (StorageService.isAdminUser(activeUser)) {
-      list.push({
-        id: 'admin',
-        label: 'Gestão de Usuários',
-        icon: Users,
-      });
-    }
-    list.push({
-      id: 'settings',
-      label: 'Políticas e Tetos',
-      icon: Sliders,
-    });
-    return list;
-  }, [rdvs.length, expenses.length, activeUser.role, pendingApprovalsCount]);
-
-  return (
-    <div className="space-y-6">
-      {/* 1. Banner Oficial do Módulo - Padrão CapriNexus */}
-      <ModuleBanner
-        title="Relatório de Despesas de Viagem (RDV)"
-        subtitle="Gestão corporativa de viagens, prestação de contas, auditoria fiscal e aprovação financeira"
-        badgeText="Capri Go • Gestão Financeira"
-        icon={<Receipt size={24} />}
-        themeColor="rose"
-        actions={
-          <div className="flex items-center gap-2.5 flex-wrap">
-            {selectedRdvId && currentSelectedRdv && (
-              <button
-                type="button"
-                onClick={() => setSelectedRdvId(null)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-white text-xs font-bold border border-slate-700 transition cursor-pointer shadow-sm"
-              >
-                <ArrowLeft size={14} />
-                <span>Voltar ({currentSelectedRdv.code})</span>
-              </button>
-            )}
-
-            {StorageService.canCreateRDV(activeUser) && (
-              <button
-                type="button"
-                onClick={handleOpenNewRDV}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold border border-white/20 transition cursor-pointer shadow-sm"
-              >
-                <Plus size={15} />
-                <span>Nova Viagem</span>
-              </button>
-            )}
-
-            {StorageService.canManageExpenses(activeUser) && (
-              <button
-                type="button"
-                onClick={() => handleOpenScanner(selectedRdvId || undefined)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition cursor-pointer shadow-md"
-              >
-                <Sparkles size={15} className="text-amber-300 animate-pulse" />
-                <span>Escanear Nota</span>
-              </button>
-            )}
-
-            {/* Badge de Perfil Oficial Autenticado */}
-            <div className="flex items-center gap-1.5 bg-slate-900/80 border border-slate-700/80 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 select-none shadow-xs">
-              <ShieldCheck size={14} className={
-                StorageService.isAdminUser(activeUser)
-                  ? 'text-purple-400 shrink-0'
-                  : StorageService.isFinanceUser(activeUser)
-                  ? 'text-blue-400 shrink-0'
-                  : 'text-emerald-400 shrink-0'
-              } />
-              <span className="text-[11px] font-bold text-slate-300">
-                Perfil: <strong className="text-white font-extrabold">{activeUser.role}</strong>
-              </span>
-            </div>
-          </div>
-        }
-      />
-
-      {/* 2. Barra de Abas do CapriNexus */}
-      <ModuleTabs
-        tabs={moduleTabs}
-        activeTab={selectedRdvId ? 'rdvs' : currentTab}
-        onChange={tabId => {
-          setSelectedRdvId(null);
-          setCurrentTab(tabId as RdvTab);
-        }}
-        themeColor="rose"
-        extraActions={
-          <div className="relative min-w-[200px] sm:min-w-[260px]">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
-              placeholder="Pesquisar viagem, nota ou CNPJ..."
-              className="w-full text-xs pl-8 pr-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 placeholder:text-slate-400"
-            />
-          </div>
-        }
-      />
-
-      {/* Conteúdo Principal */}
-      <main className="w-full">
-        {currentSelectedRdv ? (
-          <RDVDetailView
-            rdv={currentSelectedRdv}
-            expenses={expenses}
-            mileage={mileage}
-            activeUser={activeUser}
-            onBack={() => setSelectedRdvId(null)}
-            onOpenScannerForRDV={rdvId => {
-              setScannerTargetRdvId(rdvId);
-              setIsScannerOpen(true);
-            }}
-            onOpenManualExpenseForRDV={rdvId => {
-              setEditingExpense(null);
-              setExpenseTargetRdvId(rdvId);
-              setIsExpenseModalOpen(true);
-            }}
-            onOpenMileageForRDV={rdvId => {
-              setEditingMileage(null);
-              setMileageTargetRdvId(rdvId);
-              setIsMileageModalOpen(true);
-            }}
-            onEditExpense={exp => {
-              setEditingExpense(exp);
-              setExpenseTargetRdvId(exp.rdvId);
-              setIsExpenseModalOpen(true);
-            }}
-            onDeleteExpense={handleDeleteExpense}
-            onDeleteMileage={handleDeleteMileage}
-            onUpdateRDV={handleSaveRDV}
-            onOpenPrintView={rdv => {
-              setPrintingRdv(rdv);
-              setIsPrintViewOpen(true);
-            }}
-            onOpenApprovalModal={rdv => {
-              setAuditingRdv(rdv);
-              setIsAuditModalOpen(true);
-            }}
-          />
-        ) : currentTab === 'dashboard' ? (
-          <DashboardView
-            rdvs={rdvs}
-            expenses={expenses}
-            mileage={mileage}
-            activeUser={activeUser}
-            onOpenScanner={() => handleOpenScanner(undefined)}
-            onOpenNewRDV={handleOpenNewRDV}
-            onSelectRDV={id => setSelectedRdvId(id)}
-            onNavigateTab={tab => setCurrentTab(tab as RdvTab)}
-          />
-        ) : currentTab === 'rdvs' ? (
-          <RDVListView
-            rdvs={rdvs}
-            expenses={expenses}
-            mileage={mileage}
-            onSelectRDV={id => setSelectedRdvId(id)}
-            onOpenNewRDV={handleOpenNewRDV}
-            onDeleteRDVs={handleDeleteRDVs}
-            searchTerm={searchTerm}
-            activeUser={activeUser}
-          />
-        ) : currentTab === 'expenses' ? (
-          <AllExpensesView
-            expenses={expenses}
-            rdvs={rdvs}
-            activeUser={activeUser}
-            onOpenScanner={() => {
-              setScannerTargetRdvId(undefined);
-              setIsScannerOpen(true);
-            }}
-            onOpenManualExpense={() => {
-              setEditingExpense(null);
-              setExpenseTargetRdvId(undefined);
-              setIsExpenseModalOpen(true);
-            }}
-            onEditExpense={exp => {
-              setEditingExpense(exp);
-              setExpenseTargetRdvId(exp.rdvId);
-              setIsExpenseModalOpen(true);
-            }}
-            onDeleteExpenses={handleDeleteExpensesBulk}
-            onSelectRDV={id => setSelectedRdvId(id)}
-            searchTerm={searchTerm}
-          />
-        ) : currentTab === 'approvals' && (StorageService.isFinanceUser(activeUser) || StorageService.isAdminUser(activeUser)) ? (
-          <ApprovalsView
-            rdvs={rdvs}
-            expenses={expenses}
-            mileage={mileage}
-            activeUser={activeUser}
-            onSelectRDV={id => setSelectedRdvId(id)}
-            onOpenAuditCockpit={rdv => {
-              setAuditingRdv(rdv);
-              setIsAuditModalOpen(true);
-            }}
-          />
-        ) : currentTab === 'admin' && activeUser.role === 'Administrador' ? (
-          <AdminView
-            activeUser={activeUser}
-            rdvs={rdvs}
-            expenses={expenses}
-            onRefreshData={refreshFromStorage}
-          />
-        ) : (
-          <SettingsView onDataReset={refreshFromStorage} />
-        )}
-      </main>
-
-      {/* Modais Globais do RDV */}
-      <ReceiptScannerModal
-        isOpen={isScannerOpen}
-        onClose={() => setIsScannerOpen(false)}
-        onSaveExpense={handleSaveExpense}
-        targetRdvId={scannerTargetRdvId}
-        availableRdvs={rdvs}
-        existingExpenses={expenses}
-      />
-
-      <RDVFormModal
-        isOpen={isRdvModalOpen}
-        onClose={() => {
-          setIsRdvModalOpen(false);
-          setEditingRdv(null);
-        }}
-        onSave={handleSaveRDV}
-        editingRdv={editingRdv}
-      />
-
-      <ExpenseFormModal
-        isOpen={isExpenseModalOpen}
-        onClose={() => {
-          setIsExpenseModalOpen(false);
-          setEditingExpense(null);
-          setExpenseTargetRdvId(undefined);
-        }}
-        onSave={handleSaveExpense}
-        editingExpense={editingExpense}
-        targetRdvId={expenseTargetRdvId}
-        availableRdvs={rdvs}
-      />
-
-      <MileageModal
-        isOpen={isMileageModalOpen}
-        onClose={() => {
-          setIsMileageModalOpen(false);
-          setEditingMileage(null);
-        }}
-        onSave={handleSaveMileage}
-        editingRecord={editingMileage}
-        rdvId={mileageTargetRdvId}
-      />
-
-      {printingRdv && (
-        <RDVPrintView
-          isOpen={isPrintViewOpen}
-          onClose={() => {
-            setIsPrintViewOpen(false);
-            setPrintingRdv(null);
-          }}
-          rdv={printingRdv}
-          expenses={expenses}
-          mileage={mileage}
-        />
-      )}
-
-      {approvingRdv && (
-        <ApprovalActionModal
-          isOpen={isApprovalModalOpen}
-          onClose={() => {
-            setIsApprovalModalOpen(false);
-            setApprovingRdv(null);
-          }}
-          rdv={approvingRdv}
-          onUpdateRDV={handleSaveRDV}
-        />
-      )}
-
-      {auditingRdv && (
-        <FinanceAuditModal
-          isOpen={isAuditModalOpen}
-          onClose={() => {
-            setIsAuditModalOpen(false);
-            setAuditingRdv(null);
-          }}
-          rdv={auditingRdv}
-          expenses={expenses}
-          onUpdateRDV={handleSaveRDV}
-          onUpdateExpense={handleSaveExpense}
-        />
-      )}
-    </div>
-  );
-};
+import { RdvFormModal } from './modals/RdvFormModal';
+import { RdvDetalhesModal } from './modals/RdvDetalhesModal';
 
 export const RdvModuleView: React.FC = () => {
+  const { user } = useAuth();
+  const { notify } = useNotify();
+
+  // Permissão administrativa oficial para pagamentos e exclusões
+  const isAuthorizedAdmin = useMemo(() => isUserAuthorizedForPayment(user), [user]);
+  const currentUserName = user?.username || user?.email || 'Colaborador';
+
+  // 1. Base Oficial de Colaboradores (horas_extras_colaboradores)
+  const { data: firestoreCollaborators } = useFirestoreCollection<Collaborator>('horas_extras_colaboradores', {
+    orderByField: 'name',
+    orderDirection: 'asc'
+  });
+
+  const collaborators = useMemo(() => {
+    if (firestoreCollaborators && firestoreCollaborators.length > 0) {
+      return firestoreCollaborators;
+    }
+    try {
+      const saved = localStorage.getItem('talos_collaborators_v1');
+      if (saved) return JSON.parse(saved);
+    } catch (_) {}
+    return [];
+  }, [firestoreCollaborators]);
+
+  // 2. Base de Registros de Viagem (rdv_records)
+  const { 
+    data: firestoreRdvs,
+    deleteDoc: firestoreDeleteRdv 
+  } = useFirestoreCollection<RdvRecord>('rdv_records', {
+    orderByField: 'date',
+    orderDirection: 'desc'
+  });
+
+  const [localRecords, setLocalRecords] = useState<RdvRecord[]>(() => loadLocalRdvRecords());
+
+  // Sincroniza estado com Firestore em tempo real
+  useEffect(() => {
+    if (firestoreRdvs && firestoreRdvs.length > 0) {
+      setLocalRecords(firestoreRdvs);
+      saveLocalRdvRecords(firestoreRdvs);
+    }
+  }, [firestoreRdvs]);
+
+  // 3. Base de Logs de Auditoria (rdv_logs)
+  const { data: firestoreLogs } = useFirestoreCollection<RdvLogItem>('rdv_logs', {
+    orderByField: 'timestamp',
+    orderDirection: 'desc'
+  });
+
+  const [localLogs, setLocalLogs] = useState<RdvLogItem[]>(() => loadLocalRdvLogs());
+
+  useEffect(() => {
+    if (firestoreLogs && firestoreLogs.length > 0) {
+      setLocalLogs(firestoreLogs);
+      saveLocalRdvLogs(firestoreLogs);
+    }
+  }, [firestoreLogs]);
+
+  // 4. Base de Sugestões de Melhoria (rdv_sugestoes)
+  const { 
+    data: firestoreSugestoes,
+    deleteDoc: firestoreDeleteSugestao 
+  } = useFirestoreCollection<RdvSugestaoItem>('rdv_sugestoes', {
+    orderByField: 'createdAt',
+    orderDirection: 'desc'
+  });
+
+  const [localSugestoes, setLocalSugestoes] = useState<RdvSugestaoItem[]>(() => loadLocalRdvSugestoes());
+
+  useEffect(() => {
+    if (firestoreSugestoes && firestoreSugestoes.length > 0) {
+      setLocalSugestoes(firestoreSugestoes);
+      saveLocalRdvSugestoes(firestoreSugestoes);
+    }
+  }, [firestoreSugestoes]);
+
+  // Lista de veículos disponíveis consolidada (frota oficial + cadastrados em registros)
+  const availableVehicles = useMemo(() => {
+    const set = new Set<string>(DEFAULT_FLEET_VEHICLES);
+    localRecords.forEach(r => {
+      if (r.vehicle && r.vehicle.trim()) {
+        set.add(r.vehicle.trim());
+      }
+    });
+    return Array.from(set).sort();
+  }, [localRecords]);
+
+  // Navegação por abas
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'registros' | 'sugestoes' | 'logs'>('dashboard');
+
+  // Estado dos filtros reativos (fonte única da verdade)
+  const [filterState, setFilterState] = useState<RdvFilterState>({
+    period: 'month',
+    paymentStatus: 'ALL',
+    searchTerm: ''
+  });
+
+  const handleFilterChange = useCallback((updates: Partial<RdvFilterState>) => {
+    setFilterState(prev => ({ ...prev, ...updates }));
+  }, []);
+
+  const handleResetFilters = useCallback(() => {
+    setFilterState({
+      period: 'all',
+      paymentStatus: 'ALL',
+      collaboratorId: '',
+      vehicle: '',
+      startDate: '',
+      endDate: '',
+      searchTerm: ''
+    });
+  }, []);
+
+  // Registros filtrados e métricas calculadas em tempo real
+  const filteredRecords = useMemo(() => {
+    return filterRdvRecords(localRecords, filterState);
+  }, [localRecords, filterState]);
+
+  const metrics = useMemo(() => {
+    return calculateRdvMetrics(filteredRecords);
+  }, [filteredRecords]);
+
+  // Modais
+  const [isFormModalOpen, setIsFormModalOpen] = useState(false);
+  const [editingRecord, setEditingRecord] = useState<RdvRecord | null>(null);
+
+  const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
+  const [selectedRecord, setSelectedRecord] = useState<RdvRecord | null>(null);
+
+  const [deletingRecord, setDeletingRecord] = useState<RdvRecord | null>(null);
+  const [isProcessingDelete, setIsProcessingDelete] = useState(false);
+
+  // Registro de Log auxiliar
+  const logAction = useCallback(async (action: RdvLogItem['action'], description: string, rdv?: RdvRecord) => {
+    try {
+      const newLog = await appendRdvLog({
+        user: currentUserName,
+        action,
+        description,
+        rdvId: rdv?.id,
+        numRdv: rdv?.numRdv
+      });
+      setLocalLogs(prev => [newLog, ...prev.filter(l => l.id !== newLog.id)]);
+    } catch (_) {}
+  }, [currentUserName]);
+
+  // Salvamento de RDV (Novo ou Edição)
+  const handleSaveRdv = async (data: Omit<RdvRecord, 'id' | 'createdAt' | 'createdBy' | 'numRdv'>, savePixToCollaborator: boolean) => {
+    try {
+      let finalRecord: RdvRecord;
+      const isEditing = Boolean(editingRecord);
+
+      if (isEditing && editingRecord) {
+        finalRecord = {
+          ...editingRecord,
+          ...data,
+          updatedAt: new Date().toISOString(),
+          updatedBy: currentUserName
+        };
+      } else {
+        const nextNum = generateNextNumRdv(localRecords);
+        finalRecord = {
+          ...data,
+          id: `rdv-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+          numRdv: nextNum,
+          createdAt: new Date().toISOString(),
+          createdBy: currentUserName
+        };
+      }
+
+      // Persistência local e nuvem
+      setLocalRecords(prev => {
+        const updated = isEditing
+          ? prev.map(r => r.id === finalRecord.id ? finalRecord : r)
+          : [finalRecord, ...prev];
+        saveLocalRdvRecords(updated);
+        return updated;
+      });
+
+      await syncRdvRecordToFirestore(finalRecord);
+
+      // Atualiza PIX no cadastro do colaborador se solicitado
+      if (savePixToCollaborator && finalRecord.collaboratorId && finalRecord.pixKey && finalRecord.pixType) {
+        await updateCollaboratorPixInFirestore(
+          finalRecord.collaboratorId,
+          finalRecord.pixType,
+          finalRecord.pixKey
+        );
+      }
+
+      // Trilha de auditoria
+      await logAction(
+        isEditing ? 'Edição' : 'Criação',
+        `${isEditing ? 'Atualização dos dados do' : 'Novo lançamento do'} ${finalRecord.numRdv} (${finalRecord.collaboratorName}, ${finalRecord.distanceKm} km)`,
+        finalRecord
+      );
+
+      notify.success({
+        title: isEditing ? 'RDV Atualizado' : 'RDV Lançado com Sucesso',
+        message: `${finalRecord.numRdv} para ${finalRecord.collaboratorName} foi registrado no sistema.`
+      });
+
+      setIsFormModalOpen(false);
+      setEditingRecord(null);
+    } catch (err: any) {
+      notify.error({
+        title: 'Erro ao Salvar RDV',
+        message: err?.message || 'Falha na gravação do registro. Tente novamente.'
+      });
+      throw err;
+    }
+  };
+
+  // Alterar Status Financeiro para PAGO (Apenas Administrador)
+  const handleMarkAsPaid = async (record: RdvRecord) => {
+    if (!isAuthorizedAdmin) {
+      notify.error({
+        title: 'Acesso Restrito',
+        message: 'Somente administradores autorizados podem marcar pagamentos no RDV.'
+      });
+      return;
+    }
+
+    try {
+      const updated: RdvRecord = {
+        ...record,
+        paymentStatus: 'PAID',
+        paidAt: new Date().toISOString(),
+        paidBy: currentUserName,
+        updatedAt: new Date().toISOString(),
+        updatedBy: currentUserName
+      };
+
+      setLocalRecords(prev => {
+        const next = prev.map(r => r.id === updated.id ? updated : r);
+        saveLocalRdvRecords(next);
+        return next;
+      });
+
+      await syncRdvRecordToFirestore(updated);
+
+      await logAction(
+        'Pagamento',
+        `Pagamento confirmado para o ${updated.numRdv} (${updated.collaboratorName}, ${updated.distanceKm} km) por ${currentUserName}`,
+        updated
+      );
+
+      notify.success({
+        title: 'Pagamento Confirmado',
+        message: `O status do ${updated.numRdv} foi atualizado para "Pago".`
+      });
+
+      if (selectedRecord?.id === updated.id) {
+        setSelectedRecord(updated);
+      }
+    } catch (err: any) {
+      notify.error({
+        title: 'Erro ao Confirmar Pagamento',
+        message: err?.message || 'Não foi possível atualizar o pagamento.'
+      });
+    }
+  };
+
+  // Retornar Status Financeiro para PENDENTE (Apenas Administrador)
+  const handleReturnToPending = async (record: RdvRecord, reason: string) => {
+    if (!isAuthorizedAdmin) {
+      notify.error({
+        title: 'Acesso Restrito',
+        message: 'Somente administradores autorizados podem alterar o status financeiro.'
+      });
+      return;
+    }
+
+    try {
+      const updated: RdvRecord = {
+        ...record,
+        paymentStatus: 'PENDING_PAYMENT',
+        returnToPendingAt: new Date().toISOString(),
+        returnToPendingBy: currentUserName,
+        returnToPendingReason: reason || 'Retorno solicitado pela administração',
+        updatedAt: new Date().toISOString(),
+        updatedBy: currentUserName
+      };
+
+      setLocalRecords(prev => {
+        const next = prev.map(r => r.id === updated.id ? updated : r);
+        saveLocalRdvRecords(next);
+        return next;
+      });
+
+      await syncRdvRecordToFirestore(updated);
+
+      await logAction(
+        'Estorno',
+        `Retorno para "Pendente para pagamento" do ${updated.numRdv} por ${currentUserName}. Motivo: ${reason || 'Não informado'}`,
+        updated
+      );
+
+      notify.success({
+        title: 'Status Retornado',
+        message: `O ${updated.numRdv} retornou para o status "Pendente para pagamento".`
+      });
+
+      if (selectedRecord?.id === updated.id) {
+        setSelectedRecord(updated);
+      }
+    } catch (err: any) {
+      notify.error({
+        title: 'Erro ao Retornar Status',
+        message: err?.message || 'Não foi possível atualizar o status.'
+      });
+    }
+  };
+
+  // Exclusão de Registro (Apenas Administrador)
+  const handleConfirmDelete = async () => {
+    if (!deletingRecord) return;
+    if (!isAuthorizedAdmin) {
+      notify.error({
+        title: 'Acesso Restrito',
+        message: 'Somente administradores autorizados podem excluir relatórios de viagem.'
+      });
+      setDeletingRecord(null);
+      return;
+    }
+
+    try {
+      setIsProcessingDelete(true);
+      const target = deletingRecord;
+
+      setLocalRecords(prev => {
+        const next = prev.filter(r => r.id !== target.id);
+        saveLocalRdvRecords(next);
+        return next;
+      });
+
+      try {
+        if (firestoreDeleteRdv) {
+          await firestoreDeleteRdv(target.id);
+        } else {
+          await deleteRdvRecordFromFirestore(target.id);
+        }
+      } catch (_) {}
+
+      await logAction(
+        'Exclusão',
+        `Exclusão do registro ${target.numRdv} (${target.collaboratorName}, ${target.distanceKm} km) por ${currentUserName}`,
+        target
+      );
+
+      notify.success({
+        title: 'Registro Excluído',
+        message: `O registro ${target.numRdv} foi removido com sucesso.`
+      });
+
+      setDeletingRecord(null);
+      if (selectedRecord?.id === target.id) {
+        setIsDetailsModalOpen(false);
+        setSelectedRecord(null);
+      }
+    } catch (err: any) {
+      notify.error({
+        title: 'Erro ao Excluir RDV',
+        message: err?.message || 'Falha ao remover o registro.'
+      });
+    } finally {
+      setIsProcessingDelete(false);
+    }
+  };
+
+  // Adicionar Sugestão
+  const handleAddSugestao = async (sugestao: Omit<RdvSugestaoItem, 'id' | 'createdAt'>) => {
+    try {
+      const item: RdvSugestaoItem = {
+        ...sugestao,
+        id: `sug-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        createdAt: new Date().toISOString()
+      };
+
+      setLocalSugestoes(prev => {
+        const next = [item, ...prev];
+        saveLocalRdvSugestoes(next);
+        return next;
+      });
+
+      await syncRdvSugestaoToFirestore(item);
+
+      await logAction(
+        'Sugestão',
+        `Nova sugestão registrada por ${item.author}: "${item.title}"`
+      );
+
+      notify.success({
+        title: 'Sugestão Registrada',
+        message: 'Sua sugestão de melhoria para o RDV foi enviada com sucesso.'
+      });
+    } catch (err: any) {
+      notify.error({
+        title: 'Erro ao Registrar Sugestão',
+        message: err?.message || 'Falha no envio da sugestão.'
+      });
+    }
+  };
+
+  // Atualizar Status da Sugestão (Admin)
+  const handleUpdateSugestaoStatus = async (id: string, newStatus: RdvSugestaoItem['status']) => {
+    if (!isAuthorizedAdmin) return;
+    try {
+      setLocalSugestoes(prev => {
+        const next = prev.map(s => s.id === id ? { ...s, status: newStatus } : s);
+        saveLocalRdvSugestoes(next);
+        return next;
+      });
+
+      const found = localSugestoes.find(s => s.id === id);
+      if (found) {
+        await syncRdvSugestaoToFirestore({ ...found, status: newStatus });
+      }
+
+      notify.success({
+        title: 'Status da Sugestão Atualizado',
+        message: `Status alterado para "${newStatus}".`
+      });
+    } catch (_) {}
+  };
+
+  // Excluir Sugestão (Admin)
+  const handleDeleteSugestao = async (id: string) => {
+    if (!isAuthorizedAdmin) return;
+    try {
+      setLocalSugestoes(prev => {
+        const next = prev.filter(s => s.id !== id);
+        saveLocalRdvSugestoes(next);
+        return next;
+      });
+
+      if (firestoreDeleteSugestao) {
+        await firestoreDeleteSugestao(id);
+      } else {
+        await deleteRdvSugestaoFromFirestore(id);
+      }
+
+      notify.success({
+        title: 'Sugestão Excluída',
+        message: 'A sugestão foi removida do sistema.'
+      });
+    } catch (_) {}
+  };
+
+  // Tabs do Módulo
+  const tabs: TabItem[] = [
+    {
+      id: 'dashboard',
+      label: 'Dashboard',
+      icon: LayoutDashboard
+    },
+    {
+      id: 'registros',
+      label: 'Registros',
+      icon: TableProperties,
+      badge: localRecords.length > 0 ? localRecords.length : undefined
+    },
+    {
+      id: 'sugestoes',
+      label: 'Sugestões',
+      icon: Lightbulb,
+      badge: localSugestoes.length > 0 ? localSugestoes.length : undefined
+    },
+    {
+      id: 'logs',
+      label: 'Log',
+      icon: History
+    }
+  ];
+
   return (
-    <ToastProvider>
-      <ModuleContainer>
-        <RdvModuleInner />
+    <div className="relative min-h-screen text-slate-800 dark:text-slate-200">
+      <ModuleContainer className="p-3 sm:p-5 lg:p-7 space-y-6 max-w-[1600px] mx-auto min-h-screen">
+        
+        {/* Banner Oficial do Módulo RDV */}
+        <ModuleBanner
+          title="RDV — Relatório de Viagem"
+          subtitle="Operações Manutenção • Controle Operacional de Deslocamentos e Quilometragem"
+          icon={<Car size={26} className="text-white" />}
+          themeColor="teal"
+          actions={
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingRecord(null);
+                  setIsFormModalOpen(true);
+                }}
+                className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-95 text-white text-xs font-semibold shadow-md shadow-teal-600/30 transition-all flex items-center gap-1.5"
+              >
+                <Plus size={16} />
+                <span>Novo RDV</span>
+              </button>
+            </div>
+          }
+        />
+
+        {/* Abas Oficiais do Módulo */}
+        <ModuleTabs
+          tabs={tabs}
+          activeTab={activeTab}
+          onChange={(tabId) => setActiveTab(tabId as any)}
+          themeColor="teal"
+        />
+
+        {/* Conteúdo das Abas */}
+        <div className="pt-2">
+          
+          {/* Aba 1: Dashboard */}
+          {activeTab === 'dashboard' && (
+            <RdvDashboardTab
+              metrics={metrics}
+              filterState={filterState}
+              onFilterChange={handleFilterChange}
+              onResetFilters={handleResetFilters}
+              collaborators={collaborators}
+              availableVehicles={availableVehicles}
+              filteredRecords={filteredRecords}
+              onOpenNewRdv={() => {
+                setEditingRecord(null);
+                setIsFormModalOpen(true);
+              }}
+            />
+          )}
+
+          {/* Aba 2: Registros */}
+          {activeTab === 'registros' && (
+            <RdvRegistrosTab
+              records={filteredRecords}
+              filterState={filterState}
+              onFilterChange={handleFilterChange}
+              onResetFilters={handleResetFilters}
+              collaborators={collaborators}
+              availableVehicles={availableVehicles}
+              onOpenDetails={(record) => {
+                setSelectedRecord(record);
+                setIsDetailsModalOpen(true);
+              }}
+              onOpenEdit={(record) => {
+                setEditingRecord(record);
+                setIsFormModalOpen(true);
+              }}
+              onDeleteRecord={(record) => setDeletingRecord(record)}
+              onQuickTogglePayment={
+                isAuthorizedAdmin
+                  ? (record) => {
+                      if (record.paymentStatus === 'PAID') {
+                        setSelectedRecord(record);
+                        setIsDetailsModalOpen(true);
+                      } else {
+                        handleMarkAsPaid(record);
+                      }
+                    }
+                  : undefined
+              }
+              onOpenNewRdv={() => {
+                setEditingRecord(null);
+                setIsFormModalOpen(true);
+              }}
+              isAuthorizedAdmin={isAuthorizedAdmin}
+            />
+          )}
+
+          {/* Aba 3: Sugestões */}
+          {activeTab === 'sugestoes' && (
+            <RdvSugestoesTab
+              sugestoes={localSugestoes}
+              onAddSugestao={handleAddSugestao}
+              onUpdateStatus={isAuthorizedAdmin ? handleUpdateSugestaoStatus : undefined}
+              onDeleteSugestao={isAuthorizedAdmin ? handleDeleteSugestao : undefined}
+              currentUserName={currentUserName}
+              isAuthorizedAdmin={isAuthorizedAdmin}
+            />
+          )}
+
+          {/* Aba 4: Log */}
+          {activeTab === 'logs' && (
+            <RdvLogTab logs={localLogs} />
+          )}
+
+        </div>
+
       </ModuleContainer>
-    </ToastProvider>
+
+      {/* Botão Flutuante "+" para Lançamento Rápido de RDV */}
+      {(activeTab === 'dashboard' || activeTab === 'registros') && (
+        <button
+          type="button"
+          onClick={() => {
+            setEditingRecord(null);
+            setIsFormModalOpen(true);
+          }}
+          className="fixed bottom-6 right-6 z-40 flex items-center gap-2 px-4 py-3.5 rounded-full bg-teal-600 hover:bg-teal-700 active:scale-95 text-white font-bold text-sm shadow-xl shadow-teal-600/30 ring-4 ring-white dark:ring-slate-900 transition-all duration-200 group focus:outline-none focus:ring-2 focus:ring-teal-500"
+          aria-label="Lançar Novo RDV"
+          title="Lançar Novo RDV"
+        >
+          <Plus size={20} className="transition-transform group-hover:rotate-90 duration-200" />
+          <span className="hidden sm:inline">Novo RDV</span>
+        </button>
+      )}
+
+      {/* Modal de Formulário (Novo / Edição) */}
+      <RdvFormModal
+        isOpen={isFormModalOpen}
+        onClose={() => {
+          setIsFormModalOpen(false);
+          setEditingRecord(null);
+        }}
+        onSave={handleSaveRdv}
+        collaborators={collaborators}
+        initialData={editingRecord || undefined}
+        currentUserName={currentUserName}
+        availableVehicles={availableVehicles}
+      />
+
+      {/* Modal de Detalhes da Viagem */}
+      <RdvDetalhesModal
+        isOpen={isDetailsModalOpen}
+        onClose={() => {
+          setIsDetailsModalOpen(false);
+          setSelectedRecord(null);
+        }}
+        record={selectedRecord}
+        onEdit={(record) => {
+          setEditingRecord(record);
+          setIsFormModalOpen(true);
+        }}
+        onDelete={(record) => setDeletingRecord(record)}
+        onMarkAsPaid={handleMarkAsPaid}
+        onReturnToPending={handleReturnToPending}
+        isAuthorizedAdmin={isAuthorizedAdmin}
+        currentUserName={currentUserName}
+      />
+
+      {/* Modal de Confirmação de Exclusão */}
+      {deletingRecord && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
+          <div 
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md p-5 shadow-2xl space-y-4"
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                <AlertCircle size={24} />
+              </div>
+              <div className="flex-1">
+                <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">
+                  Excluir Relatório de Viagem
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  Tem certeza que deseja excluir o registro <strong>{deletingRecord.numRdv}</strong> ({deletingRecord.collaboratorName}, {deletingRecord.distanceKm} km)? Esta ação será auditada no log do sistema.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setDeletingRecord(null)}
+                disabled={isProcessingDelete}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                disabled={isProcessingDelete}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-md shadow-rose-600/20 transition-all flex items-center gap-1.5"
+              >
+                {isProcessingDelete ? 'Excluindo...' : 'Sim, Excluir'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+    </div>
   );
 };
 

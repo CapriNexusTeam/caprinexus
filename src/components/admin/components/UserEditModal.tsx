@@ -376,7 +376,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
     { id: 'Almoxarifado', label: 'Almoxarifado' },
     { id: 'Operações', label: 'Operações e Rebenefício' },
     { id: 'Gestão', label: 'Gestão e Pessoal' },
-    { id: 'Manutenção', label: 'Manutenção e Qualidade' }
+    { id: 'Manutenção', label: 'Operações Manutenção' }
   ];
 
   const handleSelectTabModules = () => {
