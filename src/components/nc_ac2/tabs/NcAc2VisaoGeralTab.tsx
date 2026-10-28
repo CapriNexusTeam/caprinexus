@@ -99,6 +99,11 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
     return filterNcAc2ByTipoDado(records, filtroTipoDado);
   }, [records, filtroTipoDado]);
 
+  const [mostrarTodosFluxo, setMostrarTodosFluxo] = useState(false);
+  const registrosFluxoExibidos = useMemo(() => {
+    return mostrarTodosFluxo ? registrosOperacionais : registrosOperacionais.slice(0, 6);
+  }, [registrosOperacionais, mostrarTodosFluxo]);
+
   // Contagens específicas de auditoria e operacionais
   const contagemTestes = useMemo(() => records.filter(isNcAc2TestRecord).length, [records]);
   const contagemOperacionais = useMemo(() => records.filter(r => !isNcAc2TestRecord(r)).length, [records]);
@@ -901,7 +906,9 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
                   {ncAtivas} Ativa{ncAtivas === 1 ? '' : 's'}
                 </span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold">
-                  {totalRecords} Total
+                  {registrosOperacionais.length > 6 && !mostrarTodosFluxo 
+                    ? `Exibindo 6 de ${registrosOperacionais.length}` 
+                    : `${registrosOperacionais.length} Ocorrências`}
                 </span>
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -924,7 +931,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
           </div>
         ) : (
           <div className="space-y-2.5">
-            {registrosOperacionais.slice(0, 6).map(rec => {
+            {registrosFluxoExibidos.map(rec => {
               const temCausa = Boolean(rec.ishikawa?.causaRaizConclusiva || rec.cincoPorques?.causaRaizFinal);
               const totalPlanos = rec.planos5W2H?.length || 0;
               const concluidosPlanos = rec.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
@@ -1143,6 +1150,30 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
                 </div>
               );
             })}
+
+            {registrosOperacionais.length > 6 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+                <span>
+                  Exibindo <strong>{registrosFluxoExibidos.length}</strong> de <strong>{registrosOperacionais.length}</strong> ocorrências no fluxo contínuo.
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMostrarTodosFluxo(prev => !prev)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer"
+                  >
+                    {mostrarTodosFluxo ? 'Mostrar apenas recentes (6)' : `Exibir todas (${registrosOperacionais.length})`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onFilterNavigate('status', 'TODOS')}
+                    className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold transition cursor-pointer"
+                  >
+                    Ir para Lista Mestre →
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

@@ -131,7 +131,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   const activeRecord = records.find(r => r.id === activeRecordId) || records[0] || null;
 
   // Estado de sincronização e fila com a nuvem
-  const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'saved_cloud' | 'error_cloud'>('idle');
+  const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'saved_cloud' | 'saved_local' | 'error_cloud'>('saved_local');
   const [syncErrorMessage, setSyncErrorMessage] = useState<string | null>(null);
   const [pendingSyncCount, setPendingSyncCount] = useState<number>(() => getPendingSyncRecordIds().length);
 
@@ -592,10 +592,20 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
               {syncState === 'saved_cloud' && pendingSyncCount === 0 && (
                 <div 
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 backdrop-blur-md"
-                  title="Todos os dados estão salvos e sincronizados com a nuvem do CAPRI_NEXUS"
+                  title="Todos os dados estão salvos e confirmados na nuvem do CAPRI_NEXUS"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="hidden sm:inline">Salvo na Nuvem</span>
+                  <span className="hidden sm:inline">Confirmado na Nuvem</span>
+                </div>
+              )}
+
+              {(syncState === 'idle' || syncState === 'saved_local') && pendingSyncCount === 0 && (
+                <div 
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-slate-500/20 text-slate-200 border border-slate-400/30 backdrop-blur-md"
+                  title="Dados armazenados no dispositivo local com persistência segura"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 text-slate-300" />
+                  <span className="hidden sm:inline">Salvo neste dispositivo</span>
                 </div>
               )}
 
@@ -608,7 +618,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                 >
                   <CloudOff className="w-3.5 h-3.5 text-amber-300" />
                   <span>
-                    {pendingSyncCount > 0 ? `${pendingSyncCount} Pendente(s) • Sincronizar` : 'Falha Nuvem • Reconectar'}
+                    {pendingSyncCount > 0 ? `${pendingSyncCount} Pendente(s) • Sincronizar` : 'Falha na Sincronização • Reenviar'}
                   </span>
                 </button>
               )}

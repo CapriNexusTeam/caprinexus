@@ -4,14 +4,17 @@
 
 import jsPDF from 'jspdf';
 import autoTable, { RowInput } from 'jspdf-autotable';
+
+const JsPDFConstructor: any = (jsPDF as any).default || (jsPDF as any).jsPDF || jsPDF;
+const autoTableFn: any = (autoTable as any).default || autoTable;
 import { NcAc2Record } from '../types/ncAc2Types';
-import { formatLocalDateBr } from './ncAc2Data';
+import { formatLocalDateBr, calcularProximaEntrega } from './ncAc2Data';
 
 /**
  * Gera o documento jsPDF multipáginas completo e oficial do Dossiê de Não Conformidade.
  */
 export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF> {
-  const doc = new jsPDF({
+  const doc = new JsPDFConstructor({
     orientation: 'portrait',
     unit: 'mm',
     format: 'a4',
@@ -65,8 +68,10 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     currentY += (isFirstPage ? 25 : 17);
   };
 
-  const drawSectionHeader = (title: string, stepNumber: string) => {
-    checkPageBreak(12);
+  const drawSectionHeader = (title: string, stepNumber: string, minContentHeight: number = 14) => {
+    // Protege contra cabeçalhos órfãos no rodapé da página
+    checkPageBreak(minContentHeight + 8);
+
     doc.setFillColor(241, 245, 249); // slate-100
     doc.rect(margin, currentY, contentWidth, 7, 'F');
 
@@ -102,7 +107,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     ]
   ];
 
-  autoTable(doc, {
+  autoTableFn(doc, {
     startY: currentY,
     margin: { left: margin, right: margin },
     theme: 'plain',
@@ -115,7 +120,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   // =========================================================================
   // SEÇÃO 1: ABERTURA DO DESVIO E CONTENÇÃO IMEDIATA
   // =========================================================================
-  drawSectionHeader('Abertura do Desvio e Contenção Imediata', '1');
+  drawSectionHeader('Abertura do Desvio e Contenção Imediata', '1', 25);
 
   const aberturaData: RowInput[] = [
     [
@@ -132,9 +137,9 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     ],
     [
       { content: 'Local / Área:', styles: { fontStyle: 'bold' } },
-      { content: record.localOcorrido || record.localEspecifico || record.onde || 'Chão de fábrica' },
+      { content: record.localOcorrido || record.localEspecifico || record.onde || 'Não informado' },
       { content: 'Atividade:', styles: { fontStyle: 'bold' } },
-      { content: record.atividade || 'Operação regular' }
+      { content: record.atividade || 'Não informada' }
     ],
     [
       { content: 'Lote / Safra:', styles: { fontStyle: 'bold' } },
@@ -144,19 +149,20 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     ],
     [
       { content: 'Disposição do Lote:', styles: { fontStyle: 'bold' } },
-      { content: `${record.disposicao || 'Retrabalho'}${record.disposicaoOutros ? ` (${record.disposicaoOutros})` : ''}` },
+      { content: `${record.disposicao || 'Não informada'}${record.disposicaoOutros ? ` (${record.disposicaoOutros})` : ''}` },
       { content: 'Equipamento / Tag:', styles: { fontStyle: 'bold' } },
       { content: record.equipamentoTag ? `${record.equipamentoTag} - ${record.equipamentoNome || ''}` : 'Não vinculado a máquina' }
     ]
   ];
 
-  autoTable(doc, {
+  autoTableFn(doc, {
     startY: currentY,
     margin: { left: margin, right: margin },
     body: aberturaData,
     theme: 'grid',
     styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] },
-    alternateRowStyles: { fillColor: [248, 250, 252] }
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+    rowPageBreak: 'avoid'
   });
 
   currentY = (doc as any).lastAutoTable.finalY + 3;
@@ -173,12 +179,13 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     ]
   ];
 
-  autoTable(doc, {
+  autoTableFn(doc, {
     startY: currentY,
     margin: { left: margin, right: margin },
     theme: 'grid',
     body: desvioContencaoBody,
-    styles: { fontSize: 7.5, cellPadding: 2.2, lineColor: [226, 232, 240] }
+    styles: { fontSize: 7.5, cellPadding: 2.2, lineColor: [226, 232, 240] },
+    rowPageBreak: 'avoid'
   });
 
   currentY = (doc as any).lastAutoTable.finalY + 5;
@@ -186,10 +193,15 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   // =========================================================================
   // SEÇÃO 2: CONDUÇÃO E ATRIBUIÇÃO
   // =========================================================================
-  drawSectionHeader('Condução e Atribuição da Tratativa', '2');
+  drawSectionHeader('Condução e Atribuição da Tratativa', '2', 20);
 
   const liderConducao = record.responsavelTratamento || record.responsavelEtapaAtual || record.responsavelInicial || 'Pendente';
   const atribuicaoConfirmadaStr = record.atribuicaoConfirmada ? 'Confirmada pela liderança' : 'Aguardando confirmação da liderança';
+
+  // Próxima entrega dinâmica coerente com o estado vigente
+  const proximaEntregaTexto = (record.status === 'ENCERRADA' || record.workflowStage === 'encerrada')
+    ? 'Ocorrência concluída e encerrada (Sem pendências)'
+    : (calcularProximaEntrega ? calcularProximaEntrega(record) : (record.proximaEntrega || 'Em condução'));
 
   const atribuicaoBody: RowInput[] = [
     [
@@ -202,23 +214,24 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       { content: 'Prazo da Etapa Atual:', styles: { fontStyle: 'bold' } },
       { content: formatLocalDateBr(record.prazoEtapaAtual || record.prazoInicial) },
       { content: 'Próxima Entrega SGQ:', styles: { fontStyle: 'bold' } },
-      { content: record.proximaEntrega || 'Em condução' }
+      { content: proximaEntregaTexto }
     ]
   ];
 
-  autoTable(doc, {
+  autoTableFn(doc, {
     startY: currentY,
     margin: { left: margin, right: margin },
     theme: 'grid',
     body: atribuicaoBody,
-    styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] }
+    styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] },
+    rowPageBreak: 'avoid'
   });
 
   currentY = (doc as any).lastAutoTable.finalY + 3;
 
   // Histórico de Passagens de Bastão (se houver)
   if (record.historicoPassagens && record.historicoPassagens.length > 0) {
-    autoTable(doc, {
+    autoTableFn(doc, {
       startY: currentY,
       margin: { left: margin, right: margin },
       head: [['Data e Hora', 'De', 'Para', 'Área', 'Motivo da Transferência']],
@@ -231,7 +244,9 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       ]),
       theme: 'grid',
       headStyles: { fillColor: [51, 65, 85], fontSize: 7, textColor: [255, 255, 255] },
-      styles: { fontSize: 7, cellPadding: 1.8, lineColor: [226, 232, 240] }
+      styles: { fontSize: 7, cellPadding: 1.8, lineColor: [226, 232, 240] },
+      showHead: 'everyPage',
+      rowPageBreak: 'avoid'
     });
     currentY = (doc as any).lastAutoTable.finalY + 4;
   }
@@ -239,10 +254,11 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   // =========================================================================
   // SEÇÃO 3: INVESTIGAÇÃO E ANÁLISE DE CAUSA RAIZ (ISHIKAWA 6M + 5 PORQUÊS)
   // =========================================================================
-  drawSectionHeader('Investigação e Análise de Causa Raiz', '3');
+  drawSectionHeader('Investigação e Análise de Causa Raiz', '3', 30);
 
-  // Coleta de Hipóteses 6M
+  // Coleta fiel de Hipóteses 6M cruzando com causas confirmadas
   const ish = record.ishikawa || {} as any;
+  const causasConfirmadasList = ish.causasConfirmadas || [];
   const dimensoes6M: { nome: string; itens: any[] }[] = [
     { nome: 'Método', itens: ish.metodo || [] },
     { nome: 'Máquina', itens: ish.maquina || [] },
@@ -253,31 +269,81 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   ];
 
   const tabela6MRows: any[] = [];
+  const causasProcessadas = new Set<string>();
+
   dimensoes6M.forEach(dim => {
     if (dim.itens && dim.itens.length > 0) {
       dim.itens.forEach((item: any) => {
-        const texto = typeof item === 'string' ? item : item.hipotese || item.texto;
-        const confirmada = typeof item === 'object' && item.confirmada;
-        const evidencia = typeof item === 'object' ? (item.evidenciaConfirmacao || item.evidenciaDescarte || '-') : '-';
+        const texto = typeof item === 'string' ? item : (item.hipotese || item.descricaoCausa || item.texto || '');
+        if (!texto || !texto.trim()) return;
+
+        // Verificar se foi confirmada na lista oficial de causas confirmadas
+        const confirmadaObj = causasConfirmadasList.find((cc: any) => 
+          (cc.descricaoCausa && cc.descricaoCausa.toLowerCase() === texto.toLowerCase() && cc.categoria === dim.nome) ||
+          (cc.hipotese && cc.hipotese.toLowerCase() === texto.toLowerCase() && cc.categoria === dim.nome) ||
+          (cc.descricaoCausa && cc.descricaoCausa.toLowerCase() === texto.toLowerCase())
+        );
+
+        const isConfirmada = Boolean(confirmadaObj || (typeof item === 'object' && item.confirmada));
+        let evidencia = '-';
+        if (confirmadaObj) {
+          evidencia = confirmadaObj.evidenciaComprobatoria || confirmadaObj.evidenciaOuJustificativa || 'Evidência confirmada no sistema';
+        } else if (typeof item === 'object') {
+          evidencia = item.evidenciaConfirmacao || item.evidenciaDescarte || item.evidenciaComprobatoria || '-';
+        }
+
+        const statusDesc = isConfirmada
+          ? 'Causa Confirmada'
+          : (record.status === 'ENCERRADA' || record.status === 'EM EXECUÇÃO' || record.status === 'AGUARDANDO EFICÁCIA'
+              ? 'Hipótese Não Confirmada'
+              : 'Em Análise / Descartada');
+
         tabela6MRows.push([
           dim.nome,
           texto,
-          confirmada ? 'Causa Confirmada' : 'Hipótese Descartada / Em Análise',
+          statusDesc,
           evidencia
         ]);
+
+        causasProcessadas.add(`${dim.nome}::${texto.toLowerCase()}`);
       });
     }
   });
 
+  // Também incluir causas confirmadas cadastradas que não estejam nas listas brutas de strings
+  causasConfirmadasList.forEach((cc: any) => {
+    const texto = cc.descricaoCausa || cc.hipotese;
+    if (!texto) return;
+    const cat = cc.categoria || 'Método';
+    const key = `${cat}::${texto.toLowerCase()}`;
+    if (!causasProcessadas.has(key)) {
+      tabela6MRows.push([
+        cat,
+        texto,
+        'Causa Confirmada',
+        cc.evidenciaComprobatoria || cc.evidenciaOuJustificativa || 'Evidência confirmada no sistema'
+      ]);
+      causasProcessadas.add(key);
+    }
+  });
+
   if (tabela6MRows.length > 0) {
-    autoTable(doc, {
+    autoTableFn(doc, {
       startY: currentY,
       margin: { left: margin, right: margin },
       head: [['Dimensão 6M', 'Hipótese Levantada', 'Status', 'Evidência / Justificativa Técnica']],
       body: tabela6MRows,
       theme: 'grid',
-      headStyles: { fillColor: [71, 85, 105], fontSize: 7, textColor: [255, 255, 255] },
-      styles: { fontSize: 7, cellPadding: 1.8, lineColor: [226, 232, 240] },
+      headStyles: { fillColor: [71, 85, 105], fontSize: 7, textColor: [255, 255, 255], fontStyle: 'bold' },
+      styles: { fontSize: 7, cellPadding: 2, lineColor: [226, 232, 240], overflow: 'linebreak' },
+      columnStyles: {
+        0: { cellWidth: 26 },
+        1: { cellWidth: 64 },
+        2: { cellWidth: 32 },
+        3: { cellWidth: 60 }
+      },
+      showHead: 'everyPage',
+      rowPageBreak: 'avoid',
       didParseCell: (data) => {
         if (data.section === 'body' && data.column.index === 2) {
           if (data.cell.raw === 'Causa Confirmada') {
@@ -302,7 +368,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   }
 
   if (cpList.length > 0) {
-    autoTable(doc, {
+    autoTableFn(doc, {
       startY: currentY,
       margin: { left: margin, right: margin },
       head: [['Etapa dos 5 Porquês', 'Pergunta Investigativa', 'Resposta / Causa Identificada']],
@@ -313,14 +379,16 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       ]),
       theme: 'grid',
       headStyles: { fillColor: [100, 116, 139], fontSize: 7, textColor: [255, 255, 255] },
-      styles: { fontSize: 7, cellPadding: 1.8, lineColor: [226, 232, 240] }
+      styles: { fontSize: 7, cellPadding: 1.8, lineColor: [226, 232, 240] },
+      showHead: 'everyPage',
+      rowPageBreak: 'avoid'
     });
     currentY = (doc as any).lastAutoTable.finalY + 3;
   }
 
   // FMEA (se houver)
   if (record.fmea && record.fmea.length > 0) {
-    autoTable(doc, {
+    autoTableFn(doc, {
       startY: currentY,
       margin: { left: margin, right: margin },
       head: [['Item / Processo', 'Modo de Falha', 'Causa Potencial', 'S', 'O', 'D', 'RPN', 'Ação Proposta']],
@@ -336,7 +404,9 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       ]),
       theme: 'grid',
       headStyles: { fillColor: [15, 23, 42], fontSize: 6.5, textColor: [255, 255, 255] },
-      styles: { fontSize: 6.5, cellPadding: 1.5, lineColor: [226, 232, 240] }
+      styles: { fontSize: 6.5, cellPadding: 1.5, lineColor: [226, 232, 240] },
+      showHead: 'everyPage',
+      rowPageBreak: 'avoid'
     });
     currentY = (doc as any).lastAutoTable.finalY + 3;
   }
@@ -350,12 +420,13 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     ]
   ];
 
-  autoTable(doc, {
+  autoTableFn(doc, {
     startY: currentY,
     margin: { left: margin, right: margin },
     theme: 'grid',
     body: causaRaizBody,
-    styles: { fontSize: 8, cellPadding: 2.5, lineColor: [187, 247, 208] }
+    styles: { fontSize: 8, cellPadding: 2.5, lineColor: [187, 247, 208] },
+    rowPageBreak: 'avoid'
   });
 
   currentY = (doc as any).lastAutoTable.finalY + 5;
@@ -363,11 +434,11 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   // =========================================================================
   // SEÇÃO 4: PLANO DE AÇÃO 5W2H
   // =========================================================================
-  drawSectionHeader('Plano de Ação Corretiva (5W2H)', '4');
+  drawSectionHeader('Plano de Ação Corretiva (5W2H)', '4', 35);
 
   const planos = record.planos5W2H || [];
   if (planos.length === 0) {
-    autoTable(doc, {
+    autoTableFn(doc, {
       startY: currentY,
       margin: { left: margin, right: margin },
       body: [['Nenhuma ação cadastrada no plano de ação.']],
@@ -376,23 +447,37 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     });
     currentY = (doc as any).lastAutoTable.finalY + 4;
   } else {
-    autoTable(doc, {
+    autoTableFn(doc, {
       startY: currentY,
       margin: { left: margin, right: margin },
       head: [['O quê (What)', 'Por quê (Why)', 'Onde / Quem', 'Quando (Prazo)', 'Como (How)', 'Custo (R$)', 'Status', 'Evidência / Justificativa']],
       body: planos.map(p => [
-        p.what || '-',
-        p.why || '-',
-        `${p.where || '-'}\nResp: ${p.who || '-'}`,
+        p.what?.trim() || 'Não informado',
+        p.why?.trim() || 'Não informado',
+        `${p.where?.trim() || 'Não informado'}\nResp: ${p.who?.trim() || 'Não informado'}`,
         formatLocalDateBr(p.whenDeadline),
-        p.how || '-',
-        p.howMuch ? `R$ ${p.howMuch.toFixed(2)}` : 'Sem custo',
+        p.how?.trim() || 'Não informado',
+        typeof p.howMuch === 'number' && p.howMuch > 0 ? `R$ ${p.howMuch.toFixed(2)}` : 'Sem custo',
         p.status || 'Pendente',
-        p.evidenciaConclusao ? `Evidência: ${p.evidenciaConclusao}` : 'Pendente'
+        p.evidenciaConclusao?.trim() 
+          ? `Evidência: ${p.evidenciaConclusao.trim()}` 
+          : (p.justificativaDispensa?.trim() ? `Dispensa: ${p.justificativaDispensa.trim()}` : (p.status === 'Concluído' ? 'Evidência não anexada' : 'Pendente'))
       ]),
       theme: 'grid',
-      headStyles: { fillColor: [15, 23, 42], fontSize: 6.5, textColor: [255, 255, 255] },
-      styles: { fontSize: 6.5, cellPadding: 1.5, lineColor: [226, 232, 240] },
+      headStyles: { fillColor: [15, 23, 42], fontSize: 7, textColor: [255, 255, 255], fontStyle: 'bold' },
+      styles: { fontSize: 7, cellPadding: 2, lineColor: [226, 232, 240], overflow: 'linebreak' },
+      columnStyles: {
+        0: { cellWidth: 26 },
+        1: { cellWidth: 24 },
+        2: { cellWidth: 24 },
+        3: { cellWidth: 16 },
+        4: { cellWidth: 28 },
+        5: { cellWidth: 16 },
+        6: { cellWidth: 18 },
+        7: { cellWidth: 30 }
+      },
+      showHead: 'everyPage',
+      rowPageBreak: 'avoid',
       didParseCell: (data) => {
         if (data.section === 'body' && data.column.index === 6) {
           const st = String(data.cell.raw);
@@ -412,7 +497,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   // =========================================================================
   // SEÇÃO 5: EFICÁCIA E APROVAÇÃO
   // =========================================================================
-  drawSectionHeader('Avaliação de Eficácia e Aprovação Formal', '5');
+  drawSectionHeader('Avaliação de Eficácia e Aprovação Formal', '5', 38);
 
   const ef = record.eficacia || {} as any;
   const isDispensada = Boolean(record.dispensaEficacia);
@@ -431,53 +516,98 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
         { content: 'Data da Dispensa:', styles: { fontStyle: 'bold' } },
         { content: formatLocalDateBr(record.dispensadoEm) },
         { content: 'Criticidade do Desvio:', styles: { fontStyle: 'bold' } },
-        { content: `${record.gravidade} (Dispensa permitida apenas para Baixa/Média/Alta com justificativa)` }
+        { content: `${record.gravidade} (Dispensa fundamentada conforme política do SGQ)` }
       ],
       [
         { content: 'Justificativa Técnica da Dispensa:', styles: { fontStyle: 'bold', fillColor: [239, 246, 255] } },
-        { content: record.justificativaDispensaEficacia || 'Justificativa técnica formal registrada.', colSpan: 3, styles: { textColor: [15, 23, 42] } }
+        { content: record.justificativaDispensaEficacia?.trim() || 'Justificativa técnica formal registrada.', colSpan: 3, styles: { textColor: [15, 23, 42] } }
       ]
     ];
   } else {
     const statusEficaz = ef.status || 'Pendente';
+    const dataVerificacaoStr = ef.dataValidacao ? formatLocalDateBr(ef.dataValidacao) : (ef.dataVerificacao ? formatLocalDateBr(ef.dataVerificacao) : 'Não informado');
+    const parecerTexto = ef.parecer?.trim() || 'Não informado';
+    const evidenciaTexto = ef.evidencias?.trim() || ef.evidenciaEficacia?.trim() || ef.resultadoObservado?.trim() || 'Não informado';
+
     eficaciaBody = [
       [
         { content: 'Parecer de Eficácia:', styles: { fontStyle: 'bold', cellWidth: 35 } },
-        { content: statusEficaz, styles: { fontStyle: 'bold', textColor: statusEficaz === 'Eficaz' ? [16, 185, 129] : [225, 29, 72], cellWidth: 55 } },
+        { 
+          content: statusEficaz, 
+          styles: { 
+            fontStyle: 'bold', 
+            textColor: statusEficaz === 'Eficaz' ? [16, 185, 129] : (statusEficaz === 'Ineficaz' ? [225, 29, 72] : [217, 119, 6]), 
+            cellWidth: 55 
+          } 
+        },
         { content: 'Responsável pela Verificação:', styles: { fontStyle: 'bold', cellWidth: 35 } },
-        { content: ef.responsavel || 'Não avaliado', styles: { cellWidth: 57 } }
+        { content: ef.responsavel?.trim() || 'Não avaliado', styles: { cellWidth: 57 } }
       ],
       [
         { content: 'Data da Verificação:', styles: { fontStyle: 'bold' } },
-        { content: formatLocalDateBr(ef.dataVerificacao) },
+        { content: dataVerificacaoStr },
         { content: 'Próxima Verificação:', styles: { fontStyle: 'bold' } },
-        { content: formatLocalDateBr(ef.proximaVerificacao) }
+        { content: ef.proximaVerificacao ? formatLocalDateBr(ef.proximaVerificacao) : 'Não aplicável' }
       ],
       [
-        { content: 'Critérios de Avaliação:', styles: { fontStyle: 'bold' } },
-        { content: ef.criteriosAvaliacao || 'Reavaliação dos parâmetros do processo e ausência de reincidência.', colSpan: 3 }
+        { content: 'Parecer Técnico da Eficácia:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252] } },
+        { content: parecerTexto, colSpan: 3 }
       ],
       [
-        { content: 'Resultado Observado / Evidências:', styles: { fontStyle: 'bold' } },
-        { content: ef.resultadoObservado || ef.evidenciaEficacia || 'Avaliação registrada formalmente.', colSpan: 3 }
+        { content: 'Evidências Comprobatórias:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252] } },
+        { content: evidenciaTexto, colSpan: 3 }
       ]
     ];
+
+    if (ef.criteriosAvaliacao && ef.criteriosAvaliacao.trim()) {
+      eficaciaBody.push([
+        { content: 'Critérios de Avaliação:', styles: { fontStyle: 'bold' } },
+        { content: ef.criteriosAvaliacao.trim(), colSpan: 3 }
+      ]);
+    }
   }
 
-  autoTable(doc, {
+  autoTableFn(doc, {
     startY: currentY,
     margin: { left: margin, right: margin },
     body: eficaciaBody,
     theme: 'grid',
-    styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] }
+    styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] },
+    rowPageBreak: 'avoid'
   });
 
-  currentY = (doc as any).lastAutoTable.finalY + 5;
+  currentY = (doc as any).lastAutoTable.finalY + 4;
+
+  // Histórico de Reavaliações de Eficácia (se houver rastreabilidade)
+  if (ef.historicoPareceres && ef.historicoPareceres.length > 0) {
+    autoTableFn(doc, {
+      startY: currentY,
+      margin: { left: margin, right: margin },
+      head: [['Data da Reavaliação', 'Responsável', 'Resultado Anterior', 'Parecer Arquivado', 'Motivo da Nova Avaliação']],
+      body: ef.historicoPareceres.map((h: any) => [
+        formatLocalDateBr(h.data),
+        h.responsavel || '-',
+        h.status || '-',
+        h.parecer || '-',
+        h.motivoInvalidacao || h.motivoReavaliacao || 'Ajuste ou complementação no plano de ação'
+      ]),
+      theme: 'grid',
+      headStyles: { fillColor: [100, 116, 139], fontSize: 6.5, textColor: [255, 255, 255] },
+      styles: { fontSize: 6.5, cellPadding: 1.5, lineColor: [226, 232, 240] },
+      showHead: 'everyPage',
+      rowPageBreak: 'avoid'
+    });
+    currentY = (doc as any).lastAutoTable.finalY + 4;
+  }
 
   // =========================================================================
   // SEÇÃO 6: ENCERRAMENTO E AUDITORIA
   // =========================================================================
-  drawSectionHeader('Encerramento e Trilha de Auditoria SGQ', '6');
+  drawSectionHeader('Encerramento e Trilha de Auditoria SGQ', '6', 28);
+
+  const abrangenciaTexto = record.abrangenciaAvaliada
+    ? `Sim - ${record.abrangenciaOndeMais?.trim() || 'Sem desvios similares em outras áreas'}`
+    : 'Não avaliada';
 
   const encerramentoData: RowInput[] = [
     [
@@ -488,25 +618,26 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     ],
     [
       { content: 'Status Geral:', styles: { fontStyle: 'bold' } },
-      { content: record.statusGeral || 'Concluído' },
+      { content: record.statusGeral || (statusStr === 'ENCERRADA' ? 'Concluído' : 'Em Andamento') },
       { content: 'Abrangência Avaliada:', styles: { fontStyle: 'bold' } },
-      { content: record.abrangenciaAvaliada ? `Sim - ${record.abrangenciaOndeMais || 'Sem desvios similares'}` : 'Não requerida' }
+      { content: abrangenciaTexto }
     ]
   ];
 
-  autoTable(doc, {
+  autoTableFn(doc, {
     startY: currentY,
     margin: { left: margin, right: margin },
     body: encerramentoData,
     theme: 'grid',
-    styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] }
+    styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] },
+    rowPageBreak: 'avoid'
   });
 
   currentY = (doc as any).lastAutoTable.finalY + 3;
 
   // Retificações pós-encerramento (se houver)
   if (record.retificacoesPosEncerramento && record.retificacoesPosEncerramento.length > 0) {
-    autoTable(doc, {
+    autoTableFn(doc, {
       startY: currentY,
       margin: { left: margin, right: margin },
       head: [['Data e Hora', 'Autor da Retificação', 'Campo Afetado', 'Motivo / Descrição da Alteração']],
@@ -518,7 +649,9 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       ]),
       theme: 'grid',
       headStyles: { fillColor: [180, 83, 9], fontSize: 7, textColor: [255, 255, 255] },
-      styles: { fontSize: 7, cellPadding: 1.8, lineColor: [226, 232, 240] }
+      styles: { fontSize: 7, cellPadding: 1.8, lineColor: [226, 232, 240] },
+      showHead: 'everyPage',
+      rowPageBreak: 'avoid'
     });
     currentY = (doc as any).lastAutoTable.finalY + 4;
   }
