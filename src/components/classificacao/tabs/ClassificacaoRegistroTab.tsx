@@ -537,8 +537,8 @@ export const ClassificacaoRegistroTab: React.FC = () => {
             onClick={() => setSubTab('sugestoes')}
             className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer select-none ${
               subTab === 'sugestoes'
-                ? 'bg-[#0b2545] text-white shadow-md shadow-blue-900/30 font-black'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
+                ? 'bg-[#0b2545] text-white shadow-md shadow-blue-900/30 font-black btn-sugestoes-pulse-active'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 btn-sugestoes-pulse'
             }`}
           >
             <Lightbulb size={15} />

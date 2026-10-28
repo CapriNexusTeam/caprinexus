@@ -372,8 +372,8 @@ export const ControleLotesModuleView: React.FC = () => {
               onClick={() => setActiveSubTab('sugestoes')}
               className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
                 activeSubTab === 'sugestoes'
-                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 btn-sugestoes-pulse-active'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 btn-sugestoes-pulse'
               }`}
             >
               <Lightbulb size={15} />

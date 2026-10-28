@@ -2,10 +2,10 @@
 // Módulo de Controle de Goteiras em Telhados Industriais (Manutenção & Qualidade)
 
 import React, { useState, useMemo } from 'react';
-import { 
-  CloudRain, 
-  BarChart3, 
-  Layers, 
+import {
+  CloudRain,
+  BarChart3,
+  Layers,
   Droplets,
   History,
   Plus,
@@ -50,14 +50,14 @@ export const ControleGoteirasModuleView: React.FC = () => {
       if (saved && ['painel_analise', 'registro_goteiras', 'sugestoes', 'logs'].includes(saved)) {
         return saved as GoteirasTabKey;
       }
-    } catch {}
+    } catch { }
     return 'painel_analise';
   });
 
   React.useEffect(() => {
     try {
       localStorage.setItem('talos_goteiras_subtab', activeTab);
-    } catch {}
+    } catch { }
   }, [activeTab]);
   const [registroSubTab, setRegistroSubTab] = useState<'goteiras' | 'pluviometro'>('goteiras');
 
@@ -90,7 +90,7 @@ export const ControleGoteirasModuleView: React.FC = () => {
           localStorage.setItem('talos_cleared_controle_goteiras', 'true');
         }
       }
-    } catch {}
+    } catch { }
   }, []);
 
   const currentUserName = user?.username || user?.email || 'Operador';
@@ -202,7 +202,7 @@ export const ControleGoteirasModuleView: React.FC = () => {
     });
     if (oldRecords.length > 0) {
       oldRecords.forEach(r => {
-        updateDoc(r.id, { criadoPor: currentUserName }).catch(() => {});
+        updateDoc(r.id, { criadoPor: currentUserName }).catch(() => { });
       });
     }
   }, [rawRecords, currentUserName, user]);
@@ -222,8 +222,8 @@ export const ControleGoteirasModuleView: React.FC = () => {
         titulo,
         usuario: currentUserName,
         dataHora: new Date().toISOString(),
-        detalhes: detalhes 
-          ? (typeof detalhes === 'string' ? detalhes : JSON.stringify(detalhes)) 
+        detalhes: detalhes
+          ? (typeof detalhes === 'string' ? detalhes : JSON.stringify(detalhes))
           : (goteiraId ? `Goteira ID: ${goteiraId}` : undefined)
       };
       await addLogDoc(logEntry, id);
@@ -264,7 +264,7 @@ export const ControleGoteirasModuleView: React.FC = () => {
         if (configRaw) {
           try {
             desktopPermitido = JSON.parse(configRaw)?.permitirDesktop === true;
-          } catch {}
+          } catch { }
         }
         if (desktopPermitido && typeof window !== 'undefined' && 'Notification' in window) {
           if (Notification.permission === 'granted') {
@@ -620,11 +620,11 @@ export const ControleGoteirasModuleView: React.FC = () => {
   const tabs: TabItem[] = [
     { id: 'painel_analise', label: 'Painel', icon: BarChart3 },
     { id: 'registro_goteiras', label: 'Registro', icon: Layers, badge: records.length },
-    { 
-      id: 'sugestoes', 
-      label: 'Sugestões', 
-      icon: Lightbulb, 
-      badge: pendentesSugestoesCount > 0 ? pendentesSugestoesCount : undefined 
+    {
+      id: 'sugestoes',
+      label: 'Sugestões',
+      icon: Lightbulb,
+      badge: pendentesSugestoesCount > 0 ? pendentesSugestoesCount : undefined
     },
     { id: 'logs', label: 'Log', icon: History, badge: totalLogsCount },
   ];
@@ -641,9 +641,9 @@ export const ControleGoteirasModuleView: React.FC = () => {
     <div className="relative min-h-screen">
       {/* Background Exclusivo do Módulo Controle de Goteiras (35% Opacidade) */}
       <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
-        <img 
-          src="/controle_goteiras_bg.jpg?v=1" 
-          alt="Controle de Goteiras em Telhado Industrial" 
+        <img
+          src="/controle_goteiras_bg.jpg?v=1"
+          alt="Controle de Goteiras em Telhado Industrial"
           className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]"
         />
         <div className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/65"></div>
@@ -702,18 +702,16 @@ export const ControleGoteirasModuleView: React.FC = () => {
                       }
                     }
                   }}
-                  className={`py-2 px-1 rounded-xl text-[11px] font-bold transition-all flex flex-col items-center justify-center gap-1 cursor-pointer select-none text-center relative border ${
-                    isActive
+                  className={`py-2 px-1 rounded-xl text-[11px] font-bold transition-all flex flex-col items-center justify-center gap-1 cursor-pointer select-none text-center relative border ${isActive
                       ? 'bg-cyan-600 text-white border-cyan-600 shadow-xs'
                       : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                  }`}
+                    } ${tab.id === 'sugestoes' ? (isActive ? 'btn-sugestoes-pulse-active' : 'btn-sugestoes-pulse') : ''}`}
                 >
                   {renderTabIcon(tab.icon)}
                   <span className="truncate w-full leading-tight font-extrabold text-[10px]">{tab.label}</span>
                   {typeof tab.badge !== 'undefined' && tab.badge !== null && (
-                    <span className={`absolute -top-1 -right-1 px-1 min-w-[15px] h-3.5 rounded-full text-[8px] font-black flex items-center justify-center ${
-                      isActive ? 'bg-amber-400 text-slate-950' : 'bg-cyan-700 text-white'
-                    }`}>
+                    <span className={`absolute -top-1 -right-1 px-1 min-w-[15px] h-3.5 rounded-full text-[8px] font-black flex items-center justify-center ${isActive ? 'bg-amber-400 text-slate-950' : 'bg-cyan-700 text-white'
+                      }`}>
                       {tab.badge}
                     </span>
                   )}
@@ -811,29 +809,29 @@ export const ControleGoteirasModuleView: React.FC = () => {
                   activeTab === 'sugestoes'
                     ? 'Nova Sugestão'
                     : activeTab === 'registro_goteiras'
-                    ? (registroSubTab === 'goteiras' ? 'Nova Goteira' : 'Nova Medição')
-                    : 'Novo Registro'
+                      ? (registroSubTab === 'goteiras' ? 'Nova Goteira' : 'Nova Medição')
+                      : 'Novo Registro'
                 }
                 themeColor="blue"
                 options={
                   activeTab === 'painel_analise'
                     ? [
-                        {
-                          id: 'nova_goteira',
-                          label: 'Nova Goteira',
-                          description: 'Registrar infiltração ou goteira em telhado',
-                          onClick: () => {
-                            setEditingRecord(null);
-                            setIsNovoModalOpen(true);
-                          }
-                        },
-                        {
-                          id: 'nova_chuva',
-                          label: 'Nova Medição Pluviométrica',
-                          description: 'Lançar volume de chuva registrado',
-                          onClick: () => setIsNovoChuvaModalOpen(true)
+                      {
+                        id: 'nova_goteira',
+                        label: 'Nova Goteira',
+                        description: 'Registrar infiltração ou goteira em telhado',
+                        onClick: () => {
+                          setEditingRecord(null);
+                          setIsNovoModalOpen(true);
                         }
-                      ]
+                      },
+                      {
+                        id: 'nova_chuva',
+                        label: 'Nova Medição Pluviométrica',
+                        description: 'Lançar volume de chuva registrado',
+                        onClick: () => setIsNovoChuvaModalOpen(true)
+                      }
+                    ]
                     : undefined
                 }
                 onClick={() => {
@@ -879,17 +877,15 @@ export const ControleGoteirasModuleView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setRegistroSubTab('goteiras')}
-                    className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2.5 cursor-pointer select-none ${
-                      registroSubTab === 'goteiras'
+                    className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2.5 cursor-pointer select-none ${registroSubTab === 'goteiras'
                         ? 'bg-cyan-700 text-white shadow-md border-2 border-cyan-800 dark:bg-cyan-600 dark:border-cyan-500 ring-2 ring-cyan-500/30'
                         : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
-                    }`}
+                      }`}
                   >
                     <Layers size={16} className={registroSubTab === 'goteiras' ? 'text-white' : 'text-cyan-600 dark:text-cyan-400'} />
                     <span className="text-xs uppercase tracking-wide">Telhados e Goteiras</span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                      registroSubTab === 'goteiras' ? 'bg-cyan-900/60 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200'
-                    }`}>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${registroSubTab === 'goteiras' ? 'bg-cyan-900/60 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200'
+                      }`}>
                       {records.length}
                     </span>
                   </button>
@@ -897,17 +893,15 @@ export const ControleGoteirasModuleView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setRegistroSubTab('pluviometro')}
-                    className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2.5 cursor-pointer select-none ${
-                      registroSubTab === 'pluviometro'
+                    className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2.5 cursor-pointer select-none ${registroSubTab === 'pluviometro'
                         ? 'bg-blue-700 text-white shadow-md border-2 border-blue-800 dark:bg-blue-600 dark:border-blue-500 ring-2 ring-blue-500/30'
                         : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
-                    }`}
+                      }`}
                   >
                     <Droplets size={16} className={registroSubTab === 'pluviometro' ? 'text-white' : 'text-blue-600 dark:text-blue-400'} />
                     <span className="text-xs uppercase tracking-wide">Pluviometria e Clima</span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                      registroSubTab === 'pluviometro' ? 'bg-blue-900/60 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200'
-                    }`}>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${registroSubTab === 'pluviometro' ? 'bg-blue-900/60 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200'
+                      }`}>
                       {registrosPluv.length}
                     </span>
                   </button>

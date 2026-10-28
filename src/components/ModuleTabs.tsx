@@ -140,6 +140,8 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
         >
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
+            const isSugestoes = tab.id === 'sugestoes' || tab.label.trim().toLowerCase() === 'sugestões' || tab.label.trim().toLowerCase() === 'sugestoes';
+            const pulseClass = isSugestoes ? (isActive ? 'btn-sugestoes-pulse-active' : 'btn-sugestoes-pulse') : '';
 
             return (
               <button
@@ -157,7 +159,7 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
                   isActive
                     ? `${activeClass} border-transparent`
                     : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200/90 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/90 hover:text-slate-900 dark:hover:text-white shadow-xs'
-                } ${tab.disabled ? 'opacity-40 cursor-not-allowed' : ''}`}
+                } ${pulseClass} ${tab.disabled ? 'opacity-40 cursor-not-allowed' : ''}`}
               >
                 {tab.icon && (
                   <span className="shrink-0 flex items-center justify-center">
