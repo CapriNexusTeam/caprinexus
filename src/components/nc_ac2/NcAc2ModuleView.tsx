@@ -302,45 +302,54 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   const handleSaveRecord = async (savedRecord: NcAc2Record, isAuthorizedOverride?: boolean) => {
     let finalRecord = savedRecord;
 
+    // 1. Obter registro prévio existente para validação pré-efeitos-colaterais
+    const existing = records.find(r => r.id === savedRecord.id);
+
+    // 2. BLOQUEIO DE SEGURANÇA SGQ ANTES DE QUALQUER EFEITO COLATERAL (CRÍTICO - ITEM 1):
+    // Impede alterações diretas silenciosas em ocorrências já ENCERRADAS a menos que seja
+    // uma retificação auditada (aditivo no histórico) ou reabertura formal autorizada
+    const isRecordEncerrado = existing && (
+      existing.status === 'ENCERRADA' || 
+      existing.workflowStage === 'encerrada' || 
+      existing.statusGeral === 'Concluído'
+    );
+
+    if (isRecordEncerrado && !isAuthorizedOverride) {
+      const isOnlyAddingRetificacao = 
+        (savedRecord.retificacoesPosEncerramento?.length || 0) > (existing?.retificacoesPosEncerramento?.length || 0);
+
+      if (!isOnlyAddingRetificacao) {
+        console.warn(`[SGQ Proteção F01] Tentativa bloqueada de alteração em NC encerrada: ${savedRecord.numRegistro}`);
+        const errorMsg = `Bloqueio de Segurança SGQ: A ocorrência ${savedRecord.numRegistro} está encerrada e protegida contra alterações. Para registrar ajustes, utilize o fluxo formal de Aditivo de Retificação ou Reabertura Formal.`;
+        setSyncState('error_cloud');
+        setSyncErrorMessage(errorMsg);
+        return { 
+          success: false, 
+          isRemoteConfirmed: false, 
+          error: errorMsg 
+        };
+      }
+    }
+
+    // 3. BLOQUEIO DE SEGURANÇA SGQ NA TRANSIÇÃO PARA ENCERRADA (CRITÉRIO 1):
+    // Impede que qualquer camada grave a NC como ENCERRADA sem atender às regras homologadas
+    if (savedRecord.status === 'ENCERRADA' && (!existing || existing.status !== 'ENCERRADA') && !isAuthorizedOverride) {
+      const validacao = validarEncerramentoNc(savedRecord);
+      if (!validacao.podeEncerrar) {
+        console.warn(`[SGQ Proteção] Tentativa bloqueada de encerramento sem atendimento integral aos critérios: ${savedRecord.numRegistro}`);
+        const errorMsg = `Bloqueio de Segurança SGQ — Encerramento Rejeitado para ${savedRecord.numRegistro}: ${validacao.bloqueios.join('; ')}. Próxima ação requerida: ${validacao.proximaAcao}`;
+        setSyncState('error_cloud');
+        setSyncErrorMessage(errorMsg);
+        return { 
+          success: false, 
+          isRemoteConfirmed: false, 
+          error: errorMsg 
+        };
+      }
+    }
+
+    // 4. Se a validação passou, persiste localmente
     setRecords(prev => {
-      const existing = prev.find(r => r.id === savedRecord.id);
-      
-      // BLOQUEIO DE PERSISTÊNCIA (F01 - CRÍTICO):
-      // Impede alterações diretas silenciosas em ocorrências já ENCERRADAS a menos que seja
-      // uma retificação auditada (aditivo no histórico) ou reabertura formal autorizada
-      const isRecordEncerrado = existing && (
-        existing.status === 'ENCERRADA' || 
-        existing.workflowStage === 'encerrada' || 
-        existing.statusGeral === 'Concluído'
-      );
-
-      if (isRecordEncerrado && !isAuthorizedOverride) {
-        // Se estiver tentando reabrir formalmente, o chamador passará isAuthorizedOverride = true
-        const isOnlyAddingRetificacao = 
-          (savedRecord.retificacoesPosEncerramento?.length || 0) > (existing?.retificacoesPosEncerramento?.length || 0);
-
-        if (!isOnlyAddingRetificacao) {
-          console.warn(`[SGQ Proteção F01] Tentativa bloqueada de alteração em NC encerrada: ${savedRecord.numRegistro}`);
-          alert(`⛔ Bloqueio de Segurança SGQ (F01):\nA ocorrência ${savedRecord.numRegistro} está encerrada e protegida contra alterações.\nPara registrar ajustes, utilize o fluxo formal de Aditivo de Retificação ou Reabertura Formal.`);
-          return prev;
-        }
-      }
-
-      // BLOQUEIO DE SEGURANÇA SGQ NA TRANSIÇÃO PARA ENCERRADA (CRITÉRIO 1):
-      // Impede que qualquer camada grave a NC como ENCERRADA sem atender às regras homologadas
-      if (savedRecord.status === 'ENCERRADA' && (!existing || existing.status !== 'ENCERRADA') && !isAuthorizedOverride) {
-        const validacao = validarEncerramentoNc(savedRecord);
-        if (!validacao.podeEncerrar) {
-          console.warn(`[SGQ Proteção] Tentativa bloqueada de encerramento sem atendimento integral aos critérios: ${savedRecord.numRegistro}`);
-          alert(
-            `⛔ Bloqueio de Segurança SGQ — Encerramento Rejeitado para ${savedRecord.numRegistro}:\n\n` +
-            validacao.bloqueios.map(b => `• ${b}`).join('\n') +
-            `\n\nPróxima ação requerida: ${validacao.proximaAcao}`
-          );
-          return prev;
-        }
-      }
-
       let updated: NcAc2Record[];
       if (existing) {
         updated = prev.map(r => (r.id === savedRecord.id ? finalRecord : r));
@@ -372,14 +381,14 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       sessionStorage.setItem('capri_ncac2_active_record_id', finalRecord.id);
     } catch (_) {}
 
-    // Persistência Remota real com feedback e tratamento de erros
+    // 5. Persistência Remota real com feedback e tratamento de erros
     setSyncState('syncing');
     setSyncErrorMessage(null);
     let isRemoteConfirmed = false;
     let syncError: string | undefined;
 
     try {
-      const syncRes = await syncNcAc2ToFirestore(finalRecord);
+      const syncRes = await syncNcAc2ToFirestore(finalRecord, isAuthorizedOverride);
       setPendingSyncCount(getPendingSyncRecordIds().length);
       if (syncRes.success) {
         setSyncState('saved_cloud');
@@ -396,7 +405,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     }
 
     refreshLogs();
-    return { success: true, isRemoteConfirmed, error: syncError };
+    return { success: !syncError, isRemoteConfirmed, error: syncError };
   };
 
   // Excluir Registro definitivamente com sincronização remota

@@ -41,11 +41,13 @@ export type NcAc2Disposicao =
 export type NcAc2WorkflowStage = 
   | 'aberto'
   | 'tratamento_atribuicao'
+  | 'investigacao'
   | 'analise_causa'
   | 'plano_5w2h'
   | 'execucao'
   | 'validacao_eficacia'
-  | 'encerrada';
+  | 'encerrada'
+  | 'concluido';
 
 export interface NcAc2TeamMember {
   id: string;
@@ -72,9 +74,11 @@ export interface NcAc2CincoPorques {
 
 export interface NcAc2CausaConfirmadaItem {
   id: string;
-  categoria: 'Método' | 'Máquina' | 'Mão de Obra' | 'Material' | 'Medição' | 'Meio Ambiente';
-  hipotese: string;
-  confirmada: boolean;
+  categoria: 'Método' | 'Máquina' | 'Mão de Obra' | 'Material' | 'Medição' | 'Meio Ambiente' | string;
+  hipotese?: string;
+  confirmada?: boolean;
+  descricaoCausa?: string;
+  evidenciaComprobatoria?: string;
   evidenciaOuJustificativa?: string;
   confirmadaPor?: string;
   confirmadaEm?: string;
@@ -218,6 +222,14 @@ export type NcAc2Status =
 
 export type NcAc2Nivel = 'SIMPLES' | 'INTERMEDIÁRIA' | 'CRÍTICA';
 
+export interface NcAc2PassagemItem {
+  dataHora: string;
+  de: string;
+  para: string;
+  area: string;
+  motivo: string;
+}
+
 // REGISTRO MESTRE UNIFICADO NCAC 2
 export interface NcAc2Record {
   id: string;
@@ -316,11 +328,18 @@ export interface NcAc2Record {
   isTestRecord?: boolean;
   isSimulacao?: boolean;
 
+  // Condução, Atribuição e Histórico de Etapas
+  responsavelTratamento?: string;
+  atribuicaoConfirmada?: boolean;
+  historicoPassagens?: NcAc2PassagemItem[];
+  causaRaizFinal?: string;
+
   // Metadados
   criadoEm: string;
   atualizadoEm?: string;
   criadoPor?: string;
   atualizadoPor?: string;
+  updatedBy?: string;
 }
 
 // 5 Abas Oficiais da NCAC 2 Reestruturada
@@ -390,3 +409,26 @@ export interface NcAc2NotificacaoItem {
   targetTab?: NcAc2SubTab;
   registroId?: string;
 }
+
+// ---------------------------------------------------------------------------
+// CADASTRO OFICIAL DE SETORES HOMOLOGADOS DO CAPRI NEXUS (ITEM 2)
+// Compartilhado obrigatoriamente entre Abertura, Atribuição, Filtros e Relatórios
+// Proibido utilizar '&' nos textos visíveis (usar 'e')
+// ---------------------------------------------------------------------------
+export const NCAC2_SETORES_HOMOLOGADOS: readonly string[] = [
+  'Produção',
+  'Rebenefício',
+  'Armazém',
+  'Almoxarifado',
+  'Manutenção',
+  'Classificação e Degustação',
+  'Qualidade e SGQ',
+  'Segurança do Trabalho',
+  'Logística e Expedição',
+  'Recepção e Balança',
+  'PCP',
+  'Administrativo e TI',
+  'Compras',
+  'Recursos Humanos',
+  'Diretoria e Gestão'
+];

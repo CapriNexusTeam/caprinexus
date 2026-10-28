@@ -34,7 +34,8 @@ import {
   NcAc2Disposicao,
   NcAc2Setor,
   NcAc2NotificacaoItem,
-  NcAc2FmeaItem
+  NcAc2FmeaItem,
+  NCAC2_SETORES_HOMOLOGADOS
 } from '../../../types/ncAc2Types';
 import { 
   loadStoredNcAc2Setores, 
@@ -330,7 +331,6 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         gravidade,
         descricaoDesvio: (descricaoDesvio.trim() || titulo.trim()),
         onde: localFinal,
-        localEspecifico: localFinal,
         quando: `${dataOcorrido || hojeStr} às ${agoraStr}`,
         quantidadeLoteAfetado: loteQtdStr || undefined,
         lote: lote.trim() || undefined,
@@ -341,7 +341,6 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         prazoEtapaAtual: prazoInicial || undefined,
         proximaEntrega: 'Atribuição da condução e investigação',
         evidenciasAnexo: evidenciasAnexo.trim() || undefined,
-        prazoInicial: prazoInicial || undefined,
         nivel: recomendarNivelNc(gravidade, ocorrenciasSemelhantes.length > 0, envolveMaquina),
         disposicao,
         disposicaoOutros: disposicao === 'Outro' ? disposicaoDescricaoOutro.trim() : undefined,
@@ -690,10 +689,10 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 font-bold">
                         <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                        <span>Reincidência detectada ({ocorrenciasSemelhantes.length} ocorrência(s) encontrada(s)):</span>
+                        <span>Possível ocorrência semelhante ({ocorrenciasSemelhantes.length} encontrada(s)):</span>
                       </div>
                       <span className="text-[10px] text-amber-700 dark:text-amber-300 font-bold bg-amber-200/50 dark:bg-amber-900/50 px-2 py-0.5 rounded">
-                        SGQ Atenção
+                        SGQ Análise
                       </span>
                     </div>
 

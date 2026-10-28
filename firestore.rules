@@ -432,7 +432,17 @@ service cloud.firestore {
     // 11. MÓDULO SGQ — NC/AC 2 INTEGRADA (REGISTROS, SUGESTÕES, LOGS E CADASTROS)
     // -------------------------------------------------------------
     match /nc_ac2_records/{docId} {
-      allow read, create, update: if isAuthenticated() && hasNcAc2Access();
+      allow read, create: if isAuthenticated() && hasNcAc2Access();
+      allow update: if isAuthenticated() && hasNcAc2Access() && (
+        // Se a ocorrência ainda não estava encerrada no Firestore, permite o fluxo normal
+        resource.data.status != 'ENCERRADA' ||
+        // Se já estava encerrada, permite apenas se for admin ou se estiver adicionando aditivo de retificação
+        isAdmin() ||
+        (
+          request.resource.data.status == resource.data.status &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['retificacoesPosEncerramento', 'updatedAt', 'lastSyncAt', 'atualizadoEm', 'atualizadoPor'])
+        )
+      );
       allow delete: if isAdmin();
     }
 

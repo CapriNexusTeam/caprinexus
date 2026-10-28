@@ -12,7 +12,8 @@ import {
   Plano5W2HPriority,
   Plano5W2HStatus,
   NcAc2EficaciaStatus,
-  NcAc2FmeaItem
+  NcAc2FmeaItem,
+  NCAC2_SETORES_HOMOLOGADOS
 } from '../../../types/ncAc2Types';
 import { 
   ArrowLeft,
@@ -47,7 +48,8 @@ import {
   Share2,
   UserCheck,
   History,
-  Send
+  Send,
+  Lock
 } from 'lucide-react';
 import { 
   addNcAc2Log, 
@@ -58,7 +60,8 @@ import {
   recomendarNivelNc,
   encontrarOcorrenciasSemelhantes,
   validarEncerramentoNc,
-  getExigenciasCriticidade
+  getExigenciasCriticidade,
+  calcularProximaEntrega
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 
@@ -168,7 +171,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       }
       return { etapa: 6, passo: 'Encerrar NC Simples (Contenção Executada)', labelEtapa: 'Encerramento' };
     }
-    if (record.responsavelInicial || record.responsavelEtapaAtual) {
+    const temAtribuicaoDefinida = Boolean(
+      record.responsavelTratamento || 
+      record.atribuicaoConfirmada ||
+      (record.workflowStage && record.workflowStage !== 'aberto' && record.workflowStage !== 'tratamento_atribuicao')
+    );
+    if (temAtribuicaoDefinida) {
       return { etapa: 3, passo: 'Investigar Possíveis Causas e Definir Causa Raiz', labelEtapa: 'Investigação' };
     }
     return { etapa: 2, passo: 'Definir Área Responsável e Liderança da Condução', labelEtapa: 'Tratamento e Atribuição' };
@@ -294,6 +302,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   // ETAPA 2 — TRATAMENTO E ATRIBUIÇÃO (LIDERANÇA DE CHÃO DE FÁBRICA)
   // ---------------------------------------------------------------------------
   const handleAssumirConducao = () => {
+    if (statusAtual === 'ENCERRADA') {
+      showMsg('A ocorrência está encerrada. Modificações de atribuição estão bloqueadas pelo SGQ.', 'erro');
+      return;
+    }
     const novaPassagem = {
       dataHora: new Date().toISOString(),
       de: record.responsavelEtapaAtual || record.responsavelInicial || 'Não atribuído',
@@ -306,6 +318,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       ...record,
       responsavelInicial: record.responsavelInicial || currentUserName,
       responsavelEtapaAtual: currentUserName,
+      responsavelTratamento: currentUserName,
+      atribuicaoConfirmada: true,
       setorDestino: setorDestinoTemp || record.departamento,
       historicoPassagens: historico,
       workflowStage: 'tratamento_atribuicao',
@@ -325,6 +339,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   };
 
   const handleSalvarAtribuicao = () => {
+    if (statusAtual === 'ENCERRADA') {
+      showMsg('A ocorrência está encerrada. Modificações de atribuição estão bloqueadas pelo SGQ.', 'erro');
+      return;
+    }
     const lider = responsavelConducaoTemp.trim() || currentUserName;
     const transferiu = (record.responsavelEtapaAtual && record.responsavelEtapaAtual !== lider) || 
                        (record.setorDestino && record.setorDestino !== setorDestinoTemp);
@@ -345,6 +363,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       setorDestino: setorDestinoTemp || record.departamento,
       responsavelInicial: record.responsavelInicial || lider,
       responsavelEtapaAtual: lider,
+      responsavelTratamento: lider,
+      atribuicaoConfirmada: true,
       prazoEtapaAtual: prazoEtapaTemp || record.prazoInicial,
       proximaEntrega: proximaEntregaTemp || 'Análise e investigação de causas',
       historicoPassagens: historico,
@@ -1150,6 +1170,22 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         )}
       </div>
 
+      {/* BANNER DE BLOQUEIO DE SEGURANÇA EM OCORRÊNCIA ENCERRADA (ITEM 1) */}
+      {statusAtual === 'ENCERRADA' && (
+        <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 flex items-center gap-3 shadow-sm">
+          <ShieldCheck className="w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <div className="flex-1 text-xs">
+            <div className="flex items-center gap-2">
+              <strong className="font-bold text-sm block">Ocorrência Encerrada — Modo de Consulta Protegido</strong>
+              <span className="text-[10px] bg-emerald-600 text-white px-2 py-0.5 rounded font-bold uppercase">SGQ Homologado</span>
+            </div>
+            <p className="mt-0.5 text-slate-600 dark:text-slate-300">
+              Esta ocorrência foi concluída e encerrada formalmente. Todas as causas apuradas, ações 5W2H, evidências e pareceres técnicos de eficácia estão protegidos contra alterações diretas. Para registrar ajustes pós-conclusão, utilize a emissão de Aditivo Formal de Retificação com rastreabilidade auditada.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* CARD: PRÓXIMO PASSO GUIADO E STATUS DA ETAPA ATUAL */}
       <div className="bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-transparent border border-emerald-500/30 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
         <div className="flex items-start sm:items-center space-x-3">
@@ -1172,19 +1208,15 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               <span>Responsável: <strong>{record.responsavelEtapaAtual || record.responsavelInicial || record.emitente}</strong></span>
               <span>•</span>
               <span>Prazo: <strong>{record.prazoEtapaAtual ? formatLocalDateBr(record.prazoEtapaAtual) : record.prazoInicial ? formatLocalDateBr(record.prazoInicial) : 'A definir'}</strong></span>
-              {record.proximaEntrega && (
-                <>
-                  <span>•</span>
-                  <span>Próxima Entrega: <strong>{record.proximaEntrega}</strong></span>
-                </>
-              )}
+              <span>•</span>
+              <span>Próxima Entrega: <strong>{calcularProximaEntrega(record)}</strong></span>
             </div>
           </div>
         </div>
         {statusAtual !== 'ENCERRADA' && (
           <button
             onClick={handleContinuarTratamento}
-            className="self-start md:self-auto px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-all shrink-0"
+            className="self-start md:self-auto px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-all shrink-0 cursor-pointer"
           >
             Executar Agora
           </button>
@@ -1192,33 +1224,57 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       </div>
 
       {/* RÉGUA VISUAL DAS 6 ETAPAS OFICIAIS */}
-      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-2">
+        <div className="flex items-center justify-between text-xs text-slate-500">
+          <span className="font-semibold">Navegação e Consulta das Etapas</span>
+          <span className="text-[11px] bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded font-medium">
+            Etapa Operacional Ativa: <strong className="text-emerald-700 dark:text-emerald-400">{determinacaoEtapa.etapa}. {determinacaoEtapa.labelEtapa}</strong>
+          </span>
+        </div>
         <div className="flex items-center justify-between overflow-x-auto pb-2 gap-2 text-xs sm:text-sm">
           {[
             { num: 1, label: '1. Abertura', statusEtapa: record.acaoImediataContencao ? 'concluida' : 'pendente' },
-            { num: 2, label: '2. Tratamento e atribuição', statusEtapa: (record.responsavelInicial || record.responsavelEtapaAtual) ? 'concluida' : 'pendente' },
-            { num: 3, label: '3. Investigação', statusEtapa: causaRaizPrincipal ? 'concluida' : 'pendente' },
-            { num: 4, label: '4. Plano e execução', statusEtapa: (record.planos5W2H?.length || 0) > 0 ? (record.planos5W2H?.every(p => p.status === 'Concluído') ? 'concluida' : 'em_andamento') : 'pendente' },
-            { num: 5, label: '5. Eficácia', statusEtapa: (record.eficacia?.status === 'Eficaz' || record.dispensaEficacia) ? 'concluida' : record.eficacia?.status ? 'em_andamento' : 'pendente' },
+            { 
+              num: 2, 
+              label: '2. Tratamento e atribuição', 
+              statusEtapa: (
+                (record.workflowStage && record.workflowStage !== 'aberto' && record.workflowStage !== 'tratamento_atribuicao') ||
+                record.responsavelTratamento ||
+                record.atribuicaoConfirmada
+              ) ? 'concluida' : (determinacaoEtapa.etapa === 2 ? 'em_andamento' : 'pendente')
+            },
+            { num: 3, label: '3. Investigação', statusEtapa: causaRaizPrincipal ? 'concluida' : (determinacaoEtapa.etapa === 3 ? 'em_andamento' : 'pendente') },
+            { num: 4, label: '4. Plano e execução', statusEtapa: (record.planos5W2H?.length || 0) > 0 ? (record.planos5W2H?.every(p => p.status === 'Concluído') ? 'concluida' : 'em_andamento') : (determinacaoEtapa.etapa === 4 ? 'em_andamento' : 'pendente') },
+            { num: 5, label: '5. Eficácia', statusEtapa: (record.eficacia?.status === 'Eficaz' || record.dispensaEficacia) ? 'concluida' : (determinacaoEtapa.etapa === 5 ? 'em_andamento' : 'pendente') },
             { num: 6, label: '6. Encerramento', statusEtapa: statusAtual === 'ENCERRADA' ? 'concluida' : 'pendente' }
           ].map((et) => {
-            const isAtiva = etapaVisualizacao === et.num;
+            const isEmVisualizacao = etapaVisualizacao === et.num;
+            const isOperacionalAtual = determinacaoEtapa.etapa === et.num;
             return (
               <button
                 key={et.num}
                 onClick={() => setEtapaVisualizacao(et.num)}
-                className={`flex items-center space-x-2 px-3 py-2 rounded-xl font-medium shrink-0 transition-all ${
-                  isAtiva 
-                    ? 'bg-emerald-600 text-white shadow-sm' 
+                className={`relative flex items-center space-x-2 px-3 py-2 rounded-xl font-medium shrink-0 transition-all cursor-pointer ${
+                  isEmVisualizacao 
+                    ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-500/50' 
                     : et.statusEtapa === 'concluida'
                     ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+                    : isOperacionalAtual
+                    ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700'
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
                 }`}
               >
                 <span>
-                  {et.statusEtapa === 'concluida' ? '✓' : et.statusEtapa === 'em_andamento' ? '●' : '○'}
+                  {et.statusEtapa === 'concluida' ? '✓' : isOperacionalAtual ? '●' : '○'}
                 </span>
                 <span>{et.label}</span>
+                {isOperacionalAtual && (
+                  <span className={`text-[9px] px-1.5 py-0.2 rounded font-bold uppercase ${
+                    isEmVisualizacao ? 'bg-white/20 text-white' : 'bg-emerald-600 text-white'
+                  }`}>
+                    Atual
+                  </span>
+                )}
               </button>
             );
           })}
@@ -1315,13 +1371,15 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 </select>
               </div>
               <button
+                type="button"
+                disabled={statusAtual === 'ENCERRADA'}
                 onClick={() => {
                   const cont = (document.getElementById('contencao_input') as HTMLTextAreaElement)?.value || '';
                   const niv = (document.getElementById('nivel_input') as HTMLSelectElement)?.value as NcAc2Nivel;
                   handleSalvarContencao(cont, niv);
                   setEtapaVisualizacao(2);
                 }}
-                className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center space-x-1.5"
+                className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm flex items-center space-x-1.5 cursor-pointer"
               >
                 <Save className="w-4 h-4" />
                 <span>Salvar Contenção e Avançar</span>
@@ -1348,8 +1406,9 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             </div>
             <button
               type="button"
+              disabled={statusAtual === 'ENCERRADA'}
               onClick={handleAssumirConducao}
-              className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center space-x-1.5 self-start sm:self-auto cursor-pointer"
+              className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm flex items-center space-x-1.5 self-start sm:self-auto cursor-pointer"
             >
               <UserCheck className="w-4 h-4" />
               <span>Assumir Condução</span>
@@ -1373,19 +1432,16 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               </label>
               <select
                 value={setorDestinoTemp}
+                disabled={statusAtual === 'ENCERRADA'}
                 onChange={(e) => setSetorDestinoTemp(e.target.value)}
-                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm"
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm disabled:opacity-60 disabled:cursor-not-allowed font-medium"
               >
-                <option value="Rebenefício">Rebenefício</option>
-                <option value="Armazém">Armazém</option>
-                <option value="Almoxarifado">Almoxarifado</option>
-                <option value="Manutenção">Manutenção</option>
-                <option value="Classificação e Degustação">Classificação e Degustação</option>
-                <option value="Qualidade e SGQ">Qualidade e SGQ</option>
-                <option value="Segurança do Trabalho">Segurança do Trabalho</option>
-                <option value="Logística e Expedição">Logística e Expedição</option>
-                <option value="Recepção e Balança">Recepção e Balança</option>
-                <option value="Administrativo e TI">Administrativo e TI</option>
+                {setorDestinoTemp && !NCAC2_SETORES_HOMOLOGADOS.includes(setorDestinoTemp) && (
+                  <option value={setorDestinoTemp}>{setorDestinoTemp} (Registrado)</option>
+                )}
+                {NCAC2_SETORES_HOMOLOGADOS.map(setor => (
+                  <option key={setor} value={setor}>{setor}</option>
+                ))}
               </select>
             </div>
 
@@ -1483,8 +1539,9 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex justify-end">
             <button
               type="button"
+              disabled={statusAtual === 'ENCERRADA'}
               onClick={handleSalvarAtribuicao}
-              className="w-full sm:w-auto px-6 py-3 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-md flex items-center justify-center space-x-2"
+              className="w-full sm:w-auto px-6 py-3 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-md flex items-center justify-center space-x-2 cursor-pointer"
             >
               <Save className="w-4 h-4" />
               <span>Salvar Atribuição e Avançar para Investigação</span>
@@ -1780,17 +1837,20 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
+                  disabled={statusAtual === 'ENCERRADA'}
                   defaultValue={causaRaizDefinida || r5 || r4 || r3 || r2 || r1}
                   id="input_causa_raiz_confirmar"
                   placeholder="Digite ou confirme a Causa Raiz definitiva desta ocorrência..."
-                  className="w-full p-2.5 text-xs sm:text-sm rounded-lg border border-emerald-400 dark:border-emerald-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold"
+                  className="w-full p-2.5 text-xs sm:text-sm rounded-lg border border-emerald-400 dark:border-emerald-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold disabled:opacity-60 disabled:cursor-not-allowed"
                 />
                 <button
+                  type="button"
+                  disabled={statusAtual === 'ENCERRADA'}
                   onClick={() => {
                     const el = document.getElementById('input_causa_raiz_confirmar') as HTMLInputElement;
                     handleConfirmarCausaRaiz(el?.value || '');
                   }}
-                  className="px-5 py-2.5 rounded-lg text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shrink-0 shadow-sm flex items-center justify-center space-x-1.5"
+                  className="px-5 py-2.5 rounded-lg text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shrink-0 shadow-sm flex items-center justify-center space-x-1.5 cursor-pointer"
                 >
                   <Check className="w-4 h-4" />
                   <span>Confirmar Causa Raiz</span>
@@ -1950,8 +2010,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               </p>
             </div>
             <button
+              type="button"
+              disabled={statusAtual === 'ENCERRADA'}
               onClick={() => setIsModalAcaoOpen(true)}
-              className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center space-x-1.5 self-start sm:self-auto"
+              className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm flex items-center space-x-1.5 self-start sm:self-auto cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>+ CRIAR AÇÃO 5W2H</span>
@@ -1972,8 +2034,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               <Target className="w-10 h-10 text-slate-300 mx-auto" />
               <p className="text-sm text-slate-500 font-medium">Nenhuma ação corretiva registrada ainda nesta Não Conformidade.</p>
               <button
+                type="button"
+                disabled={statusAtual === 'ENCERRADA'}
                 onClick={() => setIsModalAcaoOpen(true)}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white cursor-pointer"
               >
                 + Criar Primeira Ação
               </button>
@@ -2029,28 +2093,34 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
                       <div className="flex items-center space-x-2 shrink-0">
                         {!isConcluida ? (
-                          <button
-                            type="button"
-                            onClick={() => setAcaoConcluindoId(acao.id)}
-                            className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center space-x-1 cursor-pointer"
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                            <span>Concluir Ação</span>
-                          </button>
+                          statusAtual !== 'ENCERRADA' ? (
+                            <button
+                              type="button"
+                              onClick={() => setAcaoConcluindoId(acao.id)}
+                              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center space-x-1 cursor-pointer"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Concluir Ação</span>
+                            </button>
+                          ) : (
+                            <span className="text-xs text-slate-400 italic">Pendente (Registro Encerrado)</span>
+                          )
                         ) : (
                           <span className="text-xs font-bold text-emerald-600 flex items-center gap-1">
                             <CheckCircle2 className="w-4 h-4" /> Concluída em {formatLocalDateBr(acao.concluidoEm)}
                           </span>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => handleExcluirAcao(acao.id)}
-                          aria-label={`Excluir ação ${acao.what}`}
-                          title={`Excluir ação "${acao.what}" (auditoria obrigatória)`}
-                          className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {statusAtual !== 'ENCERRADA' && (
+                          <button
+                            type="button"
+                            onClick={() => handleExcluirAcao(acao.id)}
+                            aria-label={`Excluir ação ${acao.what}`}
+                            title={`Excluir ação "${acao.what}" (auditoria obrigatória)`}
+                            className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -2237,8 +2307,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             </div>
 
             <button
+              type="button"
+              disabled={statusAtual === 'ENCERRADA'}
               onClick={handleSalvarEficacia}
-              className="w-full sm:w-auto px-6 py-3 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-md flex items-center justify-center space-x-2"
+              className="w-full sm:w-auto px-6 py-3 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-md flex items-center justify-center space-x-2 cursor-pointer"
             >
               <Save className="w-4 h-4" />
               <span>Gravar Avaliação de Eficácia</span>
@@ -2273,16 +2345,18 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   </p>
                   <textarea
                     value={justificativaDispensaEficaciaTemp}
+                    disabled={statusAtual === 'ENCERRADA'}
                     onChange={(e) => setJustificativaDispensaEficaciaTemp(e.target.value)}
                     rows={2}
                     placeholder="Justificativa formal fundamentada para a dispensa da verificação de eficácia (mínimo de 15 caracteres)..."
-                    className="w-full p-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs"
+                    className="w-full p-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs disabled:opacity-60 disabled:cursor-not-allowed"
                   />
                   <div className="flex justify-end">
                     <button
                       type="button"
+                      disabled={statusAtual === 'ENCERRADA'}
                       onClick={handleHomologarDispensaEficacia}
-                      className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-sm flex items-center space-x-1.5 cursor-pointer"
+                      className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm flex items-center space-x-1.5 cursor-pointer"
                     >
                       <Check className="w-4 h-4" />
                       <span>Homologar Dispensa Formal de Eficácia</span>

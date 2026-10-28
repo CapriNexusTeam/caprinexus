@@ -6,7 +6,8 @@ import {
   NcAc2Setor, 
   NcAc2Sugestao, 
   NcAc2Log, 
-  NcAc2NotificacaoItem 
+  NcAc2NotificacaoItem,
+  NCAC2_SETORES_HOMOLOGADOS
 } from '../types/ncAc2Types';
 import { db } from './firebaseConfig';
 import { 
@@ -239,11 +240,39 @@ export function sanitizeForFirestore<T>(data: T): T {
   return data;
 }
 
-export async function syncNcAc2ToFirestore(record: NcAc2Record): Promise<{ success: boolean; error?: string }> {
+export async function syncNcAc2ToFirestore(
+  record: NcAc2Record, 
+  isAuthorizedOverride?: boolean
+): Promise<{ success: boolean; error?: string }> {
   // Se o registro é um tombstone (excluído), não ressuscitar
   if (isNcAc2Tombstone(record.id)) {
     removePendingSyncRecordId(record.id);
     return { success: false, error: 'Registro marcado como excluído (tombstone)' };
+  }
+
+  // BLOQUEIO DE CAMADA DE DADOS SGQ (CRÍTICO - ITEM 1):
+  // Impede que qualquer mutação arbitrária em ocorrência já ENCERRADA alcance o Firestore
+  // Permitido somente aditivo formal de retificação ou reabertura formal autorizada
+  if (
+    (record.status === 'ENCERRADA' || record.workflowStage === 'encerrada') &&
+    !isAuthorizedOverride
+  ) {
+    const localRecords = loadStoredNcAc2Records();
+    const existing = localRecords.find(r => r.id === record.id);
+    if (existing && (existing.status === 'ENCERRADA' || existing.workflowStage === 'encerrada')) {
+      const isOnlyAddingRetificacao = 
+        (record.retificacoesPosEncerramento?.length || 0) > (existing.retificacoesPosEncerramento?.length || 0);
+
+      if (!isOnlyAddingRetificacao) {
+        console.warn(`[NCAC 2 - syncNcAc2ToFirestore] Bloqueio SGQ: Operação remota rejeitada em ocorrência encerrada: ${record.numRegistro}`);
+        // Remove de qualquer fila pendente para nunca enviar em lote
+        removePendingSyncRecordId(record.id);
+        return { 
+          success: false, 
+          error: `A ocorrência ${record.numRegistro} está encerrada e protegida contra alterações.` 
+        };
+      }
+    }
   }
 
   try {
@@ -1204,11 +1233,14 @@ export function encontrarOcorrenciasSemelhantes(
   if (!records || records.length === 0) return [];
   const titLower = (titulo || '').toLowerCase().trim();
 
-  // Stop words genéricas e termos comuns de teste que não devem indicar reincidência
   const stopWords = new Set([
     'teste', 'testes', 'testando', 'simulacao', 'simulação', 'simulacoes', 'simulações',
     'ncac', 'nc/ac', 'ocorrencia', 'ocorrência', 'desvio', 'falha', 'problema', 'defeito',
-    'para', 'com', 'sem', 'como', 'onde', 'quando', 'qual', 'quem', 'novo', 'nova'
+    'auditoria', 'auditorias', 'auditor', 'ficticia', 'fictícia', 'ficticio', 'fictício',
+    'fluxo', 'interno', 'externo', 'cenario', 'cenário', 'completo', 'completa',
+    'etapa', 'etapas', 'registro', 'geral', 'processo', 'linha', 'area', 'área', 'setor',
+    'para', 'com', 'sem', 'como', 'onde', 'quando', 'qual', 'quem', 'novo', 'nova',
+    'pela', 'pelo', 'sobre', 'entre', 'apos', 'após', 'antes', 'durante'
   ]);
 
   const termos = titLower
@@ -1224,11 +1256,12 @@ export function encontrarOcorrenciasSemelhantes(
       return true;
     }
 
-    // Mesmo setor e termos específicos comuns no título
+    // Mesmo setor e termos operacionais específicos comuns no título
     if (r.departamento === departamento && termos.length > 0) {
       const rTitLower = (r.titulo || '').toLowerCase();
-      const coincide = termos.some(t => rTitLower.includes(t));
-      if (coincide) return true;
+      const coincide = termos.filter(t => rTitLower.includes(t));
+      // Requer pelo menos 1 termo substantivo de negócio não trivial
+      if (coincide.length > 0) return true;
     }
 
     return false;
@@ -1242,6 +1275,7 @@ export interface NcAc2OcorrenciaSemelhanteDetalhe {
 
 /**
  * Identifica ocorrências semelhantes retornando o motivo específico de cada uma (F10).
+ * Termos de auditoria/teste são estritamente filtrados para não induzir falsa reincidência.
  */
 export function encontrarOcorrenciasSemelhantesComMotivo(
   titulo: string,
@@ -1257,7 +1291,11 @@ export function encontrarOcorrenciasSemelhantesComMotivo(
   const stopWords = new Set([
     'teste', 'testes', 'testando', 'simulacao', 'simulação', 'simulacoes', 'simulações',
     'ncac', 'nc/ac', 'ocorrencia', 'ocorrência', 'desvio', 'falha', 'problema', 'defeito',
-    'para', 'com', 'sem', 'como', 'onde', 'quando', 'qual', 'quem', 'novo', 'nova'
+    'auditoria', 'auditorias', 'auditor', 'ficticia', 'fictícia', 'ficticio', 'fictício',
+    'fluxo', 'interno', 'externo', 'cenario', 'cenário', 'completo', 'completa',
+    'etapa', 'etapas', 'registro', 'geral', 'processo', 'linha', 'area', 'área', 'setor',
+    'para', 'com', 'sem', 'como', 'onde', 'quando', 'qual', 'quem', 'novo', 'nova',
+    'pela', 'pelo', 'sobre', 'entre', 'apos', 'após', 'antes', 'durante'
   ]);
 
   const termos = titLower
@@ -1285,20 +1323,74 @@ export function encontrarOcorrenciasSemelhantesComMotivo(
       continue;
     }
 
-    // Critério 2: Mesmo setor e termos comuns no título
+    // Critério 2: Mesmo setor e termos comuns no título (excluindo jargão de auditoria)
     if (r.departamento === departamento && termos.length > 0) {
       const rTitLower = (r.titulo || '').toLowerCase();
       const termosEncontrados = termos.filter(t => rTitLower.includes(t));
       if (termosEncontrados.length > 0) {
         resultados.push({
           registro: r,
-          motivo: `Mesmo setor (${departamento}) e termo(s) em comum: "${termosEncontrados.join(', ')}"`
+          motivo: `Mesmo setor (${departamento}) e termo operacional em comum: "${termosEncontrados.join(', ')}"`
         });
       }
     }
   }
 
   return resultados;
+}
+
+/**
+ * Calcula a Próxima Entrega dinâmica da ocorrência de acordo com o estágio operacional real (Item 3).
+ * Garante que a próxima entrega reflita com exatidão a pendência imediata do fluxo.
+ */
+export function calcularProximaEntrega(record: NcAc2Record): string {
+  if (record.status === 'ENCERRADA' || record.workflowStage === 'encerrada') {
+    return 'Ocorrência concluída e encerrada';
+  }
+
+  if (record.eficacia?.status === 'Ineficaz') {
+    return 'Revisar investigação e definir novas ações corretivas (Tratamento Ineficaz)';
+  }
+
+  if (record.eficacia?.reavaliacaoNecessaria) {
+    return 'Reavaliar eficácia técnica (Tratamento sofreu alteração pós-parecer)';
+  }
+
+  if (record.eficacia?.status === 'Eficaz' || record.dispensaEficacia) {
+    return 'Homologar encerramento formal da ocorrência';
+  }
+
+  const totalAcoes = record.planos5W2H?.length || 0;
+  const acoesConcluidas = record.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
+
+  if (totalAcoes > 0 && acoesConcluidas === totalAcoes) {
+    return 'Verificar e atestar eficácia técnica das ações concluídas';
+  }
+
+  if (totalAcoes > 0) {
+    const acoesAtrasadas = record.planos5W2H?.filter(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < getLocalDateStr()).length || 0;
+    if (acoesAtrasadas > 0) {
+      return `Executar e atualizar ${acoesAtrasadas} ação(ões) 5W2H com prazo vencido`;
+    }
+    return 'Executar e comprovar ações do plano 5W2H com evidências';
+  }
+
+  const causaRaiz = record.ishikawa?.causaRaizConclusiva || record.cincoPorques?.causaRaizFinal;
+  if (causaRaiz && causaRaiz.trim()) {
+    return 'Elaborar plano de ação 5W2H vinculado à causa raiz apurada';
+  }
+
+  // Se ainda estiver na fase inicial de atribuição/condução
+  const temAtribuicaoDefinida = Boolean(
+    record.responsavelTratamento || 
+    (record.workflowStage && record.workflowStage !== 'aberto' && record.workflowStage !== 'tratamento_atribuicao')
+  );
+
+  if (temAtribuicaoDefinida) {
+    return 'Investigar causas e apurar causa raiz conclusiva';
+  }
+
+  return 'Definir liderança responsável e atribuição do tratamento';
 }
 
 
