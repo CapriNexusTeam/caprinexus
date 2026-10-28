@@ -303,62 +303,27 @@ const RdvModuleInner: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* 1. Banner Oficial do Módulo - Padrão CapriNexus */}
+      {/* 1. Banner Oficial do Módulo - Padrão CapriNexus com Identidade Visual de Viagem */}
       <ModuleBanner
         title="Despesas de Viagem"
         subtitle="Gestão corporativa de viagens, prestação de contas, auditoria fiscal e aprovação financeira"
         badgeText="Caprinexus • Gestão Financeira"
-        icon={<Receipt size={24} />}
+        icon={<Plane size={24} />}
         themeColor="rose"
+        backgroundImage="/despesas_viagem_bg.svg?v=1"
         actions={
-          <div className="flex items-center gap-2.5 flex-wrap">
-            {selectedRdvId && currentSelectedRdv && (
+          selectedRdvId && currentSelectedRdv ? (
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setSelectedRdvId(null)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-white text-xs font-bold border border-slate-700 transition cursor-pointer shadow-sm"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-white text-xs font-bold border border-slate-700 transition cursor-pointer shadow-sm"
               >
                 <ArrowLeft size={14} />
                 <span>Voltar ({currentSelectedRdv.code})</span>
               </button>
-            )}
-
-            {StorageService.canCreateRDV(activeUser) && (
-              <button
-                type="button"
-                onClick={handleOpenNewRDV}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold border border-white/20 transition cursor-pointer shadow-sm"
-              >
-                <Plus size={15} />
-                <span>Nova Viagem</span>
-              </button>
-            )}
-
-            {StorageService.canManageExpenses(activeUser) && (
-              <button
-                type="button"
-                onClick={() => handleOpenScanner(selectedRdvId || undefined)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition cursor-pointer shadow-md"
-              >
-                <Sparkles size={15} className="text-amber-300 animate-pulse" />
-                <span>Escanear Nota</span>
-              </button>
-            )}
-
-            {/* Badge de Perfil Oficial Autenticado */}
-            <div className="flex items-center gap-1.5 bg-slate-900/80 border border-slate-700/80 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 select-none shadow-xs">
-              <ShieldCheck size={14} className={
-                StorageService.isAdminUser(activeUser)
-                  ? 'text-purple-400 shrink-0'
-                  : StorageService.isFinanceUser(activeUser)
-                  ? 'text-blue-400 shrink-0'
-                  : 'text-emerald-400 shrink-0'
-              } />
-              <span className="text-[11px] font-bold text-slate-300">
-                Perfil: <strong className="text-white font-extrabold">{activeUser.role}</strong>
-              </span>
             </div>
-          </div>
+          ) : undefined
         }
       />
 
