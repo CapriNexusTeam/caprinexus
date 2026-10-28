@@ -14,9 +14,10 @@ function extractPdfStreamText(doc: any): string {
   for (let i = 1; i <= totalPages; i++) {
     const pageLines: string[] = doc.internal.pages[i] || [];
     for (const line of pageLines) {
-      const matches = line.match(/\((.*?)\)/g);
+      // Reconhece strings PDF considerando parênteses escapados dentro de texto: \( e \)
+      const matches = line.match(/\((?:\\.|[^()\\])*\)/g);
       if (matches) {
-        text += matches.map(m => m.slice(1, -1)).join(' ') + ' ';
+        text += matches.map(m => m.slice(1, -1).replace(/\\([()\\])/g, '$1')).join(' ') + ' ';
       }
     }
     text += '\n';
@@ -279,5 +280,259 @@ describe('NCAC 2 — Regressão de Fidelidade do PDF Oficial, Diagramação e Co
       calcularProximaEntrega({ status: 'AGUARDANDO EFICÁCIA', eficacia: { status: 'Eficaz' } } as any),
       'Homologar encerramento formal da ocorrência'
     );
+  });
+
+  it('5. Cenário NC/AC-2026-018: FMEA com efeito potencial e Aprovação Formal com parecer na íntegra', async () => {
+    const record018: NcAc2Record = {
+      id: 'nc-018',
+      numRegistro: 'NC/AC-2026-018',
+      titulo: 'TESTE AUDITORIA R8 — Ocorrência Crítica com FMEA e Aprovação Formal',
+      tipo: 'NC',
+      origem: 'Fornecedor',
+      gravidade: 'Crítica',
+      status: 'ENCERRADA',
+      workflowStage: 'encerrada',
+      dataAbertura: '2026-10-28',
+      dataOcorrido: '2026-10-28',
+      emitente: 'Auditor SGQ',
+      setorEmitente: 'Qualidade',
+      setorDestino: 'Operações',
+      departamento: 'Operações',
+      descricaoDesvio: 'Falha grave identificada no lote de fornecedor.',
+      acaoImediataContencao: 'Bloqueio total de expedição do lote.',
+      fmea: [
+        {
+          id: 'fmea-018-1',
+          processo: 'Recepção de Matéria-Prima',
+          modoFalha: 'Ausência de laudo analítico no recebimento',
+          efeitoPotencial: 'TESTE: liberação simulada sem verificação.',
+          causaPotencial: 'Falha no checklist de entrada',
+          severidade: 10,
+          ocorrencia: 2,
+          deteccao: 3,
+          rpn: 60,
+          acaoRecomendada: 'Implementar trava digital de entrada sem laudo'
+        }
+      ],
+      causaRaizFinal: 'Ausência de bloqueio sistêmico na guarita de recebimento.',
+      planos5W2H: [
+        {
+          id: 'p-018-1',
+          what: 'Configurar trava de segurança no módulo de recebimento',
+          why: 'Impedir descarga sem upload do laudo',
+          where: 'Portaria e Armazém',
+          who: 'TI e Qualidade',
+          whenDeadline: '2026-11-01',
+          how: 'Validação obrigatória de anexo antes da pesagem',
+          howMuch: 0,
+          status: 'Concluído',
+          evidenciaConclusao: 'Trava testada e ativada em produção'
+        }
+      ],
+      eficacia: {
+        status: 'Eficaz',
+        dataValidacao: '2026-10-28',
+        responsavel: 'Auditor Chefe',
+        parecer: 'Ações implementadas com sucesso.',
+        evidencias: 'Cinco cargas recebidas com validação de trava funcionando.'
+      },
+      aprovacao: {
+        status: 'Aprovado',
+        aprovador: 'wilian',
+        dataAprovacao: '2026-10-28',
+        parecer: 'TESTE AUDITORIA R8: aprovação exclusivamente fictícia após conferência das ações e eficácia do cenário de treinamento.'
+      },
+      dataEncerramento: '2026-10-28',
+      atualizadoPor: 'Líder SGQ wilian',
+      criadoEm: '2026-10-28T09:00:00.000Z',
+      criadoPor: 'Auditor SGQ'
+    };
+
+    const doc = await generateNcAc2DossiePdf(record018);
+    assert.ok(doc, 'O documento PDF da 018 deve ser gerado');
+
+    const fullPdfText = extractPdfStreamText(doc);
+
+    // 5.1 FMEA: Verificar presença da coluna e conteúdo do efeito potencial
+    assert.ok(
+      fullPdfText.includes('TESTE: liberação simulada sem verificação.'),
+      'O PDF da 018 DEVE exportar o efeito potencial da falha na FMEA'
+    );
+    assert.ok(
+      fullPdfText.includes('Efeito Potencial da Falha'),
+      'O PDF da 018 DEVE conter o cabeçalho da coluna de efeito na FMEA'
+    );
+    assert.ok(
+      fullPdfText.includes('60'),
+      'O PDF da 018 DEVE exportar o NPR 60 na FMEA'
+    );
+    assert.ok(
+      fullPdfText.includes('NPR'),
+      'O PDF DEVE utilizar o termo oficial NPR'
+    );
+
+    // 5.2 Aprovação Formal: Verificar presença do bloco, status, aprovador e parecer
+    assert.ok(
+      fullPdfText.includes('Aprovação Formal Liderança / SGQ:'),
+      'O PDF da 018 DEVE conter o bloco oficial de Aprovação Formal'
+    );
+    assert.ok(
+      fullPdfText.includes('Aprovado Formalmente'),
+      'O PDF da 018 DEVE conter o status "Aprovado Formalmente"'
+    );
+    assert.ok(
+      fullPdfText.includes('wilian'),
+      'O PDF da 018 DEVE conter o aprovador "wilian"'
+    );
+    assert.ok(
+      fullPdfText.includes('TESTE AUDITORIA R8: aprovação exclusivamente fictícia após conferência das ações e eficácia do cenário de treinamento.'),
+      'O PDF da 018 DEVE conter na íntegra o parecer formal da liderança'
+    );
+
+    // 5.3 Encerramento: Verificar diferenciação entre Aprovação e Autoria do Encerramento
+    assert.ok(
+      fullPdfText.includes('Autoria do Encerramento:'),
+      'O PDF da 018 DEVE conter o rótulo "Autoria do Encerramento:"'
+    );
+    assert.ok(
+      fullPdfText.includes('Líder SGQ wilian'),
+      'O PDF da 018 DEVE identificar o autor do encerramento'
+    );
+  });
+
+  it('6. Cenário NC/AC-2026-022: Eliminação de contradições em ocorrência encerrada com dispensa', async () => {
+    const record022: NcAc2Record = {
+      id: 'nc-022',
+      numRegistro: 'NC/AC-2026-022',
+      titulo: 'TESTE AUDITORIA R8 — Ocorrência com Tratamento Simplificado e Dispensa',
+      tipo: 'NC',
+      origem: 'Cliente',
+      gravidade: 'Baixa',
+      status: 'ENCERRADA',
+      workflowStage: 'encerrada',
+      dataAbertura: '2026-10-27',
+      dataEncerramento: '2026-10-28',
+      emitente: 'Operador Almoxarifado',
+      departamento: 'Almoxarifado',
+      descricaoDesvio: 'Etiqueta com legibilidade parcial em saca de amostra.',
+      dispensaInvestigacao: true,
+      justificativaDispensaInvestigacao: 'Desvio pontual de baixíssimo impacto sem reincidência nos últimos 12 meses.',
+      dispensaEficacia: true,
+      justificativaDispensaEficacia: 'Desvio simples de etiquetagem corrigido de imediato.',
+      atribuicaoConfirmada: false, // Cenário onde a liderança não precisava confirmar pois foi simplificado
+      planos5W2H: [
+        {
+          id: 'p-022-1',
+          what: 'Substituição de fita de impressão',
+          status: 'Concluído',
+          how: 'Troca simples'
+        }
+      ],
+      criadoEm: '2026-10-27T10:00:00.000Z',
+      criadoPor: 'Operador Almoxarifado',
+      atualizadoPor: 'wilian'
+    };
+
+    const doc = await generateNcAc2DossiePdf(record022);
+    const fullPdfText = extractPdfStreamText(doc);
+
+    // 6.1 NÃO DEVE conter textos contraditórios de processo em aberto
+    assert.strictEqual(
+      fullPdfText.includes('Investigação em andamento.'),
+      false,
+      'Ocorrência encerrada com dispensa NUNCA deve exibir "Investigação em andamento."'
+    );
+    assert.strictEqual(
+      fullPdfText.includes('Aguardando confirmação da liderança'),
+      false,
+      'Ocorrência encerrada NUNCA deve exibir "Aguardando confirmação da liderança"'
+    );
+
+    // 6.2 DEVE exibir coerência de encerramento e dispensa simplificada
+    assert.ok(
+      fullPdfText.includes('Tratamento simplificado concluído'),
+      'Deve exibir "Tratamento simplificado concluído" no status da atribuição'
+    );
+    assert.ok(
+      fullPdfText.includes('Dispensada formalmente (Tratamento simplificado)'),
+      'Deve explicitar a dispensa na causa raiz'
+    );
+    assert.ok(
+      fullPdfText.includes('Ocorrência concluída e encerrada (Sem pendências)'),
+      'Deve indicar que a ocorrência está sem pendências'
+    );
+  });
+
+  it('7. Matriz de Auditoria SGQ: Validação dos 15 cenários de teste (NC-010 a NC-024)', async () => {
+    // Matriz cobrindo 4 origens, 4 gravidades, múltiplos status, eficácia e aprovação
+    const origens: Array<'Interno' | 'Cliente' | 'Fornecedor' | 'Auditoria'> = ['Interno', 'Cliente', 'Fornecedor', 'Auditoria'];
+    const gravidades: Array<'Baixa' | 'Média' | 'Alta' | 'Crítica'> = ['Baixa', 'Média', 'Alta', 'Crítica'];
+
+    for (let i = 10; i <= 24; i++) {
+      const numStr = String(i).padStart(3, '0');
+      const numRegistro = `NC/AC-2026-${numStr}`;
+      const origem = origens[i % 4];
+      const gravidade = gravidades[i % 4];
+      const isEncerrada = i % 2 === 0;
+
+      const record: NcAc2Record = {
+        id: `nc-${numStr}`,
+        numRegistro,
+        titulo: `TESTE AUDITORIA — Cenário ${numStr} (${origem} / ${gravidade})`,
+        tipo: i % 3 === 0 ? 'AC' : 'NC',
+        origem,
+        gravidade,
+        status: isEncerrada ? 'ENCERRADA' : 'EM EXECUÇÃO',
+        workflowStage: isEncerrada ? 'encerrada' : 'acao',
+        dataAbertura: '2026-10-25',
+        dataEncerramento: isEncerrada ? '2026-10-28' : undefined,
+        emitente: `Auditor ${numStr}`,
+        departamento: 'Qualidade',
+        descricaoDesvio: `Desvio de teste auditado para cenário ${numStr}`,
+        atribuicaoConfirmada: true,
+        planos5W2H: [
+          {
+            id: `p-${numStr}-1`,
+            what: `Ação corretiva do cenário ${numStr}`,
+            why: 'Mitigação de risco',
+            where: 'Planta Principal',
+            who: 'Responsável SGQ',
+            whenDeadline: '2026-11-10',
+            how: 'Procedimento validado',
+            howMuch: 100 * (i - 9),
+            status: isEncerrada ? 'Concluído' : 'Em Andamento',
+            evidenciaConclusao: isEncerrada ? 'Evidência documentada' : undefined
+          }
+        ],
+        eficacia: isEncerrada ? {
+          status: 'Eficaz',
+          dataValidacao: '2026-10-28',
+          responsavel: 'Auditor Chefe',
+          parecer: `Parecer de eficácia auditado cenário ${numStr}`,
+          evidencias: `Evidência de eficácia auditada ${numStr}`
+        } : undefined,
+        aprovacao: (gravidade === 'Alta' || gravidade === 'Crítica' || isEncerrada) ? {
+          status: 'Aprovado',
+          aprovador: 'wilian',
+          dataAprovacao: '2026-10-28',
+          parecer: `Aprovação formal do cenário ${numStr}`
+        } : undefined,
+        criadoEm: '2026-10-25T08:00:00.000Z',
+        criadoPor: `Auditor ${numStr}`
+      };
+
+      const doc = await generateNcAc2DossiePdf(record);
+      assert.ok(doc, `PDF do cenário ${numRegistro} deve ser gerado com sucesso`);
+
+      const text = extractPdfStreamText(doc);
+      assert.ok(text.includes(numRegistro), `Deve conter o número de registro ${numRegistro}`);
+      assert.ok(text.includes(origem), `Deve conter a origem ${origem}`);
+      assert.ok(text.includes(gravidade), `Deve conter a gravidade ${gravidade}`);
+
+      if (isEncerrada) {
+        assert.ok(text.includes('Ocorrência concluída e encerrada'), `Cenário ${numRegistro} deve estar encerrado`);
+        assert.strictEqual(text.includes('Investigação em andamento.'), false, `Cenário ${numRegistro} não deve dizer investigação em andamento`);
+      }
+    }
   });
 });
