@@ -9,7 +9,8 @@ import {
   calcularProximaEntrega,
   encontrarOcorrenciasSemelhantesComMotivo,
   syncNcAc2ToFirestore,
-  getPendingSyncRecordIds
+  getPendingSyncRecordIds,
+  loadStoredNcAc2Setores
 } from '../src/services/ncAc2Data.ts';
 import { 
   NCAC2_SETORES_HOMOLOGADOS 
@@ -44,6 +45,9 @@ async function runRegressionMjs() {
   assert(NCAC2_SETORES_HOMOLOGADOS.includes('Produção'), 'Setores homologados contêm "Produção"');
   assert(NCAC2_SETORES_HOMOLOGADOS.includes('Rebenefício'), 'Setores homologados contêm "Rebenefício"');
   assert(!NCAC2_SETORES_HOMOLOGADOS.some(s => s.includes('&')), 'Nenhum setor contém caractere comercial "&"');
+
+  const setoresCarregados = loadStoredNcAc2Setores();
+  assert(setoresCarregados.length >= 15, `loadStoredNcAc2Setores traz todos os setores (${setoresCarregados.length})`);
 
   // 3. Bloqueio de Encerramento com Pendências
   const ncAbertaComPendencias = {
@@ -97,12 +101,51 @@ async function runRegressionMjs() {
     ...ncEncerrada,
     causaRaizFinal: 'ALTERAÇÃO PROIBIDA PÓS ENCERRAMENTO'
   };
-  const syncResult = await syncNcAc2ToFirestore(mutacao);
+  const syncResult = await syncNcAc2ToFirestore(mutacao, 'ENCERRADA');
   assert(!syncResult.success, 'syncNcAc2ToFirestore rejeita alteração em ENCERRADA');
   assert(!syncResult.isRemoteConfirmed, 'Sem confirmação remota para mutação em ENCERRADA');
 
   const pendingIds = getPendingSyncRecordIds();
   assert(!pendingIds.includes(mutacao.id), 'Não enfileirado na lista de sync pendente');
+
+  // 7. Primeiro Encerramento Legítimo
+  const ncLegitima = {
+    id: 'test-legitimo-001',
+    numRegistro: 'NC/AC-2026-023',
+    status: 'ENCERRADA',
+    workflowStage: 'encerrada',
+    statusGeral: 'Concluído'
+  };
+  const syncLegitimo = await syncNcAc2ToFirestore(ncLegitima, 'AGUARDANDO_EFICACIA');
+  assert(!syncLegitimo.error?.includes('ENCERRADA'), 'syncNcAc2ToFirestore não bloqueia primeiro encerramento legítimo');
+
+  // 8. Eficácia e Dispensa Formal em Gravidade Baixa
+  const ncBaixaSemEficacia = {
+    id: 'test-baixa-001',
+    gravidade: 'Baixa',
+    eficacia: { status: 'Pendente' },
+    dispensaEficacia: false,
+    planos5W2H: [{ id: '1', status: 'Concluído', evidenciaConclusao: 'Evidência ok' }]
+  };
+  const valBaixaSemEficacia = validarEncerramentoNc(ncBaixaSemEficacia);
+  assert(!valBaixaSemEficacia.podeEncerrar, 'NC Baixa sem eficácia e sem dispensa é bloqueada');
+
+  const ncBaixaComDispensa = {
+    ...ncBaixaSemEficacia,
+    dispensaEficacia: true,
+    justificativaDispensaEficacia: 'Ação de contenção imediata eliminou a causa em definitivo no lote.',
+    dispensadoPor: 'Auditor SGQ',
+    dispensadoEm: '2026-10-28'
+  };
+  const valBaixaComDispensa = validarEncerramentoNc(ncBaixaComDispensa);
+  assert(valBaixaComDispensa.podeEncerrar, 'NC Baixa com dispensa formal e justificativa válida pode encerrar');
+
+  const ncCriticaComDispensa = {
+    ...ncBaixaComDispensa,
+    gravidade: 'Crítica'
+  };
+  const valCriticaComDispensa = validarEncerramentoNc(ncCriticaComDispensa);
+  assert(!valCriticaComDispensa.podeEncerrar, 'NC Crítica JAMAIS pode dispensar eficácia');
 
   console.log(`\n--- RESULTADO MJS: ${passed} PASSOU, ${failed} FALHOU ---`);
   process.exit(failed > 0 ? 1 : 0);

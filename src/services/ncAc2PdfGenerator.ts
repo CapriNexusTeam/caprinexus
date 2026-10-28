@@ -1,0 +1,564 @@
+// src/services/ncAc2PdfGenerator.ts
+// Gerador Oficial de Dossiê da Ocorrência NC/AC em PDF Multipáginas (jsPDF + autoTable)
+// Marca Oficial: Caprinexus | Terminologia Oficial SGQ ISO 9001 / Metodologia 8D
+
+import jsPDF from 'jspdf';
+import autoTable, { RowInput } from 'jspdf-autotable';
+import { NcAc2Record } from '../types/ncAc2Types';
+import { formatLocalDateBr } from './ncAc2Data';
+
+/**
+ * Gera o documento jsPDF multipáginas completo e oficial do Dossiê de Não Conformidade.
+ */
+export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF> {
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 14;
+  const contentWidth = pageWidth - (margin * 2);
+
+  let currentY = margin;
+
+  const checkPageBreak = (neededHeight: number) => {
+    if (currentY + neededHeight > pageHeight - 18) {
+      doc.addPage();
+      currentY = margin;
+      drawHeaderBanner(false);
+    }
+  };
+
+  const drawHeaderBanner = (isFirstPage: boolean) => {
+    // Top banner
+    doc.setFillColor(15, 23, 42); // slate-900
+    doc.rect(margin, currentY, contentWidth, isFirstPage ? 22 : 14, 'F');
+
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(isFirstPage ? 13 : 10);
+    doc.text('CAPRINEXUS  |  SISTEMA DE GESTÃO DA QUALIDADE', margin + 4, currentY + (isFirstPage ? 7 : 6));
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(isFirstPage ? 8.5 : 7.5);
+    doc.setTextColor(203, 213, 225); // slate-300
+    const subtitle = isFirstPage 
+      ? 'Dossiê Oficial da Ocorrência SGQ (Metodologia 8D / ISO 9001)'
+      : `Dossiê ${record.numRegistro} - Continuação`;
+    doc.text(subtitle, margin + 4, currentY + (isFirstPage ? 14 : 10.5));
+
+    // Right tag: Registro e Auditoria
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(isFirstPage ? 11 : 9);
+    doc.setTextColor(52, 211, 153); // emerald-400
+    doc.text(record.numRegistro || 'NC/AC', pageWidth - margin - 4, currentY + (isFirstPage ? 7 : 6), { align: 'right' });
+
+    if (isFirstPage && (record.isTestRecord || record.isSimulacao || record.titulo?.includes('TESTE AUDITORIA'))) {
+      doc.setFontSize(7.5);
+      doc.setTextColor(251, 191, 36); // amber-400
+      doc.text('[ AMBIENTE DE AUDITORIA / TESTE ]', pageWidth - margin - 4, currentY + 14, { align: 'right' });
+    }
+
+    currentY += (isFirstPage ? 25 : 17);
+  };
+
+  const drawSectionHeader = (title: string, stepNumber: string) => {
+    checkPageBreak(12);
+    doc.setFillColor(241, 245, 249); // slate-100
+    doc.rect(margin, currentY, contentWidth, 7, 'F');
+
+    doc.setFillColor(16, 185, 129); // emerald-500
+    doc.rect(margin, currentY, 3, 7, 'F');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(15, 23, 42); // slate-900
+    doc.text(`${stepNumber}. ${title.toUpperCase()}`, margin + 5, currentY + 4.8);
+
+    currentY += 9;
+  };
+
+  // --- PRIMEIRA PÁGINA: BANNER INICIAL ---
+  drawHeaderBanner(true);
+
+  // Status e Resumo Rápido
+  const statusStr = record.status || (record.workflowStage === 'encerrada' ? 'ENCERRADA' : 'ABERTA');
+  const gravidadeStr = record.gravidade || 'Média';
+  const tipoStr = record.tipo === 'AC' ? 'Ação Corretiva (AC)' : 'Não Conformidade (NC)';
+
+  const resumoBody: RowInput[] = [
+    [
+      { content: `Título da Ocorrência: ${record.titulo || record.descricaoDesvio?.slice(0, 70) || '-'}`, colSpan: 3, styles: { fontStyle: 'bold', fontSize: 9, textColor: [15, 23, 42] } },
+      { content: `Status: ${statusStr}`, styles: { fontStyle: 'bold', halign: 'right', fontSize: 9, textColor: statusStr === 'ENCERRADA' ? [16, 185, 129] : [225, 29, 72] } }
+    ],
+    [
+      `Tipo: ${tipoStr}`,
+      `Criticidade: ${gravidadeStr}`,
+      `Data de Abertura: ${formatLocalDateBr(record.dataAbertura)}`,
+      `Data do Ocorrido: ${formatLocalDateBr(record.dataOcorrido || record.dataAbertura)}`
+    ]
+  ];
+
+  autoTable(doc, {
+    startY: currentY,
+    margin: { left: margin, right: margin },
+    theme: 'plain',
+    body: resumoBody,
+    styles: { fontSize: 8, cellPadding: 1.5, textColor: [51, 65, 85] }
+  });
+
+  currentY = (doc as any).lastAutoTable.finalY + 4;
+
+  // =========================================================================
+  // SEÇÃO 1: ABERTURA DO DESVIO E CONTENÇÃO IMEDIATA
+  // =========================================================================
+  drawSectionHeader('Abertura do Desvio e Contenção Imediata', '1');
+
+  const aberturaData: RowInput[] = [
+    [
+      { content: 'Emitente:', styles: { fontStyle: 'bold', cellWidth: 28 } },
+      { content: record.emitente || 'Não informado', styles: { cellWidth: 62 } },
+      { content: 'Setor Emitente:', styles: { fontStyle: 'bold', cellWidth: 32 } },
+      { content: record.setorEmitente || record.departamento || 'Não informado', styles: { cellWidth: 60 } }
+    ],
+    [
+      { content: 'Origem:', styles: { fontStyle: 'bold' } },
+      { content: `${record.origem || 'Interno'}${record.origemEmpresa ? ` (${record.origemEmpresa})` : ''}` },
+      { content: 'Setor Destinatário:', styles: { fontStyle: 'bold' } },
+      { content: record.setorDestino || record.departamento || 'Não informado' }
+    ],
+    [
+      { content: 'Local / Área:', styles: { fontStyle: 'bold' } },
+      { content: record.localOcorrido || record.localEspecifico || record.onde || 'Chão de fábrica' },
+      { content: 'Atividade:', styles: { fontStyle: 'bold' } },
+      { content: record.atividade || 'Operação regular' }
+    ],
+    [
+      { content: 'Lote / Safra:', styles: { fontStyle: 'bold' } },
+      { content: record.lote || '-' },
+      { content: 'Quantidade Afetada:', styles: { fontStyle: 'bold' } },
+      { content: record.quantidade || record.quantidadeLoteAfetado || '-' }
+    ],
+    [
+      { content: 'Disposição do Lote:', styles: { fontStyle: 'bold' } },
+      { content: `${record.disposicao || 'Retrabalho'}${record.disposicaoOutros ? ` (${record.disposicaoOutros})` : ''}` },
+      { content: 'Equipamento / Tag:', styles: { fontStyle: 'bold' } },
+      { content: record.equipamentoTag ? `${record.equipamentoTag} - ${record.equipamentoNome || ''}` : 'Não vinculado a máquina' }
+    ]
+  ];
+
+  autoTable(doc, {
+    startY: currentY,
+    margin: { left: margin, right: margin },
+    body: aberturaData,
+    theme: 'grid',
+    styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] },
+    alternateRowStyles: { fillColor: [248, 250, 252] }
+  });
+
+  currentY = (doc as any).lastAutoTable.finalY + 3;
+
+  // Descrição do Desvio e Contenção Imediata
+  const desvioContencaoBody: RowInput[] = [
+    [
+      { content: 'Descrição Detalhada do Desvio:', styles: { fontStyle: 'bold', cellWidth: 45, fillColor: [241, 245, 249] } },
+      { content: record.descricaoDesvio || 'Sem descrição cadastrada.', styles: { textColor: [15, 23, 42] } }
+    ],
+    [
+      { content: 'Ação Imediata de Contenção:', styles: { fontStyle: 'bold', fillColor: [254, 242, 242] } },
+      { content: record.acaoImediataContencao || 'Nenhuma ação imediata registrada.', styles: { textColor: [15, 23, 42] } }
+    ]
+  ];
+
+  autoTable(doc, {
+    startY: currentY,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    body: desvioContencaoBody,
+    styles: { fontSize: 7.5, cellPadding: 2.2, lineColor: [226, 232, 240] }
+  });
+
+  currentY = (doc as any).lastAutoTable.finalY + 5;
+
+  // =========================================================================
+  // SEÇÃO 2: CONDUÇÃO E ATRIBUIÇÃO
+  // =========================================================================
+  drawSectionHeader('Condução e Atribuição da Tratativa', '2');
+
+  const liderConducao = record.responsavelTratamento || record.responsavelEtapaAtual || record.responsavelInicial || 'Pendente';
+  const atribuicaoConfirmadaStr = record.atribuicaoConfirmada ? 'Confirmada pela liderança' : 'Aguardando confirmação da liderança';
+
+  const atribuicaoBody: RowInput[] = [
+    [
+      { content: 'Liderança Responsável:', styles: { fontStyle: 'bold', cellWidth: 35 } },
+      { content: liderConducao, styles: { cellWidth: 55 } },
+      { content: 'Status da Atribuição:', styles: { fontStyle: 'bold', cellWidth: 35 } },
+      { content: atribuicaoConfirmadaStr, styles: { cellWidth: 57 } }
+    ],
+    [
+      { content: 'Prazo da Etapa Atual:', styles: { fontStyle: 'bold' } },
+      { content: formatLocalDateBr(record.prazoEtapaAtual || record.prazoInicial) },
+      { content: 'Próxima Entrega SGQ:', styles: { fontStyle: 'bold' } },
+      { content: record.proximaEntrega || 'Em condução' }
+    ]
+  ];
+
+  autoTable(doc, {
+    startY: currentY,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    body: atribuicaoBody,
+    styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] }
+  });
+
+  currentY = (doc as any).lastAutoTable.finalY + 3;
+
+  // Histórico de Passagens de Bastão (se houver)
+  if (record.historicoPassagens && record.historicoPassagens.length > 0) {
+    autoTable(doc, {
+      startY: currentY,
+      margin: { left: margin, right: margin },
+      head: [['Data e Hora', 'De', 'Para', 'Área', 'Motivo da Transferência']],
+      body: record.historicoPassagens.map(p => [
+        p.dataHora ? new Date(p.dataHora).toLocaleString('pt-BR') : '-',
+        p.de || '-',
+        p.para || '-',
+        p.area || '-',
+        p.motivo || '-'
+      ]),
+      theme: 'grid',
+      headStyles: { fillColor: [51, 65, 85], fontSize: 7, textColor: [255, 255, 255] },
+      styles: { fontSize: 7, cellPadding: 1.8, lineColor: [226, 232, 240] }
+    });
+    currentY = (doc as any).lastAutoTable.finalY + 4;
+  }
+
+  // =========================================================================
+  // SEÇÃO 3: INVESTIGAÇÃO E ANÁLISE DE CAUSA RAIZ (ISHIKAWA 6M + 5 PORQUÊS)
+  // =========================================================================
+  drawSectionHeader('Investigação e Análise de Causa Raiz', '3');
+
+  // Coleta de Hipóteses 6M
+  const ish = record.ishikawa || {} as any;
+  const dimensoes6M: { nome: string; itens: any[] }[] = [
+    { nome: 'Método', itens: ish.metodo || [] },
+    { nome: 'Máquina', itens: ish.maquina || [] },
+    { nome: 'Mão de Obra', itens: ish.maoDeObra || [] },
+    { nome: 'Material', itens: ish.material || [] },
+    { nome: 'Medição', itens: ish.medicao || [] },
+    { nome: 'Meio Ambiente', itens: ish.meioAmbiente || [] }
+  ];
+
+  const tabela6MRows: any[] = [];
+  dimensoes6M.forEach(dim => {
+    if (dim.itens && dim.itens.length > 0) {
+      dim.itens.forEach((item: any) => {
+        const texto = typeof item === 'string' ? item : item.hipotese || item.texto;
+        const confirmada = typeof item === 'object' && item.confirmada;
+        const evidencia = typeof item === 'object' ? (item.evidenciaConfirmacao || item.evidenciaDescarte || '-') : '-';
+        tabela6MRows.push([
+          dim.nome,
+          texto,
+          confirmada ? 'Causa Confirmada' : 'Hipótese Descartada / Em Análise',
+          evidencia
+        ]);
+      });
+    }
+  });
+
+  if (tabela6MRows.length > 0) {
+    autoTable(doc, {
+      startY: currentY,
+      margin: { left: margin, right: margin },
+      head: [['Dimensão 6M', 'Hipótese Levantada', 'Status', 'Evidência / Justificativa Técnica']],
+      body: tabela6MRows,
+      theme: 'grid',
+      headStyles: { fillColor: [71, 85, 105], fontSize: 7, textColor: [255, 255, 255] },
+      styles: { fontSize: 7, cellPadding: 1.8, lineColor: [226, 232, 240] },
+      didParseCell: (data) => {
+        if (data.section === 'body' && data.column.index === 2) {
+          if (data.cell.raw === 'Causa Confirmada') {
+            data.cell.styles.textColor = [16, 185, 129];
+            data.cell.styles.fontStyle = 'bold';
+          }
+        }
+      }
+    });
+    currentY = (doc as any).lastAutoTable.finalY + 3;
+  }
+
+  // 5 Porquês (se houver)
+  const cpList: { num: number; p: string; r: string }[] = [];
+  if (record.cincoPorques) {
+    const cp = record.cincoPorques;
+    if (cp.r1) cpList.push({ num: 1, p: cp.p1 || 'Por que este desvio aconteceu?', r: cp.r1 });
+    if (cp.r2) cpList.push({ num: 2, p: cp.p2 || 'Por que isso ocorreu?', r: cp.r2 });
+    if (cp.r3) cpList.push({ num: 3, p: cp.p3 || 'Por que a condição anterior persistiu?', r: cp.r3 });
+    if (cp.r4) cpList.push({ num: 4, p: cp.p4 || 'Por que isso não foi evitado?', r: cp.r4 });
+    if (cp.r5) cpList.push({ num: 5, p: cp.p5 || 'Por que o processo permitiu a ocorrência?', r: cp.r5 });
+  }
+
+  if (cpList.length > 0) {
+    autoTable(doc, {
+      startY: currentY,
+      margin: { left: margin, right: margin },
+      head: [['Etapa dos 5 Porquês', 'Pergunta Investigativa', 'Resposta / Causa Identificada']],
+      body: cpList.map(item => [
+        `${item.num}º Porquê:`,
+        item.p,
+        item.r
+      ]),
+      theme: 'grid',
+      headStyles: { fillColor: [100, 116, 139], fontSize: 7, textColor: [255, 255, 255] },
+      styles: { fontSize: 7, cellPadding: 1.8, lineColor: [226, 232, 240] }
+    });
+    currentY = (doc as any).lastAutoTable.finalY + 3;
+  }
+
+  // FMEA (se houver)
+  if (record.fmea && record.fmea.length > 0) {
+    autoTable(doc, {
+      startY: currentY,
+      margin: { left: margin, right: margin },
+      head: [['Item / Processo', 'Modo de Falha', 'Causa Potencial', 'S', 'O', 'D', 'RPN', 'Ação Proposta']],
+      body: record.fmea.map(f => [
+        f.processo || '-',
+        f.modoFalha || '-',
+        f.causaPotencial || '-',
+        String(f.severidade || '-'),
+        String(f.ocorrencia || '-'),
+        String(f.deteccao || '-'),
+        String(f.rpn || '-'),
+        f.acaoRecomendada || '-'
+      ]),
+      theme: 'grid',
+      headStyles: { fillColor: [15, 23, 42], fontSize: 6.5, textColor: [255, 255, 255] },
+      styles: { fontSize: 6.5, cellPadding: 1.5, lineColor: [226, 232, 240] }
+    });
+    currentY = (doc as any).lastAutoTable.finalY + 3;
+  }
+
+  // Causa Raiz Conclusiva
+  const causaRaizFinal = record.causaRaizFinal || record.ishikawa?.causaRaizConclusiva || 'Investigação em andamento.';
+  const causaRaizBody: RowInput[] = [
+    [
+      { content: 'Causa Raiz Conclusiva Homologada:', styles: { fontStyle: 'bold', cellWidth: 45, fillColor: [240, 253, 244] } },
+      { content: causaRaizFinal, styles: { fontStyle: 'bold', textColor: [15, 23, 42] } }
+    ]
+  ];
+
+  autoTable(doc, {
+    startY: currentY,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    body: causaRaizBody,
+    styles: { fontSize: 8, cellPadding: 2.5, lineColor: [187, 247, 208] }
+  });
+
+  currentY = (doc as any).lastAutoTable.finalY + 5;
+
+  // =========================================================================
+  // SEÇÃO 4: PLANO DE AÇÃO 5W2H
+  // =========================================================================
+  drawSectionHeader('Plano de Ação Corretiva (5W2H)', '4');
+
+  const planos = record.planos5W2H || [];
+  if (planos.length === 0) {
+    autoTable(doc, {
+      startY: currentY,
+      margin: { left: margin, right: margin },
+      body: [['Nenhuma ação cadastrada no plano de ação.']],
+      theme: 'grid',
+      styles: { fontSize: 7.5, cellPadding: 2, textColor: [100, 116, 139] }
+    });
+    currentY = (doc as any).lastAutoTable.finalY + 4;
+  } else {
+    autoTable(doc, {
+      startY: currentY,
+      margin: { left: margin, right: margin },
+      head: [['O quê (What)', 'Por quê (Why)', 'Onde / Quem', 'Quando (Prazo)', 'Como (How)', 'Custo (R$)', 'Status', 'Evidência / Justificativa']],
+      body: planos.map(p => [
+        p.what || '-',
+        p.why || '-',
+        `${p.where || '-'}\nResp: ${p.who || '-'}`,
+        formatLocalDateBr(p.whenDeadline),
+        p.how || '-',
+        p.howMuch ? `R$ ${p.howMuch.toFixed(2)}` : 'Sem custo',
+        p.status || 'Pendente',
+        p.evidenciaConclusao ? `Evidência: ${p.evidenciaConclusao}` : 'Pendente'
+      ]),
+      theme: 'grid',
+      headStyles: { fillColor: [15, 23, 42], fontSize: 6.5, textColor: [255, 255, 255] },
+      styles: { fontSize: 6.5, cellPadding: 1.5, lineColor: [226, 232, 240] },
+      didParseCell: (data) => {
+        if (data.section === 'body' && data.column.index === 6) {
+          const st = String(data.cell.raw);
+          if (st === 'Concluído' || st === 'Concluída') {
+            data.cell.styles.textColor = [16, 185, 129];
+            data.cell.styles.fontStyle = 'bold';
+          } else if (st === 'Atrasado' || st === 'Atrasada') {
+            data.cell.styles.textColor = [225, 29, 72];
+            data.cell.styles.fontStyle = 'bold';
+          }
+        }
+      }
+    });
+    currentY = (doc as any).lastAutoTable.finalY + 5;
+  }
+
+  // =========================================================================
+  // SEÇÃO 5: EFICÁCIA E APROVAÇÃO
+  // =========================================================================
+  drawSectionHeader('Avaliação de Eficácia e Aprovação Formal', '5');
+
+  const ef = record.eficacia || {} as any;
+  const isDispensada = Boolean(record.dispensaEficacia);
+
+  let eficaciaBody: RowInput[] = [];
+
+  if (isDispensada) {
+    eficaciaBody = [
+      [
+        { content: 'Situação da Eficácia:', styles: { fontStyle: 'bold', cellWidth: 38 } },
+        { content: 'DISPENSA FORMAL AUTORIZADA', styles: { fontStyle: 'bold', textColor: [59, 130, 246], cellWidth: 52 } },
+        { content: 'Dispensado Por:', styles: { fontStyle: 'bold', cellWidth: 32 } },
+        { content: record.dispensadoPor || 'Gestor Autorizado', styles: { cellWidth: 60 } }
+      ],
+      [
+        { content: 'Data da Dispensa:', styles: { fontStyle: 'bold' } },
+        { content: formatLocalDateBr(record.dispensadoEm) },
+        { content: 'Criticidade do Desvio:', styles: { fontStyle: 'bold' } },
+        { content: `${record.gravidade} (Dispensa permitida apenas para Baixa/Média/Alta com justificativa)` }
+      ],
+      [
+        { content: 'Justificativa Técnica da Dispensa:', styles: { fontStyle: 'bold', fillColor: [239, 246, 255] } },
+        { content: record.justificativaDispensaEficacia || 'Justificativa técnica formal registrada.', colSpan: 3, styles: { textColor: [15, 23, 42] } }
+      ]
+    ];
+  } else {
+    const statusEficaz = ef.status || 'Pendente';
+    eficaciaBody = [
+      [
+        { content: 'Parecer de Eficácia:', styles: { fontStyle: 'bold', cellWidth: 35 } },
+        { content: statusEficaz, styles: { fontStyle: 'bold', textColor: statusEficaz === 'Eficaz' ? [16, 185, 129] : [225, 29, 72], cellWidth: 55 } },
+        { content: 'Responsável pela Verificação:', styles: { fontStyle: 'bold', cellWidth: 35 } },
+        { content: ef.responsavel || 'Não avaliado', styles: { cellWidth: 57 } }
+      ],
+      [
+        { content: 'Data da Verificação:', styles: { fontStyle: 'bold' } },
+        { content: formatLocalDateBr(ef.dataVerificacao) },
+        { content: 'Próxima Verificação:', styles: { fontStyle: 'bold' } },
+        { content: formatLocalDateBr(ef.proximaVerificacao) }
+      ],
+      [
+        { content: 'Critérios de Avaliação:', styles: { fontStyle: 'bold' } },
+        { content: ef.criteriosAvaliacao || 'Reavaliação dos parâmetros do processo e ausência de reincidência.', colSpan: 3 }
+      ],
+      [
+        { content: 'Resultado Observado / Evidências:', styles: { fontStyle: 'bold' } },
+        { content: ef.resultadoObservado || ef.evidenciaEficacia || 'Avaliação registrada formalmente.', colSpan: 3 }
+      ]
+    ];
+  }
+
+  autoTable(doc, {
+    startY: currentY,
+    margin: { left: margin, right: margin },
+    body: eficaciaBody,
+    theme: 'grid',
+    styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] }
+  });
+
+  currentY = (doc as any).lastAutoTable.finalY + 5;
+
+  // =========================================================================
+  // SEÇÃO 6: ENCERRAMENTO E AUDITORIA
+  // =========================================================================
+  drawSectionHeader('Encerramento e Trilha de Auditoria SGQ', '6');
+
+  const encerramentoData: RowInput[] = [
+    [
+      { content: 'Data do Encerramento:', styles: { fontStyle: 'bold', cellWidth: 38 } },
+      { content: record.dataEncerramento ? formatLocalDateBr(record.dataEncerramento) : (statusStr === 'ENCERRADA' ? 'Sim' : 'Em Aberto'), styles: { cellWidth: 52 } },
+      { content: 'Homologação SGQ:', styles: { fontStyle: 'bold', cellWidth: 32 } },
+      { content: record.aprovacao?.aprovador || record.responsavelTratamento || record.emitente || 'Gestão da Qualidade', styles: { cellWidth: 60 } }
+    ],
+    [
+      { content: 'Status Geral:', styles: { fontStyle: 'bold' } },
+      { content: record.statusGeral || 'Concluído' },
+      { content: 'Abrangência Avaliada:', styles: { fontStyle: 'bold' } },
+      { content: record.abrangenciaAvaliada ? `Sim - ${record.abrangenciaOndeMais || 'Sem desvios similares'}` : 'Não requerida' }
+    ]
+  ];
+
+  autoTable(doc, {
+    startY: currentY,
+    margin: { left: margin, right: margin },
+    body: encerramentoData,
+    theme: 'grid',
+    styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] }
+  });
+
+  currentY = (doc as any).lastAutoTable.finalY + 3;
+
+  // Retificações pós-encerramento (se houver)
+  if (record.retificacoesPosEncerramento && record.retificacoesPosEncerramento.length > 0) {
+    autoTable(doc, {
+      startY: currentY,
+      margin: { left: margin, right: margin },
+      head: [['Data e Hora', 'Autor da Retificação', 'Campo Afetado', 'Motivo / Descrição da Alteração']],
+      body: record.retificacoesPosEncerramento.map(r => [
+        r.dataHora ? new Date(r.dataHora).toLocaleString('pt-BR') : '-',
+        r.responsavel || '-',
+        r.campoAfetado || '-',
+        r.motivo || r.descricaoAlteracao || '-'
+      ]),
+      theme: 'grid',
+      headStyles: { fillColor: [180, 83, 9], fontSize: 7, textColor: [255, 255, 255] },
+      styles: { fontSize: 7, cellPadding: 1.8, lineColor: [226, 232, 240] }
+    });
+    currentY = (doc as any).lastAutoTable.finalY + 4;
+  }
+
+  // --- RODAPÉ COM PAGINAÇÃO EM TODAS AS PÁGINAS ---
+  const totalPages = (doc as any).internal.pages.length - 1;
+  const dataEmissaoStr = new Date().toLocaleString('pt-BR');
+
+  for (let i = 1; i <= totalPages; i++) {
+    doc.setPage(i);
+
+    // Linha divisória do rodapé
+    doc.setDrawColor(203, 213, 225); // slate-300
+    doc.line(margin, pageHeight - 12, pageWidth - margin, pageHeight - 12);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7);
+    doc.setTextColor(100, 116, 139); // slate-500
+    doc.text(
+      `Caprinexus SGQ  |  Ocorrência ${record.numRegistro}  |  Emitido em: ${dataEmissaoStr}`,
+      margin,
+      pageHeight - 7
+    );
+
+    doc.text(
+      `Página ${i} de ${totalPages}`,
+      pageWidth - margin,
+      pageHeight - 7,
+      { align: 'right' }
+    );
+  }
+
+  return doc;
+}
+
+/**
+ * Dispara o download automático do PDF estruturado do Dossiê.
+ */
+export async function downloadNcAc2DossiePdf(record: NcAc2Record): Promise<void> {
+  const doc = await generateNcAc2DossiePdf(record);
+  const cleanId = (record.numRegistro || 'NCAC').replace(/[^a-zA-Z0-9-_]/g, '_');
+  doc.save(`Dossie_${cleanId}.pdf`);
+}

@@ -9,7 +9,8 @@ import {
   calcularProximaEntrega,
   encontrarOcorrenciasSemelhantesComMotivo,
   syncNcAc2ToFirestore,
-  getPendingSyncRecordIds
+  getPendingSyncRecordIds,
+  loadStoredNcAc2Setores
 } from '../src/services/ncAc2Data';
 import { 
   NcAc2Record, 
@@ -53,7 +54,7 @@ async function runTests() {
     tipo: 'NC',
     dataAbertura: getLocalDateStr(),
     emitente: 'Auditor SGQ',
-    departamento: 'Qualidade',
+    departamento: 'Qualidade e SGQ',
     origem: 'Interno',
     gravidade: 'Crítica',
     descricaoDesvio: 'Desvio grave simulado para teste de bloqueio',
@@ -110,11 +111,14 @@ async function runTests() {
   const formatada = formatLocalDateBr('2026-10-19');
   assert(formatada === '19/10/2026', `Formatação correta DD/MM/YYYY: ${formatada}`);
 
-  // 5. TESTE DE CONSISTÊNCIA DE SETORES HOMOLOGADOS
+  // 5. TESTE DE CONSISTÊNCIA DE SETORES HOMOLOGADOS (15 SETORES)
   assert(NCAC2_SETORES_HOMOLOGADOS.length === 15, `Exatamente 15 setores homologados (${NCAC2_SETORES_HOMOLOGADOS.length})`);
   assert(NCAC2_SETORES_HOMOLOGADOS.includes('Produção'), 'Setores homologados contêm "Produção"');
   assert(NCAC2_SETORES_HOMOLOGADOS.includes('Rebenefício'), 'Setores homologados contêm "Rebenefício"');
   assert(!NCAC2_SETORES_HOMOLOGADOS.some(s => s.includes('&')), 'Nenhum setor homologado utiliza caractere comercial "&"');
+
+  const setoresCarregados = loadStoredNcAc2Setores();
+  assert(setoresCarregados.length >= 15, `loadStoredNcAc2Setores carrega todos os setores homologados (${setoresCarregados.length})`);
 
   // 6. TESTE DE PRÓXIMA ENTREGA DINÂMICA
   const recAberta: NcAc2Record = { 
@@ -133,14 +137,14 @@ async function runTests() {
     workflowStage: 'em_tratamento', 
     responsavelTratamento: 'Operador', 
     atribuicaoConfirmada: true,
-    cincoPorques: { p1: '', causaRaizFinal: '' }
+    cincoPorques: { p1: '', r1: '', p2: '', r2: '', p3: '', r3: '', p4: '', r4: '', p5: '', r5: '', causaRaizFinal: '' }
   };
   const entregaEtapa2 = calcularProximaEntrega(recAtribuida);
   assert(entregaEtapa2.includes('Investigar causas'), `Próxima entrega etapa 2: "${entregaEtapa2}"`);
 
   const recCausaDefinida: NcAc2Record = {
     ...recAtribuida,
-    cincoPorques: { p1: 'p1', causaRaizFinal: 'Causa apurada' },
+    cincoPorques: { p1: 'p1', r1: 'r1', p2: '', r2: '', p3: '', r3: '', p4: '', r4: '', p5: '', r5: '', causaRaizFinal: 'Causa apurada' },
     planos5W2H: []
   };
   const entregaEtapa3 = calcularProximaEntrega(recCausaDefinida);
@@ -175,7 +179,7 @@ async function runTests() {
     id: 'aud-001',
     numRegistro: 'NC/AC-2026-017',
     titulo: 'TESTE AUDITORIA NCAC R4-01 — fluxo de teste',
-    departamento: 'Qualidade'
+    departamento: 'Qualidade e SGQ'
   };
   const casoAuditoria2: NcAc2Record = {
     ...ncTestePendente,
@@ -225,12 +229,70 @@ async function runTests() {
     causaRaizFinal: 'TENTATIVA NÃO AUTORIZADA DE ALTERAÇÃO PÓS ENCERRAMENTO'
   };
 
-  const syncResult = await syncNcAc2ToFirestore(tentativaMutacaoEncerrada);
+  const syncResult = await syncNcAc2ToFirestore(tentativaMutacaoEncerrada, 'ENCERRADA');
   assert(!syncResult.success, 'syncNcAc2ToFirestore rejeita mutação em ocorrência ENCERRADA');
   assert(!syncResult.isRemoteConfirmed, 'Mutação em ocorrência encerrada NÃO tem confirmação remota');
+  assert(Boolean(syncResult.error && (syncResult.error.includes('ENCERRADA') || syncResult.error.includes('encerrada'))), 'Mensagem clara de ocorrência encerrada e protegida');
 
   const pendingIds = getPendingSyncRecordIds();
   assert(!pendingIds.includes(tentativaMutacaoEncerrada.id), 'Ocorrência encerrada NÃO é enfileirada na fila de pendências locais');
+
+  // 9. TESTE DE PRIMEIRO ENCERRAMENTO LEGÍTIMO COM syncNcAc2ToFirestore (ITEM 1)
+  const ncLegitimaEncerramento: NcAc2Record = {
+    ...ncMediaPronta,
+    id: 'test-primeiro-encerramento-001',
+    numRegistro: 'NC/AC-2026-023',
+    status: 'ENCERRADA',
+    workflowStage: 'encerrada',
+    statusGeral: 'Concluído',
+    dataEncerramento: '2026-10-28'
+  };
+
+  const syncEncerramentoLegitimo = await syncNcAc2ToFirestore(ncLegitimaEncerramento, 'AGUARDANDO_EFICACIA');
+  assert(!syncEncerramentoLegitimo.error?.includes('já se encontra ENCERRADA'), 'syncNcAc2ToFirestore NÃO bloqueia primeiro encerramento legítimo');
+
+  // 10. TESTE DE FLUXO SIMPLES COM EFICÁCIA PENDENTE E DISPENSA FORMAL (ITEM 2)
+  const ncBaixaSemEficacia: NcAc2Record = {
+    ...ncMediaPronta,
+    id: 'test-nc-baixa-001',
+    gravidade: 'Baixa',
+    eficacia: { status: 'Pendente' },
+    dispensaEficacia: false
+  };
+  const valBaixaSemEficacia = validarEncerramentoNc(ncBaixaSemEficacia);
+  assert(!valBaixaSemEficacia.podeEncerrar, 'NC Baixa com eficácia pendente e sem dispensa NÃO pode encerrar');
+  assert(valBaixaSemEficacia.bloqueios.some(b => b.includes('eficácia')), 'Bloqueio de eficácia pendente reportado para NC Baixa');
+
+  const ncBaixaComDispensaCurta: NcAc2Record = {
+    ...ncBaixaSemEficacia,
+    dispensaEficacia: true,
+    justificativaDispensaEficacia: 'Curta',
+    dispensadoPor: 'Auditor SGQ',
+    dispensadoEm: '2026-10-28'
+  };
+  const valBaixaDispensaCurta = validarEncerramentoNc(ncBaixaComDispensaCurta);
+  assert(!valBaixaDispensaCurta.podeEncerrar, 'Dispensa formal de eficácia com justificativa menor que 15 caracteres é rejeitada');
+
+  const ncBaixaComDispensaValida: NcAc2Record = {
+    ...ncBaixaSemEficacia,
+    dispensaEficacia: true,
+    justificativaDispensaEficacia: 'Ação imediata foi suficiente e o desvio não oferece risco de recorrência no lote.',
+    dispensadoPor: 'Auditor SGQ',
+    dispensadoEm: '2026-10-28'
+  };
+  const valBaixaDispensaValida = validarEncerramentoNc(ncBaixaComDispensaValida);
+  assert(valBaixaDispensaValida.podeEncerrar, 'NC Baixa com dispensa formal e justificativa técnica válida pode encerrar');
+
+  const ncCriticaComDispensa: NcAc2Record = {
+    ...ncBaixaComDispensaValida,
+    gravidade: 'Crítica',
+    fmea: [{ id: 'f1', modoFalha: 'Falha grave', causaPotencial: 'Causa', severidade: 9, ocorrencia: 8, deteccao: 7, rpn: 504, efeitoPotencial: 'Parada total' }],
+    ishikawa: { metodo: [], maquina: [], maoDeObra: [], material: [], medicao: [], meioAmbiente: [], causaRaizConclusiva: 'Causa conclusiva' },
+    aprovacao: { status: 'Aprovado', aprovador: 'Gerente SGQ' }
+  };
+  const valCriticaComDispensa = validarEncerramentoNc(ncCriticaComDispensa);
+  assert(!valCriticaComDispensa.podeEncerrar, 'NC Crítica JAMAIS permite dispensa de eficácia');
+  assert(valCriticaComDispensa.bloqueios.some(b => b.includes('Não é permitida dispensa')), 'Bloqueio de proibição de dispensa em NC Crítica ativado');
 
   console.log(`\n--- RESULTADO: ${passed} PASSOU, ${failed} FALHOU ---`);
   if (failed > 0) {

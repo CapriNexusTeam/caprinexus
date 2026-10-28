@@ -304,6 +304,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
 
     // 1. Obter registro prévio existente para validação pré-efeitos-colaterais
     const existing = records.find(r => r.id === savedRecord.id);
+    const previousStatus = existing?.status;
 
     // 2. BLOQUEIO DE SEGURANÇA SGQ ANTES DE QUALQUER EFEITO COLATERAL (CRÍTICO - ITEM 1):
     // Impede alterações diretas silenciosas em ocorrências já ENCERRADAS a menos que seja
@@ -388,7 +389,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     let syncError: string | undefined;
 
     try {
-      const syncRes = await syncNcAc2ToFirestore(finalRecord, isAuthorizedOverride);
+      const syncRes = await syncNcAc2ToFirestore(finalRecord, previousStatus, isAuthorizedOverride);
       setPendingSyncCount(getPendingSyncRecordIds().length);
       if (syncRes.success) {
         setSyncState('saved_cloud');

@@ -3,6 +3,7 @@
 
 import { 
   NcAc2Record, 
+  NcAc2Status,
   NcAc2Setor, 
   NcAc2Sugestao, 
   NcAc2Log, 
@@ -13,6 +14,7 @@ import { db } from './firebaseConfig';
 import { 
   collection, 
   doc, 
+  getDoc,
   getDocs, 
   getDocsFromServer,
   setDoc, 
@@ -242,6 +244,7 @@ export function sanitizeForFirestore<T>(data: T): T {
 
 export async function syncNcAc2ToFirestore(
   record: NcAc2Record, 
+  previousStatus?: NcAc2Status,
   isAuthorizedOverride?: boolean
 ): Promise<{ success: boolean; error?: string }> {
   // Se o registro é um tombstone (excluído), não ressuscitar
@@ -251,26 +254,51 @@ export async function syncNcAc2ToFirestore(
   }
 
   // BLOQUEIO DE CAMADA DE DADOS SGQ (CRÍTICO - ITEM 1):
-  // Impede que qualquer mutação arbitrária em ocorrência já ENCERRADA alcance o Firestore
-  // Permitido somente aditivo formal de retificação ou reabertura formal autorizada
+  // Impede que qualquer mutação arbitrária em ocorrência já ENCERRADA alcance o Firestore.
+  // Regra Fundamental: distinguir a primeira transição legítima para ENCERRADA de mutações posteriores em ocorrência já encerrada.
   if (
     (record.status === 'ENCERRADA' || record.workflowStage === 'encerrada') &&
     !isAuthorizedOverride
   ) {
-    const localRecords = loadStoredNcAc2Records();
-    const existing = localRecords.find(r => r.id === record.id);
-    if (existing && (existing.status === 'ENCERRADA' || existing.workflowStage === 'encerrada')) {
-      const isOnlyAddingRetificacao = 
-        (record.retificacoesPosEncerramento?.length || 0) > (existing.retificacoesPosEncerramento?.length || 0);
-
+    if (previousStatus === 'ENCERRADA') {
+      // previousStatus explicitamente indica que o registro já se encontrava encerrado antes desta ação
+      const isOnlyAddingRetificacao = (record.retificacoesPosEncerramento?.length || 0) > 0;
       if (!isOnlyAddingRetificacao) {
         console.warn(`[NCAC 2 - syncNcAc2ToFirestore] Bloqueio SGQ: Operação remota rejeitada em ocorrência encerrada: ${record.numRegistro}`);
-        // Remove de qualquer fila pendente para nunca enviar em lote
         removePendingSyncRecordId(record.id);
         return { 
           success: false, 
-          error: `A ocorrência ${record.numRegistro} está encerrada e protegida contra alterações.` 
+          error: `A ocorrência ${record.numRegistro} já se encontra ENCERRADA e protegida contra alterações posteriores.` 
         };
+      }
+    } else if (!previousStatus) {
+      // Se previousStatus não foi informado pelo chamador:
+      // Buscar o estado remoto real no Firestore para não depender de cópia local recém-modificada.
+      let existingRemoto: NcAc2Record | undefined;
+      try {
+        const docRefCheck = doc(db, FIRESTORE_COLLECTION, record.id);
+        const snap = await getDoc(docRefCheck);
+        if (snap.exists()) {
+          existingRemoto = snap.data() as NcAc2Record;
+        }
+      } catch (_) {
+        // Fallback defensivo em modo offline: consulta LocalStorage
+        const localRecords = loadStoredNcAc2Records();
+        existingRemoto = localRecords.find(r => r.id === record.id);
+      }
+
+      if (existingRemoto && (existingRemoto.status === 'ENCERRADA' || existingRemoto.workflowStage === 'encerrada')) {
+        const isOnlyAddingRetificacao = 
+          (record.retificacoesPosEncerramento?.length || 0) > (existingRemoto.retificacoesPosEncerramento?.length || 0);
+
+        if (!isOnlyAddingRetificacao) {
+          console.warn(`[NCAC 2 - syncNcAc2ToFirestore] Bloqueio SGQ: Operação remota rejeitada em ocorrência encerrada: ${record.numRegistro}`);
+          removePendingSyncRecordId(record.id);
+          return { 
+            success: false, 
+            error: `A ocorrência ${record.numRegistro} está encerrada e protegida contra alterações.` 
+          };
+        }
       }
     }
   }
@@ -341,114 +369,38 @@ export async function deleteNcAc2FromFirestore(recordId: string): Promise<{ succ
 // ---------------------------------------------------------------------------
 export const STORAGE_KEY_NCAC2_SETORES = 'talos_ncac2_setores_v1';
 
-export const INITIAL_NCAC2_SETORES: NcAc2Setor[] = [
-  { 
-    id: 'setor-producao', 
-    nome: 'Produção', 
-    ativo: true, 
-    descricao: 'Rebenefício, Torra e Processamento Industrial de Café',
-    locais: ['Chão de Fábrica Geral', 'Moega de Recepção', 'Linha de Limpeza', 'Selecionadora Óptica', 'Torrefação', 'Silos de Descanso', 'Empacotamento'],
-    localPadrao: 'Chão de Fábrica Geral',
-    criadoEm: '2026-01-01' 
-  },
-  { 
-    id: 'setor-qualidade', 
-    nome: 'Qualidade', 
-    ativo: true, 
-    descricao: 'Gestão da Qualidade, Laboratório e Análise Sensorial',
-    locais: ['Laboratório Físico', 'Sala de Cup Test (Prova de Xícara)', 'Mesa de Classificação', 'Arquivo de Amostras'],
-    localPadrao: 'Laboratório Físico',
-    criadoEm: '2026-01-01' 
-  },
-  { 
-    id: 'setor-manutencao', 
-    nome: 'Manutenção', 
-    ativo: true, 
-    descricao: 'Manutenção Mecânica, Elétrica e Predial',
-    locais: ['Oficina Mecânica', 'Oficina Elétrica', 'Almoxarifado Técnico', 'Sala de Compressores'],
-    localPadrao: 'Oficina Mecânica',
-    criadoEm: '2026-01-01' 
-  },
-  { 
-    id: 'setor-logistica', 
-    nome: 'Logística', 
-    ativo: true, 
-    descricao: 'Recebimento, Expedição e Armazenagem',
-    locais: ['Doca 01', 'Doca 02', 'Pátio de Carregamento', 'Balança Rodoviária'],
-    localPadrao: 'Doca 01',
-    criadoEm: '2026-01-01' 
-  },
-  { 
-    id: 'setor-armazem', 
-    nome: 'Operações / Armazém', 
-    ativo: true, 
-    descricao: 'Movimentação e Empilhamento de Sacaria',
-    locais: ['Armazém A (Sacaria)', 'Armazém B (Big Bags)', 'Tulhas de Armazenamento', 'Pátio de Estocagem'],
-    localPadrao: 'Armazém A (Sacaria)',
-    criadoEm: '2026-01-01' 
-  },
-  { 
-    id: 'setor-compras', 
-    nome: 'Compras', 
-    ativo: true, 
-    descricao: 'Aquisições e Suprimentos Industriais',
-    locais: ['Escritório de Compras', 'Recepção de Mercadorias'],
-    localPadrao: 'Escritório de Compras',
-    criadoEm: '2026-01-01' 
-  },
-  { 
-    id: 'setor-comercial', 
-    nome: 'Comercial / Vendas', 
-    ativo: true, 
-    descricao: 'Atendimento a Clientes e Exportação',
-    locais: ['Sala Comercial', 'Sala de Reuniões'],
-    localPadrao: 'Sala Comercial',
-    criadoEm: '2026-01-01' 
-  },
-  { 
-    id: 'setor-engenharia', 
-    nome: 'Engenharia', 
-    ativo: true, 
-    descricao: 'Projetos, Melhorias e Instalações Industriais',
-    locais: ['Sala de Projetos', 'Área Fabril'],
-    localPadrao: 'Sala de Projetos',
-    criadoEm: '2026-01-01' 
-  },
-  { 
-    id: 'setor-rh', 
-    nome: 'RH', 
-    ativo: true, 
-    descricao: 'Recursos Humanos e Treinamentos',
-    locais: ['Sala de Treinamento', 'Administração'],
-    localPadrao: 'Administração',
-    criadoEm: '2026-01-01' 
-  },
-  { 
-    id: 'setor-ti', 
-    nome: 'TI', 
-    ativo: true, 
-    descricao: 'Tecnologia da Informação e Sistemas',
-    locais: ['CPD / Sala de Servidores', 'Suporte Técnico'],
-    localPadrao: 'Suporte Técnico',
-    criadoEm: '2026-01-01' 
-  },
-  { 
-    id: 'setor-financeiro', 
-    nome: 'Financeiro', 
-    ativo: true, 
-    descricao: 'Controladoria e Finanças',
-    locais: ['Controladoria', 'Contabilidade'],
-    localPadrao: 'Controladoria',
-    criadoEm: '2026-01-01' 
-  }
-];
+export const INITIAL_NCAC2_SETORES: NcAc2Setor[] = NCAC2_SETORES_HOMOLOGADOS.map((nome, idx) => ({
+  id: `setor-${idx + 1}-${nome.toLowerCase().replace(/[^a-z0-9]/g, '-')}`,
+  nome,
+  ativo: true,
+  descricao: `Setor operacional homologado: ${nome}`,
+  locais: ['Área Operacional Principal', 'Posto de Trabalho'],
+  localPadrao: 'Área Operacional Principal',
+  criadoEm: '2026-01-01'
+}));
 
 export function loadStoredNcAc2Setores(): NcAc2Setor[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY_NCAC2_SETORES);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        // Garantir que todos os 15 setores homologados estao presentes preservando setores personalizados existentes
+        const existingNames = new Set(parsed.map((s: NcAc2Setor) => s.nome));
+        const merged: NcAc2Setor[] = [...parsed];
+        NCAC2_SETORES_HOMOLOGADOS.forEach((nome, idx) => {
+          if (!existingNames.has(nome)) {
+            merged.push({
+              id: `setor-homologado-${idx + 1}`,
+              nome,
+              descricao: `Setor operacional ${nome}`,
+              ativo: true,
+              criadoEm: '2026-01-01'
+            });
+          }
+        });
+        return merged;
+      }
     }
   } catch (_) {}
   return INITIAL_NCAC2_SETORES;
@@ -850,37 +802,44 @@ export function validarEncerramentoNc(nc: NcAc2Record): NcAc2ValidacaoEncerramen
     bloqueios.push(`${planosComEvidenciaInvalida.length} ação(ões) concluída(s) sem evidência válida de conclusão ou dispensa formal documentada.`);
   }
 
-  // 4. Eficácia
+  // 4. Eficácia e Dispensa Formal (Item 2)
   if (nc.eficacia?.reavaliacaoNecessaria) {
     bloqueios.push(`A eficácia requer nova avaliação formal: ${nc.eficacia.motivoReavaliacao || 'Houve alteração material no tratamento após o parecer anterior'}.`);
   }
 
-  // Política Explícita de Dispensa de Eficácia (exige registro formal com justificativa)
+  // Política Explícita de Eficácia e Dispensa Formal (Item 2):
+  // Exige registro formal completo com responsável, data e justificativa (mínimo de 15 caracteres)
   const temDispensaRegistrada = Boolean(
     nc.dispensaEficacia && 
     nc.justificativaDispensaEficacia && 
-    nc.justificativaDispensaEficacia.trim().length >= 15
+    nc.justificativaDispensaEficacia.trim().length >= 15 &&
+    nc.dispensadoPor &&
+    nc.dispensadoPor.trim() &&
+    nc.dispensadoEm &&
+    nc.dispensadoEm.trim()
+  );
+
+  const temEficaciaAprovada = Boolean(
+    nc.eficacia && 
+    nc.eficacia.status === 'Eficaz' && 
+    nc.eficacia.parecer?.trim()
   );
 
   if (nc.gravidade === 'Crítica') {
     // NC Crítica JAMAIS pode ter eficácia dispensada
-    if (!nc.eficacia || nc.eficacia.status !== 'Eficaz') {
+    if (!temEficaciaAprovada) {
       bloqueios.push(`NC Crítica exige parecer "Eficaz" comprovado (Status atual: "${nc.eficacia?.status || 'Pendente'}"). Não é permitida dispensa.`);
-    } else if (!nc.eficacia.parecer?.trim()) {
-      bloqueios.push('Parecer técnico conclusivo de eficácia não preenchido.');
     }
   } else if (temDispensaRegistrada) {
     alertas.push(`Eficácia formal dispensada mediante justificativa registrada: "${nc.justificativaDispensaEficacia}".`);
-  } else if (exigencias.requerEficaciaFormal) {
-    if (!nc.eficacia || nc.eficacia.status !== 'Eficaz') {
-      bloqueios.push(`Verificação de eficácia pendente ou não aprovada (Status atual: "${nc.eficacia?.status || 'Pendente'}"). O encerramento exige parecer "Eficaz" ou dispensa formal com justificativa registrada.`);
-    } else if (!nc.eficacia.parecer?.trim()) {
-      bloqueios.push('Parecer técnico conclusivo de eficácia não preenchido.');
-    }
+  } else if (temEficaciaAprovada) {
+    // Eficácia aprovada regularmente
   } else {
-    // Para gravidade Baixa: se houver avaliação de eficácia registrada e for Ineficaz, bloqueia
-    if (nc.eficacia && nc.eficacia.status === 'Ineficaz') {
-      bloqueios.push('A ocorrência foi marcada como Ineficaz. Reabra para novas contramedidas.');
+    // Para qualquer gravidade (Alta, Média ou Baixa), sem eficácia comprovada E sem dispensa formal válida, encerramento é BLOQUEADO
+    if (nc.eficacia?.status === 'Ineficaz') {
+      bloqueios.push('A ocorrência foi marcada como Ineficaz na avaliação de eficácia. O encerramento está bloqueado. Revise as causas e contramedidas.');
+    } else {
+      bloqueios.push(`Verificação de eficácia pendente (Status atual: "${nc.eficacia?.status || 'Pendente'}"). O encerramento exige parecer "Eficaz" concluído ou dispensa formal de eficácia homologada com responsável, data e justificativa (mínimo de 15 caracteres).`);
     }
   }
 

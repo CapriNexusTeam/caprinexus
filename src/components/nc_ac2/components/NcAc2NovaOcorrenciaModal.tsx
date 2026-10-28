@@ -38,7 +38,8 @@ import {
   NCAC2_SETORES_HOMOLOGADOS
 } from '../../../types/ncAc2Types';
 import { 
-  loadStoredNcAc2Setores, 
+  loadStoredNcAc2Setores,
+  INITIAL_NCAC2_SETORES, 
   addNcAc2Log, 
   criarOsVinculadaNc, 
   loadPatrimonioEquipamentos,
@@ -82,11 +83,24 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   const hojeStr = getLocalDateStr();
   const agoraStr = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
-  // 1. Setores obtidos dinamicamente da aba Cadastros (sem listas fixas)
+  // 1. Setores obtidos dinamicamente da aba Cadastros (unificados com NCAC2_SETORES_HOMOLOGADOS)
   const setoresDisponiveis = useMemo(() => {
     const lista = setores && setores.length > 0 ? setores : loadStoredNcAc2Setores();
     const ativos = lista.filter(s => s.ativo);
-    return ativos.length > 0 ? ativos : [{ id: 'setor-padrao', nome: 'Produção', ativo: true, criadoEm: hojeStr }];
+    const existingNames = new Set(ativos.map(s => s.nome));
+    const merged: NcAc2Setor[] = [...ativos];
+    NCAC2_SETORES_HOMOLOGADOS.forEach((nome, idx) => {
+      if (!existingNames.has(nome)) {
+        merged.push({
+          id: `setor-homologado-${idx + 1}`,
+          nome,
+          descricao: `Setor operacional ${nome}`,
+          ativo: true,
+          criadoEm: hojeStr
+        });
+      }
+    });
+    return merged.length > 0 ? merged : INITIAL_NCAC2_SETORES;
   }, [setores, hojeStr]);
 
   // 2. Máquinas cadastradas no Registro Patrimonial (sem duplicar cadastros)
@@ -98,9 +112,9 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   const [titulo, setTitulo] = useState('');
   const [descricaoDesvio, setDescricaoDesvio] = useState('');
   const [dataOcorrido, setDataOcorrido] = useState(hojeStr);
-  const [setorEmitente, setSetorEmitente] = useState<string>(() => setoresDisponiveis[0]?.nome || 'Produção');
-  const [setorDestino, setSetorDestino] = useState<string>(() => setoresDisponiveis[0]?.nome || 'Produção');
-  const [departamento, setDepartamento] = useState<string>(() => setoresDisponiveis[0]?.nome || 'Produção');
+  const [setorEmitente, setSetorEmitente] = useState<string>(() => setoresDisponiveis.find(s => s.nome === 'Produção')?.nome || setoresDisponiveis[0]?.nome || 'Produção');
+  const [setorDestino, setSetorDestino] = useState<string>(() => setoresDisponiveis.find(s => s.nome === 'Produção')?.nome || setoresDisponiveis[0]?.nome || 'Produção');
+  const [departamento, setDepartamento] = useState<string>(() => setoresDisponiveis.find(s => s.nome === 'Produção')?.nome || setoresDisponiveis[0]?.nome || 'Produção');
   const [localEspecifico, setLocalEspecifico] = useState<string>('');
   const [localOcorrido, setLocalOcorrido] = useState<string>('');
   const [atividade, setAtividade] = useState<string>('');
@@ -749,6 +763,9 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                       onChange={(e) => setSetorEmitente(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-medium"
                     >
+                      {setorEmitente && !setoresDisponiveis.some(s => s.nome === setorEmitente) && (
+                        <option value={setorEmitente}>{setorEmitente} (Registrado)</option>
+                      )}
                       {setoresDisponiveis.map(setor => (
                         <option key={setor.id} value={setor.nome}>{setor.nome}</option>
                       ))}
@@ -768,6 +785,9 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                       }}
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-emerald-700 dark:text-emerald-300"
                     >
+                      {setorDestino && !setoresDisponiveis.some(s => s.nome === setorDestino) && (
+                        <option value={setorDestino}>{setorDestino} (Registrado)</option>
+                      )}
                       {setoresDisponiveis.map(setor => (
                         <option key={setor.id} value={setor.nome}>{setor.nome}</option>
                       ))}

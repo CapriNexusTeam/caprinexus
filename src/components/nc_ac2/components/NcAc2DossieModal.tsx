@@ -2,7 +2,7 @@
 // Dossiê Completo de Não Conformidade (Metodologia 8D / SGQ ISO 9001)
 // Visual corporativo e preparado para impressão / PDF oficial
 
-import React from 'react';
+import React, { useState } from 'react';
 import { 
   X, 
   Printer, 
@@ -20,7 +20,9 @@ import {
   Layers,
   ArrowRight,
   Sparkles,
-  Box
+  Box,
+  Download,
+  Loader2
 } from 'lucide-react';
 import { NcAc2Record } from '../../../types/ncAc2Types';
 import { 
@@ -30,6 +32,7 @@ import {
   getExigenciasCriticidade 
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from '../tabs/NcAc2AnalisesTab';
+import { downloadNcAc2DossiePdf } from '../../../services/ncAc2PdfGenerator';
 
 interface NcAc2DossieModalProps {
   isOpen: boolean;
@@ -46,6 +49,20 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
 }) => {
   if (!isOpen || !record) return null;
 
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+
+  const handleDownloadPdf = async () => {
+    if (!record || isGeneratingPdf) return;
+    setIsGeneratingPdf(true);
+    try {
+      await downloadNcAc2DossiePdf(record);
+    } catch (err) {
+      console.error('Erro ao gerar PDF do Dossiê:', err);
+    } finally {
+      setIsGeneratingPdf(false);
+    }
+  };
+
   const handlePrint = () => {
     window.print();
   };
@@ -54,8 +71,63 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
   const concluidosPlanos = record.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-xs animate-fadeIn overflow-y-auto">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-5xl w-full my-6 overflow-hidden flex flex-col max-h-[92vh]">
+    <div id="ncac2-dossie-modal-overlay" className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-xs animate-fadeIn overflow-y-auto print:static print:p-0 print:bg-white print:overflow-visible">
+      {/* CSS @media print para impressão limpa sem cortes ou barras de rolagem */}
+      <style>{`
+        @media print {
+          @page {
+            size: A4 portrait;
+            margin: 12mm;
+          }
+          body * {
+            visibility: hidden;
+          }
+          #ncac2-dossie-modal-overlay,
+          #ncac2-dossie-modal-overlay * {
+            visibility: visible;
+          }
+          #ncac2-dossie-modal-overlay {
+            position: absolute !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 100% !important;
+            height: auto !important;
+            min-height: 100% !important;
+            background: white !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            overflow: visible !important;
+            z-index: 999999 !important;
+          }
+          #ncac2-dossie-card {
+            max-height: none !important;
+            height: auto !important;
+            overflow: visible !important;
+            border: none !important;
+            box-shadow: none !important;
+            border-radius: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            width: 100% !important;
+            background: white !important;
+          }
+          #ncac2-dossie-printable {
+            overflow: visible !important;
+            height: auto !important;
+            max-height: none !important;
+            padding: 0 !important;
+            color: #0f172a !important;
+          }
+          .print\\:hidden {
+            display: none !important;
+          }
+          section, .rounded-xl, tr {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+          }
+        }
+      `}</style>
+      <div id="ncac2-dossie-card" className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-5xl w-full my-6 overflow-hidden flex flex-col max-h-[92vh] print:max-h-none print:overflow-visible print:border-none print:shadow-none print:rounded-none print:my-0">
         
         {/* Barra Superior de Ações (Oculta na Impressão) */}
         <div className="px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950/80 print:hidden shrink-0">
@@ -79,12 +151,26 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
           <div className="flex items-center space-x-2">
             <button
               type="button"
+              onClick={handleDownloadPdf}
+              disabled={isGeneratingPdf}
+              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold flex items-center space-x-1.5 transition shadow-sm cursor-pointer"
+              title="Baixar Dossiê Oficial em PDF Estruturado Multipáginas"
+            >
+              {isGeneratingPdf ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Download className="w-4 h-4" />
+              )}
+              <span>{isGeneratingPdf ? 'Gerando...' : 'Baixar PDF Oficial'}</span>
+            </button>
+            <button
+              type="button"
               onClick={handlePrint}
               className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center space-x-1.5 transition shadow-sm cursor-pointer"
-              title="Imprimir ou Salvar como PDF"
+              title="Imprimir via Navegador (Layout A4)"
             >
               <Printer className="w-4 h-4" />
-              <span>Imprimir / PDF</span>
+              <span>Imprimir Navegador</span>
             </button>
             <button
               type="button"
@@ -97,7 +183,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
         </div>
 
         {/* Conteúdo Imprimível do Dossiê */}
-        <div className="p-6 sm:p-8 space-y-6 overflow-y-auto text-slate-800 dark:text-slate-200 print:text-black print:p-0 print:space-y-4">
+        <div id="ncac2-dossie-printable" className="p-6 sm:p-8 space-y-6 overflow-y-auto text-slate-800 dark:text-slate-200 print:text-black print:p-0 print:space-y-4 print:overflow-visible">
           
           {/* Cabeçalho Oficial do Relatório */}
           <div className="border-b-2 border-slate-300 dark:border-slate-700 pb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

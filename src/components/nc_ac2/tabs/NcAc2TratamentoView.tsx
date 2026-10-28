@@ -64,6 +64,7 @@ import {
   calcularProximaEntrega
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
+import { NcAc2ConfirmarCausaModal } from '../components/NcAc2ConfirmarCausaModal';
 
 interface NcAc2TratamentoViewProps {
   record: NcAc2Record;
@@ -228,6 +229,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   // 5W2H Modal/Drawer de Nova Ação
   const [isModalAcaoOpen, setIsModalAcaoOpen] = useState(false);
+  const [confirmandoCausaItem, setConfirmandoCausaItem] = useState<{ causa: string; categoria: string } | null>(null);
   const [acaoWhat, setAcaoWhat] = useState('');
   const [acaoWhy, setAcaoWhy] = useState(causaRaizPrincipal ? `Eliminar a causa raiz: ${causaRaizPrincipal}` : '');
   const [acaoWho, setAcaoWho] = useState(record.responsavelInicial || currentUserName);
@@ -476,17 +478,25 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   // CONFIRMAR CAUSA 6M COM EVIDÊNCIA COMPROBATÓRIA (HIPÓTESE VS CONFIRMADA)
   // ---------------------------------------------------------------------------
   const handleConfirmarCausa6M = (causaTexto: string, categoriaNome: string) => {
-    const evidencia = window.prompt(`Informe a evidência comprobatória / justificativa que comprova "${causaTexto}" como causa real:`);
-    if (!evidencia || !evidencia.trim()) {
-      showMsg('É necessário informar a evidência comprobatória para confirmar a causa.', 'erro');
+    if (statusAtual === 'ENCERRADA') {
+      showMsg('A ocorrência está encerrada. Confirmação de causas bloqueada pelo SGQ.', 'erro');
+      return;
+    }
+    setConfirmandoCausaItem({ causa: causaTexto, categoria: categoriaNome });
+  };
+
+  const handleSalvarCausaConfirmadaComEvidencia = (evidenciaTexto: string) => {
+    if (!confirmandoCausaItem) return;
+    if (statusAtual === 'ENCERRADA') {
+      showMsg('A ocorrência está encerrada. Modificações bloqueadas pelo SGQ.', 'erro');
       return;
     }
 
     const novaConfirmada = {
       id: `cc-${Date.now()}`,
-      categoria: categoriaNome,
-      descricaoCausa: causaTexto,
-      evidenciaComprobatoria: evidencia.trim(),
+      categoria: confirmandoCausaItem.categoria,
+      descricaoCausa: confirmandoCausaItem.causa,
+      evidenciaComprobatoria: evidenciaTexto.trim(),
       confirmadaPor: currentUserName,
       confirmadaEm: hojeStr
     };
@@ -508,11 +518,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     addNcAc2Log(
       'Causa Confirmada',
       `Causa confirmada com evidência na NC ${record.numRegistro}`,
-      `Causa: "${causaTexto}". Categoria: ${categoriaNome}. Evidência: "${evidencia.trim()}".`,
+      `Causa: "${confirmandoCausaItem.causa}". Categoria: ${confirmandoCausaItem.categoria}. Evidência: "${evidenciaTexto.trim()}".`,
       currentUserName,
       record.id
     );
-    showMsg(`Causa "${causaTexto}" confirmada com sucesso!`);
+    showMsg(`Causa "${confirmandoCausaItem.causa}" confirmada com sucesso!`);
+    setConfirmandoCausaItem(null);
   };
 
   // ---------------------------------------------------------------------------
@@ -1631,12 +1642,15 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                         <div key={idx} className="p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs flex flex-col gap-1.5">
                           <div className="flex items-center justify-between">
                             <span className="text-slate-800 dark:text-slate-200 font-medium">{c}</span>
-                            <button
-                              onClick={() => handleRemoveCausa6M(k, idx)}
-                              className="text-slate-400 hover:text-rose-500 p-0.5"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
+                            {statusAtual !== 'ENCERRADA' && (
+                              <button
+                                onClick={() => handleRemoveCausa6M(k, idx)}
+                                className="text-slate-400 hover:text-rose-500 p-0.5"
+                                title="Remover hipótese"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -1650,7 +1664,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                               </span>
                             )}
 
-                            {!confirmada && (
+                            {!confirmada && statusAtual !== 'ENCERRADA' && (
                               <button
                                 type="button"
                                 onClick={() => handleConfirmarCausa6M(c, cat.label)}
@@ -1667,47 +1681,56 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                             </p>
                           )}
 
-                          <button
-                            onClick={() => handleInvestigarCausaDo6M(c, cat.label)}
-                            className="self-start text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1"
-                          >
-                            <Target className="w-3 h-3" />
-                            Investigar nos Porquês
-                          </button>
+                          {statusAtual !== 'ENCERRADA' && (
+                            <button
+                              onClick={() => handleInvestigarCausaDo6M(c, cat.label)}
+                              className="self-start text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1"
+                            >
+                              <Target className="w-3 h-3" />
+                              Investigar nos Porquês
+                            </button>
+                          )}
                         </div>
                       );
                     })}
 
                     {/* Adicionar nova causa rápida */}
-                    <div className="flex items-center space-x-1.5 pt-1">
-                      <input
-                        id={`input_${k}`}
-                        type="text"
-                        placeholder={`+ Causa em ${cat.label}`}
-                        className="w-full p-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            const val = (e.target as HTMLInputElement).value;
-                            if (val) {
-                              handleAddCausa6M(k, val);
-                              (e.target as HTMLInputElement).value = '';
+                    {statusAtual !== 'ENCERRADA' ? (
+                      <div className="flex items-center space-x-1.5 pt-1">
+                        <input
+                          id={`input_${k}`}
+                          type="text"
+                          placeholder={`+ Causa em ${cat.label}`}
+                          className="w-full p-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              const val = (e.target as HTMLInputElement).value;
+                              if (val) {
+                                handleAddCausa6M(k, val);
+                                (e.target as HTMLInputElement).value = '';
+                              }
                             }
-                          }
-                        }}
-                      />
-                      <button
-                        onClick={() => {
-                          const el = document.getElementById(`input_${k}`) as HTMLInputElement;
-                          if (el && el.value) {
-                            handleAddCausa6M(k, el.value);
-                            el.value = '';
-                          }
-                        }}
-                        className="p-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-emerald-600 hover:text-white transition-colors"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                          }}
+                        />
+                        <button
+                          onClick={() => {
+                            const el = document.getElementById(`input_${k}`) as HTMLInputElement;
+                            if (el && el.value) {
+                              handleAddCausa6M(k, el.value);
+                              el.value = '';
+                            }
+                          }}
+                          className="p-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-emerald-600 hover:text-white transition-colors"
+                          title="Adicionar hipótese"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="pt-1 text-[11px] text-slate-400 italic">
+                        Edição bloqueada (Ocorrência encerrada)
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -2400,7 +2423,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             <div className="p-4 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1">
               <span className="font-bold text-slate-500 uppercase text-[10px]">3. Causa Raiz Identificada</span>
               <p className="font-semibold text-emerald-700 dark:text-emerald-300">
-                {causaRaizPrincipal || (nivelAtual === 'SIMPLES' ? 'Dispensada formalmente (Fluxo Simples / Sem Reincidência)' : 'Não informada / Em investigação')}
+                {causaRaizPrincipal || (record.dispensaEficacia ? 'Dispensada formalmente (SGQ)' : (nivelAtual === 'SIMPLES' ? 'Investigação Simplificada (Sem Reincidência)' : 'Não informada / Em investigação'))}
               </p>
             </div>
 
@@ -2710,6 +2733,15 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           </div>
         </div>
       )}
+      {/* Modal React Homologado de Confirmação de Causa 6M (Substitui window.prompt) */}
+      <NcAc2ConfirmarCausaModal
+        isOpen={Boolean(confirmandoCausaItem)}
+        onClose={() => setConfirmandoCausaItem(null)}
+        causaTexto={confirmandoCausaItem?.causa || ''}
+        categoria={confirmandoCausaItem?.categoria || ''}
+        numRegistro={record.numRegistro}
+        onConfirm={handleSalvarCausaConfirmadaComEvidencia}
+      />
     </div>
   );
 };
