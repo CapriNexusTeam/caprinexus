@@ -420,6 +420,17 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                 accounts[idx].user.forcePasswordChange = data.forcePasswordChange;
               }
               localStorage.setItem('talos_registered_accounts_v2', JSON.stringify(accounts));
+            } else if (data.password) {
+              accounts.push({
+                user: {
+                  ...selectedUser,
+                  ...updates,
+                  useCustomPermissions: true,
+                  permissions: updates.permissions || selectedUser.permissions || {}
+                },
+                passwordHash: data.password
+              });
+              localStorage.setItem('talos_registered_accounts_v2', JSON.stringify(accounts));
             }
           }
         } catch (_) {}

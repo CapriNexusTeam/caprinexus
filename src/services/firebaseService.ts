@@ -987,10 +987,13 @@ export const updateUser = async (userId: string, updates: Partial<AppUser>) => {
                 const mirrorPayload: any = {
                     updatedAt: cleanUpdates.updatedAt
                 };
+                if (cleanUpdates.username !== undefined) mirrorPayload.username = cleanUpdates.username;
+                if (cleanUpdates.email !== undefined) mirrorPayload.email = cleanUpdates.email;
                 if (cleanUpdates.role !== undefined) mirrorPayload.role = cleanUpdates.role;
                 if (cleanUpdates.permissions !== undefined) mirrorPayload.permissions = cleanUpdates.permissions;
                 if (cleanUpdates.status !== undefined) mirrorPayload.status = cleanUpdates.status;
                 if (cleanUpdates.useCustomPermissions !== undefined) mirrorPayload.useCustomPermissions = cleanUpdates.useCustomPermissions;
+                if (cleanUpdates.forcePasswordChange !== undefined) mirrorPayload.forcePasswordChange = cleanUpdates.forcePasswordChange;
                 if (cleanUpdates.cargo !== undefined) mirrorPayload.cargo = cleanUpdates.cargo;
                 if (cleanUpdates.specialty !== undefined) mirrorPayload.specialty = cleanUpdates.specialty;
                 batch.set(mDoc.ref, mirrorPayload, { merge: true });
