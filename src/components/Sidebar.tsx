@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { LayoutDashboard, Users, UserCheck, Car, DollarSign, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Receipt, ClipboardCheck, RotateCcw, Lock } from 'lucide-react';
 import { UserRole, View, AppUser } from '../types';
 import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
-import { useUI, isWilianUser } from '../context/UIContext';
+import { useUI } from '../context/UIContext';
 import RoleAvatar from './RoleAvatar';
 import { fetchUserFavoritesFromTurso, saveUserFavoritesToTurso } from '../services/tursoService';
 import { 
@@ -449,7 +449,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         setAccessDeniedItem(null);
       }
     }, [showRestrictedTabs]);
-    const isWilianOnly = isWilianUser(user || userEmail || username);
+
 
     // Validação exclusiva para os administradores de revisão (Wilianjcr e Pedro Silvério)
     const isWilian = isUserAuthorizedForRevisao(user || userEmail || username);
@@ -1204,7 +1204,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           </div>
         )}
 
-        {/* Rodapé da Sidebar: Controles de Fixação e Alternância de Visualização Exclusiva de Wilianjcr */}
+        {/* Rodapé da Sidebar: Controles de Fixação da Barra Lateral */}
         <div className="p-2 border-t border-slate-200/80 dark:border-slate-800 shrink-0 bg-slate-50/70 dark:bg-slate-900/70 flex flex-col gap-2">
           {/* Linha Principal: Identificador + Botão Fixar */}
           <div className="flex items-center justify-between">
