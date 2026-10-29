@@ -163,6 +163,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
           {navItems.map(item => {
             const active = currentTab === item.id;
+            const isAuditQueuePending = item.id === 'approvals' && pendingApprovalsCount > 0;
+            const pulseClass = isAuditQueuePending
+              ? (active ? 'btn-audit-queue-pulse-active' : 'btn-audit-queue-pulse border border-amber-500/50')
+              : '';
             return (
               <button
                 key={item.id}
@@ -174,16 +178,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   active
                     ? 'bg-gradient-to-r from-rose-600 to-rose-500 text-white shadow-md shadow-rose-600/20'
                     : 'text-slate-400 hover:text-slate-100 hover:bg-[#250d1b]'
-                }`}
+                } ${pulseClass}`}
               >
                 <div className="flex items-center gap-3">
-                  <span className={active ? 'text-white' : 'text-slate-400'}>{item.icon}</span>
+                  <span className={active ? 'text-white' : isAuditQueuePending ? 'text-amber-400' : 'text-slate-400'}>{item.icon}</span>
                   <span>{item.label}</span>
                 </div>
                 {item.badge !== undefined && (
                   <span
                     className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      active ? 'bg-white text-[#821a36]' : 'bg-[#3d1e10] text-[#fcd34d] border border-[#78350f]/60'
+                      isAuditQueuePending && !active
+                        ? 'badge-audit-queue-pulse'
+                        : active
+                        ? 'bg-white text-[#821a36]'
+                        : 'bg-[#3d1e10] text-[#fcd34d] border border-[#78350f]/60'
                     }`}
                   >
                     {item.badge}

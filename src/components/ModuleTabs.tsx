@@ -6,6 +6,7 @@ export interface TabItem {
   icon?: React.ComponentType<{ size?: number; className?: string }> | React.ReactNode;
   badge?: string | number;
   disabled?: boolean;
+  highlightPulse?: boolean;
 }
 
 export interface ModuleTabsProps {
@@ -141,7 +142,16 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
             const isSugestoes = tab.id === 'sugestoes' || tab.label.trim().toLowerCase() === 'sugestões' || tab.label.trim().toLowerCase() === 'sugestoes';
-            const pulseClass = isSugestoes ? (isActive ? 'btn-sugestoes-pulse-active' : 'btn-sugestoes-pulse') : '';
+            const isAuditQueuePending = Boolean(tab.highlightPulse) || (
+              (tab.id === 'approvals' || tab.label.trim().toLowerCase() === 'fila de auditoria') &&
+              typeof tab.badge === 'number' &&
+              tab.badge > 0
+            );
+            const pulseClass = isSugestoes
+              ? (isActive ? 'btn-sugestoes-pulse-active' : 'btn-sugestoes-pulse')
+              : isAuditQueuePending
+              ? (isActive ? 'btn-audit-queue-pulse-active' : 'btn-audit-queue-pulse')
+              : '';
 
             return (
               <button
@@ -162,7 +172,7 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
                 } ${pulseClass} ${tab.disabled ? 'opacity-40 cursor-not-allowed' : ''}`}
               >
                 {tab.icon && (
-                  <span className="shrink-0 flex items-center justify-center">
+                  <span className={`shrink-0 flex items-center justify-center ${isAuditQueuePending && !isActive ? 'text-amber-500 dark:text-amber-400' : ''}`}>
                     {renderIcon(tab.icon)}
                   </span>
                 )}
@@ -170,7 +180,9 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
                 {typeof tab.badge !== 'undefined' && tab.badge !== null && (
                   <span
                     className={`px-1.5 py-0.5 rounded-full text-[10px] font-black transition-colors ${
-                      isActive
+                      isAuditQueuePending && !isActive
+                        ? 'badge-audit-queue-pulse'
+                        : isActive
                         ? activeBadgeClass
                         : 'bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
                     }`}

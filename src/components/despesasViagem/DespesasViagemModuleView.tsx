@@ -177,6 +177,17 @@ const RdvModuleInner: React.FC = () => {
     setActiveUser(StorageService.getActiveUser());
   };
 
+  // Sincroniza automaticamente a fila de auditoria caso relatórios/despesas sejam alterados em outra aba
+  useEffect(() => {
+    const handleStorageChange = (e: StorageEvent) => {
+      if (!e.key || e.key.startsWith('rdv_')) {
+        refreshFromStorage();
+      }
+    };
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, []);
+
   const handleOpenNewRDV = () => {
     if (!StorageService.canCreateRDV(activeUser)) {
       alert('Acesso Proibido: O perfil Financeiro ou Administrador não pode cadastrar novas viagens.');
@@ -284,6 +295,7 @@ const RdvModuleInner: React.FC = () => {
         label: 'Fila de Auditoria',
         icon: CheckSquare,
         badge: pendingApprovalsCount > 0 ? pendingApprovalsCount : undefined,
+        highlightPulse: pendingApprovalsCount > 0,
       });
     }
     if (StorageService.isAdminUser(activeUser)) {
@@ -299,7 +311,7 @@ const RdvModuleInner: React.FC = () => {
       icon: Sliders,
     });
     return list;
-  }, [rdvs.length, expenses.length, activeUser.role, pendingApprovalsCount]);
+  }, [rdvs.length, expenses.length, activeUser, pendingApprovalsCount]);
 
   return (
     <div className="space-y-6">

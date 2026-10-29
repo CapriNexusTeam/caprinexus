@@ -679,3 +679,76 @@ html.theme-solid main.is-welcome-main {
     box-shadow: 0 0 0 2px rgba(255, 193, 7, 0.45), 0 0 10px 2px rgba(255, 215, 0, 0.4) !important;
   }
 }
+
+/* ==========================================================================
+   DESTAQUE PULSANTE EM AMARELO — FILA DE AUDITORIA (DESPESAS DE VIAGEM)
+   Ativado somente quando houver despesas/relatórios pendentes de auditoria.
+   ========================================================================== */
+@keyframes pulse-audit-queue-yellow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.35), 0 0 6px 1px rgba(251, 191, 36, 0.22);
+    border-color: rgba(245, 158, 11, 0.55);
+    background-color: rgba(251, 191, 36, 0.10);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.28), 0 0 14px 3px rgba(251, 191, 36, 0.58);
+    border-color: rgba(251, 191, 36, 0.95);
+    background-color: rgba(251, 191, 36, 0.24);
+  }
+}
+
+@keyframes pulse-audit-queue-yellow-active {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.45), 0 0 6px 1px rgba(251, 191, 36, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.4), 0 0 16px 4px rgba(251, 191, 36, 0.7);
+  }
+}
+
+@keyframes pulse-audit-queue-badge {
+  0%, 100% {
+    background-color: rgba(245, 158, 11, 0.22);
+    color: #b45309;
+    box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.45);
+  }
+  50% {
+    background-color: rgba(251, 191, 36, 0.92);
+    color: #0f172a;
+    box-shadow: 0 0 8px 1px rgba(251, 191, 36, 0.75);
+  }
+}
+
+.btn-audit-queue-pulse {
+  animation: pulse-audit-queue-yellow 2.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  color: #b45309 !important;
+}
+
+.dark .btn-audit-queue-pulse {
+  color: #fde68a !important;
+}
+
+.btn-audit-queue-pulse-active {
+  animation: pulse-audit-queue-yellow-active 2.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.badge-audit-queue-pulse {
+  animation: pulse-audit-queue-badge 2.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.dark .badge-audit-queue-pulse {
+  color: #fef3c7;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-audit-queue-pulse,
+  .btn-audit-queue-pulse-active,
+  .badge-audit-queue-pulse {
+    animation: none !important;
+  }
+  .btn-audit-queue-pulse,
+  .btn-audit-queue-pulse-active {
+    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.55), 0 0 10px 2px rgba(251, 191, 36, 0.4) !important;
+    border-color: rgba(251, 191, 36, 0.85) !important;
+  }
+}
