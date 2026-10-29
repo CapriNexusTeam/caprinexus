@@ -9,7 +9,8 @@ import {
   NcAc2Record, 
   NcAc2SubTab, 
   NcAc2Sugestao,
-  NcAc2Setor
+  NcAc2Setor,
+  NcAc2FiltrosState
 } from '../../types/ncAc2Types';
 import { 
   loadStoredNcAc2Records, 
@@ -24,6 +25,7 @@ import {
   getNcAc2Tombstones,
   addNcAc2Tombstone,
   isNcAc2Tombstone,
+  isNcAc2TestRecord,
   STORAGE_KEY_NCAC2_FILTRO_TIPO,
   NcAc2FiltroTipoDado,
   filterNcAc2ByTipoDado,
@@ -115,10 +117,39 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     return initial[0]?.id || null;
   });
 
-  // Filtro pré-selecionado para Registros (ex: ao clicar num KPI da Visão Geral)
-  const [filtroListaMestre, setFiltroListaMestre] = useState<string>('TODOS');
-  const [filtroOrigemListaMestre, setFiltroOrigemListaMestre] = useState<string>('TODAS');
-  const [filtroDeptoListaMestre, setFiltroDeptoListaMestre] = useState<string>('TODOS');
+  // Estado centralizado e persistente dos filtros da Lista Mestre / Registros
+  const [activeFiltrosLista, setActiveFiltrosLista] = useState<NcAc2FiltrosState>(() => {
+    try {
+      const saved = sessionStorage.getItem('capri_ncac2_filtros_lista');
+      if (saved) {
+        return JSON.parse(saved);
+      }
+    } catch (_) {}
+    return {
+      searchTerm: '',
+      statusFilter: 'TODOS',
+      origemFilter: 'TODAS',
+      deptoFilter: 'TODOS',
+      gravidadeFilter: 'TODAS',
+      periodoFilter: 'TODOS',
+      tipoDadoFilter: 'TODOS',
+      planoFilter: null
+    };
+  });
+
+  // Gatilho de navegação one-shot vindo da Visão Geral (consumido uma única vez ao abrir a lista)
+  const [kpiNavigationIntent, setKpiNavigationIntent] = useState<Partial<NcAc2FiltrosState> | null>(null);
+
+  const handleFiltrosChange = React.useCallback((novosFiltros: NcAc2FiltrosState) => {
+    setActiveFiltrosLista(novosFiltros);
+    try {
+      sessionStorage.setItem('capri_ncac2_filtros_lista', JSON.stringify(novosFiltros));
+    } catch (_) {}
+  }, []);
+
+  const handleConsumeKpiNavigationIntent = React.useCallback(() => {
+    setKpiNavigationIntent(null);
+  }, []);
 
   // Modal de Nova Ocorrência
   const [isNovaOcorrenciaModalOpen, setIsNovaOcorrenciaModalOpen] = useState(false);
@@ -460,31 +491,58 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     }
   };
 
-  // Filtro disparado por clique nos KPIs da Visão Geral
-  const handleFilterNavigateFromKpi = (filterKey: string, filterValue: string) => {
+  // Filtro disparado por clique nos KPIs da Visão Geral (com paridade estrita de base e critérios)
+  const handleFilterNavigateFromKpi = (
+    filterKey: string, 
+    filterValue: string, 
+    tipoDado: NcAc2FiltroTipoDado = 'OPERACIONAIS'
+  ) => {
     setTratamentoRecordId(null);
+    const newIntent: Partial<NcAc2FiltrosState> = {
+      tipoDadoFilter: tipoDado,
+      searchTerm: '',
+      origemFilter: 'TODAS',
+      deptoFilter: 'TODOS',
+      gravidadeFilter: 'TODAS',
+      periodoFilter: 'TODOS',
+      planoFilter: null
+    };
+
     if (filterKey === 'status') {
-      setFiltroListaMestre(filterValue);
-      setFiltroOrigemListaMestre('TODAS');
-      setFiltroDeptoListaMestre('TODOS');
-      setActiveTab('registros');
-      resetModuleScroll();
+      newIntent.statusFilter = filterValue;
     } else if (filterKey === 'departamento') {
-      setFiltroDeptoListaMestre(filterValue);
-      setFiltroListaMestre('TODOS');
-      setFiltroOrigemListaMestre('TODAS');
-      setActiveTab('registros');
-      resetModuleScroll();
+      newIntent.deptoFilter = filterValue;
+      newIntent.statusFilter = 'TODOS';
     } else if (filterKey === 'origem') {
-      setFiltroOrigemListaMestre(filterValue);
-      setFiltroListaMestre('TODOS');
-      setFiltroDeptoListaMestre('TODOS');
-      setActiveTab('registros');
-      resetModuleScroll();
-    } else if (filterKey === 'ishikawa' || filterKey === 'acoes_atrasadas' || filterKey === 'planoStatus' || filterKey === 'planoProximo' || filterKey === 'planoAtrasado' || filterKey === 'gravidade') {
-      setActiveTab('registros');
-      resetModuleScroll();
+      newIntent.origemFilter = filterValue;
+      newIntent.statusFilter = 'TODOS';
+    } else if (filterKey === 'gravidade') {
+      newIntent.gravidadeFilter = filterValue;
+      newIntent.statusFilter = 'TODOS';
+    } else if (filterKey === 'planoStatus') {
+      newIntent.planoFilter = 'em_andamento';
+      newIntent.statusFilter = 'TODOS';
+    } else if (filterKey === 'planoAtrasado') {
+      newIntent.planoFilter = 'atrasadas';
+      newIntent.statusFilter = 'TODOS';
+    } else if (filterKey === 'planoProximo') {
+      newIntent.planoFilter = 'proximos';
+      newIntent.statusFilter = 'TODOS';
+    } else {
+      newIntent.statusFilter = 'TODOS';
     }
+
+    setKpiNavigationIntent(newIntent);
+    setActiveFiltrosLista(prev => {
+      const merged = { ...prev, ...newIntent };
+      try {
+        sessionStorage.setItem('capri_ncac2_filtros_lista', JSON.stringify(merged));
+      } catch (_) {}
+      return merged;
+    });
+
+    setActiveTab('registros');
+    resetModuleScroll();
   };
 
   // Handlers de Sugestões
@@ -730,11 +788,15 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                     setDossieRecord(rec);
                     setIsDossieModalOpen(true);
                   }}
-                  initialFilterStatus={filtroListaMestre}
-                  initialFilterOrigem={filtroOrigemListaMestre}
-                  initialFilterDepto={filtroDeptoListaMestre}
-                  filtroTipoDado={filtroTipoDado}
-                  onSetFiltroTipoDado={handleSetFiltroTipoDado}
+                  filtrosAtivos={activeFiltrosLista}
+                  onFiltrosChange={handleFiltrosChange}
+                  kpiNavigationIntent={kpiNavigationIntent}
+                  onConsumeKpiNavigationIntent={handleConsumeKpiNavigationIntent}
+                  initialFilterStatus={activeFiltrosLista.statusFilter}
+                  initialFilterOrigem={activeFiltrosLista.origemFilter}
+                  initialFilterDepto={activeFiltrosLista.deptoFilter}
+                  filtroTipoDado={activeFiltrosLista.tipoDadoFilter}
+                  onSetFiltroTipoDado={(tipo) => handleFiltrosChange({ ...activeFiltrosLista, tipoDadoFilter: tipo })}
                   currentUser={currentUser}
                 />
               )}
@@ -785,8 +847,27 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             return res;
           }}
           onNavigateAfterSave={(tab, recordId) => {
-            if (tab === 'lista_mestre') {
-              setActiveRecordId(recordId);
+            // Garantir que a nova ocorrência não seja ocultada por filtros anteriores
+            const newRec = records.find(r => r.id === recordId);
+            const isTest = newRec ? isNcAc2TestRecord(newRec) : false;
+
+            const resetFiltros: NcAc2FiltrosState = {
+              searchTerm: '',
+              statusFilter: 'TODOS',
+              origemFilter: 'TODAS',
+              deptoFilter: 'TODOS',
+              gravidadeFilter: 'TODAS',
+              periodoFilter: 'TODOS',
+              tipoDadoFilter: (activeFiltrosLista.tipoDadoFilter === 'OPERACIONAIS' && isTest) ? 'TODOS' : activeFiltrosLista.tipoDadoFilter,
+              planoFilter: null
+            };
+            setActiveFiltrosLista(resetFiltros);
+            try {
+              sessionStorage.setItem('capri_ncac2_filtros_lista', JSON.stringify(resetFiltros));
+            } catch (_) {}
+
+            setActiveRecordId(recordId);
+            if ((tab as string) === 'lista_mestre' || (tab as string) === 'registros') {
               setTratamentoRecordId(null);
               setActiveTab('registros');
             } else {

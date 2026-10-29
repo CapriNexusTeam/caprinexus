@@ -52,7 +52,7 @@ import {
 interface NcAc2VisaoGeralTabProps {
   records: NcAc2Record[];
   onOpenNewModal: () => void;
-  onFilterNavigate: (filterKey: string, filterValue: string) => void;
+  onFilterNavigate: (filterKey: string, filterValue: string, tipoDado?: NcAc2FiltroTipoDado) => void;
   onSelectRecord: (recordId: string, targetTab?: string) => void;
   onSaveRecord?: (record: NcAc2Record) => void;
   filtroTipoDado?: NcAc2FiltroTipoDado;
@@ -455,12 +455,33 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
         </div>
       )}
 
+      {/* Cabeçalho dos Indicadores Operacionais */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-2">
+            <span>Indicadores Operacionais Homologados</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 font-extrabold border border-emerald-300 dark:border-emerald-700">
+              Base Oficial (Exclui Testes)
+            </span>
+          </h3>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Métricas de desempenho da qualidade. Registros de homologação e auditoria são excluídos destes indicadores.
+          </p>
+        </div>
+        {contagemTestes > 0 && (
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 self-start sm:self-auto">
+            <span className="w-2 h-2 rounded-full bg-purple-500"></span>
+            <span>{contagemTestes} registro(s) de teste/auditoria cadastrados</span>
+          </div>
+        )}
+      </div>
+
       {/* Grid de 8 KPIs Reais Clicáveis */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
         {/* KPI 1: Abertas */}
         <button
           type="button"
-          onClick={() => onFilterNavigate('status', 'ABERTA')}
+          onClick={() => onFilterNavigate('status', 'ABERTA', 'OPERACIONAIS')}
           className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-amber-500 dark:hover:border-amber-400 hover:shadow-md transition text-left cursor-pointer group"
         >
           <div className="flex items-center justify-between text-slate-400 mb-1">
@@ -478,7 +499,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
         {/* KPI 2: Em Análise */}
         <button
           type="button"
-          onClick={() => onFilterNavigate('status', 'EM ANÁLISE')}
+          onClick={() => onFilterNavigate('status', 'EM ANÁLISE', 'OPERACIONAIS')}
           className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-blue-500 dark:hover:border-blue-400 hover:shadow-md transition text-left cursor-pointer group"
         >
           <div className="flex items-center justify-between text-slate-400 mb-1">
@@ -496,7 +517,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
         {/* KPI 3: Planos em Andamento */}
         <button
           type="button"
-          onClick={() => onFilterNavigate('planoStatus', 'Em Andamento')}
+          onClick={() => onFilterNavigate('planoStatus', 'Em Andamento', 'OPERACIONAIS')}
           className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-indigo-500 dark:hover:border-indigo-400 hover:shadow-md transition text-left cursor-pointer group"
         >
           <div className="flex items-center justify-between text-slate-400 mb-1">
@@ -514,7 +535,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
         {/* KPI 4: Ações Atrasadas */}
         <button
           type="button"
-          onClick={() => onFilterNavigate('planoAtrasado', 'true')}
+          onClick={() => onFilterNavigate('planoAtrasado', 'true', 'OPERACIONAIS')}
           className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-rose-500 dark:hover:border-rose-400 hover:shadow-md transition text-left cursor-pointer group"
         >
           <div className="flex items-center justify-between text-slate-400 mb-1">
@@ -532,7 +553,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
         {/* KPI 5: Aguardando Eficácia */}
         <button
           type="button"
-          onClick={() => onFilterNavigate('status', 'AGUARDANDO EFICÁCIA')}
+          onClick={() => onFilterNavigate('status', 'AGUARDANDO EFICÁCIA', 'OPERACIONAIS')}
           className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-amber-500 dark:hover:border-amber-400 hover:shadow-md transition text-left cursor-pointer group"
         >
           <div className="flex items-center justify-between text-slate-400 mb-1">
@@ -550,7 +571,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
         {/* KPI 6: NCs Encerradas */}
         <button
           type="button"
-          onClick={() => onFilterNavigate('status', 'ENCERRADA')}
+          onClick={() => onFilterNavigate('status', 'ENCERRADA', 'OPERACIONAIS')}
           className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-500 dark:hover:border-emerald-400 hover:shadow-md transition text-left cursor-pointer group"
         >
           <div className="flex items-center justify-between text-slate-400 mb-1">
@@ -613,7 +634,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
               </span>
               <button
                 type="button"
-                onClick={() => onFilterNavigate('gravidade', 'Crítica')}
+                onClick={() => onFilterNavigate('gravidade', 'Crítica', 'OPERACIONAIS')}
                 className="text-[10px] text-rose-500 hover:underline font-bold cursor-pointer"
               >
                 Ver Todas →
@@ -704,7 +725,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
               </span>
               <button
                 type="button"
-                onClick={() => onFilterNavigate('planoProximo', 'true')}
+                onClick={() => onFilterNavigate('planoProximo', 'true', 'OPERACIONAIS')}
                 className="text-[10px] text-blue-600 hover:underline font-bold cursor-pointer"
               >
                 Ver Todas →
@@ -814,13 +835,18 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
               <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
                 <span>Fluxo Contínuo das Ocorrências Cadastradas</span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 font-extrabold">
-                  {ncAtivas} Ativa{ncAtivas === 1 ? '' : 's'}
+                  {records.filter(r => r.status !== 'ENCERRADA' && r.status !== 'CANCELADA').length} Ativa{records.filter(r => r.status !== 'ENCERRADA' && r.status !== 'CANCELADA').length === 1 ? '' : 's'}
                 </span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold">
-                  {registrosOperacionais.length > 6 && !mostrarTodosFluxo 
-                    ? `Exibindo 6 de ${registrosOperacionais.length}` 
-                    : `${registrosOperacionais.length} Ocorrências`}
+                  {records.length > 6 && !mostrarTodosFluxo 
+                    ? `Exibindo 6 de ${records.length}` 
+                    : `${records.length} Ocorrência(s) Cadastrada(s)`}
                 </span>
+                {contagemTestes > 0 && (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950/80 text-purple-800 dark:text-purple-300 font-extrabold border border-purple-200 dark:border-purple-800">
+                    {contagemTestes} Teste(s) Auditoria
+                  </span>
+                )}
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 Acesse diretamente qualquer etapa do ciclo de vida da Não Conformidade
@@ -829,14 +855,14 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => onFilterNavigate('status', 'TODOS')}
+            onClick={() => onFilterNavigate('status', 'TODOS', 'TODOS')}
             className="text-[11px] text-emerald-600 dark:text-emerald-400 hover:underline font-bold cursor-pointer"
           >
             Ver Todas na Lista Mestre →
           </button>
         </div>
 
-        {registrosOperacionais.length === 0 ? (
+        {records.length === 0 ? (
           <div className="p-6 text-center text-slate-400 italic text-xs bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
             Nenhuma ocorrência registrada ainda. Clique no botão + abaixo para iniciar o fluxo.
           </div>
@@ -1067,10 +1093,10 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
               );
             })}
 
-            {registrosOperacionais.length > 6 && (
+            {records.length > 6 && (
               <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
                 <span>
-                  Exibindo <strong>{registrosFluxoExibidos.length}</strong> de <strong>{registrosOperacionais.length}</strong> ocorrências no fluxo contínuo.
+                  Exibindo <strong>{registrosFluxoExibidos.length}</strong> de <strong>{records.length}</strong> ocorrência(s) no fluxo contínuo.
                 </span>
                 <div className="flex items-center gap-2">
                   <button
@@ -1109,7 +1135,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
               <button
                 key={dep}
                 type="button"
-                onClick={() => onFilterNavigate('departamento', dep)}
+                onClick={() => onFilterNavigate('departamento', dep, 'OPERACIONAIS')}
                 className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 hover:border-emerald-500 text-left transition cursor-pointer"
               >
                 <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
@@ -1149,7 +1175,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
                   <button
                     key={orig}
                     type="button"
-                    onClick={() => onFilterNavigate('origem', orig)}
+                    onClick={() => onFilterNavigate('origem', orig, 'OPERACIONAIS')}
                     className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 hover:border-purple-500 text-left transition cursor-pointer group"
                     title={badge.desc}
                   >

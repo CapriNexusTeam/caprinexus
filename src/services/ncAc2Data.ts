@@ -100,6 +100,7 @@ export function saveStoredNcAc2Records(records: NcAc2Record[]): void {
 export const STORAGE_KEY_NCAC2_PENDING_SYNC = 'talos_ncac2_pending_sync_v2';
 export const STORAGE_KEY_NCAC2_FILTRO_TIPO = 'capri_ncac2_filtro_tipo_dado';
 
+export type { NcAc2FiltrosState } from '../types/ncAc2Types';
 export type NcAc2FiltroTipoDado = 'TODOS' | 'OPERACIONAIS' | 'TESTES';
 
 export interface NcAc2SyncResult<T = NcAc2Record[]> {

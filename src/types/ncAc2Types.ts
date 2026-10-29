@@ -413,6 +413,19 @@ export interface NcAc2NotificacaoItem {
   registroId?: string;
 }
 
+export type NcAc2FiltroTipoDado = 'TODOS' | 'OPERACIONAIS' | 'TESTES';
+
+export interface NcAc2FiltrosState {
+  searchTerm: string;
+  statusFilter: string;
+  origemFilter: string;
+  deptoFilter: string;
+  gravidadeFilter: string;
+  periodoFilter: string;
+  tipoDadoFilter: NcAc2FiltroTipoDado;
+  planoFilter?: 'todos' | 'em_andamento' | 'atrasadas' | 'proximos' | null;
+}
+
 // ---------------------------------------------------------------------------
 // CADASTRO OFICIAL DE SETORES HOMOLOGADOS DO CAPRI NEXUS (ITEM 2)
 // Compartilhado obrigatoriamente entre Abertura, Atribuição, Filtros e Relatórios
