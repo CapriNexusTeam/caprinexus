@@ -42,11 +42,9 @@ import { getOrigemBadge } from './NcAc2AnalisesTab';
 import { 
   getLocalDateStr, 
   addNcAc2Log, 
-  NcAc2FiltroTipoDado, 
-  isNcAc2TestRecord, 
-  filterNcAc2ByTipoDado, 
-  getEficaciaEAprovacaoStatus,
-  STORAGE_KEY_NCAC2_FILTRO_TIPO
+  NcAc2FiltroTipoDado,
+  isNcAc2TestRecord,
+  getEficaciaEAprovacaoStatus
 } from '../../../services/ncAc2Data';
 
 interface NcAc2VisaoGeralTabProps {
@@ -74,63 +72,24 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
   onSetFiltroTipoDado,
   currentUser
 }) => {
-  // Controle de segregação unificado: TODOS (inicial homologação) | OPERACIONAIS | TESTES
-  const [filtroTipoDadoLocal, setFiltroTipoDadoLocal] = useState<NcAc2FiltroTipoDado>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_NCAC2_FILTRO_TIPO);
-      if (saved && ['TODOS', 'OPERACIONAIS', 'TESTES'].includes(saved)) {
-        return saved as NcAc2FiltroTipoDado;
-      }
-    } catch (_) {}
-    return 'TODOS';
-  });
-
-  const filtroTipoDado = propsFiltroTipoDado || filtroTipoDadoLocal;
-  const handleSelectTipoDado = (novo: NcAc2FiltroTipoDado) => {
-    if (onSetFiltroTipoDado) onSetFiltroTipoDado(novo);
-    setFiltroTipoDadoLocal(novo);
-    try {
-      localStorage.setItem(STORAGE_KEY_NCAC2_FILTRO_TIPO, novo);
-    } catch (_) {}
-  };
-
-  // Base calculada e segregada conforme seleção do usuário
-  const registrosOperacionais = useMemo(() => {
-    return records.filter(r => !isNcAc2TestRecord(r));
-  }, [records]);
-
+  
   const [mostrarTodosFluxo, setMostrarTodosFluxo] = useState(false);
   const registrosFluxoExibidos = useMemo(() => {
     return mostrarTodosFluxo ? records : records.slice(0, 6);
   }, [records, mostrarTodosFluxo]);
 
-  // Contagens específicas de auditoria e operacionais
-  const contagemTestes = useMemo(() => records.filter(isNcAc2TestRecord).length, [records]);
-  const contagemOperacionais = useMemo(() => records.filter(r => !isNcAc2TestRecord(r)).length, [records]);
-
-  // Registros que contêm "TESTE" ou "SIMULACAO" no título mas ainda não foram sinalizados explicitamente
-  const registrosSuspeitosNaoMarcados = useMemo(() => {
-    return records.filter(r => {
-      if (r.isTestRecord !== undefined || r.isSimulacao !== undefined) return false;
-      const t = (r.titulo || '').toUpperCase();
-      const d = (r.descricaoDesvio || '').toUpperCase();
-      const num = (r.numRegistro || '').toUpperCase();
-      return t.includes('TESTE') || t.includes('SIMULAÇÃO') || t.includes('SIMULACAO') || 
-             d.includes('AUDITORIA NCAC') || num.includes('TESTE');
-    });
-  }, [records]);
   // ---------------------------------------------------------------------------
-  // CÁLCULO DOS KPIS OPERACIONAIS (SEGREGADOS DE REGISTROS DE TESTE/SIMULAÇÃO)
+  // CÁLCULO UNIFICADO DOS KPIS DO SGQ (QUALIDADE E DESEMPENHO)
   // ---------------------------------------------------------------------------
-  const totalRecords = registrosOperacionais.length;
+  const totalRecords = records.length;
 
   const abertas = useMemo(() => {
-    return registrosOperacionais.filter(r => (r.status === 'ABERTA' || r.workflowStage === 'aberto') && r.status !== 'CANCELADA').length;
-  }, [registrosOperacionais]);
+    return records.filter(r => (r.status === 'ABERTA' || r.workflowStage === 'aberto') && r.status !== 'CANCELADA').length;
+  }, [records]);
 
   const emAnalise = useMemo(() => {
-    return registrosOperacionais.filter(r => (r.status === 'EM ANÁLISE' || r.workflowStage === 'analise_causa') && r.status !== 'CANCELADA').length;
-  }, [registrosOperacionais]);
+    return records.filter(r => (r.status === 'EM ANÁLISE' || r.workflowStage === 'analise_causa') && r.status !== 'CANCELADA').length;
+  }, [records]);
 
   // Contagem de ações 5W2H em andamento e atrasadas
   const { planosEmAndamento, acoesAtrasadas, totalAcoes } = useMemo(() => {
@@ -139,7 +98,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
     let total = 0;
     const hojeStr = getLocalDateStr();
 
-    registrosOperacionais.forEach(r => {
+    records.forEach(r => {
       if (!r.planos5W2H) return;
       r.planos5W2H.forEach(p => {
         total++;
@@ -151,10 +110,10 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
     });
 
     return { planosEmAndamento: emAndamentoCount, acoesAtrasadas: atrasadasCount, totalAcoes: total };
-  }, [registrosOperacionais]);
+  }, [records]);
 
   const aguardandoEficacia = useMemo(() => {
-    return registrosOperacionais.filter(r => {
+    return records.filter(r => {
       if (r.status === 'ENCERRADA' || r.status === 'CANCELADA' || r.workflowStage === 'encerrada') return false;
       const totalPlanos = r.planos5W2H?.length || 0;
       const concluidosPlanos = r.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
@@ -163,21 +122,21 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
       const acoesConcluidasComSucesso = totalPlanos > 0 && concluidosPlanos === totalPlanos;
       return estaMarcadaAguardando || acoesConcluidasComSucesso;
     }).length;
-  }, [registrosOperacionais]);
+  }, [records]);
 
   const encerradas = useMemo(() => {
-    return registrosOperacionais.filter(r => r.status === 'ENCERRADA' || r.workflowStage === 'encerrada' || r.statusGeral === 'Concluído').length;
-  }, [registrosOperacionais]);
+    return records.filter(r => r.status === 'ENCERRADA' || r.workflowStage === 'encerrada' || r.statusGeral === 'Concluído').length;
+  }, [records]);
 
   // Contagem estrita de NCs ativas (Item 3: não inclui NC encerrada)
   const ncAtivas = useMemo(() => {
-    return registrosOperacionais.filter(r => 
+    return records.filter(r => 
       r.status !== 'ENCERRADA' && 
       r.status !== 'CANCELADA' && 
       r.workflowStage !== 'encerrada' && 
       r.statusGeral !== 'Concluído'
     ).length;
-  }, [registrosOperacionais]);
+  }, [records]);
 
   // Taxa de Encerramento (%) - Retorna null quando não há registros operacionais
   const taxaEncerramento = useMemo(() => {
@@ -187,7 +146,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
 
   // Tempo Médio de Tratamento (em dias) - Retorna null quando não há ocorrências encerradas com dados
   const tempoMedioDias = useMemo(() => {
-    const encerradasComData = registrosOperacionais.filter(r => 
+    const encerradasComData = records.filter(r => 
       (r.status === 'ENCERRADA' || r.workflowStage === 'encerrada') && 
       r.dataAbertura && 
       (r.atualizadoEm || r.eficacia?.dataValidacao)
@@ -205,19 +164,19 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
     });
 
     return Math.round(somaDias / encerradasComData.length);
-  }, [registrosOperacionais]);
+  }, [records]);
 
   // ---------------------------------------------------------------------------
   // RESUMO EXECUTIVO (CARDS COMPACTOS CLICÁVEIS)
   // ---------------------------------------------------------------------------
   const ncCriticasList = useMemo(() => {
-    return registrosOperacionais.filter(r => r.gravidade === 'Crítica' && r.status !== 'ENCERRADA' && r.status !== 'CANCELADA');
-  }, [registrosOperacionais]);
+    return records.filter(r => r.gravidade === 'Crítica' && r.status !== 'ENCERRADA' && r.status !== 'CANCELADA');
+  }, [records]);
 
   const acoesAtrasadasList = useMemo(() => {
     const hojeStr = getLocalDateStr();
     const list: { record: NcAc2Record; planoWhat: string; deadline: string; who: string }[] = [];
-    registrosOperacionais.forEach(r => {
+    records.forEach(r => {
       r.planos5W2H?.forEach(p => {
         if (p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < hojeStr) {
           list.push({ record: r, planoWhat: p.what, deadline: p.whenDeadline, who: p.who });
@@ -225,14 +184,14 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
       });
     });
     return list;
-  }, [registrosOperacionais]);
+  }, [records]);
 
   const prazosProximosList = useMemo(() => {
     const hoje = new Date();
     const hojeTime = hoje.getTime();
     const list: { record: NcAc2Record; planoWhat: string; deadline: string; who: string; diasRestantes: number }[] = [];
     
-    registrosOperacionais.forEach(r => {
+    records.forEach(r => {
       r.planos5W2H?.forEach(p => {
         if (p.status !== 'Concluído' && p.whenDeadline) {
           const deadlineTime = new Date(`${p.whenDeadline}T00:00:00`).getTime();
@@ -244,10 +203,10 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
       });
     });
     return list;
-  }, [registrosOperacionais]);
+  }, [records]);
 
   const aguardandoEficaciaList = useMemo(() => {
-    return registrosOperacionais.filter(r => {
+    return records.filter(r => {
       if (r.status === 'ENCERRADA' || r.status === 'CANCELADA' || r.workflowStage === 'encerrada') return false;
       const totalPlanos = r.planos5W2H?.length || 0;
       const concluidosPlanos = r.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
@@ -255,27 +214,27 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
       const acoesConcluidasComSucesso = totalPlanos > 0 && concluidosPlanos === totalPlanos;
       return estaMarcadaAguardando || acoesConcluidasComSucesso;
     });
-  }, [registrosOperacionais]);
+  }, [records]);
 
   // Distribuição por Setor
   const setorDist = useMemo(() => {
     const counts: Record<string, number> = {};
-    registrosOperacionais.forEach(r => {
+    records.forEach(r => {
       const dep = r.departamento || 'Não especificado';
       counts[dep] = (counts[dep] || 0) + 1;
     });
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  }, [registrosOperacionais]);
+  }, [records]);
 
   // Distribuição das 10 Origens Oficiais (SGQ / ISO 9001)
   const origemDist = useMemo(() => {
     const counts: Record<string, number> = {};
-    registrosOperacionais.forEach(r => {
+    records.forEach(r => {
       const orig = r.origem || 'Interno';
       counts[orig] = (counts[orig] || 0) + 1;
     });
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  }, [registrosOperacionais]);
+  }, [records]);
 
   // Estado do Modal de Detalhamento 6M (Exibe as NCs e causas que justificam o indicador)
   const [selected6mDrilldown, setSelected6mDrilldown] = useState<string | null>(null);
@@ -289,7 +248,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
   const paretoCalculo = useMemo(() => {
     const counts: Record<string, number> = {};
 
-    registrosOperacionais.forEach(r => {
+    records.forEach(r => {
       let chave = '';
       if (paretoDimensao === 'causa_raiz') {
         chave = r.cincoPorques?.causaRaizFinal?.trim() || 
@@ -337,7 +296,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
     });
 
     return { temVolumeSuficiente: true, items, totalItens };
-  }, [registrosOperacionais, paretoDimensao]);
+  }, [records, paretoDimensao]);
 
   // Distribuição Ishikawa 6M (Contabiliza APENAS causas adicionadas e confirmadas pelo usuário)
   // Regra Inegociável: Abertura, título, contenção, gravidade, setor, máquina envolvida ou origem NÃO contam como causa.
@@ -351,7 +310,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
       'Meio Ambiente': { count: 0, justificativas: [] }
     };
 
-    registrosOperacionais.forEach(r => {
+    records.forEach(r => {
       const ish = r.ishikawa;
       const cincoP = r.cincoPorques || ish?.cincoPorques;
       
@@ -392,7 +351,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
     });
 
     return Object.entries(counts).sort((a, b) => b[1].count - a[1].count);
-  }, [registrosOperacionais]);
+  }, [records]);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
@@ -413,67 +372,16 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
         </div>
       </div>
 
-      {/* Banner de Sugestão de Revisão para Registros Suspeitos (Não-Destrutivo) */}
-      {registrosSuspeitosNaoMarcados.length > 0 && (
-        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
-          <div className="flex items-start sm:items-center gap-2.5">
-            <AlertTriangle size={18} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
-            <div>
-              <span className="font-bold">Identificação de Dados de Teste / Auditoria:</span>
-              <p className="text-[11px] text-amber-800/90 dark:text-amber-300/90 mt-0.5">
-                Foram localizados {registrosSuspeitosNaoMarcados.length} registro(s) com termos de teste/simulação (ex: {registrosSuspeitosNaoMarcados.slice(0, 2).map(r => r.numRegistro).join(', ')}). Deseja categorizá-los formalmente como simulação para não distorcer os indicadores operacionais?
-              </p>
-            </div>
-          </div>
-          {onSaveRecord && (
-            <button
-              type="button"
-              onClick={() => {
-                const userNome = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor SGQ';
-                const agora = new Date().toISOString();
-                registrosSuspeitosNaoMarcados.forEach(rec => {
-                  onSaveRecord({
-                    ...rec,
-                    isTestRecord: true,
-                    isSimulacao: true,
-                    atualizadoEm: agora
-                  });
-                  addNcAc2Log(
-                    'Classificação de Simulação / Teste',
-                    `Ocorrência ${rec.numRegistro} categorizada como registro de teste`,
-                    'Ocorrência formalmente categorizada como registro de teste/simulação e excluída dos KPIs operacionais.',
-                    userNome,
-                    rec.id
-                  );
-                });
-              }}
-              className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shrink-0 self-end sm:self-auto cursor-pointer shadow-xs transition"
-            >
-              Classificar como Simulação ({registrosSuspeitosNaoMarcados.length})
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Cabeçalho dos Indicadores Operacionais */}
+      {/* Cabeçalho dos Indicadores de Desempenho SGQ */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-2">
-            <span>Indicadores Operacionais Homologados</span>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 font-extrabold border border-emerald-300 dark:border-emerald-700">
-              Base Oficial (Exclui Testes)
-            </span>
+            <span>Indicadores de Qualidade e Desempenho (SGQ)</span>
           </h3>
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            Métricas de desempenho da qualidade. Registros de homologação e auditoria são excluídos destes indicadores.
+            Métricas consolidadas de não conformidades, planos de ação e eficácia do sistema.
           </p>
         </div>
-        {contagemTestes > 0 && (
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 self-start sm:self-auto">
-            <span className="w-2 h-2 rounded-full bg-purple-500"></span>
-            <span>{contagemTestes} registro(s) de teste/auditoria cadastrados</span>
-          </div>
-        )}
       </div>
 
       {/* Grid de 8 KPIs Reais Clicáveis */}
@@ -481,7 +389,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
         {/* KPI 1: Abertas */}
         <button
           type="button"
-          onClick={() => onFilterNavigate('status', 'ABERTA', 'OPERACIONAIS')}
+          onClick={() => onFilterNavigate('status', 'ABERTA')}
           className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-amber-500 dark:hover:border-amber-400 hover:shadow-md transition text-left cursor-pointer group"
         >
           <div className="flex items-center justify-between text-slate-400 mb-1">
@@ -499,7 +407,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
         {/* KPI 2: Em Análise */}
         <button
           type="button"
-          onClick={() => onFilterNavigate('status', 'EM ANÁLISE', 'OPERACIONAIS')}
+          onClick={() => onFilterNavigate('status', 'EM ANÁLISE')}
           className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-blue-500 dark:hover:border-blue-400 hover:shadow-md transition text-left cursor-pointer group"
         >
           <div className="flex items-center justify-between text-slate-400 mb-1">
@@ -517,7 +425,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
         {/* KPI 3: Planos em Andamento */}
         <button
           type="button"
-          onClick={() => onFilterNavigate('planoStatus', 'Em Andamento', 'OPERACIONAIS')}
+          onClick={() => onFilterNavigate('planoStatus', 'Em Andamento')}
           className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-indigo-500 dark:hover:border-indigo-400 hover:shadow-md transition text-left cursor-pointer group"
         >
           <div className="flex items-center justify-between text-slate-400 mb-1">
@@ -535,7 +443,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
         {/* KPI 4: Ações Atrasadas */}
         <button
           type="button"
-          onClick={() => onFilterNavigate('planoAtrasado', 'true', 'OPERACIONAIS')}
+          onClick={() => onFilterNavigate('planoAtrasado', 'true')}
           className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-rose-500 dark:hover:border-rose-400 hover:shadow-md transition text-left cursor-pointer group"
         >
           <div className="flex items-center justify-between text-slate-400 mb-1">
@@ -553,7 +461,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
         {/* KPI 5: Aguardando Eficácia */}
         <button
           type="button"
-          onClick={() => onFilterNavigate('status', 'AGUARDANDO EFICÁCIA', 'OPERACIONAIS')}
+          onClick={() => onFilterNavigate('status', 'AGUARDANDO EFICÁCIA')}
           className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-amber-500 dark:hover:border-amber-400 hover:shadow-md transition text-left cursor-pointer group"
         >
           <div className="flex items-center justify-between text-slate-400 mb-1">
@@ -571,7 +479,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
         {/* KPI 6: NCs Encerradas */}
         <button
           type="button"
-          onClick={() => onFilterNavigate('status', 'ENCERRADA', 'OPERACIONAIS')}
+          onClick={() => onFilterNavigate('status', 'ENCERRADA')}
           className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-500 dark:hover:border-emerald-400 hover:shadow-md transition text-left cursor-pointer group"
         >
           <div className="flex items-center justify-between text-slate-400 mb-1">
@@ -634,7 +542,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
               </span>
               <button
                 type="button"
-                onClick={() => onFilterNavigate('gravidade', 'Crítica', 'OPERACIONAIS')}
+                onClick={() => onFilterNavigate('gravidade', 'Crítica')}
                 className="text-[10px] text-rose-500 hover:underline font-bold cursor-pointer"
               >
                 Ver Todas →
@@ -725,7 +633,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
               </span>
               <button
                 type="button"
-                onClick={() => onFilterNavigate('planoProximo', 'true', 'OPERACIONAIS')}
+                onClick={() => onFilterNavigate('planoProximo', 'true')}
                 className="text-[10px] text-blue-600 hover:underline font-bold cursor-pointer"
               >
                 Ver Todas →
@@ -842,11 +750,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
                     ? `Exibindo 6 de ${records.length}` 
                     : `${records.length} Ocorrência(s) Cadastrada(s)`}
                 </span>
-                {contagemTestes > 0 && (
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950/80 text-purple-800 dark:text-purple-300 font-extrabold border border-purple-200 dark:border-purple-800">
-                    {contagemTestes} Teste(s) Auditoria
-                  </span>
-                )}
+                
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 Acesse diretamente qualquer etapa do ciclo de vida da Não Conformidade
@@ -1104,7 +1008,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
                     onClick={() => setMostrarTodosFluxo(prev => !prev)}
                     className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer"
                   >
-                    {mostrarTodosFluxo ? 'Mostrar apenas recentes (6)' : `Exibir todas (${registrosOperacionais.length})`}
+                    {mostrarTodosFluxo ? 'Mostrar apenas recentes (6)' : `Exibir todas (${records.length})`}
                   </button>
                   <button
                     type="button"
@@ -1135,7 +1039,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
               <button
                 key={dep}
                 type="button"
-                onClick={() => onFilterNavigate('departamento', dep, 'OPERACIONAIS')}
+                onClick={() => onFilterNavigate('departamento', dep)}
                 className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 hover:border-emerald-500 text-left transition cursor-pointer"
               >
                 <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
@@ -1175,7 +1079,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
                   <button
                     key={orig}
                     type="button"
-                    onClick={() => onFilterNavigate('origem', orig, 'OPERACIONAIS')}
+                    onClick={() => onFilterNavigate('origem', orig)}
                     className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 hover:border-purple-500 text-left transition cursor-pointer group"
                     title={badge.desc}
                   >

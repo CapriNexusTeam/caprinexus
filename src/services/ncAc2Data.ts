@@ -1018,24 +1018,51 @@ export function getEficaciaEAprovacaoStatus(nc: NcAc2Record): NcAc2EficaciaEApro
 // ---------------------------------------------------------------------------
 export const STORAGE_KEY_NCAC2_SEQ_CURSOR = 'talos_ncac2_max_seq_cursor';
 
+const memorySeqCursor: Record<number, number> = {};
+
 export function getStoredNcAc2SeqCursor(year: number): number {
   try {
-    const raw = localStorage.getItem(`${STORAGE_KEY_NCAC2_SEQ_CURSOR}_${year}`);
-    if (raw) {
-      const val = parseInt(raw, 10);
-      if (!isNaN(val)) return val;
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(`${STORAGE_KEY_NCAC2_SEQ_CURSOR}_${year}`);
+      if (raw) {
+        const val = parseInt(raw, 10);
+        if (!isNaN(val)) return Math.max(val, memorySeqCursor[year] || 0);
+      }
     }
   } catch (_) {}
-  return 0;
+  return memorySeqCursor[year] || 0;
+}
+
+export function resetStoredNcAc2SeqCursor(year: number): void {
+  memorySeqCursor[year] = 0;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(`${STORAGE_KEY_NCAC2_SEQ_CURSOR}_${year}`, '0');
+    }
+  } catch (_) {}
 }
 
 export function updateStoredNcAc2SeqCursor(year: number, seq: number): void {
   try {
+    if (seq === 0) {
+      memorySeqCursor[year] = 0;
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(`${STORAGE_KEY_NCAC2_SEQ_CURSOR}_${year}`, '0');
+      }
+      return;
+    }
     const current = getStoredNcAc2SeqCursor(year);
     if (seq > current) {
-      localStorage.setItem(`${STORAGE_KEY_NCAC2_SEQ_CURSOR}_${year}`, String(seq));
+      memorySeqCursor[year] = seq;
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(`${STORAGE_KEY_NCAC2_SEQ_CURSOR}_${year}`, String(seq));
+      }
     }
-  } catch (_) {}
+  } catch (_) {
+    if (seq > (memorySeqCursor[year] || 0)) {
+      memorySeqCursor[year] = seq;
+    }
+  }
 }
 
 export function generateNextNcAc2NumRegistro(records: NcAc2Record[]): string {
@@ -1060,9 +1087,18 @@ export function generateNextNcAc2NumRegistro(records: NcAc2Record[]): string {
     }
   });
 
-  // 2. Analisa histórico de logs para evitar reutilização de número de ocorrências excluídas
+  // 2. Analisa histórico de logs para evitar reutilização de número de ocorrências operacionais excluídas
+  // Logs do lote fictício de homologação/testes não impedem o início operacional em 001
   const logs = loadStoredNcAc2Logs();
   logs.forEach(log => {
+    if (
+      log.evento === 'Preparação da Base Operacional' || 
+      log.evento?.includes('Simulação') || 
+      log.evento?.includes('Homologação') ||
+      log.detalhes?.includes('TESTE AUDITORIA')
+    ) {
+      return;
+    }
     const textToCheck = `${log.evento || ''} ${log.detalhes || ''}`;
     const matches = textToCheck.match(/NC(?:\/AC)?-(\d{4})-(\d{3,})/g);
     if (matches) {
@@ -1081,6 +1117,82 @@ export function generateNextNcAc2NumRegistro(records: NcAc2Record[]): string {
   const nextSeq = maxSeq + 1;
   updateStoredNcAc2SeqCursor(currentYear, nextSeq);
   return `${officialPrefix}${String(nextSeq).padStart(3, '0')}`;
+}
+
+/**
+ * Executa a purga segura e definitiva do lote fictício de homologação (NC/AC-2026-017 a 034)
+ * com preparação da base para o início do uso operacional real.
+ * Requer confirmação explícita na interface pelo usuário autorizado.
+ */
+export async function purgeFictitiousNcAc2TestBatch(
+  records: NcAc2Record[], 
+  usuario: string = 'Administrador SGQ'
+): Promise<{ 
+  purgedCount: number; 
+  purgedNums: string[]; 
+  remainingRecords: NcAc2Record[]; 
+  error?: string 
+}> {
+  const currentYear = new Date().getFullYear();
+  const testBatch = records.filter(r => {
+    if (r.isTestRecord || r.isSimulacao) return true;
+    const num = r.numRegistro || '';
+    const t = (r.titulo || '').toUpperCase();
+    const d = (r.descricaoDesvio || '').toUpperCase();
+    if (t.includes('TESTE AUDITORIA') || d.includes('TESTE AUDITORIA')) return true;
+    const match = num.match(/NC(?:\/AC)?-2026-0(1[7-9]|2[0-9]|3[0-4])/);
+    return !!match;
+  });
+
+  const remainingRecords = records.filter(r => !testBatch.some(tb => tb.id === r.id));
+  const purgedNums = testBatch.map(r => r.numRegistro || r.id);
+
+  // 1. Gravar tombstones para os registros excluídos (impede ressurreição via cache ou sincronização)
+  testBatch.forEach(tb => {
+    addNcAc2Tombstone(tb.id);
+    removePendingSyncRecordId(tb.id);
+  });
+
+  // 2. Salvar registros remanescentes no LocalStorage
+  saveStoredNcAc2Records(remainingRecords);
+
+  // 3. Excluir documentos correspondentes no Cloud Firestore
+  for (const tb of testBatch) {
+    try {
+      const docRef = doc(db, FIRESTORE_COLLECTION, tb.id);
+      await deleteDoc(docRef);
+    } catch (err) {
+      console.warn(`[NCAC 2] Falha ao excluir documento ${tb.numRegistro} no Firestore:`, err);
+    }
+  }
+
+  // 4. Se a base resultante estiver vazia (sem registros reais remanescentes), reiniciar o cursor para 0
+  if (remainingRecords.length === 0) {
+    resetStoredNcAc2SeqCursor(currentYear);
+    try {
+      await setDoc(doc(db, 'nc_ac2_metadata', `cursor_${currentYear}`), {
+        year: currentYear,
+        maxSeq: 0,
+        resetEm: new Date().toISOString(),
+        resetPor: usuario,
+        motivo: 'Início operacional oficial'
+      }, { merge: true });
+    } catch (_) {}
+  }
+
+  // 5. Registrar log de auditoria formal da preparação operacional
+  addNcAc2Log(
+    'Preparação da Base Operacional',
+    `Limpeza autorizada de ${testBatch.length} registros fictícios (${purgedNums.join(', ')})`,
+    `A base foi preparada para o início operacional por ${usuario}. A sequência foi configurada para iniciar em NC/AC-${currentYear}-001.`,
+    usuario
+  );
+
+  return {
+    purgedCount: testBatch.length,
+    purgedNums,
+    remainingRecords
+  };
 }
 
 export function validateAndEnsureUniqueNcAc2NumRegistro(

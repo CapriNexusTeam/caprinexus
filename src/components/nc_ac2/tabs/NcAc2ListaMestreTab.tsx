@@ -47,10 +47,8 @@ import {
   validarEncerramentoNc, 
   getExigenciasCriticidade,
   NcAc2FiltroTipoDado,
-  isNcAc2TestRecord,
-  filterNcAc2ByTipoDado,
   getEficaciaEAprovacaoStatus,
-  STORAGE_KEY_NCAC2_FILTRO_TIPO
+  isNcAc2TestRecord
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 
@@ -68,8 +66,6 @@ interface NcAc2ListaMestreTabProps {
   initialFilterStatus?: string;
   initialFilterOrigem?: string;
   initialFilterDepto?: string;
-  filtroTipoDado?: NcAc2FiltroTipoDado;
-  onSetFiltroTipoDado?: (tipo: NcAc2FiltroTipoDado) => void;
   filtrosAtivos?: NcAc2FiltrosState;
   onFiltrosChange?: (novosFiltros: NcAc2FiltrosState) => void;
   kpiNavigationIntent?: Partial<NcAc2FiltrosState> | null;
@@ -158,33 +154,13 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   initialFilterStatus = 'TODOS',
   initialFilterOrigem = 'TODAS',
   initialFilterDepto = 'TODOS',
-  filtroTipoDado: propsFiltroTipoDado,
-  onSetFiltroTipoDado,
   filtrosAtivos,
   onFiltrosChange,
   kpiNavigationIntent,
   onConsumeKpiNavigationIntent,
   currentUser
 }) => {
-  // Controle de segregação unificado: TODOS (inicial homologação) | OPERACIONAIS | TESTES
-  const [filtroTipoDadoLocal, setFiltroTipoDadoLocal] = useState<NcAc2FiltroTipoDado>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_NCAC2_FILTRO_TIPO);
-      if (saved && ['TODOS', 'OPERACIONAIS', 'TESTES'].includes(saved)) {
-        return saved as NcAc2FiltroTipoDado;
-      }
-    } catch (_) {}
-    return 'TODOS';
-  });
 
-  const filtroTipoDado = propsFiltroTipoDado || filtroTipoDadoLocal;
-  const handleSelectTipoDado = (novo: NcAc2FiltroTipoDado) => {
-    if (onSetFiltroTipoDado) onSetFiltroTipoDado(novo);
-    setFiltroTipoDadoLocal(novo);
-    try {
-      localStorage.setItem(STORAGE_KEY_NCAC2_FILTRO_TIPO, novo);
-    } catch (_) {}
-  };
   const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
 
   // Alternador de Visualização: 'LISTA' | 'KANBAN'
@@ -197,7 +173,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   const [deptoFilter, setDeptoFilter] = useState<string>(() => filtrosAtivos?.deptoFilter || initialFilterDepto || 'TODOS');
   const [gravidadeFilter, setGravidadeFilter] = useState<string>(() => filtrosAtivos?.gravidadeFilter || 'TODAS');
   const [periodoFilter, setPeriodoFilter] = useState<string>(() => filtrosAtivos?.periodoFilter || 'TODOS');
-  const [tipoDadoFilter, setTipoDadoFilter] = useState<NcAc2FiltroTipoDado>(() => filtrosAtivos?.tipoDadoFilter || filtroTipoDado || 'TODOS');
+
   const [planoFilter, setPlanoFilter] = useState<'todos' | 'em_andamento' | 'atrasadas' | 'proximos' | null>(() => filtrosAtivos?.planoFilter || null);
 
   // Consumir atalho disparado por KPI da Visão Geral (execução one-shot)
@@ -209,7 +185,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       if (kpiNavigationIntent.gravidadeFilter !== undefined) setGravidadeFilter(kpiNavigationIntent.gravidadeFilter);
       if (kpiNavigationIntent.periodoFilter !== undefined) setPeriodoFilter(kpiNavigationIntent.periodoFilter);
       if (kpiNavigationIntent.searchTerm !== undefined) setSearchTerm(kpiNavigationIntent.searchTerm);
-      if (kpiNavigationIntent.tipoDadoFilter !== undefined) setTipoDadoFilter(kpiNavigationIntent.tipoDadoFilter);
+
       if (kpiNavigationIntent.planoFilter !== undefined) setPlanoFilter(kpiNavigationIntent.planoFilter);
 
       if (onConsumeKpiNavigationIntent) {
@@ -226,7 +202,6 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     const nextDepto = patch.deptoFilter !== undefined ? patch.deptoFilter : deptoFilter;
     const nextGravidade = patch.gravidadeFilter !== undefined ? patch.gravidadeFilter : gravidadeFilter;
     const nextPeriodo = patch.periodoFilter !== undefined ? patch.periodoFilter : periodoFilter;
-    const nextTipo = patch.tipoDadoFilter !== undefined ? patch.tipoDadoFilter : tipoDadoFilter;
     const nextPlano = patch.planoFilter !== undefined ? patch.planoFilter : planoFilter;
 
     if (patch.searchTerm !== undefined) setSearchTerm(patch.searchTerm);
@@ -235,10 +210,6 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     if (patch.deptoFilter !== undefined) setDeptoFilter(patch.deptoFilter);
     if (patch.gravidadeFilter !== undefined) setGravidadeFilter(patch.gravidadeFilter);
     if (patch.periodoFilter !== undefined) setPeriodoFilter(patch.periodoFilter);
-    if (patch.tipoDadoFilter !== undefined) {
-      setTipoDadoFilter(patch.tipoDadoFilter);
-      if (onSetFiltroTipoDado) onSetFiltroTipoDado(patch.tipoDadoFilter);
-    }
     if (patch.planoFilter !== undefined) setPlanoFilter(patch.planoFilter);
 
     if (onFiltrosChange) {
@@ -249,7 +220,6 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         deptoFilter: nextDepto,
         gravidadeFilter: nextGravidade,
         periodoFilter: nextPeriodo,
-        tipoDadoFilter: nextTipo,
         planoFilter: nextPlano
       });
     }
@@ -264,7 +234,6 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       deptoFilter: 'TODOS',
       gravidadeFilter: 'TODAS',
       periodoFilter: 'TODOS',
-      tipoDadoFilter: 'TODOS',
       planoFilter: null
     };
     setSearchTerm('');
@@ -273,9 +242,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     setDeptoFilter('TODOS');
     setGravidadeFilter('TODAS');
     setPeriodoFilter('TODOS');
-    setTipoDadoFilter('TODOS');
     setPlanoFilter(null);
-    if (onSetFiltroTipoDado) onSetFiltroTipoDado('TODOS');
     if (onFiltrosChange) onFiltrosChange(limpos);
   };
 
@@ -315,24 +282,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     return 'ENCERRADA';
   };
 
-  // Base de registros conforme segregação ativa (com filtro por tipo de dado)
-  const recordsDaVisao = useMemo(() => {
-    return filterNcAc2ByTipoDado(records, tipoDadoFilter);
-  }, [records, tipoDadoFilter]);
-
-  // Contagens para o seletor de base
-  const contagemTestes = useMemo(() => records.filter(isNcAc2TestRecord).length, [records]);
-  const contagemOperacionais = useMemo(() => records.filter(r => !isNcAc2TestRecord(r)).length, [records]);
-
-  // Registros de teste excluídos apenas pelo critério operacional com o status atual
-  const registrosComStatusEmTestes = useMemo(() => {
-    if (tipoDadoFilter !== 'OPERACIONAIS') return [];
-    return records.filter(r => {
-      if (!isNcAc2TestRecord(r)) return false;
-      const st = getStatusReal(r);
-      return statusFilter === 'TODOS' || st === statusFilter;
-    });
-  }, [records, tipoDadoFilter, statusFilter]);
+  // Base unificada oficial de registros
+  const recordsDaVisao = records;
 
   // Registros Filtrados
   const filteredRecords = useMemo(() => {
@@ -732,17 +683,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         {/* Dropdowns de Filtro */}
         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
 
-          {/* Filtro de Base / Tipo de Dado */}
-          <select
-            value={tipoDadoFilter}
-            onChange={(e) => handleFilterUpdate({ tipoDadoFilter: e.target.value as NcAc2FiltroTipoDado })}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none"
-            title="Filtrar por base de registros (Todas as ocorrências, Apenas operacionais ou Apenas testes)"
-          >
-            <option value="TODOS">Todas as Ocorrências ({records.length})</option>
-            <option value="OPERACIONAIS">Apenas Operacionais ({contagemOperacionais})</option>
-            <option value="TESTES">Apenas Testes Auditoria ({contagemTestes})</option>
-          </select>
+
 
           <select
             value={statusFilter}
@@ -830,7 +771,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             </div>
           )}
 
-          {(searchTerm || statusFilter !== 'TODOS' || origemFilter !== 'TODAS' || deptoFilter !== 'TODOS' || gravidadeFilter !== 'TODAS' || periodoFilter !== 'TODOS' || tipoDadoFilter !== 'TODOS' || planoFilter !== null) && (
+          {(searchTerm || statusFilter !== 'TODOS' || origemFilter !== 'TODAS' || deptoFilter !== 'TODOS' || gravidadeFilter !== 'TODAS' || periodoFilter !== 'TODOS' || planoFilter !== null) && (
             <button
               type="button"
               onClick={handleLimparFiltros}
@@ -871,24 +812,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                   <tr>
                     <td colSpan={9} className="py-12 px-4 text-center">
                       <p className="font-semibold text-slate-600 dark:text-slate-300">
-                        {tipoDadoFilter === 'OPERACIONAIS'
-                          ? 'Nenhuma Não Conformidade operacional encontrada para os filtros aplicados.'
-                          : 'Nenhuma Não Conformidade encontrada para os filtros aplicados.'}
+                        Nenhuma Não Conformidade encontrada para os filtros aplicados.
                       </p>
-                      {tipoDadoFilter === 'OPERACIONAIS' && registrosComStatusEmTestes.length > 0 && (
-                        <div className="mt-3 p-3 rounded-xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 text-xs text-purple-900 dark:text-purple-200 max-w-md mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 shadow-xs">
-                          <span className="text-left">
-                            Existem <strong>{registrosComStatusEmTestes.length}</strong> registro(s) como <strong>TESTE AUDITORIA</strong> neste status.
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleFilterUpdate({ tipoDadoFilter: 'TODOS' })}
-                            className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs transition cursor-pointer shrink-0"
-                          >
-                            Exibir Todos
-                          </button>
-                        </div>
-                      )}
                       <div className="mt-3">
                         <button
                           type="button"

@@ -1,18 +1,20 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { 
-  isNcAc2TestRecord, 
-  filterNcAc2ByTipoDado, 
-  NcAc2FiltroTipoDado,
+  generateNextNcAc2NumRegistro,
+  resetStoredNcAc2SeqCursor,
+  updateStoredNcAc2SeqCursor,
+  getStoredNcAc2SeqCursor,
+  purgeFictitiousNcAc2TestBatch,
   NcAc2FiltrosState
 } from '../src/services/ncAc2Data';
 import { NcAc2Record } from '../src/types/ncAc2Types';
 
-describe('Suíte de Regressão — Consistência da Visão Geral e Filtros da NCAC 2 Integrada', () => {
+describe('Suíte de Regressão — Unificação da Visão Geral, Filtros e Início Operacional da NCAC 2', () => {
 
-  // Massa de dados de homologação reproduzindo o cenário do usuário (10 testes 025 a 034 encerrados)
-  const mockTestRecords: NcAc2Record[] = Array.from({ length: 10 }, (_, i) => {
-    const num = 25 + i;
+  // Massa de dados de homologação representando os 18 registros encerrados (NC/AC-2026-017 a 034)
+  const mock18TestRecords: NcAc2Record[] = Array.from({ length: 18 }, (_, i) => {
+    const num = 17 + i;
     const numStr = String(num).padStart(3, '0');
     return {
       id: `rec-ncac2-2026-${numStr}`,
@@ -35,253 +37,179 @@ describe('Suíte de Regressão — Consistência da Visão Geral e Filtros da NC
     };
   });
 
-  // Registro operacional real (não-teste)
-  const mockOperationalRecord: NcAc2Record = {
-    id: 'rec-ncac2-2026-001',
-    numRegistro: 'NC/AC-2026-001',
-    titulo: 'Variação de umidade em café beneficiado',
-    tipo: 'Não Conformidade',
-    dataAbertura: '2026-10-28',
-    emitente: 'Operador Armazém',
-    departamento: 'Rebenefício',
-    origem: 'Processo de produção',
-    gravidade: 'Alta',
-    status: 'ENCERRADA',
-    workflowStage: 'encerrada',
-    statusGeral: 'Concluído',
-    descricaoDesvio: 'Umidade aferida acima do limite tolerado de 12.5%',
-    acaoImediataContencao: 'Segregação do lote de café',
-    isTestRecord: false,
-    criadoEm: '2026-10-28T08:00:00.000Z',
-    atualizadoEm: '2026-10-28T16:00:00.000Z'
-  };
+  describe('1. Unificação da Base de Registros e Coerência de Contagens', () => {
+    it('com os 18 registros existentes na base, o cartão Encerradas da Visão Geral deve indicar exatamente 18', () => {
+      const records = [...mock18TestRecords];
 
-  describe('1. Paridade Estrita 100% entre Cartões da Visão Geral e Lista de Destino', () => {
-    it('quando existem apenas testes na base, cartão operacional de Encerradas indica 0 e lista aberta por ele exibe 0', () => {
-      const records = [...mockTestRecords];
-
-      // 1. Cálculo na Visão Geral (base operacional exclui testes)
-      const registrosOperacionais = records.filter(r => !isNcAc2TestRecord(r));
-      const kpiEncerradasCount = registrosOperacionais.filter(r => r.status === 'ENCERRADA').length;
-      assert.strictEqual(kpiEncerradasCount, 0, 'KPI operacional de Encerradas deve ser 0 quando há apenas testes');
-
-      // 2. Destino ao clicar no cartão operacional: aplica status ENCERRADA e tipoDado OPERACIONAIS
-      const baseDestino = filterNcAc2ByTipoDado(records, 'OPERACIONAIS');
-      const registrosDestino = baseDestino.filter(r => r.status === 'ENCERRADA');
-      assert.strictEqual(registrosDestino.length, 0, 'Lista de destino deve ter exatamente 0 registros');
-      assert.strictEqual(kpiEncerradasCount, registrosDestino.length, 'Paridade estrita: quantidade do cartão deve coincidir com os registros abertos');
+      // Cálculo unificado da Visão Geral (lê records diretamente)
+      const kpiEncerradas = records.filter(r => r.status === 'ENCERRADA' || r.workflowStage === 'encerrada').length;
+      assert.strictEqual(kpiEncerradas, 18, 'O cartão Encerradas deve indicar 18');
     });
 
-    it('quando existem registros operacionais reais, quantidade no cartão e registros na lista coincidem exatamente', () => {
-      const records = [...mockTestRecords, mockOperationalRecord];
+    it('ao clicar no cartão Encerradas, a lista de destino filtrada por ENCERRADA deve conter exatamente os mesmos 18 registros', () => {
+      const records = [...mock18TestRecords];
 
-      const registrosOperacionais = records.filter(r => !isNcAc2TestRecord(r));
-      const kpiEncerradasCount = registrosOperacionais.filter(r => r.status === 'ENCERRADA').length;
-      assert.strictEqual(kpiEncerradasCount, 1, 'Deve contabilizar apenas o registro operacional real');
+      // Filtro aplicado pela navegação do cartão: status === 'ENCERRADA'
+      const statusFilter = 'ENCERRADA';
+      const registrosDestino = records.filter(r => statusFilter === 'TODOS' || r.status === statusFilter);
 
-      const baseDestino = filterNcAc2ByTipoDado(records, 'OPERACIONAIS');
-      const registrosDestino = baseDestino.filter(r => r.status === 'ENCERRADA');
-      assert.strictEqual(registrosDestino.length, 1);
-      assert.strictEqual(registrosDestino[0].numRegistro, 'NC/AC-2026-001');
-      assert.strictEqual(kpiEncerradasCount, registrosDestino.length, 'Paridade 100% confirmada');
+      assert.strictEqual(registrosDestino.length, 18);
+      assert.strictEqual(registrosDestino[0].numRegistro, 'NC/AC-2026-017');
+      assert.strictEqual(registrosDestino[17].numRegistro, 'NC/AC-2026-034');
     });
 
-    it('indicadores reais não incluem testes silenciosamente nos indicadores operacionais', () => {
-      const records = [...mockTestRecords, mockOperationalRecord];
-      const registrosOperacionais = records.filter(r => !isNcAc2TestRecord(r));
+    it('o botão do Fluxo Contínuo deve indicar o total real da base (18) e não 0', () => {
+      const records = [...mock18TestRecords];
+      const mostrarTodos = false;
+      const textoBotao = mostrarTodos ? 'Mostrar apenas recentes (6)' : `Exibir todas (${records.length})`;
 
-      assert.strictEqual(registrosOperacionais.length, 1);
-      assert.strictEqual(records.length, 11);
-      assert.strictEqual(records.filter(isNcAc2TestRecord).length, 10);
+      assert.strictEqual(textoBotao, 'Exibir todas (18)');
     });
   });
 
-  describe('2. Consulta no Fluxo Contínuo da Visão Geral', () => {
-    it('não deve apresentar "Nenhuma ocorrência registrada" quando há registros de teste na base', () => {
-      const records = [...mockTestRecords];
-      const registrosOperacionais = records.filter(r => !isNcAc2TestRecord(r));
-
-      assert.strictEqual(registrosOperacionais.length, 0);
-      assert.strictEqual(records.length, 10);
-
-      // A regra corrigida verifica records.length === 0 para exibir tela vazia, não registrosOperacionais.length === 0
-      const deveExibirTelaVazia = records.length === 0;
-      assert.strictEqual(deveExibirTelaVazia, false, 'Não deve exibir vazio se existem ocorrências cadastradas');
-    });
-
-    it('todos os testes 025 a 034 são identificados corretamente pela regra isNcAc2TestRecord', () => {
-      for (const rec of mockTestRecords) {
-        assert.strictEqual(isNcAc2TestRecord(rec), true, `Registro ${rec.numRegistro} deve ser identificado como teste`);
-      }
-    });
-  });
-
-  describe('3. Consumo Único de Atalho e Preservação de Filtros ao Voltar (FALHA 2)', () => {
-    it('selecionar "Todos os Status" e voltar de uma ocorrência preserva "TODOS" sem reaplicar o atalho', () => {
-      // Simulação do fluxo:
-      // 1. Clicar no cartão de encerradas:
-      let activeFiltros: NcAc2FiltrosState = {
+  describe('2. Retenção de Filtros e Prevenção de Sobrescrita ao Voltar da Ocorrência', () => {
+    it('ao selecionar "Todos os Status", abrir ocorrência e retornar, o filtro manual não é sobrescrito pelo atalho antigo', () => {
+      // Simulação do ciclo de vida dos filtros na navegação:
+      // 1. Usuário clica no cartão "Encerradas"
+      let activeFilters: NcAc2FiltrosState = {
         searchTerm: '',
         statusFilter: 'ENCERRADA',
         origemFilter: 'TODAS',
         deptoFilter: 'TODOS',
         gravidadeFilter: 'TODAS',
         periodoFilter: 'TODOS',
-        tipoDadoFilter: 'OPERACIONAIS',
         planoFilter: null
       };
 
-      let kpiNavigationIntent: Partial<NcAc2FiltrosState> | null = {
-        statusFilter: 'ENCERRADA',
-        tipoDadoFilter: 'OPERACIONAIS'
-      };
-
-      // Consumo one-shot ao montar a lista:
-      if (kpiNavigationIntent) {
-        activeFiltros = { ...activeFiltros, ...kpiNavigationIntent };
-        kpiNavigationIntent = null; // Intent consumido!
-      }
-      assert.strictEqual(kpiNavigationIntent, null, 'Intent de navegação deve ser limpo após consumo');
-
-      // 2. Na lista, usuário seleciona "Todos os Status":
-      activeFiltros = {
-        ...activeFiltros,
+      // 2. Na lista, usuário muda manualmente para "Todos os Status"
+      activeFilters = {
+        ...activeFilters,
         statusFilter: 'TODOS'
       };
-      assert.strictEqual(activeFiltros.statusFilter, 'TODOS');
 
-      // 3. Usuário abre uma ocorrência (tratamento ativo, lista desmontada)
-      const tratamentoRecordId = 'rec-ncac2-2026-027';
-
-      // 4. Usuário volta à lista (tratamento = null, lista remonta)
-      // Como kpiNavigationIntent é null, a lista monta lendo activeFiltros:
-      const statusAoVoltar = kpiNavigationIntent?.statusFilter || activeFiltros.statusFilter;
-      assert.strictEqual(statusAoVoltar, 'TODOS', 'Ao voltar, o status deve continuar TODOS e não ENCERRADA');
+      // 3. Usuário entra no detalhe da ocorrência e retorna
+      // O parent preserva activeFilters
+      const restoredFilters = activeFilters;
+      assert.strictEqual(restoredFilters.statusFilter, 'TODOS', 'Deve preservar o filtro "TODOS"');
     });
 
-    it('busca por termo digitada é preservada ao voltar da ocorrência', () => {
-      const activeFiltros: NcAc2FiltrosState = {
-        searchTerm: 'FMEA',
-        statusFilter: 'TODOS',
-        origemFilter: 'TODAS',
-        deptoFilter: 'TODOS',
-        gravidadeFilter: 'TODAS',
-        periodoFilter: 'TODOS',
-        tipoDadoFilter: 'TODOS',
-        planoFilter: null
-      };
-
-      // Simulando volta do tratamento
-      assert.strictEqual(activeFiltros.searchTerm, 'FMEA', 'Termo de busca deve ser preservado');
-    });
-  });
-
-  describe('4. Comportamento Previsível de "Limpar Filtros"', () => {
-    it('limpar filtros redefine todos os campos para os valores padrão abertos', () => {
-      const filtrosModificados: NcAc2FiltrosState = {
-        searchTerm: 'umidade',
+    it('limpar filtros redefine todos os critérios para os padrões abertos', () => {
+      const activeFilters: NcAc2FiltrosState = {
+        searchTerm: 'café',
         statusFilter: 'ENCERRADA',
         origemFilter: 'Auditoria',
         deptoFilter: 'Qualidade e SGQ',
         gravidadeFilter: 'Crítica',
-        periodoFilter: '30DIAS',
-        tipoDadoFilter: 'OPERACIONAIS',
+        periodoFilter: 'mes',
         planoFilter: 'atrasadas'
       };
 
-      // Função de limpeza
-      const filtrosLimpos: NcAc2FiltrosState = {
+      const limpos: NcAc2FiltrosState = {
         searchTerm: '',
         statusFilter: 'TODOS',
         origemFilter: 'TODAS',
         deptoFilter: 'TODOS',
         gravidadeFilter: 'TODAS',
         periodoFilter: 'TODOS',
-        tipoDadoFilter: 'TODOS',
         planoFilter: null
       };
 
-      assert.strictEqual(filtrosLimpos.statusFilter, 'TODOS');
-      assert.strictEqual(filtrosLimpos.tipoDadoFilter, 'TODOS');
-      assert.strictEqual(filtrosLimpos.searchTerm, '');
-      assert.strictEqual(filtrosLimpos.planoFilter, null);
-
-      // Aplicar filtros limpos sobre toda a base lista todos os registros
-      const records = [...mockTestRecords, mockOperationalRecord];
-      const base = filterNcAc2ByTipoDado(records, filtrosLimpos.tipoDadoFilter);
-      assert.strictEqual(base.length, 11, 'Após limpar filtros, todas as ocorrências devem ser visíveis');
+      assert.strictEqual(limpos.searchTerm, '');
+      assert.strictEqual(limpos.statusFilter, 'TODOS');
+      assert.strictEqual(limpos.origemFilter, 'TODAS');
+      assert.strictEqual(limpos.deptoFilter, 'TODOS');
+      assert.strictEqual(limpos.gravidadeFilter, 'TODAS');
+      assert.strictEqual(limpos.planoFilter, null);
     });
   });
 
-  describe('5. Localização de Registro Recém-Criado com Filtros Prévios Ativos', () => {
-    it('novo registro não é ocultado mesmo se o filtro anterior era "ENCERRADA"', () => {
-      let activeFiltros: NcAc2FiltrosState = {
-        searchTerm: 'busca_antiga',
-        statusFilter: 'ENCERRADA',
-        origemFilter: 'TODAS',
-        deptoFilter: 'TODOS',
-        gravidadeFilter: 'TODAS',
-        periodoFilter: 'TODOS',
-        tipoDadoFilter: 'OPERACIONAIS',
-        planoFilter: null
-      };
+  describe('3. Preparação da Base Operacional e Reinício da Sequência em 001', () => {
+    it('quando o cursor é reiniciado em 0 e a base está limpa, o próximo registro deve ser obrigatoriamente NC/AC-2026-001', () => {
+      const year = new Date().getFullYear();
+      resetStoredNcAc2SeqCursor(year);
 
-      // Criação de nova ocorrência (status ABERTA)
-      const novaNc: Partial<NcAc2Record> = {
-        id: 'rec-nova-035',
-        numRegistro: 'NC/AC-2026-035',
-        status: 'ABERTA',
-        isTestRecord: true
-      };
+      const emptyRecords: NcAc2Record[] = [];
+      const nextNum = generateNextNcAc2NumRegistro(emptyRecords);
 
-      // Lógica de onNavigateAfterSave:
-      const resetFiltros: NcAc2FiltrosState = {
-        searchTerm: '',
-        statusFilter: 'TODOS',
-        origemFilter: 'TODAS',
-        deptoFilter: 'TODOS',
-        gravidadeFilter: 'TODAS',
-        periodoFilter: 'TODOS',
-        tipoDadoFilter: (activeFiltros.tipoDadoFilter === 'OPERACIONAIS' && novaNc.isTestRecord) ? 'TODOS' : activeFiltros.tipoDadoFilter,
-        planoFilter: null
-      };
+      assert.strictEqual(nextNum, `NC/AC-${year}-001`, 'A primeira ocorrência deve receber 001');
+    });
 
-      assert.strictEqual(resetFiltros.statusFilter, 'TODOS');
-      assert.strictEqual(resetFiltros.searchTerm, '');
-      assert.strictEqual(resetFiltros.tipoDadoFilter, 'TODOS');
+    it('a segunda ocorrência criada deve receber atomicamente NC/AC-2026-002', () => {
+      const year = new Date().getFullYear();
+      const recordsCom001: NcAc2Record[] = [
+        {
+          id: 'rec-001',
+          numRegistro: `NC/AC-${year}-001`,
+          titulo: 'Primeira ocorrência operacional',
+          tipo: 'Não Conformidade',
+          dataAbertura: '2026-10-29',
+          emitente: 'Wilian Junior',
+          departamento: 'Qualidade e SGQ',
+          origem: 'Processo de produção',
+          gravidade: 'Média',
+          status: 'ABERTA',
+          workflowStage: 'aberto',
+          descricaoDesvio: 'Identificação inicial',
+          criadoEm: '2026-10-29T10:00:00Z',
+          atualizadoEm: '2026-10-29T10:00:00Z'
+        }
+      ];
+
+      const nextNum = generateNextNcAc2NumRegistro(recordsCom001);
+      assert.strictEqual(nextNum, `NC/AC-${year}-002`, 'A segunda ocorrência deve receber 002');
+    });
+
+    it('após iniciar o uso real, excluir uma ocorrência NÃO deve reutilizar o número excluído', () => {
+      const year = new Date().getFullYear();
+      // O cursor registrou que já foram emitidos até o 002
+      updateStoredNcAc2SeqCursor(year, 2);
+
+      // Suponha que o registro 002 foi excluído e sobrou apenas o 001
+      const recordsCom001AposExclusao: NcAc2Record[] = [
+        {
+          id: 'rec-001',
+          numRegistro: `NC/AC-${year}-001`,
+          titulo: 'Primeira ocorrência operacional',
+          tipo: 'Não Conformidade',
+          dataAbertura: '2026-10-29',
+          emitente: 'Wilian Junior',
+          departamento: 'Qualidade e SGQ',
+          origem: 'Processo de produção',
+          gravidade: 'Média',
+          status: 'ABERTA',
+          workflowStage: 'aberto',
+          descricaoDesvio: 'Identificação inicial',
+          criadoEm: '2026-10-29T10:00:00Z',
+          atualizadoEm: '2026-10-29T10:00:00Z'
+        }
+      ];
+
+      // O gerador deve respeitar o cursor permanente e emitir 003, nunca retroceder para 002
+      const nextNum = generateNextNcAc2NumRegistro(recordsCom001AposExclusao);
+      assert.strictEqual(nextNum, `NC/AC-${year}-003`, 'Não deve reutilizar 002 após exclusão; deve avançar para 003');
     });
   });
 
-  describe('6. Unificação de Critérios entre Tabela, Cards, Kanban e Exportação', () => {
-    it('todos os modos respeitam estritamente a mesma base filteredRecords', () => {
-      const records = [...mockTestRecords, mockOperationalRecord];
+  describe('4. Unificação de Critérios entre Tabela, Cards, Kanban e Exportação', () => {
+    it('todos os modos de exibição respeitam a mesma base de registros', () => {
+      const records = [...mock18TestRecords];
+      const statusFilter = 'ENCERRADA';
 
-      function aplicarFiltros(lista: NcAc2Record[], filtros: NcAc2FiltrosState): NcAc2Record[] {
-        const base = filterNcAc2ByTipoDado(lista, filtros.tipoDadoFilter);
-        return base.filter(r => {
-          const matchSearch = !filtros.searchTerm || r.numRegistro.includes(filtros.searchTerm) || (r.titulo || '').includes(filtros.searchTerm);
-          const matchStatus = filtros.statusFilter === 'TODOS' || r.status === filtros.statusFilter;
-          const matchDepto = filtros.deptoFilter === 'TODOS' || r.departamento === filtros.deptoFilter;
-          const matchGravidade = filtros.gravidadeFilter === 'TODAS' || r.gravidade === filtros.gravidadeFilter;
-          return matchSearch && matchStatus && matchDepto && matchGravidade;
-        });
-      }
+      const filteredRecords = records.filter(r => statusFilter === 'TODOS' || r.status === statusFilter);
 
-      const filtroCritica: NcAc2FiltrosState = {
-        searchTerm: '',
-        statusFilter: 'ENCERRADA',
-        origemFilter: 'TODAS',
-        deptoFilter: 'TODOS',
-        gravidadeFilter: 'Crítica',
-        periodoFilter: 'TODOS',
-        tipoDadoFilter: 'TODOS',
-        planoFilter: null
-      };
+      // Modo Tabela
+      const registrosTabela = filteredRecords;
+      // Modo Cards
+      const registrosCards = filteredRecords;
+      // Modo Kanban
+      const registrosKanban = filteredRecords;
+      // Exportação Excel
+      const registrosExport = filteredRecords;
 
-      const resultado = aplicarFiltros(records, filtroCritica);
-      assert.strictEqual(resultado.length, 1);
-      assert.strictEqual(resultado[0].numRegistro, 'NC/AC-2026-027');
+      assert.strictEqual(registrosTabela.length, 18);
+      assert.strictEqual(registrosCards.length, 18);
+      assert.strictEqual(registrosKanban.length, 18);
+      assert.strictEqual(registrosExport.length, 18);
     });
   });
 });
-

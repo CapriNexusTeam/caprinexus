@@ -26,9 +26,6 @@ import {
   addNcAc2Tombstone,
   isNcAc2Tombstone,
   isNcAc2TestRecord,
-  STORAGE_KEY_NCAC2_FILTRO_TIPO,
-  NcAc2FiltroTipoDado,
-  filterNcAc2ByTipoDado,
   loadStoredNcAc2Sugestoes,
   saveStoredNcAc2Sugestoes,
   loadStoredNcAc2Logs,
@@ -51,6 +48,8 @@ import { NcAc2LogTab } from './tabs/NcAc2LogTab';
 
 // Componentes Auxiliares
 import { NcAc2NovaOcorrenciaModal } from './components/NcAc2NovaOcorrenciaModal';
+import { NcAc2PrepararInicioOperacionalModal } from './components/NcAc2PrepararInicioOperacionalModal';
+import { isWilianUser } from '../../context/UIContext';
 import { NcAc2NotificacoesPopover } from './components/NcAc2NotificacoesPopover';
 import { NcAc2ActiveContextBar } from './components/NcAc2ActiveContextBar';
 import { NcAc2DossieModal } from './components/NcAc2DossieModal';
@@ -66,7 +65,8 @@ import {
   CloudOff,
   RotateCw,
   CheckCircle2,
-  AlertTriangle
+  AlertTriangle,
+  Trash2
 } from 'lucide-react';
 
 interface NcAc2ModuleViewProps {
@@ -132,7 +132,6 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       deptoFilter: 'TODOS',
       gravidadeFilter: 'TODAS',
       periodoFilter: 'TODOS',
-      tipoDadoFilter: 'TODOS',
       planoFilter: null
     };
   });
@@ -156,6 +155,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
 
   // Modal do Dossiê 8D
   const [isDossieModalOpen, setIsDossieModalOpen] = useState(false);
+  const [isPrepararOperacionalModalOpen, setIsPrepararOperacionalModalOpen] = useState(false);
   const [dossieRecord, setDossieRecord] = useState<NcAc2Record | null>(null);
 
   // Registro atualmente em foco
@@ -166,23 +166,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   const [syncErrorMessage, setSyncErrorMessage] = useState<string | null>(null);
   const [pendingSyncCount, setPendingSyncCount] = useState<number>(() => getPendingSyncRecordIds().length);
 
-  // Seletor unificado de exibição: TODOS (inicial de homologação) | OPERACIONAIS | TESTES
-  const [filtroTipoDado, setFiltroTipoDado] = useState<NcAc2FiltroTipoDado>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_NCAC2_FILTRO_TIPO);
-      if (saved && ['TODOS', 'OPERACIONAIS', 'TESTES'].includes(saved)) {
-        return saved as NcAc2FiltroTipoDado;
-      }
-    } catch (_) {}
-    return 'TODOS';
-  });
 
-  const handleSetFiltroTipoDado = (novo: NcAc2FiltroTipoDado) => {
-    setFiltroTipoDado(novo);
-    try {
-      localStorage.setItem(STORAGE_KEY_NCAC2_FILTRO_TIPO, novo);
-    } catch (_) {}
-  };
 
   // Registros legados locais detectados que não existem no Firestore e não foram apagados
   const [orphanLegacyRecords, setOrphanLegacyRecords] = useState<NcAc2Record[]>([]);
@@ -491,15 +475,13 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     }
   };
 
-  // Filtro disparado por clique nos KPIs da Visão Geral (com paridade estrita de base e critérios)
+  // Filtro disparado por clique nos KPIs da Visão Geral (base unificada oficial)
   const handleFilterNavigateFromKpi = (
     filterKey: string, 
-    filterValue: string, 
-    tipoDado: NcAc2FiltroTipoDado = 'OPERACIONAIS'
+    filterValue: string
   ) => {
     setTratamentoRecordId(null);
     const newIntent: Partial<NcAc2FiltrosState> = {
-      tipoDadoFilter: tipoDado,
       searchTerm: '',
       origemFilter: 'TODAS',
       deptoFilter: 'TODOS',
@@ -661,6 +643,25 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                 </button>
               )}
 
+              {/* Botão de Preparação da Base para Início Operacional (Restrito a Administradores) */}
+              {(currentUser?.role === 'admin' || isWilianUser(currentUser?.name || currentUser?.email || '')) && records.some(r => {
+                if (r.isTestRecord || r.isSimulacao) return true;
+                const num = r.numRegistro || '';
+                const t = (r.titulo || '').toUpperCase();
+                const d = (r.descricaoDesvio || '').toUpperCase();
+                return t.includes('TESTE AUDITORIA') || d.includes('TESTE AUDITORIA') || /NC(?:\/AC)?-2026-0(1[7-9]|2[0-9]|3[0-4])/.test(num);
+              }) && (
+                <button
+                  type="button"
+                  onClick={() => setIsPrepararOperacionalModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/30 backdrop-blur-md cursor-pointer transition-colors shadow-xs"
+                  title="Preparar base para início operacional (limpar lote de homologação e iniciar sequência em 001)"
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-rose-300" />
+                  <span className="hidden sm:inline">Preparar Início Operacional</span>
+                </button>
+              )}
+
               {/* Popover de Notificações Específicas da NCAC 2 */}
               <NcAc2NotificacoesPopover
                 records={records}
@@ -735,8 +736,6 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                 }
               }}
               onSaveRecord={handleSaveRecord}
-              filtroTipoDado={filtroTipoDado}
-              onSetFiltroTipoDado={handleSetFiltroTipoDado}
               currentUser={currentUser}
             />
           )}
@@ -795,8 +794,6 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                   initialFilterStatus={activeFiltrosLista.statusFilter}
                   initialFilterOrigem={activeFiltrosLista.origemFilter}
                   initialFilterDepto={activeFiltrosLista.deptoFilter}
-                  filtroTipoDado={activeFiltrosLista.tipoDadoFilter}
-                  onSetFiltroTipoDado={(tipo) => handleFiltrosChange({ ...activeFiltrosLista, tipoDadoFilter: tipo })}
                   currentUser={currentUser}
                 />
               )}
