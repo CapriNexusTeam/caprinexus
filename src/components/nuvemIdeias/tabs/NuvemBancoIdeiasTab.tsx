@@ -12,7 +12,6 @@ import {
   Calendar,
   User,
   Building2,
-  Sparkles,
   Plus,
   Eye,
   CheckCircle2,

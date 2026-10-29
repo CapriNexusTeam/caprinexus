@@ -5,7 +5,6 @@ import {
   Calendar, 
   User, 
   Building2, 
-  Sparkles, 
   CheckCircle2, 
   Clock, 
   AlertCircle, 

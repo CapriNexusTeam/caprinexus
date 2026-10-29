@@ -16,7 +16,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useNotify } from '../../context/NotificationContext';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
-import { Lightbulb, LayoutDashboard, Sparkles, MessageSquare, History, Plus } from 'lucide-react';
+import { Lightbulb, LayoutDashboard, MessageSquare, History, Plus } from 'lucide-react';
 import { isMasterAdmin } from '../../rbac';
 import { Collaborator } from '../horasExtras/types';
 

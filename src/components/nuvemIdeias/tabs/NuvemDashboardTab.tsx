@@ -11,7 +11,6 @@ import {
   ArrowRight,
   ShieldCheck,
   Building2,
-  Sparkles,
   PieChart,
   BarChart3,
   SlidersHorizontal,
@@ -247,7 +246,7 @@ export const NuvemDashboardTab: React.FC<NuvemDashboardTabProps> = ({
         <div className="p-5 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <h4 className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider flex items-center gap-2">
-              <Sparkles size={16} className="text-indigo-500" />
+              <TrendingUp size={16} className="text-indigo-500" />
               <span>Ideias por Benefício Esperado</span>
             </h4>
             <span className="text-[11px] text-slate-400 font-semibold">{beneficioDistribution.length} categorias</span>

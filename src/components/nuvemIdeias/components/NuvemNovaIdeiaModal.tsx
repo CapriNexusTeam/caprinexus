@@ -4,7 +4,7 @@ import {
   Lightbulb, 
   User, 
   Building2, 
-  Sparkles, 
+  TrendingUp, 
   AlertCircle, 
   Plus, 
   Check, 
@@ -345,7 +345,7 @@ export const NuvemNovaIdeiaModal: React.FC<NuvemNovaIdeiaModalProps> = ({
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                  <Sparkles size={14} className="text-amber-500" />
+                  <TrendingUp size={14} className="text-amber-500" />
                   <span>Benefício Esperado *</span>
                 </label>
                 {!isAddingBeneficio ? (

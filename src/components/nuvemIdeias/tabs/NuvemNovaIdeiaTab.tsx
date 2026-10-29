@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { NuvemIdeiaItem, IdeiaSetor, IdeiaBeneficio, AppUser } from '../../../types';
 import { SETORES_PADRAO as SETORES_DISPONIVEIS, BENEFICIOS_PADRAO as BENEFICIOS_DISPONIVEIS } from '../types';
-import { Lightbulb, Send, AlertCircle, CheckCircle2, Sparkles, User, Calendar, Layers, ShieldCheck } from 'lucide-react';
+import { Lightbulb, Send, AlertCircle, CheckCircle2, User, Calendar, Layers, ShieldCheck } from 'lucide-react';
 
 interface NuvemNovaIdeiaTabProps {
   onSubmitIdeia: (novaIdeia: Omit<NuvemIdeiaItem, 'id' | 'createdAt'>) => Promise<void>;
@@ -116,7 +116,7 @@ export const NuvemNovaIdeiaTab: React.FC<NuvemNovaIdeiaTabProps> = ({
             {/* 2. Ideia Proposta */}
             <div className="space-y-1.5">
               <label className="block text-xs font-black uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
-                <Sparkles size={14} />
+                <Lightbulb size={14} />
                 <span>2. Qual é a sua ideia ou sugestão de solução? *</span>
               </label>
               <p className="text-[11px] text-slate-500">

@@ -8,8 +8,7 @@ import {
   User, 
   Building2, 
   CheckCheck,
-  Clock,
-  Sparkles
+  Clock
 } from 'lucide-react';
 import { NuvemIdeiaItem } from '../../../types';
 import { normalizarStatusIdeia, STATUS_CONFIG } from '../types';
