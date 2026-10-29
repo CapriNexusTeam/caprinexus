@@ -245,9 +245,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   };
 
   // Base de registros conforme segregação ativa
-  const recordsDaVisao = useMemo(() => {
-    return filterNcAc2ByTipoDado(records, filtroTipoDado);
-  }, [records, filtroTipoDado]);
+  const recordsDaVisao = records;
 
   // Registros Filtrados
   const filteredRecords = useMemo(() => {
@@ -627,17 +625,6 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 
         {/* Dropdowns de Filtro */}
         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
-          {/* Seletor Triplo de Segregação de Dados */}
-          <select
-            value={filtroTipoDado}
-            onChange={(e) => handleSelectTipoDado(e.target.value as NcAc2FiltroTipoDado)}
-            className="px-2.5 py-1.5 rounded-lg border border-purple-300 dark:border-purple-700 bg-purple-50 dark:bg-purple-950/40 text-purple-900 dark:text-purple-200 text-xs font-bold outline-none"
-            title="Segregação de Registros de Teste e Homologação"
-          >
-            <option value="TODOS">Todos os Registros (com Testes) ({records.length})</option>
-            <option value="OPERACIONAIS">Apenas Operacionais Reais ({records.filter(r => !isNcAc2TestRecord(r)).length})</option>
-            <option value="TESTES">Apenas Testes de Auditoria ({records.filter(isNcAc2TestRecord).length})</option>
-          </select>
 
           <select
             value={statusFilter}
@@ -793,6 +780,11 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                                 <span className="inline-flex items-center gap-1 text-[9px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 px-1.5 py-0.2 rounded border border-amber-300/40" title={`Em Revisão por ${rec.revisaoResponsavel || 'Revisor'}`}>
                                   <AlertTriangle className="w-2.5 h-2.5 text-amber-600" />
                                   Em Revisão
+                                </span>
+                              )}
+                              {isNcAc2TestRecord(rec) && (
+                                <span className="inline-flex items-center gap-0.5 text-[9px] font-black uppercase tracking-wider bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-300 px-1.5 py-0.2 rounded border border-purple-300 dark:border-purple-700" title="Registro de simulação identificado como TESTE AUDITORIA">
+                                  TESTE AUDITORIA
                                 </span>
                               )}
                               {(() => {

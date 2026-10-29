@@ -22,7 +22,6 @@ import { RetroWindowWrapper } from './retro/RetroWindowWrapper';
 import { RetroTaskbar } from './retro/RetroTaskbar';
 import { MENU_ITEMS_CONFIG } from './Sidebar';
 import { SidebarResizeHandle } from './SidebarResizeHandle';
-import { CustomCursor } from './common/CustomCursor';
 
 interface LayoutProps {
   userEmail: string;
@@ -236,8 +235,7 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
             </div>
         )}
 
-        {/* Cursor Personalizado Exclusivo Global */}
-        <CustomCursor />
+
 
         {/* Main Content wrapper */}
         <div className="relative z-10 flex flex-row h-full w-full overflow-hidden min-h-0">

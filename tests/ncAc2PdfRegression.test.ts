@@ -535,4 +535,89 @@ describe('NCAC 2 — Regressão de Fidelidade do PDF Oficial, Diagramação e Co
       }
     }
   });
+  it('7. Cenário NC/AC-2026-024 com Aditivo pós-encerramento: Motivo e Descrição devem ser exportados integralmente sem fallback', async () => {
+    const motivoAditivo = 'TESTE AUDITORIA R13: validar aditivo pós-encerramento sem alterar o registro original fictício.';
+    const descricaoAditivo = 'TESTE AUDITORIA R13: observação complementar exclusivamente fictícia para conferir persistência, autoria, data e exportação no PDF. Não altera causa, ação ou eficácia.';
+
+    const record024ComAditivo: NcAc2Record = {
+      id: 'nc-024',
+      numRegistro: 'NC/AC-2026-024',
+      titulo: 'TESTE AUDITORIA R13 — Validação de Aditivo Pós-Encerramento',
+      tipo: 'NC',
+      origem: 'Interno',
+      gravidade: 'Média',
+      status: 'ENCERRADA',
+      workflowStage: 'encerrada',
+      dataAbertura: '2026-10-28',
+      dataEncerramento: '2026-10-28',
+      emitente: 'Auditor SGQ',
+      departamento: 'Qualidade',
+      descricaoDesvio: 'Desvio simulado para validação de retificação e aditivo.',
+      ishikawa: {
+        metodo: ['Método de teste'],
+        maquina: [],
+        maoDeObra: [],
+        material: [],
+        medicao: [],
+        meioAmbiente: [],
+        causaRaizConclusiva: 'Causa raiz simulada'
+      },
+      planos5W2H: [
+        {
+          id: 'p-1',
+          what: 'Ação preventiva simulada',
+          status: 'Concluído',
+          how: 'Execução simulada'
+        }
+      ],
+      eficacia: {
+        status: 'Eficaz',
+        dataValidacao: '2026-10-28',
+        responsavel: 'Auditor Chefe',
+        parecer: 'Eficaz em cenário de treinamento'
+      },
+      retificacoesPosEncerramento: [
+        {
+          id: 'ret-024-1',
+          dataHora: '2026-10-28T14:30:00.000Z',
+          responsavel: 'wilian',
+          campoAfetado: 'Observação Complementar de Auditoria',
+          motivo: motivoAditivo,
+          descricaoAlteracao: descricaoAditivo
+        }
+      ],
+      criadoEm: '2026-10-28T10:00:00.000Z',
+      criadoPor: 'Auditor SGQ'
+    };
+
+    const doc = await generateNcAc2DossiePdf(record024ComAditivo);
+    assert.ok(doc, 'PDF com aditivo deve ser gerado');
+
+    const pdfText = extractPdfStreamText(doc);
+
+    // 1. Cabeçalho da seção de aditivos
+    assert.ok(
+      pdfText.includes('ADITIVOS E RETIFICAÇÕES AUDITADAS PÓS-ENCERRAMENTO'),
+      'PDF deve conter o título da seção de aditivos'
+    );
+
+    // 2. Metadados do aditivo (autor, campo afetado)
+    assert.ok(pdfText.includes('wilian'), 'PDF deve conter o autor do aditivo (wilian)');
+    assert.ok(
+      pdfText.includes('Observação Complementar de Auditoria'),
+      'PDF deve conter a seção / campo afetado'
+    );
+
+    // 3. MOTIVO na íntegra (não pode ser omitido)
+    assert.ok(
+      pdfText.includes(motivoAditivo),
+      'PDF deve exportar o Motivo do aditivo integralmente'
+    );
+
+    // 4. DESCRIÇÃO DA ALTERAÇÃO na íntegra (não pode ser descartada pelo fallback do motivo)
+    assert.ok(
+      pdfText.includes(descricaoAditivo),
+      'PDF deve exportar a Descrição da Alteração integralmente, sem descarte por fallback'
+    );
+  });
 });

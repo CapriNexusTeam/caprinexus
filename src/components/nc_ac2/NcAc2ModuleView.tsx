@@ -578,7 +578,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
           backgroundImage="/nc_ac_bg.jpg?v=1"
           actions={
             <div className="flex items-center space-x-2.5 sm:space-x-3">
-              {/* Indicador de Status da Nuvem / Fila Remota */}
+              {/* Indicador de Status de Sincronização em Andamento */}
               {syncState === 'syncing' && (
                 <div 
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-sky-500/20 text-sky-200 border border-sky-400/30 animate-pulse backdrop-blur-md"
@@ -586,26 +586,6 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                 >
                   <RotateCw className="w-3.5 h-3.5 animate-spin text-sky-400" />
                   <span className="hidden sm:inline">Sincronizando...</span>
-                </div>
-              )}
-
-              {syncState === 'saved_cloud' && pendingSyncCount === 0 && (
-                <div 
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 backdrop-blur-md"
-                  title="Todos os dados estão salvos e confirmados na nuvem do CAPRI_NEXUS"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="hidden sm:inline">Confirmado na Nuvem</span>
-                </div>
-              )}
-
-              {(syncState === 'idle' || syncState === 'saved_local') && pendingSyncCount === 0 && (
-                <div 
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-slate-500/20 text-slate-200 border border-slate-400/30 backdrop-blur-md"
-                  title="Dados armazenados no dispositivo local com persistência segura"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5 text-slate-300" />
-                  <span className="hidden sm:inline">Salvo neste dispositivo</span>
                 </div>
               )}
 

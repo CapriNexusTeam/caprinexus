@@ -25,52 +25,51 @@ describe('Global UI — Cursor Personalizado, Sidebar Redimensionável e Scrollb
     assert.strictEqual(clampSidebarWidth(320), 320, 'Valores entre 240 e 520 devem ser preservados');
   });
 
-  it('2. Integridade e Acessibilidade do CustomCursor', () => {
+  it('2. Remoção do Cursor Artificial e Preservação do Cursor Nativo', () => {
     const cursorFile = path.resolve(process.cwd(), 'src/components/common/CustomCursor.tsx');
     assert.ok(fs.existsSync(cursorFile), 'Componente CustomCursor.tsx deve existir');
 
     const content = fs.readFileSync(cursorFile, 'utf8');
 
-    // 1. Deve checar se o dispositivo possui ponteiro fino (Desktop/Mouse)
-    assert.ok(
-      content.includes('(pointer: fine)'),
-      'CustomCursor deve verificar (pointer: fine) para não ser ativado em dispositivos touch'
+    // 1. Não deve registrar eventos de mousemove/mousetrail artificiais
+    assert.strictEqual(
+      content.includes('window.addEventListener(\'mousemove\''),
+      false,
+      'Não deve conter listener global de mousemove'
     );
 
-    // 2. Deve respeitar preferência de movimento reduzido
-    assert.ok(
-      content.includes('(prefers-reduced-motion: reduce)'),
-      'CustomCursor deve respeitar prefers-reduced-motion para acessibilidade'
+    // 2. Não deve conter camadas invasivas com z-[999999] ou translate3d
+    assert.strictEqual(
+      content.includes('z-[999999]'),
+      false,
+      'Não deve conter camada de sobreposição z-[999999]'
+    );
+    assert.strictEqual(
+      content.includes('translate3d'),
+      false,
+      'Não deve conter translate3d acompanhando o mouse'
     );
 
-    // 3. Deve possuir pointer-events-none absoluto para nunca bloquear cliques reais
+    // 3. Deve retornar null (desativado na raiz)
     assert.ok(
-      content.includes('pointer-events-none'),
-      'CustomCursor deve conter pointer-events-none'
+      content.includes('return null;'),
+      'CustomCursor deve retornar null sem renderizar elementos decorativos'
     );
-
-    // 4. Deve utilizar requestAnimationFrame para fluidez de 60/120fps
-    assert.ok(
-      content.includes('requestAnimationFrame'),
-      'CustomCursor deve utilizar requestAnimationFrame para renderização da inércia'
-    );
-
-    // 5. Deve possuir ponto central (zero latência) e aura externa (inércia)
-    assert.ok(content.includes('dotRef'), 'CustomCursor deve conter ponto de mira preciso');
-    assert.ok(content.includes('ringRef'), 'CustomCursor deve conter anel com inércia');
   });
 
-  it('3. Layout.tsx integra CustomCursor e SidebarResizeHandle', () => {
+  it('3. Layout.tsx não renderiza cursor artificial e integra SidebarResizeHandle', () => {
     const layoutFile = path.resolve(process.cwd(), 'src/components/Layout.tsx');
     const content = fs.readFileSync(layoutFile, 'utf8');
 
-    assert.ok(
-      content.includes('CustomCursor'),
-      'Layout.tsx deve importar e renderizar CustomCursor'
-    );
-    assert.ok(
+    assert.strictEqual(
       content.includes('<CustomCursor />'),
-      'Layout.tsx deve renderizar <CustomCursor /> na raiz visual'
+      false,
+      'Layout.tsx NÃO deve renderizar <CustomCursor /> na raiz visual'
+    );
+    assert.strictEqual(
+      content.includes('import { CustomCursor }'),
+      false,
+      'Layout.tsx NÃO deve importar CustomCursor'
     );
     assert.ok(
       content.includes('SidebarResizeHandle'),

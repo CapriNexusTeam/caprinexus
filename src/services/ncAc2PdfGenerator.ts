@@ -733,10 +733,17 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
 
   // Retificações pós-encerramento (se houver)
   if (record.retificacoesPosEncerramento && record.retificacoesPosEncerramento.length > 0) {
+    checkPageBreak(25);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(71, 85, 105); // slate-600
+    doc.text('ADITIVOS E RETIFICAÇÕES AUDITADAS PÓS-ENCERRAMENTO', margin, currentY);
+    currentY += 4;
+
     autoTableFn(doc, {
       startY: currentY,
       margin: { top: 32, bottom: 18, left: margin, right: margin },
-      head: [['Data e Hora', 'Autor da Retificação', 'Campo Afetado', 'Motivo / Descrição da Alteração']],
+      head: [['Data e Hora', 'Autor da Retificação', 'Seção / Campo Afetado', 'Motivo do Aditivo', 'Descrição da Alteração']],
       body: record.retificacoesPosEncerramento.map(r => {
         let dataHoraFormatada = '-';
         if (r.dataHora) {
@@ -746,15 +753,23 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
         return [
           dataHoraFormatada,
           r.responsavel || (r as any).usuario || '-',
-          r.campoAfetado || (r as any).campoAlterado || '-',
-          r.motivo || r.descricaoAlteracao || (r as any).justificativa || '-'
+          r.campoAfetado || (r as any).campoAlterado || 'Geral / Pós-Encerramento',
+          (r.motivo || '').trim() || '-',
+          (r.descricaoAlteracao || (r as any).descricao || (r as any).justificativa || '').trim() || '-'
         ];
       }),
       theme: 'grid',
-      headStyles: { fillColor: [180, 83, 9], fontSize: 7, textColor: [255, 255, 255] },
-      styles: { fontSize: 7, cellPadding: 1.8, lineColor: [226, 232, 240] },
+      headStyles: { fillColor: [147, 51, 234], fontSize: 7, textColor: [255, 255, 255], fontStyle: 'bold' },
+      styles: { fontSize: 6.8, cellPadding: 2, lineColor: [226, 232, 240], overflow: 'linebreak' },
+      columnStyles: {
+        0: { cellWidth: 26 },
+        1: { cellWidth: 26 },
+        2: { cellWidth: 28 },
+        3: { cellWidth: 51 },
+        4: { cellWidth: 51 }
+      },
       showHead: 'everyPage',
-      rowPageBreak: 'avoid'
+      rowPageBreak: 'auto'
     });
     currentY = (doc as any).lastAutoTable.finalY + 4;
   }

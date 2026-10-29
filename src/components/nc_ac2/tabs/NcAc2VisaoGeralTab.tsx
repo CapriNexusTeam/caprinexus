@@ -96,13 +96,13 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
 
   // Base calculada e segregada conforme seleção do usuário
   const registrosOperacionais = useMemo(() => {
-    return filterNcAc2ByTipoDado(records, filtroTipoDado);
-  }, [records, filtroTipoDado]);
+    return records.filter(r => !isNcAc2TestRecord(r));
+  }, [records]);
 
   const [mostrarTodosFluxo, setMostrarTodosFluxo] = useState(false);
   const registrosFluxoExibidos = useMemo(() => {
-    return mostrarTodosFluxo ? registrosOperacionais : registrosOperacionais.slice(0, 6);
-  }, [registrosOperacionais, mostrarTodosFluxo]);
+    return mostrarTodosFluxo ? records : records.slice(0, 6);
+  }, [records, mostrarTodosFluxo]);
 
   // Contagens específicas de auditoria e operacionais
   const contagemTestes = useMemo(() => records.filter(isNcAc2TestRecord).length, [records]);
@@ -411,96 +411,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
             <span className="text-emerald-600 dark:text-emerald-400 font-bold">Encerradas: {encerradas}</span>
           </div>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Seletor Oficial Triplo: Todos | Operacionais | Testes de Auditoria */}
-          <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 text-xs shadow-xs">
-            <button
-              type="button"
-              onClick={() => handleSelectTipoDado('TODOS')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
-                filtroTipoDado === 'TODOS'
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-              title="Exibir todos os registros incluindo testes (Modo Homologação)"
-            >
-              Todos ({records.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSelectTipoDado('OPERACIONAIS')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
-                filtroTipoDado === 'OPERACIONAIS'
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-              title="Exibir estritamente ocorrências operacionais reais"
-            >
-              Operacionais ({contagemOperacionais})
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSelectTipoDado('TESTES')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
-                filtroTipoDado === 'TESTES'
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-              title="Exibir exclusivamente registros de teste de auditoria"
-            >
-              Testes ({contagemTestes})
-            </button>
-          </div>
-        </div>
       </div>
-
-      {/* Banner Informativo e Explicativo do Filtro de Dados */}
-      {filtroTipoDado === 'TODOS' && (
-        <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
-          <div className="flex items-center gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-            <span>
-              <strong>Modo Homologação Ativo:</strong> Indicadores e painéis exibem todas as ocorrências ({contagemTestes} teste(s) de auditoria identificados e {contagemOperacionais} operacionais).
-            </span>
-          </div>
-          <div className="flex items-center gap-3 font-mono font-bold text-[11px] shrink-0 text-slate-700 dark:text-slate-300">
-            <span>Base: {totalRecords}</span>
-            <span>•</span>
-            <span className="text-amber-700 dark:text-amber-400">Ativas: {ncAtivas}</span>
-            <span>•</span>
-            <span className="text-emerald-700 dark:text-emerald-400">Encerradas: {encerradas}</span>
-          </div>
-        </div>
-      )}
-
-      {filtroTipoDado === 'OPERACIONAIS' && (
-        <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between text-xs text-emerald-900 dark:text-emerald-200">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>
-              <strong>Base Operacional SGQ:</strong> Exibindo estritamente as ocorrências reais da empresa ({contagemOperacionais} registros). Registros fictícios de auditoria estão segregados.
-            </span>
-          </div>
-          <div className="font-mono font-bold text-[11px] text-emerald-700 dark:text-emerald-300">
-            {ncAtivas} Ativa(s) • {encerradas} Encerrada(s)
-          </div>
-        </div>
-      )}
-
-      {filtroTipoDado === 'TESTES' && (
-        <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-between text-xs text-purple-900 dark:text-purple-200">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-purple-600 shrink-0" />
-            <span>
-              <strong>Testes de Auditoria:</strong> Exibindo exclusivamente os registros fictícios criados para validação ({contagemTestes} registros).
-            </span>
-          </div>
-          <div className="font-mono font-bold text-[11px] text-purple-700 dark:text-purple-300">
-            {ncAtivas} Ativo(s) • {encerradas} Encerrado(s)
-          </div>
-        </div>
-      )}
 
       {/* Banner de Sugestão de Revisão para Registros Suspeitos (Não-Destrutivo) */}
       {registrosSuspeitosNaoMarcados.length > 0 && (
@@ -992,6 +903,11 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
                         <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
                           {rec.numRegistro}
                         </span>
+                        {isNcAc2TestRecord(rec) && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-300 border border-purple-300 dark:border-purple-700">
+                            TESTE AUDITORIA
+                          </span>
+                        )}
                         <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                           rec.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300' :
                           rec.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300' :
