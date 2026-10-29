@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { LayoutDashboard, Users, UserCheck, Car, DollarSign, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Smartphone, Monitor, Receipt, ClipboardCheck, RotateCcw } from 'lucide-react';
+import { LayoutDashboard, Users, UserCheck, Car, DollarSign, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Smartphone, Monitor, Receipt, ClipboardCheck, RotateCcw, Lock } from 'lucide-react';
 import { UserRole, View, AppUser } from '../types';
 import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
 import { useUI, isWilianUser } from '../context/UIContext';
@@ -23,6 +23,7 @@ interface NavItemProps {
   label: string;
   isActive: boolean;
   isHighlighted?: boolean;
+  isRestricted?: boolean;
   viewKey?: View;
   onClick: (e: React.MouseEvent) => void;
   count?: number;
@@ -42,7 +43,8 @@ const NavItem: React.FC<NavItemProps> = ({
   icon, 
   label, 
   isActive, 
-  isHighlighted, 
+  isHighlighted,
+  isRestricted = false,
   viewKey, 
   onClick, 
   count,
@@ -76,19 +78,32 @@ const NavItem: React.FC<NavItemProps> = ({
           e.stopPropagation();
           onClick(e);
         }}
+        aria-disabled={isRestricted || undefined}
+        title={isRestricted ? 'Sem acesso — clique para ver a informação de permissão' : undefined}
         className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-[11px] font-medium transition-all outline-none ${paddingRightClass} ${
-          isActive 
+          isRestricted
+            ? 'text-slate-400 dark:text-slate-500 bg-slate-100/40 dark:bg-slate-900/40 hover:bg-amber-50/70 dark:hover:bg-amber-950/20 border border-dashed border-slate-300/70 dark:border-slate-700/70 cursor-not-allowed'
+            : isActive 
             ? 'bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-semibold' 
             : isHighlighted
             ? 'ring-2 ring-indigo-500/80 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-100 shadow-xs'
             : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-        } ${isHighlighted && isActive ? 'ring-2 ring-indigo-500/80 shadow-xs' : ''}`}
+        } ${isHighlighted && isActive && !isRestricted ? 'ring-2 ring-indigo-500/80 shadow-xs' : ''}`}
       >
         <span className="shrink-0">{icon}</span>
         {reviewWatermark && (
           <span className="shrink-0 flex items-center">{reviewWatermark}</span>
         )}
         <span className="flex-1 text-left uppercase font-semibold text-[11px] tracking-wider truncate">{label}</span>
+        {isRestricted && (
+          <span
+            className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wide text-amber-700 dark:text-amber-400 bg-amber-100/70 dark:bg-amber-950/30 border border-amber-300/70 dark:border-amber-800/60"
+            aria-label="Sem acesso"
+          >
+            <Lock size={10} />
+            <span>Sem acesso</span>
+          </span>
+        )}
         {typeof count !== 'undefined' && (
           <span className="text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-200 font-semibold rounded-full px-2 py-0.5 shrink-0">
             {count}
@@ -425,6 +440,8 @@ const Sidebar: React.FC<SidebarProps> = ({
 }) => {
     const userOrRole = user || userRole;
     const containerRef = React.useRef<HTMLDivElement>(null);
+    const [showRestrictedItems, setShowRestrictedItems] = useState(false);
+    const [accessDeniedItem, setAccessDeniedItem] = useState<MenuItemConfig | null>(null);
 
     const { testViewMode, setTestViewMode } = useUI();
     const isWilianOnly = isWilianUser(user || userEmail || username);
@@ -719,14 +736,59 @@ const Sidebar: React.FC<SidebarProps> = ({
       }
     };
 
-    // Lista ordenada de todos os itens navegáveis permitidos para o usuário atual
-    const permittedItems = React.useMemo(() => {
-      return MENU_ITEMS_CONFIG.filter(item => {
-        if (!hasPermission(userOrRole, item.view)) return false;
+    const isRestrictedMenuItem = React.useCallback(
+      (item: MenuItemConfig) => !hasPermission(userOrRole, item.view),
+      [userOrRole]
+    );
+
+    const shouldDisplayMenuItem = React.useCallback(
+      (item: MenuItemConfig) => {
         if (itensEmRevisao.some(rev => rev.viewKey === item.view)) return false;
-        return true;
-      });
-    }, [userOrRole, itensEmRevisao]);
+        return showRestrictedItems || !isRestrictedMenuItem(item);
+      },
+      [showRestrictedItems, isRestrictedMenuItem, itensEmRevisao]
+    );
+
+    const handleRestrictedNavigation = React.useCallback((item: MenuItemConfig) => {
+      setAccessDeniedItem(item);
+    }, []);
+
+    const handleMenuNavigation = React.useCallback((item: MenuItemConfig, e?: React.MouseEvent) => {
+      e?.preventDefault();
+      e?.stopPropagation();
+      if (isRestrictedMenuItem(item)) {
+        handleRestrictedNavigation(item);
+        return;
+      }
+      setView(item.view);
+    }, [handleRestrictedNavigation, isRestrictedMenuItem, setView]);
+
+    // F6 alterna somente a VISUALIZAÇÃO das abas sem permissão.
+    // O atalho nunca concede autorização e nunca altera RBAC/route guards.
+    React.useEffect(() => {
+      const handleRestrictedPreviewShortcut = (e: KeyboardEvent) => {
+        if (e.key !== 'F6' || e.repeat) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setAccessDeniedItem(null);
+        setShowRestrictedItems(prev => !prev);
+      };
+
+      window.addEventListener('keydown', handleRestrictedPreviewShortcut, true);
+      return () => window.removeEventListener('keydown', handleRestrictedPreviewShortcut, true);
+    }, []);
+
+    React.useEffect(() => {
+      if (!accessDeniedItem) return;
+      const timeoutId = window.setTimeout(() => setAccessDeniedItem(null), 4200);
+      return () => window.clearTimeout(timeoutId);
+    }, [accessDeniedItem]);
+
+    // Lista ordenada dos itens atualmente visíveis na barra lateral.
+    // Em modo F6 inclui itens restritos apenas para descoberta visual.
+    const sidebarKeyboardItems = React.useMemo(() => {
+      return MENU_ITEMS_CONFIG.filter(shouldDisplayMenuItem);
+    }, [shouldDisplayMenuItem]);
 
     // Índice do item com foco visual via teclado (inicia null para não circular nenhum item inadvertidamente)
     const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null);
@@ -782,25 +844,29 @@ const Sidebar: React.FC<SidebarProps> = ({
           e.preventDefault();
           setHighlightedIndex(prev => {
             if (prev === null) {
-              const curIdx = permittedItems.findIndex(item => item.view === view);
-              return curIdx >= 0 ? (curIdx + 1) % permittedItems.length : 0;
+              const curIdx = sidebarKeyboardItems.findIndex(item => item.view === view);
+              return curIdx >= 0 ? (curIdx + 1) % sidebarKeyboardItems.length : 0;
             }
-            return (prev + 1) % permittedItems.length;
+            return (prev + 1) % sidebarKeyboardItems.length;
           });
         } else if (e.key === 'ArrowUp') {
           e.preventDefault();
           setHighlightedIndex(prev => {
             if (prev === null) {
-              const curIdx = permittedItems.findIndex(item => item.view === view);
-              return curIdx >= 0 ? (curIdx - 1 + permittedItems.length) % permittedItems.length : permittedItems.length - 1;
+              const curIdx = sidebarKeyboardItems.findIndex(item => item.view === view);
+              return curIdx >= 0 ? (curIdx - 1 + sidebarKeyboardItems.length) % sidebarKeyboardItems.length : sidebarKeyboardItems.length - 1;
             }
-            return (prev - 1 + permittedItems.length) % permittedItems.length;
+            return (prev - 1 + sidebarKeyboardItems.length) % sidebarKeyboardItems.length;
           });
         } else if (e.key === 'Enter' && highlightedIndex !== null) {
-          const selected = permittedItems[highlightedIndex];
+          const selected = sidebarKeyboardItems[highlightedIndex];
           if (selected) {
             e.preventDefault();
-            setView(selected.view);
+            if (isRestrictedMenuItem(selected)) {
+              handleRestrictedNavigation(selected);
+            } else {
+              setView(selected.view);
+            }
             setHighlightedIndex(null);
           }
         }
@@ -808,22 +874,22 @@ const Sidebar: React.FC<SidebarProps> = ({
 
       window.addEventListener('keydown', handleKeyDown);
       return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [permittedItems, highlightedIndex, setView, view]);
+    }, [sidebarKeyboardItems, highlightedIndex, setView, view, isRestrictedMenuItem, handleRestrictedNavigation]);
 
     // Garante que o item com destaque visual permaneça visível no scroll da sidebar
     React.useEffect(() => {
-      if (highlightedIndex !== null && permittedItems[highlightedIndex]) {
-        const activeViewKey = permittedItems[highlightedIndex].view;
+      if (highlightedIndex !== null && sidebarKeyboardItems[highlightedIndex]) {
+        const activeViewKey = sidebarKeyboardItems[highlightedIndex].view;
         const el = document.querySelector(`[data-sidebar-view="${activeViewKey}"]`);
         if (el) {
           el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         }
       }
-    }, [highlightedIndex, permittedItems]);
+    }, [highlightedIndex, sidebarKeyboardItems]);
 
     const isViewHighlighted = (targetView: View) => {
       if (highlightedIndex === null) return false;
-      return permittedItems[highlightedIndex]?.view === targetView;
+      return sidebarKeyboardItems[highlightedIndex]?.view === targetView;
     };
 
     return (
@@ -977,7 +1043,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             onToggle={() => toggleGroup('gestao')}
             hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'gestao' && i.view === view)}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'gestao' && hasPermission(userOrRole, i.view) && !itensEmRevisao.some(rev => rev.viewKey === i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'gestao' && shouldDisplayMenuItem(i)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -985,11 +1051,12 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isActive={view === item.view}
                 isHighlighted={isViewHighlighted(item.view)}
                 viewKey={item.view}
-                isFavorite={favorites.includes(item.view)}
-                onToggleFavorite={(e) => toggleFavorite(item.view, e)}
-                canReview={isWilian}
-                onMoveToReview={(e) => handleMoveToReview(item, 'Gestão', e)}
-                onClick={(e) => { e.preventDefault(); setView(item.view); }}
+                isRestricted={isRestrictedMenuItem(item)}
+                isFavorite={!isRestrictedMenuItem(item) && favorites.includes(item.view)}
+                onToggleFavorite={isRestrictedMenuItem(item) ? undefined : (e) => toggleFavorite(item.view, e)}
+                canReview={!isRestrictedMenuItem(item) && isWilian}
+                onMoveToReview={isRestrictedMenuItem(item) ? undefined : (e) => handleMoveToReview(item, 'Gestão', e)}
+                onClick={(e) => handleMenuNavigation(item, e)}
               />
             ))}
           </AccordionGroup>
@@ -1002,7 +1069,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             onToggle={() => toggleGroup('operacoes_armazem')}
             hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_armazem' && i.view === view)}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_armazem' && hasPermission(userOrRole, i.view) && !itensEmRevisao.some(rev => rev.viewKey === i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_armazem' && shouldDisplayMenuItem(i)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -1010,11 +1077,12 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isActive={view === item.view}
                 isHighlighted={isViewHighlighted(item.view)}
                 viewKey={item.view}
-                isFavorite={favorites.includes(item.view)}
-                onToggleFavorite={(e) => toggleFavorite(item.view, e)}
-                canReview={isWilian}
-                onMoveToReview={(e) => handleMoveToReview(item, 'Operações Armazém', e)}
-                onClick={(e) => { e.preventDefault(); setView(item.view); }}
+                isRestricted={isRestrictedMenuItem(item)}
+                isFavorite={!isRestrictedMenuItem(item) && favorites.includes(item.view)}
+                onToggleFavorite={isRestrictedMenuItem(item) ? undefined : (e) => toggleFavorite(item.view, e)}
+                canReview={!isRestrictedMenuItem(item) && isWilian}
+                onMoveToReview={isRestrictedMenuItem(item) ? undefined : (e) => handleMoveToReview(item, 'Operações Armazém', e)}
+                onClick={(e) => handleMenuNavigation(item, e)}
               />
             ))}
           </AccordionGroup>
@@ -1027,7 +1095,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             onToggle={() => toggleGroup('operacoes_classificacao')}
             hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_classificacao' && i.view === view)}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_classificacao' && hasPermission(userOrRole, i.view) && !itensEmRevisao.some(rev => rev.viewKey === i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_classificacao' && shouldDisplayMenuItem(i)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -1035,11 +1103,12 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isActive={view === item.view}
                 isHighlighted={isViewHighlighted(item.view)}
                 viewKey={item.view}
-                isFavorite={favorites.includes(item.view)}
-                onToggleFavorite={(e) => toggleFavorite(item.view, e)}
-                canReview={isWilian}
-                onMoveToReview={(e) => handleMoveToReview(item, 'Operações Classificação', e)}
-                onClick={(e) => { e.preventDefault(); setView(item.view); }}
+                isRestricted={isRestrictedMenuItem(item)}
+                isFavorite={!isRestrictedMenuItem(item) && favorites.includes(item.view)}
+                onToggleFavorite={isRestrictedMenuItem(item) ? undefined : (e) => toggleFavorite(item.view, e)}
+                canReview={!isRestrictedMenuItem(item) && isWilian}
+                onMoveToReview={isRestrictedMenuItem(item) ? undefined : (e) => handleMoveToReview(item, 'Operações Classificação', e)}
+                onClick={(e) => handleMenuNavigation(item, e)}
               />
             ))}
           </AccordionGroup>
@@ -1052,7 +1121,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             onToggle={() => toggleGroup('operacoes_balanca')}
             hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_balanca' && i.view === view)}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_balanca' && hasPermission(userOrRole, i.view) && !itensEmRevisao.some(rev => rev.viewKey === i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_balanca' && shouldDisplayMenuItem(i)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -1060,11 +1129,12 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isActive={view === item.view}
                 isHighlighted={isViewHighlighted(item.view)}
                 viewKey={item.view}
-                isFavorite={favorites.includes(item.view)}
-                onToggleFavorite={(e) => toggleFavorite(item.view, e)}
-                canReview={isWilian}
-                onMoveToReview={(e) => handleMoveToReview(item, 'Operações Balança', e)}
-                onClick={(e) => { e.preventDefault(); setView(item.view); }}
+                isRestricted={isRestrictedMenuItem(item)}
+                isFavorite={!isRestrictedMenuItem(item) && favorites.includes(item.view)}
+                onToggleFavorite={isRestrictedMenuItem(item) ? undefined : (e) => toggleFavorite(item.view, e)}
+                canReview={!isRestrictedMenuItem(item) && isWilian}
+                onMoveToReview={isRestrictedMenuItem(item) ? undefined : (e) => handleMoveToReview(item, 'Operações Balança', e)}
+                onClick={(e) => handleMenuNavigation(item, e)}
               />
             ))}
           </AccordionGroup>
@@ -1077,7 +1147,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             onToggle={() => toggleGroup('manutencao')}
             hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'manutencao' && i.view === view)}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'manutencao' && hasPermission(userOrRole, i.view) && !itensEmRevisao.some(rev => rev.viewKey === i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'manutencao' && shouldDisplayMenuItem(i)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -1085,11 +1155,12 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isActive={view === item.view}
                 isHighlighted={isViewHighlighted(item.view)}
                 viewKey={item.view}
-                isFavorite={favorites.includes(item.view)}
-                onToggleFavorite={(e) => toggleFavorite(item.view, e)}
-                canReview={isWilian}
-                onMoveToReview={(e) => handleMoveToReview(item, 'Operações Manutenção', e)}
-                onClick={(e) => { e.preventDefault(); setView(item.view); }}
+                isRestricted={isRestrictedMenuItem(item)}
+                isFavorite={!isRestrictedMenuItem(item) && favorites.includes(item.view)}
+                onToggleFavorite={isRestrictedMenuItem(item) ? undefined : (e) => toggleFavorite(item.view, e)}
+                canReview={!isRestrictedMenuItem(item) && isWilian}
+                onMoveToReview={isRestrictedMenuItem(item) ? undefined : (e) => handleMoveToReview(item, 'Operações Manutenção', e)}
+                onClick={(e) => handleMenuNavigation(item, e)}
               />
             ))}
           </AccordionGroup>
@@ -1102,7 +1173,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             onToggle={() => toggleGroup('admin')}
             hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'admin' && i.view === view)}
           >
-            {MENU_ITEMS_CONFIG.filter(i => i.group === 'admin' && hasPermission(userOrRole, i.view) && !itensEmRevisao.some(rev => rev.viewKey === i.view)).map(item => (
+            {MENU_ITEMS_CONFIG.filter(i => i.group === 'admin' && shouldDisplayMenuItem(i)).map(item => (
               <NavItem
                 key={item.view}
                 icon={item.icon}
@@ -1110,15 +1181,26 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isActive={view === item.view}
                 isHighlighted={isViewHighlighted(item.view)}
                 viewKey={item.view}
-                isFavorite={favorites.includes(item.view)}
-                onToggleFavorite={(e) => toggleFavorite(item.view, e)}
-                canReview={isWilian}
-                onMoveToReview={(e) => handleMoveToReview(item, 'Administração', e)}
-                onClick={(e) => { e.preventDefault(); setView(item.view); }}
+                isRestricted={isRestrictedMenuItem(item)}
+                isFavorite={!isRestrictedMenuItem(item) && favorites.includes(item.view)}
+                onToggleFavorite={isRestrictedMenuItem(item) ? undefined : (e) => toggleFavorite(item.view, e)}
+                canReview={!isRestrictedMenuItem(item) && isWilian}
+                onMoveToReview={isRestrictedMenuItem(item) ? undefined : (e) => handleMoveToReview(item, 'Administração', e)}
+                onClick={(e) => handleMenuNavigation(item, e)}
               />
             ))}
           </AccordionGroup>
         </nav>
+
+        {showRestrictedItems && (
+          <div className="mx-2 mb-1 px-2.5 py-2 rounded-lg border border-amber-300/80 dark:border-amber-800/70 bg-amber-50/90 dark:bg-amber-950/25 text-amber-800 dark:text-amber-300 flex items-start gap-2">
+            <Lock size={14} className="shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <p className="text-[10px] font-black uppercase tracking-wide">Abas restritas visíveis</p>
+              <p className="text-[9px] leading-4 opacity-90">F6 para ocultar. A visualização não concede acesso.</p>
+            </div>
+          </div>
+        )}
 
         {/* Rodapé da Sidebar: Controles de Fixação e Alternância de Visualização Exclusiva de Wilianjcr */}
         <div className="p-2 border-t border-slate-200/80 dark:border-slate-800 shrink-0 bg-slate-50/70 dark:bg-slate-900/70 flex flex-col gap-2">
@@ -1218,6 +1300,27 @@ const Sidebar: React.FC<SidebarProps> = ({
             </div>
           )}
         </div>
+
+        {accessDeniedItem && typeof document !== 'undefined' && createPortal(
+          <div
+            className="fixed left-1/2 top-5 -translate-x-1/2 z-[10000] w-[min(92vw,460px)] pointer-events-none"
+            role="status"
+            aria-live="polite"
+          >
+            <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-white/95 dark:bg-slate-950/95 shadow-2xl backdrop-blur-md px-4 py-3 flex items-start gap-3">
+              <div className="w-9 h-9 rounded-lg bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <ShieldAlert size={18} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-black uppercase tracking-wide text-slate-900 dark:text-white">Acesso não permitido</p>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                  Você não tem acesso à aba <strong>{accessDeniedItem.label}</strong>. Solicite a liberação ao administrador.
+                </p>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
         {/* Modal para Escolha de Revisor ao Enviar para Revisão */}
         {revisaoModalTarget && typeof document !== 'undefined' && createPortal(
