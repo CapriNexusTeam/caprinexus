@@ -1562,9 +1562,7 @@ export const OPCOES_ASPECTO_PADRAO = [
   'Peliculado',
   'Barrento',
   'Regular',
-  'Rendido',
-  'Verde',
-  'Chocho'
+  'Verde'
 ] as const;
 
 /**

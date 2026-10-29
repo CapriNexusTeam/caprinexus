@@ -223,6 +223,11 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
   const [rescheduleDate, setRescheduleDate] = useState<string>(() => hojeIso);
   const [isEditingObs, setIsEditingObs] = useState(false);
   const [editObsText, setEditObsText] = useState('');
+  const [isEditingAppointment, setIsEditingAppointment] = useState(false);
+  const [editAppDate, setEditAppDate] = useState('');
+  const [editAppHoraInicio, setEditAppHoraInicio] = useState('');
+  const [editAppHoraTermino, setEditAppHoraTermino] = useState('');
+  const [copiedMarketing, setCopiedMarketing] = useState(false);
 
   // Formulário Enxuto de Novo Agendamento (Permite Múltiplos Serviços de Uma Vez)
   const [newFormData, setNewFormData] = useState<{
@@ -676,6 +681,73 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
     });
   };
 
+  // Abrir Detalhes ou Edição de um Evento
+  const handleOpenEventDetail = (app: FogApplication, startEditing: boolean = false) => {
+    setSelectedEvent(app);
+    setEditAppDate(app.data);
+    setEditAppHoraInicio(app.horaInicio || '');
+    setEditAppHoraTermino(app.horaTermino || '');
+    setEditObsText(app.observacoes || '');
+    setIsEditingAppointment(startEditing);
+    setIsEditingObs(false);
+    setIsRescheduleMode(false);
+    setIsDetailModalOpen(true);
+  };
+
+  // Salvar Edição Completa do Agendamento (Data, Horário e Observações)
+  const handleSaveAppointment = () => {
+    if (!selectedEvent || isReadOnly) return;
+    const dataAlvo = editAppDate || selectedEvent.data;
+    const [anoStr, mesStr] = dataAlvo.split('-');
+    const updated: FogApplication = {
+      ...selectedEvent,
+      data: dataAlvo,
+      ano: parseInt(anoStr, 10) || selectedEvent.ano,
+      mes: parseInt(mesStr, 10) || selectedEvent.mes,
+      horaInicio: editAppHoraInicio.trim() || undefined,
+      horaTermino: editAppHoraTermino.trim() || undefined,
+      observacoes: editObsText.trim()
+    };
+    onUpdateApplication(updated);
+    setSelectedEvent(updated);
+    setIsEditingAppointment(false);
+    setIsEditingObs(false);
+    notify.success({
+      title: 'Agendamento Atualizado',
+      message: 'Data, horário e observações do serviço atualizados com sucesso!'
+    });
+  };
+
+  // Copiar Informações Formatadas para Marketing com Horário em Branco
+  const handleCopiarMarketing = () => {
+    if (!selectedEvent) return;
+    const tipo = normalizarTipoServico(selectedEvent);
+    const dataBr = (editAppDate || selectedEvent.data).split('-').reverse().join('/');
+    const setor = selectedEvent.galpaoSetor || 'Armazém Geral';
+    const obsTexto = editObsText.trim() || selectedEvent.observacoes || 'Seguir os procedimentos operacionais de segurança.';
+
+    const texto = `COMUNICADO OPERACIONAL — TERMONEBULIZAÇÃO E DEDETIZAÇÃO
+
+Serviço: ${tipo}
+Local / Setor: ${setor}
+Data: ${dataBr}
+Horário: 
+Observações: ${obsTexto}
+
+Favor manter as áreas desocupadas e com portas e janelas vedadas conforme orientações técnicas de segurança.`;
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(texto).then(() => {
+        setCopiedMarketing(true);
+        setTimeout(() => setCopiedMarketing(false), 3000);
+        notify.success({
+          title: 'Copiado para Marketing',
+          message: 'Texto copiado com horário em branco para divulgação interna!'
+        });
+      }).catch(() => {});
+    }
+  };
+
   // Salvar Observações Editadas no Modal
   const handleSaveEditedObs = () => {
     if (!selectedEvent || isReadOnly) return;
@@ -788,8 +860,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                 type="button"
                 onClick={() => {
                   setSelectedDateIso(app.data);
-                  setSelectedEvent(app);
-                  setIsDetailModalOpen(true);
+                  handleOpenEventDetail(app);
                 }}
                 className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors flex items-center gap-1 cursor-pointer shadow-xs active:scale-95"
               >
@@ -815,8 +886,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                 type="button"
                 onClick={() => {
                   setSelectedDateIso(item.app.data);
-                  setSelectedEvent(item.app);
-                  setIsDetailModalOpen(true);
+                  handleOpenEventDetail(item.app);
                 }}
                 className="shrink-0 px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-700 dark:text-sky-300 font-bold text-xs transition-colors cursor-pointer"
               >
@@ -965,8 +1035,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
               }}
               onSelectApp={app => {
                 setSelectedDateIso(app.data);
-                setSelectedEvent(app);
-                setIsDetailModalOpen(true);
+                handleOpenEventDetail(app);
               }}
             />
 
@@ -1106,8 +1175,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                         <div
                           key={ev.id}
                           onClick={() => {
-                            setSelectedEvent(ev);
-                            setIsDetailModalOpen(true);
+                            handleOpenEventDetail(ev);
                           }}
                           className={`p-2.5 rounded-lg text-xs transition-all shadow-xs cursor-pointer hover:scale-[1.01] ${
                             statusVisual === 'REALIZADO'
@@ -1364,8 +1432,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                               onClick={(e) => {
                                 e.stopPropagation();
                                 handleSelectDate(dia.dateIso);
-                                setSelectedEvent(ev);
-                                setIsDetailModalOpen(true);
+                                handleOpenEventDetail(ev);
                               }}
                               className={`w-full max-w-[170px] px-2 py-1 rounded-md text-[11px] font-semibold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer text-center group/ev hover:brightness-110 active:scale-95 ${
                                 statusVisual === 'REALIZADO'
@@ -1451,6 +1518,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                       setIsDetailModalOpen(false);
                       setIsRescheduleMode(false);
                       setIsEditingObs(false);
+                      setIsEditingAppointment(false);
                     }}
                     className="p-1 rounded-lg bg-black/20 hover:bg-black/40 text-white transition cursor-pointer"
                   >
@@ -1461,128 +1529,285 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
             })()}
 
             <div className="p-5 space-y-3.5 text-xs max-h-[70vh] overflow-y-auto">
-              {/* Grid: Data da Aplicação e Horário Agendado */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* Data da Aplicação */}
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase block mb-0.5 flex items-center gap-1">
-                    <CalendarDays size={12} className="text-amber-500" />
-                    Data da Aplicação
-                  </span>
-                  <div className="font-mono text-sm font-black text-slate-900 dark:text-white">
-                    {selectedEvent.data.split('-').reverse().join('/')}
-                  </div>
-                </div>
-
-                {/* Horário Agendado */}
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase block mb-0.5 flex items-center gap-1">
-                    <Clock size={12} className="text-amber-500" />
-                    Horário Agendado
-                  </span>
-                  <div className="font-mono text-sm font-black text-amber-600 dark:text-amber-400">
-                    {selectedEvent.horaInicio 
-                      ? `${selectedEvent.horaInicio}${selectedEvent.horaTermino ? ` às ${selectedEvent.horaTermino}` : ''}` 
-                      : 'Horário comercial (A definir)'}
-                  </div>
-                </div>
-              </div>
-
-              {/* Status */}
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase block mb-0.5">
-                    Status Atual
-                  </span>
-                  <span className="font-bold text-sm text-slate-900 dark:text-white">
-                    {selectedEvent.status === 'REALIZADO' 
-                      ? 'Realizado' 
-                      : selectedEvent.status === 'CANCELADO' 
-                      ? 'Cancelado' 
-                      : (selectedEvent.status === 'PENDENTE' ? 'Pendente' : 'Agendado')}
-                  </span>
-                </div>
-
-                {selectedEvent.status === 'REALIZADO' ? (
-                  <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 text-xs font-black uppercase flex items-center gap-1.5">
-                    <CheckCircle2 size={14} />
-                    Realizado
-                  </span>
-                ) : selectedEvent.status === 'CANCELADO' ? (
-                  <span className="px-3 py-1 rounded-full bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/40 text-xs font-black uppercase flex items-center gap-1.5">
-                    <Ban size={14} />
-                    Cancelado
-                  </span>
-                ) : (
-                  <span className={`px-3 py-1 rounded-full text-xs font-black uppercase ${
-                    selectedEvent.status === 'PENDENTE' 
-                      ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/40' 
-                      : 'bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/40'
-                  }`}>
-                    {selectedEvent.status}
-                  </span>
-                )}
-              </div>
-
-              {/* Observações do Serviço ("texto de obg") */}
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                    <FileText size={13} className="text-amber-500" />
-                    Observações do Serviço
-                  </span>
-                  {!isReadOnly && !isEditingObs && (
+              {/* Painel de Edição Completa do Agendamento (Data, Horário e Observações) */}
+              {isEditingAppointment && !isReadOnly ? (
+                <div className="p-4 rounded-xl bg-amber-500/10 dark:bg-amber-950/30 border-2 border-amber-500/40 space-y-3.5">
+                  <div className="flex items-center justify-between border-b border-amber-500/20 pb-2">
+                    <span className="text-xs font-black text-amber-600 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                      <Edit3 size={14} />
+                      Editar Agendamento
+                    </span>
                     <button
                       type="button"
-                      onClick={() => {
-                        setEditObsText(selectedEvent.observacoes || '');
-                        setIsEditingObs(true);
-                      }}
-                      className="text-[10px] font-bold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1 cursor-pointer"
+                      onClick={() => setIsEditingAppointment(false)}
+                      className="text-slate-400 hover:text-slate-200 cursor-pointer"
                     >
-                      <Edit3 size={11} />
-                      <span>{selectedEvent.observacoes ? 'Editar' : 'Adicionar Obs'}</span>
+                      <X size={15} />
                     </button>
-                  )}
-                </div>
+                  </div>
 
-                {isEditingObs ? (
-                  <div className="space-y-2 pt-1">
+                  {/* Alterar Data da Aplicação */}
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                      Data da Aplicação:
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={editAppDate}
+                      onChange={e => setEditAppDate(e.target.value)}
+                      className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  {/* Alterar Horário Agendado e Botão de Remover Horário */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                        Horário Agendado:
+                      </label>
+                      {(editAppHoraInicio || editAppHoraTermino) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditAppHoraInicio('');
+                            setEditAppHoraTermino('');
+                          }}
+                          className="text-[10px] font-bold text-rose-500 hover:text-rose-600 hover:underline flex items-center gap-1 cursor-pointer"
+                          title="Remover horário agendado deste serviço"
+                        >
+                          <XCircle size={12} />
+                          <span>Remover Horário</span>
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 block mb-0.5">Início:</span>
+                        <input
+                          type="time"
+                          value={editAppHoraInicio}
+                          onChange={e => setEditAppHoraInicio(e.target.value)}
+                          className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-amber-500"
+                        />
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 block mb-0.5">Término:</span>
+                        <input
+                          type="time"
+                          value={editAppHoraTermino}
+                          onChange={e => setEditAppHoraTermino(e.target.value)}
+                          className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-amber-500"
+                        />
+                      </div>
+                    </div>
+                    {!editAppHoraInicio && (
+                      <p className="text-[10px] text-slate-500 italic">
+                        Horário não definido (permanecerá em branco).
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Alterar Observações */}
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                      Observações do Serviço:
+                    </label>
                     <textarea
                       rows={3}
                       value={editObsText}
                       onChange={e => setEditObsText(e.target.value)}
-                      placeholder="Digite observações sobre o serviço, motivo de remarcação ou detalhes operacionais..."
-                      className="w-full p-2.5 bg-white dark:bg-slate-900 border border-amber-500 rounded-lg text-xs text-slate-900 dark:text-white outline-none"
+                      placeholder="Observações do agendamento, restrições operacionais ou orientações..."
+                      className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white outline-none focus:border-amber-500"
                     />
-                    <div className="flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setIsEditingObs(false)}
-                        className="px-2.5 py-1 rounded-md text-xs font-medium text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
-                      >
-                        Cancelar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleSaveEditedObs}
-                        className="px-3 py-1 rounded-md text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white transition flex items-center gap-1 cursor-pointer"
-                      >
-                        <Check size={12} />
-                        Salvar Obs
-                      </button>
+                  </div>
+
+                  {/* Botões Salvar e Cancelar */}
+                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-amber-500/20">
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingAppointment(false)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 transition cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveAppointment}
+                      className="px-4 py-1.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+                    >
+                      <Check size={13} />
+                      <span>Salvar Alterações</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                /* Modo de Visualização Padrão */
+                <>
+                  {/* Grid: Data da Aplicação e Horário Agendado */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {/* Data da Aplicação */}
+                    <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase block mb-0.5 flex items-center gap-1">
+                        <CalendarDays size={12} className="text-amber-500" />
+                        Data da Aplicação
+                      </span>
+                      <div className="font-mono text-sm font-black text-slate-900 dark:text-white">
+                        {selectedEvent.data.split('-').reverse().join('/')}
+                      </div>
+                    </div>
+
+                    {/* Horário Agendado */}
+                    <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase block mb-0.5 flex items-center gap-1">
+                        <Clock size={12} className="text-amber-500" />
+                        Horário Agendado
+                      </span>
+                      <div className="font-mono text-sm font-black text-amber-600 dark:text-amber-400">
+                        {selectedEvent.horaInicio 
+                          ? `${selectedEvent.horaInicio}${selectedEvent.horaTermino ? ` às ${selectedEvent.horaTermino}` : ''}` 
+                          : 'Horário a definir (Em branco)'}
+                      </div>
                     </div>
                   </div>
-                ) : selectedEvent.observacoes ? (
-                  <p className="text-slate-800 dark:text-slate-200 font-semibold whitespace-pre-wrap text-xs bg-amber-500/5 dark:bg-amber-950/20 p-2.5 rounded-lg border border-amber-500/20">
-                    {selectedEvent.observacoes}
-                  </p>
-                ) : (
-                  <p className="text-slate-400 dark:text-slate-500 italic text-xs">
-                    Nenhuma observação cadastrada para este serviço.
-                  </p>
-                )}
-              </div>
+
+                  {/* Barra de Ações: Editar Agendamento e Copiar para Marketing */}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {!isReadOnly && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditAppDate(selectedEvent.data);
+                          setEditAppHoraInicio(selectedEvent.horaInicio || '');
+                          setEditAppHoraTermino(selectedEvent.horaTermino || '');
+                          setEditObsText(selectedEvent.observacoes || '');
+                          setIsEditingAppointment(true);
+                        }}
+                        className="flex-1 min-w-[140px] px-3 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+                        title="Alterar data, horário ou observações deste agendamento"
+                      >
+                        <Edit3 size={13} />
+                        <span>Editar Agendamento</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={handleCopiarMarketing}
+                      className="flex-1 min-w-[160px] px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+                      title="Copiar informações para Marketing com horário em branco"
+                    >
+                      {copiedMarketing ? (
+                        <>
+                          <Check size={13} className="text-emerald-500" />
+                          <span className="text-emerald-600 dark:text-emerald-400">Copiado p/ Marketing!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={13} className="text-slate-500 dark:text-slate-400" />
+                          <span>Copiar para Marketing</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Status */}
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between">
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-400 uppercase block mb-0.5">
+                        Status Atual
+                      </span>
+                      <span className="font-bold text-sm text-slate-900 dark:text-white">
+                        {selectedEvent.status === 'REALIZADO' 
+                          ? 'Realizado' 
+                          : selectedEvent.status === 'CANCELADO' 
+                          ? 'Cancelado' 
+                          : (selectedEvent.status === 'PENDENTE' ? 'Pendente' : 'Agendado')}
+                      </span>
+                    </div>
+
+                    {selectedEvent.status === 'REALIZADO' ? (
+                      <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 text-xs font-black uppercase flex items-center gap-1.5">
+                        <CheckCircle2 size={14} />
+                        Realizado
+                      </span>
+                    ) : selectedEvent.status === 'CANCELADO' ? (
+                      <span className="px-3 py-1 rounded-full bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/40 text-xs font-black uppercase flex items-center gap-1.5">
+                        <Ban size={14} />
+                        Cancelado
+                      </span>
+                    ) : (
+                      <span className={`px-3 py-1 rounded-full text-xs font-black uppercase ${
+                        selectedEvent.status === 'PENDENTE' 
+                          ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/40' 
+                          : 'bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/40'
+                      }`}>
+                        {selectedEvent.status}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Observações do Serviço */}
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                        <FileText size={13} className="text-amber-500" />
+                        Observações do Serviço
+                      </span>
+                      {!isReadOnly && !isEditingObs && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditObsText(selectedEvent.observacoes || '');
+                            setIsEditingObs(true);
+                          }}
+                          className="text-[10px] font-bold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1 cursor-pointer"
+                        >
+                          <Edit3 size={11} />
+                          <span>{selectedEvent.observacoes ? 'Editar' : 'Adicionar Obs'}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {isEditingObs ? (
+                      <div className="space-y-2 pt-1">
+                        <textarea
+                          rows={3}
+                          value={editObsText}
+                          onChange={e => setEditObsText(e.target.value)}
+                          placeholder="Digite observações sobre o serviço, motivo de remarcação ou detalhes operacionais..."
+                          className="w-full p-2.5 bg-white dark:bg-slate-900 border border-amber-500 rounded-lg text-xs text-slate-900 dark:text-white outline-none"
+                        />
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setIsEditingObs(false)}
+                            className="px-2.5 py-1 rounded-md text-xs font-medium text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleSaveEditedObs}
+                            className="px-3 py-1 rounded-md text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white transition flex items-center gap-1 cursor-pointer"
+                          >
+                            <Check size={12} />
+                            Salvar Obs
+                          </button>
+                        </div>
+                      </div>
+                    ) : selectedEvent.observacoes ? (
+                      <p className="text-slate-800 dark:text-slate-200 font-semibold whitespace-pre-wrap text-xs bg-amber-500/5 dark:bg-amber-950/20 p-2.5 rounded-lg border border-amber-500/20">
+                        {selectedEvent.observacoes}
+                      </p>
+                    ) : (
+                      <p className="text-slate-400 dark:text-slate-500 italic text-xs">
+                        Nenhuma observação cadastrada para este serviço.
+                      </p>
+                    )}
+                  </div>
+                </>
+              )}
 
               {/* Painel de Remarcação (quando acionado) */}
               {isRescheduleMode && !isReadOnly && (
@@ -1650,6 +1875,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
                     setIsDetailModalOpen(false);
                     setIsRescheduleMode(false);
                     setIsEditingObs(false);
+                    setIsEditingAppointment(false);
                   }}
                   className="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
                 >

@@ -173,3 +173,4 @@ describe('NCAC 2 Integrada — Fluxo Guiado, Porquês, FMEA e Pareto', () => {
     assert.strictEqual(paretoCalculado[2].pctAcum, 87.5);
   });
 });
+

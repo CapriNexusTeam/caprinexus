@@ -27,9 +27,7 @@ export const ASPECTOS_PADRAO_INICIAIS: ItemCadastroFila[] = [
   { id: 'asp-2', nome: 'Peliculado', ativo: true },
   { id: 'asp-3', nome: 'Barrento', ativo: true },
   { id: 'asp-4', nome: 'Regular', ativo: true },
-  { id: 'asp-5', nome: 'Rendido', ativo: true },
-  { id: 'asp-6', nome: 'Verde', ativo: true },
-  { id: 'asp-7', nome: 'Chocho', ativo: true }
+  { id: 'asp-5', nome: 'Verde', ativo: true }
 ];
 
 export const STORAGE_KEY_DEPOSITANTES = 'capri_rebeneficio_cad_depositantes_v1';
@@ -71,7 +69,16 @@ export function loadStoredAspectos(): ItemCadastroFila[] {
     const raw = localStorage.getItem(STORAGE_KEY_ASPECTOS);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        // Preserva histórico antigo, mas desativa opções obsoletas como Chocho e Rendido para novos lançamentos
+        return parsed.map(item => {
+          const u = (item.nome || '').trim().toUpperCase();
+          if (u === 'CHOCHO' || u === 'RENDIDO') {
+            return { ...item, ativo: false };
+          }
+          return item;
+        });
+      }
     }
   } catch (_) {}
   return ASPECTOS_PADRAO_INICIAIS;
