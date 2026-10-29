@@ -1,15 +1,15 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
-import { 
-  RdvRecord, 
-  RdvFilterState, 
+import {
+  RdvRecord,
+  RdvFilterState,
   DEFAULT_FLEET_VEHICLES,
-  RDV_PAYMENT_STATUS_LABELS 
+  RDV_PAYMENT_STATUS_LABELS
 } from '../src/components/rdv/types/rdv';
-import { 
-  generateNextNumRdv, 
-  filterRdvRecords, 
-  calculateRdvMetrics, 
+import {
+  generateNextNumRdv,
+  filterRdvRecords,
+  calculateRdvMetrics,
   isUserAuthorizedForPayment,
   getLocalDateStr,
   formatLocalDateBr
@@ -17,11 +17,11 @@ import {
 
 describe('Módulo RDV — Regressão e Validação das Regras de Negócio', () => {
 
-  it('1. Deve gerar código sequencial no formato RDV-YYYY-XXX corretamente', () => {
+  it('1. Deve gerar código sequencial no formato homologado (RDV XXX/AAAA) corretamente', () => {
     const year = new Date().getFullYear();
     const emptyRecords: RdvRecord[] = [];
     const firstCode = generateNextNumRdv(emptyRecords);
-    assert.strictEqual(firstCode, `RDV-${year}-001`);
+    assert.strictEqual(firstCode, `RDV 001/${year}`);
 
     const existing: RdvRecord[] = [
       {
@@ -55,7 +55,7 @@ describe('Módulo RDV — Regressão e Validação das Regras de Negócio', () =
     ];
 
     const nextCode = generateNextNumRdv(existing);
-    assert.strictEqual(nextCode, `RDV-${year}-010`);
+    assert.strictEqual(nextCode, `RDV 010/${year}`);
   });
 
   it('2. Deve calcular a quilometragem total SUM(distanceKm) e métricas consolidadas', () => {

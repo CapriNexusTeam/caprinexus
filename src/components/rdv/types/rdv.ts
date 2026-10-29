@@ -18,37 +18,54 @@ export const RDV_PIX_TYPES: readonly RdvPixType[] = [
   'Chave Aleatória'
 ];
 
-export type RdvReason = 
-  | 'Visita técnica'
-  | 'Entrega de documento'
-  | 'Compra de material'
-  | 'Atendimento externo'
-  | 'Manutenção'
-  | 'Outro';
+export type RdvVehicleOwnership = 'PROPRIO';
+export type RdvVehicleType = 'Carro' | 'Moto';
 
-export const RDV_REASONS: readonly RdvReason[] = [
+export const RDV_VEHICLE_TYPES: readonly RdvVehicleType[] = ['Carro', 'Moto'];
+
+/**
+ * Cadastro Mestre Dinâmico de Motivos da Viagem
+ */
+export interface RdvMotivoItem {
+  id: string;
+  name: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt?: string;
+  createdBy?: string;
+}
+
+export const DEFAULT_RDV_MOTIVOS: readonly string[] = [
   'Visita técnica',
   'Entrega de documento',
   'Compra de material',
   'Atendimento externo',
-  'Manutenção',
-  'Outro'
+  'Manutenção'
 ];
 
+/**
+ * Evento da Trilha de Auditoria Imutável do RDV
+ */
+export interface RdvAuditLogEntry {
+  id: string;
+  rdvId: string;
+  numRdv: string;
+  changedBy: string;
+  changedAt: string; // ISO
+  action: 'CRIAÇÃO' | 'EDIÇÃO' | 'VALIDAÇÃO' | 'ESTORNO' | 'EXCLUSÃO';
+  fieldName?: string;
+  oldValue?: string;
+  newValue?: string;
+  reason?: string; // Justificativa da alteração
+  details?: string;
+}
 
-export const DEFAULT_FLEET_VEHICLES: readonly string[] = [
-  'Fiat Strada',
-  'VW Gol',
-  'Chevrolet Onix',
-  'Toyota Hilux',
-  'Fiat Toro',
-  'Renault Duster',
-  'Veículo Particular / Próprio'
-];
-
+/**
+ * Registro oficial de RDV (Relatório de Viagem)
+ */
 export interface RdvRecord {
   id: string;
-  numRdv: string; // Ex: RDV-2026-001
+  numRdv: string; // Ex: RDV 001/2026
   date: string; // YYYY-MM-DD
   collaboratorId: string;
   collaboratorName: string;
@@ -56,9 +73,12 @@ export interface RdvRecord {
   collaboratorDepartment?: string;
   destination: string;
   distanceKm: number; // Numérico (km total ida e volta)
-  vehicle: string;
+  vehicleOwnership: RdvVehicleOwnership; // Exclusivo 'PROPRIO'
+  vehicleType: RdvVehicleType; // 'Carro' | 'Moto'
+  vehicle: string; // Ex: "Carro" ou "Carro (Veículo Próprio)"
   vehicleId?: string;
-  reason: RdvReason | string;
+  motivoId?: string;
+  reason: string; // Snapshot textual preservado
   reasonDetails?: string;
   notes?: string;
   pixType?: RdvPixType;
@@ -73,9 +93,18 @@ export interface RdvRecord {
   returnToPendingAt?: string;
   returnToPendingBy?: string;
   returnToPendingReason?: string;
+  auditTrail?: RdvAuditLogEntry[];
 }
 
-export type RdvPeriodFilter = 'today' | 'week' | 'month' | 'custom' | 'all';
+/**
+ * Filtro temporal oficial na ordem especificada:
+ * 1. Todos (default)
+ * 2. Personalizado
+ * 3. Este mês
+ * 4. Esta semana
+ * 5. Hoje
+ */
+export type RdvPeriodFilter = 'all' | 'custom' | 'month' | 'week' | 'today';
 
 export interface RdvFilterState {
   period: RdvPeriodFilter;
@@ -139,3 +168,4 @@ export interface MileageRecord {
 export const STORAGE_KEY_RDV_RECORDS = 'talos_rdv_records_v1';
 export const STORAGE_KEY_RDV_LOGS = 'talos_rdv_logs_v1';
 export const STORAGE_KEY_RDV_SUGESTOES = 'talos_rdv_sugestoes_v1';
+export const STORAGE_KEY_RDV_MOTIVOS = 'capri_rdv_motivos_v1';

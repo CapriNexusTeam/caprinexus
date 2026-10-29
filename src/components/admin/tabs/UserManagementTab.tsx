@@ -441,6 +441,14 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           }
         } catch (_) {}
 
+        // Notificação reativa imediata via canal do sistema e evento local
+        systemSyncService.publishSystemUpdate('PERMISSIONS', 'users', { userId: selectedUser.id, updates }).catch(() => {});
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('capri_permissions_updated', {
+            detail: { userId: selectedUser.id, updates }
+          }));
+        }
+
         logAction?.('update_user', { username: selectedUser.username || selectedUser.email, role: data.role });
         addNotification?.('Atualização aplicada com sucesso.', 'success');
       } else {

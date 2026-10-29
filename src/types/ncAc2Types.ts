@@ -313,11 +313,13 @@ export interface NcAc2Record {
   prazoEtapaAtual?: string;
   proximaEntrega?: string;
 
-  // Política Explícita de Dispensa de Eficácia
+  // Política Explícita de Dispensa de Eficácia e Investigação
   dispensaEficacia?: boolean;
   justificativaDispensaEficacia?: string;
   dispensadoPor?: string;
   dispensadoEm?: string;
+  dispensaInvestigacao?: boolean;
+  justificativaDispensaInvestigacao?: string;
 
   // Abrangência (onde mais o problema pode ocorrer)
   abrangenciaAvaliada?: boolean;

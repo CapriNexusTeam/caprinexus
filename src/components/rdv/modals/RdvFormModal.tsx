@@ -1,7 +1,7 @@
 // src/components/rdv/modals/RdvFormModal.tsx
-// Modal de Criação e Edição de Relatório de Viagem (RDV)
+// Modal de Criação e Edição de Relatório de Viagem (RDV) - CAPRI NEXUS
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   X, 
   Car, 
@@ -15,24 +15,28 @@ import {
   AlertCircle, 
   Save, 
   Clock, 
-  Building2 
+  ShieldCheck,
+  Plus
 } from 'lucide-react';
 import { 
   RdvRecord, 
-  RdvReason, 
-  RDV_REASONS, 
   RdvPixType, 
   RDV_PIX_TYPES, 
-  RDV_PAYMENT_STATUS_LABELS,
-  RdvPaymentStatus 
+  RdvVehicleType,
+  RdvMotivoItem
 } from '../types/rdv';
 import { Collaborator } from '../../horasExtras/types';
-import { getLocalDateStr, isUserAuthorizedForPayment } from '../services/rdvService';
+import { 
+  getLocalDateStr, 
+  loadStoredRdvMotivos, 
+  addOrGetRdvMotivo,
+  findCollaboratorForUser 
+} from '../services/rdvService';
 
 interface RdvFormModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (record: RdvRecord, updateColabPix?: { collaboratorId: string; pixType: string; pixKey: string }) => Promise<void>;
+  onSave: (record: RdvRecord, updateColabPix?: { collaboratorId: string; pixType: string; pixKey: string }, editReason?: string) => Promise<void>;
   initialRecord?: RdvRecord | null;
   collaborators: Collaborator[];
   currentUser: any;
@@ -51,53 +55,95 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
   if (!isOpen) return null;
 
   const isEditing = Boolean(initialRecord);
-  const isAdmin = isUserAuthorizedForPayment(currentUser);
   const hojeStr = getLocalDateStr();
+
+  // 1. Identificação automática do Colaborador vinculado ao usuário logado
+  const linkedCollaborator = useMemo<Collaborator | null>(() => {
+    if (initialRecord && initialRecord.collaboratorId) {
+      const found = collaborators.find(c => c.id === initialRecord.collaboratorId);
+      if (found) return found;
+      return {
+        id: initialRecord.collaboratorId,
+        name: initialRecord.collaboratorName,
+        role: initialRecord.collaboratorRole || 'Colaborador',
+        pixType: initialRecord.pixType,
+        pixKey: initialRecord.pixKey
+      } as Collaborator;
+    }
+    return findCollaboratorForUser(currentUser, collaborators);
+  }, [currentUser, collaborators, initialRecord]);
+
+  // 2. Catálogo de Motivos dinâmico
+  const [motivosCatalogo, setMotivosCatalogo] = useState<RdvMotivoItem[]>(() => {
+    return loadStoredRdvMotivos();
+  });
+  const motivosAtivos = useMemo(() => motivosCatalogo.filter(m => m.active), [motivosCatalogo]);
 
   // Estados dos campos
   const [date, setDate] = useState(initialRecord?.date || hojeStr);
-  const [collaboratorId, setCollaboratorId] = useState(initialRecord?.collaboratorId || '');
   const [destination, setDestination] = useState(initialRecord?.destination || '');
   const [distanceKm, setDistanceKm] = useState<string>(
     initialRecord?.distanceKm !== undefined ? String(initialRecord.distanceKm) : ''
   );
-  const [vehicle, setVehicle] = useState(initialRecord?.vehicle || '');
-  const [reason, setReason] = useState<RdvReason | string>(initialRecord?.reason || 'Visita técnica');
-  const [reasonDetails, setReasonDetails] = useState(initialRecord?.reasonDetails || '');
-  const [notes, setNotes] = useState(initialRecord?.notes || '');
-  const [pixType, setPixType] = useState<RdvPixType>(initialRecord?.pixType || 'CPF');
-  const [pixKey, setPixKey] = useState(initialRecord?.pixKey || '');
-  const [salvarPixNoCadastro, setSalvarPixNoCadastro] = useState(false);
-  const [paymentStatus, setPaymentStatus] = useState<RdvPaymentStatus>(
-    initialRecord?.paymentStatus || 'PENDING_PAYMENT'
+  
+  // Veículo próprio estritamente Carro ou Moto
+  const [vehicleType, setVehicleType] = useState<RdvVehicleType>(
+    initialRecord?.vehicleType === 'Moto' || initialRecord?.vehicle?.toLowerCase().includes('moto')
+      ? 'Moto'
+      : 'Carro'
   );
+
+  // Motivo da viagem
+  const [selectedReason, setSelectedReason] = useState<string>(() => {
+    if (initialRecord?.reason) return initialRecord.reason;
+    return motivosAtivos.length > 0 ? motivosAtivos[0].name : 'Visita técnica';
+  });
+  const [isCustomReason, setIsCustomReason] = useState<boolean>(false);
+  const [customReasonText, setCustomReasonText] = useState<string>('');
+
+  // Justificativa obrigatória em caso de edição
+  const [editReason, setEditReason] = useState<string>('');
+  const [confirmEditStep, setConfirmEditStep] = useState<boolean>(false);
+
+  // Observações e PIX
+  const [notes, setNotes] = useState(initialRecord?.notes || '');
+  const [pixType, setPixType] = useState<RdvPixType>(
+    initialRecord?.pixType || linkedCollaborator?.pixType || 'CPF'
+  );
+  const [pixKey, setPixKey] = useState(
+    initialRecord?.pixKey || linkedCollaborator?.pixKey || ''
+  );
+  const [salvarPixNoCadastro, setSalvarPixNoCadastro] = useState(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Ao selecionar um colaborador, carrega automaticamente os dados de PIX vinculados
-  const handleCollaboratorChange = (selectedId: string) => {
-    setCollaboratorId(selectedId);
-    const colab = collaborators.find(c => c.id === selectedId);
-    if (colab) {
-      if (colab.pixType) setPixType(colab.pixType as RdvPixType);
-      if (colab.pixKey) setPixKey(colab.pixKey);
+  // Ao montar ou mudar colaborador vinculado, carrega dados de PIX se ainda vazios
+  useEffect(() => {
+    if (!initialRecord && linkedCollaborator) {
+      if (linkedCollaborator.pixType) setPixType(linkedCollaborator.pixType as RdvPixType);
+      if (linkedCollaborator.pixKey) setPixKey(linkedCollaborator.pixKey);
+    }
+  }, [linkedCollaborator, initialRecord]);
+
+  const handleReasonSelectChange = (val: string) => {
+    if (val === '__OUTRO__') {
+      setIsCustomReason(true);
+      setSelectedReason('Outro');
+    } else {
+      setIsCustomReason(false);
+      setSelectedReason(val);
     }
   };
 
-  // Se for nova ocorrência e ainda não selecionou colaborador, seleciona o primeiro por padrão
-  useEffect(() => {
-    if (!collaboratorId && collaborators.length > 0 && !isEditing) {
-      const primeiro = collaborators[0];
-      setCollaboratorId(primeiro.id);
-      if (primeiro.pixType) setPixType(primeiro.pixType as RdvPixType);
-      if (primeiro.pixKey) setPixKey(primeiro.pixKey);
-    }
-  }, [collaborators, collaboratorId, isEditing]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handlePreSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+
+    if (!linkedCollaborator) {
+      setErrorMsg('Seu usuário não está vinculado a um colaborador cadastrado. O lançamento não pode ser realizado.');
+      return;
+    }
 
     const kmNum = parseFloat(distanceKm.replace(',', '.'));
     if (isNaN(kmNum) || kmNum <= 0) {
@@ -110,64 +156,96 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
       return;
     }
 
-    if (!vehicle.trim()) {
-      setErrorMsg('Informe o veículo utilizado no deslocamento.');
+    if (isCustomReason && !customReasonText.trim()) {
+      setErrorMsg('Por favor, informe o nome do novo motivo da viagem.');
       return;
     }
 
-    const selectedColab = collaborators.find(c => c.id === collaboratorId);
-    const colabName = selectedColab?.name || (initialRecord?.collaboratorName || 'Colaborador');
+    if (isEditing && !editReason.trim()) {
+      setErrorMsg('O motivo / justificativa da alteração é obrigatório ao editar um RDV.');
+      return;
+    }
 
+    // Se estiver editando, exige confirmação formal antes de salvar
+    if (isEditing) {
+      setConfirmEditStep(true);
+      return;
+    }
+
+    // Se for novo, prossegue direto
+    executeSave();
+  };
+
+  const executeSave = async () => {
     setIsSubmitting(true);
+    setErrorMsg('');
+
     try {
+      const kmNum = parseFloat(distanceKm.replace(',', '.'));
       const nowIso = new Date().toISOString();
       const currentUserName = currentUser?.username || currentUser?.name || currentUser?.email?.split('@')[0] || 'Usuário';
 
+      // 1. Resolução do motivo
+      let finalReasonName = selectedReason;
+      let finalMotivoId = '';
+
+      if (isCustomReason && customReasonText.trim()) {
+        const novoMotivo = addOrGetRdvMotivo(customReasonText.trim(), currentUserName);
+        finalReasonName = novoMotivo.name;
+        finalMotivoId = novoMotivo.id;
+        // Atualiza estado local de catálogo
+        setMotivosCatalogo(loadStoredRdvMotivos());
+      } else {
+        const matched = motivosCatalogo.find(m => m.name.toLowerCase() === selectedReason.toLowerCase());
+        if (matched) {
+          finalMotivoId = matched.id;
+        }
+      }
+
+      const colabId = linkedCollaborator?.id || 'SEM_ID';
+      const colabName = linkedCollaborator?.name || (initialRecord?.collaboratorName || 'Colaborador');
+
       const finalRecord: RdvRecord = {
         id: initialRecord?.id || `rdv-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
-        numRdv: initialRecord?.numRdv || '', // Será preenchido pelo serviço se novo
+        numRdv: initialRecord?.numRdv || '', // preenchido pelo serviço na criação
         date,
-        collaboratorId,
+        collaboratorId: colabId,
         collaboratorName: colabName,
-        collaboratorRole: selectedColab?.role || initialRecord?.collaboratorRole,
-        collaboratorDepartment: selectedColab?.department || initialRecord?.collaboratorDepartment,
+        collaboratorRole: linkedCollaborator?.role || initialRecord?.collaboratorRole,
+        collaboratorDepartment: linkedCollaborator?.department || initialRecord?.collaboratorDepartment,
         destination: destination.trim(),
         distanceKm: kmNum,
-        vehicle: vehicle.trim(),
-        reason,
-        reasonDetails: reason === 'Outro' ? reasonDetails.trim() : undefined,
+        vehicleOwnership: 'PROPRIO',
+        vehicleType,
+        vehicle: `${vehicleType} (Veículo Próprio)`,
+        motivoId: finalMotivoId || undefined,
+        reason: finalReasonName,
         notes: notes.trim() || undefined,
         pixType: pixKey.trim() ? pixType : undefined,
         pixKey: pixKey.trim() || undefined,
-        paymentStatus: isEditing && isAdmin ? paymentStatus : 'PENDING_PAYMENT',
+        paymentStatus: initialRecord?.paymentStatus || 'PENDING_PAYMENT',
         createdAt: initialRecord?.createdAt || nowIso,
         createdBy: initialRecord?.createdBy || currentUserName,
         updatedAt: isEditing ? nowIso : undefined,
         updatedBy: isEditing ? currentUserName : undefined,
         paidAt: initialRecord?.paidAt,
-        paidBy: initialRecord?.paidBy
+        paidBy: initialRecord?.paidBy,
+        auditTrail: initialRecord?.auditTrail || []
       };
 
-      const updateColabPix = salvarPixNoCadastro && collaboratorId && pixKey.trim()
-        ? { collaboratorId, pixType: String(pixType), pixKey: pixKey.trim() }
+      const updateColabPix = salvarPixNoCadastro && colabId && pixKey.trim()
+        ? { collaboratorId: colabId, pixType: String(pixType), pixKey: pixKey.trim() }
         : undefined;
 
-      await onSave(finalRecord, updateColabPix);
+      await onSave(finalRecord, updateColabPix, isEditing ? editReason.trim() : undefined);
       onClose();
     } catch (err: any) {
       setErrorMsg(err?.message || 'Falha ao salvar relatório de viagem.');
+      setConfirmEditStep(false);
     } finally {
       setIsSubmitting(false);
     }
   };
-
-  const veiculosSugeridos = [
-    'Fiat Strada - Placa FTR-1020',
-    'VW Saveiro - Placa SAV-3040',
-    'Toyota Hilux - Placa HLX-5060',
-    'Veículo Próprio / Particular',
-    'Veículo Locado / Terceirizado'
-  ];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-xs animate-fadeIn overflow-y-auto">
@@ -183,13 +261,13 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
               <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <span>{isEditing ? 'Editar Relatório de Viagem' : 'Novo Relatório de Viagem (RDV)'}</span>
                 {initialRecord?.numRdv && (
-                  <span className="font-mono text-teal-600 dark:text-teal-400 bg-teal-500/10 px-2 py-0.5 rounded text-xs border border-teal-500/20">
+                  <span className="font-mono text-teal-600 dark:text-teal-400 bg-teal-500/10 px-2 py-0.5 rounded text-xs border border-teal-500/20 font-black">
                     {initialRecord.numRdv}
                   </span>
                 )}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Operações Manutenção • Lançamento de deslocamento e controle financeiro
+                Operações Manutenção • Deslocamento com veículo próprio e controle financeiro
               </p>
             </div>
           </div>
@@ -202,8 +280,8 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
           </button>
         </div>
 
-        {/* Formulário */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-5 overflow-y-auto">
+        {/* Formulário Principal */}
+        <form onSubmit={handlePreSubmit} className="p-6 space-y-5 overflow-y-auto">
           {errorMsg && (
             <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
@@ -211,7 +289,20 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
             </div>
           )}
 
-          {/* Linha 1: Data e Colaborador */}
+          {/* Alerta de bloqueio caso o usuário não possua colaborador vinculado */}
+          {!linkedCollaborator && !isEditing && (
+            <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 shrink-0 text-amber-500 mt-0.5" />
+              <div>
+                <p className="font-bold">Seu usuário não está vinculado a um colaborador cadastrado.</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  Para realizar lançamentos de viagem, certifique-se de que seu usuário possua um cadastro ativo correspondente no módulo de Gestão de Colaboradores.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Linha 1: Data e Colaborador (Somente Leitura) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
@@ -228,42 +319,81 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                <span>Colaborador (Base Oficial) *</span>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center justify-between">
+                <span className="flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                  <span>Colaborador *</span>
+                </span>
+                <span className="text-[10px] font-bold text-teal-600 dark:text-teal-400 bg-teal-500/10 px-1.5 py-0.5 rounded">
+                  Automático
+                </span>
               </label>
-              <select
-                required
-                value={collaboratorId}
-                onChange={(e) => handleCollaboratorChange(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-teal-500 font-medium"
-              >
-                {collaborators.length === 0 ? (
-                  <option value="">Nenhum colaborador encontrado</option>
-                ) : (
-                  collaborators.map(c => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} {c.role ? `(${c.role})` : ''}
-                    </option>
-                  ))
-                )}
-              </select>
+              <input
+                type="text"
+                readOnly
+                value={linkedCollaborator ? `${linkedCollaborator.name}${linkedCollaborator.role ? ` (${linkedCollaborator.role})` : ''}` : 'Seu usuário não está vinculado a um colaborador'}
+                className={`w-full px-3 py-2 rounded-xl border text-sm font-semibold cursor-not-allowed select-none ${
+                  linkedCollaborator
+                    ? 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200'
+                    : 'border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400'
+                }`}
+              />
             </div>
           </div>
 
-          {/* Linha 2: Destino e Quilometragem */}
+          {/* Linha 2: Veículo Próprio (Carro ou Moto) */}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center justify-between">
+              <span className="flex items-center gap-1.5">
+                <Car className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                <span>Veículo Próprio *</span>
+              </span>
+              <span className="text-[10px] text-slate-400 font-medium">
+                Deslocamento exclusivamente com veículo particular
+              </span>
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setVehicleType('Carro')}
+                className={`p-3 rounded-xl border text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer select-none ${
+                  vehicleType === 'Carro'
+                    ? 'bg-teal-600 text-white border-teal-600 shadow-md shadow-teal-600/20 ring-2 ring-teal-500/30'
+                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-slate-400'
+                }`}
+              >
+                <Car size={18} />
+                <span>Carro (Veículo Próprio)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setVehicleType('Moto')}
+                className={`p-3 rounded-xl border text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer select-none ${
+                  vehicleType === 'Moto'
+                    ? 'bg-teal-600 text-white border-teal-600 shadow-md shadow-teal-600/20 ring-2 ring-teal-500/30'
+                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-slate-400'
+                }`}
+              >
+                <Navigation size={18} />
+                <span>Moto (Veículo Próprio)</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Linha 3: Destino e Quilometragem */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="sm:col-span-2">
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                <span>Endereço / Destino *</span>
+                <span>Destino / Endereço Completo *</span>
               </label>
               <input
                 type="text"
                 required
-                placeholder="Ex: Rua das Flores, 120 - Varginha/MG"
                 value={destination}
                 onChange={(e) => setDestination(e.target.value)}
+                placeholder="Ex: Fazenda Santa Maria, Escritório Central, etc."
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-teal-500 font-medium"
               />
             </div>
@@ -271,102 +401,82 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
                 <Navigation className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                <span>Quilômetros (Ida + Volta) *</span>
+                <span>Km Total (Ida e Volta) *</span>
               </label>
-              <div className="relative">
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0.1"
-                  required
-                  placeholder="Ex: 45.0"
-                  value={distanceKm}
-                  onChange={(e) => setDistanceKm(e.target.value)}
-                  className="w-full px-3 py-2 pr-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-teal-500 font-mono font-bold"
-                />
-                <span className="absolute right-3 top-2.5 text-xs font-bold text-slate-400 pointer-events-none">
-                  km
-                </span>
-              </div>
+              <input
+                type="number"
+                step="0.1"
+                min="0.1"
+                required
+                value={distanceKm}
+                onChange={(e) => setDistanceKm(e.target.value)}
+                placeholder="Ex: 45.5"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-teal-500 font-mono"
+              />
             </div>
           </div>
 
-          {/* Linha 3: Veículo e Motivo */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
-                <Car className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                <span>Veículo Utilizado *</span>
-              </label>
-              <input
-                type="text"
-                required
-                list="veiculos-lista-sugestoes"
-                placeholder="Selecione ou digite o veículo..."
-                value={vehicle}
-                onChange={(e) => setVehicle(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-teal-500 font-medium"
-              />
-              <datalist id="veiculos-lista-sugestoes">
-                {veiculosSugeridos.map(v => (
-                  <option key={v} value={v} />
-                ))}
-              </datalist>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
+          {/* Linha 4: Motivo da Viagem (Catálogo Mestre + Outro) */}
+          <div className="space-y-2">
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center justify-between">
+              <span className="flex items-center gap-1.5">
                 <FileText className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
                 <span>Motivo da Viagem *</span>
-              </label>
-              <select
-                required
-                value={reason}
-                onChange={(e) => setReason(e.target.value as RdvReason)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-teal-500 font-medium"
-              >
-                {RDV_REASONS.map(r => (
-                  <option key={r} value={r}>{r}</option>
-                ))}
-              </select>
-            </div>
+              </span>
+              <span className="text-[10px] text-slate-400">
+                Catálogo mestre dinâmico
+              </span>
+            </label>
+
+            <select
+              value={isCustomReason ? '__OUTRO__' : selectedReason}
+              onChange={(e) => handleReasonSelectChange(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-teal-500 font-medium"
+            >
+              {motivosAtivos.map(m => (
+                <option key={m.id} value={m.name}>
+                  {m.name}
+                </option>
+              ))}
+              <option value="__OUTRO__">Outro (cadastrar novo motivo)...</option>
+            </select>
+
+            {isCustomReason && (
+              <div className="pt-1 animate-fadeIn">
+                <input
+                  type="text"
+                  required
+                  value={customReasonText}
+                  onChange={(e) => setCustomReasonText(e.target.value)}
+                  placeholder="Digite o novo motivo da viagem..."
+                  className="w-full px-3 py-2 rounded-xl border border-teal-500 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-teal-500 font-medium shadow-xs"
+                />
+                <p className="text-[10px] text-teal-600 dark:text-teal-400 mt-1 flex items-center gap-1">
+                  <Check size={11} />
+                  <span>Este novo motivo será salvo automaticamente no catálogo mestre.</span>
+                </p>
+              </div>
+            )}
           </div>
 
-          {reason === 'Outro' && (
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                Detalhamento do Motivo *
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="Especifique o motivo do deslocamento..."
-                value={reasonDetails}
-                onChange={(e) => setReasonDetails(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-teal-500"
-              />
-            </div>
-          )}
-
-          {/* Linha 4: Chave PIX e Tipo */}
-          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 space-y-3">
+          {/* Linha 5: Dados de Pagamento (PIX) */}
+          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                 <CreditCard className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                <span>Chave PIX para Pagamento / Reembolso</span>
+                <span>Chave PIX para Reembolso</span>
               </span>
-              <span className="text-[11px] text-slate-400">Vinculada ao colaborador</span>
+              <span className="text-[10px] text-slate-400">
+                Opcional ou preenchimento automático
+              </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                  Tipo de Chave
-                </label>
                 <select
                   value={pixType}
                   onChange={(e) => setPixType(e.target.value as RdvPixType)}
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs outline-none focus:ring-2 focus:ring-teal-500"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs outline-none focus:ring-2 focus:ring-teal-500 font-medium"
                 >
                   {RDV_PIX_TYPES.map(t => (
                     <option key={t} value={t}>{t}</option>
@@ -375,88 +485,132 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                  Chave PIX (Informada ou Cadastrada)
-                </label>
                 <input
                   type="text"
-                  placeholder="Informe a chave PIX do colaborador..."
                   value={pixKey}
                   onChange={(e) => setPixKey(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs outline-none focus:ring-2 focus:ring-teal-500 font-mono"
+                  placeholder="Informe a chave PIX..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs outline-none focus:ring-2 focus:ring-teal-500 font-mono"
                 />
               </div>
             </div>
 
-            {pixKey.trim() && (
-              <label className="flex items-center gap-2 pt-1 text-xs text-slate-600 dark:text-slate-400 cursor-pointer">
+            {pixKey.trim() && linkedCollaborator && (
+              <label className="flex items-center gap-2 pt-1 text-xs text-slate-600 dark:text-slate-400 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={salvarPixNoCadastro}
                   onChange={(e) => setSalvarPixNoCadastro(e.target.checked)}
-                  className="rounded text-teal-600 focus:ring-teal-500 border-slate-300"
+                  className="rounded border-slate-300 text-teal-600 focus:ring-teal-500"
                 />
-                <span>Salvar/atualizar esta chave PIX no cadastro do colaborador para futuras viagens</span>
+                <span>Salvar ou atualizar esta chave PIX no cadastro oficial do colaborador</span>
               </label>
             )}
           </div>
 
-          {/* Linha 5: Observações */}
+          {/* Linha 6: Justificativa Obrigatória em caso de EDIÇÃO */}
+          {isEditing && (
+            <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2 animate-fadeIn">
+              <label className="block text-xs font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-amber-500" />
+                <span>Motivo / Justificativa da Alteração *</span>
+              </label>
+              <textarea
+                required
+                rows={2}
+                value={editReason}
+                onChange={(e) => setEditReason(e.target.value)}
+                placeholder="Descreva o motivo desta retificação (alimentará a trilha de auditoria imutável)..."
+                className="w-full px-3 py-2 rounded-xl border border-amber-400/50 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs outline-none focus:ring-2 focus:ring-amber-500"
+              />
+              <p className="text-[10px] text-amber-700 dark:text-amber-400">
+                Obrigatório para conformidade e rastreabilidade contra alterações indevidas.
+              </p>
+            </div>
+          )}
+
+          {/* Linha 7: Observações gerais */}
           <div>
             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-              Observações Complementares (Opcional)
+              Observações Gerais (Opcional)
             </label>
             <textarea
               rows={2}
-              placeholder="Detalhes adicionais sobre a viagem, caronas, ocorrências ou justificativas..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-teal-500"
+              placeholder="Informações adicionais sobre o percurso, abastecimento, etc."
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs outline-none focus:ring-2 focus:ring-teal-500"
             />
           </div>
 
-          {/* Status Financeiro Inicial / Edição */}
-          <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-between text-xs">
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-              <div>
-                <span className="font-bold text-slate-900 dark:text-white block">Status Financeiro:</span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {!isEditing 
-                    ? 'Novo RDV inicia automaticamente como "Pendente para pagamento".'
-                    : 'Alteração para "Pago" é restrita a administradores autorizados.'}
-                </span>
-              </div>
-            </div>
-            
-            <span className="px-2.5 py-1 rounded-full font-bold text-[11px] bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
-              {RDV_PAYMENT_STATUS_LABELS[paymentStatus]}
-            </span>
-          </div>
-
-          {/* Botões do Rodapé */}
-          <div className="pt-2 flex items-center justify-end gap-3 border-t border-slate-200 dark:border-slate-800">
+          {/* Rodapé / Ações */}
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-3 shrink-0">
             <button
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
+              className="px-4 py-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold transition cursor-pointer"
             >
               Cancelar
             </button>
 
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 transition shadow-sm cursor-pointer"
+              disabled={isSubmitting || (!linkedCollaborator && !isEditing)}
+              className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-bold shadow-md shadow-teal-600/20 transition flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed"
             >
-              <Save className="w-4 h-4" />
-              <span>{isSubmitting ? 'Salvando...' : (isEditing ? 'Salvar Alterações' : 'Lançar Viagem')}</span>
+              <Save size={15} />
+              <span>{isSubmitting ? 'Salvando...' : isEditing ? 'Salvar Alterações' : 'Registrar RDV'}</span>
             </button>
           </div>
         </form>
+
+        {/* Modal interno de Confirmação Formal de Edição */}
+        {confirmEditStep && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fadeIn">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 animate-scaleUp">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-amber-500/15 text-amber-500 border border-amber-500/30">
+                  <AlertCircle size={22} />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Confirma a alteração deste RDV?
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {initialRecord?.numRdv} • As alterações serão registradas no histórico
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 text-xs space-y-1">
+                <p className="font-semibold text-slate-700 dark:text-slate-300">Justificativa informada:</p>
+                <p className="italic text-slate-600 dark:text-slate-400">"{editReason}"</p>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmEditStep(false)}
+                  disabled={isSubmitting}
+                  className="px-4 py-2 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold transition cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={executeSave}
+                  disabled={isSubmitting}
+                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs shadow-md transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Check size={14} />
+                  <span>{isSubmitting ? 'Gravando...' : 'Confirmar Alteração'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
 };
-

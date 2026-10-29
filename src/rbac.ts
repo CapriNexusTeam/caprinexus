@@ -66,7 +66,7 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
     label: 'RDV — Relatório de Viagem',
     category: 'Operações Manutenção',
     description: 'Relatório de Viagem: controle operacional de deslocamentos e pagamentos',
-    defaultActions: ['view', 'create', 'edit', 'delete']
+    defaultActions: ['view', 'create', 'edit', 'delete', 'validate']
   },
 
   // --- OPERAÇÕES ---
@@ -655,3 +655,32 @@ export function isMasterAdmin(userOrIdent?: any): boolean {
   );
 }
 
+/**
+ * Validação de permissão para visualização e lançamento de RDV (Relatório de Viagem).
+ */
+export function canViewRegisterRdv(userOrRole: UserRole | AppUser | null | undefined): boolean {
+  if (!userOrRole) return false;
+  return hasPermission(userOrRole, 'rdv', 'view') || hasPermission(userOrRole, 'rdv', 'create');
+}
+
+/**
+ * Validação de permissão estrita para validar pagamento de RDVs (marcar como Pago ou estornar).
+ * Restrito a administradores ou usuários explicitamente autorizados com a ação 'validate'.
+ */
+export function canValidateRdvPayment(userOrRole: UserRole | AppUser | null | undefined): boolean {
+  if (!userOrRole) return false;
+  if (typeof userOrRole === 'object') {
+    const obj = userOrRole as any;
+    if (obj.canAuthorizePayment || obj.governanceAuthorized || obj.isMaster) return true;
+    const roleStr = String(obj.role || '').toLowerCase().trim();
+    if (roleStr === 'admin' || roleStr === 'administrador' || roleStr === 'adm' || roleStr === 'master admin') return true;
+    if (isMasterAdmin(obj)) return true;
+    if (obj.rdvAccess?.financeiro) return true;
+    const perms = obj.permissions || {};
+    const rdvPerms = perms['rdv'];
+    if (Array.isArray(rdvPerms) && rdvPerms.includes('validate')) return true;
+    return false;
+  }
+  const cleanStr = String(userOrRole).toLowerCase().trim();
+  return cleanStr === 'admin' || cleanStr === 'administrador' || cleanStr === 'adm';
+}

@@ -128,6 +128,12 @@ const getModuleActions = (modId: string): { id: PermissionAction; label: string 
       { id: 'validate', label: 'Validar' }
     ];
   }
+  if (modId === 'rdv') {
+    return [
+      { id: 'view', label: 'Visualizar / Registrar' },
+      { id: 'validate', label: 'Validar Pagamento' }
+    ];
+  }
   return BASE_ACTIONS;
 };
 
@@ -328,9 +334,18 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
 
       let newModulePerms: PermissionAction[];
       if (hasPerm) {
-        newModulePerms = modulePerms.filter((p) => p !== action);
+        if (module === 'rdv' && action === 'view') {
+          newModulePerms = modulePerms.filter((p) => p !== 'view' && p !== 'create');
+        } else {
+          newModulePerms = modulePerms.filter((p) => p !== action);
+        }
       } else {
-        newModulePerms = [...modulePerms, action];
+        if (module === 'rdv' && action === 'view') {
+          const combined = new Set([...modulePerms, 'view' as PermissionAction, 'create' as PermissionAction]);
+          newModulePerms = Array.from(combined);
+        } else {
+          newModulePerms = [...modulePerms, action];
+        }
       }
 
       const next = { ...prev };
@@ -849,6 +864,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                 const allSelected = moduleActions.every((a) => modulePerms.includes(a.id));
                 const someSelected = moduleActions.some((a) => modulePerms.includes(a.id));
                 const isHe = mod.id === 'horas_extras';
+                const isRdv = mod.id === 'rdv';
 
                 return (
                   <div
@@ -903,7 +919,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                                   : 'bg-amber-500/15 border-amber-500/40 text-amber-200'
                                 : 'bg-slate-900/60 border-slate-800 text-slate-500 hover:border-slate-700'
                             }`}
-                            title={isValidate ? 'Permissão específica para validar e homologar horas extras' : undefined}
+                            title={isValidate ? (isRdv ? 'Permissão financeira para validar e alterar status de pagamento de RDV' : 'Permissão específica para validar e homologar horas extras') : undefined}
                           >
                             <input
                               type="checkbox"

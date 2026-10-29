@@ -1,3 +1,6 @@
+// src/components/rdv/RdvModuleView.tsx
+// Módulo Oficial RDV (Relatório de Viagem) do CAPRI NEXUS - Operações Manutenção
+
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { 
   Car, 
@@ -6,9 +9,7 @@ import {
   Lightbulb, 
   History, 
   Plus, 
-  AlertCircle,
-  CheckCircle2,
-  X
+  AlertCircle
 } from 'lucide-react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
@@ -17,13 +18,14 @@ import { useAuth } from '../../context/AuthContext';
 import { useNotify } from '../../context/NotificationContext';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { Collaborator } from '../horasExtras/types';
+import { hasPermission, canValidateRdvPayment } from '../../rbac';
 
 import { 
   RdvRecord, 
   RdvFilterState, 
   RdvLogItem, 
-  RdvSugestaoItem,
-  DEFAULT_FLEET_VEHICLES 
+  RdvSugestaoItem, 
+  RdvPaymentStatus 
 } from './types/rdv';
 import { 
   loadLocalRdvRecords, 
@@ -36,12 +38,17 @@ import {
   isUserAuthorizedForPayment, 
   filterRdvRecords, 
   calculateRdvMetrics,
+  sortRdvRecordsDesc,
   appendRdvLog,
   syncRdvRecordToFirestore,
   deleteRdvRecordFromFirestore,
   syncRdvSugestaoToFirestore,
   deleteRdvSugestaoFromFirestore,
-  updateCollaboratorPixInFirestore
+  updateCollaboratorPixInFirestore,
+  createInitialAuditEntry,
+  createFieldEditAuditEntries,
+  createPaymentStatusAuditEntry,
+  verifyRdvDeletionPassword
 } from './services/rdvService';
 
 import { RdvDashboardTab } from './tabs/RdvDashboardTab';
@@ -50,14 +57,19 @@ import { RdvSugestoesTab } from './tabs/RdvSugestoesTab';
 import { RdvLogTab } from './tabs/RdvLogTab';
 
 import { RdvFormModal } from './modals/RdvFormModal';
-import { RdvDetalhesModal } from './modals/RdvDetalhesModal';
+import { RdvActionModal } from './modals/RdvActionModal';
 
 export const RdvModuleView: React.FC = () => {
   const { user } = useAuth();
   const { notify } = useNotify();
 
-  // Permissão administrativa oficial para pagamentos e exclusões
+  // Permissões RBAC oficiais e separadas
   const isAuthorizedAdmin = useMemo(() => isUserAuthorizedForPayment(user), [user]);
+  const canValidatePayment = useMemo(() => canValidateRdvPayment(user), [user]);
+  const canRegister = useMemo(() => hasPermission(user, 'rdv', 'create') || hasPermission(user, 'rdv', 'view') || isAuthorizedAdmin, [user, isAuthorizedAdmin]);
+  const canEdit = useMemo(() => hasPermission(user, 'rdv', 'edit') || isAuthorizedAdmin, [user, isAuthorizedAdmin]);
+  const canDelete = useMemo(() => hasPermission(user, 'rdv', 'delete') || isAuthorizedAdmin, [user, isAuthorizedAdmin]);
+
   const currentUserName = user?.username || user?.email || 'Colaborador';
 
   // 1. Base Oficial de Colaboradores (horas_extras_colaboradores)
@@ -129,13 +141,12 @@ export const RdvModuleView: React.FC = () => {
     }
   }, [firestoreSugestoes]);
 
-  // Lista de veículos disponíveis consolidada (frota oficial + cadastrados em registros)
+  // Lista de veículos disponíveis consolidada (veículo próprio: Carro e Moto)
   const availableVehicles = useMemo(() => {
-    const set = new Set<string>(DEFAULT_FLEET_VEHICLES);
+    const set = new Set<string>(['Carro', 'Moto']);
     localRecords.forEach(r => {
-      if (r.vehicle && r.vehicle.trim()) {
-        set.add(r.vehicle.trim());
-      }
+      if (r.vehicleType) set.add(r.vehicleType);
+      else if (r.vehicle) set.add(r.vehicle);
     });
     return Array.from(set).sort();
   }, [localRecords]);
@@ -143,9 +154,9 @@ export const RdvModuleView: React.FC = () => {
   // Navegação por abas
   const [activeTab, setActiveTab] = useState<'dashboard' | 'registros' | 'sugestoes' | 'logs'>('dashboard');
 
-  // Estado dos filtros reativos (fonte única da verdade)
+  // Estado dos filtros reativos (padrão oficial: "Todos" carregando todo o histórico)
   const [filterState, setFilterState] = useState<RdvFilterState>({
-    period: 'month',
+    period: 'all',
     paymentStatus: 'ALL',
     searchTerm: ''
   });
@@ -166,9 +177,10 @@ export const RdvModuleView: React.FC = () => {
     });
   }, []);
 
-  // Registros filtrados e métricas calculadas em tempo real
+  // Registros filtrados e métricas calculadas sobre fonte única da verdade
   const filteredRecords = useMemo(() => {
-    return filterRdvRecords(localRecords, filterState);
+    const raw = filterRdvRecords(localRecords, filterState);
+    return sortRdvRecordsDesc(raw);
   }, [localRecords, filterState]);
 
   const metrics = useMemo(() => {
@@ -179,14 +191,11 @@ export const RdvModuleView: React.FC = () => {
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<RdvRecord | null>(null);
 
-  const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
+  const [isActionModalOpen, setIsActionModalOpen] = useState(false);
   const [selectedRecord, setSelectedRecord] = useState<RdvRecord | null>(null);
 
-  const [deletingRecord, setDeletingRecord] = useState<RdvRecord | null>(null);
-  const [isProcessingDelete, setIsProcessingDelete] = useState(false);
-
   // Registro de Log auxiliar
-  const logAction = useCallback(async (action: RdvLogItem['action'], description: string, rdv?: RdvRecord) => {
+  const logAction = useCallback(async (action: string, description: string, rdv?: RdvRecord) => {
     try {
       const newLog = await appendRdvLog({
         user: currentUserName,
@@ -199,28 +208,43 @@ export const RdvModuleView: React.FC = () => {
     } catch (_) {}
   }, [currentUserName]);
 
-  // Salvamento de RDV (Novo ou Edição)
-  const handleSaveRdv = async (data: Omit<RdvRecord, 'id' | 'createdAt' | 'createdBy' | 'numRdv'>, savePixToCollaborator: boolean) => {
+  // Salvamento de RDV (Novo ou Edição com Confirmação e Justificativa)
+  const handleSaveRdv = async (
+    record: RdvRecord, 
+    updateColabPix?: { collaboratorId: string; pixType: string; pixKey: string },
+    editReason?: string
+  ) => {
     try {
       let finalRecord: RdvRecord;
       const isEditing = Boolean(editingRecord);
 
       if (isEditing && editingRecord) {
+        const fieldEdits = createFieldEditAuditEntries(
+          editingRecord,
+          record,
+          currentUserName,
+          editReason || 'Retificação de dados da viagem'
+        );
+
         finalRecord = {
-          ...editingRecord,
-          ...data,
+          ...record,
+          numRdv: editingRecord.numRdv,
+          createdAt: editingRecord.createdAt,
+          createdBy: editingRecord.createdBy,
           updatedAt: new Date().toISOString(),
-          updatedBy: currentUserName
+          updatedBy: currentUserName,
+          auditTrail: [...(editingRecord.auditTrail || []), ...fieldEdits]
         };
       } else {
         const nextNum = generateNextNumRdv(localRecords);
         finalRecord = {
-          ...data,
-          id: `rdv-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+          ...record,
           numRdv: nextNum,
           createdAt: new Date().toISOString(),
-          createdBy: currentUserName
+          createdBy: currentUserName,
+          auditTrail: []
         };
+        finalRecord.auditTrail = [createInitialAuditEntry(finalRecord, currentUserName)];
       }
 
       // Persistência local e nuvem
@@ -235,11 +259,11 @@ export const RdvModuleView: React.FC = () => {
       await syncRdvRecordToFirestore(finalRecord);
 
       // Atualiza PIX no cadastro do colaborador se solicitado
-      if (savePixToCollaborator && finalRecord.collaboratorId && finalRecord.pixKey && finalRecord.pixType) {
+      if (updateColabPix) {
         await updateCollaboratorPixInFirestore(
-          finalRecord.collaboratorId,
-          finalRecord.pixType,
-          finalRecord.pixKey
+          updateColabPix.collaboratorId,
+          updateColabPix.pixType,
+          updateColabPix.pixKey
         );
       }
 
@@ -266,24 +290,36 @@ export const RdvModuleView: React.FC = () => {
     }
   };
 
-  // Alterar Status Financeiro para PAGO (Apenas Administrador)
-  const handleMarkAsPaid = async (record: RdvRecord) => {
-    if (!isAuthorizedAdmin) {
+  // Alterar Status Financeiro (Apenas Validador Autorizado)
+  const handleTogglePayment = async (
+    record: RdvRecord, 
+    newStatus: RdvPaymentStatus, 
+    justification?: string
+  ) => {
+    if (!canValidatePayment) {
       notify.error({
         title: 'Acesso Restrito',
-        message: 'Somente administradores autorizados podem marcar pagamentos no RDV.'
+        message: 'Somente validadores autorizados podem alterar o status financeiro no RDV.'
       });
       return;
     }
 
     try {
+      const isPaid = newStatus === 'PAID';
+      const nowIso = new Date().toISOString();
+      const auditEntry = createPaymentStatusAuditEntry(record, newStatus, currentUserName, justification);
+
       const updated: RdvRecord = {
         ...record,
-        paymentStatus: 'PAID',
-        paidAt: new Date().toISOString(),
-        paidBy: currentUserName,
-        updatedAt: new Date().toISOString(),
-        updatedBy: currentUserName
+        paymentStatus: newStatus,
+        paidAt: isPaid ? nowIso : undefined,
+        paidBy: isPaid ? currentUserName : undefined,
+        returnToPendingAt: !isPaid ? nowIso : undefined,
+        returnToPendingBy: !isPaid ? currentUserName : undefined,
+        returnToPendingReason: !isPaid ? justification : undefined,
+        updatedAt: nowIso,
+        updatedBy: currentUserName,
+        auditTrail: [...(record.auditTrail || []), auditEntry]
       };
 
       setLocalRecords(prev => {
@@ -295,14 +331,14 @@ export const RdvModuleView: React.FC = () => {
       await syncRdvRecordToFirestore(updated);
 
       await logAction(
-        'Pagamento',
-        `Pagamento confirmado para o ${updated.numRdv} (${updated.collaboratorName}, ${updated.distanceKm} km) por ${currentUserName}`,
+        isPaid ? 'Pagamento' : 'Estorno',
+        `${isPaid ? 'Pagamento confirmado' : 'Retorno para pendente'} para o ${updated.numRdv} (${updated.collaboratorName}) por ${currentUserName}`,
         updated
       );
 
       notify.success({
-        title: 'Pagamento Confirmado',
-        message: `O status do ${updated.numRdv} foi atualizado para "Pago".`
+        title: isPaid ? 'Pagamento Validado' : 'Status Retornado',
+        message: `O status do ${updated.numRdv} foi atualizado para "${isPaid ? 'Pago' : 'Pendente para pagamento'}".`
       });
 
       if (selectedRecord?.id === updated.id) {
@@ -310,124 +346,69 @@ export const RdvModuleView: React.FC = () => {
       }
     } catch (err: any) {
       notify.error({
-        title: 'Erro ao Confirmar Pagamento',
-        message: err?.message || 'Não foi possível atualizar o pagamento.'
+        title: 'Erro na Operação',
+        message: err?.message || 'Não foi possível atualizar o status financeiro.'
       });
+      throw err;
     }
   };
 
-  // Retornar Status Financeiro para PENDENTE (Apenas Administrador)
-  const handleReturnToPending = async (record: RdvRecord, reason: string) => {
-    if (!isAuthorizedAdmin) {
-      notify.error({
-        title: 'Acesso Restrito',
-        message: 'Somente administradores autorizados podem alterar o status financeiro.'
-      });
-      return;
-    }
-
-    try {
-      const updated: RdvRecord = {
-        ...record,
-        paymentStatus: 'PENDING_PAYMENT',
-        returnToPendingAt: new Date().toISOString(),
-        returnToPendingBy: currentUserName,
-        returnToPendingReason: reason || 'Retorno solicitado pela administração',
-        updatedAt: new Date().toISOString(),
-        updatedBy: currentUserName
-      };
-
-      setLocalRecords(prev => {
-        const next = prev.map(r => r.id === updated.id ? updated : r);
-        saveLocalRdvRecords(next);
-        return next;
-      });
-
-      await syncRdvRecordToFirestore(updated);
-
-      await logAction(
-        'Estorno',
-        `Retorno para "Pendente para pagamento" do ${updated.numRdv} por ${currentUserName}. Motivo: ${reason || 'Não informado'}`,
-        updated
-      );
-
-      notify.success({
-        title: 'Status Retornado',
-        message: `O ${updated.numRdv} retornou para o status "Pendente para pagamento".`
-      });
-
-      if (selectedRecord?.id === updated.id) {
-        setSelectedRecord(updated);
-      }
-    } catch (err: any) {
-      notify.error({
-        title: 'Erro ao Retornar Status',
-        message: err?.message || 'Não foi possível atualizar o status.'
-      });
-    }
-  };
-
-  // Exclusão de Registro (Apenas Administrador)
-  const handleConfirmDelete = async () => {
-    if (!deletingRecord) return;
-    if (!isAuthorizedAdmin) {
+  // Exclusão Protegida por Senha (Apenas Administrador / Autorizado)
+  const handleDeleteRdvWithPassword = async (record: RdvRecord, password: string) => {
+    if (!canDelete) {
       notify.error({
         title: 'Acesso Restrito',
         message: 'Somente administradores autorizados podem excluir relatórios de viagem.'
       });
-      setDeletingRecord(null);
       return;
     }
 
-    try {
-      setIsProcessingDelete(true);
-      const target = deletingRecord;
+    if (!verifyRdvDeletionPassword(password)) {
+      throw new Error('Senha de autorização incorreta!');
+    }
 
+    try {
       setLocalRecords(prev => {
-        const next = prev.filter(r => r.id !== target.id);
+        const next = prev.filter(r => r.id !== record.id);
         saveLocalRdvRecords(next);
         return next;
       });
 
       try {
         if (firestoreDeleteRdv) {
-          await firestoreDeleteRdv(target.id);
+          await firestoreDeleteRdv(record.id);
         } else {
-          await deleteRdvRecordFromFirestore(target.id);
+          await deleteRdvRecordFromFirestore(record.id);
         }
       } catch (_) {}
 
       await logAction(
         'Exclusão',
-        `Exclusão do registro ${target.numRdv} (${target.collaboratorName}, ${target.distanceKm} km) por ${currentUserName}`,
-        target
+        `Relatório de viagem ${record.numRdv} (${record.collaboratorName}, ${record.distanceKm} km) excluído por ${currentUserName} com validação de senha.`,
+        record
       );
 
       notify.success({
-        title: 'Registro Excluído',
-        message: `O registro ${target.numRdv} foi removido com sucesso.`
+        title: 'RDV Excluído',
+        message: `O registro ${record.numRdv} foi removido com sucesso.`
       });
 
-      setDeletingRecord(null);
-      if (selectedRecord?.id === target.id) {
-        setIsDetailsModalOpen(false);
-        setSelectedRecord(null);
-      }
+      setIsActionModalOpen(false);
+      setSelectedRecord(null);
     } catch (err: any) {
       notify.error({
         title: 'Erro ao Excluir RDV',
         message: err?.message || 'Falha ao remover o registro.'
       });
-    } finally {
-      setIsProcessingDelete(false);
+      throw err;
     }
   };
 
-  // Adicionar Sugestão
-  const handleAddSugestao = async (sugestao: Omit<RdvSugestaoItem, 'id' | 'createdAt'>) => {
+  // Handlers para aba de sugestões
+  const handleAddSugestao = async (nova: Omit<RdvSugestaoItem, 'id' | 'createdAt'>) => {
     try {
       const item: RdvSugestaoItem = {
-        ...sugestao,
+        ...nova,
         id: `sug-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
         createdAt: new Date().toISOString()
       };
@@ -440,48 +421,46 @@ export const RdvModuleView: React.FC = () => {
 
       await syncRdvSugestaoToFirestore(item);
 
-      await logAction(
-        'Sugestão',
-        `Nova sugestão registrada por ${item.author}: "${item.title}"`
-      );
-
       notify.success({
         title: 'Sugestão Registrada',
-        message: 'Sua sugestão de melhoria para o RDV foi enviada com sucesso.'
+        message: 'Sua sugestão de melhoria foi encaminhada para a administração.'
       });
     } catch (err: any) {
       notify.error({
-        title: 'Erro ao Registrar Sugestão',
-        message: err?.message || 'Falha no envio da sugestão.'
+        title: 'Erro ao Salvar Sugestão',
+        message: err?.message || 'Não foi possível registrar a sugestão.'
       });
     }
   };
 
-  // Atualizar Status da Sugestão (Admin)
-  const handleUpdateSugestaoStatus = async (id: string, newStatus: RdvSugestaoItem['status']) => {
-    if (!isAuthorizedAdmin) return;
+  const handleUpdateSugestaoStatus = async (id: string, status: RdvSugestaoItem['status']) => {
     try {
+      const current = localSugestoes.find(s => s.id === id);
+      if (!current) return;
+
+      const updated = { ...current, status };
+
       setLocalSugestoes(prev => {
-        const next = prev.map(s => s.id === id ? { ...s, status: newStatus } : s);
+        const next = prev.map(s => s.id === id ? updated : s);
         saveLocalRdvSugestoes(next);
         return next;
       });
 
-      const found = localSugestoes.find(s => s.id === id);
-      if (found) {
-        await syncRdvSugestaoToFirestore({ ...found, status: newStatus });
-      }
+      await syncRdvSugestaoToFirestore(updated);
 
       notify.success({
         title: 'Status da Sugestão Atualizado',
-        message: `Status alterado para "${newStatus}".`
+        message: `A sugestão agora está com o status "${status}".`
       });
-    } catch (_) {}
+    } catch (err: any) {
+      notify.error({
+        title: 'Erro ao Atualizar',
+        message: err?.message || 'Falha na atualização do status.'
+      });
+    }
   };
 
-  // Excluir Sugestão (Admin)
   const handleDeleteSugestao = async (id: string) => {
-    if (!isAuthorizedAdmin) return;
     try {
       setLocalSugestoes(prev => {
         const next = prev.filter(s => s.id !== id);
@@ -499,72 +478,79 @@ export const RdvModuleView: React.FC = () => {
         title: 'Sugestão Excluída',
         message: 'A sugestão foi removida do sistema.'
       });
-    } catch (_) {}
+    } catch (err: any) {
+      notify.error({
+        title: 'Erro ao Excluir',
+        message: err?.message || 'Não foi possível remover a sugestão.'
+      });
+    }
   };
 
-  // Tabs do Módulo
   const tabs: TabItem[] = [
     {
       id: 'dashboard',
       label: 'Dashboard',
-      icon: LayoutDashboard
+      icon: <LayoutDashboard size={18} />
     },
     {
       id: 'registros',
       label: 'Registros',
-      icon: TableProperties,
-      badge: localRecords.length > 0 ? localRecords.length : undefined
+      icon: <TableProperties size={18} />,
+      badge: filteredRecords.length
     },
     {
       id: 'sugestoes',
       label: 'Sugestões',
-      icon: Lightbulb,
-      badge: localSugestoes.length > 0 ? localSugestoes.length : undefined
+      icon: <Lightbulb size={18} />,
+      badge: localSugestoes.length
     },
     {
       id: 'logs',
       label: 'Log',
-      icon: History
+      icon: <History size={18} />
     }
   ];
 
   return (
-    <div className="relative min-h-screen text-slate-800 dark:text-slate-200">
-      <ModuleContainer className="p-3 sm:p-5 lg:p-7 space-y-6 max-w-[1600px] mx-auto min-h-screen">
+    <div className="relative min-h-screen">
+      
+      {/* Background visual temático homologado com opacidade 35% */}
+      <div 
+        className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" 
+        aria-hidden="true"
+      >
+        <img 
+          src="/manutencao_bg.jpg?v=1" 
+          alt="" 
+          className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]" 
+        />
+        <div className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/65" />
+        <div className="absolute inset-0 bg-radial from-teal-500/5 via-transparent to-slate-950/70" />
+      </div>
+
+      <ModuleContainer className="relative z-10">
         
-        {/* Banner Oficial do Módulo RDV */}
+        {/* Banner do Módulo Homologado */}
         <ModuleBanner
           title="RDV — Relatório de Viagem"
-          subtitle="Operações Manutenção • Controle Operacional de Deslocamentos e Quilometragem"
+          subtitle="Operações Manutenção • Controle de deslocamentos com veículo próprio, quilometragem e validação financeira"
+          themeColor="teal"
           icon={<Car size={26} className="text-white" />}
-          themeColor="teal"
-          actions={
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingRecord(null);
-                  setIsFormModalOpen(true);
-                }}
-                className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-95 text-white text-xs font-semibold shadow-md shadow-teal-600/30 transition-all flex items-center gap-1.5"
-              >
-                <Plus size={16} />
-                <span>Novo RDV</span>
-              </button>
-            </div>
-          }
+          backgroundImage="/manutencao_bg.jpg?v=1"
         />
 
-        {/* Abas Oficiais do Módulo */}
-        <ModuleTabs
-          tabs={tabs}
-          activeTab={activeTab}
-          onChange={(tabId) => setActiveTab(tabId as any)}
-          themeColor="teal"
-        />
-
-        {/* Conteúdo das Abas */}
+        {/* Abas do Módulo */}
         <div className="pt-2">
+          <ModuleTabs
+            tabs={tabs}
+            activeTab={activeTab}
+            onChange={(tabId) => setActiveTab(tabId as any)}
+            themeColor="teal"
+          />
+        </div>
+
+        {/* Conteúdo Dinâmico das Abas */}
+        <div className="pt-4 pb-12">
           
           {/* Aba 1: Dashboard */}
           {activeTab === 'dashboard' && (
@@ -583,7 +569,7 @@ export const RdvModuleView: React.FC = () => {
             />
           )}
 
-          {/* Aba 2: Registros */}
+          {/* Aba 2: Registros (Tabela Oficial com Botão de Exclamação Amarelo) */}
           {activeTab === 'registros' && (
             <RdvRegistrosTab
               records={filteredRecords}
@@ -592,27 +578,10 @@ export const RdvModuleView: React.FC = () => {
               onResetFilters={handleResetFilters}
               collaborators={collaborators}
               availableVehicles={availableVehicles}
-              onOpenDetails={(record) => {
+              onOpenActionModal={(record) => {
                 setSelectedRecord(record);
-                setIsDetailsModalOpen(true);
+                setIsActionModalOpen(true);
               }}
-              onOpenEdit={(record) => {
-                setEditingRecord(record);
-                setIsFormModalOpen(true);
-              }}
-              onDeleteRecord={(record) => setDeletingRecord(record)}
-              onQuickTogglePayment={
-                isAuthorizedAdmin
-                  ? (record) => {
-                      if (record.paymentStatus === 'PAID') {
-                        setSelectedRecord(record);
-                        setIsDetailsModalOpen(true);
-                      } else {
-                        handleMarkAsPaid(record);
-                      }
-                    }
-                  : undefined
-              }
               onOpenNewRdv={() => {
                 setEditingRecord(null);
                 setIsFormModalOpen(true);
@@ -643,14 +612,14 @@ export const RdvModuleView: React.FC = () => {
       </ModuleContainer>
 
       {/* Botão Flutuante "+" para Lançamento Rápido de RDV */}
-      {(activeTab === 'dashboard' || activeTab === 'registros') && (
+      {canRegister && (
         <button
           type="button"
           onClick={() => {
             setEditingRecord(null);
             setIsFormModalOpen(true);
           }}
-          className="fixed bottom-6 right-6 z-40 flex items-center gap-2 px-4 py-3.5 rounded-full bg-teal-600 hover:bg-teal-700 active:scale-95 text-white font-bold text-sm shadow-xl shadow-teal-600/30 ring-4 ring-white dark:ring-slate-900 transition-all duration-200 group focus:outline-none focus:ring-2 focus:ring-teal-500"
+          className="fixed bottom-6 right-6 z-40 flex items-center gap-2 px-4 py-3.5 rounded-full bg-teal-600 hover:bg-teal-700 active:scale-95 text-white font-bold text-sm shadow-xl shadow-teal-600/30 ring-4 ring-white dark:ring-slate-900 transition-all duration-200 group focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer"
           aria-label="Lançar Novo RDV"
           title="Lançar Novo RDV"
         >
@@ -668,73 +637,30 @@ export const RdvModuleView: React.FC = () => {
         }}
         onSave={handleSaveRdv}
         collaborators={collaborators}
-        initialData={editingRecord || undefined}
-        currentUserName={currentUserName}
-        availableVehicles={availableVehicles}
+        initialRecord={editingRecord}
+        currentUser={user}
+        existingRecords={localRecords}
       />
 
-      {/* Modal de Detalhes da Viagem */}
-      <RdvDetalhesModal
-        isOpen={isDetailsModalOpen}
+      {/* Modal Consolidado de Ações, Detalhes e Auditoria (Botão de Exclamação Amarelo) */}
+      <RdvActionModal
+        isOpen={isActionModalOpen}
         onClose={() => {
-          setIsDetailsModalOpen(false);
+          setIsActionModalOpen(false);
           setSelectedRecord(null);
         }}
         record={selectedRecord}
-        onEdit={(record) => {
+        currentUser={user}
+        canValidatePayment={canValidatePayment}
+        canEdit={canEdit}
+        canDelete={canDelete}
+        onOpenEdit={(record) => {
           setEditingRecord(record);
           setIsFormModalOpen(true);
         }}
-        onDelete={(record) => setDeletingRecord(record)}
-        onMarkAsPaid={handleMarkAsPaid}
-        onReturnToPending={handleReturnToPending}
-        isAuthorizedAdmin={isAuthorizedAdmin}
-        currentUserName={currentUserName}
+        onTogglePayment={handleTogglePayment}
+        onDelete={handleDeleteRdvWithPassword}
       />
-
-      {/* Modal de Confirmação de Exclusão */}
-      {deletingRecord && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
-          <div 
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md p-5 shadow-2xl space-y-4"
-            role="dialog"
-            aria-modal="true"
-          >
-            <div className="flex items-start gap-3">
-              <div className="p-2.5 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400">
-                <AlertCircle size={24} />
-              </div>
-              <div className="flex-1">
-                <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">
-                  Excluir Relatório de Viagem
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Tem certeza que deseja excluir o registro <strong>{deletingRecord.numRdv}</strong> ({deletingRecord.collaboratorName}, {deletingRecord.distanceKm} km)? Esta ação será auditada no log do sistema.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => setDeletingRecord(null)}
-                disabled={isProcessingDelete}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDelete}
-                disabled={isProcessingDelete}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-md shadow-rose-600/20 transition-all flex items-center gap-1.5"
-              >
-                {isProcessingDelete ? 'Excluindo...' : 'Sim, Excluir'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
     </div>
   );

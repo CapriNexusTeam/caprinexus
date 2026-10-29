@@ -57,6 +57,8 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
       testViewMode, 
       setTestViewMode, 
       isWilian,
+      isAuthorizedAdmin,
+      isEffectiveMobile,
       sidebarWidth,
       setSidebarWidth,
       resetSidebarWidth
@@ -68,8 +70,8 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
     const displayName = props.user?.username || username;
     const canCreateOs = hasPermission(props.user || ({ role: props.userRole } as any), 'ordens_servico', 'create');
 
-    const forcedMobile = isWilian && testViewMode === 'mobile';
-    const forcedDesktop = isWilian && testViewMode === 'desktop';
+    const forcedMobile = isAuthorizedAdmin && testViewMode === 'mobile';
+    const forcedDesktop = isAuthorizedAdmin && testViewMode === 'desktop';
 
     const [isPinned, setIsPinned] = useState<boolean>(() => {
         try {
@@ -133,7 +135,7 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
 
     const handleNavigation = (view: View) => {
         props.setView(view);
-        if (!isPinned) {
+        if (!isPinned || forcedMobile || isEffectiveMobile) {
             setSidebarOpen(false);
         }
         resetScrollToTop();
@@ -220,7 +222,7 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
         forcedMobile ? 'capri-force-mobile-root' : ''
     }`}>
         {/* Badge Indicador de Modo de Teste (Exclusivo para Wilianjcr quando em modo forçado) */}
-        {isWilian && testViewMode !== 'auto' && (
+        {isAuthorizedAdmin && testViewMode !== 'auto' && (
             <div className="fixed top-2 left-1/2 -translate-x-1/2 z-[100] pointer-events-none select-none">
                 <div className={`px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider shadow-lg border backdrop-blur-md flex items-center gap-1.5 animate-in fade-in duration-300 ${
                     testViewMode === 'mobile'

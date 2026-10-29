@@ -737,12 +737,19 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       startY: currentY,
       margin: { top: 32, bottom: 18, left: margin, right: margin },
       head: [['Data e Hora', 'Autor da Retificação', 'Campo Afetado', 'Motivo / Descrição da Alteração']],
-      body: record.retificacoesPosEncerramento.map(r => [
-        r.dataHora ? new Date(r.dataHora).toLocaleString('pt-BR') : '-',
-        r.responsavel || '-',
-        r.campoAfetado || '-',
-        r.motivo || r.descricaoAlteracao || '-'
-      ]),
+      body: record.retificacoesPosEncerramento.map(r => {
+        let dataHoraFormatada = '-';
+        if (r.dataHora) {
+          const dt = new Date(r.dataHora);
+          dataHoraFormatada = isNaN(dt.getTime()) ? r.dataHora : dt.toLocaleString('pt-BR');
+        }
+        return [
+          dataHoraFormatada,
+          r.responsavel || (r as any).usuario || '-',
+          r.campoAfetado || (r as any).campoAlterado || '-',
+          r.motivo || r.descricaoAlteracao || (r as any).justificativa || '-'
+        ];
+      }),
       theme: 'grid',
       headStyles: { fillColor: [180, 83, 9], fontSize: 7, textColor: [255, 255, 255] },
       styles: { fontSize: 7, cellPadding: 1.8, lineColor: [226, 232, 240] },

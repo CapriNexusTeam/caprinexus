@@ -103,6 +103,10 @@ interface UIContextType {
   testViewMode: TestViewMode;
   setTestViewMode: (mode: TestViewMode) => void;
   isWilian: boolean;
+  isAuthorizedAdmin: boolean;
+  effectiveViewportMode: 'mobile' | 'desktop';
+  isEffectiveMobile: boolean;
+  isEffectiveDesktop: boolean;
   addNotification: (message: string, type?: 'success' | 'info' | 'warning' | 'error', title?: string) => void;
   removeNotification: (id: number | string) => void;
   toggleNotificationPanel: () => void;
@@ -128,8 +132,9 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const view = (viewPath || 'welcome') as View;
 
   const isWilian = useMemo(() => isWilianUser(user), [user]);
+  const isAuthorizedAdmin = useMemo(() => isWilian || user?.role === 'admin', [isWilian, user]);
 
-  // Modo de visualização de teste (Exclusivo para Wilianjcr)
+  // Modo de visualização de teste (Permitido para administradores e Wilianjcr)
   const [testViewModeState, setTestViewModeState] = useState<TestViewMode>(() => {
     try {
       const saved = sessionStorage.getItem('capri_test_view_mode') || localStorage.getItem('capri_test_view_mode');
@@ -140,11 +145,11 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     return 'auto';
   });
 
-  // Se o usuário logado NÃO for Wilian, forçar sempre 'auto' com segurança estrita
-  const testViewMode: TestViewMode = isWilian ? testViewModeState : 'auto';
+  // Se o usuário logado NÃO for administrador autorizado, forçar sempre 'auto' com segurança estrita
+  const testViewMode: TestViewMode = isAuthorizedAdmin ? testViewModeState : 'auto';
 
   const setTestViewMode = useCallback((mode: TestViewMode) => {
-    if (!isWilian) {
+    if (!isAuthorizedAdmin) {
       // Bloqueio de segurança: não-autorizados não podem ativar modos de teste
       return;
     }
@@ -153,7 +158,23 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       sessionStorage.setItem('capri_test_view_mode', mode);
       localStorage.setItem('capri_test_view_mode', mode);
     } catch {}
-  }, [isWilian]);
+  }, [isAuthorizedAdmin]);
+
+  // Rastreamento dinâmico de viewport com suporte a simulação administrativa
+  const [windowWidth, setWindowWidth] = useState<number>(() => (typeof window !== 'undefined' ? window.innerWidth : 1200));
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleResize = () => setWindowWidth(window.innerWidth);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const naturalMode: 'mobile' | 'desktop' = windowWidth < 1024 ? 'mobile' : 'desktop';
+  const effectiveViewportMode: 'mobile' | 'desktop' =
+    testViewMode === 'desktop' ? 'desktop' : testViewMode === 'mobile' ? 'mobile' : naturalMode;
+  const isEffectiveMobile = effectiveViewportMode === 'mobile';
+  const isEffectiveDesktop = effectiveViewportMode === 'desktop';
 
   // Largura dinâmica da sidebar (Desktop fixada)
   const [sidebarWidth, setSidebarWidthState] = useState<number>(() => getInitialSidebarWidth());
@@ -359,6 +380,10 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     testViewMode,
     setTestViewMode,
     isWilian,
+    isAuthorizedAdmin,
+    effectiveViewportMode,
+    isEffectiveMobile,
+    isEffectiveDesktop,
     addNotification,
     removeNotification,
     toggleNotificationPanel,

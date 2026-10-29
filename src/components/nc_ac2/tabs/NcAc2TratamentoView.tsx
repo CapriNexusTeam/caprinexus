@@ -13,7 +13,8 @@ import {
   Plano5W2HStatus,
   NcAc2EficaciaStatus,
   NcAc2FmeaItem,
-  NCAC2_SETORES_HOMOLOGADOS
+  NCAC2_SETORES_HOMOLOGADOS,
+  NcAc2RetificacaoItem
 } from '../../../types/ncAc2Types';
 import { 
   ArrowLeft,
@@ -49,7 +50,8 @@ import {
   UserCheck,
   History,
   Send,
-  Lock
+  Lock,
+  FileSignature
 } from 'lucide-react';
 import { 
   addNcAc2Log, 
@@ -65,6 +67,7 @@ import {
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 import { NcAc2ConfirmarCausaModal } from '../components/NcAc2ConfirmarCausaModal';
+import { NcAc2RetificacaoModal } from '../components/NcAc2RetificacaoModal';
 
 interface NcAc2TratamentoViewProps {
   record: NcAc2Record;
@@ -185,6 +188,19 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   // Aba / Etapa aberta para visualização/edição interna
   const [etapaVisualizacao, setEtapaVisualizacao] = useState<number>(determinacaoEtapa.etapa);
+  const [isRetificacaoModalOpen, setIsRetificacaoModalOpen] = useState(false);
+
+  const handleSaveRetificacao = async (novoAditivo: NcAc2RetificacaoItem) => {
+    const retificacoesAtuais = record.retificacoesPosEncerramento || [];
+    const updatedRecord: NcAc2Record = {
+      ...record,
+      retificacoesPosEncerramento: [...retificacoesAtuais, novoAditivo],
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+    onSaveRecord(updatedRecord, false);
+    showMsg('Aditivo formal de retificação homologado e anexado com sucesso.', 'ok');
+  };
 
   // Estados locais para Etapa 2: Tratamento e Atribuição
   const [setorDestinoTemp, setSetorDestinoTemp] = useState(record.setorDestino || record.departamento || '');
@@ -1183,17 +1199,28 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
       {/* BANNER DE BLOQUEIO DE SEGURANÇA EM OCORRÊNCIA ENCERRADA (ITEM 1) */}
       {statusAtual === 'ENCERRADA' && (
-        <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 flex items-center gap-3 shadow-sm">
-          <ShieldCheck className="w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          <div className="flex-1 text-xs">
-            <div className="flex items-center gap-2">
-              <strong className="font-bold text-sm block">Ocorrência Encerrada — Modo de Consulta Protegido</strong>
-              <span className="text-[10px] bg-emerald-600 text-white px-2 py-0.5 rounded font-bold uppercase">SGQ Homologado</span>
+        <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm">
+          <div className="flex items-center gap-3">
+            <ShieldCheck className="w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <div className="flex-1 text-xs">
+              <div className="flex items-center gap-2">
+                <strong className="font-bold text-sm block">Ocorrência Encerrada — Modo de Consulta Protegido</strong>
+                <span className="text-[10px] bg-emerald-600 text-white px-2 py-0.5 rounded font-bold uppercase">SGQ Homologado</span>
+              </div>
+              <p className="mt-0.5 text-slate-600 dark:text-slate-300">
+                Esta ocorrência foi concluída e encerrada formalmente. Todas as causas apuradas, ações 5W2H, evidências e pareceres técnicos de eficácia estão protegidos contra alterações diretas. Para registrar ajustes pós-conclusão, utilize a emissão de Aditivo Formal de Retificação com rastreabilidade auditada.
+              </p>
             </div>
-            <p className="mt-0.5 text-slate-600 dark:text-slate-300">
-              Esta ocorrência foi concluída e encerrada formalmente. Todas as causas apuradas, ações 5W2H, evidências e pareceres técnicos de eficácia estão protegidos contra alterações diretas. Para registrar ajustes pós-conclusão, utilize a emissão de Aditivo Formal de Retificação com rastreabilidade auditada.
-            </p>
           </div>
+          <button
+            type="button"
+            onClick={() => setIsRetificacaoModalOpen(true)}
+            className="px-4 py-2.5 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition-all shrink-0 flex items-center gap-1.5 cursor-pointer self-end sm:self-auto"
+            title="Emitir Aditivo Formal de Retificação com rastreabilidade e auditoria SGQ"
+          >
+            <FileSignature size={15} />
+            <span>Emitir Aditivo</span>
+          </button>
         </div>
       )}
 
@@ -2741,6 +2768,15 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         categoria={confirmandoCausaItem?.categoria || ''}
         numRegistro={record.numRegistro}
         onConfirm={handleSalvarCausaConfirmadaComEvidencia}
+      />
+
+      {/* Modal de Emissão de Aditivo Formal de Retificação */}
+      <NcAc2RetificacaoModal
+        isOpen={isRetificacaoModalOpen}
+        onClose={() => setIsRetificacaoModalOpen(false)}
+        record={record}
+        currentUserName={currentUserName}
+        onSaveRetificacao={handleSaveRetificacao}
       />
     </div>
   );

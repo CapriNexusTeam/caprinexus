@@ -436,6 +436,8 @@ export type AppModule =
   | 'teste' 
   | 'guias' 
   | 'reports' 
+  | 'despesas_viagem'
+  | 'rdv'
   | 'production' // Legacy/Grouping
   | 'assets' // Legacy/Grouping
   | 'admin'; // Legacy/Grouping

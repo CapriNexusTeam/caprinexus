@@ -42,11 +42,11 @@ export const RdvDashboardTab: React.FC<RdvDashboardTabProps> = ({
   onOpenNewRdv
 }) => {
   const periodButtons: Array<{ id: RdvPeriodFilter; label: string }> = [
-    { id: 'today', label: 'Hoje' },
-    { id: 'week', label: 'Esta Semana' },
-    { id: 'month', label: 'Este Mês' },
+    { id: 'all', label: 'Todos' },
     { id: 'custom', label: 'Personalizado' },
-    { id: 'all', label: 'Todos' }
+    { id: 'month', label: 'Este mês' },
+    { id: 'week', label: 'Esta semana' },
+    { id: 'today', label: 'Hoje' }
   ];
 
   // Helper para porcentagem visual da barra

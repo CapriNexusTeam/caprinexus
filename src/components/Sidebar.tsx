@@ -1157,7 +1157,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           </div>
 
           {/* Controle Exclusivo para Wilianjcr: Alternância de Visualização Desktop/Mobile/Auto */}
-          {isWilianOnly && (
+          {(isWilianOnly || userRole === 'admin' || user?.role === 'admin') && (
             <div className="pt-1.5 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between gap-1.5">
               <span className="text-[9px] font-black text-amber-600 dark:text-amber-400 uppercase tracking-wider pl-1 flex items-center gap-1">
                 <SlidersHorizontal size={11} className="text-amber-500" />

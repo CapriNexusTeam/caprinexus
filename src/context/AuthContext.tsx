@@ -355,6 +355,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
     unsubs.push(unsubSync);
 
+    // 4. Ouvinte de evento local imediato para reatividade instantânea na mesma aba
+    const handleLocalPermissionsUpdated = (e: Event) => {
+      const customEvent = e as CustomEvent<{ userId: string; updates: any }>;
+      if (customEvent.detail && customEvent.detail.userId === currentUserId && customEvent.detail.updates) {
+        applyUserData(customEvent.detail.updates, currentUserId);
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('capri_permissions_updated', handleLocalPermissionsUpdated);
+      unsubs.push(() => window.removeEventListener('capri_permissions_updated', handleLocalPermissionsUpdated));
+
+      // 5. Ouvinte de storage para sincronização com abas secundárias
+      const handleStorageChange = (e: StorageEvent) => {
+        if (e.key === AUTH_STORAGE_KEY && e.newValue) {
+          try {
+            const fresh = JSON.parse(e.newValue);
+            if (fresh && fresh.id === currentUserId) {
+              setUser(fresh);
+            }
+          } catch (_) {}
+        }
+      };
+      window.addEventListener('storage', handleStorageChange);
+      unsubs.push(() => window.removeEventListener('storage', handleStorageChange));
+    }
+
     return () => {
       unsubs.forEach(u => u());
     };

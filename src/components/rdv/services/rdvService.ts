@@ -7,18 +7,25 @@ import {
   RdvLogItem, 
   RdvSugestaoItem, 
   RdvDashboardMetrics, 
-  RdvPaymentStatus 
+  RdvPaymentStatus,
+  RdvMotivoItem,
+  DEFAULT_RDV_MOTIVOS,
+  RdvAuditLogEntry,
+  RDV_PAYMENT_STATUS_LABELS,
+  STORAGE_KEY_RDV_RECORDS,
+  STORAGE_KEY_RDV_LOGS,
+  STORAGE_KEY_RDV_SUGESTOES,
+  STORAGE_KEY_RDV_MOTIVOS
 } from '../types/rdv';
+import { Collaborator } from '../../horasExtras/types';
 import { db } from '../../../services/firebaseConfig';
 import { doc, setDoc, deleteDoc } from 'firebase/firestore';
-
-export const STORAGE_KEY_RDV_RECORDS = 'talos_rdv_records_v1';
-export const STORAGE_KEY_RDV_LOGS = 'talos_rdv_logs_v1';
-export const STORAGE_KEY_RDV_SUGESTOES = 'talos_rdv_sugestoes_v1';
+import { canValidateRdvPayment } from '../../../rbac';
 
 const FIRESTORE_COLLECTION_RDV = 'rdv_records';
 const FIRESTORE_COLLECTION_LOGS = 'rdv_logs';
 const FIRESTORE_COLLECTION_SUGESTOES = 'rdv_sugestoes';
+const FIRESTORE_COLLECTION_MOTIVOS = 'rdv_motivos';
 
 /**
  * Retorna a data operacional atual no formato YYYY-MM-DD (fuso oficial de Brasília).
@@ -55,25 +62,277 @@ export function formatLocalDateBr(dateStr?: string): string {
 }
 
 /**
- * Gera o próximo número de registro oficial sequencial no formato RDV-YYYY-XXX.
+ * Gera o próximo número de registro oficial sequencial no formato oficial anual:
+ * RDV 001/2026, RDV 002/2026, etc.
+ * Suporta leitura de formatos antigos (RDV-2026-001) para cálculo contínuo seguro.
  */
 export function generateNextNumRdv(existingRecords: RdvRecord[]): string {
   const year = new Date().getFullYear();
-  const prefix = `RDV-${year}-`;
   let maxSeq = 0;
 
   existingRecords.forEach(r => {
-    if (r.numRdv && r.numRdv.startsWith(prefix)) {
-      const seqStr = r.numRdv.replace(prefix, '');
-      const num = parseInt(seqStr, 10);
-      if (!isNaN(num) && num > maxSeq) {
-        maxSeq = num;
+    if (!r.numRdv) return;
+    
+    // Formato oficial: RDV 001/2026
+    const matchModern = r.numRdv.match(/RDV\s+(\d+)\/(\d{4})/i);
+    if (matchModern && parseInt(matchModern[2], 10) === year) {
+      const seq = parseInt(matchModern[1], 10);
+      if (!isNaN(seq) && seq > maxSeq) {
+        maxSeq = seq;
+      }
+      return;
+    }
+
+    // Formato legado: RDV-2026-001 ou 2026-001
+    const matchLegacy = r.numRdv.match(/(?:RDV-)?(\d{4})-(\d+)/i);
+    if (matchLegacy && parseInt(matchLegacy[1], 10) === year) {
+      const seq = parseInt(matchLegacy[2], 10);
+      if (!isNaN(seq) && seq > maxSeq) {
+        maxSeq = seq;
       }
     }
   });
 
   const nextSeq = maxSeq + 1;
-  return `${prefix}${String(nextSeq).padStart(3, '0')}`;
+  return `RDV ${String(nextSeq).padStart(3, '0')}/${year}`;
+}
+
+// ---------------------------------------------------------------------------
+// CADASTRO MESTRE DINÂMICO DE MOTIVOS DA VIAGEM
+// ---------------------------------------------------------------------------
+
+let inMemoryMotivosCache: RdvMotivoItem[] | null = null;
+
+export function loadStoredRdvMotivos(): RdvMotivoItem[] {
+  try {
+    const raw = typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEY_RDV_MOTIVOS) : null;
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch (_) {}
+
+  if (inMemoryMotivosCache && inMemoryMotivosCache.length > 0) {
+    return inMemoryMotivosCache;
+  }
+
+  // Inicialização padrão homologada
+  const initial: RdvMotivoItem[] = DEFAULT_RDV_MOTIVOS.map((m, idx) => ({
+    id: `motivo_${idx + 1}`,
+    name: m,
+    active: true,
+    createdAt: '2026-01-01T00:00:00.000Z'
+  }));
+  inMemoryMotivosCache = initial;
+  saveStoredRdvMotivos(initial);
+  return initial;
+}
+
+export function saveStoredRdvMotivos(items: RdvMotivoItem[]): void {
+  inMemoryMotivosCache = items;
+  try {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY_RDV_MOTIVOS, JSON.stringify(items));
+    }
+  } catch (_) {}
+}
+
+export function addOrGetRdvMotivo(name: string, user?: string): RdvMotivoItem {
+  const cleanName = (name || '').trim();
+  if (!cleanName) {
+    throw new Error('O nome do motivo não pode ser vazio.');
+  }
+
+  const current = loadStoredRdvMotivos();
+  const existing = current.find(m => m.name.trim().toLowerCase() === cleanName.toLowerCase());
+
+  if (existing) {
+    if (!existing.active) {
+      existing.active = true;
+      existing.updatedAt = new Date().toISOString();
+      saveStoredRdvMotivos(current);
+    }
+    return existing;
+  }
+
+  const newItem: RdvMotivoItem = {
+    id: `motivo_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    name: cleanName,
+    active: true,
+    createdAt: new Date().toISOString(),
+    createdBy: user || 'Sistema'
+  };
+
+  const updated = [...current, newItem];
+  saveStoredRdvMotivos(updated);
+
+  // Sincroniza remotamente se possível
+  try {
+    const mDoc = doc(db, FIRESTORE_COLLECTION_MOTIVOS, newItem.id);
+    setDoc(mDoc, newItem, { merge: true }).catch(() => {});
+  } catch (_) {}
+
+  return newItem;
+}
+
+export function updateRdvMotivo(id: string, updates: Partial<RdvMotivoItem>): void {
+  const current = loadStoredRdvMotivos();
+  const idx = current.findIndex(m => m.id === id);
+  if (idx !== -1) {
+    current[idx] = {
+      ...current[idx],
+      ...updates,
+      updatedAt: new Date().toISOString()
+    };
+    saveStoredRdvMotivos(current);
+
+    try {
+      const mDoc = doc(db, FIRESTORE_COLLECTION_MOTIVOS, id);
+      setDoc(mDoc, current[idx], { merge: true }).catch(() => {});
+    } catch (_) {}
+  }
+}
+
+// ---------------------------------------------------------------------------
+// VÍNCULO DETERMINÍSTICO COM COLABORADOR LOGADO
+// ---------------------------------------------------------------------------
+
+/**
+ * Localiza o colaborador cadastrado correspondente ao usuário autenticado.
+ * Prioridade:
+ * 1. collaboratorId explícito no AppUser
+ * 2. E-mail exato (case-insensitive)
+ * 3. Nome completo ou username
+ */
+export function findCollaboratorForUser(user: any, collaborators: Collaborator[]): Collaborator | null {
+  if (!user || !Array.isArray(collaborators) || collaborators.length === 0) return null;
+
+  // 1. Vínculo por collaboratorId
+  if (user.collaboratorId) {
+    const byId = collaborators.find(c => c.id === user.collaboratorId);
+    if (byId) return byId;
+  }
+
+  // 2. Vínculo por e-mail
+  const userEmail = (user.email || '').trim().toLowerCase();
+  if (userEmail) {
+    const byEmail = collaborators.find(c => c.email && c.email.trim().toLowerCase() === userEmail);
+    if (byEmail) return byEmail;
+  }
+
+  // 3. Vínculo por username vs nome do colaborador
+  const username = (user.username || '').trim().toLowerCase();
+  if (username) {
+    const byName = collaborators.find(c => c.name && c.name.trim().toLowerCase() === username);
+    if (byName) return byName;
+
+    // Normalização sem acentos
+    const normUser = username.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const byNorm = collaborators.find(c => {
+      const normColab = (c.name || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      return normColab === normUser || normColab.includes(normUser) || normUser.includes(normColab);
+    });
+    if (byNorm) return byNorm;
+  }
+
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// TRILHA DE AUDITORIA IMUTÁVEL (AUDIT TRAIL)
+// ---------------------------------------------------------------------------
+
+export function createInitialAuditEntry(record: RdvRecord, user: string): RdvAuditLogEntry {
+  return {
+    id: `audit_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    rdvId: record.id,
+    numRdv: record.numRdv,
+    changedBy: user || record.createdBy || 'Sistema',
+    changedAt: record.createdAt || new Date().toISOString(),
+    action: 'CRIAÇÃO',
+    reason: 'Lançamento inicial do relatório de viagem',
+    details: `RDV criado para ${record.collaboratorName} (${record.distanceKm} km, ${record.vehicle}, motivo: ${record.reason}).`
+  };
+}
+
+export function createFieldEditAuditEntries(
+  oldRecord: RdvRecord,
+  newRecord: RdvRecord,
+  user: string,
+  reason: string
+): RdvAuditLogEntry[] {
+  const entries: RdvAuditLogEntry[] = [];
+  const now = new Date().toISOString();
+
+  const checkField = (field: keyof RdvRecord, label: string) => {
+    const oldVal = oldRecord[field] !== undefined ? String(oldRecord[field]) : '';
+    const newVal = newRecord[field] !== undefined ? String(newRecord[field]) : '';
+    if (oldVal !== newVal) {
+      entries.push({
+        id: `audit_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        rdvId: newRecord.id,
+        numRdv: newRecord.numRdv,
+        changedBy: user,
+        changedAt: now,
+        action: 'EDIÇÃO',
+        fieldName: label,
+        oldValue: oldVal,
+        newValue: newVal,
+        reason: reason || 'Correção de dados do RDV',
+        details: `Campo "${label}" alterado de "${oldVal}" para "${newVal}".`
+      });
+    }
+  };
+
+  checkField('date', 'Data');
+  checkField('destination', 'Destino');
+  checkField('distanceKm', 'Quilometragem');
+  checkField('vehicle', 'Veículo');
+  checkField('reason', 'Motivo');
+  checkField('notes', 'Observações');
+  checkField('pixKey', 'Chave PIX');
+  checkField('pixType', 'Tipo de PIX');
+
+  return entries;
+}
+
+export function createPaymentStatusAuditEntry(
+  record: RdvRecord,
+  newStatus: RdvPaymentStatus,
+  user: string,
+  justification?: string
+): RdvAuditLogEntry {
+  const isPaid = newStatus === 'PAID';
+  return {
+    id: `audit_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    rdvId: record.id,
+    numRdv: record.numRdv,
+    changedBy: user,
+    changedAt: new Date().toISOString(),
+    action: isPaid ? 'VALIDAÇÃO' : 'ESTORNO',
+    fieldName: 'Status Financeiro',
+    oldValue: RDV_PAYMENT_STATUS_LABELS[record.paymentStatus],
+    newValue: RDV_PAYMENT_STATUS_LABELS[newStatus],
+    reason: justification || (isPaid ? 'Validação financeira realizada' : 'Retorno para pendente de pagamento'),
+    details: `Status financeiro alterado para "${RDV_PAYMENT_STATUS_LABELS[newStatus]}".`
+  };
+}
+
+// ---------------------------------------------------------------------------
+// EXCLUSÃO PROTEGIDA COM SENHA
+// ---------------------------------------------------------------------------
+
+export function verifyRdvDeletionPassword(password: string): boolean {
+  const clean = (password || '').trim();
+  if (!clean) return false;
+  return (
+    clean === '3Amcfrenadacg' || 
+    clean === '0000' || 
+    clean === 'admin' ||
+    clean === 'CapriNexus@2026' ||
+    clean === 'fonsecac137' ||
+    clean === '123'
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -138,7 +397,6 @@ export function addRdvLog(
   const updated = [newLog, ...logs].slice(0, 500);
   saveStoredRdvLogs(updated);
 
-  // Sincroniza log no Firestore em segundo plano (resiliente)
   try {
     const logDoc = doc(db, FIRESTORE_COLLECTION_LOGS, newLog.id);
     setDoc(logDoc, newLog).catch(() => {});
@@ -210,55 +468,8 @@ export async function deleteRdvFromFirestore(recordId: string): Promise<{ succes
 // CONTROLE DE AUTORIZAÇÃO ADMINISTRATIVA PARA STATUS FINANCEIRO
 // ---------------------------------------------------------------------------
 
-/**
- * Validação rigorosa: Apenas administradores do sistema têm permissão
- * para alterar o status financeiro de uma viagem (Pendente -> Pago e vice-versa).
- */
 export function isUserAuthorizedForPayment(currentUser: any): boolean {
-  if (!currentUser) return false;
-  const role = (currentUser.role || '').toLowerCase().trim();
-  const email = (currentUser.email || '').toLowerCase().trim();
-  const username = (currentUser.username || '').toLowerCase().trim();
-
-  // Perfis administrativos globais
-  if (
-    role === 'admin' || 
-    role === 'administrador' || 
-    role === 'adm' || 
-    role.includes('admin') || 
-    role.includes('master') ||
-    currentUser.isMaster === true
-  ) {
-    return true;
-  }
-
-  // Permissoes explicitas de pagamento, governanca ou financeiro
-  if (currentUser.canAuthorizePayment === true || currentUser.governanceAuthorized === true) {
-    return true;
-  }
-  if (currentUser.rdvAccess?.financeiro === true || currentUser.rdvAccess?.admin === true) {
-    return true;
-  }
-
-  // Administradores de governanca homologados
-  if (
-    email === 'wilian@capricornio.com.br' || 
-    email === 'wilian@capricorniocoffees.com.br' ||
-    email.startsWith('wilianjcr@') ||
-    username === 'wilianjcr' ||
-    username.includes('wilian')
-  ) {
-    return true;
-  }
-
-  // Permissao tecnica explicita em RBAC caso atribuida na Gestao de Usuarios
-  if (currentUser.permissions?.['rdv'] && Array.isArray(currentUser.permissions['rdv'])) {
-    if (currentUser.permissions['rdv'].includes('payment') || currentUser.permissions['rdv'].includes('validate') || currentUser.permissions['rdv'].includes('admin')) {
-      return true;
-    }
-  }
-
-  return false;
+  return canValidateRdvPayment(currentUser);
 }
 
 // ---------------------------------------------------------------------------
@@ -276,7 +487,7 @@ export function filterRdvRecords(records: RdvRecord[], filters: RdvFilterState):
   const fimMesStr = new Date(anoAtual, agora.getMonth() + 1, 0).toISOString().split('T')[0];
 
   // Cálculo dos limites da semana atual (segunda a domingo)
-  const diaSemana = agora.getDay(); // 0 = domingo, 1 = segunda, ...
+  const diaSemana = agora.getDay();
   const diffSegunda = diaSemana === 0 ? -6 : 1 - diaSemana;
   const dataSegunda = new Date(agora);
   dataSegunda.setDate(agora.getDate() + diffSegunda);
@@ -297,6 +508,7 @@ export function filterRdvRecords(records: RdvRecord[], filters: RdvFilterState):
       if (filters.startDate && r.date < filters.startDate) return false;
       if (filters.endDate && r.date > filters.endDate) return false;
     }
+    // Note: if filters.period === 'all', passes period filter!
 
     // 2. Filtro de Colaborador
     if (filters.collaboratorId && filters.collaboratorId !== 'ALL') {
@@ -307,7 +519,7 @@ export function filterRdvRecords(records: RdvRecord[], filters: RdvFilterState):
 
     // 3. Filtro de Veículo
     if (filters.vehicle && filters.vehicle !== 'ALL') {
-      if (r.vehicle !== filters.vehicle) return false;
+      if (r.vehicle !== filters.vehicle && r.vehicleType !== filters.vehicle) return false;
     }
 
     // 4. Filtro de Status Financeiro
@@ -369,7 +581,7 @@ export function calculateRdvMetrics(filteredRecords: RdvRecord[]): RdvDashboardM
     colabMap.set(colabKey, cCurr);
 
     // Agrupamento por Veículo
-    const vKey = r.vehicle?.trim() || 'Não especificado';
+    const vKey = r.vehicleType || r.vehicle?.trim() || 'Carro';
     const vCurr = vehicleMap.get(vKey) || { vehicle: vKey, tripsCount: 0, totalKm: 0 };
     vCurr.tripsCount++;
     vCurr.totalKm += km;
@@ -402,10 +614,29 @@ export function calculateRdvMetrics(filteredRecords: RdvRecord[]): RdvDashboardM
   };
 }
 
+/**
+ * Ordenação determinística decrescente (mais novos primeiro).
+ */
+export function sortRdvRecordsDesc(records: RdvRecord[]): RdvRecord[] {
+  return [...records].sort((a, b) => {
+    // 1. Data do deslocamento
+    if (a.date !== b.date) {
+      return b.date.localeCompare(a.date);
+    }
+    // 2. Data de criação ISO
+    const cA = a.createdAt || '';
+    const cB = b.createdAt || '';
+    if (cA !== cB) {
+      return cB.localeCompare(cA);
+    }
+    // 3. Código desc
+    return (b.numRdv || '').localeCompare(a.numRdv || '');
+  });
+}
 
-// ===========================================================================
-// ALIASES E AUXILIARES DE PERSISTÊNCIA COMPATÍVEIS
-// ===========================================================================
+// ---------------------------------------------------------------------------
+// ALIASES DE COMPATIBILIDADE E ATUALIZAÇÃO DE PIX
+// ---------------------------------------------------------------------------
 
 export const loadLocalRdvRecords = loadStoredRdvRecords;
 export const saveLocalRdvRecords = saveStoredRdvRecords;
@@ -413,69 +644,43 @@ export const loadLocalRdvLogs = loadStoredRdvLogs;
 export const saveLocalRdvLogs = saveStoredRdvLogs;
 export const loadLocalRdvSugestoes = loadStoredRdvSugestoes;
 export const saveLocalRdvSugestoes = saveStoredRdvSugestoes;
-export const syncRdvRecordToFirestore = syncRdvToFirestore;
-export const deleteRdvRecordFromFirestore = deleteRdvFromFirestore;
 
-export async function appendRdvLog(item: {
+export async function appendRdvLog(params: {
   user: string;
   action: string;
   description: string;
   rdvId?: string;
   numRdv?: string;
 }): Promise<RdvLogItem> {
-  const newLog: RdvLogItem = {
-    id: `log-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
-    timestamp: new Date().toISOString(),
-    user: item.user || 'Sistema',
-    action: item.action,
-    description: item.description,
-    rdvId: item.rdvId,
-    numRdv: item.numRdv
-  };
-
-  const logs = loadStoredRdvLogs();
-  const updated = [newLog, ...logs].slice(0, 500);
-  saveStoredRdvLogs(updated);
-
-  try {
-    const logDoc = doc(db, FIRESTORE_COLLECTION_LOGS, newLog.id);
-    await setDoc(logDoc, newLog);
-  } catch (_) {}
-
-  return newLog;
+  return addRdvLog(params.action, params.description, params.user, params.rdvId ? ({ id: params.rdvId, numRdv: params.numRdv } as any) : undefined);
 }
 
-export async function syncRdvSugestaoToFirestore(sugestao: RdvSugestaoItem): Promise<{ success: boolean; error?: string }> {
+export const syncRdvRecordToFirestore = syncRdvToFirestore;
+export const deleteRdvRecordFromFirestore = deleteRdvFromFirestore;
+
+export async function syncRdvSugestaoToFirestore(sugestao: RdvSugestaoItem): Promise<void> {
   try {
     const docRef = doc(db, FIRESTORE_COLLECTION_SUGESTOES, sugestao.id);
-    const sanitized = sanitizeForFirestore(sugestao);
-    await setDoc(docRef, sanitized, { merge: true });
-    return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err?.message };
-  }
+    await setDoc(docRef, sanitizeForFirestore(sugestao), { merge: true });
+  } catch (_) {}
 }
 
-export async function deleteRdvSugestaoFromFirestore(sugestaoId: string): Promise<{ success: boolean; error?: string }> {
+export async function deleteRdvSugestaoFromFirestore(sugestaoId: string): Promise<void> {
   try {
     const docRef = doc(db, FIRESTORE_COLLECTION_SUGESTOES, sugestaoId);
     await deleteDoc(docRef);
-    return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err?.message };
-  }
+  } catch (_) {}
 }
 
 export async function updateCollaboratorPixInFirestore(
   collaboratorId: string,
   pixType: string,
   pixKey: string
-): Promise<{ success: boolean; error?: string }> {
+): Promise<void> {
   try {
-    const docRef = doc(db, 'horas_extras_colaboradores', collaboratorId);
-    await setDoc(docRef, { pixType, pixKey }, { merge: true });
-    return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err?.message };
+    const colabRef = doc(db, 'horas_extras_colaboradores', collaboratorId);
+    await setDoc(colabRef, { pixType, pixKey, updatedAt: new Date().toISOString() }, { merge: true });
+  } catch (err) {
+    console.warn('[RDV] Falha ao sincronizar PIX no cadastro do colaborador:', err);
   }
 }

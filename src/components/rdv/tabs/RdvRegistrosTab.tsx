@@ -1,23 +1,21 @@
+// src/components/rdv/tabs/RdvRegistrosTab.tsx
+// Tabela Oficial de Registros de Relatórios de Viagem (RDV) - CAPRI NEXUS
+
 import React, { useState, useMemo } from 'react';
 import { 
   Search, 
-  Filter, 
   Car, 
   Calendar, 
-  Eye, 
-  Edit2, 
-  Trash2, 
-  CheckCircle2, 
-  Clock, 
+  AlertCircle, 
   ArrowUpDown, 
   ChevronLeft, 
   ChevronRight, 
   Plus, 
   RotateCcw,
-  Gauge,
+  Navigation,
   User,
-  MapPin,
-  FileSpreadsheet
+  CheckCircle2,
+  Clock
 } from 'lucide-react';
 import { 
   RdvRecord, 
@@ -35,10 +33,7 @@ interface RdvRegistrosTabProps {
   onResetFilters: () => void;
   collaborators: Collaborator[];
   availableVehicles: string[];
-  onOpenDetails: (record: RdvRecord) => void;
-  onOpenEdit: (record: RdvRecord) => void;
-  onDeleteRecord: (record: RdvRecord) => void;
-  onQuickTogglePayment?: (record: RdvRecord) => void;
+  onOpenActionModal: (record: RdvRecord) => void;
   onOpenNewRdv: () => void;
   isAuthorizedAdmin: boolean;
 }
@@ -50,10 +45,7 @@ export const RdvRegistrosTab: React.FC<RdvRegistrosTabProps> = ({
   onResetFilters,
   collaborators,
   availableVehicles,
-  onOpenDetails,
-  onOpenEdit,
-  onDeleteRecord,
-  onQuickTogglePayment,
+  onOpenActionModal,
   onOpenNewRdv,
   isAuthorizedAdmin
 }) => {
@@ -62,12 +54,15 @@ export const RdvRegistrosTab: React.FC<RdvRegistrosTabProps> = ({
   const [sortField, setSortField] = useState<'date' | 'distanceKm' | 'numRdv'>('date');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
 
-  // Ordenação
+  // Ordenação determinística decrescente padrão (mais novos primeiro)
   const sortedRecords = useMemo(() => {
     return [...records].sort((a, b) => {
       let comparison = 0;
       if (sortField === 'date') {
         comparison = (a.date || '').localeCompare(b.date || '');
+        if (comparison === 0) {
+          comparison = (a.createdAt || '').localeCompare(b.createdAt || '');
+        }
       } else if (sortField === 'distanceKm') {
         comparison = (a.distanceKm || 0) - (b.distanceKm || 0);
       } else if (sortField === 'numRdv') {
@@ -78,7 +73,7 @@ export const RdvRegistrosTab: React.FC<RdvRegistrosTabProps> = ({
   }, [records, sortField, sortDirection]);
 
   // Paginação
-  const totalPages = Math.ceil(sortedRecords.length / itemsPerPage) || 1;
+  const totalPages = Math.max(1, Math.ceil(sortedRecords.length / itemsPerPage));
   const paginatedRecords = useMemo(() => {
     const start = (currentPage - 1) * itemsPerPage;
     return sortedRecords.slice(start, start + itemsPerPage);
@@ -86,7 +81,7 @@ export const RdvRegistrosTab: React.FC<RdvRegistrosTabProps> = ({
 
   const handleSort = (field: 'date' | 'distanceKm' | 'numRdv') => {
     if (sortField === field) {
-      setSortDirection(prev => (prev === 'asc' ? 'desc' : 'asc'));
+      setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
     } else {
       setSortField(field);
       setSortDirection('desc');
@@ -98,12 +93,13 @@ export const RdvRegistrosTab: React.FC<RdvRegistrosTabProps> = ({
     return records.reduce((sum, r) => sum + (Number(r.distanceKm) || 0), 0);
   }, [records]);
 
+  // Ordem de filtros homologada: 1. Todos (default), 2. Personalizado, 3. Este mês, 4. Esta semana, 5. Hoje
   const periodOptions: Array<{ id: RdvPeriodFilter; label: string }> = [
-    { id: 'all', label: 'Todo o histórico' },
-    { id: 'today', label: 'Hoje' },
-    { id: 'week', label: 'Esta Semana' },
-    { id: 'month', label: 'Este Mês' },
-    { id: 'custom', label: 'Personalizado' }
+    { id: 'all', label: 'Todos' },
+    { id: 'custom', label: 'Personalizado' },
+    { id: 'month', label: 'Este mês' },
+    { id: 'week', label: 'Esta semana' },
+    { id: 'today', label: 'Hoje' }
   ];
 
   return (
@@ -132,7 +128,7 @@ export const RdvRegistrosTab: React.FC<RdvRegistrosTabProps> = ({
             <button
               type="button"
               onClick={onResetFilters}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             >
               <RotateCcw size={13} />
               <span>Limpar</span>
@@ -141,7 +137,7 @@ export const RdvRegistrosTab: React.FC<RdvRegistrosTabProps> = ({
             <button
               type="button"
               onClick={onOpenNewRdv}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shadow-md shadow-teal-600/20 transition-all"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer"
             >
               <Plus size={15} />
               <span>Novo RDV</span>
@@ -152,9 +148,9 @@ export const RdvRegistrosTab: React.FC<RdvRegistrosTabProps> = ({
         {/* Linha de Seletores de Filtro */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1 border-t border-slate-100 dark:border-slate-800">
           
-          {/* Período */}
+          {/* Período (Ordem Homologada) */}
           <div>
-            <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
               Período
             </label>
             <select
@@ -163,7 +159,7 @@ export const RdvRegistrosTab: React.FC<RdvRegistrosTabProps> = ({
                 onFilterChange({ period: e.target.value as any });
                 setCurrentPage(1);
               }}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500 font-medium"
             >
               {periodOptions.map(p => (
                 <option key={p.id} value={p.id}>{p.label}</option>
@@ -173,7 +169,7 @@ export const RdvRegistrosTab: React.FC<RdvRegistrosTabProps> = ({
 
           {/* Status Financeiro */}
           <div>
-            <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
               Status Financeiro
             </label>
             <select
@@ -182,7 +178,7 @@ export const RdvRegistrosTab: React.FC<RdvRegistrosTabProps> = ({
                 onFilterChange({ paymentStatus: e.target.value as any });
                 setCurrentPage(1);
               }}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500 font-medium"
             >
               <option value="ALL">Todos os Status</option>
               <option value="PENDING_PAYMENT">{RDV_PAYMENT_STATUS_LABELS.PENDING_PAYMENT}</option>
@@ -192,7 +188,7 @@ export const RdvRegistrosTab: React.FC<RdvRegistrosTabProps> = ({
 
           {/* Colaborador */}
           <div>
-            <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
               Colaborador
             </label>
             <select
@@ -201,7 +197,7 @@ export const RdvRegistrosTab: React.FC<RdvRegistrosTabProps> = ({
                 onFilterChange({ collaboratorId: e.target.value });
                 setCurrentPage(1);
               }}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500 font-medium"
             >
               <option value="">Todos os Colaboradores</option>
               {collaborators.map(c => (
@@ -214,7 +210,7 @@ export const RdvRegistrosTab: React.FC<RdvRegistrosTabProps> = ({
 
           {/* Veículo */}
           <div>
-            <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
               Veículo
             </label>
             <select
@@ -223,22 +219,19 @@ export const RdvRegistrosTab: React.FC<RdvRegistrosTabProps> = ({
                 onFilterChange({ vehicle: e.target.value });
                 setCurrentPage(1);
               }}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500 font-medium"
             >
               <option value="">Todos os Veículos</option>
-              {availableVehicles.map(v => (
-                <option key={v} value={v}>
-                  {v}
-                </option>
-              ))}
+              <option value="Carro">Carro (Veículo Próprio)</option>
+              <option value="Moto">Moto (Veículo Próprio)</option>
             </select>
           </div>
 
         </div>
 
-        {/* Datas personalizadas se ativo */}
+        {/* Datas personalizadas inclusivas */}
         {filterState.period === 'custom' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
             <div>
               <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
                 Data Inicial (Personalizada)
@@ -247,7 +240,7 @@ export const RdvRegistrosTab: React.FC<RdvRegistrosTabProps> = ({
                 type="date"
                 value={filterState.startDate || ''}
                 onChange={(e) => onFilterChange({ startDate: e.target.value })}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500 font-mono"
               />
             </div>
             <div>
@@ -258,35 +251,34 @@ export const RdvRegistrosTab: React.FC<RdvRegistrosTabProps> = ({
                 type="date"
                 value={filterState.endDate || ''}
                 onChange={(e) => onFilterChange({ endDate: e.target.value })}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500 font-mono"
               />
             </div>
           </div>
         )}
-
       </div>
 
-      {/* Resumo da Tabela e Totalizadores Rápidos */}
+      {/* Barra de Resumo e Paginação */}
       <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400 px-1">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-4">
           <span>
-            Exibindo <strong className="text-slate-800 dark:text-slate-200">{paginatedRecords.length}</strong> de <strong className="text-slate-800 dark:text-slate-200">{records.length}</strong> viagens
+            Exibindo <strong>{paginatedRecords.length}</strong> de <strong>{records.length}</strong> relatórios
           </span>
-          <span className="hidden sm:inline">•</span>
+          <span className="hidden sm:inline text-slate-300 dark:text-slate-700">•</span>
           <span className="hidden sm:inline">
-            Total do filtro: <strong className="text-teal-600 dark:text-teal-400">{totalKmCalculated.toLocaleString('pt-BR')} km</strong>
+            Total filtrado: <strong className="text-teal-600 dark:text-teal-400 font-mono">{totalKmCalculated.toFixed(1)} km</strong>
           </span>
         </div>
 
         <div className="flex items-center gap-2">
-          <span>Por página:</span>
+          <span>Itens por página:</span>
           <select
             value={itemsPerPage}
             onChange={(e) => {
               setItemsPerPage(Number(e.target.value));
               setCurrentPage(1);
             }}
-            className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 text-xs"
+            className="px-2 py-1 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300"
           >
             <option value={10}>10</option>
             <option value={15}>15</option>
@@ -296,7 +288,7 @@ export const RdvRegistrosTab: React.FC<RdvRegistrosTabProps> = ({
         </div>
       </div>
 
-      {/* Tabela de Registros */}
+      {/* Tabela de Registros Padronizada: Grade Completa, Cabeçalhos Centralizados, Sticky Header e Scroll Interno */}
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
         {paginatedRecords.length === 0 ? (
           <div className="p-12 text-center space-y-3">
@@ -313,173 +305,144 @@ export const RdvRegistrosTab: React.FC<RdvRegistrosTabProps> = ({
               <button
                 type="button"
                 onClick={onOpenNewRdv}
-                className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shadow-md shadow-teal-600/20 transition-all inline-flex items-center gap-1.5"
+                className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shadow-md shadow-teal-600/20 transition-all inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus size={14} />
-                <span>Lançar Primeiro RDV</span>
+                <span>Lançar Novo RDV</span>
               </button>
             </div>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/40 text-slate-600 dark:text-slate-300 font-semibold select-none">
+          <div className="max-h-[580px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] overflow-x-auto relative">
+            <table className="w-full text-xs border-collapse">
+              {/* Cabeçalho Fixo Centralizado com Background Sutil Diferenciado */}
+              <thead className="sticky top-0 z-10 shadow-xs">
+                <tr className="bg-slate-100/95 dark:bg-slate-800/95 text-slate-800 dark:text-slate-100 font-black uppercase tracking-wider text-[11px] select-none border-b-2 border-slate-300 dark:border-slate-700">
                   <th 
-                    className="p-3.5 pl-4 cursor-pointer hover:text-teal-600 dark:hover:text-teal-400 transition-colors"
+                    className="p-3 text-center border-r border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-200/70 dark:hover:bg-slate-700/60 transition-colors"
                     onClick={() => handleSort('numRdv')}
+                    title="Ordenar por Código"
                   >
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center justify-center gap-1">
                       <span>Código</span>
-                      <ArrowUpDown size={12} className={sortField === 'numRdv' ? 'text-teal-500' : 'text-slate-400'} />
+                      <ArrowUpDown size={11} className={sortField === 'numRdv' ? 'text-teal-600' : 'text-slate-400'} />
                     </div>
                   </th>
                   <th 
-                    className="p-3.5 cursor-pointer hover:text-teal-600 dark:hover:text-teal-400 transition-colors"
+                    className="p-3 text-center border-r border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-200/70 dark:hover:bg-slate-700/60 transition-colors"
                     onClick={() => handleSort('date')}
+                    title="Ordenar por Data"
                   >
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center justify-center gap-1">
                       <span>Data</span>
-                      <ArrowUpDown size={12} className={sortField === 'date' ? 'text-teal-500' : 'text-slate-400'} />
+                      <ArrowUpDown size={11} className={sortField === 'date' ? 'text-teal-600' : 'text-slate-400'} />
                     </div>
                   </th>
-                  <th className="p-3.5">Colaborador</th>
-                  <th className="p-3.5">Veículo</th>
-                  <th className="p-3.5">Destino / Endereço</th>
+                  <th className="p-3 text-center border-r border-slate-200 dark:border-slate-700">
+                    Colaborador
+                  </th>
+                  <th className="p-3 text-center border-r border-slate-200 dark:border-slate-700">
+                    Veículo
+                  </th>
+                  <th className="p-3 text-center border-r border-slate-200 dark:border-slate-700">
+                    Destino
+                  </th>
                   <th 
-                    className="p-3.5 cursor-pointer hover:text-teal-600 dark:hover:text-teal-400 transition-colors"
+                    className="p-3 text-center border-r border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-200/70 dark:hover:bg-slate-700/60 transition-colors"
                     onClick={() => handleSort('distanceKm')}
+                    title="Ordenar por Km"
                   >
-                    <div className="flex items-center gap-1">
-                      <span>Km Total</span>
-                      <ArrowUpDown size={12} className={sortField === 'distanceKm' ? 'text-teal-500' : 'text-slate-400'} />
+                    <div className="flex items-center justify-center gap-1">
+                      <span>Quilometragem</span>
+                      <ArrowUpDown size={11} className={sortField === 'distanceKm' ? 'text-teal-600' : 'text-slate-400'} />
                     </div>
                   </th>
-                  <th className="p-3.5">Motivo</th>
-                  <th className="p-3.5">Status Financeiro</th>
-                  <th className="p-3.5 pr-4 text-right">Ações</th>
+                  <th className="p-3 text-center border-r border-slate-200 dark:border-slate-700">
+                    Motivo
+                  </th>
+                  <th className="p-3 text-center border-r border-slate-200 dark:border-slate-700">
+                    Status
+                  </th>
+                  <th className="p-3 text-center w-24">
+                    Ações
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-300">
-                {paginatedRecords.map(record => {
+              
+              {/* Linhas com Grade Completa (Divisórias Verticais e Horizontais) */}
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+                {paginatedRecords.map((record) => {
                   const isPaid = record.paymentStatus === 'PAID';
                   return (
                     <tr 
                       key={record.id}
-                      className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors"
+                      className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
                     >
-                      {/* Código */}
-                      <td className="p-3.5 pl-4 font-mono font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                        <span className="px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
-                          {record.numRdv}
-                        </span>
+                      {/* Código RDV */}
+                      <td className="p-3 text-center border-r border-slate-200 dark:border-slate-800 whitespace-nowrap font-mono font-bold text-teal-700 dark:text-teal-300">
+                        {record.numRdv}
                       </td>
 
                       {/* Data */}
-                      <td className="p-3.5 whitespace-nowrap text-slate-600 dark:text-slate-300">
+                      <td className="p-3 text-center border-r border-slate-200 dark:border-slate-800 whitespace-nowrap font-mono font-medium">
                         {formatLocalDateBr(record.date)}
                       </td>
 
                       {/* Colaborador */}
-                      <td className="p-3.5 whitespace-nowrap">
-                        <div className="font-medium text-slate-900 dark:text-slate-100">
-                          {record.collaboratorName}
-                        </div>
-                        {record.collaboratorDepartment && (
-                          <div className="text-[11px] text-slate-400">
-                            {record.collaboratorDepartment}
-                          </div>
-                        )}
+                      <td className="p-3 text-center border-r border-slate-200 dark:border-slate-800 whitespace-nowrap font-semibold text-slate-900 dark:text-slate-100">
+                        {record.collaboratorName}
                       </td>
 
-                      {/* Veículo */}
-                      <td className="p-3.5 whitespace-nowrap text-slate-700 dark:text-slate-300">
-                        {record.vehicle}
+                      {/* Veículo (Carro / Moto) */}
+                      <td className="p-3 text-center border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 font-medium">
+                          <Car size={13} className="text-teal-600 dark:text-teal-400 shrink-0" />
+                          <span>{record.vehicleType || record.vehicle}</span>
+                        </span>
                       </td>
 
                       {/* Destino */}
-                      <td className="p-3.5 max-w-[220px] truncate" title={record.destination}>
+                      <td className="p-3 text-center border-r border-slate-200 dark:border-slate-800 max-w-[200px] truncate" title={record.destination}>
                         {record.destination}
                       </td>
 
                       {/* Km Total */}
-                      <td className="p-3.5 whitespace-nowrap font-bold text-teal-600 dark:text-teal-400">
-                        {record.distanceKm.toLocaleString('pt-BR')} km
+                      <td className="p-3 text-center border-r border-slate-200 dark:border-slate-800 whitespace-nowrap font-mono font-bold text-slate-900 dark:text-white">
+                        {record.distanceKm} km
                       </td>
 
                       {/* Motivo */}
-                      <td className="p-3.5 whitespace-nowrap text-slate-600 dark:text-slate-300">
-                        {record.reason}
-                      </td>
-
-                      {/* Status Financeiro Badge */}
-                      <td className="p-3.5 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                            isPaid
-                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700'
-                              : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border border-amber-300 dark:border-amber-700'
-                          }`}
-                        >
-                          {isPaid ? <CheckCircle2 size={12} /> : <Clock size={12} />}
-                          {RDV_PAYMENT_STATUS_LABELS[record.paymentStatus]}
+                      <td className="p-3 text-center border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-medium">
+                          {record.reason}
                         </span>
                       </td>
 
-                      {/* Ações */}
-                      <td className="p-3.5 pr-4 whitespace-nowrap text-right">
-                        <div className="inline-flex items-center gap-1">
-                          
-                          {/* Ação rápida para admin alternar status financeiro */}
-                          {isAuthorizedAdmin && onQuickTogglePayment && (
-                            <button
-                              type="button"
-                              onClick={() => onQuickTogglePayment(record)}
-                              title={isPaid ? 'Retornar para Pendente' : 'Marcar como Pago'}
-                              className={`p-1.5 rounded-lg transition-colors ${
-                                isPaid
-                                  ? 'text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40'
-                                  : 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
-                              }`}
-                            >
-                              {isPaid ? <RotateCcw size={14} /> : <CheckCircle2 size={14} />}
-                            </button>
-                          )}
+                      {/* Status Financeiro (Informativo, Não Clicável na Célula) */}
+                      <td className="p-3 text-center border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold select-none border ${
+                            isPaid
+                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                              : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                          }`}
+                        >
+                          {isPaid ? <CheckCircle2 size={12} /> : <Clock size={12} />}
+                          <span>{RDV_PAYMENT_STATUS_LABELS[record.paymentStatus]}</span>
+                        </span>
+                      </td>
 
-                          {/* Ver Detalhes */}
-                          <button
-                            type="button"
-                            onClick={() => onOpenDetails(record)}
-                            title="Ver detalhes da viagem"
-                            className="p-1.5 text-slate-500 hover:text-teal-600 dark:hover:text-teal-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                          >
-                            <Eye size={15} />
-                          </button>
-
-                          {/* Editar */}
-                          {(!isPaid || isAuthorizedAdmin) && (
-                            <button
-                              type="button"
-                              onClick={() => onOpenEdit(record)}
-                              title="Editar registro"
-                              className="p-1.5 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                            >
-                              <Edit2 size={14} />
-                            </button>
-                          )}
-
-                          {/* Excluir (admin) */}
-                          {isAuthorizedAdmin && (
-                            <button
-                              type="button"
-                              onClick={() => onDeleteRecord(record)}
-                              title="Excluir RDV"
-                              className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          )}
-                        </div>
+                      {/* Coluna Ações: Apenas o Botão de Exclamação Amarelo */}
+                      <td className="p-3 text-center whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => onOpenActionModal(record)}
+                          title="Detalhes e Ações"
+                          aria-label={`Detalhes e Ações de ${record.numRdv}`}
+                          className="p-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-500 hover:text-amber-400 border border-amber-500/40 transition shadow-xs cursor-pointer inline-flex items-center justify-center transform active:scale-95"
+                        >
+                          <AlertCircle size={18} strokeWidth={2.3} />
+                        </button>
                       </td>
                     </tr>
                   );
@@ -489,39 +452,37 @@ export const RdvRegistrosTab: React.FC<RdvRegistrosTabProps> = ({
           </div>
         )}
 
-        {/* Rodapé de Paginação */}
-        {sortedRecords.length > 0 && (
-          <div className="p-3.5 px-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <div>
-              Página <strong className="text-slate-700 dark:text-slate-200">{currentPage}</strong> de <strong className="text-slate-700 dark:text-slate-200">{totalPages}</strong>
-            </div>
+        {/* Rodapé da Paginação */}
+        {totalPages > 1 && (
+          <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs bg-slate-50 dark:bg-slate-950/40">
+            <span className="text-slate-500">
+              Página <strong>{currentPage}</strong> de <strong>{totalPages}</strong>
+            </span>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
                 disabled={currentPage === 1}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                aria-label="Página anterior"
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer disabled:cursor-not-allowed"
+                title="Página Anterior"
               >
-                <ChevronLeft size={15} />
+                <ChevronLeft size={16} />
               </button>
-              
+
               <button
                 type="button"
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
                 disabled={currentPage === totalPages}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                aria-label="Próxima página"
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer disabled:cursor-not-allowed"
+                title="Próxima Página"
               >
-                <ChevronRight size={15} />
+                <ChevronRight size={16} />
               </button>
             </div>
           </div>
         )}
       </div>
-
     </div>
   );
 };
-
