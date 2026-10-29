@@ -29,7 +29,8 @@ import {
   isValidEvidenceUrl, 
   formatEvidenceUrl, 
   formatLocalDateBr, 
-  getExigenciasCriticidade 
+  getExigenciasCriticidade,
+  obterIdentificacaoAnalisePorques
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from '../tabs/NcAc2AnalisesTab';
 import { downloadNcAc2DossiePdf } from '../../../services/ncAc2PdfGenerator';
@@ -365,7 +366,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
               <div className="space-y-4">
                 <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5">
                   <GitFork className="w-4 h-4 text-indigo-500" />
-                  <span>D3 / D4 • Análise de Causa Raiz (6M Ishikawa e 5 Porquês)</span>
+                  <span>D3 / D4 • Análise de Causa Raiz (6M Ishikawa e Porquês)</span>
                 </h3>
 
                 {/* Resumo da Causa Raiz Homologada */}
@@ -391,41 +392,65 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                   )}
                 </div>
 
-                {/* Árvore dos 5 Porquês (Se Preenchida) */}
-                {cp && (cp.causaRaizFinal || cp.r1) && (
-                  <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs space-y-3">
-                    <div className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2 text-[11px] uppercase border-b border-slate-200 dark:border-slate-700 pb-1.5">
-                      <Layers className="w-3.5 h-3.5 text-purple-600" />
-                      <span>Encadeamento Causal Vertical (Técnica dos 5 Porquês):</span>
-                    </div>
+                {/* Árvore de Porquês */}
+                {(() => {
+                  const identificacaoPorques = obterIdentificacaoAnalisePorques(cp, record);
+                  const respostasFiltradas = [
+                    { num: 1, p: cp?.p1, r: cp?.r1 },
+                    { num: 2, p: cp?.p2, r: cp?.r2 },
+                    { num: 3, p: cp?.p3, r: cp?.r3 },
+                    { num: 4, p: cp?.p4, r: cp?.r4 },
+                    { num: 5, p: cp?.p5, r: cp?.r5 },
+                  ].filter(it => (it.r || '').trim());
 
-                    {cp.causaInvestigada && (
-                      <div className="text-[11px] text-slate-600 dark:text-slate-400">
-                        <strong>Fator de Partida Investigado:</strong> {cp.causaInvestigada}
-                      </div>
-                    )}
+                  const limite = (cp?.metodoEscolhido === 3 || (record.nivel === 'INTERMEDIÁRIA' && !cp?.metodoEscolhido)) ? 3 : 5;
+                  const itensVisiveis = respostasFiltradas.filter(it => it.num <= limite);
 
-                    <div className="space-y-1.5 pt-1">
-                      {[
-                        { num: 1, p: cp.p1, r: cp.r1 },
-                        { num: 2, p: cp.p2, r: cp.r2 },
-                        { num: 3, p: cp.p3, r: cp.r3 },
-                        { num: 4, p: cp.p4, r: cp.r4 },
-                        { num: 5, p: cp.p5, r: cp.r5 },
-                      ].filter(it => it.p || it.r).map(it => (
-                        <div key={it.num} className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] space-y-0.5">
-                          <div className="font-bold text-purple-700 dark:text-purple-300 flex items-center gap-1.5">
-                            <span className="w-4 h-4 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 flex items-center justify-center text-[9px] font-black">{it.num}</span>
-                            <span>{it.p || `${it.num}º Por quê?`}</span>
+                  if (itensVisiveis.length > 0) {
+                    return (
+                      <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs space-y-3">
+                        <div className="font-bold text-slate-700 dark:text-slate-300 flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-1.5">
+                          <div className="flex items-center gap-2 text-[11px] uppercase">
+                            <Layers className="w-3.5 h-3.5 text-purple-600" />
+                            <span>{identificacaoPorques}</span>
                           </div>
-                          <div className="pl-5 text-slate-700 dark:text-slate-300">
-                            ↳ Resposta: <strong className="text-slate-900 dark:text-slate-100">{it.r || '-'}</strong>
-                          </div>
+                          {cp?.concluidoEm && (
+                            <span className="text-[10px] text-slate-500 font-mono">
+                              Registrado em: {cp.concluidoEm}
+                            </span>
+                          )}
                         </div>
-                      ))}
+
+                        {cp?.causaInvestigada && (
+                          <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                            <strong>Fator de Partida Investigado:</strong> {cp.causaInvestigada}
+                          </div>
+                        )}
+
+                        <div className="space-y-1.5 pt-1">
+                          {itensVisiveis.map(it => (
+                            <div key={it.num} className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] space-y-0.5">
+                              <div className="font-bold text-purple-700 dark:text-purple-300 flex items-center gap-1.5">
+                                <span className="w-4 h-4 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 flex items-center justify-center text-[9px] font-black">{it.num}</span>
+                                <span>{it.p || `${it.num}º Por quê?`}</span>
+                              </div>
+                              <div className="pl-5 text-slate-700 dark:text-slate-300">
+                                ↳ Resposta: <strong className="text-slate-900 dark:text-slate-100">{it.r || '-'}</strong>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs text-slate-500 italic flex items-center gap-2">
+                      <Layers className="w-3.5 h-3.5 text-slate-400" />
+                      <span>Análise de Porquês não registrada</span>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* Grid 6M (Fatores Contribuintes) */}
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs space-y-2">

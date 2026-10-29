@@ -70,6 +70,7 @@ export interface NcAc2CincoPorques {
   responsavel?: string;
   nivelEncerramento?: number;
   justificativaEncerramentoPrecoce?: string;
+  metodoEscolhido?: 3 | 5;
 }
 
 export interface NcAc2CausaConfirmadaItem {

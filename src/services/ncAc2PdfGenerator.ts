@@ -8,7 +8,7 @@ import autoTable, { RowInput } from 'jspdf-autotable';
 const JsPDFConstructor: any = (jsPDF as any).default || (jsPDF as any).jsPDF || jsPDF;
 const autoTableFn: any = (autoTable as any).default || autoTable;
 import { NcAc2Record } from '../types/ncAc2Types';
-import { formatLocalDateBr, calcularProximaEntrega, getExigenciasCriticidade } from './ncAc2Data';
+import { formatLocalDateBr, calcularProximaEntrega, getExigenciasCriticidade, obterIdentificacaoAnalisePorques } from './ncAc2Data';
 
 /**
  * Gera o documento jsPDF multipáginas completo e oficial do Dossiê de Não Conformidade.
@@ -371,22 +371,31 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     currentY = (doc as any).lastAutoTable.finalY + 3;
   }
 
-  // 5 Porquês (se houver)
+  // Investigação nos Porquês (se houver)
+  const cp = record.cincoPorques || record.ishikawa?.cincoPorques;
+  const identificacaoPorques = obterIdentificacaoAnalisePorques(cp, record);
   const cpList: { num: number; p: string; r: string }[] = [];
-  if (record.cincoPorques) {
-    const cp = record.cincoPorques;
-    if (cp.r1) cpList.push({ num: 1, p: cp.p1 || 'Por que este desvio aconteceu?', r: cp.r1 });
-    if (cp.r2) cpList.push({ num: 2, p: cp.p2 || 'Por que isso ocorreu?', r: cp.r2 });
-    if (cp.r3) cpList.push({ num: 3, p: cp.p3 || 'Por que a condição anterior persistiu?', r: cp.r3 });
-    if (cp.r4) cpList.push({ num: 4, p: cp.p4 || 'Por que isso não foi evitado?', r: cp.r4 });
-    if (cp.r5) cpList.push({ num: 5, p: cp.p5 || 'Por que o processo permitiu a ocorrência?', r: cp.r5 });
+  if (cp) {
+    const limitePerguntas = (cp.metodoEscolhido === 3 || (record.nivel === 'INTERMEDIÁRIA' && !cp.metodoEscolhido)) ? 3 : 5;
+    if ((cp.r1 || '').trim()) cpList.push({ num: 1, p: cp.p1 || 'Por que este desvio aconteceu?', r: cp.r1.trim() });
+    if ((cp.r2 || '').trim()) cpList.push({ num: 2, p: cp.p2 || 'Por que isso ocorreu?', r: cp.r2.trim() });
+    if ((cp.r3 || '').trim()) cpList.push({ num: 3, p: cp.p3 || 'Por que a condição anterior persistiu?', r: cp.r3.trim() });
+    if (limitePerguntas >= 4 && (cp.r4 || '').trim()) cpList.push({ num: 4, p: cp.p4 || 'Por que isso não foi evitado?', r: cp.r4.trim() });
+    if (limitePerguntas >= 5 && (cp.r5 || '').trim()) cpList.push({ num: 5, p: cp.p5 || 'Por que o processo permitiu a ocorrência?', r: cp.r5.trim() });
   }
 
   if (cpList.length > 0) {
+    checkPageBreak(12);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.5);
+    doc.setTextColor(51, 65, 85);
+    doc.text(identificacaoPorques, margin, currentY + 3);
+    currentY += 4.5;
+
     autoTableFn(doc, {
       startY: currentY,
       margin: { top: 32, bottom: 18, left: margin, right: margin },
-      head: [['Etapa dos 5 Porquês', 'Pergunta Investigativa', 'Resposta / Causa Identificada']],
+      head: [['Etapa', 'Pergunta Investigativa', 'Resposta / Causa Identificada']],
       body: cpList.map(item => [
         `${item.num}º Porquê:`,
         item.p,
@@ -399,6 +408,14 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       rowPageBreak: 'avoid'
     });
     currentY = (doc as any).lastAutoTable.finalY + 3;
+  } else {
+    // Sem respostas: apresentar "Análise de Porquês não registrada", sem criar conteúdo fictício
+    checkPageBreak(8);
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(7);
+    doc.setTextColor(100, 116, 139);
+    doc.text('Análise de Porquês não registrada', margin, currentY + 2.5);
+    currentY += 4.5;
   }
 
   // FMEA (se houver)

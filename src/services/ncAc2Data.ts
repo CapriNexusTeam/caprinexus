@@ -8,7 +8,8 @@ import {
   NcAc2Sugestao, 
   NcAc2Log, 
   NcAc2NotificacaoItem,
-  NCAC2_SETORES_HOMOLOGADOS
+  NCAC2_SETORES_HOMOLOGADOS,
+  NcAc2CincoPorques
 } from '../types/ncAc2Types';
 import { db } from './firebaseConfig';
 import { 
@@ -1351,5 +1352,62 @@ export function calcularProximaEntrega(record: NcAc2Record): string {
 
   return 'Definir liderança responsável e atribuição do tratamento';
 }
+/**
+ * Retorna a identificação oficial da análise de Porquês para exibição em tela e PDF.
+ * Atende aos seguintes critérios SGQ:
+ * 1. Sem respostas preenchidas: "Análise de Porquês não registrada"
+ * 2. Método de 3 perguntas: "Análise dos 3 Porquês" (ou "Análise dos 3 Porquês — X de 3 respondidos" se incompleto)
+ * 3. Método de 5 perguntas: "Análise dos 5 Porquês" (ou "Análise dos 5 Porquês — X de 5 respondidos" se incompleto)
+ * 4. Registros antigos sem método identificado: "Análise de Porquês — X respostas registradas" (ou "1 resposta registrada")
+ */
+export function obterIdentificacaoAnalisePorques(
+  cp?: NcAc2CincoPorques | null,
+  record?: Partial<NcAc2Record> | null
+): string {
+  if (!cp) return 'Análise de Porquês não registrada';
 
+  const r1 = (cp.r1 || '').trim();
+  const r2 = (cp.r2 || '').trim();
+  const r3 = (cp.r3 || '').trim();
+  const r4 = (cp.r4 || '').trim();
+  const r5 = (cp.r5 || '').trim();
 
+  const respondidos = [r1, r2, r3, r4, r5].filter(Boolean).length;
+
+  if (respondidos === 0) {
+    return 'Análise de Porquês não registrada';
+  }
+
+  // Determinar se há método formalmente registrado
+  let metodo: 3 | 5 | undefined = undefined;
+
+  if (cp.metodoEscolhido === 3 || cp.metodoEscolhido === 5) {
+    metodo = cp.metodoEscolhido;
+  } else if ((cp as any).metodo === 3 || (cp as any).metodo === 5) {
+    metodo = (cp as any).metodo;
+  } else if ((cp as any).profundidade === 3 || (cp as any).profundidade === 5) {
+    metodo = (cp as any).profundidade;
+  } else if (record?.nivel === 'INTERMEDIÁRIA') {
+    metodo = 3;
+  } else if (record?.nivel === 'CRÍTICA') {
+    metodo = 5;
+  }
+
+  if (metodo === 3) {
+    if (respondidos >= 3) {
+      return 'Análise dos 3 Porquês';
+    }
+    return `Análise dos 3 Porquês — ${respondidos} de 3 respondidos`;
+  }
+
+  if (metodo === 5) {
+    if (respondidos >= 5) {
+      return 'Análise dos 5 Porquês';
+    }
+    return `Análise dos 5 Porquês — ${respondidos} de 5 respondidos`;
+  }
+
+  // Registros legados sem método identificado documentado:
+  const sufixo = respondidos === 1 ? 'resposta registrada' : 'respostas registradas';
+  return `Análise de Porquês — ${respondidos} ${sufixo}`;
+}

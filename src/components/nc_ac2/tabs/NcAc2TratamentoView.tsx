@@ -14,6 +14,7 @@ import {
   NcAc2EficaciaStatus,
   NcAc2FmeaItem,
   NCAC2_SETORES_HOMOLOGADOS,
+  NcAc2CincoPorques,
   NcAc2RetificacaoItem
 } from '../../../types/ncAc2Types';
 import { 
@@ -215,6 +216,17 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   // Estados locais para edição rápida de Investigação
   const [profundidadePorques, setProfundidadePorques] = useState<3 | 5>(() => {
+    if (cincoPorques.metodoEscolhido === 3 || cincoPorques.metodoEscolhido === 5) {
+      return cincoPorques.metodoEscolhido;
+    }
+    if ((cincoPorques as any).metodo === 3 || (cincoPorques as any).metodo === 5) {
+      return (cincoPorques as any).metodo;
+    }
+    if ((cincoPorques as any).profundidade === 3 || (cincoPorques as any).profundidade === 5) {
+      return (cincoPorques as any).profundidade;
+    }
+    if (record.nivel === 'INTERMEDIÁRIA') return 3;
+    if (record.nivel === 'CRÍTICA') return 5;
     return (cincoPorques.r4 || cincoPorques.r5) ? 5 : 3;
   });
   const [causaInvestigadaTemp, setCausaInvestigadaTemp] = useState(cincoPorques.causaInvestigada || '');
@@ -558,21 +570,22 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       return;
     }
 
-    const updatedCincoPorques = {
+    const updatedCincoPorques: NcAc2CincoPorques = {
       ...cincoPorques,
       causaInvestigada: causaInvestigadaTemp,
       categoriaInvestigada: categoriaInvestigadaTemp,
       p1, r1,
       p2, r2,
       p3, r3,
-      p4: profundidadePorques === 5 ? p4 : '',
-      r4: profundidadePorques === 5 ? r4 : '',
-      p5: profundidadePorques === 5 ? p5 : '',
-      r5: profundidadePorques === 5 ? r5 : '',
+      p4: p4 || cincoPorques.p4 || '',
+      r4: r4 || cincoPorques.r4 || '',
+      p5: p5 || cincoPorques.p5 || '',
+      r5: r5 || cincoPorques.r5 || '',
+      metodoEscolhido: profundidadePorques,
       causaRaizFinal: causaConfirmada.trim(),
       concluidoEm: hojeStr,
       responsavel: currentUserName,
-      nivelEncerramento: profundidadePorques === 5 && r5 ? 5 : r4 ? 4 : r3 ? 3 : r2 ? 2 : 1
+      nivelEncerramento: profundidadePorques === 5 && (r5 || cincoPorques.r5) ? 5 : (r4 || cincoPorques.r4) ? 4 : r3 ? 3 : r2 ? 2 : 1
     };
 
     const updatedIshikawa = {
