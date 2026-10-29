@@ -98,16 +98,6 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
   // Modal Centralizado Completo de Detalhes da Hora Extra (Item 2, 3, 4 e 5)
   const [detailRecord, setDetailRecord] = useState<OvertimeRecord | null>(null);
 
-  // Modais de Lote
-  const [isBatchDateModalOpen, setIsBatchDateModalOpen] = useState(false);
-  const [batchNewDate, setBatchNewDate] = useState(new Date().toISOString().split('T')[0]);
-  const [isBatchDeleteModalOpen, setIsBatchDeleteModalOpen] = useState(false);
-
-  // Multi-seleção para ações em lote
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-
-  // Menu de Ações aberto por ID de registro
-  const [openActionMenuId, setOpenActionMenuId] = useState<string | null>(null);
 
   // Abrir Modal de Edição
   const openEditModal = (rec: OvertimeRecord) => {
@@ -206,54 +196,6 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
     return formatMinutesToHHMM(totalFilteredMinutes);
   }, [totalFilteredMinutes]);
 
-  // Toggle Seleção Unitária
-  const toggleSelectOne = (id: string) => {
-    setSelectedIds(prev => 
-      prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
-    );
-  };
-
-  // Toggle Selecionar Todos Visíveis na Página Atual (Apenas pendentes/não validados)
-  const toggleSelectAll = () => {
-    const selectablePageIds = paginatedRecords.filter(r => !r.validadoRh).map(r => r.id);
-    if (selectablePageIds.length === 0) return;
-    const allSelected = selectablePageIds.every(id => selectedIds.includes(id));
-    if (allSelected) {
-      setSelectedIds(prev => prev.filter(id => !selectablePageIds.includes(id)));
-    } else {
-      setSelectedIds(prev => Array.from(new Set([...prev, ...selectablePageIds])));
-    }
-  };
-
-  // Selecionar Todos os Filtrados
-  const handleSelectAllFiltered = () => {
-    const allFilteredIds = filteredRecords.map(r => r.id);
-    setSelectedIds(allFilteredIds);
-    safeShowToast(`${allFilteredIds.length} registros selecionados!`);
-  };
-
-  // Limpar Seleção
-  const handleClearSelection = () => {
-    setSelectedIds([]);
-  };
-
-  // Confirmar Mudança de Data em Lote
-  const handleConfirmBatchDateChange = async () => {
-    if (onBatchDateChange && selectedIds.length > 0) {
-      await onBatchDateChange(selectedIds, batchNewDate);
-      setIsBatchDateModalOpen(false);
-      setSelectedIds([]);
-    }
-  };
-
-  // Confirmar Exclusão em Lote
-  const handleConfirmBatchDelete = async () => {
-    if (onBatchDelete && selectedIds.length > 0) {
-      await onBatchDelete(selectedIds);
-      setIsBatchDeleteModalOpen(false);
-      setSelectedIds([]);
-    }
-  };
 
   // Exportação Excel (.XLSX)
   const handleExportExcel = (recordsToExport?: OvertimeRecord[]) => {
@@ -532,44 +474,34 @@ export const HeRegistroTab: React.FC<HeRegistroTabProps> = ({
                           {r.validadoRh ? (
                             <span
                               className="px-2.5 py-1 rounded-xl text-[11px] font-bold inline-flex items-center gap-1.5 bg-emerald-600 text-white shadow-xs"
-                              title="Apontamento validado pelo RH. Clique em Detalhes para opções."
+                              title="Apontamento validado pelo RH"
                             >
                               <CheckCheck size={13} className="text-white" />
                               <span>Validado</span>
                             </span>
-                          ) : canValidateRh ? (
-                            <button
-                              type="button"
-                              onClick={() => onToggleValidate(r.id)}
-                              className="px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer bg-amber-500 hover:bg-amber-600 text-white"
-                              title="Clique para validar hora extra pelo RH"
-                            >
-                              <ShieldCheck size={13} className="text-white" />
-                              <span>Validar</span>
-                            </button>
                           ) : (
                             <span
-                              className="px-2.5 py-1 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300"
+                              className="px-2.5 py-1 rounded-xl text-[11px] font-bold inline-flex items-center gap-1.5 bg-amber-500 text-white shadow-xs"
                               title="Pendente de validação pelo RH"
                             >
-                              <AlertCircle size={12} />
+                              <AlertCircle size={12} className="text-white" />
                               <span>Pendente</span>
                             </span>
                           )}
                         </div>
                       </td>
 
-                      {/* 8. Botão de Ação: Abre Modal Completo de Gestão do Registro (Itens 2, 3, 4 e 5) */}
+                      {/* 8. Coluna Ações: Exclusivamente Botão de Exclamação Amarelo */}
                       <td className="py-2.5 px-3 text-center" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-center">
                           <button
                             type="button"
                             onClick={() => openDetailModal(r)}
-                            className="px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-600 hover:text-white border border-indigo-200 dark:border-indigo-800 shadow-xs"
-                            title="Abrir Central de Detalhes e Ações da Hora Extra"
+                            title="Detalhes e Ações da Hora Extra"
+                            aria-label={`Detalhes e Ações de ${r.colaborador}`}
+                            className="p-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-500 hover:text-amber-400 border border-amber-500/40 transition shadow-xs cursor-pointer inline-flex items-center justify-center transform active:scale-95"
                           >
-                            <SlidersHorizontal size={13} />
-                            <span>Detalhes</span>
+                            <AlertCircle size={18} strokeWidth={2.3} />
                           </button>
                         </div>
                       </td>
