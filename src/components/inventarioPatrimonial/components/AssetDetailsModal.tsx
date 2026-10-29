@@ -138,7 +138,7 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
     const parts: UsedPartRecord[] = [];
     const todasMovs = (movimentacoesAlmox && movimentacoesAlmox.length > 0)
       ? movimentacoesAlmox
-      : almoxarifadoService.getMovimentacoes();
+      : almoxarifadoService.getMovimentacoes('armazem');
 
     assetOsList.forEach(os => {
       if (os.pecasUtilizadas && Array.isArray(os.pecasUtilizadas)) {

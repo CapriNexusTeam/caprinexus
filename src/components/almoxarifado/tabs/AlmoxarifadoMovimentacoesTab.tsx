@@ -475,18 +475,20 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
               </button>
             </div>
 
-            {/* Switch Apenas O.S */}
-            <button
-              onClick={() => setApenasComOs(!apenasComOs)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md border font-bold transition-all cursor-pointer ${
-                apenasComOs
-                  ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300'
-                  : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'
-              }`}
-            >
-              <Wrench size={13} />
-              <span>Vínculo O.S</span>
-            </button>
+            {/* Switch Apenas O.S - Exclusivo Armazém */}
+            {area === 'armazem' && (
+              <button
+                onClick={() => setApenasComOs(!apenasComOs)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md border font-bold transition-all cursor-pointer ${
+                  apenasComOs
+                    ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300'
+                    : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Wrench size={13} />
+                <span>Vínculo O.S</span>
+              </button>
+            )}
           </div>
         </div>
       </div>

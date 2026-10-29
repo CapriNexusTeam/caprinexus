@@ -574,103 +574,108 @@ export const AlmoxarifadoItemFichaModal: React.FC<AlmoxarifadoItemFichaModalProp
             )}
           </div>
 
-          {/* Lista Técnica de Equipamentos Compatíveis (BOM) */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-                <Layers size={16} className="text-blue-500" />
-                <span>Lista Técnica de Equipamentos (BOM)</span>
-              </h3>
-              <span className="text-xs font-bold text-slate-500">
-                {item.equipamentosCompativeis?.length || 0} máquinas vinculadas
-              </span>
-            </div>
-
-            {item.equipamentosCompativeis && item.equipamentosCompativeis.length > 0 ? (
-              <div className="p-4 rounded-2xl bg-blue-50/40 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/50">
-                <div className="flex flex-wrap gap-2">
-                  {item.equipamentosCompativeis.map(eq => (
-                    <div
-                      key={eq}
-                      className="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-blue-200/80 dark:border-blue-800 text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2 shadow-xs"
-                    >
-                      <span className="p-1 rounded-md bg-blue-50 dark:bg-blue-900/50 text-blue-600 dark:text-blue-400">
-                        ⚙️
-                      </span>
-                      <span>{eq}</span>
-                    </div>
-                  ))}
+          {/* Lista Técnica de Equipamentos Compatíveis (BOM) e Ordens de Serviço (O.S) - Exclusivo do Armazém */}
+          {(item.area || 'armazem') === 'armazem' && (
+            <>
+              {/* Lista Técnica de Equipamentos Compatíveis (BOM) */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
+                    <Layers size={16} className="text-blue-500" />
+                    <span>Lista Técnica de Equipamentos (BOM)</span>
+                  </h3>
+                  <span className="text-xs font-bold text-slate-500">
+                    {item.equipamentosCompativeis?.length || 0} máquinas vinculadas
+                  </span>
                 </div>
-              </div>
-            ) : (
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3 text-xs text-slate-500">
-                <span>Nenhum equipamento vinculado à lista técnica desta peça ainda.</span>
-                <button
-                  type="button"
-                  onClick={() => onEditItem(item)}
-                  className="px-3 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-bold border border-blue-200/60 hover:bg-blue-100 cursor-pointer"
-                >
-                  + Vincular no Cadastro
-                </button>
-              </div>
-            )}
-          </div>
 
-          {/* Vínculo com Ordens de Serviço (O.S) */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-                <Wrench size={16} className="text-amber-500" />
-                <span>Ordens de Serviço Onde Esta Peça Foi Aplicada</span>
-              </h3>
-              <span className="text-xs font-bold text-slate-500">
-                {ordensServicoUtilizadas.length} O.S registradas
-              </span>
-            </div>
-
-            {ordensServicoUtilizadas.length === 0 ? (
-              <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-200 dark:border-slate-700 text-center text-xs text-slate-500">
-                Nenhuma Ordem de Serviço utilizou esta peça até o momento.
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden bg-white dark:bg-slate-900">
-                {ordensServicoUtilizadas.map(os => (
-                  <div key={os.numeroOs} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                    <div className="flex items-start sm:items-center gap-3">
-                      <span className="font-mono font-black text-amber-600 dark:text-amber-400 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 shrink-0">
-                        O.S #{os.numeroOs}
-                      </span>
-                      <div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-bold text-slate-900 dark:text-white text-xs">
-                            {os.equipamento || 'Equipamento Geral'}
+                {item.equipamentosCompativeis && item.equipamentosCompativeis.length > 0 ? (
+                  <div className="p-4 rounded-2xl bg-blue-50/40 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/50">
+                    <div className="flex flex-wrap gap-2">
+                      {item.equipamentosCompativeis.map(eq => (
+                        <div
+                          key={eq}
+                          className="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-blue-200/80 dark:border-blue-800 text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2 shadow-xs"
+                        >
+                          <span className="p-1 rounded-md bg-blue-50 dark:bg-blue-900/50 text-blue-600 dark:text-blue-400">
+                            ⚙️
                           </span>
-                          {os.ativoTag && (
-                            <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-900">
-                              TAG: {os.ativoTag}
-                            </span>
-                          )}
+                          <span>{eq}</span>
                         </div>
-                        <div className="flex items-center gap-3 text-slate-400 text-[11px] mt-0.5">
-                          <span>Data: {os.data}</span>
-                          <span>•</span>
-                          <span>Técnico: {os.solicitante}</span>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="text-left sm:text-right shrink-0 border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-100 dark:border-slate-800">
-                      <span className="font-bold text-slate-900 dark:text-white block text-sm">
-                        {os.totalQtd} {item.unidade}
-                      </span>
-                      <span className="text-slate-500 font-mono text-[11px] block">
-                        Total: R$ {os.valorTotal.toFixed(2)}
-                      </span>
+                      ))}
                     </div>
                   </div>
-                ))}
+                ) : (
+                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3 text-xs text-slate-500">
+                    <span>Nenhum equipamento vinculado à lista técnica desta peça ainda.</span>
+                    <button
+                      type="button"
+                      onClick={() => onEditItem(item)}
+                      className="px-3 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-bold border border-blue-200/60 hover:bg-blue-100 cursor-pointer"
+                    >
+                      + Vincular no Cadastro
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+
+              {/* Vínculo com Ordens de Serviço (O.S) */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
+                    <Wrench size={16} className="text-amber-500" />
+                    <span>Ordens de Serviço Onde Esta Peça Foi Aplicada</span>
+                  </h3>
+                  <span className="text-xs font-bold text-slate-500">
+                    {ordensServicoUtilizadas.length} O.S registradas
+                  </span>
+                </div>
+
+                {ordensServicoUtilizadas.length === 0 ? (
+                  <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-200 dark:border-slate-700 text-center text-xs text-slate-500">
+                    Nenhuma Ordem de Serviço utilizou esta peça até o momento.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden bg-white dark:bg-slate-900">
+                    {ordensServicoUtilizadas.map(os => (
+                      <div key={os.numeroOs} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                        <div className="flex items-start sm:items-center gap-3">
+                          <span className="font-mono font-black text-amber-600 dark:text-amber-400 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 shrink-0">
+                            O.S #{os.numeroOs}
+                          </span>
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-bold text-slate-900 dark:text-white text-xs">
+                                {os.equipamento || 'Equipamento Geral'}
+                              </span>
+                              {os.ativoTag && (
+                                <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-900">
+                                  TAG: {os.ativoTag}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-3 text-slate-400 text-[11px] mt-0.5">
+                              <span>Data: {os.data}</span>
+                              <span>•</span>
+                              <span>Técnico: {os.solicitante}</span>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-left sm:text-right shrink-0 border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-100 dark:border-slate-800">
+                          <span className="font-bold text-slate-900 dark:text-white block text-sm">
+                            {os.totalQtd} {item.unidade}
+                          </span>
+                          <span className="text-slate-500 font-mono text-[11px] block">
+                            Total: R$ {os.valorTotal.toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
 
           {/* Histórico Transacional (Kardex do Item) */}
           <div className="space-y-3">

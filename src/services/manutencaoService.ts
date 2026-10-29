@@ -663,6 +663,7 @@ class ManutencaoService {
         for (const p of pecasBaixadas) {
           try {
             await almoxarifadoService.registrarMovimentacao({
+              area: 'armazem',
               itemId: p.itemId,
               codigo: p.codigo,
               tipo: 'ENTRADA',
@@ -752,7 +753,8 @@ class ManutencaoService {
               const diff = pOld.quantidade - pNew.quantidade;
               try {
                 await almoxarifadoService.registrarMovimentacao({
-                  itemId: pOld.itemId,
+                  area: 'armazem',
+                itemId: pOld.itemId,
                   codigo: pOld.codigo,
                   tipo: 'ENTRADA',
                   quantidade: diff,
@@ -772,7 +774,8 @@ class ManutencaoService {
               const diff = pNew.quantidade - pOld.quantidade;
               try {
                 await almoxarifadoService.registrarMovimentacao({
-                  itemId: pOld.itemId,
+                  area: 'armazem',
+                itemId: pOld.itemId,
                   codigo: pOld.codigo,
                   tipo: 'SAIDA',
                   quantidade: diff,
@@ -795,6 +798,7 @@ class ManutencaoService {
             // A linha baixada foi removida da O.S: Estorna a quantidade total correspondente ao Almoxarifado
             try {
               await almoxarifadoService.registrarMovimentacao({
+                area: 'armazem',
                 itemId: pOld.itemId,
                 codigo: pOld.codigo,
                 tipo: 'ENTRADA',
@@ -923,6 +927,7 @@ class ManutencaoService {
       if (!p.baixadaNoAlmoxarifado && (p.itemId || p.codigo)) {
         try {
           await almoxarifadoService.registrarMovimentacao({
+            area: 'armazem',
             itemId: p.itemId,
             codigo: p.codigo,
             tipo: 'SAIDA',
@@ -1180,6 +1185,7 @@ class ManutencaoService {
     for (const p of pecasBaixadas) {
       try {
         await almoxarifadoService.registrarMovimentacao({
+          area: 'armazem',
           itemId: p.itemId,
           codigo: p.codigo,
           tipo: 'ENTRADA',

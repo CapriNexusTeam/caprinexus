@@ -919,6 +919,7 @@ class AlmoxarifadoService {
   // --- MOVIMENTAÇÕES (ENTRADA, SAÍDA, AJUSTE) ---
 
   public async registrarMovimentacao(params: {
+    area?: AlmoxarifadoArea;
     itemId?: string;
     codigo?: string;
     tipo: AlmoxarifadoTipoMovimento;
@@ -942,7 +943,7 @@ class AlmoxarifadoService {
       throw new Error('Identificador ou código do item não informado.');
     }
 
-    const item = this.getItem(idOrCode);
+    const item = this.getItem(idOrCode, params.area);
     if (!item) {
       throw new Error(`Item ${idOrCode} não encontrado no catálogo do Almoxarifado.`);
     }
@@ -980,7 +981,7 @@ class AlmoxarifadoService {
     const dataHoraIso = now.toISOString();
     const dataFormatada = dataHoraIso.split('T')[0];
 
-    const targetArea: AlmoxarifadoArea = item.area || 'armazem';
+    const targetArea: AlmoxarifadoArea = params.area || item.area || 'armazem';
 
     // Regra: Somente o Almoxarifado do Armazém pode vincular a Ordem de Serviço ou Registro Patrimonial
     const hasOsVinculo = targetArea === 'armazem' && Boolean(params.numeroOs);
