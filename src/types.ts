@@ -453,6 +453,11 @@ export interface AppUser {
     username: string;
     email: string;
     role: UserRole;
+    name?: string;
+    displayName?: string;
+    collaboratorId?: string;
+    department?: string;
+    createdAt?: any;
     cargo?: string;
     specialty?: string;
     dataAdmissao?: string;

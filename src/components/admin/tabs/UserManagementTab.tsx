@@ -36,6 +36,7 @@ import * as firebaseService from '../../../services/firebaseService';
 import { auth, db } from '../../../services/firebaseConfig';
 import { systemSyncService } from '../../../services/systemSyncService';
 import { UserEditModal } from '../components/UserEditModal';
+import { formatBrDate } from '../../../utils/permissionNormalizer';
 import { StandardDetailModal } from '../../common';
 import { 
   getUserSignature, 
@@ -371,8 +372,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       if (selectedUser) {
         // Atualização de usuário
         const updates: Partial<AppUser> = {};
-        if (data.username !== selectedUser.username) updates.username = data.username;
-        if (data.role !== selectedUser.role) updates.role = data.role;
+        if (data.username !== selectedUser.username) updates.username = data.username;        if (data.name !== undefined) (updates as any).name = data.name;        if (data.collaboratorId !== undefined) (updates as any).collaboratorId = data.collaboratorId;        if (data.cargo !== undefined) (updates as any).cargo = data.cargo;        if (data.department !== undefined) (updates as any).department = data.department;        if (data.role !== selectedUser.role) updates.role = data.role;
         if (data.status !== selectedUser.status) updates.status = data.status;
         if (data.permissions) {
           updates.permissions = data.permissions;
@@ -477,8 +477,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           return;
         }
 
-        const newUserData: any = {
-          username: cleanUsername,
+        const newUserData: any = {          name: data.name || cleanUsername,          collaboratorId: data.collaboratorId,          department: data.department,          cargo: data.cargo,          username: cleanUsername,
           email: cleanEmail,
           role: data.role,
           status: data.status || 'Ativo',
@@ -667,20 +666,13 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     if (u.role === 'logistica') {
       return <Badge color="purple">Logística</Badge>;
     }
-    const moduleCount = Object.keys(u.permissions || {}).filter(k => (u.permissions?.[k] || []).length > 0).length;
-    if (moduleCount >= 18) {
-      return <Badge color="yellow">Avançado ({moduleCount} mód.)</Badge>;
+        if (u.role === 'control') {
+      return <Badge color="purple">Controladoria</Badge>;
     }
-    if (moduleCount >= 8) {
-      return <Badge color="blue">Pleno ({moduleCount} mód.)</Badge>;
+    if (u.role === 'requester') {
+      return <Badge color="gray">Solicitante</Badge>;
     }
-    if (moduleCount >= 2) {
-      return <Badge color="indigo">Operacional ({moduleCount} mód.)</Badge>;
-    }
-    if (moduleCount === 1) {
-      return <Badge color="gray">Restrito (1 mód.)</Badge>;
-    }
-    return <Badge color="gray">Colaborador</Badge>;
+    return <Badge color="gray">{ROLE_DISPLAY_NAMES[u.role] || 'Colaborador'}</Badge>;
   };
 
   return (
@@ -1286,9 +1278,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                 <div className="p-3.5 rounded-xl bg-white dark:bg-slate-800/30 border border-slate-200 dark:border-slate-700/50 space-y-1">
                   <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Data de Admissão / Cadastro</span>
                   <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                    {userParaDetalhes.dataAdmissao 
-                      ? new Date(userParaDetalhes.dataAdmissao).toLocaleDateString('pt-BR') 
-                      : ((userParaDetalhes as any).createdAt ? String((userParaDetalhes as any).createdAt).substring(0, 10) : 'Não informada')}
+                    {formatBrDate(userParaDetalhes.dataAdmissao || (userParaDetalhes as any).createdAt)}
                   </p>
                 </div>
               </div>

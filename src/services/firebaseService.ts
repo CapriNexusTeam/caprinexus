@@ -868,7 +868,8 @@ export const saveSystemBackupRecord = async (record: SystemBackupRecord): Promis
 // --- User Management ---
 export const getUsersSubscription = (callback: (users: AppUser[]) => void, limitCount?: number) => {
     // Fix: Use v8 firestore query syntax
-    let q: any = db.collection('users').orderBy('email');
+    // Consulta sem orderBy('email') para garantir que usuários sem campo de e-mail não sejam omitidos pelo Firestore
+    let q: any = db.collection('users');
     if (limitCount && limitCount > 0) {
         q = q.limit(limitCount);
     }
@@ -942,6 +943,12 @@ export const getUsersSubscription = (callback: (users: AppUser[]) => void, limit
             if (un) seenKeys.add(un);
             seenKeys.add(key);
             finalUsers.push(u);
+        });
+
+        finalUsers.sort((a, b) => {
+            const nameA = (a.displayName || a.username || a.email || '').toLowerCase();
+            const nameB = (b.displayName || b.username || b.email || '').toLowerCase();
+            return nameA.localeCompare(nameB);
         });
 
         callback(finalUsers);

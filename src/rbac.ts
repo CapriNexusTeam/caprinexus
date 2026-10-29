@@ -1,6 +1,6 @@
 import { UserRole, View, AppModule, AppUser, PermissionAction } from './types';
 
-export type ModuleCategory = 'Gestão' | 'Operações' | 'Manutenção e Qualidade' | 'Administração e Relatórios' | 'Manutenção & Qualidade' | 'Administração & Relatórios' | 'Operações Manutenção';
+export type ModuleCategory = 'Gestão' | 'Operações Armazém' | 'Operações Classificação' | 'Operações Balança' | 'Operações Manutenção' | 'Administração' | 'Operações' | 'Manutenção e Qualidade' | 'Administração e Relatórios' | 'Manutenção & Qualidade' | 'Administração & Relatórios';
 
 export interface SystemModuleConfig {
   id: AppModule;
@@ -73,140 +73,140 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
   {
     id: 'boletim_producao',
     label: 'Registro Operacional',
-    category: 'Operações',
+    category: 'Operações Armazém',
     description: 'Apontamento de lotes, rebenefício, repasse e rendimento de café',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'movimentacao_carga',
     label: 'Movimentação de Carga',
-    category: 'Operações',
+    category: 'Operações Armazém',
     description: 'Registro de carregamentos, descarregamentos e pesagens',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'cafe_terceiros',
     label: 'Café de Terceiros',
-    category: 'Operações',
+    category: 'Operações Armazém',
     description: 'Custódia, pesagens, amostragem e conferência de sacaria externa',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'classificacao_rebeneficio',
     label: 'Operações Classificação',
-    category: 'Operações',
+    category: 'Operações Classificação',
     description: 'Registro operacional, medição QUALILAB e fila de maquinação com PCP',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'classificacao_registro',
     label: 'Registro Operacional (Classificação)',
-    category: 'Operações',
+    category: 'Operações Classificação',
     description: 'Apontamento diário de amostras e dashboard QUALILAB',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'classificacao_fila',
     label: 'Fila de Maquinação',
-    category: 'Operações',
+    category: 'Operações Classificação',
     description: 'Sequência de rebenefício, programação de produção e simuladores preditivos',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'logistica_armazem',
     label: 'Logística Armazém',
-    category: 'Operações',
+    category: 'Operações Armazém',
     description: 'Controle de 255 ruas (LAG), slotting, mapa e capacidade de pátio',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'patio_logistica',
     label: 'Pátio e Logística (Geral)',
-    category: 'Operações',
+    category: 'Operações Balança',
     description: 'Acesso completo ao CapriFlow (Fila do Pátio, todos os Checklists de Acesso e Documentação)',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'patio_gestao',
     label: 'Controle de Pátio / Fila',
-    category: 'Operações',
+    category: 'Operações Balança',
     description: 'Gerenciamento da fila de veículos, status das docas e cadastro histórico de motoristas',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'patio_checklist_portaria',
     label: 'Checklist Portaria',
-    category: 'Operações',
+    category: 'Operações Balança',
     description: 'Inspeção de entrada, integridade externa, lacres e documentação básica do motorista',
     defaultActions: ['view', 'create', 'edit']
   },
   {
     id: 'patio_checklist_balanca',
     label: 'Checklist Balança',
-    category: 'Operações',
+    category: 'Operações Balança',
     description: 'Pesagem inicial/final, conformidade das bicas e liberação de pesagem',
     defaultActions: ['view', 'create', 'edit']
   },
   {
     id: 'patio_checklist_armazem',
     label: 'Checklist Armazém',
-    category: 'Operações',
+    category: 'Operações Balança',
     description: 'Inspeção interna do caminhão/contêiner, forração, pragas e doca de carregamento',
     defaultActions: ['view', 'create', 'edit']
   },
   {
     id: 'patio_checklist_qualidade',
     label: 'Checklist Qualidade',
-    category: 'Operações',
+    category: 'Operações Balança',
     description: 'Classificação preliminar, amostragem de café e validação do padrão sensorial',
     defaultActions: ['view', 'create', 'edit']
   },
   {
     id: 'patio_checklist_logistica',
     label: 'Checklist Logística',
-    category: 'Operações',
+    category: 'Operações Balança',
     description: 'Conferência final de liberação do embarcador, lacres finais e faturamento',
     defaultActions: ['view', 'create', 'edit']
   },
   {
     id: 'patio_documentacao',
     label: 'Documentação e Embarque',
-    category: 'Operações',
+    category: 'Operações Balança',
     description: 'Gestão e consolidação documental de carregamento e exportação',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'produtividade_operacional',
     label: 'Produtividade Operacional',
-    category: 'Operações',
+    category: 'Operações Armazém',
     description: 'Registros históricos de produtividade dos setores: Recebimento, Rebenefício, Expedição e Embalagem',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'logistica_balanca',
     label: 'Logística Balança',
-    category: 'Operações',
+    category: 'Operações Balança',
     description: 'Pesagem, monitoramento inteligente de embarques e AI Monitor',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'controle_lotes',
     label: 'Controle de Lotes',
-    category: 'Operações',
+    category: 'Operações Balança',
     description: 'Aferição de pesagens e conciliação entre Origem, Balança Rodoviária e Armazém',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'calculadora_paletizacao',
     label: 'Calculadora de Paletização',
-    category: 'Operações',
+    category: 'Operações Balança',
     description: 'Cálculo e simulação inteligente de cubagem, peso, lastro e arranjo de paletização de café',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'consumo_glp',
     label: 'Consumo de Gás GLP',
-    category: 'Operações',
+    category: 'Operações Armazém',
     description: 'Monitoramento diário de GLP nas empilhadeiras (Formulário F_052)',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
@@ -215,77 +215,77 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
   {
     id: 'almoxarifado_armazem',
     label: 'Almoxarifado do Armazém',
-    category: 'Manutenção e Qualidade',
+    category: 'Operações Manutenção',
     description: 'Gestão de materiais e peças do Armazém, integrado à Ordem de Serviço e Registro Patrimonial',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'almoxarifado_embalagem',
     label: 'Almoxarifado Embalagem',
-    category: 'Manutenção e Qualidade',
+    category: 'Operações Manutenção',
     description: 'Gestão exclusiva de sacarias, embalagens, fitas e insumos de embalagem',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'almoxarifado_administrativo',
     label: 'Almoxarifado Administrativo',
-    category: 'Manutenção e Qualidade',
+    category: 'Operações Manutenção',
     description: 'Gestão de materiais de escritório, suprimentos administrativos e insumos prediais',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'almoxarifado',
     label: 'Almoxarifado Geral (Portal)',
-    category: 'Manutenção e Qualidade',
+    category: 'Operações Manutenção',
     description: 'Acesso unificado e seletor dos 3 almoxarifados independentes',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'ordens_servico',
     label: 'Ordens de Serviço (O.S)',
-    category: 'Manutenção & Qualidade',
+    category: 'Operações Manutenção',
     description: 'Abertura, acompanhamento e fechamento de chamados técnicos',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'inventario_patrimonial',
     label: 'Registro Patrimonial',
-    category: 'Manutenção & Qualidade',
+    category: 'Operações Manutenção',
     description: 'Gestão de ativos imobilizados, plaquetas, estados e centros de custo',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'fog',
     label: 'Termonebulização',
-    category: 'Manutenção & Qualidade',
+    category: 'Operações Manutenção',
     description: 'Cronograma, aplicação de termonebulização e controle de pragas',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'nc_ac',
     label: 'NC/AC',
-    category: 'Manutenção & Qualidade',
+    category: 'Operações Manutenção',
     description: 'Não Conformidades e Ações Corretivas com análise de causa raiz',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'nc_ac2',
     label: 'NC/AC 2 (Integrado)',
-    category: 'Manutenção & Qualidade',
+    category: 'Operações Manutenção',
     description: 'Gestão Integrada de Desvios, Ishikawa 6Ms, Pareto, Matriz FMEA e Plano de Ação 5W2H',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'plano_acao',
     label: 'Plano de Ação (5W2H)',
-    category: 'Manutenção & Qualidade',
+    category: 'Operações Manutenção',
     description: 'Matriz 5W2H para projetos de melhoria, prazos e responsáveis',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'controle_goteiras',
     label: 'Pluviometria e Goteiras',
-    category: 'Manutenção e Qualidade',
+    category: 'Operações Manutenção',
     description: 'Gestão de goteiras no telhado industrial, terças, posições, manutenções e pluviometria',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
@@ -294,35 +294,35 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
   {
     id: 'auditing',
     label: 'Log do Sistema',
-    category: 'Administração e Relatórios',
+    category: 'Administração',
     description: 'Rastreabilidade completa de ações e auditoria de usuários',
     defaultActions: ['view']
   },
   {
     id: 'backup',
     label: 'Backup e Restauração do Sistema',
-    category: 'Administração e Relatórios',
+    category: 'Administração',
     description: 'Rotinas automáticas diárias, restauração do banco e governança de snapshots',
     defaultActions: ['view', 'create', 'delete']
   },
   {
     id: 'user_management',
     label: 'Usuários e Permissões',
-    category: 'Administração e Relatórios',
+    category: 'Administração',
     description: 'Gestão de contas, matriz RBAC e permissões granulares',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
     id: 'em_revisao',
     label: 'Em Revisão',
-    category: 'Administração e Relatórios',
+    category: 'Administração',
     description: 'Painel para triagem, validação e direcionamento de módulos em revisão',
     defaultActions: ['view']
   },
   {
     id: 'notifications',
     label: 'Notificações e Alertas',
-    category: 'Administração e Relatórios',
+    category: 'Administração',
     description: 'Central de monitoramento de alertas e notificações operacionais',
     defaultActions: ['view', 'edit', 'delete']
   }
@@ -667,20 +667,38 @@ export function canViewRegisterRdv(userOrRole: UserRole | AppUser | null | undef
  * Validação de permissão estrita para validar pagamento de RDVs (marcar como Pago ou estornar).
  * Restrito a administradores ou usuários explicitamente autorizados com a ação 'validate'.
  */
-export function canValidateRdvPayment(userOrRole: UserRole | AppUser | null | undefined): boolean {
+/**
+ * Verifica se o usuário pertence à Controladoria ou perfil com governança financeira de RDVs.
+ */
+export function isControladoria(userOrRole: UserRole | AppUser | null | undefined): boolean {
   if (!userOrRole) return false;
   if (typeof userOrRole === 'object') {
-    const obj = userOrRole as any;
-    if (obj.canAuthorizePayment || obj.governanceAuthorized || obj.isMaster) return true;
-    const roleStr = String(obj.role || '').toLowerCase().trim();
-    if (roleStr === 'admin' || roleStr === 'administrador' || roleStr === 'adm' || roleStr === 'master admin') return true;
-    if (isMasterAdmin(obj)) return true;
-    if (obj.rdvAccess?.financeiro) return true;
-    const perms = obj.permissions || {};
+    if (isMasterAdmin(userOrRole)) return true;
+    const roleStr = String((userOrRole as any).role || '').toLowerCase().trim();
+    if (roleStr === 'control' || roleStr === 'controladoria' || roleStr === 'admin' || roleStr === 'administrador') return true;
+    const perms = (userOrRole as any).permissions || {};
     const rdvPerms = perms['rdv'];
     if (Array.isArray(rdvPerms) && rdvPerms.includes('validate')) return true;
+    if ((userOrRole as any).rdvAccess?.financeiro === true) return true;
     return false;
   }
   const cleanStr = String(userOrRole).toLowerCase().trim();
-  return cleanStr === 'admin' || cleanStr === 'administrador' || cleanStr === 'adm';
+  return cleanStr === 'control' || cleanStr === 'controladoria' || cleanStr === 'admin' || cleanStr === 'administrador' || isMasterAdmin(cleanStr);
+}
+
+/**
+ * Validação de permissão para visualização de todos os RDVs.
+ * Controladoria e Administradores visualizam todos os registros corporativos.
+ * Colaborador comum visualiza estritamente os seus próprios.
+ */
+export function canViewAllRdvs(userOrRole: UserRole | AppUser | null | undefined): boolean {
+  return isControladoria(userOrRole);
+}
+
+/**
+ * Validação de permissão estrita para validar pagamento de RDVs (marcar como Pago ou estornar).
+ * Restrito à Controladoria e perfis autorizados com 'validate'.
+ */
+export function canValidateRdvPayment(userOrRole: UserRole | AppUser | null | undefined): boolean {
+  return isControladoria(userOrRole);
 }

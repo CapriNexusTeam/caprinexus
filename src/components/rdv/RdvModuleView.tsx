@@ -18,7 +18,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useNotify } from '../../context/NotificationContext';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { Collaborator } from '../horasExtras/types';
-import { hasPermission, canValidateRdvPayment } from '../../rbac';
+import { hasPermission, canValidateRdvPayment, canViewAllRdvs } from '../../rbac';
 
 import { 
   RdvRecord, 
@@ -35,7 +35,8 @@ import {
   loadLocalRdvSugestoes, 
   saveLocalRdvSugestoes, 
   generateNextNumRdv, 
-  isUserAuthorizedForPayment, 
+  isUserAuthorizedForPayment,
+  findCollaboratorForUser, 
   filterRdvRecords, 
   calculateRdvMetrics,
   sortRdvRecordsDesc,
@@ -66,6 +67,7 @@ export const RdvModuleView: React.FC = () => {
   // Permissões RBAC oficiais e separadas
   const isAuthorizedAdmin = useMemo(() => isUserAuthorizedForPayment(user), [user]);
   const canValidatePayment = useMemo(() => canValidateRdvPayment(user), [user]);
+  const isControl = useMemo(() => canViewAllRdvs(user), [user]);
   const canRegister = useMemo(() => hasPermission(user, 'rdv', 'create') || hasPermission(user, 'rdv', 'view') || isAuthorizedAdmin, [user, isAuthorizedAdmin]);
   const canEdit = useMemo(() => hasPermission(user, 'rdv', 'edit') || isAuthorizedAdmin, [user, isAuthorizedAdmin]);
   const canDelete = useMemo(() => hasPermission(user, 'rdv', 'delete') || isAuthorizedAdmin, [user, isAuthorizedAdmin]);
@@ -177,11 +179,29 @@ export const RdvModuleView: React.FC = () => {
     });
   }, []);
 
+  // Vínculo do usuário logado para governança estrita de escopo
+  const userColab = useMemo(() => findCollaboratorForUser(user, collaborators), [user, collaborators]);
+  const userColabId = user?.collaboratorId || userColab?.id;
+  const userEmail = (user?.email || '').toLowerCase().trim();
+  const userUsername = (user?.username || '').toLowerCase().trim();
+
+  // Escopo de registros: Controladoria visualiza tudo; Colaborador comum somente seus próprios registros
+  const scopedLocalRecords = useMemo(() => {
+    if (isControl) return localRecords;
+    return localRecords.filter(r => {
+      if (userColabId && r.collaboratorId === userColabId) return true;
+      if (r.createdBy && (r.createdBy.toLowerCase() === userEmail || r.createdBy.toLowerCase() === userUsername)) return true;
+      if ((r as any).collaboratorEmail && (r as any).collaboratorEmail.toLowerCase() === userEmail) return true;
+      if (userColab && r.collaboratorName && r.collaboratorName.toLowerCase() === userColab.name.toLowerCase()) return true;
+      return false;
+    });
+  }, [localRecords, isControl, userColabId, userColab, userEmail, userUsername]);
+
   // Registros filtrados e métricas calculadas sobre fonte única da verdade
   const filteredRecords = useMemo(() => {
-    const raw = filterRdvRecords(localRecords, filterState);
+    const raw = filterRdvRecords(scopedLocalRecords, filterState);
     return sortRdvRecordsDesc(raw);
-  }, [localRecords, filterState]);
+  }, [scopedLocalRecords, filterState]);
 
   const metrics = useMemo(() => {
     return calculateRdvMetrics(filteredRecords);
