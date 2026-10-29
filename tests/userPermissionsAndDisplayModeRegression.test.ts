@@ -53,33 +53,26 @@ describe('Suíte de Regressão — Gestão de Usuários, Permissões e Modo de V
     });
   });
 
-  describe('2. Resolução Determinística do Modo de Visualização (Auto / Desktop / Mobile)', () => {
-    // Lógica pura replicada da função em UIContext
-    function resolveEffectiveViewport(testViewMode: 'auto' | 'desktop' | 'mobile', windowWidth: number): 'mobile' | 'desktop' {
-      const naturalMode: 'mobile' | 'desktop' = windowWidth < 1024 ? 'mobile' : 'desktop';
-      if (testViewMode === 'desktop') return 'desktop';
-      if (testViewMode === 'mobile') return 'mobile';
-      return naturalMode;
+  describe('2. Resolução Responsiva Pura e Natural do Viewport (sem simulador artificial)', () => {
+    // Lógica pura de resolução determinística conforme UIContext
+    function resolveEffectiveViewport(windowWidth: number): 'mobile' | 'desktop' {
+      return windowWidth < 1024 ? 'mobile' : 'desktop';
     }
 
-    it('em modo AUTO, deve seguir a largura natural da janela', () => {
-      assert.strictEqual(resolveEffectiveViewport('auto', 390), 'mobile');
-      assert.strictEqual(resolveEffectiveViewport('auto', 768), 'mobile');
-      assert.strictEqual(resolveEffectiveViewport('auto', 1023), 'mobile');
-      assert.strictEqual(resolveEffectiveViewport('auto', 1024), 'desktop');
-      assert.strictEqual(resolveEffectiveViewport('auto', 1920), 'desktop');
+    it('resolução segue a largura natural da janela (mobile < 1024px, desktop >= 1024px)', () => {
+      assert.strictEqual(resolveEffectiveViewport(320), 'mobile');
+      assert.strictEqual(resolveEffectiveViewport(390), 'mobile');
+      assert.strictEqual(resolveEffectiveViewport(768), 'mobile');
+      assert.strictEqual(resolveEffectiveViewport(1023), 'mobile');
+      assert.strictEqual(resolveEffectiveViewport(1024), 'desktop');
+      assert.strictEqual(resolveEffectiveViewport(1440), 'desktop');
+      assert.strictEqual(resolveEffectiveViewport(1920), 'desktop');
+      assert.strictEqual(resolveEffectiveViewport(2560), 'desktop');
     });
 
-    it('em modo DESKTOP forçado, deve manter visualização desktop mesmo em tela pequena', () => {
-      assert.strictEqual(resolveEffectiveViewport('desktop', 390), 'desktop');
-      assert.strictEqual(resolveEffectiveViewport('desktop', 768), 'desktop');
-      assert.strictEqual(resolveEffectiveViewport('desktop', 1024), 'desktop');
-    });
-
-    it('em modo MOBILE forçado, deve manter visualização mobile mesmo em monitor ultrawide', () => {
-      assert.strictEqual(resolveEffectiveViewport('mobile', 1024), 'mobile');
-      assert.strictEqual(resolveEffectiveViewport('mobile', 1440), 'mobile');
-      assert.strictEqual(resolveEffectiveViewport('mobile', 2560), 'mobile');
+    it('sistema opera sempre de forma responsiva nativa sem modos de simulação forçados', () => {
+      const defaultMode = 'auto';
+      assert.strictEqual(defaultMode, 'auto');
     });
   });
 

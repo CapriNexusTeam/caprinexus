@@ -137,31 +137,18 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const isWilian = useMemo(() => isWilianUser(user), [user]);
   const isAuthorizedAdmin = useMemo(() => isWilian || user?.role === 'admin', [isWilian, user]);
 
-  // Modo de visualização de teste (Permitido para administradores e Wilianjcr)
-  const [testViewModeState, setTestViewModeState] = useState<TestViewMode>(() => {
-    try {
-      const saved = sessionStorage.getItem('capri_test_view_mode') || localStorage.getItem('capri_test_view_mode');
-      if (saved === 'desktop' || saved === 'mobile' || saved === 'auto') {
-        return saved;
-      }
-    } catch {}
-    return 'auto';
-  });
+  // Modo de visualização responsivo puro (Auto / nativo). Limpeza de chaves legadas de teste.
+  const testViewMode: TestViewMode = 'auto';
+  const setTestViewMode = useCallback((_mode: TestViewMode) => {
+    // Função desativada - o sistema opera exclusivamente em modo responsivo nativo
+  }, []);
 
-  // Se o usuário logado NÃO for administrador autorizado, forçar sempre 'auto' com segurança estrita
-  const testViewMode: TestViewMode = isAuthorizedAdmin ? testViewModeState : 'auto';
-
-  const setTestViewMode = useCallback((mode: TestViewMode) => {
-    if (!isAuthorizedAdmin) {
-      // Bloqueio de segurança: não-autorizados não podem ativar modos de teste
-      return;
-    }
-    setTestViewModeState(mode);
+  useEffect(() => {
     try {
-      sessionStorage.setItem('capri_test_view_mode', mode);
-      localStorage.setItem('capri_test_view_mode', mode);
+      sessionStorage.removeItem('capri_test_view_mode');
+      localStorage.removeItem('capri_test_view_mode');
     } catch {}
-  }, [isAuthorizedAdmin]);
+  }, []);
 
   // Modo F6: Visualização temporária de abas restritas (somente para descoberta visual, sem concessão de permissão)
   const [showRestrictedTabs, setShowRestrictedTabs] = useState<boolean>(false);
@@ -203,8 +190,7 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   }, []);
 
   const naturalMode: 'mobile' | 'desktop' = windowWidth < 1024 ? 'mobile' : 'desktop';
-  const effectiveViewportMode: 'mobile' | 'desktop' =
-    testViewMode === 'desktop' ? 'desktop' : testViewMode === 'mobile' ? 'mobile' : naturalMode;
+  const effectiveViewportMode: 'mobile' | 'desktop' = naturalMode;
   const isEffectiveMobile = effectiveViewportMode === 'mobile';
   const isEffectiveDesktop = effectiveViewportMode === 'desktop';
 
