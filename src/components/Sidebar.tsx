@@ -440,10 +440,15 @@ const Sidebar: React.FC<SidebarProps> = ({
 }) => {
     const userOrRole = user || userRole;
     const containerRef = React.useRef<HTMLDivElement>(null);
-    const [showRestrictedItems, setShowRestrictedItems] = useState(false);
+    const { testViewMode, setTestViewMode, showRestrictedTabs, addNotification } = useUI();
+    const showRestrictedItems = showRestrictedTabs;
     const [accessDeniedItem, setAccessDeniedItem] = useState<MenuItemConfig | null>(null);
 
-    const { testViewMode, setTestViewMode } = useUI();
+    React.useEffect(() => {
+      if (!showRestrictedTabs) {
+        setAccessDeniedItem(null);
+      }
+    }, [showRestrictedTabs]);
     const isWilianOnly = isWilianUser(user || userEmail || username);
 
     // Validação exclusiva para os administradores de revisão (Wilianjcr e Pedro Silvério)
@@ -625,6 +630,9 @@ const Sidebar: React.FC<SidebarProps> = ({
     const toggleFavorite = (targetView: View, e: React.MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
+      if (!hasPermission(userOrRole, targetView)) {
+        return;
+      }
       setFavorites(prev => {
         const exists = prev.includes(targetView);
         const next = exists 
@@ -751,7 +759,14 @@ const Sidebar: React.FC<SidebarProps> = ({
 
     const handleRestrictedNavigation = React.useCallback((item: MenuItemConfig) => {
       setAccessDeniedItem(item);
-    }, []);
+      if (addNotification) {
+        addNotification(
+          `Você não tem acesso à aba "${item.label}". Solicite a liberação ao administrador.`,
+          'warning',
+          'Acesso não permitido'
+        );
+      }
+    }, [addNotification]);
 
     const handleMenuNavigation = React.useCallback((item: MenuItemConfig, e?: React.MouseEvent) => {
       e?.preventDefault();
@@ -763,20 +778,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       setView(item.view);
     }, [handleRestrictedNavigation, isRestrictedMenuItem, setView]);
 
-    // F6 alterna somente a VISUALIZAÇÃO das abas sem permissão.
-    // O atalho nunca concede autorização e nunca altera RBAC/route guards.
-    React.useEffect(() => {
-      const handleRestrictedPreviewShortcut = (e: KeyboardEvent) => {
-        if (e.key !== 'F6' || e.repeat) return;
-        e.preventDefault();
-        e.stopPropagation();
-        setAccessDeniedItem(null);
-        setShowRestrictedItems(prev => !prev);
-      };
 
-      window.addEventListener('keydown', handleRestrictedPreviewShortcut, true);
-      return () => window.removeEventListener('keydown', handleRestrictedPreviewShortcut, true);
-    }, []);
 
     React.useEffect(() => {
       if (!accessDeniedItem) return;

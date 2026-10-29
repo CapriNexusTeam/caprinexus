@@ -119,6 +119,9 @@ interface UIContextType {
   setTicketForModal: React.Dispatch<React.SetStateAction<Ticket | null>>;
   ticketFilter: Partial<Ticket> & { isOverdue?: boolean } | null;
   setTicketFilter: React.Dispatch<React.SetStateAction<Partial<Ticket> & { isOverdue?: boolean } | null>>;
+  showRestrictedTabs: boolean;
+  setShowRestrictedTabs: React.Dispatch<React.SetStateAction<boolean>>;
+  toggleRestrictedTabs: () => void;
 }
 
 const UIContext = createContext<UIContextType | undefined>(undefined);
@@ -159,6 +162,35 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       localStorage.setItem('capri_test_view_mode', mode);
     } catch {}
   }, [isAuthorizedAdmin]);
+
+  // Modo F6: Visualização temporária de abas restritas (somente para descoberta visual, sem concessão de permissão)
+  const [showRestrictedTabs, setShowRestrictedTabs] = useState<boolean>(false);
+
+  const toggleRestrictedTabs = useCallback(() => {
+    setShowRestrictedTabs(prev => !prev);
+  }, []);
+
+  // Atalho global F6 para alternância do modo de visualização de abas restritas (somente usuário autenticado)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleF6Shortcut = (e: KeyboardEvent) => {
+      if (e.key !== 'F6' || e.repeat) return;
+      if (!user) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setShowRestrictedTabs(prev => !prev);
+    };
+
+    window.addEventListener('keydown', handleF6Shortcut, true);
+    return () => window.removeEventListener('keydown', handleF6Shortcut, true);
+  }, [user]);
+
+  // Logout desativa automaticamente o modo F6 (sessão limpa)
+  useEffect(() => {
+    if (!user) {
+      setShowRestrictedTabs(false);
+    }
+  }, [user]);
 
   // Rastreamento dinâmico de viewport com suporte a simulação administrativa
   const [windowWidth, setWindowWidth] = useState<number>(() => (typeof window !== 'undefined' ? window.innerWidth : 1200));
@@ -395,7 +427,10 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     refreshTalosNotifications,
     setTicketForModal,
     ticketFilter,
-    setTicketFilter
+    setTicketFilter,
+    showRestrictedTabs,
+    setShowRestrictedTabs,
+    toggleRestrictedTabs
   };
 
   return <UIContext.Provider value={value}>{children}</UIContext.Provider>;
