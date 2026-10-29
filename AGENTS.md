@@ -31,7 +31,19 @@ Dúvidas pequenas que não mudem o funcionamento podem ser resolvidas mantendo o
 
 ## 2. Planejamento obrigatório para mudanças estruturais
 
-Antes de modificar o código, apresentar um plano e aguardar aprovação quando a solicitação envolver:
+Antes de modificar o código em mudanças estruturais, apresentar um plano técnico contendo:
+
+- objetivo;
+- arquivos previstos;
+- funcionamento esperado;
+- impacto nos dados existentes;
+- impacto nas permissões;
+- riscos;
+- estratégia de reversão;
+- critérios de aceite;
+- testes obrigatórios.
+
+Aplicam-se como mudanças estruturais, entre outras:
 
 - Firebase ou Firestore;
 - LocalStorage ou outra persistência;
@@ -51,19 +63,39 @@ Antes de modificar o código, apresentar um plano e aguardar aprovação quando 
 - funções de reset ou restauração;
 - alterações que possam afetar usuários ativos.
 
-O plano deverá informar:
+### 2.1 Aprovação automática do plano
 
-1. objetivo;
-2. arquivos previstos;
-3. funcionamento esperado;
-4. impacto nos dados existentes;
-5. impacto nas permissões;
-6. riscos;
-7. estratégia de reversão;
-8. critérios de aceite;
-9. testes obrigatórios.
+A partir da solicitação do usuário, todo plano de execução apresentado para atender essa solicitação é considerado **automaticamente aprovado**, sem necessidade de uma segunda confirmação.
 
-A aprovação autoriza somente o escopo apresentado.
+Fluxo obrigatório:
+
+```text
+SOLICITAÇÃO DO USUÁRIO
+→ PLANO TÉCNICO
+→ INÍCIO IMEDIATO DA IMPLEMENTAÇÃO
+→ TESTES
+→ CORREÇÕES
+→ VALIDAÇÃO
+→ PUBLICAÇÃO
+```
+
+O responsável não deve interromper a execução apenas para perguntar se pode iniciar um plano que já decorre diretamente de uma solicitação do usuário.
+
+### 2.2 Regra de continuidade
+
+Enquanto o usuário não disser expressamente que determinada demanda, plano ou alteração **não está mais aprovada**, considerar a execução autorizada.
+
+Se durante a implementação surgir erro, regressão ou comportamento inesperado:
+
+1. interromper somente a etapa afetada;
+2. identificar a causa;
+3. corrigir a partir do estado atual quando for seguro;
+4. repetir os testes;
+5. se a correção não for segura ou produzir regressão relevante, reverter somente a alteração da tarefa ao último estado estável conhecido;
+6. nunca utilizar rollback global, `reset --hard`, `push --force` ou qualquer ação que apague trabalho válido de outras demandas;
+7. documentar o ajuste ou reversão no relatório final.
+
+A implementação deve continuar automaticamente após a correção ou reversão, sem nova solicitação de aprovação, salvo quando surgir uma decisão de negócio realmente nova, uma operação destrutiva não prevista ou risco concreto de perda/corrupção de dados.
 
 ---
 
@@ -937,18 +969,21 @@ O deploy somente poderá ser declarado como concluído após confirmação real 
 
 Não realizar commit, push ou deploy quando:
 
-- o usuário solicitar somente análise;
-- o usuário solicitar apenas um plano;
+- o usuário solicitar somente análise sem implementação;
 - a implementação estiver incompleta;
 - existirem testes falhando;
 - houver erro de build ou compilação;
 - houver conflito Git não resolvido;
-- existir dúvida relevante de regra de negócio;
-- houver risco de corrupção ou perda de dados;
+- existir decisão de negócio nova e realmente indefinida;
+- houver risco concreto de corrupção ou perda de dados;
 - existirem arquivos confidenciais ou segredos;
-- o usuário determinar expressamente que a alteração não deve ser publicada.
+- o usuário determinar expressamente que a alteração, plano ou publicação não está mais aprovada.
 
-Nessas situações, corrigir primeiro os problemas técnicos internamente antes de publicar. Solicitar intervenção do usuário apenas quando houver impedimento que dependa estritamente de decisão de negócio ou credencial externa ausente.
+A existência de um plano técnico, por si só, **não bloqueia a execução nem o deploy**. Quando o plano fizer parte de uma solicitação de implementação/correção já feita pelo usuário, ele é considerado automaticamente aprovado conforme a Seção 2.
+
+Nessas situações, corrigir primeiro os problemas técnicos internamente antes de publicar. Se a falha puder ser corrigida com segurança, ajustar e repetir os testes. Se a alteração da tarefa não puder ser estabilizada com segurança, reverter somente o escopo afetado ao último estado estável conhecido e reavaliar a implementação.
+
+Solicitar intervenção do usuário apenas quando houver impedimento que dependa estritamente de nova decisão de negócio, operação destrutiva não prevista ou credencial externa ausente.
 
 ---
 
@@ -1022,17 +1057,26 @@ Bloqueado por...
 
 Quando houver dúvida entre preservar o funcionamento existente e realizar uma alteração ampla, preservar o funcionamento existente.
 
+A autorização padrão permanece válida até que o usuário a revogue expressamente.
+
 Quando uma ação puder causar:
 
 - perda de dados;
 - quebra global;
-- alteração de permissões;
+- alteração de permissões fora do escopo aprovado;
 - exposição de informações;
 - publicação indevida;
 - conflito entre desenvolvedores;
 - regressão em produção;
 
-interromper a execução e solicitar confirmação.
+não solicitar confirmação automaticamente se o problema puder ser resolvido dentro do escopo já aprovado. Primeiro:
+
+1. interromper somente a etapa afetada;
+2. corrigir;
+3. testar novamente;
+4. ou reverter somente a alteração da tarefa ao último estado estável conhecido quando a correção não for segura.
+
+Solicitar nova confirmação apenas quando surgir uma decisão de negócio nova, uma operação destrutiva não prevista ou um risco que não possa ser resolvido tecnicamente sem ampliar o escopo.
 
 Nenhuma tarefa será considerada concluída apenas porque o código foi escrito.
 
