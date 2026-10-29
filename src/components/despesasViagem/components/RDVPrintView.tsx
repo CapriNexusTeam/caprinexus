@@ -1,7 +1,7 @@
 import React from 'react';
-import { X, Printer, Download, CheckCircle, AlertTriangle } from 'lucide-react';
+import { X, Printer, Download, FileText, CheckCircle, AlertTriangle } from 'lucide-react';
 import { RDVReport, Expense, MileageRecord } from '../types/rdv';
-import { exportExpensesToCSV } from '../services/exportService';
+import { exportExpensesToCSV, downloadRDVReportPDF } from '../services/exportService';
 
 interface RDVPrintViewProps {
   isOpen: boolean;
@@ -43,6 +43,12 @@ export const RDVPrintView: React.FC<RDVPrintViewProps> = ({
             <p className="text-xs text-slate-300">Layout executivo formal para auditoria e arquivo contábil</p>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              onClick={() => downloadRDVReportPDF(rdv, expenses, mileage)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-sm cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5" /> Baixar PDF
+            </button>
             <button
               onClick={() => exportExpensesToCSV(rdv, expenses, mileage)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold cursor-pointer"

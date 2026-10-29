@@ -14,12 +14,14 @@ import {
   Search,
   Calendar,
   FileText,
+  Download,
   ChevronDown,
   ChevronUp,
   X
 } from 'lucide-react';
 import { RDVReport, Expense, MileageRecord } from '../types/rdv';
 import { calculateRDVFinancials, ActiveUser, StorageService } from '../services/storage';
+import { exportExpensesToCSV, downloadRDVReportPDF } from '../services/exportService';
 
 interface DashboardViewProps {
   rdvs: RDVReport[];
@@ -577,8 +579,32 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-rose-600 dark:text-rose-400 group-hover:underline flex items-center gap-1">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            downloadRDVReportPDF(r, expenses, mileage);
+                          }}
+                          title="Baixar relatório em PDF"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-700 dark:text-slate-200 hover:text-rose-600 dark:hover:text-rose-400 text-[11px] font-bold transition-colors cursor-pointer"
+                        >
+                          <FileText className="w-3 h-3 text-rose-600 dark:text-rose-400" />
+                          <span>PDF</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            exportExpensesToCSV(r, expenses, mileage);
+                          }}
+                          title="Exportar relatório em CSV"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition-colors cursor-pointer"
+                        >
+                          <Download className="w-3 h-3 text-rose-600 dark:text-rose-400" />
+                          <span>CSV</span>
+                        </button>
+                        <span className="text-xs font-bold text-rose-600 dark:text-rose-400 group-hover:underline flex items-center gap-1 ml-1">
                           Acessar Viagem <ArrowRight className="w-3.5 h-3.5" />
                         </span>
                       </div>

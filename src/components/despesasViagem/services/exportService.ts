@@ -1,4 +1,13 @@
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { Expense, MileageRecord, RDVReport } from '../types/rdv';
+
+const JsPDFConstructor: any = (jsPDF as any).default || (jsPDF as any).jsPDF || jsPDF;
+const autoTableFn: any = (autoTable as any).default || autoTable;
+
+const formatCurrencyBR = (value: number): string => {
+  return `R$ ${(value || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
 
 /**
  * Exports expenses of an RDV to a formatted CSV (compatible with Excel in PT-BR)
@@ -151,5 +160,286 @@ export function exportConsolidatedReportToCSV(
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
+
+/**
+ * Downloads an individual RDV report directly as a formatted A4 PDF file
+ */
+export function downloadRDVReportPDF(
+  rdv: RDVReport,
+  expenses: Expense[],
+  mileage: MileageRecord[] = []
+): void {
+  const doc = new JsPDFConstructor({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4'
+  });
+
+  const rdvExpenses = expenses.filter(e => e.rdvId === rdv.id);
+  const rdvMileage = mileage.filter(m => m.rdvId === rdv.id);
+
+  const totalExp = rdvExpenses.reduce((sum, e) => sum + (e.totalAmount || 0), 0);
+  const totalMil = rdvMileage.reduce((sum, m) => sum + (m.totalAmount || 0), 0);
+  const totalSpent = totalExp + totalMil;
+  const advance = rdv.advanceAmount || 0;
+  const balance = totalSpent - advance;
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const margin = 14;
+
+  // Header Banner
+  doc.setFillColor(15, 23, 42);
+  doc.rect(0, 0, pageWidth, 28, 'F');
+
+  doc.setTextColor(244, 63, 94);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.text('CAPRINEXUS • PRESTAÇÃO DE CONTAS CORPORATIVA', margin, 9);
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(14);
+  doc.text(`Relatório de Despesas de Viagem (${rdv.code})`, margin, 17);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(203, 213, 225);
+  doc.text(`${rdv.title || 'Viagem Corporativa'} — Status: ${rdv.status}`, margin, 23);
+
+  let currentY = 34;
+
+  // Metadata Table
+  autoTableFn(doc, {
+    startY: currentY,
+    theme: 'grid',
+    styles: { fontSize: 8.5, cellPadding: 2.5, textColor: [30, 41, 59] },
+    headStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold' },
+    head: [['Colaborador', 'E-mail', 'Centro de Custo / Dep.', 'Destino', 'Período']],
+    body: [[
+      rdv.employeeName || '-',
+      rdv.employeeEmail || '-',
+      rdv.costCenter || rdv.department || '-',
+      rdv.destination || '-',
+      `${rdv.departureDate} até ${rdv.returnDate}`
+    ]],
+    margin: { left: margin, right: margin }
+  });
+
+  currentY = (doc as any).lastAutoTable.finalY + 7;
+
+  // Expenses Section
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(15, 23, 42);
+  doc.text(`Despesas com Comprovantes (${rdvExpenses.length})`, margin, currentY);
+  currentY += 3;
+
+  if (rdvExpenses.length > 0) {
+    autoTableFn(doc, {
+      startY: currentY,
+      theme: 'striped',
+      styles: { fontSize: 8, cellPadding: 2.2, textColor: [30, 41, 59] },
+      headStyles: { fillColor: [225, 29, 72], textColor: [255, 255, 255], fontStyle: 'bold' },
+      head: [['Data', 'Categoria', 'Estabelecimento', 'CNPJ', 'Nº Nota', 'Forma Pagto', 'Valor (R$)']],
+      body: rdvExpenses.map(exp => [
+        exp.date || '-',
+        exp.category || '-',
+        exp.establishment || '-',
+        exp.cnpj || '-',
+        exp.receiptNumber || '-',
+        exp.paymentMethod || '-',
+        formatCurrencyBR(exp.totalAmount)
+      ]),
+      columnStyles: {
+        6: { halign: 'right', fontStyle: 'bold' }
+      },
+      margin: { left: margin, right: margin }
+    });
+    currentY = (doc as any).lastAutoTable.finalY + 7;
+  } else {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(8.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text('Nenhuma despesa com comprovante lançada neste relatório.', margin, currentY + 4);
+    currentY += 10;
+  }
+
+  // Mileage Section
+  if (rdvMileage.length > 0) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(15, 23, 42);
+    doc.text(`Deslocamentos / Quilometragem (${rdvMileage.length})`, margin, currentY);
+    currentY += 3;
+
+    autoTableFn(doc, {
+      startY: currentY,
+      theme: 'striped',
+      styles: { fontSize: 8, cellPadding: 2.2, textColor: [30, 41, 59] },
+      headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontStyle: 'bold' },
+      head: [['Data', 'Origem', 'Destino', 'Motivo', 'Distância (Km)', 'Tarifa/Km', 'Total (R$)']],
+      body: rdvMileage.map(m => [
+        m.date || '-',
+        m.origin || '-',
+        m.destination || '-',
+        m.purpose || '-',
+        `${m.distanceKm} km`,
+        formatCurrencyBR(m.ratePerKm),
+        formatCurrencyBR(m.totalAmount)
+      ]),
+      columnStyles: {
+        4: { halign: 'center' },
+        5: { halign: 'right' },
+        6: { halign: 'right', fontStyle: 'bold' }
+      },
+      margin: { left: margin, right: margin }
+    });
+    currentY = (doc as any).lastAutoTable.finalY + 7;
+  }
+
+  // Financial Summary Table
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(15, 23, 42);
+  doc.text('Resumo Financeiro da Prestação de Contas', margin, currentY);
+  currentY += 3;
+
+  autoTableFn(doc, {
+    startY: currentY,
+    theme: 'grid',
+    styles: { fontSize: 9, cellPadding: 2.8, textColor: [15, 23, 42] },
+    headStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold' },
+    head: [['Total Despesas', 'Total Km Rodado', 'Total Geral Gasto', 'Adiantamento', balance >= 0 ? 'Saldo a Reembolsar' : 'Saldo a Devolver']],
+    body: [[
+      formatCurrencyBR(totalExp),
+      formatCurrencyBR(totalMil),
+      formatCurrencyBR(totalSpent),
+      formatCurrencyBR(advance),
+      formatCurrencyBR(Math.abs(balance))
+    ]],
+    columnStyles: {
+      0: { halign: 'right' },
+      1: { halign: 'right' },
+      2: { halign: 'right', fontStyle: 'bold' },
+      3: { halign: 'right' },
+      4: { halign: 'right', fontStyle: 'bold' }
+    },
+    margin: { left: margin, right: margin }
+  });
+
+  const safeName = (rdv.employeeName || 'Colaborador').replace(/\s+/g, '_');
+  doc.save(`${rdv.code}_Relatorio_${safeName}.pdf`);
+}
+
+/**
+ * Downloads a consolidated PDF report with multiple RDVs and financial totals
+ */
+export function downloadConsolidatedReportPDF(
+  rdvs: RDVReport[],
+  expenses: Expense[],
+  mileage: MileageRecord[] = []
+): void {
+  const doc = new JsPDFConstructor({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: 'a4'
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const margin = 14;
+
+  // Header Banner
+  doc.setFillColor(15, 23, 42);
+  doc.rect(0, 0, pageWidth, 26, 'F');
+
+  doc.setTextColor(244, 63, 94);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.text('CAPRINEXUS • GESTÃO FINANCEIRA DE VIAGENS', margin, 9);
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(14);
+  doc.text('Relatório Consolidado de Despesas de Viagem (RDV)', margin, 17);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(203, 213, 225);
+  doc.text(`Gerado em: ${new Date().toLocaleString('pt-BR')} • Total de relatórios: ${rdvs.length}`, margin, 22.5);
+
+  let grandExp = 0;
+  let grandMil = 0;
+  let grandAdv = 0;
+
+  const bodyRows = rdvs.map(rdv => {
+    const rdvExp = expenses.filter(e => e.rdvId === rdv.id);
+    const rdvMil = mileage.filter(m => m.rdvId === rdv.id);
+    const totalExp = rdvExp.reduce((s, e) => s + (e.totalAmount || 0), 0);
+    const totalMil = rdvMil.reduce((s, m) => s + (m.totalAmount || 0), 0);
+    const totalSpent = totalExp + totalMil;
+    const advance = rdv.advanceAmount || 0;
+    const balance = totalSpent - advance;
+
+    grandExp += totalExp;
+    grandMil += totalMil;
+    grandAdv += advance;
+
+    return [
+      rdv.code,
+      rdv.title || '-',
+      rdv.employeeName || '-',
+      rdv.costCenter || rdv.department || '-',
+      rdv.destination || '-',
+      `${rdv.departureDate} a ${rdv.returnDate}`,
+      rdv.status,
+      formatCurrencyBR(advance),
+      formatCurrencyBR(totalExp),
+      formatCurrencyBR(totalMil),
+      formatCurrencyBR(totalSpent),
+      `${formatCurrencyBR(Math.abs(balance))} (${balance >= 0 ? 'Reembolsar' : 'Devolver'})`
+    ];
+  });
+
+  const grandTotal = grandExp + grandMil;
+  const grandBalance = grandTotal - grandAdv;
+
+  autoTableFn(doc, {
+    startY: 32,
+    theme: 'striped',
+    styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59] },
+    headStyles: { fillColor: [225, 29, 72], textColor: [255, 255, 255], fontStyle: 'bold' },
+    footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold' },
+    head: [[
+      'Código',
+      'Título da Viagem',
+      'Colaborador',
+      'Centro de Custo',
+      'Destino',
+      'Período',
+      'Status',
+      'Adiantamento',
+      'Despesas',
+      'Km Rodado',
+      'Total Geral',
+      'Saldo Líquido'
+    ]],
+    body: bodyRows,
+    foot: [[
+      'TOTAL',
+      `${rdvs.length} relatório(s)`,
+      '',
+      '',
+      '',
+      '',
+      '',
+      formatCurrencyBR(grandAdv),
+      formatCurrencyBR(grandExp),
+      formatCurrencyBR(grandMil),
+      formatCurrencyBR(grandTotal),
+      `${formatCurrencyBR(Math.abs(grandBalance))} (${grandBalance >= 0 ? 'Reembolsar' : 'Devolver'})`
+    ]],
+    margin: { left: margin, right: margin }
+  });
+
+  doc.save(`Caprinexus_Consolidado_Viagens_${new Date().toISOString().slice(0, 10)}.pdf`);
 }
 

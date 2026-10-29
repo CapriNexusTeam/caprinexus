@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { RDVReport, Expense, MileageRecord, RDVStatus, AuditHistoryItem } from '../types/rdv';
 import { calculateRDVFinancials, StorageService, ActiveUser } from '../services/storage';
-import { exportExpensesToCSV } from '../services/exportService';
+import { exportExpensesToCSV, downloadRDVReportPDF } from '../services/exportService';
 import { useToast } from '../components/Toast';
 import { ConfirmModal } from '../components/ConfirmModal';
 
@@ -296,6 +296,22 @@ export const RDVDetailView: React.FC<RDVDetailViewProps> = ({
 
           {/* Action Buttons */}
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                downloadRDVReportPDF(rdv, expenses, mileage);
+                toast({
+                  type: 'success',
+                  title: 'PDF gerado',
+                  description: `Download do relatório ${rdv.code} iniciado.`
+                });
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+            >
+              <FileText className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+              <span>Baixar PDF</span>
+            </button>
+
             <button
               type="button"
               onClick={() => onOpenPrintView(rdv)}

@@ -4,6 +4,7 @@ import {
   Plus,
   Filter,
   Download,
+  FileText,
   Trash2,
   MapPin,
   Calendar,
@@ -16,7 +17,12 @@ import {
 } from 'lucide-react';
 import { RDVReport, RDVStatus, Expense, MileageRecord } from '../types/rdv';
 import { calculateRDVFinancials, StorageService } from '../services/storage';
-import { exportExpensesToCSV } from '../services/exportService';
+import {
+  exportExpensesToCSV,
+  exportConsolidatedReportToCSV,
+  downloadRDVReportPDF,
+  downloadConsolidatedReportPDF
+} from '../services/exportService';
 import { useToast } from '../components/Toast';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { ActiveUser } from '../services/storage';
@@ -136,8 +142,46 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
             </p>
           </div>
 
-          {canCreate && (
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {filteredRdvs.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadConsolidatedReportPDF(filteredRdvs, expenses, mileage);
+                    toast({
+                      type: 'success',
+                      title: 'Download concluído',
+                      description: `Relatório consolidado (${filteredRdvs.length} RDV(s)) baixado em PDF.`
+                    });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                  title="Baixar relatório consolidado em PDF"
+                >
+                  <FileText className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                  <span>Baixar PDF</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportConsolidatedReportToCSV(filteredRdvs, expenses, mileage);
+                    toast({
+                      type: 'success',
+                      title: 'Download concluído',
+                      description: `Relatório consolidado (${filteredRdvs.length} RDV(s)) exportado em CSV.`
+                    });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                  title="Exportar relatório consolidado em CSV / Excel"
+                >
+                  <Download className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                  <span>Exportar CSV</span>
+                </button>
+              </>
+            )}
+
+            {canCreate && (
               <button
                 type="button"
                 onClick={onOpenNewRDV}
@@ -146,8 +190,8 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
                 <Plus className="w-4 h-4" />
                 <span>Nova Viagem</span>
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         {/* Filter Controls */}
@@ -176,6 +220,22 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
               <span className="text-xs text-rose-600 dark:text-rose-400 font-bold bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 px-2.5 py-1 rounded-md">
                 {selectedIds.length} selecionado(s)
               </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const targets = filteredRdvs.filter(r => selectedIds.includes(r.id));
+                  if (targets.length === 0) return;
+                  targets.forEach(r => downloadRDVReportPDF(r, expenses, mileage));
+                  toast({
+                    type: 'success',
+                    title: 'Download concluído',
+                    description: `${targets.length} relatório(s) baixado(s) em PDF.`
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer shadow-2xs"
+              >
+                <FileText className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" /> Baixar PDF
+              </button>
               <button
                 type="button"
                 onClick={handleBulkExport}
@@ -323,8 +383,46 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
                       </span>
                     </div>
 
-                    <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 group-hover:bg-rose-600 group-hover:text-white text-slate-400 dark:text-slate-500 flex items-center justify-center transition-colors">
-                      <ChevronRight className="w-4 h-4" />
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          downloadRDVReportPDF(rdv, expenses, mileage);
+                          toast({
+                            type: 'success',
+                            title: 'PDF gerado',
+                            description: `Download do relatório ${rdv.code} iniciado.`
+                          });
+                        }}
+                        title="Baixar relatório em PDF"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:border-rose-300 dark:hover:border-rose-700 text-slate-700 dark:text-slate-200 hover:text-rose-600 dark:hover:text-rose-400 text-[11px] font-bold transition-colors cursor-pointer"
+                      >
+                        <FileText className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                        <span>PDF</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          exportExpensesToCSV(rdv, expenses, mileage);
+                          toast({
+                            type: 'success',
+                            title: 'CSV exportado',
+                            description: `Planilha do relatório ${rdv.code} baixada.`
+                          });
+                        }}
+                        title="Baixar relatório em CSV / Excel"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition-colors cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                        <span>CSV</span>
+                      </button>
+
+                      <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 group-hover:bg-rose-600 group-hover:text-white text-slate-400 dark:text-slate-500 flex items-center justify-center transition-colors">
+                        <ChevronRight className="w-4 h-4" />
+                      </div>
                     </div>
                   </div>
                 </div>

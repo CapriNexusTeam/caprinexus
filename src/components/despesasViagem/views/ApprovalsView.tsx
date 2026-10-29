@@ -24,7 +24,12 @@ import {
 } from 'lucide-react';
 import { RDVReport, Expense, MileageRecord } from '../types/rdv';
 import { calculateRDVFinancials, ActiveUser, StorageService } from '../services/storage';
-import { exportConsolidatedReportToCSV } from '../services/exportService';
+import {
+  exportConsolidatedReportToCSV,
+  exportExpensesToCSV,
+  downloadRDVReportPDF,
+  downloadConsolidatedReportPDF
+} from '../services/exportService';
 import { useToast } from '../components/Toast';
 
 interface ApprovalsViewProps {
@@ -217,7 +222,24 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              downloadConsolidatedReportPDF(filteredAndSortedRdvs, expenses, mileage);
+              toast({
+                type: 'success',
+                title: 'Download Concluído',
+                description: `${filteredAndSortedRdvs.length} relatórios consolidados baixados em PDF.`
+              });
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+            title="Baixar relatórios da lista em PDF"
+          >
+            <FileText className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+            <span>Baixar PDF</span>
+          </button>
+
           <button
             type="button"
             onClick={handleExportConsolidatedCsv}
@@ -575,6 +597,40 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
 
                   {/* Action Buttons */}
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        downloadRDVReportPDF(rdv, expenses, mileage);
+                        toast({
+                          type: 'success',
+                          title: 'PDF gerado',
+                          description: `Download do relatório ${rdv.code} iniciado.`
+                        });
+                      }}
+                      title="Baixar relatório em PDF"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                      <span>PDF</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        exportExpensesToCSV(rdv, expenses, mileage);
+                        toast({
+                          type: 'success',
+                          title: 'CSV exportado',
+                          description: `Planilha do relatório ${rdv.code} baixada.`
+                        });
+                      }}
+                      title="Exportar relatório em CSV"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                      <span>CSV</span>
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => onSelectRDV(rdv.id)}
