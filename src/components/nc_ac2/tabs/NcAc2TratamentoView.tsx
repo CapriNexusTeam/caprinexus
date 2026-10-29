@@ -236,9 +236,9 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     if (exigencias.requerFmea) return true;
     return (record.fmea && record.fmea.length > 0) || false;
   });
-  const [fmeaModoFalha, setFmeaModoFalha] = useState('');
-  const [fmeaEfeito, setFmeaEfeito] = useState('');
-  const [fmeaCausa, setFmeaCausa] = useState('');
+  const [fmeaModoFalha, setFmeaModoFalha] = useState(() => record.titulo || record.descricaoDesvio || '');
+  const [fmeaEfeito, setFmeaEfeito] = useState(() => record.descricaoDesvio || 'Prejuízo operacional no processo');
+  const [fmeaCausa, setFmeaCausa] = useState(() => causaRaizPrincipal || '');
   const [fmeaSev, setFmeaSev] = useState(5);
   const [fmeaOcor, setFmeaOcor] = useState(4);
   const [fmeaDet, setFmeaDet] = useState(3);
@@ -538,7 +538,14 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       currentUserName,
       record.id
     );
-    showMsg(`Causa "${confirmandoCausaItem.causa}" confirmada com sucesso!`);
+    if (!causaInvestigadaTemp) {
+      setCausaInvestigadaTemp(confirmandoCausaItem.causa);
+      setCategoriaInvestigadaTemp(confirmandoCausaItem.categoria);
+    }
+    if (!r1) {
+      setR1(confirmandoCausaItem.causa);
+    }
+    showMsg(`Causa "${confirmandoCausaItem.causa}" confirmada com sucesso! Ela foi direcionada para a investigação dos Porquês.`);
     setConfirmandoCausaItem(null);
   };
 
@@ -613,6 +620,9 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     };
 
     setCausaRaizDefinida(causaConfirmada.trim());
+    if (!fmeaCausa) setFmeaCausa(causaConfirmada.trim());
+    if (!fmeaModoFalha) setFmeaModoFalha(record.titulo || record.descricaoDesvio || '');
+    if (!acaoWhy) setAcaoWhy(`Eliminar a causa raiz: ${causaConfirmada.trim()}`);
     onSaveRecord(updated);
     addNcAc2Log(
       'Causa Raiz Definida',
@@ -688,6 +698,19 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       record.id
     );
     showMsg('Item removido da Matriz FMEA.');
+  };
+
+  // ---------------------------------------------------------------------------
+  // 5W2H - ABERTURA DE NOVA AÇÃO INTEGRADA
+  // ---------------------------------------------------------------------------
+  const handleAbrirNovaAcao = () => {
+    if (!acaoWhy) {
+      const raiz = causaRaizDefinida || record.cincoPorques?.causaRaizFinal || record.ishikawa?.causaRaizConclusiva;
+      if (raiz) {
+        setAcaoWhy(`Eliminar a causa raiz: ${raiz}`);
+      }
+    }
+    setIsModalAcaoOpen(true);
   };
 
   // ---------------------------------------------------------------------------
@@ -2062,7 +2085,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             <button
               type="button"
               disabled={statusAtual === 'ENCERRADA'}
-              onClick={() => setIsModalAcaoOpen(true)}
+              onClick={handleAbrirNovaAcao}
               className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm flex items-center space-x-1.5 self-start sm:self-auto cursor-pointer"
             >
               <Plus className="w-4 h-4" />
@@ -2086,7 +2109,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               <button
                 type="button"
                 disabled={statusAtual === 'ENCERRADA'}
-                onClick={() => setIsModalAcaoOpen(true)}
+                onClick={handleAbrirNovaAcao}
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white cursor-pointer"
               >
                 + Criar Primeira Ação
