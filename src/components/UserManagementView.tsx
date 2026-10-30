@@ -36,7 +36,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = (props) => 
           subtitle="Governança de usuários, cargos, perfis e matriz de permissões ao sistema."
           themeColor="amber"
           backgroundImage="/manutencao_bg.jpg?v=1"
-          badgeText="Segurança & Acessos"
+          badgeText="Segurança e Acessos"
           icon={<Users size={24} />}
         />
 

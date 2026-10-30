@@ -128,3 +128,37 @@ export function formatBrDate(rawDate?: any): string {
   return 'Não informada';
 }
 
+/**
+ * Formata data e horário no padrão oficial brasileiro DD/MM/AAAA HH:mm.
+ */
+export function formatBrDateTime(rawDate?: any): string {
+  if (!rawDate) return 'Não informada';
+
+  try {
+    let dt: Date | null = null;
+    if (rawDate instanceof Date && !isNaN(rawDate.getTime())) {
+      dt = rawDate;
+    } else if (typeof rawDate?.toMillis === 'function') {
+      dt = new Date(rawDate.toMillis());
+    } else if (typeof rawDate?.seconds === 'number') {
+      dt = new Date(rawDate.seconds * 1000);
+    } else if (typeof rawDate === 'string') {
+      const parsed = new Date(rawDate);
+      if (!isNaN(parsed.getTime())) {
+        dt = parsed;
+      }
+    }
+
+    if (dt && !isNaN(dt.getTime())) {
+      const d = String(dt.getDate()).padStart(2, '0');
+      const m = String(dt.getMonth() + 1).padStart(2, '0');
+      const y = dt.getFullYear();
+      const h = String(dt.getHours()).padStart(2, '0');
+      const min = String(dt.getMinutes()).padStart(2, '0');
+      return `${d}/${m}/${y} ${h}:${min}`;
+    }
+  } catch (_) {}
+
+  return formatBrDate(rawDate);
+}
+

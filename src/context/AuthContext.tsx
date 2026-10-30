@@ -474,8 +474,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (snap && !snap.empty) {
         const docData = snap.docs[0].data();
         const savedPass = docData.password || docData.senha || '123';
-        if (pass === savedPass) {
-          const isMustChange = pass === '0000' || Boolean(docData.forcePasswordChange);
+        const isPassMatch = pass === savedPass || 
+          ((savedPass === '000' || savedPass === '0000') && (pass === '000' || pass === '0000'));
+
+        if (isPassMatch) {
+          // Bloqueia acesso de usuário com status pendente de aprovação
+          if (docData.status === 'pending' || docData.status === 'AGUARDANDO_LIBERACAO' || docData.status === 'Pendente') {
+            throw new Error('Sua solicitação de acesso está aguardando liberação pelos administradores.');
+          }
+          if (docData.status === 'Inativo') {
+            throw new Error('Seu acesso está inativo no sistema. Procure o administrador.');
+          }
+
+          const isMustChange = pass === '000' || pass === '0000' || Boolean(docData.forcePasswordChange);
           const loggedUser: AppUser = {
             id: snap.docs[0].id,
             username: docData.username || cleanId,
@@ -483,6 +494,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             role: (docData.role as UserRole) || 'requester',
             specialty: docData.specialty || '',
             cargo: docData.cargo || '',
+            status: docData.status || 'Ativo',
             useCustomPermissions: Boolean(docData.useCustomPermissions),
             permissions: docData.permissions || {},
             forcePasswordChange: isMustChange,
@@ -549,17 +561,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const docData = selfSnap.data() || {};
             const explicitSavedPass = docData.password || docData.senha;
 
-            // Se usou senha de contingência da sessão ou há senha explícita divergente, valida contra a senha informada
-            if (explicitSavedPass && explicitSavedPass !== pass) {
+            // Bloqueia acesso de usuário com status pendente de aprovação
+            if (docData.status === 'pending' || docData.status === 'AGUARDANDO_LIBERACAO' || docData.status === 'Pendente') {
               await auth.signOut().catch(() => {});
-              throw new Error('Senha incorreta. Tente novamente.');
+              throw new Error('Sua solicitação de acesso está aguardando liberação pelos administradores.');
             }
-            if (!explicitSavedPass && pass.length < 6 && pass !== '0000') {
+            if (docData.status === 'Inativo') {
+              await auth.signOut().catch(() => {});
+              throw new Error('Seu acesso está inativo no sistema. Procure o administrador.');
+            }
+
+            // Se usou senha de contingência da sessão ou há senha explícita divergente, valida contra a senha informada
+            const isMatch = explicitSavedPass
+              ? (explicitSavedPass === pass || ((explicitSavedPass === '000' || explicitSavedPass === '0000') && (pass === '000' || pass === '0000')))
+              : (pass === '000' || pass === '0000' || pass.length >= 6);
+
+            if (!isMatch) {
               await auth.signOut().catch(() => {});
               throw new Error('Senha incorreta. Tente novamente.');
             }
 
-            const isMustChange = pass === '0000' || Boolean(docData.forcePasswordChange);
+            const isMustChange = pass === '000' || pass === '0000' || Boolean(docData.forcePasswordChange);
             const resolvedId = docData.sourceDocId || selfSnap.id;
             const loggedUser: AppUser = {
               id: resolvedId,
@@ -623,12 +645,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error('Usuário não cadastrado.');
     }
 
+    // Valida status local
+    if (account.user.status === 'pending' || account.user.status === 'AGUARDANDO_LIBERACAO' || account.user.status === 'Pendente') {
+      throw new Error('Sua solicitação de acesso está aguardando liberação pelos administradores.');
+    }
+    if (account.user.status === 'Inativo') {
+      throw new Error('Seu acesso está inativo no sistema. Procure o administrador.');
+    }
+
     // Valida senha local
-    if (account.passwordHash !== pass) {
+    const isLocalMatch = account.passwordHash === pass || 
+      ((account.passwordHash === '000' || account.passwordHash === '0000') && (pass === '000' || pass === '0000'));
+    if (!isLocalMatch) {
       throw new Error('Senha incorreta. Tente novamente.');
     }
 
-    const mustChange = pass === '0000' || Boolean(account.user.forcePasswordChange);
+    const mustChange = pass === '000' || pass === '0000' || Boolean(account.user.forcePasswordChange);
     if (mustChange) {
       setForcePasswordChange(true);
     } else {
@@ -640,7 +672,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updatedUser));
   }, [getStoredAccounts, saveStoredAccounts]);
 
-  // Função de Solicitar Acesso (Cria usuário sem acesso aos módulos da barra lateral)
+  // Função de Solicitar Acesso (Cria usuário pendente de aprovação pelos administradores)
   const handleRequestAccess = useCallback(async (username: string, pass: string, fullName?: string): Promise<void> => {
     setLoginError(null);
     const cleanUser = username.trim().toLowerCase().replace(/\s+/g, '.');
@@ -652,6 +684,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const accounts = getStoredAccounts();
     const jaExiste = accounts.some(a => 
       a.user.username?.toLowerCase() === cleanUser || 
+      a.user.email?.toLowerCase() === `${cleanUser}@caprinexus.local` ||
       a.user.email?.toLowerCase() === `${cleanUser}@capricorniocoffees.com.br`
     );
 
@@ -659,45 +692,54 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error(`O usuário "${cleanUser}" já está cadastrado no sistema.`);
     }
 
-    // Cria conta restrita (sem módulos operacionais liberados - apenas dashboard)
-    const newUserId = `user_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    const candidateEmail = `${cleanUser}@caprinexus.local`;
+    let targetUid = `user_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+
+    // Cria credencial no Firebase Auth para compatibilidade com security rules
+    try {
+      const cred = await auth.createUserWithEmailAndPassword(candidateEmail, 'CapriNexus@2026');
+      if (cred.user?.uid) {
+        targetUid = cred.user.uid;
+      }
+    } catch (authErr: any) {
+      if (authErr?.code === 'auth/email-already-in-use') {
+        try {
+          const cred = await auth.signInWithEmailAndPassword(candidateEmail, 'CapriNexus@2026');
+          if (cred.user?.uid) {
+            targetUid = cred.user.uid;
+          }
+        } catch (_) {}
+      }
+    }
+
+    // Cria perfil pendente conforme regras de segurança (sem permissões até aprovação do admin)
     const newUser: AppUser = {
-      id: newUserId,
+      id: targetUid,
       username: cleanUser,
-      email: `${cleanUser}@capricorniocoffees.com.br`,
+      email: candidateEmail,
+      name: fullName || cleanUser,
       role: 'requester',
-      specialty: fullName || 'Colaborador Capricornio',
-      cargo: 'Solicitante de Acesso (Aguardando Liberação)',
+      specialty: fullName || cleanUser,
+      cargo: 'Solicitante de Acesso',
+      status: 'pending',
       useCustomPermissions: true,
-      permissions: {
-        // Apenas dashboard e tela inicial liberadas
-        dashboard: ['view'],
-        welcome: ['view']
-      },
+      permissions: {},
       favoriteAssets: []
     };
 
-    // Salva localmente de forma imediata
-    accounts.push({
-      user: newUser,
-      passwordHash: pass
-    });
-    saveStoredAccounts(accounts);
-
-    // Conecta imediatamente o usuário recém-solicitado para que ele não fique preso esperando Firestore
-    setUser(newUser);
-    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(newUser));
-
-    // Salva no Firestore em background com timeout para não prender a interface
-    const saveToFirestorePromise = db.collection('users').doc(newUserId).set({
+    const profilePayload: any = {
       ...newUser,
       password: pass,
-      status: 'AGUARDANDO_LIBERACAO',
-      criadoEm: new Date().toISOString()
-    }, { merge: true });
+      senha: pass,
+      forcePasswordChange: false,
+      criadoEm: new Date().toISOString(),
+      createdAt: new Date().toISOString()
+    };
 
+    // Salva no Firestore com timeout resiliente
+    const saveToFirestorePromise = db.collection('users').doc(targetUid).set(profilePayload, { merge: true });
     const timeoutPromise = new Promise<void>((_, reject) => 
-      setTimeout(() => reject(new Error('FIRESTORE_WRITE_TIMEOUT')), 3000)
+      setTimeout(() => reject(new Error('FIRESTORE_WRITE_TIMEOUT')), 3500)
     );
 
     try {
@@ -705,6 +747,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (err) {
       console.warn('[AuthContext] Gravação no Firestore executada em modo assíncrono/offline:', err);
     }
+
+    // Garante que o solicitante deslogue do Firebase Auth e NÃO seja conectado automaticamente
+    await auth.signOut().catch(() => {});
+
+    // Salva no catálogo local como pendente de contingência
+    accounts.push({
+      user: newUser,
+      passwordHash: pass
+    });
+    saveStoredAccounts(accounts);
+
+    // Notifica administradores em tempo real via canal de sincronização
+    systemSyncService.publishSystemUpdate('CONFIG', 'users', { userId: targetUid }).catch(() => {});
   }, [getStoredAccounts, saveStoredAccounts]);
 
   // Logout Oficial Seguro

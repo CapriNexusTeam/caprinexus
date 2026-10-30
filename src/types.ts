@@ -462,7 +462,7 @@ export interface AppUser {
     specialty?: string;
     dataAdmissao?: string;
     departamento?: string;
-    status?: 'Ativo' | 'Inativo';
+    status?: 'Ativo' | 'Inativo' | 'pending' | 'Pendente' | 'AGUARDANDO_LIBERACAO';
     forcePasswordChange?: boolean; // New flag for first login
     isMaster?: boolean;
     

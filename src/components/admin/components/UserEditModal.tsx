@@ -278,7 +278,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
         setSelectedColabId(user.collaboratorId || '');
         setDepartment(user.department || '');
         setCargo(user.cargo || user.specialty || '');
-        setStatus(user.status || 'Ativo');
+        setStatus(user.status === 'Inativo' ? 'Inativo' : 'Ativo');
         setRole(user.role || 'requester');
         setPassword('');
         setIsForceReset(Boolean(user.forcePasswordChange));
@@ -315,7 +315,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
         setCargo('');
         setStatus('Ativo');
         setRole('requester');
-        setPassword('0000');
+        setPassword('000');
         setIsForceReset(true);
 
         const def = getInitialPermissionsForRole('requester');
@@ -352,7 +352,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
   };
 
   const handleSetTemporaryPassword = () => {
-    setPassword('0000');
+    setPassword('000');
     setIsForceReset(true);
   };
 
@@ -563,8 +563,8 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
       alert('Senha é obrigatória para novos usuários.');
       return;
     }
-    if (password && password.length < 4) {
-      alert('A senha deve ter no mínimo 4 caracteres.');
+    if (password && password !== '000' && password !== '0000' && password.length < 4) {
+      alert('A senha deve ter no mínimo 4 caracteres (ou 000 para temporária).');
       return;
     }
 
@@ -596,8 +596,8 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
     setIsSaving(true);
     try {
       const cleanUsername = username.trim();
-      const targetEmail = email.trim() || user?.email || (cleanUsername.toLowerCase().replace(/\s+/g, '.') + '@caprinexus.local');
-      const isTemp = password === '0000' || isForceReset;
+      const targetEmail = user?.email || (cleanUsername.toLowerCase().replace(/\s+/g, '.') + '@caprinexus.local');
+      const isTemp = password === '000' || password === '0000' || isForceReset;
 
       // Governança RDV e Despesas de Viagem: sincroniza rdvAccess respeitando módulo e subabas
       const rdvActions = normalizeModuleActions(permissions['rdv']);
@@ -687,6 +687,17 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
         {/* Formulário Principal com Scroll Customizado */}
         <form onSubmit={handlePreSubmit} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 custom-scroll">
 
+          {/* Banner de Aprovação para Solicitações Pendentes */}
+          {user && (user.status === 'pending' || user.status === 'AGUARDANDO_LIBERACAO' || user.status === 'Pendente') && (
+            <div className="p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-start gap-3 text-amber-200 text-xs">
+              <AlertCircle size={18} className="shrink-0 text-amber-400 mt-0.5" />
+              <div>
+                <span className="font-bold text-amber-300 block">Solicitação de Acesso Pendente</span>
+                <span>Revise os dados, defina o papel e conceda os módulos desejados. Ao salvar, o acesso deste colaborador será automaticamente aprovado e liberado no sistema.</span>
+              </div>
+            </div>
+          )}
+
           {/* ========================================================================= */}
           {/* SEÇÃO 1: DADOS CADASTRAIS E VÍNCULO COM O COLABORADOR */}
           {/* ========================================================================= */}
@@ -748,20 +759,6 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="Ex: pedro.silverio ou auditor_homologacao"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-500 text-xs focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 font-mono"
-                />
-              </div>
-
-              {/* E-mail Institucional */}
-              <div>
-                <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1">
-                  E-mail Institucional
-                </label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Ex: pedro@capricorniocoffees.com.br"
                   className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-500 text-xs focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 font-mono"
                 />
               </div>
@@ -862,9 +859,9 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                       value={password}
                       onChange={(e) => {
                         setPassword(e.target.value);
-                        if (e.target.value !== '0000') setIsForceReset(false);
+                        if (e.target.value !== '000' && e.target.value !== '0000') setIsForceReset(false);
                       }}
-                      placeholder={user ? '••••••••' : 'Defina uma senha ou use 0000'}
+                      placeholder={user ? '••••••••' : 'Defina uma senha ou use 000'}
                       className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-500 text-xs focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 font-mono"
                     />
                     <Lock size={15} className="absolute right-3 top-2.5 text-slate-500" />
@@ -876,9 +873,9 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                       className="text-[11px] font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 px-2.5 py-1 rounded-lg border border-amber-500/30 transition-colors cursor-pointer"
                     >
                       <KeyRound size={12} />
-                      Definir "0000" (Exige troca no login)
+                      Definir "000" (Exige troca no login)
                     </button>
-                    {password === '0000' && (
+                    {(password === '000' || password === '0000' || isForceReset) && (
                       <span className="text-[10px] text-amber-300 font-semibold animate-pulse">
                         Exigirá nova senha no próximo login
                       </span>

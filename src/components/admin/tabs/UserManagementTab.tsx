@@ -1,7 +1,9 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { 
   Users, 
   UserPlus, 
+  UserCheck,
+  UserX,
   Search, 
   Trash2, 
   Edit3, 
@@ -27,7 +29,9 @@ import {
   Power,
   Eye,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  AlertCircle,
+  Clock
 } from 'lucide-react';
 import { Card, Spinner, Badge, Button } from '../../ui';
 import { AppUser, UserRole } from '../../../types';
@@ -36,7 +40,7 @@ import * as firebaseService from '../../../services/firebaseService';
 import { auth, db } from '../../../services/firebaseConfig';
 import { systemSyncService } from '../../../services/systemSyncService';
 import { UserEditModal } from '../components/UserEditModal';
-import { formatBrDate } from '../../../utils/permissionNormalizer';
+import { formatBrDate, formatBrDateTime } from '../../../utils/permissionNormalizer';
 import { StandardDetailModal } from '../../common';
 import { 
   getUserSignature, 
@@ -191,27 +195,48 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     return () => { isMounted = false; };
   }, [users.length]);
 
+  // Segmentação de Sub-Aba: Usuários Cadastrados vs Solicitações de Acesso
+  const [activeSubTab, setActiveSubTab] = useState<'cadastrados' | 'solicitacoes'>('cadastrados');
+
+  const isPendingUser = useCallback((u: AppUser): boolean => {
+    return u.status === 'pending' || 
+           u.status === 'AGUARDANDO_LIBERACAO' || 
+           u.status === 'Pendente' ||
+           (u.role === 'requester' && u.status !== 'Ativo' && u.status !== 'Inativo');
+  }, []);
+
+  const pendingRequests = useMemo(() => {
+    return users.filter(isPendingUser);
+  }, [users, isPendingUser]);
+
+  const registeredUsers = useMemo(() => {
+    return users.filter(u => !isPendingUser(u));
+  }, [users, isPendingUser]);
+
   // Estatísticas combinadas do topo
   const stats = useMemo(() => {
-    const loadedTotal = users.length;
-    const loadedAdmins = users.filter((u) => u.role === 'admin').length;
-    const loadedManutencao = users.filter((u) => u.role === 'manutencao').length;
-    const loadedActive = users.filter((u) => u.status !== 'Inativo').length;
+    const loadedTotal = registeredUsers.length;
+    const loadedAdmins = registeredUsers.filter((u) => u.role === 'admin').length;
+    const loadedManutencao = registeredUsers.filter((u) => u.role === 'manutencao').length;
+    const loadedActive = registeredUsers.filter((u) => u.status !== 'Inativo').length;
 
     return {
-      total: globalStats.total ?? loadedTotal,
-      admins: globalStats.admins ?? (loadedAdmins > 0 ? loadedAdmins : (users.length > 0 ? 1 : 0)),
-      manutencao: globalStats.manutencao ?? loadedManutencao,
-      activeCount: globalStats.activeCount ?? loadedActive,
+      total: loadedTotal,
+      admins: loadedAdmins > 0 ? loadedAdmins : (registeredUsers.length > 0 ? 1 : 0),
+      manutencao: loadedManutencao,
+      activeCount: loadedActive,
       isPaginated: hasMore || (globalStats.total !== null && loadedTotal < globalStats.total),
-      loadedCount: loadedTotal
+      loadedCount: loadedTotal,
+      pendingCount: pendingRequests.length
     };
-  }, [users, globalStats, hasMore]);
+  }, [registeredUsers, pendingRequests, globalStats, hasMore]);
 
   // Filtragem e ordenação de usuários
   const filteredUsers = useMemo(() => {
+    const baseList = activeSubTab === 'cadastrados' ? registeredUsers : pendingRequests;
+
     const userIndexMap = new Map<string, number>();
-    users.forEach((u, i) => userIndexMap.set(u.id, i));
+    baseList.forEach((u, i) => userIndexMap.set(u.id, i));
 
     const getUserTimestamp = (u: AppUser, originalIndex: number): number => {
       const anyU = u as any;
@@ -224,6 +249,10 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         if (anyU.createdAt?.seconds) return anyU.createdAt.seconds * 1000;
         if (anyU.createdAt instanceof Date) return anyU.createdAt.getTime();
       }
+      if (anyU.criadoEm) {
+        const ms = new Date(anyU.criadoEm).getTime();
+        if (!isNaN(ms)) return ms;
+      }
       if (u.dataAdmissao) {
         const ms = new Date(u.dataAdmissao).getTime();
         if (!isNaN(ms)) return ms;
@@ -234,11 +263,11 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       return originalIndex;
     };
 
-    const list = users.filter((u) => {
-      if (roleFilter !== 'ALL' && u.role !== roleFilter) return false;
+    const list = baseList.filter((u) => {
+      if (activeSubTab === 'cadastrados' && roleFilter !== 'ALL' && u.role !== roleFilter) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        const matchName = (u.username || '').toLowerCase().includes(q);
+        const matchName = (u.username || (u as any).name || (u as any).displayName || '').toLowerCase().includes(q);
         const matchEmail = (u.email || '').toLowerCase().includes(q);
         if (!matchName && !matchEmail) return false;
       }
@@ -247,13 +276,13 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
     return list.sort((a, b) => {
       if (sortOrder === 'ALPHA') {
-        const nameA = (a.username || a.email || '').toLowerCase();
-        const nameB = (b.username || b.email || '').toLowerCase();
+        const nameA = (a.username || (a as any).name || a.email || '').toLowerCase();
+        const nameB = (b.username || (b as any).name || b.email || '').toLowerCase();
         return nameA.localeCompare(nameB, 'pt-BR', { sensitivity: 'base' });
       }
       if (sortOrder === 'ALPHA_DESC') {
-        const nameA = (a.username || a.email || '').toLowerCase();
-        const nameB = (b.username || b.email || '').toLowerCase();
+        const nameA = (a.username || (a as any).name || a.email || '').toLowerCase();
+        const nameB = (b.username || (b as any).name || b.email || '').toLowerCase();
         return nameB.localeCompare(nameA, 'pt-BR', { sensitivity: 'base' });
       }
       const idxA = userIndexMap.get(a.id) ?? 0;
@@ -267,7 +296,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       // 'OLDEST'
       return timeA - timeB;
     });
-  }, [users, roleFilter, searchQuery, sortOrder]);
+  }, [activeSubTab, registeredUsers, pendingRequests, roleFilter, searchQuery, sortOrder]);
 
   // Paginação Padronizada (12 registros por página)
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -275,7 +304,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [roleFilter, searchQuery, sortOrder]);
+  }, [activeSubTab, roleFilter, searchQuery, sortOrder]);
 
   const totalPages = Math.ceil(filteredUsers.length / pageSize) || 1;
   const safePage = Math.min(Math.max(1, currentPage), totalPages);
@@ -319,7 +348,8 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
   const executarResetPassword = async (targetUser: AppUser) => {
     try {
       await firebaseService.updateUser(targetUser.id, {
-        password: '0000',
+        password: '000',
+        senha: '000',
         forcePasswordChange: true
       } as any);
 
@@ -333,7 +363,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
             a.user?.username?.toLowerCase() === (targetUser.username || '').toLowerCase()
           );
           if (idx !== -1) {
-            accounts[idx].passwordHash = '0000';
+            accounts[idx].passwordHash = '000';
             accounts[idx].user.forcePasswordChange = true;
             localStorage.setItem('talos_registered_accounts_v2', JSON.stringify(accounts));
           }
@@ -346,7 +376,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         forcedDefault: true
       });
 
-      addNotification?.(`Senha de ${targetUser.username || targetUser.email} redefinida para "0000". O usuário deverá alterá-la no próximo login.`, 'success');
+      addNotification?.(`Senha de ${targetUser.username || targetUser.email} redefinida para "000". O colaborador deverá alterá-la no primeiro acesso.`, 'success');
     } catch (err: any) {
       console.error(err);
       addNotification?.(`Erro ao redefinir senha: ${err.message || 'Falha na operação'}`, 'error');
@@ -355,15 +385,44 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     }
   };
 
-  const handleResetPasswordTo0000 = (targetUser: AppUser) => {
+  const handleResetPasswordTo000 = (targetUser: AppUser) => {
     const name = targetUser.username || targetUser.email;
     setModalConfirm({
       isOpen: true,
       title: 'Redefinir Senha de Acesso',
-      description: `Deseja realmente redefinir a senha do colaborador "${name}" para o padrão inicial "0000"? No próximo login, o sistema exigirá obrigatoriamente a troca da senha.`,
-      confirmText: 'Redefinir para 0000',
+      description: `Deseja realmente redefinir a senha do colaborador "${name}" para o padrão inicial "000"? No primeiro acesso, o sistema exigirá obrigatoriamente a definição de uma nova senha pessoal.`,
+      confirmText: 'Redefinir para 000',
       confirmColor: 'amber',
       onConfirm: () => executarResetPassword(targetUser)
+    });
+  };
+
+  const handleRejectRequest = (requestUser: AppUser) => {
+    const name = (requestUser as any).name || requestUser.username || requestUser.email;
+    setModalConfirm({
+      isOpen: true,
+      title: 'Recusar Solicitação de Acesso',
+      description: `Deseja realmente recusar e remover a solicitação de acesso de "${name}"? O registro será excluído e o solicitante não terá acesso ao sistema.`,
+      confirmText: 'Recusar e Excluir',
+      confirmColor: 'rose',
+      onConfirm: async () => {
+        try {
+          await firebaseService.deleteUser(requestUser.id);
+          // Limpa do cache local
+          try {
+            const raw = localStorage.getItem('talos_registered_accounts_v2');
+            if (raw) {
+              const accounts = JSON.parse(raw).filter((a: any) => a.user?.id !== requestUser.id && a.user?.username !== requestUser.username);
+              localStorage.setItem('talos_registered_accounts_v2', JSON.stringify(accounts));
+            }
+          } catch (_) {}
+          addNotification?.(`Solicitação de "${name}" recusada com sucesso.`, 'info');
+        } catch (err: any) {
+          addNotification?.(`Erro ao recusar solicitação: ${err?.message || 'Falha na operação'}`, 'error');
+        } finally {
+          setModalConfirm(prev => ({ ...prev, isOpen: false }));
+        }
+      }
     });
   };
 
@@ -483,7 +542,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           status: data.status || 'Ativo',
           permissions: data.permissions || {},
           useCustomPermissions: true,
-          password: data.password || '0000',
+          password: data.password || '000',
           forcePasswordChange: data.forcePasswordChange !== undefined ? data.forcePasswordChange : true,
           rdvAccess: data.rdvAccess || { viajante: true, financeiro: false },
           createdAt: data.createdAt || new Date().toISOString()
@@ -513,7 +572,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
               useCustomPermissions: true,
               forcePasswordChange: newUserData.forcePasswordChange
             },
-            passwordHash: data.password || '0000'
+            passwordHash: data.password || '000'
           });
           localStorage.setItem('talos_registered_accounts_v2', JSON.stringify(accounts));
         } catch (_) {}
@@ -677,6 +736,47 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Seletor de Sub-Abas Homologado: Usuários Cadastrados vs Solicitações de Acesso */}
+      <div className="flex items-center gap-2 border-b border-slate-200/80 dark:border-slate-800 pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('cadastrados')}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeSubTab === 'cadastrados'
+              ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+              : 'bg-white/80 dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800'
+          }`}
+        >
+          <Users size={16} />
+          <span>Usuários Cadastrados</span>
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+            activeSubTab === 'cadastrados' ? 'bg-slate-950 text-amber-400' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+          }`}>
+            {registeredUsers.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('solicitacoes')}
+          className={`relative flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeSubTab === 'solicitacoes'
+              ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+              : 'bg-white/80 dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800'
+          }`}
+        >
+          <UserPlus size={16} />
+          <span>Solicitações de Acesso</span>
+          {pendingRequests.length > 0 && (
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black ${
+              activeSubTab === 'solicitacoes' ? 'bg-slate-950 text-amber-400' : 'bg-amber-500 text-slate-950 animate-pulse'
+            }`}>
+              {pendingRequests.length}
+            </span>
+          )}
+        </button>
+      </div>
+
       {/* 4 Cards de Indicadores do Topo */}
       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm backdrop-blur-xs">
@@ -709,7 +809,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
         <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm backdrop-blur-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Manutenção & Operação</span>
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Manutenção e Operação</span>
             <div className="p-2 rounded-xl bg-blue-500/10 text-blue-500">
               <Briefcase size={18} />
             </div>
@@ -734,7 +834,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         </div>
       </div>
 
-      {/* Barra de Filtros, Busca & Ação de Cadastro */}
+      {/* Barra de Filtros, Busca e Ação de Cadastro */}
       <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         <div className="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
           {/* Campo de Busca */}
@@ -744,27 +844,29 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar por nome ou papel..."
+              placeholder={activeSubTab === 'cadastrados' ? "Buscar por nome ou papel..." : "Buscar solicitação por nome ou login..."}
               className="w-full pl-9 pr-3.5 py-2 text-xs sm:text-sm rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
           </div>
 
-          {/* Filtro de Papel */}
-          <div className="flex items-center gap-2 shrink-0">
-            <Filter size={15} className="text-slate-400 hidden sm:block" />
-            <select
-              value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value as any)}
-              className="px-3 py-2 text-xs font-bold rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
-            >
-              <option value="ALL">Todos os Papéis</option>
-              {Object.entries(ROLE_DISPLAY_NAMES).map(([k, label]) => (
-                <option key={k} value={k}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </div>
+          {/* Filtro de Papel (apenas na aba de cadastrados) */}
+          {activeSubTab === 'cadastrados' && (
+            <div className="flex items-center gap-2 shrink-0">
+              <Filter size={15} className="text-slate-400 hidden sm:block" />
+              <select
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value as any)}
+                className="px-3 py-2 text-xs font-bold rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
+              >
+                <option value="ALL">Todos os Papéis</option>
+                {Object.entries(ROLE_DISPLAY_NAMES).map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Ordenação da Lista */}
           <div className="flex items-center gap-2 shrink-0">
@@ -795,7 +897,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         </div>
       </div>
 
-      {/* Tabela de Usuários com Scroll Interno de ~8 Usuários e Cabeçalho Alinhado */}
+      {/* Tabela com Scroll Interno e Cabeçalho Alinhado */}
       <Card className="p-0 overflow-hidden border border-slate-200/80 dark:border-slate-800 shadow-md">
         <div className="overflow-x-auto max-h-[480px] overflow-y-auto overscroll-contain">
           <table className="w-full min-w-[700px] text-xs sm:text-sm border-collapse">
@@ -808,7 +910,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                     className="flex items-center gap-1.5 hover:text-amber-500 dark:hover:text-amber-400 transition-colors uppercase tracking-wider cursor-pointer group"
                     title="Clique para alternar ordenação alfabética (A-Z / Z-A)"
                   >
-                    <span>Colaborador / Nome</span>
+                    <span>{activeSubTab === 'cadastrados' ? 'Colaborador / Nome' : 'Solicitante / Nome'}</span>
                     <span className="p-1 rounded bg-slate-200 dark:bg-slate-800 group-hover:bg-amber-500/20 transition-colors">
                       {sortOrder === 'ALPHA' && <ArrowUp size={12} className="text-amber-500" />}
                       {sortOrder === 'ALPHA_DESC' && <ArrowDown size={12} className="text-amber-500" />}
@@ -816,9 +918,9 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                     </span>
                   </button>
                 </th>
-                <th className="px-4 py-3 text-center">Status</th>
-                <th className="px-4 py-3 text-center">Nível de Acesso</th>
-                <th className="px-4 py-3 text-center">Ações</th>
+                <th className="px-4 py-3 text-center">{activeSubTab === 'cadastrados' ? 'Status' : 'Data da Solicitação'}</th>
+                <th className="px-4 py-3 text-center">{activeSubTab === 'cadastrados' ? 'Nível de Acesso' : 'Situação'}</th>
+                <th className="px-4 py-3 text-center">{activeSubTab === 'cadastrados' ? 'Ações' : 'Ações de Aprovação'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
@@ -835,8 +937,12 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                 <tr>
                   <td colSpan={4} className="py-12 text-center text-slate-400">
                     <Users size={28} className="mx-auto mb-2 opacity-40" />
-                    <p className="font-bold text-sm text-slate-300">Nenhum colaborador encontrado</p>
-                    <p className="text-xs text-slate-500 mt-0.5">Tente ajustar os filtros ou cadastre um novo usuário.</p>
+                    <p className="font-bold text-sm text-slate-300">
+                      {activeSubTab === 'cadastrados' ? 'Nenhum colaborador encontrado' : 'Nenhuma solicitação pendente'}
+                    </p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {activeSubTab === 'cadastrados' ? 'Tente ajustar os filtros ou cadastre um novo usuário.' : 'Todos os cadastros foram homologados pelos administradores.'}
+                    </p>
                   </td>
                 </tr>
               )}
@@ -854,6 +960,63 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                   )
                 );
                 const isUserActive = user.status !== 'Inativo';
+
+                if (activeSubTab === 'solicitacoes') {
+                  return (
+                    <tr
+                      key={user.id}
+                      onClick={() => handleOpenEdit(user)}
+                      className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                    >
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-full bg-amber-500/20 text-amber-500 flex items-center justify-center font-bold text-xs uppercase shrink-0 border border-amber-500/40">
+                            {user.username ? user.username.charAt(0) : '?'}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900 dark:text-slate-100 truncate">
+                              {(user as any).name || (user as any).displayName || user.username}
+                            </div>
+                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                              Login: @{user.username}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="px-4 py-3 text-center font-mono text-xs text-slate-600 dark:text-slate-300">
+                        {formatBrDateTime(user.createdAt || (user as any).criadoEm)}
+                      </td>
+
+                      <td className="px-4 py-3 text-center">
+                        <Badge color="yellow">Aguardando Liberação</Badge>
+                      </td>
+
+                      <td className="px-4 py-3 text-center border-l border-slate-100 dark:border-slate-800/80" onClick={e => e.stopPropagation()}>
+                        <div className="flex items-center justify-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(user)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-all shadow-xs cursor-pointer active:scale-95"
+                            title="Aprovar e conceder permissões para este colaborador"
+                          >
+                            <UserCheck size={14} />
+                            <span>Aprovar e Configurar</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRejectRequest(user)}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800 rounded-lg transition-colors cursor-pointer"
+                            title="Recusar e excluir solicitação de acesso"
+                          >
+                            <UserX size={14} />
+                            <span>Recusar</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                }
 
                 return (
                   <tr
@@ -1180,10 +1343,10 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                     onClick={() => {
                       const u = userParaDetalhes;
                       setUserParaDetalhes(null);
-                      handleResetPasswordTo0000(u);
+                      handleResetPasswordTo000(u);
                     }}
                     className="text-amber-600 dark:text-amber-400 border border-amber-300 dark:border-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/40 flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
-                    title="Redefinir senha para 0000"
+                    title="Redefinir senha para 000"
                   >
                     <KeyRound size={14} />
                     <span>Redefinir Senha</span>
@@ -1221,7 +1384,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <h4 className="text-base font-bold text-slate-900 dark:text-slate-100 truncate">
-                      {userParaDetalhes.username || userParaDetalhes.email}
+                      {(userParaDetalhes as any).name || userParaDetalhes.username || userParaDetalhes.email}
                     </h4>
                     {isMaster && (
                       <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-500 text-[10px] font-black uppercase border border-amber-500/30">
@@ -1234,8 +1397,8 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    {userParaDetalhes.email}
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-mono">
+                    Login: @{userParaDetalhes.username}
                   </p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {getRoleBadge(userParaDetalhes)}
@@ -1252,9 +1415,9 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                   </p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-white dark:bg-slate-800/30 border border-slate-200 dark:border-slate-700/50 space-y-1">
-                  <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">E-mail Institucional</span>
-                  <p className="text-sm font-mono font-medium text-slate-800 dark:text-slate-200 truncate">
-                    {userParaDetalhes.email}
+                  <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Área / Setor</span>
+                  <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                    {userParaDetalhes.department || 'Geral / Não informado'}
                   </p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-white dark:bg-slate-800/30 border border-slate-200 dark:border-slate-700/50 space-y-1">

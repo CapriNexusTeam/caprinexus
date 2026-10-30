@@ -188,11 +188,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
           {/* Mensagem de Sucesso no Cadastro */}
           {registerSuccess && (
-            <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center gap-2.5 text-emerald-300 text-xs animate-in fade-in duration-200">
-              <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
-              <span className="font-semibold leading-relaxed">
-                Cadastro realizado com sucesso! Redirecionando para o login...
-              </span>
+            <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-start gap-2.5 text-emerald-300 text-xs animate-in fade-in duration-200">
+              <CheckCircle2 size={18} className="text-emerald-400 shrink-0 mt-0.5" />
+              <div>
+                <span className="font-bold block">Solicitação enviada com sucesso!</span>
+                <span className="leading-relaxed">Seu cadastro foi registrado e está aguardando liberação pelos administradores do sistema.</span>
+              </div>
             </div>
           )}
 
