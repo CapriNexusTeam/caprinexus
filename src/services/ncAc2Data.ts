@@ -21,6 +21,7 @@ import {
   setDoc, 
   deleteDoc 
 } from 'firebase/firestore';
+import { isWilianUser } from '../context/UIContext';
 
 export const STORAGE_KEY_NCAC2 = 'talos_ncac2_records_v2';
 export const STORAGE_KEY_NCAC2_TOMBSTONES = 'talos_ncac2_tombstones_v1';
@@ -1126,13 +1127,22 @@ export function generateNextNcAc2NumRegistro(records: NcAc2Record[]): string {
  */
 export async function purgeFictitiousNcAc2TestBatch(
   records: NcAc2Record[], 
-  usuario: string = 'Administrador SGQ'
+  usuario: string = 'Administrador SGQ',
+  currentUser?: { name?: string; email?: string; role?: string }
 ): Promise<{ 
   purgedCount: number; 
   purgedNums: string[]; 
   remainingRecords: NcAc2Record[]; 
   error?: string 
 }> {
+  // Validação de autorização no serviço confiável
+  if (currentUser) {
+    const isAuth = currentUser.role === 'admin' || isWilianUser(currentUser.name || currentUser.email || '');
+    if (!isAuth) {
+      throw new Error('Acesso não autorizado: apenas administradores do sistema possuem permissão para executar a preparação da base operacional.');
+    }
+  }
+
   const currentYear = new Date().getFullYear();
   const testBatch = records.filter(r => {
     if (r.isTestRecord || r.isSimulacao) return true;

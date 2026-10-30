@@ -889,6 +889,22 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             resetModuleScroll();
           }}
         />
+
+        {/* Modal de Preparação da Base para Início Operacional */}
+        <NcAc2PrepararInicioOperacionalModal
+          isOpen={isPrepararOperacionalModalOpen}
+          onClose={() => setIsPrepararOperacionalModalOpen(false)}
+          records={records}
+          currentUser={currentUser}
+          onSuccess={(remainingRecords) => {
+            setRecords(remainingRecords);
+            setIsPrepararOperacionalModalOpen(false);
+            if (activeRecordId && !remainingRecords.some(r => r.id === activeRecordId)) {
+              setActiveRecordId(remainingRecords[0]?.id || null);
+              setTratamentoRecordId(null);
+            }
+          }}
+        />
       </ModuleContainer>
     </div>
   );

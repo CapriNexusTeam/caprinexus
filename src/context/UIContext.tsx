@@ -61,18 +61,25 @@ export type TestViewMode = 'auto' | 'desktop' | 'mobile';
 export function isWilianUser(userOrIdent?: any): boolean {
   if (!userOrIdent) return false;
   if (typeof userOrIdent === 'object') {
-    const username = (userOrIdent.username || '').toLowerCase().trim();
+    const username = (userOrIdent.username || userOrIdent.name || '').toLowerCase().trim();
     const email = (userOrIdent.email || '').toLowerCase().trim();
     return (
       username === 'wilianjcr' ||
       username === 'wilian' ||
+      username.startsWith('wilian') ||
       email === 'wilianjcr@gmail.com' ||
       email.startsWith('wilianjcr@') ||
       email.startsWith('wilian@')
     );
   }
   const clean = String(userOrIdent).toLowerCase().trim();
-  return clean === 'wilianjcr' || clean === 'wilian' || clean.startsWith('wilianjcr@') || clean.startsWith('wilian@');
+  return (
+    clean === 'wilianjcr' || 
+    clean === 'wilian' || 
+    clean.startsWith('wilian') || 
+    clean.startsWith('wilianjcr@') || 
+    clean.startsWith('wilian@')
+  );
 }
 
 import { 

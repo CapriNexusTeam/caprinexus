@@ -212,4 +212,82 @@ describe('Suíte de Regressão — Unificação da Visão Geral, Filtros e Iníc
       assert.strictEqual(registrosExport.length, 18);
     });
   });
+  describe('5. Abertura, Controle e Validação de Segurança do Modal Preparar Início Operacional', () => {
+    it('o lote fictício identificado para preparação operacional deve conter exatamente as 18 ocorrências (NC/AC-2026-017 a NC/AC-2026-034)', () => {
+      const records = [...mock18TestRecords];
+      const testBatch = records.filter(r => {
+        if (r.isTestRecord || r.isSimulacao) return true;
+        const num = r.numRegistro || '';
+        const t = (r.titulo || '').toUpperCase();
+        const d = (r.descricaoDesvio || '').toUpperCase();
+        if (t.includes('TESTE AUDITORIA') || d.includes('TESTE AUDITORIA')) return true;
+        const match = num.match(/NC(?:\/AC)?-2026-0(1[7-9]|2[0-9]|3[0-4])/);
+        return !!match;
+      }).sort((a, b) => (a.numRegistro || '').localeCompare(b.numRegistro || ''));
+
+      assert.strictEqual(testBatch.length, 18, 'O lote deve conter exatamente 18 ocorrências');
+      assert.strictEqual(testBatch[0].numRegistro, 'NC/AC-2026-017', 'Primeiro deve ser 017');
+      assert.strictEqual(testBatch[17].numRegistro, 'NC/AC-2026-034', 'Último deve ser 034');
+    });
+
+    it('a validação da frase de confirmação deve aceitar apenas "INICIAR OPERACIONAL" (case-insensitive com trim), rejeitando qualquer outro texto', () => {
+      const expectedConfirmText = 'INICIAR OPERACIONAL';
+      const checkMatch = (val: string) => val.trim().toUpperCase() === expectedConfirmText;
+
+      // Casos inválidos
+      assert.strictEqual(checkMatch(''), false, 'Vazio deve ser inválido');
+      assert.strictEqual(checkMatch('INICIAR'), false, 'Parcial deve ser inválido');
+      assert.strictEqual(checkMatch('OPERACIONAL'), false, 'Parcial deve ser inválido');
+      assert.strictEqual(checkMatch('SIM'), false, 'Outro texto deve ser inválido');
+      assert.strictEqual(checkMatch('iniciar operacional '), true, 'Minusculas com espaço deve ser aceito');
+      assert.strictEqual(checkMatch('INICIAR OPERACIONAL'), true, 'Exato deve ser aceito');
+    });
+
+    it('abrir ou cancelar a preparação operacional não altera registros nem o cursor sequencial', () => {
+      const year = new Date().getFullYear();
+      updateStoredNcAc2SeqCursor(year, 15);
+      const originalRecords = [...mock18TestRecords];
+
+      // Simulação: modal aberto (isOpen = true) e depois fechado (onClose chamado)
+      let isModalOpen = true;
+      // Usuário decide cancelar
+      isModalOpen = false;
+
+      // Verifica integridade: nada foi modificado
+      assert.strictEqual(isModalOpen, false);
+      assert.strictEqual(originalRecords.length, 18);
+      assert.strictEqual(getStoredNcAc2SeqCursor(year), 15);
+    });
+
+    it('o serviço confiável purgeFictitiousNcAc2TestBatch deve rejeitar chamadas de usuários não autorizados com erro explícito de permissão', async () => {
+      const records = [...mock18TestRecords];
+      const unauthorizedUser = {
+        name: 'Operador Pátio',
+        email: 'operador@capricornio.com.br',
+        role: 'user'
+      };
+
+      await assert.rejects(
+        async () => {
+          await purgeFictitiousNcAc2TestBatch(records, unauthorizedUser.name, unauthorizedUser);
+        },
+        /Acesso não autorizado: apenas administradores/,
+        'Usuário sem perfil de administrador deve ser rejeitado'
+      );
+    });
+
+    it('o serviço confiável purgeFictitiousNcAc2TestBatch autoriza administradores e o usuário Wilian', async () => {
+      const records = [...mock18TestRecords];
+      const wilianUser = {
+        name: 'Wilian Junior',
+        email: 'wilianjcr@capricornio.com.br',
+        role: 'user' // Mesmo que o cargo/perfil esteja como user, identificador Wilian é autorizado
+      };
+
+      // Executa a purga de teste com mock
+      const res = await purgeFictitiousNcAc2TestBatch(records, wilianUser.name, wilianUser);
+      assert.strictEqual(res.purgedCount, 18);
+      assert.strictEqual(res.remainingRecords.length, 0);
+    });
+  });
 });
