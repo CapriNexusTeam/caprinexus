@@ -906,7 +906,7 @@ export const MODULE_SUBTABS_CONFIG: Record<string, ModuleSubTabConfig[]> = {
     { id: 'fila_patio', label: 'Controle de Pátio e Fila', description: 'Painel de veículos, docas e status de atendimento', linkedModuleId: 'patio_gestao' },
     {
       id: 'checklists',
-      label: 'Checklists Setoriais de Acesso',
+      label: 'Checklists Setoriais',
       description: 'Portaria, Balança, Armazém, Qualidade e Logística',
       subItems: [
         { id: 'patio_checklist_portaria', label: 'Checklist Portaria', description: 'Inspeção de entrada/saída, lacres e documentação do motorista', linkedModuleId: 'patio_checklist_portaria' },

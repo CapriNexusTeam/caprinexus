@@ -545,32 +545,6 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
     return { addedModules, removedModules, modifiedModules, totalChanges: addedModules.length + removedModules.length + modifiedModules.length };
   }, [initialPermissions, permissions]);
 
-  // Indicador visual de status hierárquico (Liberado Total / Permissão Parcial / Bloqueado)
-  const getTreeNodeStatusBadge = (node: PermissionTreeNode, rootNode: PermissionTreeNode) => {
-    const state = getTreeNodePermissionState(permissions, node, rootNode);
-    const { enabled, total } = getTreeNodeLeafCounts(permissions, node, rootNode);
-
-    if (state === 'NONE') {
-      return (
-        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-500 border border-slate-700/60">
-          Bloqueado
-        </span>
-      );
-    }
-    if (state === 'FULL') {
-      return (
-        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-          Liberado Total ({enabled}/{total})
-        </span>
-      );
-    }
-    return (
-      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
-        Permissão Parcial ({enabled}/{total})
-      </span>
-    );
-  };
-
   // Comparação com padrão do perfil para distinguir permissão herdada vs personalizada
   const isActionDefaultInRole = (modId: string, act: PermissionAction): boolean => {
     const roleAllowed = ROLE_DEFAULT_PERMISSIONS[role] || [];
@@ -677,7 +651,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-[150] flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-xs animate-in fade-in duration-150">
-      <Card className="w-full max-w-5xl max-h-[94vh] flex flex-col p-0 overflow-hidden shadow-2xl border border-slate-700 bg-slate-900 text-slate-100 animate-in zoom-in-95 duration-150">
+      <Card className="w-full max-w-6xl max-h-[94vh] flex flex-col p-0 overflow-hidden shadow-2xl border border-slate-700 bg-slate-900 text-slate-100 animate-in zoom-in-95 duration-150">
 
         {/* Cabeçalho */}
         <div className="flex items-center justify-between p-4 sm:p-5 border-b border-slate-800 bg-slate-950/90 shrink-0">
@@ -962,94 +936,115 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
           {/* ========================================================================= */}
           {/* SEÇÃO 4: ÁRVORE HIERÁRQUICA DINÂMICA DE PERMISSÕES (SINCRONIZADA COM O MENU LATERAL) */}
           {/* ========================================================================= */}
-          <div className="space-y-4">
+          <div className="space-y-3.5">
 
-            {/* Barra de Busca e Ações Rápidas da Matriz */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-950/70 p-3.5 rounded-xl border border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0">
-                  <Layers size={18} />
-                </div>
-                <div>
-                  <h4 className="text-xs font-black text-white uppercase tracking-wider">
-                    3. Permissões Dinâmicas por Aba e Subaba do Menu Lateral
-                  </h4>
-                  <div className="flex flex-wrap items-center gap-2 mt-0.5">
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md border bg-amber-500/10 text-amber-300 border-amber-500/30">
-                      {grantedModulesCount} de {dynamicPermissionTree.length} abas principais liberadas
-                    </span>
-                    <span className="text-[11px] text-slate-400">
-                      Clique em uma aba principal para expandir suas subabas e personalizar o acesso.
-                    </span>
+            {/* Cabeçalho da Matriz + Legenda de Cores + Controles Gerais */}
+            <div className="bg-slate-950/80 p-3.5 rounded-xl border border-slate-800 space-y-3">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex items-start sm:items-center gap-2.5">
+                  <div className="p-2 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0">
+                    <Layers size={18} />
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="text-xs font-black text-white uppercase tracking-wider">
+                        3. Gerenciamento de Permissões por Módulo e Subaba
+                      </h4>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                        {grantedModulesCount} de {dynamicPermissionTree.length} módulos ativos
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Clique em qualquer módulo para expandir suas subabas e liberar ou bloquear acessos individualmente.
+                    </p>
                   </div>
                 </div>
+
+                {/* Controles Gerais da Matriz */}
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleExpandAllNodes}
+                    className="px-2.5 py-1.5 text-[11px] font-bold rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700/80 transition-colors flex items-center gap-1 cursor-pointer"
+                    title="Expandir todos os módulos e subabas"
+                  >
+                    <ChevronDown size={13} /> Expandir tudo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCollapseAllNodes}
+                    className="px-2.5 py-1.5 text-[11px] font-bold rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 border border-slate-700/80 transition-colors flex items-center gap-1 cursor-pointer"
+                    title="Recolher todos os módulos para visão compacta"
+                  >
+                    <ChevronRight size={13} /> Recolher tudo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSelectAllModules}
+                    className="px-2.5 py-1.5 text-[11px] font-bold rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition-colors flex items-center gap-1 cursor-pointer"
+                  >
+                    <CheckSquare size={13} /> Liberar tudo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDeselectAllModules}
+                    className="px-2.5 py-1.5 text-[11px] font-bold rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
+                  >
+                    <Square size={13} /> Bloquear tudo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetToRoleDefaults}
+                    className="px-2.5 py-1.5 text-[11px] font-bold rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 transition-colors cursor-pointer"
+                    title="Restaurar para os acessos padrão do Perfil Base selecionado"
+                  >
+                    Padrões do Papel
+                  </button>
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={handleExpandAllNodes}
-                  className="px-2.5 py-1.5 text-[11px] font-bold rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
-                  title="Expandir todas as abas e subabas"
-                >
-                  <ChevronDown size={13} /> Expandir Tudo
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCollapseAllNodes}
-                  className="px-2.5 py-1.5 text-[11px] font-bold rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 border border-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
-                  title="Recolher todas as abas para visão compacta"
-                >
-                  <ChevronRight size={13} /> Recolher Tudo
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSelectAllModules}
-                  className="px-2.5 py-1.5 text-[11px] font-bold rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
-                >
-                  <CheckSquare size={13} /> Liberar Tudo
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDeselectAllModules}
-                  className="px-2.5 py-1.5 text-[11px] font-bold rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
-                >
-                  <Square size={13} /> Limpar Seleção
-                </button>
-                <button
-                  type="button"
-                  onClick={handleResetToRoleDefaults}
-                  className="px-2.5 py-1.5 text-[11px] font-bold rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 transition-colors cursor-pointer"
-                  title="Restaurar para os acessos padrão do Perfil Base selecionado"
-                >
-                  Padrões do Papel
-                </button>
+              {/* Barra Integrada: Busca + Legenda Visual (Verde / Amarelo / Cinza) */}
+              <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 pt-2 border-t border-slate-800/80">
+                <div className="relative flex-1">
+                  <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+                  <input
+                    type="text"
+                    value={searchModuleQuery}
+                    onChange={(e) => setSearchModuleQuery(e.target.value)}
+                    placeholder="Pesquisar módulo, subaba ou checklist (ex: Pátio, Portaria, Auditoria, Almoxarifado)..."
+                    className="w-full pl-8 pr-14 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-white placeholder-slate-500 text-xs focus:outline-none focus:border-amber-500"
+                  />
+                  {searchModuleQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchModuleQuery('')}
+                      className="absolute right-2.5 top-1.5 text-[11px] font-semibold text-slate-400 hover:text-white cursor-pointer"
+                    >
+                      Limpar
+                    </button>
+                  )}
+                </div>
+
+                {/* Legenda Discreta e Consistente de Status */}
+                <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400 shrink-0 px-1">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                    <strong className="text-emerald-300 font-semibold">Verde:</strong> Liberado
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-amber-400" />
+                    <strong className="text-amber-300 font-semibold">Amarelo:</strong> Parcial
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-slate-500" />
+                    <strong className="text-slate-400 font-semibold">Cinza:</strong> Bloqueado
+                  </span>
+                </div>
               </div>
             </div>
 
-            {/* Campo de Busca por Aba, Subaba ou Funcionalidade */}
-            <div className="relative">
-              <Search size={15} className="absolute left-3.5 top-3 text-slate-400" />
-              <input
-                type="text"
-                value={searchModuleQuery}
-                onChange={(e) => setSearchModuleQuery(e.target.value)}
-                placeholder="Buscar aba principal, subaba ou funcionalidade (ex: Fila de Auditoria, Checklist, Almoxarifado)..."
-                className="w-full pl-9 pr-3.5 py-2 rounded-xl bg-slate-950/80 border border-slate-800 text-white placeholder-slate-500 text-xs focus:outline-none focus:border-amber-500"
-              />
-              {searchModuleQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchModuleQuery('')}
-                  className="absolute right-3 top-2.5 text-xs text-slate-400 hover:text-white cursor-pointer"
-                >
-                  Limpar
-                </button>
-              )}
-            </div>
-
-            {/* Abas Dinâmicas das Categorias do Menu Lateral */}
-            <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-800 pb-2">
+            {/* Filtro de Categorias do Menu Lateral */}
+            <div className="flex flex-wrap items-center gap-1.5">
               {dynamicCategories.map((cat) => {
                 const isActive = activeCategoryTab === cat.id;
                 return (
@@ -1057,10 +1052,10 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                     key={cat.id}
                     type="button"
                     onClick={() => setActiveCategoryTab(cat.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                       isActive
-                        ? 'bg-amber-400 text-slate-950 shadow-md font-black'
-                        : 'bg-slate-950/60 text-slate-400 hover:text-white hover:bg-slate-800 border border-slate-800'
+                        ? 'bg-amber-400 text-slate-950 shadow-xs font-black'
+                        : 'bg-slate-950/70 text-slate-400 hover:text-white hover:bg-slate-800 border border-slate-800'
                     }`}
                   >
                     <span>{cat.label}</span>
@@ -1076,116 +1071,219 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
               })}
             </div>
 
-            {/* Lista Hierárquica Expansível: Menu Principal → Aba → Subaba → Sub-subaba */}
-            <div className="space-y-2.5">
+            {/* Grade Inteligente de Módulos:
+                - Módulos recolhidos distribuem-se em 2 colunas compactas e padronizadas (lg:grid-cols-2).
+                - Módulos expandidos ocupam automaticamente toda a largura (lg:col-span-2) para exibir nomes completos sem cortes. */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 items-start">
               {displayedTreeNodes.map((rootNode) => {
                 const rootState = getTreeNodePermissionState(permissions, rootNode, rootNode);
+                const { enabled: rootEnabled, total: rootTotal } = getTreeNodeLeafCounts(permissions, rootNode, rootNode);
                 const isSearching = searchModuleQuery.trim().length > 0;
                 const isRootExpanded = Boolean(expandedNodeIds[rootNode.id]) || isSearching;
                 const modulePerms = normalizeModuleActions(permissions[rootNode.moduleId]);
                 const supportedActions = rootNode.supportedActions || getGranularActionsForModule(rootNode.moduleId);
+                const childCount = rootNode.children ? rootNode.children.length : 0;
 
-                // Renderizador recursivo de Subabas e Sub-subabas (suporta N níveis de profundidade)
+                // Renderizador recursivo de Subabas e Sub-subabas com espaço completo para leitura
                 const renderSubNodeRecursive = (subNode: PermissionTreeNode): React.ReactNode => {
                   const subState = getTreeNodePermissionState(permissions, subNode, rootNode);
                   const hasSubChildren = Boolean(subNode.children && subNode.children.length > 0);
-                  const isSubExpanded = Boolean(expandedNodeIds[subNode.id]) || isSearching;
+                  // Quando o módulo principal é aberto, sub-grupos (ex: Checklists Setoriais) iniciam abertos por padrão, podendo ser recolhidos
+                  const isSubExpanded =
+                    expandedNodeIds[subNode.id] !== undefined
+                      ? Boolean(expandedNodeIds[subNode.id])
+                      : true;
                   const { enabled: subEnabled, total: subTotal } = getTreeNodeLeafCounts(permissions, subNode, rootNode);
 
-                  return (
-                    <div
-                      key={subNode.id}
-                      className={`rounded-xl border transition-all ${
-                        subState !== 'NONE'
-                          ? 'bg-slate-900/80 border-slate-700/80'
-                          : 'bg-slate-950/40 border-slate-800/70 opacity-80'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between px-3 py-2.5 gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          {/* Checkbox individual ou pai da subaba */}
-                          <button
-                            type="button"
-                            onClick={() => handleToggleTreeNode(subNode, rootNode)}
-                            aria-label={`Alternar permissão de ${subNode.label}`}
-                            className={`w-4 h-4 rounded flex items-center justify-center border transition-all shrink-0 cursor-pointer ${
-                              subState === 'FULL'
-                                ? 'bg-emerald-500 border-emerald-400 text-slate-950'
-                                : subState === 'PARTIAL'
-                                ? 'bg-amber-400 border-amber-300 text-slate-950'
-                                : 'bg-slate-900 border-slate-600 text-transparent hover:border-amber-400'
-                            }`}
-                          >
-                            {subState === 'FULL' && <Check size={11} strokeWidth={3} />}
-                            {subState === 'PARTIAL' && <Minus size={11} strokeWidth={3} />}
-                          </button>
+                  // Caso 1: Sub-seção expansível que possui subitens (ex: Checklists Setoriais -> 5 Checklists, ou Unidades do Almoxarifado)
+                  if (hasSubChildren && subNode.children) {
+                    return (
+                      <div
+                        key={subNode.id}
+                        className={`col-span-full rounded-xl border transition-all overflow-hidden ${
+                          subState === 'FULL'
+                            ? 'bg-emerald-950/15 border-emerald-500/35'
+                            : subState === 'PARTIAL'
+                            ? 'bg-amber-950/15 border-amber-500/40'
+                            : 'bg-slate-900/50 border-slate-800'
+                        }`}
+                      >
+                        {/* Cabeçalho da Sub-seção (ex: Checklists Setoriais) */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-slate-900/80 border-b border-slate-800/70">
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleTreeNode(subNode, rootNode)}
+                              aria-label={`Alternar permissão de ${subNode.label}`}
+                              className={`w-4 h-4 rounded flex items-center justify-center border transition-all shrink-0 cursor-pointer ${
+                                subState === 'FULL'
+                                  ? 'bg-emerald-500 border-emerald-400 text-slate-950'
+                                  : subState === 'PARTIAL'
+                                  ? 'bg-amber-400 border-amber-300 text-slate-950'
+                                  : 'bg-slate-900 border-slate-600 text-transparent hover:border-slate-400'
+                              }`}
+                            >
+                              {subState === 'FULL' && <Check size={11} strokeWidth={3} />}
+                              {subState === 'PARTIAL' && <Minus size={11} strokeWidth={3} />}
+                            </button>
 
-                          {/* Se tiver sub-subabas (ex: Pneus -> Pneu 1, 2, 3 ou Checklists -> 5 Checklists), permite expandir ao clicar */}
-                          <div
-                            onClick={() =>
-                              hasSubChildren
-                                ? handleToggleExpandNode(subNode.id)
-                                : handleToggleTreeNode(subNode, rootNode)
-                            }
-                            className="min-w-0 flex-1 cursor-pointer select-none"
-                          >
-                            <div className="flex items-center gap-2">
-                              {hasSubChildren && (
-                                <span className="text-amber-400 shrink-0">
-                                  {isSubExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                                </span>
-                              )}
-                              <span className="text-xs font-bold text-white truncate">
-                                {subNode.label}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedNodeIds(prev => ({
+                                  ...prev,
+                                  [subNode.id]: !isSubExpanded
+                                }))
+                              }
+                              className="flex items-center gap-2 text-left min-w-0 flex-1 cursor-pointer group"
+                            >
+                              <span className="text-slate-400 group-hover:text-white transition-colors shrink-0">
+                                {isSubExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                               </span>
-                              {hasSubChildren && (
-                                <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 border border-slate-700">
-                                  {subEnabled}/{subTotal} itens
-                                </span>
-                              )}
-                            </div>
-                            {subNode.description && (
-                              <span className="block text-[10px] text-slate-400 truncate mt-0.5">
-                                {subNode.description}
-                              </span>
-                            )}
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-xs font-black text-white uppercase tracking-wide leading-snug">
+                                    {subNode.label}
+                                  </span>
+                                  <span
+                                    className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.2 rounded-md border ${
+                                      subState === 'FULL'
+                                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                        : subState === 'PARTIAL'
+                                        ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                                        : 'bg-slate-800 text-slate-400 border-slate-700'
+                                    }`}
+                                  >
+                                    <span
+                                      className={`w-1.5 h-1.5 rounded-full ${
+                                        subState === 'FULL'
+                                          ? 'bg-emerald-400'
+                                          : subState === 'PARTIAL'
+                                          ? 'bg-amber-400'
+                                          : 'bg-slate-500'
+                                      }`}
+                                    />
+                                    {subEnabled}/{subTotal} liberados
+                                  </span>
+                                </div>
+                                {subNode.description && (
+                                  <p className="text-[11px] text-slate-400 leading-snug mt-0.5">
+                                    {subNode.description}
+                                  </p>
+                                )}
+                              </div>
+                            </button>
+                          </div>
+
+                          {/* Controles rápidos da Sub-seção */}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPermissions(prev => togglePermissionTreeNode(prev, subNode, rootNode, true))
+                              }
+                              disabled={subState === 'FULL'}
+                              className="px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-40 text-emerald-300 border border-emerald-500/30 cursor-pointer disabled:cursor-default transition-colors"
+                            >
+                              Liberar tudo
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPermissions(prev => togglePermissionTreeNode(prev, subNode, rootNode, false))
+                              }
+                              disabled={subState === 'NONE'}
+                              className="px-2 py-0.5 text-[10px] font-bold rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-300 border border-slate-700 cursor-pointer disabled:cursor-default transition-colors"
+                            >
+                              Bloquear tudo
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedNodeIds(prev => ({
+                                  ...prev,
+                                  [subNode.id]: !isSubExpanded
+                                }))
+                              }
+                              className="px-2 py-0.5 text-[10px] font-semibold rounded bg-slate-800/80 hover:bg-slate-700 text-slate-300 cursor-pointer transition-colors"
+                            >
+                              {isSubExpanded ? 'Recolher' : 'Expandir'}
+                            </button>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {hasSubChildren ? (
-                            <>
-                              {getTreeNodeStatusBadge(subNode, rootNode)}
-                              <button
-                                type="button"
-                                onClick={() => handleToggleExpandNode(subNode.id)}
-                                className="px-2 py-0.5 text-[10px] font-bold rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
-                              >
-                                {isSubExpanded ? 'Ocultar' : 'Subitens'}
-                              </button>
-                            </>
-                          ) : (
-                            <span
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                                subState === 'FULL'
-                                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                                  : 'bg-slate-800 text-slate-500'
+                        {/* Subitens organizados em grade responsiva com nomes completos */}
+                        {isSubExpanded && (
+                          <div className="p-2.5 bg-slate-950/60">
+                            <div
+                              className={`grid grid-cols-1 gap-2 ${
+                                subNode.children.length === 2
+                                  ? 'sm:grid-cols-2'
+                                  : 'sm:grid-cols-2 lg:grid-cols-3'
                               }`}
                             >
-                              {subState === 'FULL' ? 'Liberado' : 'Bloqueado'}
+                              {subNode.children.map(grandChild => renderSubNodeRecursive(grandChild))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
+
+                  // Caso 2: Subaba ou Sub-subaba folha individual (apresentação limpa, sem texto cortado e sem badges redundantes)
+                  const isAllowed = subState === 'FULL';
+                  return (
+                    <div
+                      key={subNode.id}
+                      onClick={() => handleToggleTreeNode(subNode, rootNode)}
+                      role="checkbox"
+                      aria-checked={isAllowed}
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === ' ' || e.key === 'Enter') {
+                          e.preventDefault();
+                          handleToggleTreeNode(subNode, rootNode);
+                        }
+                      }}
+                      className={`group flex items-start justify-between gap-2.5 p-2.5 rounded-lg border transition-all cursor-pointer select-none ${
+                        isAllowed
+                          ? 'bg-emerald-500/[0.08] border-emerald-500/35 hover:border-emerald-500/55'
+                          : 'bg-slate-900/55 border-slate-800/90 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        <span
+                          className={`mt-0.5 w-4 h-4 rounded flex items-center justify-center border transition-all shrink-0 ${
+                            isAllowed
+                              ? 'bg-emerald-500 border-emerald-400 text-slate-950'
+                              : 'bg-slate-950 border-slate-600 text-transparent group-hover:border-slate-400'
+                          }`}
+                        >
+                          {isAllowed && <Check size={11} strokeWidth={3} />}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <span
+                            className={`block text-xs font-bold leading-snug break-words ${
+                              isAllowed ? 'text-white' : 'text-slate-300 group-hover:text-white'
+                            }`}
+                          >
+                            {subNode.label}
+                          </span>
+                          {subNode.description && (
+                            <span className="block text-[11px] text-slate-400 leading-relaxed break-words mt-0.5">
+                              {subNode.description}
                             </span>
                           )}
                         </div>
                       </div>
 
-                      {/* Sub-subabas aninhadas (aparecem somente quando a subaba pai é expandida) */}
-                      {hasSubChildren && isSubExpanded && subNode.children && (
-                        <div className="px-3 pb-3 pt-1 pl-6 border-t border-slate-800/80 space-y-1.5 bg-slate-950/50 rounded-b-xl">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                            {subNode.children.map(grandChild => renderSubNodeRecursive(grandChild))}
-                          </div>
-                        </div>
-                      )}
+                      {/* Indicador discreto de status (Verde = Liberado, Cinza = Bloqueado) */}
+                      <span
+                        title={isAllowed ? 'Acesso liberado' : 'Acesso bloqueado'}
+                        className={`mt-1 w-2 h-2 rounded-full shrink-0 ${
+                          isAllowed ? 'bg-emerald-400 shadow-xs shadow-emerald-400/50' : 'bg-slate-600'
+                        }`}
+                      />
                     </div>
                   );
                 };
@@ -1194,156 +1292,193 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                   <div
                     key={rootNode.id}
                     className={`rounded-xl border transition-all overflow-hidden ${
+                      isRootExpanded ? 'lg:col-span-2' : 'lg:col-span-1'
+                    } ${
                       rootState === 'FULL'
-                        ? 'bg-slate-950/90 border-emerald-500/40 shadow-xs'
+                        ? 'bg-slate-950/95 border-emerald-500/40 shadow-xs'
                         : rootState === 'PARTIAL'
-                        ? 'bg-slate-950/90 border-amber-500/45 shadow-xs'
-                        : 'bg-slate-950/40 border-slate-800/80 opacity-85 hover:opacity-100'
+                        ? 'bg-slate-950/95 border-amber-500/45 shadow-xs'
+                        : 'bg-slate-950/60 border-slate-800/90 hover:border-slate-700'
                     }`}
                   >
-                    {/* Cabeçalho Compacto e Expansível da Aba Principal */}
-                    <div className="flex items-center justify-between p-3.5 gap-3">
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        {/* Checkbox Geral da Aba Principal (Libera ou Bloqueia tudo no módulo) */}
+                    {/* Cabeçalho Padronizado do Módulo Principal */}
+                    <div className="flex flex-wrap sm:flex-nowrap items-center justify-between px-3.5 py-3 gap-2.5">
+                      <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+                        {/* Checkbox Geral do Módulo (Verde = Liberado, Amarelo = Parcial, Cinza = Bloqueado) */}
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleToggleTreeNode(rootNode, rootNode);
                           }}
-                          aria-label={`Selecionar ou desmarcar todo o módulo ${rootNode.label}`}
+                          aria-label={`Alternar todas as permissões do módulo ${rootNode.label}`}
                           title={
                             rootState === 'FULL'
-                              ? 'Clique para desmarcar todo o módulo e suas subabas'
-                              : 'Clique para liberar automaticamente todo o módulo e suas subabas'
+                              ? 'Clique para bloquear todo o módulo'
+                              : 'Clique para liberar todo o módulo e suas subabas'
                           }
-                          className={`w-5 h-5 rounded-md flex items-center justify-center border transition-all shrink-0 cursor-pointer ${
+                          className={`mt-0.5 sm:mt-0 w-4.5 h-4.5 rounded-md flex items-center justify-center border transition-all shrink-0 cursor-pointer ${
                             rootState === 'FULL'
-                              ? 'bg-emerald-500 border-emerald-400 text-slate-950 shadow-xs'
+                              ? 'bg-emerald-500 border-emerald-400 text-slate-950'
                               : rootState === 'PARTIAL'
-                              ? 'bg-amber-400 border-amber-300 text-slate-950 shadow-xs'
-                              : 'bg-slate-900 border-slate-600 text-transparent hover:border-amber-400'
+                              ? 'bg-amber-400 border-amber-300 text-slate-950'
+                              : 'bg-slate-900 border-slate-600 text-transparent hover:border-slate-400'
                           }`}
                         >
-                          {rootState === 'FULL' && <Check size={13} strokeWidth={3} />}
-                          {rootState === 'PARTIAL' && <Minus size={13} strokeWidth={3} />}
+                          {rootState === 'FULL' && <Check size={12} strokeWidth={3} />}
+                          {rootState === 'PARTIAL' && <Minus size={12} strokeWidth={3} />}
                         </button>
 
-                        {/* Clique no título ou seta expande/recolhe as subabas */}
+                        {/* Título e Descrição do Módulo (clique expande/recolhe) */}
                         <button
                           type="button"
                           onClick={() => handleToggleExpandNode(rootNode.id)}
-                          className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
+                          className="flex items-start sm:items-center gap-2 min-w-0 flex-1 text-left cursor-pointer group"
                         >
-                          <span className="p-1 rounded-md bg-slate-900 border border-slate-800 text-amber-400 group-hover:border-amber-500/40 transition-colors shrink-0">
-                            {isRootExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                          <span className="mt-0.5 sm:mt-0 p-1 rounded-md bg-slate-900 border border-slate-800 text-slate-300 group-hover:text-amber-400 group-hover:border-amber-500/40 transition-colors shrink-0">
+                            {isRootExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                           </span>
                           <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-xs sm:text-sm font-black text-white uppercase tracking-wider truncate group-hover:text-amber-300 transition-colors">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-xs sm:text-[13px] font-black text-white uppercase tracking-wide leading-snug break-words group-hover:text-amber-300 transition-colors">
                                 {rootNode.label}
                               </span>
-                              <span className="text-[10px] font-semibold px-2 py-0.2 rounded bg-slate-900 text-slate-400 border border-slate-800">
-                                {rootNode.groupLabel}
-                              </span>
+                              {activeCategoryTab === 'TODOS' && (
+                                <span className="text-[10px] font-medium px-1.5 py-0.2 rounded bg-slate-900 text-slate-400 border border-slate-800">
+                                  {rootNode.groupLabel}
+                                </span>
+                              )}
                             </div>
-                            <span className="text-[11px] text-slate-400 block truncate mt-0.5">
+                            <p className="text-[11px] text-slate-400 leading-snug break-words mt-0.5">
                               {rootNode.description}
-                            </span>
+                            </p>
                           </div>
                         </button>
                       </div>
 
-                      {/* Indicador de Status + Botões Rápidos da Aba Principal */}
-                      <div className="flex items-center gap-2 shrink-0">
-                        {getTreeNodeStatusBadge(rootNode, rootNode)}
-                        <button
-                          type="button"
-                          onClick={() => handleToggleTreeNode(rootNode, rootNode)}
-                          className={`text-[10px] font-bold px-2.5 py-1 rounded-lg cursor-pointer transition-colors border ${
+                      {/* Indicador Discreto de Status + Controles do Módulo */}
+                      <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+                        {/* Indicador de Status Consistente (Verde / Amarelo / Cinza) */}
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-md border ${
                             rootState === 'FULL'
-                              ? 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
-                              : 'bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-amber-500/25'
+                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                              : rootState === 'PARTIAL'
+                              ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                              : 'bg-slate-900 text-slate-400 border-slate-800'
                           }`}
                         >
-                          {rootState === 'FULL' ? 'Bloquear Tudo' : 'Liberar Tudo'}
-                        </button>
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              rootState === 'FULL'
+                                ? 'bg-emerald-400'
+                                : rootState === 'PARTIAL'
+                                ? 'bg-amber-400'
+                                : 'bg-slate-500'
+                            }`}
+                          />
+                          <span>
+                            {rootState === 'FULL'
+                              ? `Liberado (${rootEnabled}/${rootTotal})`
+                              : rootState === 'PARTIAL'
+                              ? `Parcial (${rootEnabled}/${rootTotal})`
+                              : 'Bloqueado'}
+                          </span>
+                        </span>
+
+                        {/* Quando expandido, exibe controles diretos de Liberar tudo / Bloquear tudo */}
+                        {isRootExpanded && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPermissions(prev => togglePermissionTreeNode(prev, rootNode, rootNode, true))
+                              }
+                              disabled={rootState === 'FULL'}
+                              className="px-2 py-1 text-[10px] font-bold rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-40 text-emerald-300 border border-emerald-500/30 cursor-pointer disabled:cursor-default transition-colors"
+                            >
+                              Liberar tudo
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPermissions(prev => togglePermissionTreeNode(prev, rootNode, rootNode, false))
+                              }
+                              disabled={rootState === 'NONE'}
+                              className="px-2 py-1 text-[10px] font-bold rounded-md bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-300 border border-slate-700 cursor-pointer disabled:cursor-default transition-colors"
+                            >
+                              Bloquear tudo
+                            </button>
+                          </>
+                        )}
+
                         <button
                           type="button"
                           onClick={() => handleToggleExpandNode(rootNode.id)}
-                          className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 cursor-pointer transition-colors"
+                          className="px-2 py-1 text-[10px] font-bold rounded-md bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 cursor-pointer transition-colors"
                         >
-                          {isRootExpanded ? 'Recolher' : 'Subabas'}
+                          {isRootExpanded ? 'Recolher' : `Subabas (${childCount})`}
                         </button>
                       </div>
                     </div>
 
-                    {/* Conteúdo Expansível: Subabas + Ações Operacionais (visível somente ao expandir a Aba Principal) */}
+                    {/* Área Expansível: Subabas Adaptativas + Permissões de Operação */}
                     {isRootExpanded && (
-                      <div className="p-3.5 pt-3 border-t border-slate-800/90 bg-slate-950/60 space-y-4 animate-in fade-in duration-150">
-                        {/* 1. Subabas e Sub-subabas da Aba Principal */}
+                      <div className="p-3.5 border-t border-slate-800/90 bg-slate-950/70 space-y-3.5 animate-in fade-in duration-150">
+                        {/* 1. Subabas e Sub-seções do Módulo */}
                         {rootNode.children && rootNode.children.length > 0 && (
                           <div className="space-y-2">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                                <Layers size={12} />
-                                Subabas e Funcionalidades do Módulo ({rootNode.children.length})
-                              </span>
-                              <span className="text-[10px] text-slate-400">
-                                Marque ou desmarque cada subaba individualmente
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[10px] font-black uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                                <Layers size={12} className="text-amber-400" />
+                                Subabas e Funcionalidades ({rootEnabled} de {rootTotal} liberadas)
                               </span>
                             </div>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+
+                            {/* Grade adaptativa: se tiver apenas 2 subabas usa 2 colunas; se tiver mais usa até 3 colunas */}
+                            <div
+                              className={`grid grid-cols-1 gap-2 ${
+                                rootNode.children.length === 2
+                                  ? 'sm:grid-cols-2'
+                                  : 'sm:grid-cols-2 lg:grid-cols-3'
+                              }`}
+                            >
                               {rootNode.children.map(subNode => renderSubNodeRecursive(subNode))}
                             </div>
                           </div>
                         )}
 
-                        {/* 2. Controle Detalhado de Ações (Visualizar, Criar, Editar, Excluir, Aprovar, Reprovar, Exportar) */}
-                        <div className="space-y-2 pt-2 border-t border-slate-800/70">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[10px] font-black uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                              <ShieldCheck size={12} className="text-emerald-400" />
-                              Permissões de Operação no Módulo
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+                        {/* 2. Permissões de Operação no Módulo (pílulas compactas e alinhadas) */}
+                        <div className="pt-2.5 border-t border-slate-800/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5 shrink-0">
+                            <ShieldCheck size={12} className="text-emerald-400" />
+                            Operações permitidas:
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5 flex-1 sm:justify-end">
                             {supportedActions.map((action) => {
                               const isChecked = modulePerms.includes(action.id as PermissionAction);
-                              const isApproveOrValidate = action.id === 'validate' || action.id === 'approve';
                               const isDefault = isActionDefaultInRole(rootNode.moduleId, action.id as PermissionAction);
 
                               return (
                                 <label
                                   key={action.id}
-                                  className={`flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer transition-all ${
+                                  title={action.description || action.label}
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition-all select-none ${
                                     isChecked
-                                      ? isApproveOrValidate
-                                        ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200 shadow-xs'
-                                        : 'bg-amber-500/15 border-amber-500/40 text-amber-200'
-                                      : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:border-slate-700'
+                                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+                                      : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
                                   }`}
                                 >
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    <input
-                                      type="checkbox"
-                                      checked={isChecked}
-                                      onChange={() => handleToggleAction(rootNode.moduleId, action.id as PermissionAction)}
-                                      className="w-3.5 h-3.5 rounded border-slate-700 text-amber-400 focus:ring-amber-500 cursor-pointer bg-slate-800 shrink-0"
-                                    />
-                                    <div className="min-w-0">
-                                      <span className="block truncate font-bold">{action.label}</span>
-                                      {action.description && (
-                                        <span className="block text-[10px] text-slate-400 font-normal truncate">
-                                          {action.description}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={() => handleToggleAction(rootNode.moduleId, action.id as PermissionAction)}
+                                    className="w-3.5 h-3.5 rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 cursor-pointer bg-slate-950 shrink-0"
+                                  />
+                                  <span>{action.label}</span>
                                   {isDefault && (
-                                    <span className="text-[9px] px-1 py-0.2 rounded bg-slate-800 text-slate-400 shrink-0 ml-1">
-                                      Padrão
+                                    <span className="text-[9px] font-normal text-slate-400">
+                                      (padrão)
                                     </span>
                                   )}
                                 </label>
