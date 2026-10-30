@@ -6,6 +6,10 @@ import {
   resetStoredNcAc2SeqCursor,
   updateStoredNcAc2SeqCursor,
   getStoredNcAc2SeqCursor,
+  setStoredNcAc2SeqCursor,
+  extractNcAc2Seq,
+  getMaxActiveNcAc2Seq,
+  reconcileNcAc2SeqCursor,
   purgeFictitiousNcAc2TestBatch,
   NcAc2FiltrosState
 } from '../src/services/ncAc2Data';
@@ -160,10 +164,10 @@ describe('Suíte de Regressão — Unificação da Visão Geral, Filtros e Iníc
       assert.strictEqual(nextNum, `NC/AC-${year}-002`, 'A segunda ocorrência deve receber 002');
     });
 
-    it('após iniciar o uso real, excluir uma ocorrência NÃO deve reutilizar o número excluído', () => {
+    it('ao excluir a ocorrência da vez, deve devolver a sequência para a próxima que virá', () => {
       const year = new Date().getFullYear();
       // O cursor registrou que já foram emitidos até o 002
-      updateStoredNcAc2SeqCursor(year, 2);
+      setStoredNcAc2SeqCursor(year, 2);
 
       // Suponha que o registro 002 foi excluído e sobrou apenas o 001
       const recordsCom001AposExclusao: NcAc2Record[] = [
@@ -185,9 +189,10 @@ describe('Suíte de Regressão — Unificação da Visão Geral, Filtros e Iníc
         }
       ];
 
-      // O gerador deve respeitar o cursor permanente e emitir 003, nunca retroceder para 002
+      // Conforme a nova regra de negócio aprovada pelo usuário:
+      // A exclusão da NC da vez devolve a sequência para a próxima que virá (002)
       const nextNum = generateNextNcAc2NumRegistro(recordsCom001AposExclusao);
-      assert.strictEqual(nextNum, `NC/AC-${year}-003`, 'Não deve reutilizar 002 após exclusão; deve avançar para 003');
+      assert.strictEqual(nextNum, `NC/AC-${year}-002`, 'Deve devolver 002 após exclusão da NC da vez');
     });
   });
 
@@ -312,4 +317,128 @@ describe('Suíte de Regressão — Unificação da Visão Geral, Filtros e Iníc
       assert.ok(code.includes('handleLimparFiltros'), 'Limpar filtros deve estar disponível');
     });
   });
+  describe('7. Reinício da Sequência Anual em 001 e Devolução da Sequência ao Excluir a NC da Vez', () => {
+    const currentYear = new Date().getFullYear();
+
+    it('em base vazia e após reinício, a próxima ocorrência deve ser estritamente NC/AC-{ano}-001', () => {
+      resetStoredNcAc2SeqCursor(currentYear);
+      const nextNum = generateNextNcAc2NumRegistro([]);
+      assert.strictEqual(nextNum, `NC/AC-${currentYear}-001`, 'Primeira ocorrência após reinício deve ser 001');
+    });
+
+    it('ao criar ocorrências sucessivas, a sequência avança de forma atômica e ordenada', () => {
+      resetStoredNcAc2SeqCursor(currentYear);
+      
+      const rec1: NcAc2Record = {
+        ...mock18TestRecords[0],
+        id: 'rec-001',
+        numRegistro: generateNextNcAc2NumRegistro([])
+      };
+      assert.strictEqual(rec1.numRegistro, `NC/AC-${currentYear}-001`);
+
+      const rec2: NcAc2Record = {
+        ...mock18TestRecords[1],
+        id: 'rec-002',
+        numRegistro: generateNextNcAc2NumRegistro([rec1])
+      };
+      assert.strictEqual(rec2.numRegistro, `NC/AC-${currentYear}-002`);
+
+      const rec3: NcAc2Record = {
+        ...mock18TestRecords[2],
+        id: 'rec-003',
+        numRegistro: generateNextNcAc2NumRegistro([rec1, rec2])
+      };
+      assert.strictEqual(rec3.numRegistro, `NC/AC-${currentYear}-003`);
+    });
+
+    it('ao excluir a "NC da vez" (a mais recente / maior sequência), o sistema deve devolver a sequência para a próxima', () => {
+      resetStoredNcAc2SeqCursor(currentYear);
+
+      // Cenário: Existem 001 e 002
+      const rec1: NcAc2Record = { ...mock18TestRecords[0], id: 'rec-001', numRegistro: `NC/AC-${currentYear}-001` };
+      const rec2: NcAc2Record = { ...mock18TestRecords[1], id: 'rec-002', numRegistro: `NC/AC-${currentYear}-002` };
+      let records = [rec1, rec2];
+      setStoredNcAc2SeqCursor(currentYear, 2);
+
+      // Usuário exclui a ocorrência 002 ("NC da vez")
+      const targetRecord = rec2;
+      const deletedSeq = extractNcAc2Seq(targetRecord.numRegistro, currentYear);
+      assert.strictEqual(deletedSeq, 2);
+
+      const remainingRecords = records.filter(r => r.id !== targetRecord.id);
+      const remainingMax = getMaxActiveNcAc2Seq(remainingRecords, currentYear);
+      assert.strictEqual(remainingMax, 1);
+
+      // Como deletedSeq (2) > remainingMax (1), trata-se da NC da vez: devolve o cursor
+      if (deletedSeq !== null && deletedSeq > remainingMax) {
+        setStoredNcAc2SeqCursor(currentYear, remainingMax);
+      }
+
+      // Agora o usuário clica em "Nova ocorrência": a próxima deve reutilizar 002!
+      const nextNum = generateNextNcAc2NumRegistro(remainingRecords);
+      assert.strictEqual(nextNum, `NC/AC-${currentYear}-002`, 'A sequência deve ser devolvida para 002');
+    });
+
+    it('ao excluir uma ocorrência intermediária (não sendo a da vez), a numeração NÃO deve retroceder, prevenindo colisões', () => {
+      resetStoredNcAc2SeqCursor(currentYear);
+
+      // Cenário: Existem 001, 002 e 003
+      const rec1: NcAc2Record = { ...mock18TestRecords[0], id: 'rec-001', numRegistro: `NC/AC-${currentYear}-001` };
+      const rec2: NcAc2Record = { ...mock18TestRecords[1], id: 'rec-002', numRegistro: `NC/AC-${currentYear}-002` };
+      const rec3: NcAc2Record = { ...mock18TestRecords[2], id: 'rec-003', numRegistro: `NC/AC-${currentYear}-003` };
+      let records = [rec1, rec2, rec3];
+      setStoredNcAc2SeqCursor(currentYear, 3);
+
+      // Usuário exclui 002 (intermediária)
+      const targetRecord = rec2;
+      const deletedSeq = extractNcAc2Seq(targetRecord.numRegistro, currentYear);
+      assert.strictEqual(deletedSeq, 2);
+
+      const remainingRecords = records.filter(r => r.id !== targetRecord.id); // Restam [001, 003]
+      const remainingMax = getMaxActiveNcAc2Seq(remainingRecords, currentYear);
+      assert.strictEqual(remainingMax, 3);
+
+      // Como deletedSeq (2) NÃO é maior que remainingMax (3), o cursor NÃO retrocede
+      if (deletedSeq !== null && deletedSeq > remainingMax) {
+        setStoredNcAc2SeqCursor(currentYear, remainingMax);
+      }
+
+      // A próxima ocorrência deve ser 004 (sem colidir com a 003 existente)
+      const nextNum = generateNextNcAc2NumRegistro(remainingRecords);
+      assert.strictEqual(nextNum, `NC/AC-${currentYear}-004`, 'Próxima ocorrência deve ser 004 para não colidir com 003');
+    });
+
+    it('se todas as ocorrências forem excluídas, o cursor e a sequência retornam rigorosamente a 001', () => {
+      resetStoredNcAc2SeqCursor(currentYear);
+
+      // Cenário: Apenas 001 existia e foi excluída
+      const rec1: NcAc2Record = { ...mock18TestRecords[0], id: 'rec-001', numRegistro: `NC/AC-${currentYear}-001` };
+      const deletedSeq = extractNcAc2Seq(rec1.numRegistro, currentYear);
+      const remainingRecords: NcAc2Record[] = [];
+      const remainingMax = getMaxActiveNcAc2Seq(remainingRecords, currentYear);
+
+      assert.strictEqual(remainingMax, 0);
+      if (deletedSeq !== null && deletedSeq > remainingMax) {
+        setStoredNcAc2SeqCursor(currentYear, remainingMax);
+      }
+
+      const nextNum = generateNextNcAc2NumRegistro(remainingRecords);
+      assert.strictEqual(nextNum, `NC/AC-${currentYear}-001`, 'Deve recomeçar em 001 quando base esvaziada');
+    });
+
+    it('reconcileNcAc2SeqCursor corrige cursores antigos remanescentes de lotes anteriores de homologação', () => {
+      // Simula resíduo do cursor antigo em 41
+      setStoredNcAc2SeqCursor(currentYear, 41);
+      assert.strictEqual(getStoredNcAc2SeqCursor(currentYear), 41);
+
+      // Com a base vazia atual, reconcile deve ajustar o cursor para 0
+      const reconciled = reconcileNcAc2SeqCursor([], currentYear);
+      assert.strictEqual(reconciled, 0);
+      assert.strictEqual(getStoredNcAc2SeqCursor(currentYear), 0);
+
+      const nextNum = generateNextNcAc2NumRegistro([]);
+      assert.strictEqual(nextNum, `NC/AC-${currentYear}-001`);
+    });
+  });
 });
+

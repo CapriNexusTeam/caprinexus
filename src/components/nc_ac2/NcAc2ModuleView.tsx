@@ -35,7 +35,11 @@ import {
   saveStoredNcAc2Setores,
   validateAndEnsureUniqueNcAc2NumRegistro,
   repairAndDeduplicateNcAc2Records,
-  validarEncerramentoNc
+  validarEncerramentoNc,
+  extractNcAc2Seq,
+  getMaxActiveNcAc2Seq,
+  setStoredNcAc2SeqCursor,
+  reconcileNcAc2SeqCursor
 } from '../../services/ncAc2Data';
 
 // 5 Abas Oficiais Reestruturadas
@@ -232,6 +236,9 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             if (correctionsCount > 0) {
               refreshLogs();
             }
+            // Sincroniza o cursor anual com os registros ativos reais (garante início em 001 se base limpa
+            // e devolve sequência se a NC da vez tiver sido excluída)
+            reconcileNcAc2SeqCursor(repairedRecords, new Date().getFullYear());
             return repairedRecords;
           });
 
@@ -422,11 +429,26 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     return { success: !syncError, isRemoteConfirmed, error: syncError };
   };
 
-  // Excluir Registro definitivamente com sincronização remota
+  // Excluir Registro definitivamente com sincronização remota e devolução de sequência para a NC da vez
   const handleDeleteRecord = async (id: string) => {
+    const currentYear = new Date().getFullYear();
+    const targetRecord = records.find(r => r.id === id);
+    const deletedSeq = targetRecord ? extractNcAc2Seq(targetRecord.numRegistro, currentYear) : null;
+
     setRecords(prev => {
       const updated = prev.filter(r => r.id !== id);
       saveStoredNcAc2Records(updated);
+
+      // DEVOLUÇÃO DE SEQUÊNCIA PARA A "NC DA VEZ":
+      // Se a ocorrência excluída era a maior sequência do ano atual, devolve a sequência para que
+      // a próxima ocorrência gerada reaproveite o número. Se for registro intermediário, o cursor é preservado.
+      if (deletedSeq !== null) {
+        const remainingMax = getMaxActiveNcAc2Seq(updated, currentYear);
+        if (deletedSeq > remainingMax) {
+          setStoredNcAc2SeqCursor(currentYear, remainingMax);
+        }
+      }
+
       if (activeRecordId === id) {
         const nextId = updated[0]?.id || null;
         setActiveRecordId(nextId);

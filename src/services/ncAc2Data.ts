@@ -1034,89 +1034,130 @@ export function getStoredNcAc2SeqCursor(year: number): number {
   return memorySeqCursor[year] || 0;
 }
 
-export function resetStoredNcAc2SeqCursor(year: number): void {
-  memorySeqCursor[year] = 0;
+export function setStoredNcAc2SeqCursor(year: number, seq: number): void {
+  const safeSeq = Math.max(0, seq);
+  memorySeqCursor[year] = safeSeq;
   try {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(`${STORAGE_KEY_NCAC2_SEQ_CURSOR}_${year}`, '0');
+      localStorage.setItem(`${STORAGE_KEY_NCAC2_SEQ_CURSOR}_${year}`, String(safeSeq));
     }
   } catch (_) {}
 }
 
+export function resetStoredNcAc2SeqCursor(year: number = new Date().getFullYear()): void {
+  setStoredNcAc2SeqCursor(year, 0);
+}
+
 export function updateStoredNcAc2SeqCursor(year: number, seq: number): void {
-  try {
-    if (seq === 0) {
-      memorySeqCursor[year] = 0;
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(`${STORAGE_KEY_NCAC2_SEQ_CURSOR}_${year}`, '0');
-      }
-      return;
-    }
-    const current = getStoredNcAc2SeqCursor(year);
-    if (seq > current) {
-      memorySeqCursor[year] = seq;
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(`${STORAGE_KEY_NCAC2_SEQ_CURSOR}_${year}`, String(seq));
-      }
-    }
-  } catch (_) {
-    if (seq > (memorySeqCursor[year] || 0)) {
-      memorySeqCursor[year] = seq;
-    }
+  const current = getStoredNcAc2SeqCursor(year);
+  if (seq > current) {
+    setStoredNcAc2SeqCursor(year, seq);
   }
 }
 
+/**
+ * Extrai o número sequencial de uma ocorrência da NCAC 2 para o ano especificado.
+ * Suporta formatos oficiais (NC/AC-2026-001) e legados (NC-2026-001).
+ */
+export function extractNcAc2Seq(numRegistro?: string, year: number = new Date().getFullYear()): number | null {
+  if (!numRegistro) return null;
+  const officialPrefix = `NC/AC-${year}-`;
+  const legacyPrefix = `NC-${year}-`;
+  let numPart = NaN;
+  if (numRegistro.startsWith(officialPrefix)) {
+    numPart = parseInt(numRegistro.slice(officialPrefix.length), 10);
+  } else if (numRegistro.startsWith(legacyPrefix)) {
+    numPart = parseInt(numRegistro.slice(legacyPrefix.length), 10);
+  } else {
+    const match = numRegistro.match(new RegExp(`NC(?:/AC)?-${year}-(\\d+)`));
+    if (match) {
+      numPart = parseInt(match[1], 10);
+    }
+  }
+  return isNaN(numPart) ? null : numPart;
+}
+
+/**
+ * Retorna a maior sequência numérica encontrada entre os registros ativos para o ano especificado.
+ * Se não houver registros para o ano, retorna 0.
+ */
+export function getMaxActiveNcAc2Seq(records: NcAc2Record[], year: number = new Date().getFullYear()): number {
+  if (!records || records.length === 0) return 0;
+  let maxSeq = 0;
+  records.forEach(r => {
+    const seq = extractNcAc2Seq(r.numRegistro, year);
+    if (seq !== null && seq > maxSeq) {
+      maxSeq = seq;
+    }
+  });
+  return maxSeq;
+}
+
+/**
+ * Reconcilia o cursor armazenado com a base real ativa.
+ * Se o cursor estiver à frente do maior registro ativo (ex: exclusão da NC da vez ou reinício),
+ * ajusta o cursor para refletir o maior registro ativo real.
+ */
+export function reconcileNcAc2SeqCursor(records: NcAc2Record[], year: number = new Date().getFullYear()): number {
+  const maxActive = getMaxActiveNcAc2Seq(records, year);
+  const currentCursor = getStoredNcAc2SeqCursor(year);
+  if (currentCursor > maxActive) {
+    setStoredNcAc2SeqCursor(year, maxActive);
+    return maxActive;
+  }
+  return currentCursor;
+}
+
+/**
+ * Executa o reinício formal e imediato da sequência anual da NCAC 2 para NC/AC-{ano}-001.
+ */
+export async function resetNcAc2SequenceNow(
+  year: number = new Date().getFullYear(),
+  usuario: string = 'Administrador SGQ'
+): Promise<void> {
+  resetStoredNcAc2SeqCursor(year);
+  try {
+    await setDoc(doc(db, 'nc_ac2_metadata', `cursor_${year}`), {
+      year,
+      maxSeq: 0,
+      resetEm: new Date().toISOString(),
+      resetPor: usuario,
+      motivo: 'Reinício oficial da sequência anual para NC/AC-001'
+    }, { merge: true });
+  } catch (_) {}
+}
+
+/**
+ * Gera atomicamente o próximo número de registro oficial para a NCAC 2.
+ * Regras:
+ * 1. Baseia-se no maior registro ativo do ano atual.
+ * 2. Reconcilia o cursor caso a NC da vez anterior tenha sido excluída (devolvendo a sequência).
+ * 3. Se a base estiver vazia ou for reiniciada, inicia rigorosamente em NC/AC-{ano}-001.
+ */
 export function generateNextNcAc2NumRegistro(records: NcAc2Record[]): string {
   const currentYear = new Date().getFullYear();
   const officialPrefix = `NC/AC-${currentYear}-`;
-  const legacyPrefix = `NC-${currentYear}-`;
-  
-  let maxSeq = getStoredNcAc2SeqCursor(currentYear);
 
-  // 1. Analisa registros ativos
-  records.forEach(r => {
-    if (r.numRegistro) {
-      let numPart = NaN;
-      if (r.numRegistro.startsWith(officialPrefix)) {
-        numPart = parseInt(r.numRegistro.slice(officialPrefix.length), 10);
-      } else if (r.numRegistro.startsWith(legacyPrefix)) {
-        numPart = parseInt(r.numRegistro.slice(legacyPrefix.length), 10);
-      }
-      if (!isNaN(numPart) && numPart > maxSeq) {
-        maxSeq = numPart;
-      }
-    }
-  });
+  // 1. Identifica a maior sequência entre os registros ativos existentes do ano
+  const maxActive = getMaxActiveNcAc2Seq(records, currentYear);
 
-  // 2. Analisa histórico de logs para evitar reutilização de número de ocorrências operacionais excluídas
-  // Logs do lote fictício de homologação/testes não impedem o início operacional em 001
-  const logs = loadStoredNcAc2Logs();
-  logs.forEach(log => {
-    if (
-      log.evento === 'Preparação da Base Operacional' || 
-      log.evento?.includes('Simulação') || 
-      log.evento?.includes('Homologação') ||
-      log.detalhes?.includes('TESTE AUDITORIA')
-    ) {
-      return;
-    }
-    const textToCheck = `${log.evento || ''} ${log.detalhes || ''}`;
-    const matches = textToCheck.match(/NC(?:\/AC)?-(\d{4})-(\d{3,})/g);
-    if (matches) {
-      matches.forEach(m => {
-        if (m.includes(String(currentYear))) {
-          const parts = m.split('-');
-          const numPart = parseInt(parts[parts.length - 1], 10);
-          if (!isNaN(numPart) && numPart > maxSeq) {
-            maxSeq = numPart;
-          }
-        }
-      });
-    }
-  });
+  // 2. Consulta o cursor atual persistido
+  let currentCursor = getStoredNcAc2SeqCursor(currentYear);
 
-  const nextSeq = maxSeq + 1;
-  updateStoredNcAc2SeqCursor(currentYear, nextSeq);
+  // 3. Se o cursor estiver descolado além do maior ativo da base (ex: exclusão da NC da vez,
+  // reinício ou resíduos de homologação), sincroniza o cursor com o maior ativo real.
+  if (currentCursor > maxActive) {
+    currentCursor = maxActive;
+    setStoredNcAc2SeqCursor(currentYear, maxActive);
+  }
+
+  // 4. A sequência base é o maior valor entre os ativos e o cursor
+  const baseSeq = Math.max(maxActive, currentCursor);
+  const nextSeq = baseSeq + 1;
+
+  // 5. Registra o novo cursor
+  setStoredNcAc2SeqCursor(currentYear, nextSeq);
+
   return `${officialPrefix}${String(nextSeq).padStart(3, '0')}`;
 }
 
