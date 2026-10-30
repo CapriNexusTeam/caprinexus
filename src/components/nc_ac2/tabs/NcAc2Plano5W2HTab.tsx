@@ -687,6 +687,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
         workflowStage: 'encerrada',
         statusGeral: 'Concluído',
         dataEncerramento: hojeStr,
+        encerradoPor: currentUserName,
         evidencias: novasEvidencias,
         eficacia: {
           status: 'Eficaz',

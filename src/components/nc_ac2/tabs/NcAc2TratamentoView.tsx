@@ -1050,6 +1050,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       workflowStage: 'encerrada',
       statusGeral: 'Concluído',
       dataEncerramento: hojeStr,
+      encerradoPor: currentUserName,
       atualizadoEm: new Date().toISOString(),
       atualizadoPor: currentUserName
     };

@@ -620,4 +620,229 @@ describe('NCAC 2 — Regressão de Fidelidade do PDF Oficial, Diagramação e Co
       'PDF deve exportar a Descrição da Alteração integralmente, sem descarte por fallback'
     );
   });
+
+  it('8. Cenário Ocorrência Aberta: Autoria e Data de Encerramento devem ser "Não encerrada", sem atribuir a wilian ou emitente', async () => {
+    const recordAberta: NcAc2Record = {
+      id: 'nc-001',
+      numRegistro: 'NC/AC-2026-001',
+      titulo: 'OCORRÊNCIA ABERTA EM ANDAMENTO',
+      tipo: 'NC',
+      origem: 'Interno',
+      gravidade: 'Média',
+      status: 'ABERTA',
+      workflowStage: 'abertura',
+      dataAbertura: '2026-10-30',
+      emitente: 'operador.fabrica',
+      responsavelTratamento: 'lider.qualidade',
+      atualizadoPor: 'wilian',
+      descricaoDesvio: 'Desvio de teste em processo operacional.',
+      acaoImediataContencao: 'Contenção inicial aplicada.',
+      criadoEm: '2026-10-30T10:00:00.000Z',
+      criadoPor: 'operador.fabrica'
+    };
+
+    const doc = await generateNcAc2DossiePdf(recordAberta);
+    const pdfText = extractPdfStreamText(doc);
+
+    // Deve indicar que o encerramento não ocorreu
+    assert.ok(
+      pdfText.includes('Não encerrada'),
+      'Ocorrência aberta deve apresentar "Não encerrada" na seção de encerramento'
+    );
+
+    // NUNCA deve atribuir a autoria do encerramento a quem atualizou ou ao emitente quando aberta
+    assert.strictEqual(
+      pdfText.includes('Autoria do Encerramento: wilian'),
+      false,
+      'Ocorrência aberta JAMAIS pode atribuir encerramento a wilian'
+    );
+    assert.strictEqual(
+      pdfText.includes('Autoria do Encerramento: operador.fabrica'),
+      false,
+      'Ocorrência aberta JAMAIS pode atribuir encerramento ao emitente'
+    );
+  });
+
+  it('9. Cenário Ocorrência Encerrada: Deve utilizar exclusivamente autor e data registrados no evento de encerramento', async () => {
+    const recordEncerrada: NcAc2Record = {
+      id: 'nc-002',
+      numRegistro: 'NC/AC-2026-002',
+      titulo: 'OCORRÊNCIA FORMALMENTE ENCERRADA',
+      tipo: 'NC',
+      origem: 'Interno',
+      gravidade: 'Baixa',
+      status: 'ENCERRADA',
+      workflowStage: 'encerrada',
+      dataAbertura: '2026-10-25',
+      dataEncerramento: '2026-10-29',
+      encerradoPor: 'auditor.homologador',
+      emitente: 'operador.fabrica',
+      responsavelTratamento: 'lider.qualidade',
+      atualizadoPor: 'wilian',
+      descricaoDesvio: 'Desvio pontual encerrado.',
+      acaoImediataContencao: 'Contenção executada.',
+      criadoEm: '2026-10-25T10:00:00.000Z',
+      criadoPor: 'operador.fabrica'
+    };
+
+    const doc = await generateNcAc2DossiePdf(recordEncerrada);
+    const pdfText = extractPdfStreamText(doc);
+
+    // Deve conter data do encerramento oficial registrada
+    assert.ok(
+      pdfText.includes('29/10/2026'),
+      'PDF deve exportar a data de encerramento registrada (29/10/2026)'
+    );
+
+    // Deve conter o autor registrado no evento de encerramento
+    assert.ok(
+      pdfText.includes('auditor.homologador'),
+      'PDF deve exportar o autor do encerramento registrado (auditor.homologador)'
+    );
+
+    // Não deve recorrer ao emitente ou líder
+    assert.strictEqual(
+      pdfText.includes('Autoria do Encerramento: operador.fabrica'),
+      false,
+      'Não deve usar o emitente como autor do encerramento'
+    );
+  });
+
+  it('10. Rótulo e Formatação de Data e Hora: Exibir "Data/Hora" quando houver horário e "Data" quando houver apenas data', async () => {
+    const tinyJpg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAACAAIBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+
+    const recordFotos: NcAc2Record = {
+      id: 'nc-003',
+      numRegistro: 'NC/AC-2026-003',
+      titulo: 'TESTE ROTULOS DATA HORA',
+      tipo: 'NC',
+      origem: 'Interno',
+      gravidade: 'Média',
+      status: 'ABERTA',
+      workflowStage: 'abertura',
+      dataAbertura: '2026-10-30',
+      emitente: 'operador',
+      descricaoDesvio: 'Teste de formatação de datas.',
+      evidencias: [
+        {
+          id: 'evid-1',
+          etapa: 'abertura',
+          autor: 'operador',
+          dataHora: '2026-10-30T17:20:00.000Z', // Com horário
+          nomeArquivo: 'foto_com_hora.jpg',
+          dataUrl: tinyJpg
+        },
+        {
+          id: 'evid-2',
+          etapa: 'abertura',
+          autor: 'operador',
+          dataHora: '2026-10-30', // Sem horário (apenas data)
+          nomeArquivo: 'foto_sem_hora.jpg',
+          dataUrl: tinyJpg
+        }
+      ]
+    };
+
+    const doc = await generateNcAc2DossiePdf(recordFotos);
+    const pdfText = extractPdfStreamText(doc);
+
+    // Foto 1 possui horário: deve exibir o rótulo "Data/Hora"
+    assert.ok(
+      pdfText.includes('Data/Hora:'),
+      'Foto com horário deve conter o rótulo "Data/Hora:"'
+    );
+
+    // Foto 2 possui apenas data: deve conter o rótulo "Data:"
+    assert.ok(
+      pdfText.includes('Data: 30/10/2026'),
+      'Foto sem horário deve conter o rótulo "Data: 30/10/2026"'
+    );
+  });
+
+  it('11. Transparência na Resolução de Fotos: Informar claramente miniatura quando alta resolução estiver indisponível', async () => {
+    const tinyJpg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAACAAIBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+
+    const recordEvidencias: NcAc2Record = {
+      id: 'nc-004',
+      numRegistro: 'NC/AC-2026-004',
+      titulo: 'TESTE TRANSPARENCIA RESOLUCAO',
+      tipo: 'NC',
+      origem: 'Interno',
+      gravidade: 'Média',
+      status: 'ABERTA',
+      workflowStage: 'abertura',
+      dataAbertura: '2026-10-30',
+      emitente: 'operador',
+      descricaoDesvio: 'Teste de verificação de resolução de fotos.',
+      evidencias: [
+        {
+          id: 'evid-full',
+          etapa: 'abertura',
+          autor: 'operador',
+          nomeArquivo: 'alta_resolucao.jpg',
+          dataUrl: tinyJpg // Alta resolução fornecida diretamente
+        },
+        {
+          id: 'evid-thumb-only',
+          etapa: 'abertura',
+          autor: 'operador',
+          nomeArquivo: 'apenas_miniatura.jpg',
+          thumbnailUrl: tinyJpg // Apenas miniatura disponível
+        }
+      ]
+    };
+
+    const doc = await generateNcAc2DossiePdf(recordEvidencias);
+    const pdfText = extractPdfStreamText(doc);
+
+    // Foto 1 com alta resolução
+    assert.ok(
+      pdfText.includes('Resolução: Alta Resolução (Original Persistida)'),
+      'Foto com arquivo original deve indicar Alta Resolução'
+    );
+
+    // Foto 2 com apenas miniatura: DEVE informar claramente o aviso, sem substituição silenciosa
+    assert.ok(
+      pdfText.includes('Aviso: Miniatura') && pdfText.includes('Alta resolução indisponível no servidor'),
+      'Foto apenas com miniatura deve informar explicitamente o aviso no PDF'
+    );
+  });
+
+  it('12. Paginação Eficiente: Ocorrência padrão com 4 fotos não deve gerar 3 páginas desnecessárias', async () => {
+    const tinyJpg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAACAAIBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+
+    const record4Fotos: NcAc2Record = {
+      id: 'nc-001',
+      numRegistro: 'NC/AC-2026-001',
+      titulo: 'TESTE FOTOS — reteste após correção de fotos',
+      tipo: 'NC',
+      origem: 'Interno',
+      gravidade: 'Média',
+      status: 'ABERTA',
+      workflowStage: 'abertura',
+      dataAbertura: '2026-10-30',
+      dataOcorrido: '2026-10-30',
+      emitente: 'wilian',
+      setorEmitente: 'Produção',
+      setorDestino: 'Produção',
+      descricaoDesvio: 'TESTE AUTORIZADO DE FOTOS — validação de envio, persistência e PDF após atualização. Registro fictício, sem desvio operacional real.',
+      acaoImediataContencao: 'Validação do sistema sem intervenção operacional.',
+      evidencias: [
+        { id: 'ev1', etapa: 'abertura', autor: 'wilian', dataHora: '2026-10-30T16:45:00.000Z', nomeArquivo: 'WhatsApp Image 2026-09-16 at 12.00.14.jpeg', dataUrl: tinyJpg },
+        { id: 'ev2', etapa: 'abertura', autor: 'wilian', dataHora: '2026-10-30T16:45:00.000Z', nomeArquivo: 'WhatsApp Image 2026-09-16 at 12.00.14.jpeg', dataUrl: tinyJpg },
+        { id: 'ev3', etapa: 'abertura', autor: 'wilian', dataHora: '2026-10-30T16:45:00.000Z', nomeArquivo: 'WhatsApp Image 2026-10-29 at 15.18.01.jpeg', dataUrl: tinyJpg },
+        { id: 'ev4', etapa: 'abertura', autor: 'wilian', dataHora: '2026-10-30T16:45:00.000Z', nomeArquivo: 'WhatsApp Image 2026-10-29 at 15.19.42.jpeg', dataUrl: tinyJpg }
+      ]
+    };
+
+    const doc = await generateNcAc2DossiePdf(record4Fotos);
+    const totalPages = doc.internal.pages.length - 1;
+
+    // Deve caber em exatamente 2 páginas, evitando a 3ª página desnecessária quase em branco
+    assert.ok(
+      totalPages <= 2,
+      `O PDF gerado com 4 fotos deve ocupar no máximo 2 páginas (páginas geradas: ${totalPages})`
+    );
+  });
+
 });

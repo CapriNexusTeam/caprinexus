@@ -73,6 +73,37 @@ export function formatLocalDateBr(dateStr?: string): string {
   return dateStr;
 }
 
+/**
+ * Formata data e hora no padrão brasileiro (DD/MM/AAAA HH:mm) com fuso definido America/Sao_Paulo.
+ * Se houver apenas data ou não houver hora válida, utiliza o rótulo "Data".
+ * Se houver data e hora, utiliza o rótulo "Data/Hora".
+ */
+export function formatDateTimeBr(dateStr?: string): { label: 'Data' | 'Data/Hora'; text: string; hasTime: boolean } {
+  if (!dateStr || dateStr === '-') return { label: 'Data', text: '-', hasTime: false };
+
+  const hasTimeIndicator = dateStr.includes('T') || (dateStr.includes(':') && (dateStr.length > 10 || dateStr.includes(' ')));
+
+  if (hasTimeIndicator) {
+    try {
+      const dt = new Date(dateStr);
+      if (!isNaN(dt.getTime())) {
+        const formatted = new Intl.DateTimeFormat('pt-BR', {
+          timeZone: 'America/Sao_Paulo',
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false
+        }).format(dt);
+        return { label: 'Data/Hora', text: formatted.replace(',', ''), hasTime: true };
+      }
+    } catch (_) {}
+  }
+
+  return { label: 'Data', text: formatLocalDateBr(dateStr), hasTime: false };
+}
+
 // Base oficial inicia 100% limpa, sem registros simulados ou mock
 export const INITIAL_MOCK_NCAC2: NcAc2Record[] = [];
 
@@ -1939,29 +1970,114 @@ export async function deleteNcAc2FotoEvidencia(recordId: string, evidenciaId: st
   }
 }
 
+export interface CarregarFotoCompletaResultado {
+  dataUrl: string | null;
+  isFull: boolean;
+  mensagem?: string;
+}
+
 /**
- * Carrega a imagem original em alta resolução sob demanda (para exibição ampliada no Dossiê).
+ * Carrega a foto completa e em alta resolução da evidência a partir da persistência (Firestore ou Storage).
+ * Caso não seja possível carregar a imagem em alta resolução, não substitui silenciosamente:
+ * retorna indicação explícita e clara sobre a situação para exibição fidedigna no Dossiê e no PDF.
  */
-export async function carregarNcAc2FotoFullData(evidencia: NcAc2EvidenciaItem): Promise<string> {
-  if (evidencia.dataUrl) return evidencia.dataUrl;
-  if (evidencia.urlOuDescricao?.startsWith('http://') || evidencia.urlOuDescricao?.startsWith('https://')) {
-    return evidencia.urlOuDescricao;
+export async function carregarNcAc2FotoCompleta(
+  evidencia: NcAc2EvidenciaItem,
+  recordId?: string
+): Promise<CarregarFotoCompletaResultado> {
+  // 1. Imagem em alta resolução já disponível em memória
+  if (evidencia.dataUrl && evidencia.dataUrl.startsWith('data:image')) {
+    return { dataUrl: evidencia.dataUrl, isFull: true };
   }
-  if (
-    evidencia.storagePath?.startsWith('firestore:nc_ac2_evidencias/') ||
-    evidencia.urlOuDescricao?.startsWith('firestore:nc_ac2_evidencias/')
-  ) {
+
+  // 2. URL remota HTTP/HTTPS do Firebase Storage
+  const httpUrl = (evidencia.urlOuDescricao?.startsWith('http://') || evidencia.urlOuDescricao?.startsWith('https://'))
+    ? evidencia.urlOuDescricao
+    : (evidencia.storagePath?.startsWith('http://') || evidencia.storagePath?.startsWith('https://'))
+    ? evidencia.storagePath
+    : null;
+
+  if (httpUrl && typeof fetch === 'function') {
     try {
-      const path = evidencia.storagePath || evidencia.urlOuDescricao;
-      const docId = path.replace('firestore:nc_ac2_evidencias/', '');
-      const docRef = doc(db, 'nc_ac2_evidencias', docId);
-      const snap = await withTimeout(getDoc(docRef), 5000, 'Timeout ao carregar foto');
-      if (snap.exists() && snap.data()?.dataUrl) {
-        return snap.data().dataUrl;
+      const resp = await withTimeout(fetch(httpUrl), 6000, 'Timeout Storage');
+      if (resp.ok) {
+        const blob = await resp.blob();
+        if (typeof FileReader !== 'undefined') {
+          const base64 = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result as string);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+          if (base64 && base64.startsWith('data:image')) {
+            return { dataUrl: base64, isFull: true };
+          }
+        }
       }
     } catch (e) {
-      console.warn('[NCAC 2] Não foi possível carregar foto em alta resolução:', e);
+      console.warn('[NCAC 2] Falha ao baixar foto original do Storage:', e);
     }
   }
-  return evidencia.thumbnailUrl || evidencia.urlOuDescricao || '';
+
+  // 3. Coleção 'nc_ac2_evidencias' no Cloud Firestore
+  const rawPath = evidencia.storagePath || evidencia.urlOuDescricao || '';
+  const isFirestore = rawPath.startsWith('firestore:nc_ac2_evidencias/') || Boolean(evidencia.id);
+
+  if (isFirestore && db) {
+    try {
+      const docId = rawPath.replace('firestore:nc_ac2_evidencias/', '').trim();
+      const candidatosDocId = Array.from(new Set([
+        docId,
+        recordId && evidencia.id ? `${recordId}_${evidencia.id}` : null,
+        evidencia.id ? evidencia.id : null
+      ])).filter((id): id is string => Boolean(id && id.length > 0));
+
+      for (const id of candidatosDocId) {
+        try {
+          const docRef = doc(db, 'nc_ac2_evidencias', id);
+          const snap = await withTimeout(getDoc(docRef), 5000, 'Timeout Firestore');
+          if (snap && snap.exists()) {
+            const data = snap.data();
+            if (data?.dataUrl && typeof data.dataUrl === 'string' && data.dataUrl.startsWith('data:image')) {
+              return { dataUrl: data.dataUrl, isFull: true };
+            }
+          }
+        } catch (_) {}
+      }
+    } catch (e) {
+      console.warn('[NCAC 2] Falha ao carregar foto em alta resolução do Firestore:', e);
+    }
+  }
+
+  // 4. Se a alta resolução não foi obtida, verificar miniatura (240px)
+  if (evidencia.thumbnailUrl && evidencia.thumbnailUrl.startsWith('data:image')) {
+    return {
+      dataUrl: evidencia.thumbnailUrl,
+      isFull: false,
+      mensagem: 'Alta resolução indisponível no servidor. Exibindo miniatura de baixa resolução.'
+    };
+  }
+
+  // 5. Fallback com urlOuDescricao se for base64 local
+  if (evidencia.urlOuDescricao && evidencia.urlOuDescricao.startsWith('data:image')) {
+    return {
+      dataUrl: evidencia.urlOuDescricao,
+      isFull: false,
+      mensagem: 'Exibindo imagem com dados locais.'
+    };
+  }
+
+  return {
+    dataUrl: null,
+    isFull: false,
+    mensagem: 'Não foi possível carregar a imagem da evidência (arquivo indisponível).'
+  };
+}
+
+/**
+ * Carrega a imagem original em alta resolução sob demanda (compatibilidade com chamadas existentes).
+ */
+export async function carregarNcAc2FotoFullData(evidencia: NcAc2EvidenciaItem): Promise<string> {
+  const resultado = await carregarNcAc2FotoCompleta(evidencia);
+  return resultado.dataUrl || evidencia.thumbnailUrl || evidencia.urlOuDescricao || '';
 }
