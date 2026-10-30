@@ -200,3 +200,4 @@ test('5. Avaliação unificada de permissões no RBAC (Desktop e Mobile)', () =>
   assert.equal(hasPermission(userApproved, 'backup'), false);
   assert.equal(hasPermission(userApproved, 'despesas_viagem'), false);
 });
+

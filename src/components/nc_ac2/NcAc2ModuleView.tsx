@@ -48,7 +48,6 @@ import { NcAc2LogTab } from './tabs/NcAc2LogTab';
 
 // Componentes Auxiliares
 import { NcAc2NovaOcorrenciaModal } from './components/NcAc2NovaOcorrenciaModal';
-import { NcAc2PrepararInicioOperacionalModal } from './components/NcAc2PrepararInicioOperacionalModal';
 import { isWilianUser } from '../../context/UIContext';
 import { NcAc2NotificacoesPopover } from './components/NcAc2NotificacoesPopover';
 import { NcAc2ActiveContextBar } from './components/NcAc2ActiveContextBar';
@@ -155,7 +154,6 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
 
   // Modal do Dossiê 8D
   const [isDossieModalOpen, setIsDossieModalOpen] = useState(false);
-  const [isPrepararOperacionalModalOpen, setIsPrepararOperacionalModalOpen] = useState(false);
   const [dossieRecord, setDossieRecord] = useState<NcAc2Record | null>(null);
 
   // Registro atualmente em foco
@@ -643,25 +641,6 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                 </button>
               )}
 
-              {/* Botão de Preparação da Base para Início Operacional (Restrito a Administradores) */}
-              {(currentUser?.role === 'admin' || isWilianUser(currentUser?.name || currentUser?.email || '')) && records.some(r => {
-                if (r.isTestRecord || r.isSimulacao) return true;
-                const num = r.numRegistro || '';
-                const t = (r.titulo || '').toUpperCase();
-                const d = (r.descricaoDesvio || '').toUpperCase();
-                return t.includes('TESTE AUDITORIA') || d.includes('TESTE AUDITORIA') || /NC(?:\/AC)?-2026-0(1[7-9]|2[0-9]|3[0-4])/.test(num);
-              }) && (
-                <button
-                  type="button"
-                  onClick={() => setIsPrepararOperacionalModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/30 backdrop-blur-md cursor-pointer transition-colors shadow-xs"
-                  title="Preparar base para início operacional (limpar lote de homologação e iniciar sequência em 001)"
-                >
-                  <Trash2 className="w-3.5 h-3.5 text-rose-300" />
-                  <span className="hidden sm:inline">Preparar Início Operacional</span>
-                </button>
-              )}
-
               {/* Popover de Notificações Específicas da NCAC 2 */}
               <NcAc2NotificacoesPopover
                 records={records}
@@ -887,22 +866,6 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             setActiveTab(tab);
             setIsDossieModalOpen(false);
             resetModuleScroll();
-          }}
-        />
-
-        {/* Modal de Preparação da Base para Início Operacional */}
-        <NcAc2PrepararInicioOperacionalModal
-          isOpen={isPrepararOperacionalModalOpen}
-          onClose={() => setIsPrepararOperacionalModalOpen(false)}
-          records={records}
-          currentUser={currentUser}
-          onSuccess={(remainingRecords) => {
-            setRecords(remainingRecords);
-            setIsPrepararOperacionalModalOpen(false);
-            if (activeRecordId && !remainingRecords.some(r => r.id === activeRecordId)) {
-              setActiveRecordId(remainingRecords[0]?.id || null);
-              setTratamentoRecordId(null);
-            }
           }}
         />
       </ModuleContainer>

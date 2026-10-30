@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
+import fs from 'fs';
 import { 
   generateNextNcAc2NumRegistro,
   resetStoredNcAc2SeqCursor,
@@ -288,6 +289,27 @@ describe('Suíte de Regressão — Unificação da Visão Geral, Filtros e Iníc
       const res = await purgeFictitiousNcAc2TestBatch(records, wilianUser.name, wilianUser);
       assert.strictEqual(res.purgedCount, 18);
       assert.strictEqual(res.remainingRecords.length, 0);
+    });
+  });
+
+  describe('6. Simplificação Visual e Retirada da Faixa Redundante e do Preparo Operacional da Interface Diária', () => {
+    it('NcAc2VisaoGeralTab não deve conter a faixa redundante "Painel de Controle e Gestão de Desvios"', () => {
+      const code = fs.readFileSync('src/components/nc_ac2/tabs/NcAc2VisaoGeralTab.tsx', 'utf8');
+      assert.ok(!code.includes('Painel de Controle e Gestão de Desvios'), 'Faixa redundante deve ter sido removida');
+      assert.ok(code.includes('Indicadores de Qualidade e Desempenho (SGQ)'), 'Deve manter título SGQ');
+    });
+
+    it('NcAc2ModuleView não deve exibir botão nem modal "Preparar Início Operacional"', () => {
+      const code = fs.readFileSync('src/components/nc_ac2/NcAc2ModuleView.tsx', 'utf8');
+      assert.ok(!code.includes('Preparar Início Operacional'), 'Botão Preparar Início Operacional deve ter sido retirado do uso diário');
+      assert.ok(!code.includes('NcAc2PrepararInicioOperacionalModal'), 'Modal Preparar Início Operacional não deve ser importado');
+    });
+
+    it('NcAc2ListaMestreTab deve utilizar a ação principal clara "Nova ocorrência" e orientar base vazia', () => {
+      const code = fs.readFileSync('src/components/nc_ac2/tabs/NcAc2ListaMestreTab.tsx', 'utf8');
+      assert.ok(code.includes('Nova ocorrência'), 'Botão principal deve ser "Nova ocorrência"');
+      assert.ok(code.includes('Nenhuma ocorrência registrada no momento.'), 'Deve orientar base vazia com clareza');
+      assert.ok(code.includes('handleLimparFiltros'), 'Limpar filtros deve estar disponível');
     });
   });
 });

@@ -355,30 +355,14 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
-      {/* Barra de Ação Superior da Visão Geral */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+      {/* Cabeçalho Oficial dos Indicadores SGQ */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 sm:p-4 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
         <div>
-          <h2 className="text-base font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
+          <h2 className="text-sm sm:text-base font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
             <TrendingUp size={20} className="text-emerald-500" />
-            <span>Painel de Controle e Gestão de Desvios</span>
-          </h2>
-          <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-slate-500 dark:text-slate-400">
-            <span>Base total: <strong className="text-slate-800 dark:text-slate-200">{totalRecords}</strong></span>
-            <span>•</span>
-            <span className="text-amber-600 dark:text-amber-400 font-bold">Ativas: {ncAtivas}</span>
-            <span>•</span>
-            <span className="text-emerald-600 dark:text-emerald-400 font-bold">Encerradas: {encerradas}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Cabeçalho dos Indicadores de Desempenho SGQ */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div>
-          <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-2">
             <span>Indicadores de Qualidade e Desempenho (SGQ)</span>
-          </h3>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             Métricas consolidadas de não conformidades, planos de ação e eficácia do sistema.
           </p>
         </div>
@@ -767,8 +751,13 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
         </div>
 
         {records.length === 0 ? (
-          <div className="p-6 text-center text-slate-400 italic text-xs bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
-            Nenhuma ocorrência registrada ainda. Clique no botão + abaixo para iniciar o fluxo.
+          <div className="p-8 text-center text-slate-500 dark:text-slate-400 text-xs bg-slate-50/80 dark:bg-slate-800/40 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 space-y-2">
+            <p className="font-bold text-slate-700 dark:text-slate-200 text-sm">
+              Nenhuma ocorrência registrada no momento.
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Clique no botão <strong className="text-emerald-600 dark:text-emerald-400">+</strong> flutuante ou acesse a aba de Registros para iniciar uma ocorrência.
+            </p>
           </div>
         ) : (
           <div className="space-y-2.5">

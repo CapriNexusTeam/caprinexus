@@ -656,11 +656,11 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
           <button
             type="button"
             onClick={onOpenNewModal}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold flex items-center space-x-2 shadow-lg shadow-emerald-600/20 transition-all whitespace-nowrap cursor-pointer"
-            title="Abertura rápida de uma nova ocorrência (mesmo fluxo da Visão Geral)"
+            className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold flex items-center space-x-2 shadow-lg shadow-emerald-600/20 transition-all whitespace-nowrap cursor-pointer active:scale-95"
+            title="Registrar nova ocorrência de não conformidade ou ação corretiva"
           >
             <Plus className="w-4 h-4" />
-            <span>+ NOVA OCORRÊNCIA</span>
+            <span>Nova ocorrência</span>
           </button>
         </div>
       </div>
@@ -811,18 +811,41 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                 {filteredRecords.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="py-12 px-4 text-center">
-                      <p className="font-semibold text-slate-600 dark:text-slate-300">
-                        Nenhuma Não Conformidade encontrada para os filtros aplicados.
-                      </p>
-                      <div className="mt-3">
-                        <button
-                          type="button"
-                          onClick={handleLimparFiltros}
-                          className="px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold transition cursor-pointer"
-                        >
-                          Limpar Filtros
-                        </button>
-                      </div>
+                      {records.length === 0 ? (
+                        <div className="max-w-md mx-auto space-y-3">
+                          <p className="font-bold text-slate-700 dark:text-slate-200 text-sm">
+                            Nenhuma ocorrência registrada no momento.
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            Utilize o botão <strong className="text-emerald-600 dark:text-emerald-400">Nova ocorrência</strong> para iniciar o registro de desvio ou ação corretiva.
+                          </p>
+                          <div className="pt-2">
+                            <button
+                              type="button"
+                              onClick={onOpenNewModal}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-md shadow-emerald-600/20 cursor-pointer active:scale-95"
+                            >
+                              <Plus className="w-4 h-4" />
+                              <span>Nova ocorrência</span>
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          <p className="font-semibold text-slate-600 dark:text-slate-300">
+                            Nenhuma ocorrência encontrada para os filtros aplicados.
+                          </p>
+                          <div>
+                            <button
+                              type="button"
+                              onClick={handleLimparFiltros}
+                              className="px-3.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
+                            >
+                              Limpar Filtros
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ) : (
@@ -1103,8 +1126,30 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
           {/* Cards Mobile na visualização LISTA */}
           <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
             {filteredRecords.length === 0 ? (
-              <div className="p-8 text-center text-slate-400 italic text-xs">
-                Nenhuma ocorrência encontrada.
+              <div className="p-8 text-center space-y-2">
+                {records.length === 0 ? (
+                  <>
+                    <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      Nenhuma ocorrência registrada no momento.
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Inicie um registro pelo botão Nova ocorrência.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 italic">
+                      Nenhuma ocorrência encontrada para os filtros aplicados.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleLimparFiltros}
+                      className="px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    >
+                      Limpar Filtros
+                    </button>
+                  </>
+                )}
               </div>
             ) : (
               filteredRecords.map(rec => (
@@ -1223,8 +1268,40 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       {viewMode === 'CARDS' && (
         <div className="animate-fadeIn">
           {filteredRecords.length === 0 ? (
-            <div className="p-12 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 text-slate-400 italic text-xs">
-              Nenhuma Não Conformidade encontrada com os filtros aplicados.
+            <div className="p-12 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+              {records.length === 0 ? (
+                <>
+                  <p className="font-bold text-slate-700 dark:text-slate-200 text-sm">
+                    Nenhuma ocorrência registrada no momento.
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Utilize o botão <strong className="text-emerald-600 dark:text-emerald-400">Nova ocorrência</strong> para iniciar o registro.
+                  </p>
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={onOpenNewModal}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-md shadow-emerald-600/20 cursor-pointer active:scale-95"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Nova ocorrência</span>
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 italic">
+                    Nenhuma Não Conformidade encontrada com os filtros aplicados.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleLimparFiltros}
+                    className="px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                  >
+                    Limpar Filtros
+                  </button>
+                </>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
