@@ -3,21 +3,21 @@
 // Visual corporativo e preparado para impressão / PDF oficial
 
 import React, { useState } from 'react';
-import { 
-  X, 
+import {
+  X,
   Printer,
   Camera,
-  Maximize2, 
-  ShieldCheck, 
-  Calendar, 
-  User, 
-  Building2, 
-  AlertTriangle, 
-  Wrench, 
-  GitFork, 
-  Target, 
-  CheckCircle2, 
-  Clock, 
+  Maximize2,
+  ShieldCheck,
+  Calendar,
+  User,
+  Building2,
+  AlertTriangle,
+  Wrench,
+  GitFork,
+  Target,
+  CheckCircle2,
+  Clock,
   FileText,
   Layers,
   ArrowRight,
@@ -27,11 +27,11 @@ import {
   Loader2
 } from 'lucide-react';
 import { NcAc2Record } from '../../../types/ncAc2Types';
-import { 
-  isValidEvidenceUrl, 
-  formatEvidenceUrl, 
+import {
+  isValidEvidenceUrl,
+  formatEvidenceUrl,
   formatLocalDateBr,
-  formatNcAc2TipoLabel, 
+  formatNcAc2TipoLabel,
   getExigenciasCriticidade,
   obterIdentificacaoAnalisePorques,
   carregarNcAc2FotoFullData
@@ -140,7 +140,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
         }
       `}</style>
       <div id="ncac2-dossie-card" className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-5xl w-full my-6 overflow-hidden flex flex-col max-h-[92vh] print:max-h-none print:overflow-visible print:border-none print:shadow-none print:rounded-none print:my-0">
-        
+
         {/* Barra Superior de Ações (Oculta na Impressão) */}
         <div className="px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950/80 print:hidden shrink-0">
           <div className="flex items-center space-x-3">
@@ -196,7 +196,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
 
         {/* Conteúdo Imprimível do Dossiê */}
         <div id="ncac2-dossie-printable" className="p-6 sm:p-8 space-y-6 overflow-y-auto text-slate-800 dark:text-slate-200 print:text-black print:p-0 print:space-y-4 print:overflow-visible">
-          
+
           {/* Cabeçalho Oficial do Relatório */}
           <div className="border-b-2 border-slate-300 dark:border-slate-700 pb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
@@ -204,7 +204,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                 <span className="text-xs font-black tracking-widest text-emerald-600 dark:text-emerald-400 uppercase">
                   Caprinexus • SISTEMA DE GESTÃO DA QUALIDADE
                 </span>
-                
+
               </div>
               <h1 className="text-xl sm:text-2xl font-black text-slate-950 dark:text-white mt-1">
                 {record.titulo || `Ocorrência ${record.numRegistro}`}
@@ -257,11 +257,10 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                 </div>
                 <div>
                   <span className="text-slate-400 block text-[10px] font-bold uppercase">Gravidade</span>
-                  <span className={`font-bold ${
-                    record.gravidade === 'Crítica' ? 'text-rose-600' :
-                    record.gravidade === 'Alta' ? 'text-orange-600' :
-                    record.gravidade === 'Média' ? 'text-amber-600' : 'text-emerald-600'
-                  }`}>
+                  <span className={`font-bold ${record.gravidade === 'Crítica' ? 'text-rose-600' :
+                      record.gravidade === 'Alta' ? 'text-orange-600' :
+                        record.gravidade === 'Média' ? 'text-amber-600' : 'text-emerald-600'
+                    }`}>
                     {record.gravidade}
                   </span>
                 </div>
@@ -322,7 +321,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                 <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
                   <span className="text-slate-400 block text-[10px] font-bold uppercase">Lote / Quantidade</span>
                   <span className="font-semibold">
-                    {record.lote ? `Lote: ${record.lote}` : ''} {record.quantidade ? `(Qtd: ${record.quantidade})` : ''} 
+                    {record.lote ? `Lote: ${record.lote}` : ''} {record.quantidade ? `(Qtd: ${record.quantidade})` : ''}
                     {!record.lote && !record.quantidade ? (record.quantidadeLoteAfetado || 'Não aplicável') : ''}
                   </span>
                 </div>
@@ -380,7 +379,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                                   if (fullUrl) {
                                     setSelectedPhotoPreview(prev => prev ? { ...prev, url: fullUrl } : null);
                                   }
-                                } catch (_) {}
+                                } catch (_) { }
                               }
                             }}
                             className="group relative cursor-pointer rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:border-emerald-500 transition-all shadow-sm hover:shadow-md flex flex-col"
@@ -665,11 +664,10 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                           )}
                         </td>
                         <td className="py-2.5 px-3 text-center whitespace-nowrap">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            item.status === 'Concluído' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300' :
-                            item.status === 'Em Andamento' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
-                            'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                          }`}>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${item.status === 'Concluído' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300' :
+                              item.status === 'Em Andamento' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
+                                'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                            }`}>
                             {item.status}
                           </span>
                         </td>
@@ -721,9 +719,9 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                         </td>
                         <td className="py-2 px-3 text-right whitespace-nowrap">
                           {isValidEvidenceUrl(ev.urlOuDescricao) ? (
-                            <a 
-                              href={formatEvidenceUrl(ev.urlOuDescricao)} 
-                              target="_blank" 
+                            <a
+                              href={formatEvidenceUrl(ev.urlOuDescricao)}
+                              target="_blank"
                               rel="noopener noreferrer"
                               className="font-bold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
                             >
@@ -752,12 +750,11 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center space-x-2">
                   <span className="font-semibold text-slate-500">Resultado da Eficácia:</span>
-                  <span className={`px-2.5 py-1 rounded-full font-bold text-xs uppercase ${
-                    record.dispensaEficacia ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300' :
-                    record.eficacia?.status === 'Eficaz' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' :
-                    record.eficacia?.status === 'Ineficaz' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300' :
-                    'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300'
-                  }`}>
+                  <span className={`px-2.5 py-1 rounded-full font-bold text-xs uppercase ${record.dispensaEficacia ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300' :
+                      record.eficacia?.status === 'Eficaz' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' :
+                        record.eficacia?.status === 'Ineficaz' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300' :
+                          'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300'
+                    }`}>
                     {record.dispensaEficacia ? 'Dispensado formalmente' : (record.eficacia?.status || 'Não informado')}
                   </span>
                 </div>
@@ -811,15 +808,14 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                         <span className="font-bold text-slate-700 dark:text-slate-300">
                           Aprovação Formal de Fechamento:
                         </span>
-                        <span className={`px-2.5 py-0.5 rounded font-bold text-[11px] ${
-                          isNaoExigida
+                        <span className={`px-2.5 py-0.5 rounded font-bold text-[11px] ${isNaoExigida
                             ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-700'
-                            : isAprovado 
-                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' 
-                            : isRejeitado
-                            ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
-                            : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                        }`}>
+                            : isAprovado
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                              : isRejeitado
+                                ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+                                : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                          }`}>
                           {isNaoExigida ? 'Não Exigida (SGQ)' : (record.aprovacao?.status || 'Pendente de Aprovação')}
                         </span>
                       </div>
@@ -892,8 +888,8 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
             <div className="space-y-1 col-span-2 sm:col-span-1">
               <div className="border-b border-slate-400 dark:border-slate-600 pb-8"></div>
               <span className="font-bold block text-slate-800 dark:text-slate-200">
-                {record.dispensaEficacia 
-                  ? (record.dispensadoPor || 'Dispensado formalmente') 
+                {record.dispensaEficacia
+                  ? (record.dispensadoPor || 'Dispensado formalmente')
                   : (record.eficacia?.responsavel || 'Não atribuído')}
               </span>
               <span className="text-[10px] text-slate-400">
@@ -907,11 +903,11 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
 
       {/* Visualizador Lightbox de Foto */}
       {selectedPhotoPreview && (
-        <div 
+        <div
           className="fixed inset-0 z-[60] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 print:hidden"
           onClick={() => setSelectedPhotoPreview(null)}
         >
-          <div 
+          <div
             className="relative max-w-4xl w-full max-h-[90vh] bg-slate-900 rounded-2xl overflow-hidden shadow-2xl flex flex-col border border-slate-800"
             onClick={e => e.stopPropagation()}
           >
@@ -954,8 +950,8 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
               </div>
             </div>
             <div className="p-2 sm:p-4 overflow-auto flex items-center justify-center max-h-[calc(90vh-100px)] bg-black/50">
-              <img 
-                src={selectedPhotoPreview.url} 
+              <img
+                src={selectedPhotoPreview.url}
                 alt={selectedPhotoPreview.descricao || selectedPhotoPreview.nome || 'Foto ampliada'}
                 className="max-h-[75vh] w-auto max-w-full object-contain rounded-lg"
               />

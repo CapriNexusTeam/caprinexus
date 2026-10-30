@@ -12,7 +12,8 @@ import {
   NcAc2CincoPorques,
   NcAc2EvidenciaItem
 } from '../types/ncAc2Types';
-import { db, storage } from './firebaseConfig';
+import { db, storage, auth } from './firebaseConfig';
+import { syncFirebaseAuthSession } from '../context/AuthContext';
 import { 
   collection, 
   doc, 
@@ -1772,6 +1773,43 @@ export async function otimizarFotoCliente(file: File): Promise<OtimizacaoFotoRes
 }
 
 /**
+ * Garante que a sessão real no Firebase Auth está ativa antes de executar
+ * operações no Firestore que dependem de request.auth nas regras de segurança.
+ */
+export async function ensureFirebaseAuthSessionReady(): Promise<void> {
+  if (auth && auth.currentUser) return;
+
+  // 1. Aguarda brevemente caso a inicialização do Firebase Auth esteja em trânsito
+  if (auth && typeof auth.onAuthStateChanged === 'function') {
+    await new Promise<void>((resolve) => {
+      const unsub = auth.onAuthStateChanged((u) => {
+        if (u) {
+          unsub();
+          resolve();
+        }
+      });
+      setTimeout(() => {
+        unsub();
+        resolve();
+      }, 1500);
+    });
+  }
+
+  if (auth && auth.currentUser) return;
+
+  // 2. Se ainda for nulo, restaura a sessão a partir do armazenamento local
+  try {
+    const saved = localStorage.getItem('talos_auth_user_v2');
+    if (saved) {
+      const user = JSON.parse(saved);
+      if (user) {
+        await syncFirebaseAuthSession(user);
+      }
+    }
+  } catch (_) {}
+}
+
+/**
  * Envia uma foto de evidência da NCAC 2 com persistência segura na nuvem e prazo limite estrito.
  * - Utiliza Firebase Storage quando disponível com timeout de 6 segundos.
  * - Fallback resiliente para coleção dedicada do Firestore ('nc_ac2_evidencias') com timeout de 8 segundos.
@@ -1786,6 +1824,9 @@ export async function uploadNcAc2FotoEvidencia(
   descricao?: string,
   onProgress?: UploadFotoProgressCallback
 ): Promise<NcAc2EvidenciaItem> {
+  // Garante que request.auth está ativo para o Firestore Security Rules
+  await ensureFirebaseAuthSessionReady().catch(() => {});
+
   const evidenciaId = `evid-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   
   if (onProgress) onProgress({ etapa: 'otimizando', porcentagem: 20 });
