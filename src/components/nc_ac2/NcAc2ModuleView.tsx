@@ -10,7 +10,8 @@ import {
   NcAc2SubTab, 
   NcAc2Sugestao,
   NcAc2Setor,
-  NcAc2FiltrosState
+  NcAc2FiltrosState,
+  NcAc2Type
 } from '../../types/ncAc2Types';
 import { 
   loadStoredNcAc2Records, 
@@ -69,7 +70,11 @@ import {
   RotateCw,
   CheckCircle2,
   AlertTriangle,
-  Trash2
+  Trash2,
+  ClipboardCheck,
+  Plus,
+  TrendingUp,
+  ShieldAlert
 } from 'lucide-react';
 
 interface NcAc2ModuleViewProps {
@@ -168,10 +173,34 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   const [syncErrorMessage, setSyncErrorMessage] = useState<string | null>(null);
   const [pendingSyncCount, setPendingSyncCount] = useState<number>(() => getPendingSyncRecordIds().length);
 
+  // Controle do menu popover do botão flutuante unificado (+ Nova Ocorrência / Oportunidade)
+  const [isCreateMenuOpen, setIsCreateMenuOpen] = useState(false);
+  const [modalTipoInicial, setModalTipoInicial] = useState<NcAc2Type>('NC');
+  const createMenuRef = React.useRef<HTMLDivElement>(null);
 
+  // Fechar o menu popover ao clicar fora ou apertar Escape
+  useEffect(() => {
+    if (!isCreateMenuOpen) return;
 
-  // Registros legados locais detectados que não existem no Firestore e não foram apagados
-  const [orphanLegacyRecords, setOrphanLegacyRecords] = useState<NcAc2Record[]>([]);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsCreateMenuOpen(false);
+      }
+    };
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (createMenuRef.current && !createMenuRef.current.contains(e.target as Node)) {
+        setIsCreateMenuOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isCreateMenuOpen]);
 
   // Reconciliação e sincronização inicial com Firestore (sem sobrescrita destrutiva e sem ressuscitar exclusões)
   useEffect(() => {
@@ -225,9 +254,20 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             });
 
             if (orphans.length > 0) {
-              setOrphanLegacyRecords(orphans);
-            } else {
-              setOrphanLegacyRecords([]);
+              // PRESERVAÇÃO ADMINISTRATIVA DE REGISTROS LEGADOS (ITEM 2):
+              // Registros legados encontrados no LocalStorage deste navegador que não estão no Firestore
+              // são salvos com segurança em chave de contingência dedicada (talos_ncac2_legacy_archive_v1).
+              // Não são apagados do navegador, não são publicados na nuvem sem autorização e o banner
+              // de migração é retirado da rotina operacional do usuário.
+              try {
+                const archiveKey = 'talos_ncac2_legacy_archive_v1';
+                const existingArchiveRaw = localStorage.getItem(archiveKey);
+                const existingArchive: NcAc2Record[] = existingArchiveRaw ? JSON.parse(existingArchiveRaw) : [];
+                const archiveMap = new Map<string, NcAc2Record>();
+                existingArchive.forEach(a => archiveMap.set(a.id, a));
+                orphans.forEach(o => archiveMap.set(o.id, o));
+                localStorage.setItem(archiveKey, JSON.stringify(Array.from(archiveMap.values())));
+              } catch (_) {}
             }
 
             const merged = Array.from(map.values());
@@ -269,23 +309,6 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     }
     carregarDadosCloud();
   }, [currentUserName]);
-
-  // Ações de resolução explícita para registros legados locais
-  const handleImportOrphansToCloud = async () => {
-    orphanLegacyRecords.forEach(r => addPendingSyncRecordId(r.id));
-    setRecords(prev => {
-      const updated = [...prev, ...orphanLegacyRecords];
-      saveStoredNcAc2Records(updated);
-      return updated;
-    });
-    setOrphanLegacyRecords([]);
-    await handleRetrySync();
-  };
-
-  const handleDiscardOrphans = () => {
-    orphanLegacyRecords.forEach(r => addNcAc2Tombstone(r.id));
-    setOrphanLegacyRecords([]);
-  };
 
   // Reenvio manual da fila de sincronização
   const handleRetrySync = async () => {
@@ -631,10 +654,10 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       <ModuleContainer className="relative z-10">
         {/* Banner Temático Oficial */}
         <ModuleBanner
-          title="NC/AC 2 Integrada"
-          subtitle="Fluxo Unificado de Gestão de Não Conformidades: Ocorrência, Investigação, Plano de Ação, Eficácia e Encerramento"
+          title="Não Conformidades e Ações Corretivas"
+          subtitle="Registro, investigação, plano de ação, verificação de eficácia e encerramento."
           themeColor="emerald"
-          icon={<ShieldCheck className="w-8 h-8 text-white" />}
+          icon={<ClipboardCheck className="w-8 h-8 text-white" />}
           backgroundImage="/nc_ac_bg.jpg?v=1"
           actions={
             <div className="flex items-center space-x-2.5 sm:space-x-3">
@@ -663,7 +686,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                 </button>
               )}
 
-              {/* Popover de Notificações Específicas da NCAC 2 */}
+              {/* Popover de Notificações Específicas */}
               <NcAc2NotificacoesPopover
                 records={records}
                 sugestoes={sugestoes}
@@ -681,34 +704,6 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             </div>
           }
         />
-
-        {/* Banner de Inventário de Registros Legados Locais (Item 2) */}
-        {orphanLegacyRecords.length > 0 && (
-          <div className="mb-4 bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-amber-800 dark:text-amber-200">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
-              <span>
-                Identificado(s) <strong>{orphanLegacyRecords.length}</strong> registro(s) legado(s) salvos apenas neste navegador. Deseja publicá-los no Cloud Firestore ou descartar da cópia local?
-              </span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleImportOrphansToCloud}
-                className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition cursor-pointer"
-              >
-                Importar para a Nuvem
-              </button>
-              <button
-                type="button"
-                onClick={handleDiscardOrphans}
-                className="px-3 py-1.5 rounded-xl border border-amber-500/30 hover:bg-amber-500/20 font-bold text-[11px] transition cursor-pointer"
-              >
-                Descartar Cópia Local
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* Navegação Entre as 5 Abas Oficiais */}
         <ModuleTabNav
@@ -832,6 +827,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
         <NcAc2NovaOcorrenciaModal
           isOpen={isNovaOcorrenciaModalOpen}
           onClose={() => setIsNovaOcorrenciaModalOpen(false)}
+          initialTipo={modalTipoInicial}
           setores={setores}
           onSave={async (novaNC) => {
             const res = await handleSaveRecord(novaNC);
@@ -890,6 +886,97 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             resetModuleScroll();
           }}
         />
+
+        {/* =================================================================== */}
+        {/* BOTÃO FLUTUANTE DE CRIAÇÃO UNIFICADO (VISÃO GERAL E REGISTROS)     */}
+        {/* Menu Popover: "Abrir Não Conformidade" e "Abrir Oportunidade"       */}
+        {/* =================================================================== */}
+        {(activeTab === 'visao_geral' || activeTab === 'registros') && !tratamentoRecordId && (
+          <div 
+            ref={createMenuRef}
+            className="fixed bottom-24 sm:bottom-8 right-5 sm:right-7 z-50 flex flex-col items-end gap-2 print:hidden"
+          >
+            {/* Popover / Menu Dropdown de Seleção de Tipo */}
+            {isCreateMenuOpen && (
+              <div 
+                role="menu"
+                aria-orientation="vertical"
+                className="w-72 sm:w-80 p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-1.5 animate-fadeIn mb-1 backdrop-blur-md"
+              >
+                <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                    Iniciar Novo Registro
+                  </span>
+                </div>
+
+                {/* Opção 1: Não Conformidade */}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setModalTipoInicial('NC');
+                    setIsCreateMenuOpen(false);
+                    setIsNovaOcorrenciaModalOpen(true);
+                  }}
+                  className="w-full p-3 rounded-xl border border-transparent hover:border-amber-500/30 hover:bg-amber-500/10 text-left transition flex items-start gap-3 cursor-pointer group focus:outline-hidden focus:ring-2 focus:ring-amber-500/50"
+                >
+                  <div className="p-2 rounded-xl bg-gradient-to-br from-amber-600 to-orange-600 text-white shadow-md shadow-amber-600/20 shrink-0">
+                    <ShieldAlert className="w-4 h-4" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <strong className="block text-xs font-bold text-slate-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+                      Abrir Não Conformidade
+                    </strong>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5 leading-tight">
+                      O que você encontrou de errado?
+                    </span>
+                  </div>
+                </button>
+
+                {/* Opção 2: Oportunidade de Melhoria */}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setModalTipoInicial('OM');
+                    setIsCreateMenuOpen(false);
+                    setIsNovaOcorrenciaModalOpen(true);
+                  }}
+                  className="w-full p-3 rounded-xl border border-transparent hover:border-emerald-500/30 hover:bg-emerald-500/10 text-left transition flex items-start gap-3 cursor-pointer group focus:outline-hidden focus:ring-2 focus:ring-emerald-500/50"
+                >
+                  <div className="p-2 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/20 shrink-0">
+                    <TrendingUp className="w-4 h-4" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <strong className="block text-xs font-bold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                      Abrir Oportunidade de Melhoria
+                    </strong>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5 leading-tight">
+                      O que pode ser melhorado?
+                    </span>
+                  </div>
+                </button>
+              </div>
+            )}
+
+            {/* Botão Flutuante Verde de Ação */}
+            <button
+              type="button"
+              onClick={() => setIsCreateMenuOpen(prev => !prev)}
+              aria-haspopup="true"
+              aria-expanded={isCreateMenuOpen}
+              aria-label="Abrir nova ocorrência ou melhoria"
+              title="Nova Ocorrência ou Oportunidade de Melhoria"
+              className={`w-14 h-14 rounded-full flex items-center justify-center shadow-2xl transition-all duration-300 active:scale-90 cursor-pointer text-white ring-4 hover:scale-105 z-50 ${
+                isCreateMenuOpen 
+                  ? 'bg-emerald-700 ring-emerald-500/40 rotate-45 shadow-emerald-600/50' 
+                  : 'bg-emerald-600 hover:bg-emerald-500 ring-emerald-500/20 shadow-emerald-500/30'
+              } focus:outline-hidden focus:ring-4 focus:ring-emerald-500/50`}
+            >
+              <Plus size={30} className="stroke-[2.5] transition-transform duration-300" />
+            </button>
+          </div>
+        )}
       </ModuleContainer>
     </div>
   );

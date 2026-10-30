@@ -25,7 +25,6 @@ import {
   Eye, 
   ChevronRight, 
   ChevronLeft, 
-  FileSpreadsheet, 
   List, 
   Columns3, 
   Building2, 
@@ -39,7 +38,6 @@ import {
   Wrench,
   Sparkles
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
 import { 
   addNcAc2Log, 
   isValidEvidenceUrl, 
@@ -349,47 +347,6 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     });
   }, [recordsDaVisao, searchTerm, statusFilter, origemFilter, deptoFilter, gravidadeFilter, periodoFilter, planoFilter]);
 
-  // Exportar para Excel
-  const handleExportExcel = () => {
-    const exportData = filteredRecords.map(r => {
-      const total5W2H = r.planos5W2H?.length || 0;
-      const concluidos5W2H = r.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
-      const maxRpn = r.fmea?.length ? Math.max(...r.fmea.map(f => f.rpn)) : 0;
-      const causaRaizFinal = r.cincoPorques?.causaRaizFinal || r.ishikawa?.cincoPorques?.causaRaizFinal || r.ishikawa?.causaRaizConclusiva || 'Não concluída';
-      const efSt = getEficaciaEAprovacaoStatus(r);
-
-      return {
-        'Número': r.numRegistro,
-        'Título': r.titulo || '-',
-        'Tipo': r.tipo,
-        'Data Abertura': r.dataAbertura,
-        'Emitente': r.emitente,
-        'Departamento': r.departamento,
-        'Origem': r.origem,
-        'Empresa / Parceiro': r.empresaOrigem || r.origemEmpresa || '-',
-        'Lote Afetado': r.lote || r.quantidadeLoteAfetado || '-',
-        'Quantidade': r.quantidade || '-',
-        'Gravidade': r.gravidade,
-        'Status Atual': r.status || r.workflowStage,
-        'Descrição do Desvio': r.descricaoDesvio,
-        'Ação Imediata (Contenção)': r.acaoImediataContencao,
-        'Causa Raiz Homologada (5 Porquês / 6M)': causaRaizFinal,
-        'FMEA (Qtd Itens)': r.fmea?.length || 0,
-        'Maior NPR': maxRpn,
-        'Ações 5W2H (Total)': total5W2H,
-        'Ações Concluídas': concluidos5W2H,
-        'Status Eficácia': efSt.labelEficacia,
-        'Parecer Eficácia': r.eficacia?.parecer || '-',
-        'Aprovação Liderança': r.aprovacao?.status || 'Não requerida'
-      };
-    });
-
-    const worksheet = XLSX.utils.json_to_sheet(exportData);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Lista Mestre NCAC');
-    XLSX.writeFile(workbook, `NCAC2_Lista_Mestre_${new Date().toISOString().split('T')[0]}.xlsx`);
-  };
-
   // Mover Estágio no Kanban
   const handleMudarStatusKanban = (record: NcAc2Record, targetStatus: NcAc2Status) => {
     const statusAnterior = record.status || 'ABERTA';
@@ -595,99 +552,29 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   return (
     <div className="space-y-6">
       
-      {/* BARRA SUPERIOR: ALTERNÂNCIA [LISTA | CARDS | KANBAN] + CONTROLES */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+      {/* BARRA UNIFICADA DE FILTROS E CONTROLE DE VISUALIZAÇÃO (ITEM 5) */}
+      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs">
         
-        {/* Seletor Oficial com 3 Formas de Visualizar a Mesma Base (Item 9) */}
-        <div className="flex items-center space-x-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700">
-          <button
-            type="button"
-            onClick={() => setViewMode('LISTA')}
-            className={`flex items-center space-x-2 px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              viewMode === 'LISTA'
-                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <List className="w-4 h-4" />
-            <span>LISTA</span>
-          </button>
+        {/* Bloco de Filtros: Pesquisa compacta + Dropdowns em ordem homologada */}
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+          
+          {/* 1. Pesquisa compacta */}
+          <div className="relative w-full sm:w-56 md:w-64 shrink-0">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              placeholder="Pesquisar registro, desvio..."
+              value={searchTerm}
+              onChange={(e) => handleFilterUpdate({ searchTerm: e.target.value })}
+              className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 outline-none focus:ring-1 focus:ring-emerald-500 text-xs text-slate-900 dark:text-white"
+            />
+          </div>
 
-          <button
-            type="button"
-            onClick={() => setViewMode('CARDS')}
-            className={`flex items-center space-x-2 px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              viewMode === 'CARDS'
-                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <Layers className="w-4 h-4" />
-            <span>CARDS</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setViewMode('KANBAN')}
-            className={`flex items-center space-x-2 px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              viewMode === 'KANBAN'
-                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <Columns3 className="w-4 h-4" />
-            <span>KANBAN</span>
-          </button>
-        </div>
-
-        {/* Botões de Ação Global: Exportar Excel e + NOVA OCORRÊNCIA (Item 5) */}
-        <div className="flex items-center space-x-3">
-          <button
-            type="button"
-            onClick={handleExportExcel}
-            className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold flex items-center space-x-2 transition-colors cursor-pointer"
-            title="Exportar dados filtrados para planilha Excel"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-            <span>Exportar Excel</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenNewModal}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold flex items-center space-x-2 shadow-lg shadow-emerald-600/20 transition-all whitespace-nowrap cursor-pointer active:scale-95"
-            title="Registrar nova ocorrência de não conformidade ou ação corretiva"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Nova ocorrência</span>
-          </button>
-        </div>
-      </div>
-
-      {/* BARRA DE FILTROS COMPLETOS */}
-      <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row items-center justify-between gap-3 text-xs">
-        
-        {/* Barra de Pesquisa */}
-        <div className="relative flex-1 w-full md:w-auto">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-          <input
-            type="text"
-            placeholder="Pesquisar por registro, título, emitente, desvio ou causa raiz..."
-            value={searchTerm}
-            onChange={(e) => handleFilterUpdate({ searchTerm: e.target.value })}
-            className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:ring-1 focus:ring-emerald-500 text-xs"
-          />
-        </div>
-
-        {/* Dropdowns de Filtro */}
-        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
-
-
-
+          {/* 2. Todos os Status */}
           <select
             value={statusFilter}
             onChange={(e) => handleFilterUpdate({ statusFilter: e.target.value })}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none"
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold outline-none cursor-pointer text-slate-800 dark:text-slate-200"
           >
             <option value="TODOS">Todos os Status</option>
             <option value="ABERTA">Aberta</option>
@@ -699,10 +586,11 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             <option value="ENCERRADA">Encerrada</option>
           </select>
 
+          {/* 3. Todas as Origens */}
           <select
             value={origemFilter}
             onChange={(e) => handleFilterUpdate({ origemFilter: e.target.value })}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none"
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold outline-none cursor-pointer text-slate-800 dark:text-slate-200"
           >
             <option value="TODAS">Todas as Origens (10)</option>
             <option value="Interno">Interno</option>
@@ -717,10 +605,11 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             <option value="Empresa/Parceiro">Empresa/Parceiro</option>
           </select>
 
+          {/* 4. Todos os Setores */}
           <select
             value={deptoFilter}
             onChange={(e) => handleFilterUpdate({ deptoFilter: e.target.value })}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none"
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold outline-none cursor-pointer text-slate-800 dark:text-slate-200"
           >
             <option value="TODOS">Todos os Setores</option>
             {departamentosDisponiveis.map(dept => (
@@ -728,22 +617,24 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             ))}
           </select>
 
+          {/* 5. Todas as Gravidades */}
           <select
             value={gravidadeFilter}
             onChange={(e) => handleFilterUpdate({ gravidadeFilter: e.target.value })}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none"
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold outline-none cursor-pointer text-slate-800 dark:text-slate-200"
           >
-            <option value="TODAS">Todas Gravidades</option>
+            <option value="TODAS">Todas as Gravidades</option>
             <option value="Baixa">Baixa</option>
             <option value="Média">Média</option>
             <option value="Alta">Alta</option>
             <option value="Crítica">Crítica</option>
           </select>
 
+          {/* 6. Todo o Período */}
           <select
             value={periodoFilter}
             onChange={(e) => handleFilterUpdate({ periodoFilter: e.target.value })}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none"
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold outline-none cursor-pointer text-slate-800 dark:text-slate-200"
           >
             <option value="TODOS">Todo o Período</option>
             <option value="30DIAS">Últimos 30 dias</option>
@@ -753,7 +644,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 
           {/* Pill de filtro de planos se ativo */}
           {planoFilter && (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-950/80 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-950/80 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
               <span>
                 {planoFilter === 'atrasadas' && 'Ações 5W2H Atrasadas'}
                 {planoFilter === 'em_andamento' && 'Planos 5W2H Ativos'}
@@ -774,13 +665,55 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             <button
               type="button"
               onClick={handleLimparFiltros}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
               title="Limpar todos os filtros"
             >
               <X className="w-3.5 h-3.5" />
               <span>Limpar Filtros</span>
             </button>
           )}
+        </div>
+
+        {/* 7. Seletor Lista / Cards / Kanban como último controle (Item 5) */}
+        <div className="flex items-center space-x-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700 shrink-0">
+          <button
+            type="button"
+            onClick={() => setViewMode('LISTA')}
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              viewMode === 'LISTA'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <List className="w-3.5 h-3.5" />
+            <span>LISTA</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setViewMode('CARDS')}
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              viewMode === 'CARDS'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>CARDS</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setViewMode('KANBAN')}
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              viewMode === 'KANBAN'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Columns3 className="w-3.5 h-3.5" />
+            <span>KANBAN</span>
+          </button>
         </div>
       </div>
 
@@ -816,18 +749,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                             Nenhuma ocorrência registrada no momento.
                           </p>
                           <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Utilize o botão <strong className="text-emerald-600 dark:text-emerald-400">Nova ocorrência</strong> para iniciar o registro de desvio ou ação corretiva.
+                            Utilize o botão flutuante <strong className="text-emerald-600 dark:text-emerald-400">+</strong> no canto inferior direito para iniciar uma ocorrência.
                           </p>
-                          <div className="pt-2">
-                            <button
-                              type="button"
-                              onClick={onOpenNewModal}
-                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-md shadow-emerald-600/20 cursor-pointer active:scale-95"
-                            >
-                              <Plus className="w-4 h-4" />
-                              <span>Nova ocorrência</span>
-                            </button>
-                          </div>
                         </div>
                       ) : (
                         <div className="space-y-3">
@@ -1270,18 +1193,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                     Nenhuma ocorrência registrada no momento.
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Utilize o botão <strong className="text-emerald-600 dark:text-emerald-400">Nova ocorrência</strong> para iniciar o registro.
+                    Utilize o botão flutuante <strong className="text-emerald-600 dark:text-emerald-400">+</strong> no canto inferior direito para iniciar uma ocorrência.
                   </p>
-                  <div className="pt-2">
-                    <button
-                      type="button"
-                      onClick={onOpenNewModal}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-md shadow-emerald-600/20 cursor-pointer active:scale-95"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>Nova ocorrência</span>
-                    </button>
-                  </div>
                 </>
               ) : (
                 <>

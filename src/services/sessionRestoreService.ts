@@ -23,7 +23,7 @@ export const MODULE_FRIENDLY_NAMES: Record<string, string> = {
   dashboard: 'Painel Gerencial',
   plano_acao: 'Plano de Ação (5W2H)',
   nc_ac: 'NC/AC (Não Conformidades e Ações Corretivas)',
-  nc_ac2: 'NC/AC 2 (Integrado - Ishikawa, FMEA e 5W2H)',
+  nc_ac2: 'Não Conformidades e Ações Corretivas',
   ordens_servico: 'Ordens de Serviço (Manutenção)',
   almoxarifado: 'Almoxarifado',
   inventario_patrimonial: 'Registro Patrimonial',

@@ -28,7 +28,8 @@ import {
   Camera,
   Image as ImageIcon,
   Trash2,
-  Loader2
+  Loader2,
+  TrendingUp
 } from 'lucide-react';
 import { 
   NcAc2Record, 
@@ -66,6 +67,7 @@ interface NcAc2NovaOcorrenciaModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSave: (record: NcAc2Record) => Promise<{ success: boolean; isRemoteConfirmed: boolean; error?: string } | void> | void;
+  initialTipo?: NcAc2Type;
   setores?: NcAc2Setor[];
   currentUser?: {
     name?: string;
@@ -81,6 +83,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   isOpen,
   onClose,
   onSave,
+  initialTipo = 'NC',
   setores,
   currentUser,
   records,
@@ -127,7 +130,15 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   const [localOcorrido, setLocalOcorrido] = useState<string>('');
   const [atividade, setAtividade] = useState<string>('');
   const [gravidade, setGravidade] = useState<NcAc2Severity>('Média');
-  const [tipo, setTipo] = useState<NcAc2Type>('NC');
+  const [tipo, setTipo] = useState<NcAc2Type>(initialTipo || 'NC');
+
+  useEffect(() => {
+    if (isOpen && initialTipo) {
+      setTipo(initialTipo);
+    }
+  }, [isOpen, initialTipo]);
+
+  const isOM = tipo === 'OM';
   const [responsavelInicial, setResponsavelInicial] = useState(currentUserName);
   const [prazoInicial, setPrazoInicial] = useState('');
   const [fotosEvidencias, setFotosEvidencias] = useState<Array<{
@@ -297,7 +308,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     setLocalOcorrido('');
     setAtividade('');
     setGravidade('Média');
-    setTipo('NC');
+    setTipo(initialTipo || 'NC');
     setResponsavelInicial(currentUserName);
     setPrazoInicial('');
     setAcaoImediataTexto('');
@@ -686,7 +697,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                   : 'Salvo Localmente • Erro no Envio Remoto'}
               </span>
               <h3 className="text-xl font-black text-slate-900 dark:text-white">
-                Não Conformidade registrada com sucesso.
+                {isOM ? 'Oportunidade de Melhoria registrada com sucesso.' : 'Não Conformidade registrada com sucesso.'}
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-300 max-w-md mx-auto">
                 {registroSucesso.statusEnvio === 'CONFIRMADO_NUVEM'
@@ -767,22 +778,36 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
           /* =================================================================== */
           <>
             {/* Cabeçalho do Modal */}
-            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-emerald-600/10 via-teal-600/5 to-transparent">
+            <div className={`px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between ${
+              isOM 
+                ? 'bg-gradient-to-r from-emerald-600/10 via-teal-600/5 to-transparent' 
+                : 'bg-gradient-to-r from-amber-600/15 via-orange-600/10 to-transparent'
+            }`}>
               <div className="flex items-center space-x-3">
-                <div className="p-2.5 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/20">
-                  <ShieldAlert className="w-5 h-5" />
+                <div className={`p-2.5 rounded-2xl text-white shadow-md ${
+                  isOM 
+                    ? 'bg-gradient-to-br from-emerald-600 to-teal-600 shadow-emerald-600/20' 
+                    : 'bg-gradient-to-br from-amber-600 to-orange-600 shadow-amber-600/20'
+                }`}>
+                  {isOM ? <TrendingUp className="w-5 h-5" /> : <ShieldAlert className="w-5 h-5" />}
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="text-base font-black text-slate-900 dark:text-white">
-                      Abertura de Não Conformidade
+                      {isOM ? 'Abertura de Oportunidade de Melhoria' : 'Abertura de Não Conformidade'}
                     </h3>
-                    <span className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold px-2 py-0.5 rounded-full border border-emerald-500/20">
-                      NCAC 2 Integrada
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                      isOM 
+                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' 
+                        : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
+                    }`}>
+                      {isOM ? 'Oportunidade de Melhoria' : 'Não Conformidade'}
                     </span>
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Registro central único: integra Lista Mestre, 6M, Pareto, FMEA e 5W2H.
+                    {isOM 
+                      ? 'Registro de proposta de melhoria contínua, otimização de processo ou ação preventiva.'
+                      : 'Registro central único: integra Lista Mestre, 6M, Pareto, FMEA e 5W2H.'}
                   </p>
                 </div>
               </div>
@@ -797,7 +822,6 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
             </div>
 
             {/* Formulário */}
-            {/* Formulário */}
             <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto text-xs">
               
               {erro && (
@@ -807,34 +831,22 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 </div>
               )}
 
-              {/* Card de Identificação Automática do Emitente (Chão de Fábrica) */}
-              <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300">
-                  <User size={15} className="text-emerald-600" />
-                  <span className="font-semibold">Emitente:</span>
-                  <strong className="font-bold">{currentUserName}</strong>
-                  <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full font-bold border border-emerald-500/30">
-                    Preenchido automaticamente
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 text-slate-500 text-[11px]">
-                  <Clock size={13} />
-                  <span>Data de Registro: {new Date().toLocaleDateString('pt-BR')} às {agoraStr}</span>
-                </div>
-              </div>
-
-              {/* 1. Pergunta Operacional Direta: O que você encontrou de errado? */}
+              {/* 1. Pergunta Operacional Direta */}
               <div>
                 <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
-                  O que você encontrou de errado? *
+                  {isOM ? 'O que pode ser melhorado? *' : 'O que você encontrou de errado? *'}
                 </label>
                 <textarea
                   rows={3}
                   required
-                  placeholder="Ex: Durante o recebimento, encontrei três sacos rasgados no palete."
+                  placeholder={isOM 
+                    ? 'Ex: Sugiro automatizar a pesagem para reduzir o tempo de fila e evitar retrabalho...' 
+                    : 'Ex: Durante o recebimento, encontrei três sacos rasgados no palete.'}
                   value={descricaoDesvio}
                   onChange={(e) => setDescricaoDesvio(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs text-slate-900 dark:text-white placeholder:text-slate-400 resize-y"
+                  className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none text-xs text-slate-900 dark:text-white placeholder:text-slate-400 resize-y ${
+                    isOM ? 'focus:ring-2 focus:ring-emerald-500' : 'focus:ring-2 focus:ring-amber-500'
+                  }`}
                 />
               </div>
 
@@ -874,17 +886,23 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 )}
               </div>
 
-              {/* 2. Pergunta Operacional Direta: O que você fez imediatamente? */}
+              {/* 2. Pergunta Operacional Direta: Ação Imediata ou Proposta Inicial */}
               <div>
                 <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
-                  O que você fez imediatamente? (Ação imediata de contenção)
+                  {isOM 
+                    ? 'O que você propõe imediatamente? (Ação inicial proposta)' 
+                    : 'O que você fez imediatamente? (Ação imediata de contenção)'}
                 </label>
                 <input
                   type="text"
-                  placeholder="Ex: Separei o palete e avisei o responsável."
+                  placeholder={isOM 
+                    ? 'Ex: Testar uma guia ajustável com a equipe do primeiro turno.' 
+                    : 'Ex: Separei o palete e avisei o responsável.'}
                   value={acaoImediataTexto}
                   onChange={(e) => setAcaoImediataTexto(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs text-slate-900 dark:text-white placeholder:text-slate-400"
+                  className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none text-xs text-slate-900 dark:text-white placeholder:text-slate-400 ${
+                    isOM ? 'focus:ring-2 focus:ring-emerald-500' : 'focus:ring-2 focus:ring-amber-500'
+                  }`}
                 />
               </div>
 
@@ -1487,11 +1505,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                   </div>
                 )}
 
-                <div className="flex items-center justify-between">
-                  <div className="text-[11px] text-slate-400 hidden sm:block">
-                    Emitente / Registrado por: <strong className="text-slate-700 dark:text-slate-300">{currentUserName}</strong>
-                  </div>
-
+                <div className="flex items-center justify-end">
                   <div className="flex items-center space-x-2">
                     <button
                       type="button"
@@ -1504,7 +1518,11 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold shadow-lg shadow-emerald-500/20 flex items-center space-x-2 transition disabled:opacity-50 cursor-pointer"
+                      className={`px-6 py-2.5 rounded-xl text-white font-bold shadow-lg flex items-center space-x-2 transition disabled:opacity-50 cursor-pointer ${
+                        isOM
+                          ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-emerald-500/20'
+                          : 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 shadow-amber-500/20'
+                      }`}
                     >
                       {isSubmitting ? (
                         <>
@@ -1512,15 +1530,15 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                           <span>
                             {uploadProgressState 
                               ? (uploadProgressState.stage === 'salvando' 
-                                  ? 'Gravando ocorrência...' 
+                                  ? (isOM ? 'Gravando melhoria...' : 'Gravando ocorrência...') 
                                   : `Enviando ${uploadProgressState.current}/${uploadProgressState.total}...`)
-                              : 'Registrando...'}
+                              : (isOM ? 'Registrando melhoria...' : 'Registrando ocorrência...')}
                           </span>
                         </>
                       ) : (
                         <>
                           <Send className="w-4 h-4" />
-                          <span>Registrar Ocorrência</span>
+                          <span>{isOM ? 'Registrar Oportunidade de Melhoria' : 'Registrar Não Conformidade'}</span>
                         </>
                       )}
                     </button>

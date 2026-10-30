@@ -331,15 +331,6 @@ export const NcAc2SugestoesTab: React.FC<NcAc2SugestoesTabProps> = ({
               Aplicados ({sugestoes.filter(s => s.status === 'APLICADO').length})
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={() => setIsModalNovaSugestaoOpen(true)}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold flex items-center space-x-2 shadow-lg shadow-emerald-600/20 transition-all whitespace-nowrap"
-          >
-            <Plus className="w-4 h-4" />
-            <span>+ Nova Sugestão</span>
-          </button>
         </div>
       </div>
 
@@ -469,10 +460,10 @@ export const NcAc2SugestoesTab: React.FC<NcAc2SugestoesTabProps> = ({
       {isModalNovaSugestaoOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
           <div className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 bg-gradient-to-r from-emerald-600 to-teal-600 text-white flex items-center justify-between">
+            <div className="px-6 py-4 bg-gradient-to-r from-sky-600 to-blue-600 text-white flex items-center justify-between">
               <div className="flex items-center space-x-2">
                 <Lightbulb className="w-5 h-5" />
-                <h4 className="font-bold text-base">Nova Sugestão para NCAC 2</h4>
+                <h4 className="font-bold text-base">Nova Sugestão</h4>
               </div>
               <button
                 type="button"
@@ -527,7 +518,7 @@ export const NcAc2SugestoesTab: React.FC<NcAc2SugestoesTabProps> = ({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-md shadow-emerald-600/20 flex items-center space-x-1.5"
+                  className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold shadow-md shadow-sky-600/20 flex items-center space-x-1.5 cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>{isSubmitting ? 'Salvando...' : 'Enviar Sugestão'}</span>
@@ -611,7 +602,7 @@ export const NcAc2SugestoesTab: React.FC<NcAc2SugestoesTabProps> = ({
         descricao={senhaModalConfig.descricao}
       />
 
-      {/* Botão Flutuante + Nova Sugestão (Canto Inferior Direito - Item 6) */}
+      {/* Botão Flutuante + Nova Sugestão Azul (Item 6) */}
       <div className="fixed bottom-24 sm:bottom-8 right-5 sm:right-7 z-50 flex flex-col items-end gap-2 print:hidden">
         <button
           type="button"
@@ -620,9 +611,9 @@ export const NcAc2SugestoesTab: React.FC<NcAc2SugestoesTabProps> = ({
             setNovoOndeSeAplica('');
             setIsModalNovaSugestaoOpen(true);
           }}
-          aria-label="Nova Sugestão"
-          className="w-14 h-14 rounded-full flex items-center justify-center shadow-2xl transition-all duration-300 active:scale-90 cursor-pointer text-white ring-4 ring-emerald-500/20 hover:scale-105 z-50 bg-emerald-600 hover:bg-emerald-500 shadow-emerald-500/30 group"
-          title="Nova Sugestão"
+          aria-label="Nova sugestão"
+          className="w-14 h-14 rounded-full flex items-center justify-center shadow-2xl transition-all duration-300 active:scale-90 cursor-pointer text-white ring-4 ring-sky-500/20 hover:scale-105 z-50 bg-sky-600 hover:bg-sky-500 shadow-sky-500/30 group focus:outline-hidden focus:ring-4 focus:ring-sky-500/40"
+          title="Nova sugestão"
         >
           <Plus size={30} className="stroke-[2.5]" />
         </button>

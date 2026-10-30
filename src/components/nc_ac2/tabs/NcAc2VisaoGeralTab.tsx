@@ -29,7 +29,7 @@ import {
   Target,
   Layers,
   Zap,
-  Sparkles,
+  Workflow,
   Cpu,
   Box,
   Ruler,
@@ -721,7 +721,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
           <div className="flex items-center space-x-2.5">
             <div className="p-2 rounded-xl bg-emerald-600 text-white shadow-xs">
-              <Sparkles className="w-4 h-4" />
+              <Workflow className="w-4 h-4" />
             </div>
             <div>
               <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
@@ -1084,21 +1084,21 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
           )}
         </div>
 
-        {/* Bloco 2: Pareto Inteligente e Automático 80/20 (Item 3 dos Requisitos) */}
+        {/* Bloco 2: Análise de Pareto */}
         <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2 gap-2">
+          <div className="flex flex-col md:flex-row md:items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2 gap-3">
             <div>
               <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
                 <TrendingUp size={15} className="text-emerald-500" />
-                <span>Análise de Pareto Automática (80/20 Real)</span>
+                <span>Análise de Pareto</span>
               </h3>
               <p className="text-[10px] text-slate-400">
-                Identificação instantânea das causas e fatores vitais baseada no histórico real das ocorrências
+                Distribuição das ocorrências por causa raiz, tipo, setor, equipamento ou origem.
               </p>
             </div>
 
             {/* Alternador de Dimensão do Pareto */}
-            <div className="flex items-center space-x-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg text-[10px] font-bold">
+            <div className="flex items-center space-x-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg text-[10px] font-bold overflow-x-auto shrink-0">
               {[
                 { key: 'causa_raiz', label: 'Causa Raiz' },
                 { key: 'tipo', label: 'Tipo' },
@@ -1110,10 +1110,10 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
                   key={dim.key}
                   type="button"
                   onClick={() => setParetoDimensao(dim.key as any)}
-                  className={`px-2 py-0.5 rounded transition ${
+                  className={`px-2.5 py-1 rounded whitespace-nowrap shrink-0 transition ${
                     paretoDimensao === dim.key 
                       ? 'bg-emerald-600 text-white shadow-xs' 
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   {dim.label}
@@ -1267,18 +1267,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
         );
       })()}
 
-      {/* Botão Flutuante + Nova Ocorrência (Canto Inferior Direito - Padrão Pluviometria / Goteiras) */}
-      <div className="fixed bottom-24 sm:bottom-8 right-5 sm:right-7 z-50 flex flex-col items-end gap-2 print:hidden">
-        <button
-          type="button"
-          onClick={onOpenNewModal}
-          aria-label="Nova Ocorrência"
-          className="w-14 h-14 rounded-full flex items-center justify-center shadow-2xl transition-all duration-300 active:scale-90 cursor-pointer text-white ring-4 ring-emerald-500/20 hover:scale-105 z-50 bg-emerald-600 hover:bg-emerald-500 shadow-emerald-500/30 group"
-          title="Nova Ocorrência"
-        >
-          <Plus size={30} className="stroke-[2.5]" />
-        </button>
-      </div>
+      {/* Fim da Visão Geral */}
     </div>
   );
 };
