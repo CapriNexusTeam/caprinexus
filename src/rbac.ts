@@ -879,19 +879,19 @@ export const MODULE_SUBTABS_CONFIG: Record<string, ModuleSubTabConfig[]> = {
     { id: 'capacidade', label: 'Ocupação e Capacidade', description: 'Indicadores de ocupação estática e dinâmica' }
   ],
   patio_logistica: [
-    { id: 'fila_patio', label: 'Controle de Pátio e Fila', description: 'Painel de veículos, docas e status de atendimento', linkedModuleId: 'patio_gestao' },
     {
       id: 'checklists',
-      label: 'Checklists Setoriais',
-      description: 'Portaria, Balança, Armazém, Qualidade e Logística',
+      label: 'Controle de Pátio e Fila',
+      description: 'Opções de acesso por setor: Portaria, Balança, Armazém, Qualidade e Logística',
       subItems: [
-        { id: 'patio_checklist_portaria', label: 'Checklist Portaria', description: 'Inspeção de entrada/saída, lacres e documentação do motorista', linkedModuleId: 'patio_checklist_portaria' },
-        { id: 'patio_checklist_balanca', label: 'Checklist Balança', description: 'Pesagem inicial/final, conformidade das bicas e tara', linkedModuleId: 'patio_checklist_balanca' },
-        { id: 'patio_checklist_armazem', label: 'Checklist Armazém', description: 'Inspeção interna do caminhão/contêiner, forração e doca', linkedModuleId: 'patio_checklist_armazem' },
-        { id: 'patio_checklist_qualidade', label: 'Checklist Qualidade', description: 'Classificação preliminar, amostragem e padrão sensorial', linkedModuleId: 'patio_checklist_qualidade' },
-        { id: 'patio_checklist_logistica', label: 'Checklist Logística', description: 'Conferência final de liberação, lacres finais e faturamento', linkedModuleId: 'patio_checklist_logistica' }
+        { id: 'patio_checklist_portaria', label: 'Portaria', description: 'Inspeção de entrada/saída, lacres e documentação do motorista', linkedModuleId: 'patio_checklist_portaria' },
+        { id: 'patio_checklist_balanca', label: 'Balança', description: 'Pesagem inicial/final, conformidade das bicas e tara', linkedModuleId: 'patio_checklist_balanca' },
+        { id: 'patio_checklist_armazem', label: 'Armazém', description: 'Inspeção interna do caminhão/contêiner, forração e doca', linkedModuleId: 'patio_checklist_armazem' },
+        { id: 'patio_checklist_qualidade', label: 'Qualidade', description: 'Classificação preliminar, amostragem e padrão sensorial', linkedModuleId: 'patio_checklist_qualidade' },
+        { id: 'patio_checklist_logistica', label: 'Logística', description: 'Conferência final de liberação, lacres finais e faturamento', linkedModuleId: 'patio_checklist_logistica' }
       ]
     },
+    { id: 'fila_patio', label: 'Painel Geral do Pátio e Docas', description: 'Painel de veículos, docas e status de atendimento', linkedModuleId: 'patio_gestao' },
     { id: 'documentacao', label: 'Documentação e Embarque', description: 'Dossiê de exportação, lacres e faturamento', linkedModuleId: 'patio_documentacao' },
     { id: 'relatorios', label: 'Relatórios de Tempo de Pátio', description: 'SLA de atendimento e histórico de embarques' }
   ],

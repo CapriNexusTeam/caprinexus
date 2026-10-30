@@ -148,7 +148,7 @@ export interface UserEditModalProps {
 
 // 6 Categorias Oficiais Alinhadas à Barra Lateral
 const NAVIGATION_CATEGORIES: { id: string; label: string }[] = [
-  { id: 'TODOS', label: 'Todos os Módulos' },
+  { id: 'TODOS', label: 'Todas as Abas Principais' },
   { id: 'Gestão', label: 'Gestão' },
   { id: 'Operações Armazém', label: 'Operações Armazém' },
   { id: 'Operações Classificação', label: 'Operações Classificação' },
@@ -718,8 +718,8 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
                 {user
-                  ? 'Organização de dados cadastrais, vínculo de colaborador e matriz de permissões alinhada à barra lateral.'
-                  : 'Preencha os dados do colaborador, selecione o vínculo e defina a matriz de permissões.'}
+                  ? 'Organização de dados cadastrais, vínculo de colaborador e permissões de abas principais e opções.'
+                  : 'Preencha os dados do colaborador, selecione o vínculo e defina as permissões de abas principais e opções.'}
               </p>
             </div>
           </div>
@@ -787,7 +787,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
             </span>
             {partialModulesCount > 0 && (
               <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold text-[10px]">
-                {partialModulesCount} {partialModulesCount === 1 ? 'módulo parcial' : 'módulos parciais'}
+                {partialModulesCount} {partialModulesCount === 1 ? 'aba parcial' : 'abas parciais'}
               </span>
             )}
           </div>
@@ -802,7 +802,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
               <AlertCircle size={18} className="shrink-0 text-amber-400 mt-0.5" />
               <div>
                 <span className="font-bold text-amber-300 block">Solicitação de Acesso Pendente</span>
-                <span>Revise os dados, defina o papel e conceda os módulos desejados. Ao salvar, o acesso deste colaborador será automaticamente aprovado e liberado no sistema.</span>
+                <span>Revise os dados, defina o perfil e libere as abas principais e opções desejadas. Ao salvar, o acesso deste colaborador será automaticamente aprovado e liberado no sistema.</span>
               </div>
             </div>
           )}
@@ -933,7 +933,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
             <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] flex items-start gap-2.5">
               <AlertCircle size={15} className="shrink-0 text-amber-400 mt-0.5" />
               <p className="leading-relaxed">
-                <strong>Nota de Governança:</strong> O cargo profissional e a área são dados puramente funcionais e cadastrais. O cargo <u>NÃO confere autorização automática</u> no sistema. Os privilégios de acesso são definidos exclusivamente pelo Perfil de Acesso Base e pelas permissões da matriz abaixo.
+                <strong>Nota de Governança:</strong> O cargo profissional e a área são dados puramente funcionais e cadastrais. O cargo <u>NÃO confere autorização automática</u> no sistema. Os privilégios de acesso são definidos exclusivamente pelo Perfil de Acesso Base e pelas permissões das abas principais e opções abaixo.
               </p>
             </div>
           </div>
@@ -969,7 +969,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                   ))}
                 </select>
                 <p className="text-[10px] text-slate-500 mt-1">
-                  Ao trocar o perfil base, a matriz de permissões carrega o pacote padrão da função.
+                  Ao trocar o perfil base, o sistema carrega as abas principais e opções padrão da função.
                 </p>
               </div>
 
@@ -1024,7 +1024,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                       const count = Object.keys(m.permissions || {}).filter(k => (normalizeModuleActions(m.permissions?.[k])).length > 0).length;
                       return (
                         <option key={m.id} value={m.id} className="bg-slate-900 text-white">
-                          {m.username || m.email} ({count} módulos)
+                          {m.username || m.email} ({count} abas principais)
                         </option>
                       );
                     })}
@@ -1067,7 +1067,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                   const count = Object.keys(m.permissions || {}).filter(k => (normalizeModuleActions(m.permissions?.[k])).length > 0).length;
                   return (
                     <option key={m.id} value={m.id} className="bg-slate-900 text-white">
-                      {m.username || m.email} ({count} módulos)
+                      {m.username || m.email} ({count} abas principais)
                     </option>
                   );
                 })}
@@ -1087,7 +1087,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
           {modalSection === 'dados' && (
             <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
               <div className="text-xs text-slate-300">
-                Este colaborador possui atualmente <strong className="text-emerald-400">{grantedModulesCount} de {dynamicPermissionTree.length} módulos</strong> liberados.
+                Este colaborador possui atualmente <strong className="text-emerald-400">{grantedModulesCount} de {dynamicPermissionTree.length} abas principais</strong> liberadas.
               </div>
               <button
                 type="button"
@@ -1117,14 +1117,14 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <h4 className="text-xs font-black text-white uppercase tracking-wider">
-                        3. Gerenciamento de Permissões por Módulo e Subaba
+                        3. Permissões por Abas Principais e Opções
                       </h4>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                        {grantedModulesCount} de {dynamicPermissionTree.length} módulos ativos
+                        {grantedModulesCount} de {dynamicPermissionTree.length} abas principais ativas
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      Clique em qualquer módulo para expandir suas subabas e liberar ou bloquear acessos individualmente.
+                      Clique em qualquer aba principal para expandir suas opções e liberar ou bloquear acessos individualmente.
                     </p>
                   </div>
                 </div>
@@ -1180,7 +1180,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                     type="text"
                     value={searchModuleQuery}
                     onChange={(e) => setSearchModuleQuery(e.target.value)}
-                    placeholder="Pesquisar módulo, subaba ou checklist (ex: Pátio, Portaria, Auditoria, Almoxarifado)..."
+                    placeholder="Pesquisar aba principal ou opção (ex: Controle de Pátio e Fila, Portaria, Balança, Almoxarifado)..."
                     className="w-full pl-8 pr-14 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-white placeholder-slate-500 text-xs focus:outline-none focus:border-amber-500"
                   />
                   {searchModuleQuery && (
@@ -1282,7 +1282,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
             {displayedTreeNodes.length === 0 && (
               <div className="p-6 rounded-xl bg-slate-950/60 border border-slate-800 text-center space-y-2">
                 <p className="text-xs font-bold text-slate-300">
-                  Nenhum módulo encontrado para o filtro selecionado.
+                  Nenhuma aba principal encontrada para o filtro selecionado.
                 </p>
                 <button
                   type="button"
@@ -1293,7 +1293,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                   }}
                   className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 cursor-pointer"
                 >
-                  Mostrar Todos os Módulos
+                  Mostrar Todas as Abas Principais
                 </button>
               </div>
             )}
@@ -1390,7 +1390,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                                           : 'bg-slate-500'
                                       }`}
                                     />
-                                    {subEnabled}/{subTotal} liberados
+                                    {subEnabled}/{subTotal} opções liberadas
                                   </span>
                                 </div>
                                 {subNode.description && (
@@ -1402,7 +1402,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                             </button>
                           </div>
 
-                          {/* Controles rápidos da Sub-seção */}
+                          {/* Controles rápidos de Opções */}
                           <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
@@ -1412,7 +1412,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                               disabled={subState === 'FULL'}
                               className="px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-40 text-emerald-300 border border-emerald-500/30 cursor-pointer disabled:cursor-default transition-colors"
                             >
-                              Liberar tudo
+                              Liberar todas as opções
                             </button>
                             <button
                               type="button"
@@ -1422,7 +1422,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                               disabled={subState === 'NONE'}
                               className="px-2 py-0.5 text-[10px] font-bold rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-300 border border-slate-700 cursor-pointer disabled:cursor-default transition-colors"
                             >
-                              Bloquear tudo
+                              Bloquear opções
                             </button>
                             <button
                               type="button"
@@ -1439,9 +1439,29 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                           </div>
                         </div>
 
-                        {/* Subitens organizados em grade responsiva com nomes completos */}
+                        {/* Opções organizadas em grade responsiva com nomes completos */}
                         {isSubExpanded && (
-                          <div className="p-2.5 bg-slate-950/60">
+                          <div className="p-2.5 bg-slate-950/60 space-y-2">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleTreeNode(subNode, rootNode)}
+                              className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-slate-200 cursor-pointer transition-colors"
+                            >
+                              <span
+                                className={`w-4 h-4 rounded flex items-center justify-center border transition-all shrink-0 ${
+                                  subState === 'FULL'
+                                    ? 'bg-emerald-500 border-emerald-400 text-slate-950'
+                                    : subState === 'PARTIAL'
+                                    ? 'bg-amber-400 border-amber-300 text-slate-950'
+                                    : 'bg-slate-950 border-slate-600 text-transparent'
+                                }`}
+                              >
+                                {subState === 'FULL' && <Check size={11} strokeWidth={3} />}
+                                {subState === 'PARTIAL' && <Minus size={11} strokeWidth={3} />}
+                              </span>
+                              <span>Liberar todas as opções</span>
+                            </button>
+
                             <div
                               className={`grid grid-cols-1 gap-2 ${
                                 subNode.children.length === 2
@@ -1644,25 +1664,45 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                           onClick={() => handleToggleExpandNode(rootNode.id)}
                           className="px-2 py-1 text-[10px] font-bold rounded-md bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 cursor-pointer transition-colors"
                         >
-                          {isRootExpanded ? 'Recolher' : `Subabas (${childCount})`}
+                          {isRootExpanded ? 'Recolher' : `Opções (${childCount})`}
                         </button>
                       </div>
                     </div>
 
-                    {/* Área Expansível: Subabas Adaptativas + Permissões de Operação */}
+                    {/* Área Expansível: Opções da Aba Principal + Permissões de Operação */}
                     {isRootExpanded && (
                       <div className="p-3.5 border-t border-slate-800/90 bg-slate-950/70 space-y-3.5 animate-in fade-in duration-150">
-                        {/* 1. Subabas e Sub-seções do Módulo */}
+                        {/* 1. Opções da Aba Principal */}
                         {rootNode.children && rootNode.children.length > 0 && (
-                          <div className="space-y-2">
+                          <div className="space-y-2.5">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="text-[10px] font-black uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                                 <Layers size={12} className="text-amber-400" />
-                                Subabas e Funcionalidades ({rootEnabled} de {rootTotal} liberadas)
+                                Opções ({rootEnabled} de {rootTotal} liberadas)
                               </span>
+
+                              <button
+                                type="button"
+                                onClick={() => handleToggleTreeNode(rootNode, rootNode)}
+                                className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-slate-200 cursor-pointer transition-colors"
+                              >
+                                <span
+                                  className={`w-4 h-4 rounded flex items-center justify-center border transition-all shrink-0 ${
+                                    rootState === 'FULL'
+                                      ? 'bg-emerald-500 border-emerald-400 text-slate-950'
+                                      : rootState === 'PARTIAL'
+                                      ? 'bg-amber-400 border-amber-300 text-slate-950'
+                                      : 'bg-slate-950 border-slate-600 text-transparent'
+                                  }`}
+                                >
+                                  {rootState === 'FULL' && <Check size={11} strokeWidth={3} />}
+                                  {rootState === 'PARTIAL' && <Minus size={11} strokeWidth={3} />}
+                                </span>
+                                <span>Liberar todas as opções</span>
+                              </button>
                             </div>
 
-                            {/* Grade adaptativa: se tiver apenas 2 subabas usa 2 colunas; se tiver mais usa até 3 colunas */}
+                            {/* Grade adaptativa: se tiver apenas 2 opções usa 2 colunas; se tiver mais usa até 3 colunas */}
                             <div
                               className={`grid grid-cols-1 gap-2 ${
                                 rootNode.children.length === 2
@@ -1774,7 +1814,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                 {permissionChanges.addedModules.length > 0 && (
                   <div>
                     <span className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider block mb-1">
-                      + Módulos Concedidos ({permissionChanges.addedModules.length}):
+                      + Abas Principais Liberadas ({permissionChanges.addedModules.length}):
                     </span>
                     <ul className="list-disc pl-4 space-y-0.5 text-slate-300">
                       {permissionChanges.addedModules.map(m => (
@@ -1789,7 +1829,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                 {permissionChanges.removedModules.length > 0 && (
                   <div>
                     <span className="text-[11px] font-bold text-rose-400 uppercase tracking-wider block mb-1">
-                      - Módulos Revogados ({permissionChanges.removedModules.length}):
+                      - Abas Principais Bloqueadas ({permissionChanges.removedModules.length}):
                     </span>
                     <ul className="list-disc pl-4 space-y-0.5 text-slate-300">
                       {permissionChanges.removedModules.map(m => (
@@ -1804,7 +1844,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                 {permissionChanges.modifiedModules.length > 0 && (
                   <div>
                     <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wider block mb-1">
-                      ~ Ações Modificadas ({permissionChanges.modifiedModules.length}):
+                      ~ Opções e Permissões Modificadas ({permissionChanges.modifiedModules.length}):
                     </span>
                     <ul className="list-disc pl-4 space-y-0.5 text-slate-300">
                       {permissionChanges.modifiedModules.map(m => (
@@ -1818,7 +1858,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
 
                 {permissionChanges.totalChanges === 0 && (
                   <p className="text-slate-400 text-center py-2">
-                    Nenhuma alteração detectada na matriz de permissões.
+                    Nenhuma alteração detectada nas abas principais e opções.
                   </p>
                 )}
               </div>

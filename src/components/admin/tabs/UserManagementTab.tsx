@@ -1249,7 +1249,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                             <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
                               {user.role === 'admin' || isMaster
                                 ? 'Acesso Total'
-                                : `${visibleUserModules.length} módulo(s) ativo(s)`}
+                                : `${visibleUserModules.length} aba(s) principal(is) ativa(s)`}
                             </span>
                           </div>
                         </td>
@@ -1261,7 +1261,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                               type="button"
                               onClick={() => handleOpenEdit(user, 'permissoes')}
                               className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors cursor-pointer shadow-xs"
-                              title="Gerenciar permissões, módulos e subabas deste colaborador"
+                              title="Gerenciar abas principais e opções deste colaborador"
                             >
                               <Shield size={13} />
                               <span>Permissões</span>
@@ -1349,7 +1349,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
             <div>
               <h3 className="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
                 <Shield size={18} className="text-amber-500" />
-                Perfis de Acesso e Módulos Padrão
+                Perfis de Acesso e Abas Principais Padrão
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Consulte os perfis oficiais do Caprinexus, veja quantos colaboradores estão em cada perfil e filtre ou cadastre usuários rapidamente.
@@ -1391,7 +1391,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
                     <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">
-                        Módulos Padrão ({roleKey === 'admin' ? 'Todos liberados' : defaultModules.length}):
+                        Abas Principais Padrão ({roleKey === 'admin' ? 'Todas liberadas' : defaultModules.length}):
                       </span>
                       <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto pr-1">
                         {defaultModules.slice(0, 8).map(mod => (
@@ -1778,7 +1778,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h5 className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
                     <Shield size={14} className="text-amber-500" />
-                    Regime de Permissões ({detailModules.length} módulos ativos)
+                    Regime de Permissões ({detailModules.length} abas principais liberadas)
                   </h5>
                   <div className="flex items-center gap-2">
                     <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
@@ -1815,7 +1815,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                   {isMaster 
                     ? 'Esta conta possui privilégio Master irrestrito e imutável de governança geral do sistema.' 
-                    : 'Para alterar os módulos autorizados, permissões de edição, visualização ou regras especiais, utilize o botão "Abrir Permissões" ou "Editar Cadastro e Permissões".'}
+                    : 'Para alterar as abas principais e opções autorizadas, utilize o botão "Abrir Permissões" ou "Editar Cadastro e Permissões".'}
                 </p>
               </div>
             </div>
