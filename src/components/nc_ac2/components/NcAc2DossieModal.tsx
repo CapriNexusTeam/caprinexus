@@ -33,7 +33,8 @@ import {
   formatLocalDateBr,
   formatNcAc2TipoLabel, 
   getExigenciasCriticidade,
-  obterIdentificacaoAnalisePorques
+  obterIdentificacaoAnalisePorques,
+  carregarNcAc2FotoFullData
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from '../tabs/NcAc2AnalisesTab';
 import { downloadNcAc2DossiePdf } from '../../../services/ncAc2PdfGenerator';
@@ -360,17 +361,28 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
                       {fotos.map((foto, idx) => {
-                        const displayUrl = foto.dataUrl || foto.thumbnailUrl || foto.urlOuDescricao || '';
+                        const displayUrl = foto.thumbnailUrl || foto.dataUrl || foto.urlOuDescricao || '';
                         return (
                           <div
                             key={foto.id || idx}
-                            onClick={() => setSelectedPhotoPreview({
-                              url: displayUrl,
-                              nome: foto.nomeArquivo || 'Evidência ' + (idx + 1),
-                              descricao: foto.descricao || foto.finalidade,
-                              autor: foto.autor,
-                              dataHora: foto.dataHora
-                            })}
+                            onClick={async () => {
+                              setSelectedPhotoPreview({
+                                url: displayUrl,
+                                nome: foto.nomeArquivo || 'Evidência ' + (idx + 1),
+                                descricao: foto.descricao || foto.finalidade,
+                                autor: foto.autor,
+                                dataHora: foto.dataHora
+                              });
+                              // Carrega sob demanda imagem em alta resolução caso armazenada no Firestore
+                              if (!foto.dataUrl && (foto.storagePath?.startsWith('firestore:') || foto.urlOuDescricao?.startsWith('firestore:'))) {
+                                try {
+                                  const fullUrl = await carregarNcAc2FotoFullData(foto);
+                                  if (fullUrl) {
+                                    setSelectedPhotoPreview(prev => prev ? { ...prev, url: fullUrl } : null);
+                                  }
+                                } catch (_) {}
+                              }
+                            }}
                             className="group relative cursor-pointer rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:border-emerald-500 transition-all shadow-sm hover:shadow-md flex flex-col"
                           >
                             <div className="aspect-video w-full overflow-hidden bg-slate-900/10 dark:bg-slate-950 flex items-center justify-center relative">

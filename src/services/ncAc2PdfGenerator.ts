@@ -229,7 +229,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     // Renderizar fotos com proporção preservada e paginação protegida
     for (let i = 0; i < fotosEvidencias.length; i++) {
       const foto = fotosEvidencias[i];
-      const imgData = foto.dataUrl || foto.thumbnailUrl || (foto.urlOuDescricao?.startsWith('data:image') ? foto.urlOuDescricao : null);
+      const imgData = foto.thumbnailUrl || foto.dataUrl || (foto.urlOuDescricao?.startsWith('data:image') ? foto.urlOuDescricao : null);
 
       checkPageBreak(58);
 

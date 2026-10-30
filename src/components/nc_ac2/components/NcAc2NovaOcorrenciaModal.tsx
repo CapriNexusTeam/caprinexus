@@ -27,7 +27,8 @@ import {
   Cpu,
   Camera,
   Image as ImageIcon,
-  Trash2
+  Trash2,
+  Loader2
 } from 'lucide-react';
 import { 
   NcAc2Record, 
@@ -57,7 +58,8 @@ import {
   encontrarOcorrenciasSemelhantes,
   recomendarNivelNc,
   NCAC2_FOTOS_CONFIG,
-  uploadNcAc2FotoEvidencia
+  uploadNcAc2FotoEvidencia,
+  deleteNcAc2FotoEvidencia
 } from '../../../services/ncAc2Data';
 
 interface NcAc2NovaOcorrenciaModalProps {
@@ -170,6 +172,13 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   // Estados de controle e feedback
   const [erro, setErro] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [uploadProgressState, setUploadProgressState] = useState<{
+    current: number;
+    total: number;
+    stage: 'otimizando' | 'enviando' | 'salvando';
+    porcentagem: number;
+    nomeArquivo: string;
+  } | null>(null);
   const [registroSucesso, setRegistroSucesso] = useState<{
     numRegistro: string;
     id: string;
@@ -307,11 +316,13 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         setShowAvancado(false);
     setErro(null);
     setIsSubmitting(false);
+    setUploadProgressState(null);
     setRegistroSucesso(null);
     setFotosEvidencias([]);
   };
 
   const handleCloseModal = () => {
+    if (isSubmitting) return; // Impede fechar enquanto há upload ou salvamento ativo
     resetFormState();
     onClose();
   };
@@ -329,7 +340,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     if (!isOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !isSubmitting) {
         handleCloseModal();
       }
     };
@@ -374,34 +385,67 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     }
 
     setIsSubmitting(true);
+    setUploadProgressState(null);
+
+    // Identificador único da ocorrência e lista de fotos para controle transacional
+    const id = `ncac2-${Date.now()}`;
+    const evidenciasCadastradas: NcAc2EvidenciaItem[] = [];
 
     try {
       // 1. Obter base de registros mais atualizada para cálculo atômico único (Item 1)
       const baseRegistros = (records && records.length > 0) ? records : loadStoredNcAc2Records();
       const numRegistro = generateNextNcAc2NumRegistro(baseRegistros);
-      const id = `ncac2-${Date.now()}`;
       const nowIso = new Date().toISOString();
 
-      // 1.1 Upload das fotos anexadas (com proteção contra perdas e preservação do formulário em caso de falha)
-      const evidenciasCadastradas: NcAc2EvidenciaItem[] = [];
+      // 1.1 Upload das fotos anexadas (com proteção contra perdas, timeout estrito, feedback de etapa e limpeza de órfãos)
       if (fotosEvidencias.length > 0) {
         for (let i = 0; i < fotosEvidencias.length; i++) {
           const foto = fotosEvidencias[i];
+          setUploadProgressState({
+            current: i + 1,
+            total: fotosEvidencias.length,
+            stage: 'otimizando',
+            porcentagem: 15,
+            nomeArquivo: foto.file.name
+          });
+
           try {
             const item = await uploadNcAc2FotoEvidencia(
               id,
               foto.file,
               currentUserName,
-              foto.descricao
+              foto.descricao,
+              (prog) => {
+                setUploadProgressState({
+                  current: i + 1,
+                  total: fotosEvidencias.length,
+                  stage: prog.etapa,
+                  porcentagem: prog.porcentagem,
+                  nomeArquivo: foto.file.name
+                });
+              }
             );
             evidenciasCadastradas.push(item);
           } catch (uploadErr: any) {
+            // Limpeza transacional imediata de fotos já enviadas para evitar órfãos
+            for (const itemEnviado of evidenciasCadastradas) {
+              await deleteNcAc2FotoEvidencia(id, itemEnviado.id).catch(() => {});
+            }
             setIsSubmitting(false);
-            setErro(`Falha ao enviar a foto "${foto.file.name}": ${uploadErr?.message || 'Erro de rede'}. Todos os dados digitados foram preservados. Tente novamente.`);
+            setUploadProgressState(null);
+            setErro(`Falha no envio da foto ${i + 1} de ${fotosEvidencias.length} ("${foto.file.name}"): ${uploadErr?.message || 'Tempo limite esgotado ou falha de conexão'}. Todos os dados digitados e as fotos selecionadas foram preservados. Tente novamente.`);
             return;
           }
         }
       }
+
+      setUploadProgressState({
+        current: fotosEvidencias.length,
+        total: fotosEvidencias.length,
+        stage: 'salvando',
+        porcentagem: 100,
+        nomeArquivo: 'Registro da Ocorrência'
+      });
 
       // Monta ação imediata e disposição
       const acaoImediataTextoFinal = acaoImediataTexto.trim() || (
@@ -581,11 +625,19 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         erroEnvio: erroEnvioRemoto
       });
       setIsSubmitting(false);
+      setUploadProgressState(null);
 
     } catch (saveError: any) {
       console.error('Falha ao salvar Não Conformidade:', saveError);
-      setErro(saveError?.message || 'Falha ao registrar ocorrência. Os dados não foram persistidos.');
+      // Limpeza de fotos enviadas se a gravação final falhou
+      if (evidenciasCadastradas.length > 0) {
+        for (const itemEnviado of evidenciasCadastradas) {
+          await deleteNcAc2FotoEvidencia(id, itemEnviado.id).catch(() => {});
+        }
+      }
+      setErro(saveError?.message || 'Falha ao registrar ocorrência. Todos os dados digitados foram preservados.');
       setIsSubmitting(false);
+      setUploadProgressState(null);
     }
   };
 
@@ -1409,28 +1461,70 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 )}
               </div>
 
-              {/* Rodapé com Informação do Emitente e Botões */}
-              <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
-                <div className="text-[11px] text-slate-400 hidden sm:block">
-                  Emitente / Registrado por: <strong className="text-slate-700 dark:text-slate-300">{currentUserName}</strong>
-                </div>
+              {/* Rodapé com Informação do Emitente, Progresso Granular e Botões */}
+              <div className="flex flex-col pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                {/* Barra de Progresso Granular com indicação da etapa ativa */}
+                {isSubmitting && uploadProgressState && (
+                  <div className="w-full p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 text-xs animate-fadeIn">
+                    <div className="flex items-center justify-between font-bold text-emerald-800 dark:text-emerald-300 mb-1.5">
+                      <span className="flex items-center gap-2">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600 dark:text-emerald-400" />
+                        {uploadProgressState.stage === 'otimizando' && `Otimizando foto ${uploadProgressState.current} de ${uploadProgressState.total}...`}
+                        {uploadProgressState.stage === 'enviando' && `Enviando foto ${uploadProgressState.current} de ${uploadProgressState.total}...`}
+                        {uploadProgressState.stage === 'salvando' && (uploadProgressState.total > 0 ? 'Salvando ocorrência no sistema...' : 'Registrando ocorrência...')}
+                      </span>
+                      <span className="font-mono text-emerald-700 dark:text-emerald-400">{uploadProgressState.porcentagem}%</span>
+                    </div>
+                    <div className="w-full bg-slate-200 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
+                      <div 
+                        className="bg-emerald-600 dark:bg-emerald-500 h-full transition-all duration-300 ease-out rounded-full"
+                        style={{ width: `${uploadProgressState.porcentagem}%` }}
+                      />
+                    </div>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 truncate">
+                      {uploadProgressState.nomeArquivo}
+                    </p>
+                  </div>
+                )}
 
-                <div className="flex items-center space-x-2">
-                  <button
-                    type="button"
-                    onClick={handleCloseModal}
-                    className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold transition cursor-pointer"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold shadow-lg shadow-emerald-500/20 flex items-center space-x-2 transition disabled:opacity-50 cursor-pointer"
-                  >
-                    <Send className="w-4 h-4" />
-                    <span>{isSubmitting ? 'Registrando...' : 'Registrar Ocorrência'}</span>
-                  </button>
+                <div className="flex items-center justify-between">
+                  <div className="text-[11px] text-slate-400 hidden sm:block">
+                    Emitente / Registrado por: <strong className="text-slate-700 dark:text-slate-300">{currentUserName}</strong>
+                  </div>
+
+                  <div className="flex items-center space-x-2">
+                    <button
+                      type="button"
+                      onClick={handleCloseModal}
+                      disabled={isSubmitting}
+                      className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold transition disabled:opacity-50 cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold shadow-lg shadow-emerald-500/20 flex items-center space-x-2 transition disabled:opacity-50 cursor-pointer"
+                    >
+                      {isSubmitting ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>
+                            {uploadProgressState 
+                              ? (uploadProgressState.stage === 'salvando' 
+                                  ? 'Gravando ocorrência...' 
+                                  : `Enviando ${uploadProgressState.current}/${uploadProgressState.total}...`)
+                              : 'Registrando...'}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Send className="w-4 h-4" />
+                          <span>Registrar Ocorrência</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
 

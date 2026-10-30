@@ -13,7 +13,10 @@ import {
   purgeFictitiousNcAc2TestBatch,
   NcAc2FiltrosState,
   formatNcAc2TipoLabel,
-  NCAC2_FOTOS_CONFIG
+  NCAC2_FOTOS_CONFIG,
+  withTimeout,
+  saveStoredNcAc2Records,
+  STORAGE_KEY_NCAC2
 } from '../src/services/ncAc2Data';
 import { NcAc2Record } from '../src/types/ncAc2Types';
 
@@ -500,6 +503,108 @@ describe('Suíte de Regressão — Unificação da Visão Geral, Filtros e Iníc
         const analisesCode = fs.readFileSync('src/components/nc_ac2/tabs/NcAc2AnalisesTab.tsx', 'utf8');
         assert.strictEqual(analisesCode.includes('incluirSimulacoesPareto'), false);
         assert.strictEqual(analisesCode.includes('Simulações: Visíveis'), false);
+      });
+    });
+
+    describe('8. Resiliência de Envio de Fotos, Timeouts, Barra de Progresso e Proteção de Documentos', () => {
+      it('withTimeout cumpre promise rápida com sucesso e rejeita quando o tempo limite é ultrapassado', async () => {
+        const rapida = withTimeout(Promise.resolve('ok'), 100, 'Erro de timeout');
+        const res = await rapida;
+        assert.strictEqual(res, 'ok');
+
+        const lenta = withTimeout(new Promise((resolve) => setTimeout(resolve, 200)), 50, 'Timeout estrito disparado com sucesso');
+        await assert.rejects(lenta, {
+          message: 'Timeout estrito disparado com sucesso'
+        });
+      });
+
+      it('NCAC2_FOTOS_CONFIG define miniatura ultraleve (máx 240px) para não inchar o documento mestre', () => {
+        assert.strictEqual(NCAC2_FOTOS_CONFIG.MAX_FOTOS, 5);
+        assert.strictEqual(NCAC2_FOTOS_CONFIG.MAX_THUMB_PX, 240);
+        assert.strictEqual(NCAC2_FOTOS_CONFIG.MAX_FILE_SIZE_BYTES, 10 * 1024 * 1024);
+      });
+
+      it('saveStoredNcAc2Records remove dataUrl pesado de todas as evidências antes de gravar no LocalStorage', () => {
+        let savedJson = '';
+        (globalThis as any).localStorage = {
+          setItem: (_key: string, value: string) => { savedJson = value; },
+          getItem: () => null,
+          removeItem: () => {}
+        };
+
+        const mockWithHeavyDataUrl: NcAc2Record = {
+          id: 'ncac2-foto-test',
+          numRegistro: 'NC/AC-2026-001',
+          titulo: 'Ocorrência com 5 fotos',
+          tipo: 'NC',
+          dataAbertura: '2026-10-30',
+          emitente: 'Wilian',
+          departamento: 'Produção',
+          gravidade: 'Média',
+          status: 'ABERTA',
+          workflowStage: 'aberto',
+          statusGeral: 'Aberto',
+          criadoEm: '2026-10-30T12:00:00.000Z',
+          evidencias: [
+            {
+              id: 'evid-1',
+              etapa: 'abertura',
+              autor: 'Wilian',
+              dataHora: '2026-10-30T12:00:00.000Z',
+              finalidade: 'Foto 1',
+              urlOuDescricao: 'firestore:nc_ac2_evidencias/ncac2-foto-test_evid-1',
+              thumbnailUrl: 'data:image/jpeg;base64,thumb1',
+              dataUrl: 'data:image/jpeg;base64,HEAVY_IMAGE_DATA_1_500KB'
+            },
+            {
+              id: 'evid-2',
+              etapa: 'abertura',
+              autor: 'Wilian',
+              dataHora: '2026-10-30T12:00:00.000Z',
+              finalidade: 'Foto 2',
+              urlOuDescricao: 'firestore:nc_ac2_evidencias/ncac2-foto-test_evid-2',
+              thumbnailUrl: 'data:image/jpeg;base64,thumb2',
+              dataUrl: 'data:image/jpeg;base64,HEAVY_IMAGE_DATA_2_500KB'
+            }
+          ]
+        };
+
+        saveStoredNcAc2Records([mockWithHeavyDataUrl]);
+        assert.ok(savedJson.length > 0, 'Deve salvar no LocalStorage');
+        assert.strictEqual(savedJson.includes('HEAVY_IMAGE_DATA'), false, 'Não pode conter o dataUrl pesado no LocalStorage');
+        assert.ok(savedJson.includes('thumb1'), 'Deve preservar a miniatura leve');
+        assert.ok(savedJson.includes('thumb2'), 'Deve preservar a miniatura leve');
+      });
+
+      it('NcAc2NovaOcorrenciaModal implementa barra de progresso granular com etapas ativas e prevenção de cliques duplicados', () => {
+        const modalCode = fs.readFileSync('src/components/nc_ac2/components/NcAc2NovaOcorrenciaModal.tsx', 'utf8');
+        assert.ok(modalCode.includes('uploadProgressState'), 'Deve possuir estado uploadProgressState');
+        assert.ok(modalCode.includes('Otimizando foto'), 'Deve exibir feedback de otimização');
+        assert.ok(modalCode.includes('Enviando foto'), 'Deve exibir feedback de envio');
+        assert.ok(modalCode.includes('Salvando ocorrência'), 'Deve exibir feedback de gravação');
+        assert.ok(modalCode.includes('disabled={isSubmitting}'), 'Botão e ações devem ser desabilitadas durante submissão');
+      });
+
+      it('NcAc2NovaOcorrenciaModal implementa limpeza transacional de fotos já enviadas caso ocorra falha parcial', () => {
+        const modalCode = fs.readFileSync('src/components/nc_ac2/components/NcAc2NovaOcorrenciaModal.tsx', 'utf8');
+        assert.ok(modalCode.includes('deleteNcAc2FotoEvidencia(id, itemEnviado.id)'), 'Deve remover fotos parciais órfãs em caso de erro');
+        assert.ok(modalCode.includes('Todos os dados digitados e as fotos selecionadas foram preservados'), 'Deve preservar dados e avisar usuário de forma clara');
+      });
+
+      it('firestore.rules autoriza a coleção nc_ac2_evidencias para leitura, gravação e exclusão de evidências', () => {
+        const rulesCode = fs.readFileSync('firestore.rules', 'utf8');
+        assert.ok(rulesCode.includes('match /nc_ac2_evidencias/{docId}'), 'Deve conter match para nc_ac2_evidencias');
+        assert.ok(rulesCode.includes('allow read, create: if isAuthenticated() && hasNcAc2Access()'), 'Deve permitir leitura e criação com hasNcAc2Access()');
+        assert.ok(rulesCode.includes('allow update, delete: if isAuthenticated() && hasNcAc2Access()'), 'Deve permitir atualização e exclusão com hasNcAc2Access()');
+      });
+
+      it('NcAc2DossieModal e ncAc2PdfGenerator preservam exibição das fotos utilizando miniaturas leves garantidas', () => {
+        const dossieCode = fs.readFileSync('src/components/nc_ac2/components/NcAc2DossieModal.tsx', 'utf8');
+        const pdfCode = fs.readFileSync('src/services/ncAc2PdfGenerator.ts', 'utf8');
+
+        assert.ok(dossieCode.includes('foto.thumbnailUrl || foto.dataUrl || foto.urlOuDescricao'), 'Dossiê deve priorizar miniatura leve');
+        assert.ok(dossieCode.includes('carregarNcAc2FotoFullData'), 'Dossiê deve suportar carregamento sob demanda em alta resolução');
+        assert.ok(pdfCode.includes('foto.thumbnailUrl || foto.dataUrl'), 'PDF deve priorizar miniatura leve para renderização imediata');
       });
     });
 

@@ -467,6 +467,11 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
+    match /nc_ac2_evidencias/{docId} {
+      allow read, create: if isAuthenticated() && hasNcAc2Access();
+      allow update, delete: if isAuthenticated() && hasNcAc2Access();
+    }
+
     // -------------------------------------------------------------
     // 12. PADRÃO FECHADO POR DEFAULT (NENHUM MATCH GENÉRICO PERMISSIVO)
     // -------------------------------------------------------------

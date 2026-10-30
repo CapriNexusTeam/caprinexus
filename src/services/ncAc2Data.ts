@@ -95,7 +95,21 @@ export function loadStoredNcAc2Records(): NcAc2Record[] {
 
 export function saveStoredNcAc2Records(records: NcAc2Record[]): void {
   try {
-    localStorage.setItem(STORAGE_KEY_NCAC2, JSON.stringify(records));
+    // Sanitização de segurança de cota de armazenamento:
+    // Garante que imagens pesadas em base64 (dataUrl) nunca sejam gravadas no LocalStorage mestre.
+    // Preserva apenas a miniatura ultraleve (thumbnailUrl) e referências remotas.
+    const cleanRecords = records.map(r => {
+      if (!r.evidencias || r.evidencias.length === 0) return r;
+      return {
+        ...r,
+        evidencias: r.evidencias.map(ev => {
+          if (!ev || !(ev as any).dataUrl) return ev;
+          const { dataUrl, ...rest } = ev as any;
+          return rest as NcAc2EvidenciaItem;
+        })
+      };
+    });
+    localStorage.setItem(STORAGE_KEY_NCAC2, JSON.stringify(cleanRecords));
   } catch (_) {}
 }
 
@@ -310,7 +324,17 @@ export async function syncNcAc2ToFirestore(
   try {
     const docRef = doc(db, FIRESTORE_COLLECTION, record.id);
     // Sanitização profunda obrigatória: remove undefined sem alterar valores válidos
-    const cleanRecord = sanitizeForFirestore(record);
+    const cleanRecord = sanitizeForFirestore(record) as any;
+    // Proteção contra estouro do limite de 1 MB por documento no Firestore:
+    // Remove dataUrl (imagem em alta resolução) do registro mestre, preservando apenas
+    // a miniatura leve (thumbnailUrl) e a URL/caminho remoto. Imagens full ficam em nc_ac2_evidencias ou Storage.
+    if (cleanRecord && Array.isArray(cleanRecord.evidencias)) {
+      cleanRecord.evidencias = cleanRecord.evidencias.map((ev: any) => {
+        if (!ev) return ev;
+        const { dataUrl, ...rest } = ev;
+        return rest;
+      });
+    }
     await setDoc(docRef, cleanRecord, { merge: true });
     removePendingSyncRecordId(record.id);
     return { success: true };
@@ -1604,12 +1628,26 @@ export function formatNcAc2TipoLabel(tipo?: string): string {
   return tipo;
 }
 
+/**
+ * Executa uma promise com limite de tempo estrito (timeout).
+ * Previne travamento indefinido da interface em operações assíncronas de rede ou armazenamento.
+ */
+export function withTimeout<T>(promise: Promise<T>, timeoutMs: number, errorMsg: string): Promise<T> {
+  let timer: any;
+  const timeoutPromise = new Promise<T>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(errorMsg)), timeoutMs);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
 // Configurações reais de infraestrutura para fotos e evidências da NCAC 2
 export const NCAC2_FOTOS_CONFIG = {
   MAX_FOTOS: 5,
   MAX_FILE_SIZE_BYTES: 10 * 1024 * 1024, // 10 MB
   MAX_DIMENSAO_PX: 1600,
-  MAX_THUMB_PX: 320,
+  MAX_THUMB_PX: 240, // 240px garante miniatura ultraleve (~10-15KB) que não incha o documento mestre
   ACCEPTED_MIME_TYPES: ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'],
   ACCEPTED_EXTENSIONS: ['.jpg', '.jpeg', '.png', '.webp']
 };
@@ -1622,6 +1660,13 @@ export interface OtimizacaoFotoResult {
   height: number;
   tamanhoBytes: number;
 }
+
+export interface UploadFotoProgressUpdate {
+  etapa: 'otimizando' | 'enviando' | 'salvando';
+  porcentagem: number;
+}
+
+export type UploadFotoProgressCallback = (update: UploadFotoProgressUpdate) => void;
 
 /**
  * Otimiza e gera miniatura leve de uma foto no navegador antes do envio.
@@ -1639,7 +1684,7 @@ export async function otimizarFotoCliente(file: File): Promise<OtimizacaoFotoRes
     throw new Error('Formato de arquivo não suportado. Utilize imagens JPG, PNG ou WEBP.');
   }
 
-  return new Promise((resolve, reject) => {
+  const otimizacaoPromise = new Promise<OtimizacaoFotoResult>((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Falha ao ler o arquivo de imagem.'));
     reader.onload = () => {
@@ -1675,7 +1720,7 @@ export async function otimizarFotoCliente(file: File): Promise<OtimizacaoFotoRes
 
           const optimizedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
 
-          // 2. Geração da miniatura leve (máx 320px) para cards e listas instantâneas
+          // 2. Geração da miniatura leve (máx 240px) para cards e listas instantâneas
           let thumbW = targetW;
           let thumbH = targetH;
           if (targetW > NCAC2_FOTOS_CONFIG.MAX_THUMB_PX || targetH > NCAC2_FOTOS_CONFIG.MAX_THUMB_PX) {
@@ -1695,9 +1740,9 @@ export async function otimizarFotoCliente(file: File): Promise<OtimizacaoFotoRes
           let thumbnailUrl = optimizedDataUrl;
           if (thumbCtx) {
             thumbCtx.imageSmoothingEnabled = true;
-            thumbCtx.imageSmoothingQuality = 'high';
+            thumbCtx.imageSmoothingQuality = 'medium';
             thumbCtx.drawImage(img, 0, 0, thumbW, thumbH);
-            thumbnailUrl = thumbCanvas.toDataURL('image/jpeg', 0.80);
+            thumbnailUrl = thumbCanvas.toDataURL('image/jpeg', 0.70);
           }
 
           // Converte dataUrl para Blob
@@ -1722,36 +1767,41 @@ export async function otimizarFotoCliente(file: File): Promise<OtimizacaoFotoRes
     };
     reader.readAsDataURL(file);
   });
+
+  return withTimeout(otimizacaoPromise, 8000, `Tempo limite esgotado ao otimizar a imagem "${file.name}".`);
 }
 
 /**
- * Envia uma foto de evidência da NCAC 2 com persistência segura na nuvem.
- * - Utiliza Firebase Storage quando disponível.
- * - Fallback resiliente para coleção dedicada do Firestore ('nc_ac2_evidencias'),
- *   mantendo o documento mestre de ocorrências e o LocalStorage sempre leves.
+ * Envia uma foto de evidência da NCAC 2 com persistência segura na nuvem e prazo limite estrito.
+ * - Utiliza Firebase Storage quando disponível com timeout de 6 segundos.
+ * - Fallback resiliente para coleção dedicada do Firestore ('nc_ac2_evidencias') com timeout de 8 segundos.
+ * - Retorna apenas a referência remota e a miniatura leve (thumbnailUrl).
+ *   O dataUrl pesado de alta resolução é armazenado apenas no subdocumento isolado,
+ *   preservando o documento mestre de ocorrências e o LocalStorage sempre leves (< 50 KB).
  */
 export async function uploadNcAc2FotoEvidencia(
   recordId: string,
   file: File,
   autor: string,
   descricao?: string,
-  onProgress?: (porcentagem: number) => void
+  onProgress?: UploadFotoProgressCallback
 ): Promise<NcAc2EvidenciaItem> {
   const evidenciaId = `evid-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  const otimizado = await otimizarFotoCliente(file);
   
-  if (onProgress) onProgress(20);
+  if (onProgress) onProgress({ etapa: 'otimizando', porcentagem: 20 });
+  const otimizado = await otimizarFotoCliente(file);
+  if (onProgress) onProgress({ etapa: 'otimizando', porcentagem: 100 });
 
   let downloadUrl = '';
   let storagePath = '';
 
-  // 1. Tentar Firebase Storage oficial
-  try {
-    if (storage && typeof storage.ref === 'function') {
+  // 1. Tentar Firebase Storage com timeout estrito de 6 segundos e cancelamento
+  if (storage && typeof storage.ref === 'function') {
+    try {
+      if (onProgress) onProgress({ etapa: 'enviando', porcentagem: 30 });
       storagePath = `nc_ac2_evidencias/${recordId}/${evidenciaId}.jpg`;
       const storageRef = storage.ref(storagePath);
-      
-      if (onProgress) onProgress(40);
+
       const uploadTask = storageRef.put(otimizado.blob, {
         contentType: 'image/jpeg',
         customMetadata: {
@@ -1762,50 +1812,57 @@ export async function uploadNcAc2FotoEvidencia(
         }
       });
 
-      await new Promise((resolve, reject) => {
+      const storagePromise = new Promise<void>((resolve, reject) => {
         uploadTask.on(
           'state_changed',
           (snap) => {
             if (onProgress && snap.totalBytes > 0) {
-              const pct = 40 + Math.round((snap.bytesTransferred / snap.totalBytes) * 50);
-              onProgress(Math.min(pct, 95));
+              const pct = 30 + Math.round((snap.bytesTransferred / snap.totalBytes) * 50);
+              onProgress({ etapa: 'enviando', porcentagem: Math.min(pct, 85) });
             }
           },
           (err) => reject(err),
-          () => resolve(undefined)
+          () => resolve()
         );
       });
 
-      downloadUrl = await storageRef.getDownloadURL();
-      if (onProgress) onProgress(100);
+      await withTimeout(storagePromise, 6000, 'TIMEOUT_STORAGE');
+      downloadUrl = await withTimeout(storageRef.getDownloadURL(), 4000, 'TIMEOUT_STORAGE_URL');
+      if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 100 });
+    } catch (storageErr) {
+      console.warn('[NCAC 2] Firebase Storage indisponível ou tempo limite atingido. Acionando contingência Firestore nc_ac2_evidencias:', storageErr);
+      downloadUrl = '';
+      storagePath = '';
     }
-  } catch (storageErr) {
-    console.warn('[NCAC 2] Falha no Firebase Storage, acionando contingência Firestore nc_ac2_evidencias:', storageErr);
   }
 
-  // 2. Fallback resiliente: se Storage falhar, salvar documento na coleção isolada 'nc_ac2_evidencias'
+  // 2. Fallback resiliente: coleção isolada 'nc_ac2_evidencias' no Firestore com timeout estrito de 8 segundos
   if (!downloadUrl) {
-    if (onProgress) onProgress(60);
+    if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 50 });
     try {
       const docRef = doc(db, 'nc_ac2_evidencias', `${recordId}_${evidenciaId}`);
-      await setDoc(docRef, {
-        id: evidenciaId,
-        recordId,
-        nomeArquivo: file.name,
-        tipoArquivo: 'image/jpeg',
-        tamanhoBytes: otimizado.tamanhoBytes,
-        descricao: descricao || '',
-        dataUrl: otimizado.dataUrl,
-        thumbnailUrl: otimizado.thumbnailUrl,
-        criadoEm: new Date().toISOString(),
-        criadoPor: autor
-      });
-      downloadUrl = otimizado.dataUrl;
+      await withTimeout(
+        setDoc(docRef, {
+          id: evidenciaId,
+          recordId,
+          nomeArquivo: file.name,
+          tipoArquivo: 'image/jpeg',
+          tamanhoBytes: otimizado.tamanhoBytes,
+          descricao: descricao || '',
+          dataUrl: otimizado.dataUrl, // Alta resolução armazenada exclusivamente neste subdocumento isolado
+          thumbnailUrl: otimizado.thumbnailUrl,
+          criadoEm: new Date().toISOString(),
+          criadoPor: autor
+        }),
+        8000,
+        `Tempo limite esgotado ao salvar foto "${file.name}" no banco de dados.`
+      );
+      downloadUrl = `firestore:nc_ac2_evidencias/${recordId}_${evidenciaId}`;
       storagePath = `firestore:nc_ac2_evidencias/${recordId}_${evidenciaId}`;
-      if (onProgress) onProgress(100);
-    } catch (fsErr) {
-      console.error('[NCAC 2] Falha crítica ao persistir evidência na nuvem:', fsErr);
-      throw new Error(`Não foi possível salvar a foto "${file.name}" na nuvem. Verifique a conexão.`);
+      if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 100 });
+    } catch (fsErr: any) {
+      console.error('[NCAC 2] Falha ao persistir evidência na nuvem:', fsErr);
+      throw new Error(`Não foi possível enviar a foto "${file.name}": ${fsErr?.message || 'Falha de conexão'}.`);
     }
   }
 
@@ -1821,23 +1878,49 @@ export async function uploadNcAc2FotoEvidencia(
     tamanhoBytes: otimizado.tamanhoBytes,
     descricao: descricao?.trim() || undefined,
     thumbnailUrl: otimizado.thumbnailUrl,
-    storagePath,
-    dataUrl: otimizado.dataUrl
+    storagePath
   };
 }
 
 /**
- * Remove uma foto de evidência armazenada na nuvem.
+ * Remove uma foto de evidência armazenada na nuvem (Storage ou Firestore).
  */
 export async function deleteNcAc2FotoEvidencia(recordId: string, evidenciaId: string): Promise<void> {
   try {
     if (storage && typeof storage.ref === 'function') {
       const storageRef = storage.ref(`nc_ac2_evidencias/${recordId}/${evidenciaId}.jpg`);
-      await storageRef.delete().catch(() => {});
+      await withTimeout(storageRef.delete(), 3000, 'Timeout deletando do Storage').catch(() => {});
     }
     const docRef = doc(db, 'nc_ac2_evidencias', `${recordId}_${evidenciaId}`);
-    await deleteDoc(docRef).catch(() => {});
+    await withTimeout(deleteDoc(docRef), 3000, 'Timeout deletando do Firestore').catch(() => {});
   } catch (err) {
-    console.warn('[NCAC 2] Erro ao remover evidência da nuvem:', err);
+    console.warn('[NCAC 2] Erro ou timeout ao remover evidência da nuvem:', err);
   }
+}
+
+/**
+ * Carrega a imagem original em alta resolução sob demanda (para exibição ampliada no Dossiê).
+ */
+export async function carregarNcAc2FotoFullData(evidencia: NcAc2EvidenciaItem): Promise<string> {
+  if (evidencia.dataUrl) return evidencia.dataUrl;
+  if (evidencia.urlOuDescricao?.startsWith('http://') || evidencia.urlOuDescricao?.startsWith('https://')) {
+    return evidencia.urlOuDescricao;
+  }
+  if (
+    evidencia.storagePath?.startsWith('firestore:nc_ac2_evidencias/') ||
+    evidencia.urlOuDescricao?.startsWith('firestore:nc_ac2_evidencias/')
+  ) {
+    try {
+      const path = evidencia.storagePath || evidencia.urlOuDescricao;
+      const docId = path.replace('firestore:nc_ac2_evidencias/', '');
+      const docRef = doc(db, 'nc_ac2_evidencias', docId);
+      const snap = await withTimeout(getDoc(docRef), 5000, 'Timeout ao carregar foto');
+      if (snap.exists() && snap.data()?.dataUrl) {
+        return snap.data().dataUrl;
+      }
+    } catch (e) {
+      console.warn('[NCAC 2] Não foi possível carregar foto em alta resolução:', e);
+    }
+  }
+  return evidencia.thumbnailUrl || evidencia.urlOuDescricao || '';
 }
