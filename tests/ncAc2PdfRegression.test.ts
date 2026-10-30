@@ -839,10 +839,130 @@ describe('NCAC 2 — Regressão de Fidelidade do PDF Oficial, Diagramação e Co
     const totalPages = doc.internal.pages.length - 1;
 
     // Deve caber em exatamente 2 páginas, evitando a 3ª página desnecessária quase em branco
-    assert.ok(
+        assert.ok(
       totalPages <= 2,
       `O PDF gerado com 4 fotos deve ocupar no máximo 2 páginas (páginas geradas: ${totalPages})`
     );
+  });
+
+  it('13. Cabeçalho, Identificador e Rodapé em 100% das páginas: Inclusive em páginas criadas automaticamente por tabelas', async () => {
+    const tinyJpg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAACAAIBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+
+    const record3Pages: NcAc2Record = {
+      id: 'nc-001-pag',
+      numRegistro: 'NC/AC-2026-001',
+      titulo: 'TESTE PAGINAÇÃO ROBUSTA — Garantia de cabeçalho e rodapé',
+      tipo: 'NC',
+      origem: 'Interno',
+      gravidade: 'Média',
+      status: 'ABERTA',
+      workflowStage: 'abertura',
+      dataAbertura: '2026-10-30',
+      dataOcorrido: '2026-10-30',
+      emitente: 'wilian',
+      setorEmitente: 'Produção',
+      setorDestino: 'Produção',
+      departamento: 'Produção',
+      descricaoDesvio: 'Detalhamento operacional da rotina de conferência com textos suficientes para demonstrar que o cabeçalho e rodapé persistem em todas as páginas.',
+      acaoImediataContencao: 'Validação do sistema sem intervenção operacional.',
+      evidencias: [
+        { id: 'ev1', etapa: 'abertura', autor: 'wilian', dataHora: '2026-10-30T16:45:00.000Z', nomeArquivo: 'foto1.jpeg', dataUrl: tinyJpg, descricao: 'Evidência fotográfica 1' },
+        { id: 'ev2', etapa: 'abertura', autor: 'wilian', dataHora: '2026-10-30T16:45:00.000Z', nomeArquivo: 'foto2.jpeg', dataUrl: tinyJpg, descricao: 'Evidência fotográfica 2' },
+        { id: 'ev3', etapa: 'abertura', autor: 'wilian', dataHora: '2026-10-30T16:45:00.000Z', nomeArquivo: 'foto3.jpeg', dataUrl: tinyJpg, descricao: 'Evidência fotográfica 3' },
+        { id: 'ev4', etapa: 'abertura', autor: 'wilian', dataHora: '2026-10-30T16:45:00.000Z', nomeArquivo: 'foto4.jpeg', dataUrl: tinyJpg, descricao: 'Evidência fotográfica 4' }
+      ]
+    };
+
+    const doc = await generateNcAc2DossiePdf(record3Pages);
+    const totalPages = doc.internal.pages.length - 1;
+
+    for (let p = 1; p <= totalPages; p++) {
+      const pageLines: string[] = doc.internal.pages[p] || [];
+      let pageText = '';
+      for (const line of pageLines) {
+        const matches = line.match(/\((?:\\.|[^()\\])*\)/g);
+        if (matches) {
+          pageText += matches.map(m => m.slice(1, -1).replace(/\\([()\\])/g, '$1')).join(' ') + ' ';
+        }
+      }
+
+      // 1. Cabeçalho oficial com a marca Caprinexus
+      assert.ok(
+        pageText.includes('CAPRINEXUS') && pageText.includes('SISTEMA DE GESTÃO DA QUALIDADE'),
+        `A página ${p} de ${totalPages} DEVE conter o cabeçalho oficial CAPRINEXUS | SISTEMA DE GESTÃO DA QUALIDADE`
+      );
+
+      // 2. Identificador da ocorrência no canto superior direito
+      assert.ok(
+        pageText.includes('NC/AC-2026-001'),
+        `A página ${p} de ${totalPages} DEVE conter o identificador NC/AC-2026-001`
+      );
+
+      // 3. Rodapé oficial com a marca, ocorrência e data
+      assert.ok(
+        pageText.includes('Caprinexus SGQ') && pageText.includes('Ocorrência NC/AC-2026-001'),
+        `A página ${p} de ${totalPages} DEVE conter o rodapé com a marca e o identificador da ocorrência`
+      );
+
+      // 4. Numeração fidedigna de página
+      assert.ok(
+        pageText.includes(`Página ${p} de ${totalPages}`),
+        `A página ${p} de ${totalPages} DEVE conter o indicador 'Página ${p} de ${totalPages}'`
+      );
+    }
+  });
+
+  it('14. Proteção contra Linhas Isoladas (Orphan Rows): "Evidências Comprobatórias" não deve ficar isolada sem a seção de eficácia', async () => {
+    const tinyJpg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAACAAIBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+
+    const recordIsolamento: NcAc2Record = {
+      id: 'nc-001-iso',
+      numRegistro: 'NC/AC-2026-001',
+      titulo: 'TESTE ISOLAMENTO DE LINHAS',
+      tipo: 'NC',
+      origem: 'Interno',
+      gravidade: 'Média',
+      status: 'ABERTA',
+      workflowStage: 'abertura',
+      dataAbertura: '2026-10-30',
+      dataOcorrido: '2026-10-30',
+      emitente: 'wilian',
+      setorEmitente: 'Produção',
+      setorDestino: 'Produção',
+      departamento: 'Produção',
+      descricaoDesvio: 'Detalhamento do desvio.',
+      acaoImediataContencao: 'Ação de contenção.',
+      evidencias: [
+        { id: 'ev1', etapa: 'abertura', autor: 'wilian', dataHora: '2026-10-30T16:45:00.000Z', nomeArquivo: 'foto1.jpeg', dataUrl: tinyJpg, descricao: 'Foto 1' },
+        { id: 'ev2', etapa: 'abertura', autor: 'wilian', dataHora: '2026-10-30T16:45:00.000Z', nomeArquivo: 'foto2.jpeg', dataUrl: tinyJpg, descricao: 'Foto 2' },
+        { id: 'ev3', etapa: 'abertura', autor: 'wilian', dataHora: '2026-10-30T16:45:00.000Z', nomeArquivo: 'foto3.jpeg', dataUrl: tinyJpg, descricao: 'Foto 3' },
+        { id: 'ev4', etapa: 'abertura', autor: 'wilian', dataHora: '2026-10-30T16:45:00.000Z', nomeArquivo: 'foto4.jpeg', dataUrl: tinyJpg, descricao: 'Foto 4' }
+      ]
+    };
+
+    const doc = await generateNcAc2DossiePdf(recordIsolamento);
+    const totalPages = doc.internal.pages.length - 1;
+
+    for (let p = 1; p <= totalPages; p++) {
+      const pageLines: string[] = doc.internal.pages[p] || [];
+      let pageText = '';
+      for (const line of pageLines) {
+        const matches = line.match(/\((?:\\.|[^()\\])*\)/g);
+        if (matches) {
+          pageText += matches.map(m => m.slice(1, -1).replace(/\\([()\\])/g, '$1')).join(' ') + ' ';
+        }
+      }
+
+      // Se a página contiver a linha "Evidências Comprobatórias", ela NÃO pode estar isolada:
+      // deve obrigatoriamente conter também o contexto da seção (seja o título da Seção 5 ou o Parecer de Eficácia)
+      if (pageText.includes('Evidências Comprobatórias')) {
+        const hasSectionContext = pageText.includes('AVALIAÇÃO DE EFICÁCIA') || pageText.includes('Parecer de Eficácia');
+        assert.ok(
+          hasSectionContext,
+          `Na página ${p}, a linha 'Evidências Comprobatórias' não pode ficar isolada sem o contexto da seção de eficácia`
+        );
+      }
+    }
   });
 
 });

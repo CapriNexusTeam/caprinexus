@@ -1,6 +1,6 @@
 // src/services/ncAc2PdfGenerator.ts
-// Gerador Oficial de Dossiê da Ocorrência NC/AC em PDF Multipáginas (jsPDF + autoTable)
-// Marca Oficial: Caprinexus | Terminologia Oficial SGQ ISO 9001 / Metodologia 8D
+// Gerador Oficial de Dossiê PDF da NC/AC 2 Integrada (Caprinexus SGQ)
+// Formatação fidedigna conforme Metodologia 8D / ISO 9001 e normas do SGQ
 
 import jsPDF from 'jspdf';
 import autoTable, { RowInput } from 'jspdf-autotable';
@@ -27,53 +27,71 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     unit: 'mm',
     format: 'a4',
   });
-
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 14;
   const contentWidth = pageWidth - (margin * 2);
 
   let currentY = margin;
+  const renderedHeaderPages = new Set<number>();
 
-  const checkPageBreak = (neededHeight: number) => {
-    // pageHeight - 14mm protege a margem da linha do rodapé em 285mm
-    if (currentY + neededHeight > pageHeight - 14) {
-      doc.addPage();
-      currentY = margin;
-      drawHeaderBanner(false);
-    }
-  };
+  const drawHeaderBannerForPage = (pageNum: number, isFirstPage: boolean) => {
+    if (renderedHeaderPages.has(pageNum)) return;
+    renderedHeaderPages.add(pageNum);
 
-  const drawHeaderBanner = (isFirstPage: boolean) => {
-    // Top banner
-    doc.setFillColor(15, 23, 42); // slate-900
-    doc.rect(margin, currentY, contentWidth, isFirstPage ? 20 : 13, 'F');
+    doc.setPage(pageNum);
+
+    const bannerY = margin;
+    const bannerH = isFirstPage ? 20 : 13;
+
+    // Top banner slate-900
+    doc.setFillColor(15, 23, 42);
+    doc.rect(margin, bannerY, contentWidth, bannerH, 'F');
 
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(isFirstPage ? 12 : 9.5);
-    doc.text('CAPRINEXUS  |  SISTEMA DE GESTÃO DA QUALIDADE', margin + 4, currentY + (isFirstPage ? 6.5 : 5.5));
+    doc.text('CAPRINEXUS  |  SISTEMA DE GESTÃO DA QUALIDADE', margin + 4, bannerY + (isFirstPage ? 6.5 : 5.5));
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(isFirstPage ? 8 : 7);
     doc.setTextColor(203, 213, 225); // slate-300
     const subtitle = isFirstPage 
       ? 'Dossiê Oficial da Ocorrência SGQ (Metodologia 8D / ISO 9001)'
-      : `Dossiê ${record.numRegistro} - Continuação`;
-    doc.text(subtitle, margin + 4, currentY + (isFirstPage ? 13 : 9.5));
+      : `Dossiê ${record.numRegistro || 'NC/AC'} - Continuação`;
+    doc.text(subtitle, margin + 4, bannerY + (isFirstPage ? 13 : 9.5));
 
     // Right tag: Registro e Auditoria
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(isFirstPage ? 10.5 : 8.5);
     doc.setTextColor(52, 211, 153); // emerald-400
-    doc.text(record.numRegistro || 'NC/AC', pageWidth - margin - 4, currentY + (isFirstPage ? 6.5 : 5.5), { align: 'right' });
+    doc.text(record.numRegistro || 'NC/AC', pageWidth - margin - 4, bannerY + (isFirstPage ? 6.5 : 5.5), { align: 'right' });
+  };
 
-    currentY += (isFirstPage ? 23 : 15);
+  const drawSectionContinuation = (title: string, stepNumber: string) => {
+    doc.setFillColor(241, 245, 249); // slate-100
+    doc.rect(margin, 29, contentWidth, 6, 'F');
+
+    doc.setFillColor(16, 185, 129); // emerald-500
+    doc.rect(margin, 29, 3, 6, 'F');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(15, 23, 42); // slate-900
+    doc.text(`${stepNumber}. ${title.toUpperCase()} (CONTINUAÇÃO)`, margin + 5, 29 + 4.2);
+  };
+
+  const checkPageBreak = (neededHeight: number) => {
+    if (currentY + neededHeight > pageHeight - 16) {
+      doc.addPage();
+      const newPage = doc.internal.pages.length - 1;
+      drawHeaderBannerForPage(newPage, false);
+      currentY = 30;
+    }
   };
 
   const drawSectionHeader = (title: string, stepNumber: string, minContentHeight: number = 14) => {
-    // Protege contra cabeçalhos órfãos no rodapé da página (cabeçalho + espaço mínimo de conteúdo)
-    checkPageBreak(minContentHeight + 7);
+    checkPageBreak(minContentHeight + 8);
 
     doc.setFillColor(241, 245, 249); // slate-100
     doc.rect(margin, currentY, contentWidth, 6.5, 'F');
@@ -89,8 +107,40 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     currentY += 8;
   };
 
+  const renderAutoTable = (
+    options: any,
+    sectionContext?: { title: string; stepNumber: string }
+  ) => {
+    const userDidDrawPage = options.didDrawPage;
+    const effectiveTop = sectionContext ? 37 : 30;
+
+    const mergedOptions = {
+      ...options,
+      margin: {
+        top: effectiveTop,
+        bottom: 16,
+        left: margin,
+        right: margin,
+        ...(options.margin || {})
+      },
+      didDrawPage: (data: any) => {
+        drawHeaderBannerForPage(data.pageNumber, data.pageNumber === 1);
+        if (data.pageCount > 1 && sectionContext) {
+          drawSectionContinuation(sectionContext.title, sectionContext.stepNumber);
+        }
+        if (typeof userDidDrawPage === 'function') {
+          userDidDrawPage(data);
+        }
+      }
+    };
+
+    autoTableFn(doc, mergedOptions);
+    currentY = (doc as any).lastAutoTable.finalY + 3;
+  };
+
   // --- PRIMEIRA PÁGINA: BANNER INICIAL ---
-  drawHeaderBanner(true);
+  drawHeaderBannerForPage(1, true);
+  currentY = margin + 23;
 
   // Status e Resumo Rápido
   const statusStr = record.status || (record.workflowStage === 'encerrada' ? 'ENCERRADA' : 'ABERTA');
@@ -110,20 +160,19 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     ]
   ];
 
-  autoTableFn(doc, {
+  renderAutoTable({
     startY: currentY,
-    margin: { left: margin, right: margin },
     theme: 'plain',
     body: resumoBody,
     styles: { fontSize: 8, cellPadding: 1.5, textColor: [51, 65, 85] }
   });
 
-  currentY = (doc as any).lastAutoTable.finalY + 4;
+  currentY += 1;
 
   // =========================================================================
   // SEÇÃO 1: ABERTURA DO DESVIO E CONTENÇÃO IMEDIATA
   // =========================================================================
-  drawSectionHeader('Abertura do Desvio e Contenção Imediata', '1', 15);
+  drawSectionHeader('Abertura do Desvio e Contenção Imediata', '1', 22);
 
   const aberturaData: RowInput[] = [
     [
@@ -158,19 +207,17 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     ]
   ];
 
-  autoTableFn(doc, {
+  renderAutoTable({
     startY: currentY,
-    margin: { left: margin, right: margin },
     body: aberturaData,
     theme: 'grid',
     styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] },
     alternateRowStyles: { fillColor: [248, 250, 252] },
     rowPageBreak: 'avoid'
-  });
-
-  currentY = (doc as any).lastAutoTable.finalY + 3;
+  }, { title: 'Abertura do Desvio e Contenção Imediata', stepNumber: '1' });
 
   // Descrição do Desvio e Contenção Imediata
+  checkPageBreak(22);
   const desvioContencaoBody: RowInput[] = [
     [
       { content: 'Descrição Detalhada do Desvio:', styles: { fontStyle: 'bold', cellWidth: 45, fillColor: [241, 245, 249] } },
@@ -182,18 +229,15 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     ]
   ];
 
-  autoTableFn(doc, {
+  renderAutoTable({
     startY: currentY,
-    margin: { left: margin, right: margin },
     theme: 'grid',
     body: desvioContencaoBody,
     styles: { fontSize: 7.5, cellPadding: 2.2, lineColor: [226, 232, 240] },
     rowPageBreak: 'avoid'
-  });
+  }, { title: 'Abertura do Desvio e Contenção Imediata', stepNumber: '1' });
 
-  currentY = (doc as any).lastAutoTable.finalY + 3;
-
-  // Fotos e Evidências Anexadas (Item 1 dos Requisitos Operacionais)
+  // Fotos e Evidências Anexadas
   const fotosEvidencias = (record.evidencias || []).filter(e => 
     e.dataUrl?.startsWith('data:image') || 
     e.thumbnailUrl?.startsWith('data:image') || 
@@ -223,18 +267,14 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       ]);
     }
 
-    autoTableFn(doc, {
+    renderAutoTable({
       startY: currentY,
-      margin: { left: margin, right: margin },
       theme: 'grid',
       body: evidenciaHeader,
       styles: { fontSize: 7.5, cellPadding: 1.8, lineColor: [226, 232, 240] },
       rowPageBreak: 'avoid'
     });
 
-    currentY = (doc as any).lastAutoTable.finalY + 2.5;
-
-    // Carrega em paralelo as imagens em alta resolução persistidas
     const fotosCarregadas = await Promise.all(
       fotosEvidencias.map(async (foto) => {
         const resultado = await carregarNcAc2FotoCompleta(foto, record.id || record.numRegistro);
@@ -247,7 +287,6 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       })
     );
 
-    // Renderizar fotos com proporção calculada matematicamente, centralizadas e com paginação protegida
     for (let i = 0; i < fotosCarregadas.length; i++) {
       const { foto, dataUrl: imgData, isFull: isFullRes, mensagem: avisoResolucao } = fotosCarregadas[i];
 
@@ -258,18 +297,15 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
 
       checkPageBreak(boxH + 2.5);
 
-      // Moldura externa do card da evidência
       doc.setFillColor(248, 250, 252);
       doc.setDrawColor(226, 232, 240);
       doc.roundedRect(boxX, currentY, boxW, boxH, 2, 2, 'FD');
 
-      // Área do container da imagem à esquerda
       const containerX = boxX + 3.5;
       const containerY = currentY + 3.5;
       const containerW = 58;
       const containerH = boxH - 7;
 
-      // Fundo e borda interna suave para emoldurar a evidência
       doc.setFillColor(241, 245, 249);
       doc.setDrawColor(203, 213, 225);
       doc.rect(containerX, containerY, containerW, containerH, 'FD');
@@ -291,23 +327,19 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
             }
           } catch (_) {}
 
-          // Proporção matemática exata sem esticar nem cortar
           const aspect = origW / origH;
           const containerAspect = containerW / containerH;
           let renderW = containerW;
           let renderH = containerH;
 
           if (aspect > containerAspect) {
-            // Imagem horizontal (largura é o fator limitante)
             renderW = containerW;
             renderH = containerW / aspect;
           } else {
-            // Imagem vertical / quadrada (altura é o fator limitante)
             renderH = containerH;
             renderW = containerH * aspect;
           }
 
-          // Centralização precisa no espaço disponível
           const offsetX = (containerW - renderW) / 2;
           const offsetY = (containerH - renderH) / 2;
 
@@ -332,7 +364,6 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
         doc.text('[Arquivo indisponível]', containerX + 13, containerY + (containerH / 2));
       }
 
-      // Painel de metadados à direita
       const textX = containerX + containerW + 4;
       let textY = currentY + 7;
 
@@ -356,12 +387,12 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       if (isFullRes) {
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(7);
-        doc.setTextColor(16, 185, 129); // emerald-600
+        doc.setTextColor(16, 185, 129);
         doc.text('Resolução: Alta Resolução (Original Persistida)', textX, textY);
       } else if (imgData) {
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(7);
-        doc.setTextColor(225, 29, 72); // rose-600
+        doc.setTextColor(225, 29, 72);
         doc.text('Aviso: Miniatura (baixa resolução) - Alta resolução indisponível no servidor', textX, textY);
       } else {
         doc.setFont('helvetica', 'bold');
@@ -394,7 +425,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   // =========================================================================
   // SEÇÃO 2: CONDUÇÃO E ATRIBUIÇÃO
   // =========================================================================
-  drawSectionHeader('Condução e Atribuição da Tratativa', '2', 14);
+  drawSectionHeader('Condução e Atribuição da Tratativa', '2', 26);
 
   const isEncerrada = record.status === 'ENCERRADA' || record.workflowStage === 'encerrada';
   const liderConducao = record.responsavelTratamento || record.responsavelEtapaAtual || record.responsavelInicial || (isEncerrada ? 'Conduzida e concluída' : 'Pendente');
@@ -414,7 +445,6 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     prazoEtapaTexto = record.dataEncerramento ? `Concluído em ${formatLocalDateBr(record.dataEncerramento)}` : 'Concluído';
   }
 
-  // Próxima entrega dinâmica coerente com o estado vigente
   const proximaEntregaTexto = isEncerrada
     ? 'Ocorrência concluída e encerrada (Sem pendências)'
     : (calcularProximaEntrega ? calcularProximaEntrega(record) : (record.proximaEntrega || 'Em condução'));
@@ -434,22 +464,18 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     ]
   ];
 
-  autoTableFn(doc, {
+  renderAutoTable({
     startY: currentY,
-    margin: { top: 30, bottom: 14, left: margin, right: margin },
     theme: 'grid',
     body: atribuicaoBody,
     styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] },
     rowPageBreak: 'avoid'
-  });
+  }, { title: 'Condução e Atribuição da Tratativa', stepNumber: '2' });
 
-  currentY = (doc as any).lastAutoTable.finalY + 3;
-
-  // Histórico de Passagens de Bastão (se houver)
+  // Histórico de Passagens de Bastão
   if (record.historicoPassagens && record.historicoPassagens.length > 0) {
-    autoTableFn(doc, {
+    renderAutoTable({
       startY: currentY,
-      margin: { left: margin, right: margin },
       head: [['Data e Hora', 'De', 'Para', 'Área', 'Motivo da Transferência']],
       body: record.historicoPassagens.map(p => [
         p.dataHora ? new Date(p.dataHora).toLocaleString('pt-BR') : '-',
@@ -463,16 +489,14 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       styles: { fontSize: 7, cellPadding: 1.8, lineColor: [226, 232, 240] },
       showHead: 'everyPage',
       rowPageBreak: 'avoid'
-    });
-    currentY = (doc as any).lastAutoTable.finalY + 4;
+    }, { title: 'Condução e Atribuição da Tratativa', stepNumber: '2' });
   }
 
   // =========================================================================
-  // SEÇÃO 3: INVESTIGAÇÃO E ANÁLISE DE CAUSA RAIZ (ISHIKAWA 6M + 5 PORQUÊS)
+  // SEÇÃO 3: INVESTIGAÇÃO E ANÁLISE DE CAUSA RAIZ
   // =========================================================================
-  drawSectionHeader('Investigação e Análise de Causa Raiz', '3', 16);
+  drawSectionHeader('Investigação e Análise de Causa Raiz', '3', 28);
 
-  // Coleta fiel de Hipóteses 6M cruzando com causas confirmadas
   const ish = record.ishikawa || {} as any;
   const causasConfirmadasList = ish.causasConfirmadas || [];
   const dimensoes6M: { nome: string; itens: any[] }[] = [
@@ -493,7 +517,6 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
         const texto = typeof item === 'string' ? item : (item.hipotese || item.descricaoCausa || item.texto || '');
         if (!texto || !texto.trim()) return;
 
-        // Verificar se foi confirmada na lista oficial de causas confirmadas
         const confirmadaObj = causasConfirmadasList.find((cc: any) => 
           (cc.descricaoCausa && cc.descricaoCausa.toLowerCase() === texto.toLowerCase() && cc.categoria === dim.nome) ||
           (cc.hipotese && cc.hipotese.toLowerCase() === texto.toLowerCase() && cc.categoria === dim.nome) ||
@@ -526,7 +549,6 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     }
   });
 
-  // Também incluir causas confirmadas cadastradas que não estejam nas listas brutas de strings
   causasConfirmadasList.forEach((cc: any) => {
     const texto = cc.descricaoCausa || cc.hipotese;
     if (!texto) return;
@@ -544,9 +566,8 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   });
 
   if (tabela6MRows.length > 0) {
-    autoTableFn(doc, {
+    renderAutoTable({
       startY: currentY,
-      margin: { left: margin, right: margin },
       head: [['Dimensão 6M', 'Hipótese Levantada', 'Status', 'Evidência / Justificativa Técnica']],
       body: tabela6MRows,
       theme: 'grid',
@@ -560,7 +581,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       },
       showHead: 'everyPage',
       rowPageBreak: 'avoid',
-      didParseCell: (data) => {
+      didParseCell: (data: any) => {
         if (data.section === 'body' && data.column.index === 2) {
           if (data.cell.raw === 'Causa Confirmada') {
             data.cell.styles.textColor = [16, 185, 129];
@@ -568,11 +589,10 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
           }
         }
       }
-    });
-    currentY = (doc as any).lastAutoTable.finalY + 3;
+    }, { title: 'Investigação e Análise de Causa Raiz', stepNumber: '3' });
   }
 
-  // Investigação nos Porquês (se houver)
+  // Investigação nos Porquês
   const cp = record.cincoPorques || record.ishikawa?.cincoPorques;
   const identificacaoPorques = obterIdentificacaoAnalisePorques(cp, record);
   const cpList: { num: number; p: string; r: string }[] = [];
@@ -593,9 +613,8 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     doc.text(identificacaoPorques, margin, currentY + 3);
     currentY += 4.5;
 
-    autoTableFn(doc, {
+    renderAutoTable({
       startY: currentY,
-      margin: { top: 30, bottom: 14, left: margin, right: margin },
       head: [['Etapa', 'Pergunta Investigativa', 'Resposta / Causa Identificada']],
       body: cpList.map(item => [
         `${item.num}º Porquê:`,
@@ -607,10 +626,8 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       styles: { fontSize: 7, cellPadding: 1.8, lineColor: [226, 232, 240] },
       showHead: 'everyPage',
       rowPageBreak: 'avoid'
-    });
-    currentY = (doc as any).lastAutoTable.finalY + 3;
+    }, { title: 'Investigação e Análise de Causa Raiz', stepNumber: '3' });
   } else {
-    // Sem respostas: apresentar "Análise de Porquês não registrada", sem criar conteúdo fictício
     checkPageBreak(8);
     doc.setFont('helvetica', 'italic');
     doc.setFontSize(7);
@@ -619,11 +636,10 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     currentY += 4.5;
   }
 
-  // FMEA (se houver)
+  // FMEA
   if (record.fmea && record.fmea.length > 0) {
-    autoTableFn(doc, {
+    renderAutoTable({
       startY: currentY,
-      margin: { top: 30, bottom: 14, left: margin, right: margin },
       head: [['Item / Processo', 'Modo de Falha', 'Efeito Potencial da Falha', 'Causa Potencial', 'S', 'O', 'D', 'NPR', 'Ação Proposta']],
       body: record.fmea.map(f => [
         f.processo || '-',
@@ -652,8 +668,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       },
       showHead: 'everyPage',
       rowPageBreak: 'avoid'
-    });
-    currentY = (doc as any).lastAutoTable.finalY + 3;
+    }, { title: 'Investigação e Análise de Causa Raiz', stepNumber: '3' });
   }
 
   // Causa Raiz Conclusiva
@@ -679,36 +694,32 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     ]
   ];
 
-  autoTableFn(doc, {
+  renderAutoTable({
     startY: currentY,
-    margin: { top: 30, bottom: 14, left: margin, right: margin },
     theme: 'grid',
     body: causaRaizBody,
     styles: { fontSize: 8, cellPadding: 2.5, lineColor: [187, 247, 208] },
     rowPageBreak: 'avoid'
   });
 
-  currentY = (doc as any).lastAutoTable.finalY + 5;
+  currentY += 2;
 
   // =========================================================================
   // SEÇÃO 4: PLANO DE AÇÃO 5W2H
   // =========================================================================
-  drawSectionHeader('Plano de Ação Corretiva (5W2H)', '4', 14);
+  drawSectionHeader('Plano de Ação Corretiva (5W2H)', '4', 26);
 
   const planos = record.planos5W2H || [];
   if (planos.length === 0) {
-    autoTableFn(doc, {
+    renderAutoTable({
       startY: currentY,
-      margin: { left: margin, right: margin },
       body: [['Nenhuma ação cadastrada no plano de ação.']],
       theme: 'grid',
       styles: { fontSize: 7.5, cellPadding: 2, textColor: [100, 116, 139] }
     });
-    currentY = (doc as any).lastAutoTable.finalY + 4;
   } else {
-    autoTableFn(doc, {
+    renderAutoTable({
       startY: currentY,
-      margin: { top: 30, bottom: 14, left: margin, right: margin },
       head: [['O quê (What)', 'Por quê (Why)', 'Onde / Quem', 'Quando (Prazo)', 'Como (How)', 'Custo (R$)', 'Status', 'Evidência / Justificativa']],
       body: planos.map(p => [
         p.what?.trim() || 'Não informado',
@@ -737,7 +748,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       },
       showHead: 'everyPage',
       rowPageBreak: 'avoid',
-      didParseCell: (data) => {
+      didParseCell: (data: any) => {
         if (data.section === 'body' && data.column.index === 6) {
           const st = String(data.cell.raw);
           if (st === 'Concluído' || st === 'Concluída') {
@@ -749,14 +760,13 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
           }
         }
       }
-    });
-    currentY = (doc as any).lastAutoTable.finalY + 5;
+    }, { title: 'Plano de Ação Corretiva (5W2H)', stepNumber: '4' });
   }
 
   // =========================================================================
   // SEÇÃO 5: EFICÁCIA E APROVAÇÃO FORMAL
   // =========================================================================
-  drawSectionHeader('Avaliação de Eficácia e Aprovação Formal', '5', 16);
+  drawSectionHeader('Avaliação de Eficácia e Aprovação Formal', '5', 38);
 
   const ef = record.eficacia || {} as any;
   const isDispensada = Boolean(record.dispensaEficacia);
@@ -826,50 +836,44 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     }
   }
 
-  autoTableFn(doc, {
+  renderAutoTable({
     startY: currentY,
-    margin: { top: 30, bottom: 14, left: margin, right: margin },
     body: eficaciaBody,
     theme: 'grid',
     styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] },
     rowPageBreak: 'avoid'
-  });
+  }, { title: 'Avaliação de Eficácia e Aprovação Formal', stepNumber: '5' });
 
-  currentY = (doc as any).lastAutoTable.finalY + 3;
-
-  // Histórico de Reavaliações de Eficácia (se houver rastreabilidade)
+  // Histórico de Reavaliações de Eficácia
   if (ef.historicoPareceres && ef.historicoPareceres.length > 0) {
-    autoTableFn(doc, {
+    renderAutoTable({
       startY: currentY,
-      margin: { top: 30, bottom: 14, left: margin, right: margin },
       head: [['Data da Reavaliação', 'Responsável', 'Resultado Anterior', 'Parecer Arquivado', 'Motivo da Nova Avaliação']],
       body: ef.historicoPareceres.map((h: any) => [
         formatLocalDateBr(h.data),
         h.responsavel || '-',
         h.status || '-',
         h.parecer || '-',
-        h.motivoInvalidacao || h.motivoReavaliacao || 'Ajuste ou complementação no plano de ação'
+        h.motivo || '-'
       ]),
       theme: 'grid',
-      headStyles: { fillColor: [100, 116, 139], fontSize: 6.5, textColor: [255, 255, 255] },
-      styles: { fontSize: 6.5, cellPadding: 1.5, lineColor: [226, 232, 240] },
+      headStyles: { fillColor: [100, 116, 139], fontSize: 7, textColor: [255, 255, 255] },
+      styles: { fontSize: 7, cellPadding: 1.8, lineColor: [226, 232, 240] },
       showHead: 'everyPage',
       rowPageBreak: 'avoid'
-    });
-    currentY = (doc as any).lastAutoTable.finalY + 3;
+    }, { title: 'Avaliação de Eficácia e Aprovação Formal', stepNumber: '5' });
   }
 
-  // Bloco de Aprovação Formal da Liderança / SGQ
-  const exigencias = getExigenciasCriticidade(record.gravidade || 'Média');
-  const temAprovacaoRegistrada = !!record.aprovacao && (!!record.aprovacao.status || !!record.aprovacao.aprovador || !!record.aprovacao.parecer);
-  const requerAprovacao = exigencias.requerAprovacaoFormal;
+  // Aprovação Formal da Eficácia / Liderança
+  const requerAprovacao = record.gravidade === 'Alta' || record.gravidade === 'Crítica';
+  const temAprovacaoRegistrada = Boolean(record.aprovacao && (record.aprovacao.status || record.aprovacao.aprovador || record.aprovacao.parecer));
 
   if (temAprovacaoRegistrada || requerAprovacao) {
     const isNaoExigida = record.aprovacao?.status === 'NaoExigida' || (!record.aprovacao && !requerAprovacao);
     let statusAprovacao = isNaoExigida ? 'Não Exigida (SGQ)' : (record.aprovacao?.status || 'Pendente de Aprovação');
     if (statusAprovacao === 'Aprovado') statusAprovacao = 'Aprovado Formalmente';
 
-    const aprovadorNome = record.aprovacao?.aprovador?.trim() || (isNaoExigida ? 'Não exigido' : 'Pendente');
+    const aprovadorNome = record.aprovacao?.aprovador?.trim() || (record.aprovacao as any)?.aprovadoPor || (isNaoExigida ? 'Não exigido' : 'Pendente');
     const dataAprovacaoStr = record.aprovacao?.dataAprovacao ? formatLocalDateBr(record.aprovacao.dataAprovacao) : (isNaoExigida ? 'N/A' : 'Pendente');
     const parecerAprovacao = isNaoExigida
       ? `Aprovação formal de liderança não exigida para ocorrência de criticidade ${record.gravidade || 'Média'}.`
@@ -896,26 +900,24 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
         { content: requerAprovacao ? 'Obrigatória (Criticidade Alta / Crítica)' : 'Simplificada (Baixa / Média)' }
       ],
       [
-        { content: 'Parecer Técnico da Aprovação:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252] } },
-        { content: parecerAprovacao, colSpan: 3, styles: { textColor: [15, 23, 42] } }
+        { content: 'Parecer da Aprovação:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252] } },
+        { content: parecerAprovacao, colSpan: 3 }
       ]
     ];
 
-    autoTableFn(doc, {
+    renderAutoTable({
       startY: currentY,
-      margin: { top: 30, bottom: 14, left: margin, right: margin },
       body: aprovacaoBody,
       theme: 'grid',
       styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] },
       rowPageBreak: 'avoid'
-    });
-    currentY = (doc as any).lastAutoTable.finalY + 3;
+    }, { title: 'Avaliação de Eficácia e Aprovação Formal', stepNumber: '5' });
   }
 
   // =========================================================================
   // SEÇÃO 6: ENCERRAMENTO E AUDITORIA
   // =========================================================================
-  drawSectionHeader('Encerramento e Trilha de Auditoria SGQ', '6', 14);
+  drawSectionHeader('Encerramento e Trilha de Auditoria SGQ', '6', 24);
 
   const isEfetivamenteEncerrada = (record.status === 'ENCERRADA' || record.workflowStage === 'encerrada') && Boolean(record.dataEncerramento || record.encerradoPor);
 
@@ -924,7 +926,6 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
 
   if (isEfetivamenteEncerrada) {
     dataEncerramentoTexto = record.dataEncerramento ? formatLocalDateBr(record.dataEncerramento) : 'Data não informada';
-    // Usar exclusivamente autor e data registrados no evento correspondente, sem recorrer ao emitente ou responsável atual
     autorEncerramentoTexto = record.encerradoPor || (record.status === 'ENCERRADA' && record.atualizadoPor ? record.atualizadoPor : 'Autor não informado');
   } else {
     dataEncerramentoTexto = 'Não encerrada';
@@ -950,16 +951,13 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     ]
   ];
 
-  autoTableFn(doc, {
+  renderAutoTable({
     startY: currentY,
-    margin: { top: 30, bottom: 14, left: margin, right: margin },
     body: encerramentoData,
     theme: 'grid',
     styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] },
     rowPageBreak: 'avoid'
-  });
-
-  currentY = (doc as any).lastAutoTable.finalY + 3;
+  }, { title: 'Encerramento e Trilha de Auditoria SGQ', stepNumber: '6' });
 
   // Retificações pós-encerramento (se houver)
   if (record.retificacoesPosEncerramento && record.retificacoesPosEncerramento.length > 0) {
@@ -970,9 +968,8 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     doc.text('ADITIVOS E RETIFICAÇÕES AUDITADAS PÓS-ENCERRAMENTO', margin, currentY);
     currentY += 4;
 
-    autoTableFn(doc, {
+    renderAutoTable({
       startY: currentY,
-      margin: { top: 30, bottom: 14, left: margin, right: margin },
       head: [['Data e Hora', 'Autor da Retificação', 'Seção / Campo Afetado', 'Motivo do Aditivo', 'Descrição da Alteração']],
       body: record.retificacoesPosEncerramento.map(r => {
         let dataHoraFormatada = '-';
@@ -1000,18 +997,20 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       },
       showHead: 'everyPage',
       rowPageBreak: 'auto'
-    });
-    currentY = (doc as any).lastAutoTable.finalY + 4;
+    }, { title: 'Encerramento e Trilha de Auditoria SGQ', stepNumber: '6' });
   }
 
-  // --- RODAPÉ COM PAGINAÇÃO EM TODAS AS PÁGINAS ---
-  const totalPages = (doc as any).internal.pages.length - 1;
+  // --- CABEÇALHO E RODAPÉ COM PAGINAÇÃO EM TODAS AS PÁGINAS ---
+  const totalPages = doc.internal.pages.length - 1;
   const dataEmissaoStr = new Date().toLocaleString('pt-BR');
 
   for (let i = 1; i <= totalPages; i++) {
     doc.setPage(i);
 
-    // Linha divisória do rodapé
+    // 1. Garantir que o cabeçalho existe em absolutamente todas as páginas
+    drawHeaderBannerForPage(i, i === 1);
+
+    // 2. Linha divisória do rodapé
     doc.setDrawColor(203, 213, 225); // slate-300
     doc.line(margin, pageHeight - 12, pageWidth - margin, pageHeight - 12);
 
@@ -1019,7 +1018,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     doc.setFontSize(7);
     doc.setTextColor(100, 116, 139); // slate-500
     doc.text(
-      `Caprinexus SGQ  |  Ocorrência ${record.numRegistro}  |  Emitido em: ${dataEmissaoStr}`,
+      `Caprinexus SGQ  |  Ocorrência ${record.numRegistro || 'NC/AC'}  |  Emitido em: ${dataEmissaoStr}`,
       margin,
       pageHeight - 7
     );
@@ -1034,6 +1033,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
 
   return doc;
 }
+
 
 /**
  * Dispara o download automático do PDF estruturado do Dossiê.
