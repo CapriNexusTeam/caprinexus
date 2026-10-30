@@ -374,8 +374,8 @@ const App: React.FC = () => {
         <Route path="/v/:token" element={<FogPublicCalendarView />} />
         <Route path="/calendario-pragas" element={<FogPublicCalendarView />} />
         <Route path="/fog-externo" element={<Navigate to="/calendario-pragas" replace />} />
-        <Route path="/notifications" element={<Navigate to="/dashboard" replace />} />
-        <Route path="/notificacoes" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/notifications" element={<Navigate to="/welcome" replace />} />
+        <Route path="/notificacoes" element={<Navigate to="/welcome" replace />} />
         <Route path="/armazem" element={<Navigate to="/boletim_producao" replace />} />
         <Route path="/producao" element={<Navigate to="/boletim_producao" replace />} />
         <Route path="/termonebulizacao" element={<Navigate to="/fog" replace />} />
@@ -410,7 +410,7 @@ const App: React.FC = () => {
         <Route path="/maintenance_plans" element={<Navigate to="/ordens_servico" replace />} />
 
         {/* Rota Fallback Segura: Redireciona para /dashboard se autorizado, ou para /welcome */}
-        <Route path="*" element={<Navigate to={hasPermission(user, 'dashboard') ? "/dashboard" : "/welcome"} replace />} />
+        <Route path="*" element={<Navigate to="/welcome" replace />} />
       </Routes>
     );
   };

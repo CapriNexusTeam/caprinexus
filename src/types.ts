@@ -458,6 +458,8 @@ export interface AppUser {
     collaboratorId?: string;
     department?: string;
     createdAt?: any;
+    criadoEm?: any;
+    solicitadoEm?: string;
     cargo?: string;
     specialty?: string;
     dataAdmissao?: string;

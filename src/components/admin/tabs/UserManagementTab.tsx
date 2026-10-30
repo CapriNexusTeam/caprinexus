@@ -201,24 +201,61 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
   const isPendingUser = useCallback((u: AppUser): boolean => {
     return u.status === 'pending' || 
            u.status === 'AGUARDANDO_LIBERACAO' || 
-           u.status === 'Pendente' ||
-           (u.role === 'requester' && u.status !== 'Ativo' && u.status !== 'Inativo');
+           u.status === 'Pendente';
   }, []);
-
-  const pendingRequests = useMemo(() => {
-    return users.filter(isPendingUser);
-  }, [users, isPendingUser]);
 
   const registeredUsers = useMemo(() => {
     return users.filter(u => !isPendingUser(u));
   }, [users, isPendingUser]);
+
+  const pendingRequests = useMemo(() => {
+    // 1. Identificadores únicos dos usuários já cadastrados (para impedir duplicidade)
+    const registeredKeys = new Set<string>();
+    registeredUsers.forEach(u => {
+      if (u.id) registeredKeys.add(u.id);
+      if (u.username) registeredKeys.add(u.username.toLowerCase().trim());
+      if (u.email) registeredKeys.add(u.email.toLowerCase().trim());
+    });
+
+    // 2. Filtra solicitações pendentes e deduplica por id/username/email
+    const seenKeys = new Set<string>();
+    const result: AppUser[] = [];
+
+    users.forEach(u => {
+      if (!isPendingUser(u)) return;
+
+      const uid = u.id;
+      const uname = (u.username || '').toLowerCase().trim();
+      const uemail = (u.email || '').toLowerCase().trim();
+
+      // Cruzamento: se já existe como usuário cadastrado, não deve entrar como pendente
+      if (uid && registeredKeys.has(uid)) return;
+      if (uname && registeredKeys.has(uname)) return;
+      if (uemail && registeredKeys.has(uemail)) return;
+
+      // Deduplicação interna da lista de pendentes
+      const key = uid || uname || uemail;
+      if (!key || seenKeys.has(key)) return;
+      if (uname && seenKeys.has(uname)) return;
+      if (uemail && seenKeys.has(uemail)) return;
+
+      if (uid) seenKeys.add(uid);
+      if (uname) seenKeys.add(uname);
+      if (uemail) seenKeys.add(uemail);
+      seenKeys.add(key);
+
+      result.push(u);
+    });
+
+    return result;
+  }, [users, isPendingUser, registeredUsers]);
 
   // Estatísticas combinadas do topo
   const stats = useMemo(() => {
     const loadedTotal = registeredUsers.length;
     const loadedAdmins = registeredUsers.filter((u) => u.role === 'admin').length;
     const loadedManutencao = registeredUsers.filter((u) => u.role === 'manutencao').length;
-    const loadedActive = registeredUsers.filter((u) => u.status !== 'Inativo').length;
+    const loadedActive = registeredUsers.filter((u) => u.status === 'Ativo').length;
 
     return {
       total: loadedTotal,
@@ -985,7 +1022,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                       </td>
 
                       <td className="px-4 py-3 text-center font-mono text-xs text-slate-600 dark:text-slate-300">
-                        {formatBrDateTime(user.createdAt || (user as any).criadoEm)}
+                        {formatBrDateTime((user as any).solicitadoEm || user.createdAt || (user as any).criadoEm)}
                       </td>
 
                       <td className="px-4 py-3 text-center">
@@ -1049,14 +1086,22 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
                     {/* Status Informativo Padronizado (Não Clicável na Linha) */}
                     <td className="px-4 py-3 text-center">
-                      <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold ${
-                        isUserActive
-                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40'
-                          : 'bg-rose-500/15 text-rose-500 dark:text-rose-400 border border-rose-500/40'
-                      }`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${isUserActive ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                        <span>{isUserActive ? 'Ativo' : 'Inativo'}</span>
-                      </span>
+                      {(() => {
+                        const isAtivo = user.status === 'Ativo';
+                        const isInativo = user.status === 'Inativo';
+                        return (
+                          <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold ${
+                            isAtivo
+                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40'
+                              : isInativo
+                                ? 'bg-rose-500/15 text-rose-500 dark:text-rose-400 border border-rose-500/40'
+                                : 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/40'
+                          }`}>
+                            <span className={`w-1.5 h-1.5 rounded-full ${isAtivo ? 'bg-emerald-500' : isInativo ? 'bg-rose-500' : 'bg-amber-500'}`} />
+                            <span>{isAtivo ? 'Ativo' : isInativo ? 'Inativo' : 'Não informado'}</span>
+                          </span>
+                        );
+                      })()}
                     </td>
 
                     <td className="px-4 py-3 text-center border-l border-slate-100 dark:border-slate-800/80">{getRoleBadge(user)}</td>
@@ -1085,11 +1130,24 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         {/* Rodapé Oficial da Tabela: Paginação Padronizada de 12 Registros por Página */}
         <div className="p-3.5 bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
           <div>
-            Mostrando <strong>{startIndex}–{endIndex}</strong> de <strong>{filteredUsers.length}</strong> colaboradores
-            {filteredUsers.length !== stats.total && stats.total > 0 && (
-              <span className="text-slate-400 dark:text-slate-500 ml-1">
-                (filtrados de um total de {stats.total} cadastrados)
-              </span>
+            {activeSubTab === 'cadastrados' ? (
+              <>
+                Mostrando <strong>{filteredUsers.length === 0 ? 0 : startIndex}–{endIndex}</strong> de <strong>{filteredUsers.length}</strong> colaboradores
+                {filteredUsers.length !== registeredUsers.length && registeredUsers.length > 0 && (
+                  <span className="text-slate-400 dark:text-slate-500 ml-1">
+                    (filtrados de um total de {registeredUsers.length} cadastrados)
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                Mostrando <strong>{filteredUsers.length === 0 ? 0 : startIndex}–{endIndex}</strong> de <strong>{filteredUsers.length}</strong> solicitações
+                {filteredUsers.length !== pendingRequests.length && pendingRequests.length > 0 && (
+                  <span className="text-slate-400 dark:text-slate-500 ml-1">
+                    (filtradas de um total de {pendingRequests.length} solicitações pendentes)
+                  </span>
+                )}
+              </>
             )}
           </div>
           <div className="flex items-center gap-2">

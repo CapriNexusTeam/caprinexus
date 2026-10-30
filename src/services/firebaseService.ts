@@ -85,7 +85,7 @@ const mapDocToData = <T>(doc: any): T => {
     return {
         id: doc.id,
         ...data,
-        createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : (data.createdAt || new Date()),
+        createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : data.createdAt,
         updatedAt: data.updatedAt?.toDate ? data.updatedAt.toDate() : data.updatedAt,
         startedAt: data.startedAt?.toDate ? data.startedAt.toDate() : data.startedAt,
         lastCompletedDate: data.lastCompletedDate?.toDate ? data.lastCompletedDate.toDate() : data.lastCompletedDate,
@@ -93,7 +93,7 @@ const mapDocToData = <T>(doc: any): T => {
         completedAt: data.completedAt?.toDate ? data.completedAt.toDate() : data.completedAt,
         date: data.date?.toDate ? data.date.toDate() : data.date,
         // Projects specific date mapping
-        dataCriacao: data.dataCriacao?.toDate ? data.dataCriacao.toDate() : (data.dataCriacao || new Date()),
+        dataCriacao: data.dataCriacao?.toDate ? data.dataCriacao.toDate() : data.dataCriacao,
         dataPrazo: data.dataPrazo?.toDate ? data.dataPrazo.toDate() : data.dataPrazo,
     } as T;
 };

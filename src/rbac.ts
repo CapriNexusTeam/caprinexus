@@ -13,13 +13,6 @@ export interface SystemModuleConfig {
 export const SYSTEM_MODULES: SystemModuleConfig[] = [
   // --- GESTÃO ---
   {
-    id: 'dashboard',
-    label: 'Painel Gerencial',
-    category: 'Gestão',
-    description: 'Dashboard executivo consolidado com gráficos, KPIs e indicadores gerais de todos os setores',
-    defaultActions: ['view']
-  },
-  {
     id: 'absenteismo',
     label: 'Absenteísmo & RH',
     category: 'Gestão',
@@ -319,13 +312,6 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
     description: 'Painel para triagem, validação e direcionamento de módulos em revisão',
     defaultActions: ['view']
   },
-  {
-    id: 'notifications',
-    label: 'Notificações e Alertas',
-    category: 'Administração',
-    description: 'Central de monitoramento de alertas e notificações operacionais',
-    defaultActions: ['view', 'edit', 'delete']
-  }
 ];
 
 export const ROLE_DISPLAY_NAMES: Record<UserRole, string> = {
@@ -343,7 +329,6 @@ export const ROLE_DISPLAY_NAMES: Record<UserRole, string> = {
 // Default role permissions matrix
 export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = {
   admin: [
-    'dashboard',
     'absenteismo',
     'horas_extras',
     'cadastro_colaboradores',
@@ -400,7 +385,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'teste'
   ],
   manutencao: [
-    'dashboard',
     'nuvem_ideias',
     'almoxarifado',
     'almoxarifado_armazem',
@@ -424,7 +408,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'ativos'
   ],
   qualidade: [
-    'dashboard',
     'nuvem_ideias',
     'avaliacao_desempenho',
     'nc_ac',
@@ -437,7 +420,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'my_tickets'
   ],
   control: [
-    'dashboard',
     'absenteismo',
     'horas_extras',
     'cadastro_colaboradores',
@@ -461,7 +443,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'rdv'
   ],
   requester: [
-    'dashboard',
     'nuvem_ideias',
     'ordens_servico',
     'nc_ac',
@@ -814,11 +795,6 @@ export function unregisterDynamicSidebarItem(moduleId: string): void {
  * Catálogo oficial de subabas reais de cada módulo do Caprinexus.
  */
 export const MODULE_SUBTABS_CONFIG: Record<string, ModuleSubTabConfig[]> = {
-  dashboard: [
-    { id: 'visao_geral', label: 'Visão Geral Executiva', description: 'Painel executivo consolidado com KPIs globais' },
-    { id: 'indicadores_setoriais', label: 'Indicadores Setoriais', description: 'Métricas operacionais por área e turno' },
-    { id: 'relatorios', label: 'Relatórios e Exportação', description: 'Exportação gerencial de indicadores' }
-  ],
   despesas_viagem: [
     { id: 'dashboard', label: 'Visão Geral (Painel Geral)', description: 'Resumo executivo, indicadores e atalhos de viagem' },
     { id: 'rdvs', label: 'Solicitações (Viagens e Relatórios)', description: 'Listagem, abertura e acompanhamento de relatórios de viagem' },
@@ -1366,24 +1342,6 @@ export function buildDynamicSidebarPermissionTree(
   const result: PermissionTreeNode[] = [];
   const seenModules = new Set<string>();
 
-  // 1. Painel Gerencial (Dashboard Principal do Topo)
-  const dashMod = SYSTEM_MODULES.find(m => m.id === 'dashboard');
-  if (dashMod) {
-    seenModules.add('dashboard');
-    const dashSubs = getSubTabsForModule('dashboard');
-    result.push({
-      id: 'dashboard',
-      key: 'dashboard',
-      moduleId: 'dashboard',
-      label: dashMod.label,
-      description: dashMod.description,
-      groupKey: 'gestao',
-      groupLabel: 'Gestão',
-      level: 1,
-      supportedActions: getGranularActionsForModule('dashboard', dashMod.defaultActions),
-      children: buildSubTabNodesRecursive('dashboard', 'gestao', 'Gestão', dashSubs)
-    });
-  }
 
   // 2. Combina itens passados do Menu Lateral (`MENU_ITEMS_CONFIG`) + itens dinâmicos registrados em runtime
   const combinedSidebarSources: SidebarMenuItemSource[] = [
